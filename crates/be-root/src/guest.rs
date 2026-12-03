@@ -21,9 +21,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand,
-    CoreSecret, CoreWait, DiscardReason, DisplayQuestion, FrameDone, FrameRequest, HostCommand,
-    HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState, MemberRole,
-    MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
+    CoreSecret, CoreView, CoreWait, DiscardReason, DisplayQuestion, FrameDone, FrameRequest,
+    HostCommand, HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState,
+    MemberRole, MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
     PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
     ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
     WindowSize, frames, host::guest as host, input, paintings,
@@ -108,6 +108,9 @@ struct Root {
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
     core: Rc<RefCell<HostView>>,
+    /// What the stack's instance shows the person, once the root reaches the stack through it
+    /// (`stack::Reach::Instance`), which `core` shows in place of its host's `host-view.stack`.
+    stack_core: Rc<RefCell<Option<CoreView>>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<HostView>>>>,
@@ -412,6 +415,7 @@ impl Root {
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
             core: Rc::new(RefCell::new(HostView::default())),
+            stack_core: Rc::default(),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
@@ -626,6 +630,7 @@ impl Root {
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
+        be_wasm_ops::guest::spawn(self.clone().hear_stack_core());
         Ok(())
     }
 
@@ -674,25 +679,49 @@ impl Root {
     /// stops answering, and shows it in its accounts and its dialog while they show it.
     async fn hear_core(self) {
         let mut seen = 0;
-        while let Ok(view) = host::core(seen).await {
+        while let Ok(mut view) = host::core(seen).await {
             seen = view.generation;
-            *self.core.borrow_mut() = view.clone();
-            self.menus_show(Some(&view), None);
-            if let (Some(accounts), Some(shown)) = (
-                &mut *self.onboarding.borrow_mut(),
-                self.onboarding_shown.get(),
-            ) {
-                let view = view.clone();
-                accounts.surface.enter(|| shown.set(view));
+            if let Some(stack) = &*self.stack_core.borrow() {
+                view.stack = stack.clone();
             }
-            if let (Some(dialog), Some(shown)) =
-                (&mut *self.dialog.borrow_mut(), self.core_shown.get())
-            {
-                dialog.surface.enter(|| shown.set(view));
-            }
-            // Whether the accounts show is the next frame's.
-            self.waker.wake();
+            self.show_core(view);
         }
+    }
+
+    /// Keeps what the stack's instance shows the person as each change of it comes, while the
+    /// root reaches the stack through it, in place of its host's `host-view.stack`: through the
+    /// host, it never answers.
+    async fn hear_stack_core(self) {
+        let mut seen = 0;
+        while let Ok(stack) = be_sdk_root::stack::reach().core(seen).await {
+            seen = stack.generation;
+            *self.stack_core.borrow_mut() = Some(stack.clone());
+            let view = HostView {
+                stack,
+                ..self.core.borrow().clone()
+            };
+            self.show_core(view);
+        }
+    }
+
+    /// Keeps `view`, what the block stack shows the person, and shows it in its accounts and
+    /// its dialog while they show it.
+    fn show_core(&self, view: HostView) {
+        *self.core.borrow_mut() = view.clone();
+        self.menus_show(Some(&view), None);
+        if let (Some(accounts), Some(shown)) = (
+            &mut *self.onboarding.borrow_mut(),
+            self.onboarding_shown.get(),
+        ) {
+            let view = view.clone();
+            accounts.surface.enter(|| shown.set(view));
+        }
+        if let (Some(dialog), Some(shown)) = (&mut *self.dialog.borrow_mut(), self.core_shown.get())
+        {
+            dialog.surface.enter(|| shown.set(view));
+        }
+        // Whether the accounts show is the next frame's.
+        self.waker.wake();
     }
 
     /// Keeps the session's screen lock as each change of it comes, for the next frame to show,

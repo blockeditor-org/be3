@@ -232,5 +232,9 @@ pub const STACK_ORGANIZATION: [u8; 16] = [5; 16];
 /// own directory (`STACK_FILES`).
 pub const STACK_ACCOUNT: &str = "Kept by the stack";
 
+/// The page the root opens through its host, followed by the account's name, once the view the
+/// stack's instance shows (`Reach::core`) lists the account it added: what a test reads of it.
+pub const CORE_SHOWS: &str = "core-shows:";
+
 #[cfg(target_arch = "wasm32")]
 mod guest;

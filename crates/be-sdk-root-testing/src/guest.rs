@@ -33,10 +33,7 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CLOSES, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE,
-    DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT, LOCK_LAYER, LOCK_SURFACE,
-    LOCKS_SESSION, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR,
-    ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE,
+    APP, APP_ENTRY, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER, DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATER, LATER_TEXT, LATE_LAYER, LOCKS_SESSION, LOCK_LAYER, LOCK_SURFACE, OPENS_DIALOG, OPENS_STATISTICS, ORIGIN, RASTER, RESIZED, RESIZES, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SIZE,
     STACK_ACCOUNT, STACK_APP, STACK_ENTRY, STACK_ORGANIZATION, STARTS_STACK, STATISTICS_AREA,
     STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
     TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
@@ -190,6 +187,21 @@ impl Root {
                 NewAccount::Local(STACK_ACCOUNT.to_owned()),
             ));
             added.await.expect("the stack takes the account");
+            // What the instance shows reaches the root (`Reach::core`): once it lists the
+            // account, the root says so through its host, which a test reads.
+            let mut seen = 0;
+            loop {
+                let view = be_sdk_root::stack::reach()
+                    .core(seen)
+                    .await
+                    .expect("the stack shows its view");
+                seen = view.generation;
+                if view.accounts.iter().any(|row| row.name == STACK_ACCOUNT) {
+                    break;
+                }
+            }
+            let shown = host::open_page(format!("{CORE_SHOWS}{STACK_ACCOUNT}"), false);
+            let _ = shown.await;
         });
     }
 

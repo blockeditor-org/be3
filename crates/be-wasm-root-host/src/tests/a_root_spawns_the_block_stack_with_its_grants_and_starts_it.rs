@@ -1,7 +1,7 @@
 use std::sync::mpsc;
 
 use be_lib_ui_types::Modifiers;
-use be_sdk_root_testing::{STACK_ACCOUNT, STARTS_STACK};
+use be_sdk_root_testing::{CORE_SHOWS, STACK_ACCOUNT, STARTS_STACK};
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 
 use super::*;
@@ -118,6 +118,25 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         );
         // Woken or not, the stack's files are looked at again.
         let _ = woken.recv_timeout(left);
+    }
+
+    // What the instance shows reaches the root through the instance (`Reach::core`), which
+    // says so through its host.
+    let marker = format!("{CORE_SHOWS}{STACK_ACCOUNT}");
+    let mut pages = Vec::new();
+    while !pages
+        .iter()
+        .any(|(page, _): &(String, bool)| *page == marker)
+    {
+        time += 1;
+        step(&mut root, time);
+        pages.extend(root.take_pages());
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        assert!(
+            !left.is_zero(),
+            "the root sees the account in the instance's view within the deadline, opened {pages:?}"
+        );
+        let _ = woken.recv_timeout(left.min(Duration::from_millis(200)));
     }
     let _ = std::fs::remove_dir_all(&files);
 }

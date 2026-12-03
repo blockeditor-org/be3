@@ -20,8 +20,8 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    CoreCommand, CoreSecret, EditorApp, OpenedEditor, RelayedFrames, SavingState, SecretCommand,
-    Shown, ShownChild, StartConfig, ViewSize, stack::embed as stack,
+    CoreCommand, CoreSecret, CoreView, EditorApp, OpenedEditor, RelayedFrames, SavingState,
+    SecretCommand, Shown, ShownChild, StartConfig, ViewSize, stack::embed as stack,
 };
 
 /// The directory the host keeps for the stack under its own, preopened to it as `/data`.
@@ -287,6 +287,12 @@ pub fn reach_through(reach: Reach) {
     REACH.set(reach);
 }
 
+/// A watch the host answers in its own calls instead (what the stack shows the person, in its
+/// `host-view`), which through it never answers.
+fn answered_by_the_host<T: 'static>() -> Answer<T> {
+    Box::pin(std::future::pending())
+}
+
 /// The host's answer to a call it started, a call it could not answer being why.
 fn hosted<T, E: std::fmt::Debug>(call: impl Future<Output = Result<T, E>> + 'static) -> Answer<T> {
     Box::pin(async move { call.await.map_err(|error| format!("{error:?}")) })
@@ -298,6 +304,16 @@ impl Reach {
         match self {
             Self::Host => hosted(host::saving(seen)),
             Self::Instance(stack) => stack.ask(|connection| stack::saving(connection, seen)),
+        }
+    }
+
+    /// What the stack shows the person, once it differs from the generation `seen`: the stack's
+    /// own view, which the root shows in place of its host's `host-view.stack`. Through the
+    /// host it never answers, the host-view carrying it.
+    pub fn core(&self, seen: u64) -> Answer<CoreView> {
+        match self {
+            Self::Host => answered_by_the_host(),
+            Self::Instance(stack) => stack.ask(|connection| stack::core(connection, seen)),
         }
     }
 
