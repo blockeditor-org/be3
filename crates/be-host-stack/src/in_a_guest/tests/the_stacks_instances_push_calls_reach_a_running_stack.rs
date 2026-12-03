@@ -1,5 +1,5 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{Account, PushEndpoint, PushService, StartConfig};
+use be_wasm_stack_api::{PushEndpoint, PushService, StartConfig};
 
 use super::*;
 
@@ -16,23 +16,13 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let organization = uuid::Uuid::new_v4();
     let config = StartConfig {
-        account: Account {
-            local: true,
-            server_url: String::new(),
-            token: String::new(),
-            account: *uuid::Uuid::from_u128(1).as_bytes(),
-            organization: *organization.as_bytes(),
-            identity: [7; 32],
-            display_name: "Guest".to_owned(),
-            email: "guest@example.com".to_owned(),
-        },
+        dev_workspace: true,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
-    let started = stack::start(&mut served.connection, config);
-    served.answer(started);
+    start_and_open(&mut served, config);
     // A local account's stack has no server to ask: its worker says so.
     let refused = || crate::worker::NEEDS_CONNECTION.to_owned();
 

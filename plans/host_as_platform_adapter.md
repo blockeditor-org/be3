@@ -3578,7 +3578,7 @@ Each step lands on its own.
      be-host's `src/root*.rs` and its host tests, so it waits for the root to be the default
      (4g7g2). The web's `?root=` spawns the same instance in a worker (5b) in place of
      `be-worker.js`'s stack. Since be-host's stack and the instance cannot both write the
-     accounts, the switch (5g4) lands at once; what can come before it does. In slices:
+     accounts, the switch (5g6) lands at once; what can come before it does. In slices:
      - 5g1. Built: one way in be-sdk-root for what the root asks of the stack,
        `stack::Reach`, through its host's `be3:root` calls (`Reach::Host`, the default) or the
        instance it spawned (`Reach::Instance`), set with `reach_through`. `saving`, `ask-core`,
@@ -3610,7 +3610,7 @@ Each step lands on its own.
        host, which writes its own) is said through `refused`, a failure toast of the root's
        own, not dropped. be-host serves `settings-blocks` from its `SettingsSync`s' blocks and
        applies `apply-settings` as it applies what its own stack holds
-       (`SettingsSync::apply_held`); it hands no writes until 5g4. be-sdk-root-testing's root
+       (`SettingsSync::apply_held`); it hands no writes until 5g6. be-sdk-root-testing's root
        runs all but the sign-in pages through the instance in be-wasm-root-host's
        `a_root_spawns_the_block_stack_with_its_grants_and_starts_it`, with a live instance
        spawned again (`RESPAWNS_STACK`: the one before dropped, the new one's settings
@@ -3618,18 +3618,55 @@ Each step lands on its own.
      - 5g3. Built: the accounts' hand-over as described below, be-host-base's
        `host_state::hand_over_accounts(data, stack) -> HandOver` (`Moved`, `Kept` or
        `Nothing`), tested in `host_state::tests` (a log's accounts moved in one file, a stack
-       directory's own accounts kept, a move a crash cut short finished) and called from 5g4.
-     - 5g4. The switch, natively: be-host under `--root` opens no `AccountStore` and runs no
-       block stack, `HostCore` core or `Forwarded`, and hands the accounts over before the root
-       spawns the instance at start and reaches the stack only through it. `be3:root` loses
-       the calls `be3:stack` took. `Reach::Host` goes, and with it `Reach` and any trait or
-       enum left with one way, so one way remains. be-root reaches the instance it spawned through
-       `reach_instance`, which starts its watches (5g2), and calls it again for one spawned
-       in place of one that stopped; its `saving` watch, still started at start through
-       `reach()`, moves there too. drive's `synced` and `offline`, the
-       decision rewritten, and the host tests passing unchanged are this slice's.
-     - 5g5. The web: `?root=` spawns the instance in a worker, the accounts moved into its own
+       directory's own accounts kept, a move a crash cut short finished) and called from 5g6.
+     - 5g4. Before the switch, what be-host under `--root` still reads of its own stack moves
+       into the stack's instance, each behind `Reach` (still `Reach::Host` in production) and
+       tested through be-sdk-root-testing's root against the instance, as 5g2 was. In slices,
+       each on its own branch stacked on the one before:
+       - 5g4a. Built: the instance starts its own block stack. `start` loses `account` and
+         gains `dev_workspace`; from `start` until `stop` be-host-core's `InstanceCore` runs
+         the block stack for the account and organization open (`run`: none while signed out,
+         with no organization open or locked, the organizations listed meanwhile; stopped as
+         another opens), so the account's token and identity stay in the instance.
+         `StackState::open_dev_workspace`, `stack_config` and `publish_open` are shared with
+         be-host's frame. The instance's core steps inside its executor, and a letter posted
+         between steps wakes it (`instance::Stack::executor(wake)`). be-sdk-root-testing's root
+         adds a local account and opens its organization through the instance.
+       - 5g4b. Sessions and profiles into the stack: `RootSettings` moves to be-host-core;
+         `core-view` gains the sessions, profiles, session kinds, `choosing_session`,
+         `showing` and `discarding`; their `host-command`s (and switching organization with
+         its discard) become `core-command`s; the root's session (`ensure_session`) is the
+         instance's. `host-view` keeps the host's failure, `about` and `can_close`.
+       - 5g4c. The block reads into `be3:stack`: `block-types`, `find-blocks`, `block-names`,
+         the thumbnails and `open-block`.
+       - 5g4d. What editors raise (`open-block`, shell dialogs, artifact watches), which the
+         instance's `Forwarded` hears, as `be3:stack` watches in place of the host's.
+       - 5g4e. Host components: the instance says which blocks this device hosts (a
+         `hosting` watch), the root spawns each host component as an app and the instance
+         serves it; Keep hosting and stop hosting go to the instance. One slice, split if it
+         grows past a reviewable size.
+       - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
+         the slices above. drive's `synced` and `offline` stay host-side until 5g6.
+     - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
+     - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:
+       be-host under `--root` takes the data directory's lock and hands the accounts over
+       (`hand_over_accounts`) before the root starts, so before any instance can create
+       `stack/accounts.sqlite3`; after `Kept` the database at the old name stays, stale,
+       shown again only without `--root`. It runs a host of the platform's parts alone (its
+       state and the host-applied settings in relayed mode, displays, the lock and power,
+       input devices, the desktop's services, the login session, statistics, the clipboard
+       and `open-page`): no `StackState`, `AccountStore`, block stack, `Forwarded`,
+       `root/block_stack.rs`, `root/serving.rs` or `Hosts`, which go rather than stay behind
+       a cfg; be-host's own UI keeps `HostCore`. be-root calls `reach_instance` at start, and
+       again for an instance spawned in place of one that stopped; its `saving` watch moves
+       there. `Reach`, `reach()`, `reach_through`'s `Host` and the host's twins go: the root
+       holds the `Stack`, and `be3:root` loses `saving`, `ask-core`, `make-secret`, the editor
+       calls, the block reads and `host-view.stack`, which be-wasm-root-host stops serving.
+       drive's `synced` and `offline` reach the stack through a `be3:root` export the root
+       answers. The host tests pass unchanged, and
+       decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md is rewritten
+       as the stack's instance serving them.
      - be-host under `--root` opens no `AccountStore`. Before it spawns the instance, while it
        holds the data directory's lock, it hands its `accounts.sqlite3` to the stack's
        directory: it opens the database, checkpoints its WAL into it (`PRAGMA

@@ -57,9 +57,10 @@ impl Socket for Closed {
 
 /// A root built on be-sdk-root spawns the block stack's instance with its grants (a directory
 /// of its own, timers, the network and the sandbox, as its host lets it give them) and starts
-/// it for a local account through `be3:stack`, which keeps its objects in that directory. The
-/// root then reaches the stack through the instance (`Reach::Instance`): the account it adds
-/// with `ask-core` the instance keeps in that directory too, not the host. The root relays the
+/// it through `be3:stack`, reaching the stack through the instance (`Reach::Instance`): the
+/// local account it adds with `ask-core` the instance keeps in that directory, not the host,
+/// and once the root opens the account's organization the instance runs its block stack
+/// itself, keeping its objects in that directory too. The root relays the
 /// settings the host applies itself: the instance holds the blocks the host names, the host
 /// applies what it holds of them, and the host's writes reach them, a write that does not
 /// decode refused with a failure the root says, and so is one made once the instance it
@@ -91,15 +92,23 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let objects = files
         .join(be_sdk_root::stack::STACK_FILES)
         .join("be-objects");
+    // What the root says through its host as it goes, which the test reads.
+    let mut pages = Vec::new();
+    // A wall-clock bound on the wait, not a clock the test reads: the stack runs in real time.
+    let started = std::time::Instant::now() + Duration::from_secs(30);
     while !objects.is_dir() {
         time += 1;
         step(&mut root, time);
+        pages.extend(root.take_pages());
         if objects.is_dir() {
             break;
         }
-        woken
-            .recv_timeout(Duration::from_secs(60))
-            .expect("the stack starts, keeping its objects in the directory granted it");
+        let left = started.saturating_duration_since(std::time::Instant::now());
+        assert!(
+            !left.is_zero(),
+            "the instance runs the block stack of the organization the root opened, keeping its objects in the directory granted it, opened {pages:?}"
+        );
+        let _ = woken.recv_timeout(left);
     }
 
     // The accounts database, whose log holds what was added until it is checkpointed.
@@ -114,22 +123,13 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
                     .any(|window| window == STACK_ACCOUNT.as_bytes())
             })
     };
+    // Added before the root opened its organization, whose block stack keeps the objects.
+    assert!(
+        kept(),
+        "the instance keeps the account the root added through it in its own directory"
+    );
     // A wall-clock bound on the wait, not a clock the test reads: the stack runs in real time.
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while !kept() {
-        time += 1;
-        step(&mut root, time);
-        if kept() {
-            break;
-        }
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        assert!(
-            !left.is_zero(),
-            "the instance keeps the account the root added through it within 10 s"
-        );
-        // Woken or not, the stack's files are looked at again.
-        let _ = woken.recv_timeout(left);
-    }
 
     // What the instance shows reaches the root through the instance (`Reach::core`), and so
     // does a notice of its, which goes once dismissed (`Reach::notices`): the root says each
@@ -139,7 +139,6 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         NOTICE_SHOWN.to_owned(),
         NOTICE_GONE.to_owned(),
     ];
-    let mut pages = Vec::new();
     while !markers.iter().all(|marker| {
         pages
             .iter()
@@ -153,7 +152,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             !left.is_zero(),
             "the root hears what the instance shows and its notices within the deadline, opened {pages:?}"
         );
-        let _ = woken.recv_timeout(left.min(Duration::from_millis(200)));
+        let _ = woken.recv_timeout(left);
     }
 
     // The settings: a this-device display block the instance has never seen holds the default.
@@ -166,7 +165,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         }
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         assert!(!left.is_zero(), "{what} within the deadline");
-        let _ = woken.recv_timeout(left.min(Duration::from_millis(200)));
+        let _ = woken.recv_timeout(left);
     };
     let none = SettingsBlocks {
         every_device: None,

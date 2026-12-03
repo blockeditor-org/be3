@@ -6,7 +6,6 @@ use be_sdk_api::ops::guest::{Executor, Serve, spawn, with_parent};
 use be_sdk_app_host::wire::Wire;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use be_type_example_counter::CounterContent;
-use be_wasm_stack_api::Account;
 use be_wasm_stack_api::RelayedFrames;
 use be_wasm_stack_api::Shown;
 use be_wasm_stack_api::ShownBlock;
@@ -84,16 +83,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let block = uuid::Uuid::new_v4();
     let config = StartConfig {
-        account: Account {
-            local: true,
-            server_url: String::new(),
-            token: String::new(),
-            account: *uuid::Uuid::from_u128(1).as_bytes(),
-            organization: *uuid::Uuid::new_v4().as_bytes(),
-            identity: [7; 32],
-            display_name: "Guest".to_owned(),
-            email: "guest@example.com".to_owned(),
-        },
+        dev_workspace: true,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),
@@ -104,8 +94,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
     };
 
     let mut served = Served::new(directory.clone());
-    let started = stack::start(&mut served.connection, config);
-    served.answer(started);
+    start_and_open(&mut served, config);
     assert_eq!(served.report(&format!("count {block} 1 1")), "counted 1");
 
     let shown = Shown::Block(ShownBlock {

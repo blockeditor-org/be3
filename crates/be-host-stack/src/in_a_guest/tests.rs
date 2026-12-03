@@ -188,3 +188,19 @@ impl Served {
         }
     }
 }
+
+/// Starts the guest's stack for `config`, and waits until the organization open on this device
+/// opened, the dev workspace's the first time, so its block stack runs.
+fn start_and_open(served: &mut Served, config: be_wasm_stack_api::StartConfig) {
+    let started = be_wasm_stack_api::stack::embed::start(&mut served.connection, config);
+    served.answer(started);
+    let mut seen = 0;
+    loop {
+        let core = be_wasm_stack_api::stack::embed::core(&mut served.connection, seen);
+        let view = served.answer(core);
+        if !view.accounts.is_empty() && view.waits_for.is_none() {
+            return;
+        }
+        seen = view.generation;
+    }
+}

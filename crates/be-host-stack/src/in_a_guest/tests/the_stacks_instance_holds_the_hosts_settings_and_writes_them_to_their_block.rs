@@ -3,7 +3,7 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_wasm_stack_api::stack::embed as stack;
 use be_wasm_stack_api::{
-    Account, HeldLayers, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, StartConfig,
+    HeldLayers, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, StartConfig,
 };
 
 use super::*;
@@ -17,14 +17,13 @@ use super::*;
 fn the_stacks_instance_holds_the_hosts_settings_and_writes_them_to_their_block() {
     let kept = Directory::new();
     let directory = kept.0.clone();
-    let organization = uuid::Uuid::new_v4();
     let block = uuid::Uuid::new_v4();
     let blocks = SettingsBlocks {
         every_device: None,
         this_device: Some(*block.as_bytes()),
     };
 
-    let mut served = started(directory.clone(), organization);
+    let mut served = started(directory.clone());
     let held = stack::hold_settings(&mut served.connection, SettingsKind::Display, blocks);
     served.answer(held);
     let first = read(&mut served, 0, |_| true);
@@ -73,7 +72,7 @@ fn the_stacks_instance_holds_the_hosts_settings_and_writes_them_to_their_block()
     served.answer(stopped);
     drop(served);
 
-    let mut served = started(directory.clone(), organization);
+    let mut served = started(directory.clone());
     let held = stack::hold_settings(&mut served.connection, SettingsKind::Display, blocks);
     served.answer(held);
     let again = read(&mut served, 0, |_| true);
@@ -107,26 +106,17 @@ impl Drop for Directory {
     }
 }
 
-/// A guest over `directory` with a local account's stack started in `organization`.
-fn started(directory: PathBuf, organization: uuid::Uuid) -> Served {
+/// A guest over `directory` with the dev workspace's stack started: a local account's, added
+/// the first time, in its organization.
+fn started(directory: PathBuf) -> Served {
     let mut served = Served::new(directory);
     let config = StartConfig {
-        account: Account {
-            local: true,
-            server_url: String::new(),
-            token: String::new(),
-            account: *uuid::Uuid::from_u128(1).as_bytes(),
-            organization: *organization.as_bytes(),
-            identity: [7; 32],
-            display_name: "Guest".to_owned(),
-            email: "guest@example.com".to_owned(),
-        },
+        dev_workspace: true,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,
     };
-    let started = stack::start(&mut served.connection, config);
-    served.answer(started);
+    start_and_open(&mut served, config);
     served
 }
 

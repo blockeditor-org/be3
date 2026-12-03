@@ -665,7 +665,7 @@ impl Root {
     /// reached the same way, the watches of the one before ending.
     #[expect(
         dead_code,
-        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, 5g4"
+        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, 5g6"
     )]
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
         be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));

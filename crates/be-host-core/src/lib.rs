@@ -884,6 +884,74 @@ impl StackState {
         }
     }
 
+    /// Opens the dev workspace (be-host's `--dev-workspace`): the account of this device on
+    /// `remote_url`'s server, or a local one, named Dev and added if the device keeps none,
+    /// signed in with `token` if given, opens on its first organization. An organization
+    /// resumed already is the one it asks for: one chosen later is the person's to choose.
+    pub fn open_dev_workspace(&mut self, remote_url: Option<String>, token: Option<String>) {
+        self.dev_workspace = self.organization.is_none();
+        if self.signed_in {
+            return;
+        }
+        let server = match &remote_url {
+            Some(url) => ServerLocation::Remote(url.clone()),
+            None => ServerLocation::Local,
+        };
+        if let Some(account) = self
+            .book
+            .accounts()
+            .iter()
+            .find(|account| account.server == server)
+            .cloned()
+        {
+            self.switch_account(account);
+            return;
+        }
+        self.add_account_open = remote_url.is_some() && token.is_none();
+        self.begin_account_request(
+            AccountForm {
+                remote: remote_url.is_some(),
+                remote_url: remote_url.unwrap_or_default(),
+                authorization: String::new(),
+                display_name: "Dev".to_owned(),
+            },
+            token,
+        );
+    }
+
+    /// The block stack to run for the organization open, its data in `data_dir`, unless it runs
+    /// already or none can: no organization is open, or the account's identity is not known.
+    pub fn stack_config(&self, data_dir: std::path::PathBuf) -> Option<be_host_stack::Config> {
+        let organization = self.organization.as_ref()?.id;
+        let identity = self.identity?;
+        if be_host_stack::installed_for(self.account.id, organization) {
+            return None;
+        }
+        Some(be_host_stack::Config {
+            local: self.account.server == ServerLocation::Local,
+            server_url: self.server_url.clone(),
+            token: self.account.token.clone(),
+            account: self.account.id,
+            organization,
+            identity,
+            display_name: self.account.name.clone(),
+            email: self.account.email.clone(),
+            data_dir,
+            clock: be_block_client::Clock::real(),
+        })
+    }
+
+    /// Tells the editors what the organization open says of the account, as its stack starts:
+    /// the base of its links and its role.
+    pub fn publish_open(&self) {
+        let link_base = match self.server_url.is_empty() {
+            true => String::new(),
+            false => accounts::link_base(&self.server_url),
+        };
+        be_host_base::watches::publish::<be_sdk_api::LinkBaseWatch>(&link_base);
+        self.publish_role();
+    }
+
     pub fn switch_account(&mut self, account: Account) {
         let server_url = account.server.url();
         // What the host held for the account signed in before goes.

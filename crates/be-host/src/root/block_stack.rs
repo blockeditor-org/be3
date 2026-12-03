@@ -6,7 +6,7 @@
 //! then let go of on the host's side, since the root holds it while it shows it. The layer
 //! blocks of the settings the host applies itself it names to the root (`settings-blocks`), and
 //! applies what the root hands it of them (`apply-settings`); until the root reaches the stack
-//! through its instance (5g4) the host holds them itself, so it hands the root no writes
+//! through its instance (5g6) the host holds them itself, so it hands the root no writes
 //! (`settings-writes`).
 
 use be_wasm_root_api::{

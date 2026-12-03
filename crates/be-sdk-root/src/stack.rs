@@ -315,7 +315,7 @@ pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, String>>>>;
 
 /// Where the root reaches the block stack: its host, which serves the stack's calls on
 /// `be3:root` until the root spawns the stack itself, or the stack's instance the root spawned.
-/// Two ways only until the root always spawns it (plans/host_as_platform_adapter.md, 5g4),
+/// Two ways only until the root always spawns it (plans/host_as_platform_adapter.md, 5g6),
 /// which takes the host's way away. Each call starts as it is made, so calls go out in the
 /// order they are made whichever way they go.
 #[derive(Clone, Default)]

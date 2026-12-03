@@ -1,4 +1,4 @@
-use be_wasm_stack_api::{Account, StagedApp, StartConfig, SyncState, stack::embed as stack};
+use be_wasm_stack_api::{StagedApp, StartConfig, SyncState, stack::embed as stack};
 
 use super::*;
 
@@ -13,19 +13,9 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     ));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
-    let organization = uuid::Uuid::new_v4();
     let block = uuid::Uuid::new_v4();
     let config = StartConfig {
-        account: Account {
-            local: true,
-            server_url: String::new(),
-            token: String::new(),
-            account: *uuid::Uuid::from_u128(1).as_bytes(),
-            organization: *organization.as_bytes(),
-            identity: [7; 32],
-            display_name: "Guest".to_owned(),
-            email: "guest@example.com".to_owned(),
-        },
+        dev_workspace: true,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),
@@ -36,8 +26,7 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     };
 
     let mut served = Served::new(directory.clone());
-    let started = stack::start(&mut served.connection, config.clone());
-    served.answer(started);
+    start_and_open(&mut served, config.clone());
     let saving = stack::saving(&mut served.connection, 0);
     let first = served.answer(saving);
     assert!(!first.unsaved, "nothing is unsaved yet, got {first:?}");
@@ -71,16 +60,14 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     // Stopped in the step that made an edit, which waits for the counter's type module to start
     // in the new instance: the stop answers once the stack kept it.
     let mut again = Served::new(directory.clone());
-    let started = stack::start(&mut again.connection, config.clone());
-    again.answer(started);
+    start_and_open(&mut again, config.clone());
     let stopped = stack::stop(&mut again.connection);
     again.command(&format!("count {block} 4 9"));
     again.answer(stopped);
     drop(again);
 
     let mut last = Served::new(directory.clone());
-    let started = stack::start(&mut last.connection, config);
-    last.answer(started);
+    start_and_open(&mut last, config);
     assert_eq!(
         last.report(&format!("count {block} 0 9")),
         "counted 9",
