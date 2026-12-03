@@ -37,11 +37,11 @@ pub mod performance;
 pub mod pixels;
 pub mod program;
 
+mod requests;
 pub mod rich;
 pub mod screen_simulation;
 pub mod sight;
 pub mod software_keyboard;
-mod requests;
 mod test_ids;
 pub mod timer;
 pub mod touch_cursor;

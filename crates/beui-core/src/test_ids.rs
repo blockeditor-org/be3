@@ -1,8 +1,8 @@
 //! The test ids nodes are given (`@test_id`), both ways: the nodes each id names, and the ids
 //! each node has.
 
-use beui_types::NodeId;
 use be_lib_stable_hash::{HashMap, HashSet};
+use beui_types::NodeId;
 
 #[derive(Default)]
 pub(crate) struct NodeTestIds {
