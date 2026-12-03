@@ -82,6 +82,7 @@ pub use anchored::{
 pub use back_slide::{BackSlide, SlideCurves};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
+pub use be_lib_rank::{fuzzy_score, rank, substring_score};
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
@@ -163,9 +164,7 @@ pub use scroll::{
 pub use scrollbar::{
     Scrollbar, ScrollbarHandle, ScrollbarThumb, thumb_length, thumb_rect, thumb_start,
 };
-pub use search_list::{
-    SearchList, SearchListApi, SearchRowHandle, fuzzy_score, rank, substring_score,
-};
+pub use search_list::{SearchList, SearchListApi, SearchRowHandle};
 pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
 pub use selectable::{COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection};
 pub use sheet::{ModalSheet, Sheet, SheetGripHandle};

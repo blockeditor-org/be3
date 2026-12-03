@@ -249,6 +249,7 @@ members = [
     "crates/be-lib-datetime",
     "crates/be-lib-sequence",
     "crates/be-block-sqlite-schema",
+    "crates/be-lib-rank",
     "crates/be-lib-stable-hash",
     "crates/tabletop-api",
     "crates/tabletop-host",
