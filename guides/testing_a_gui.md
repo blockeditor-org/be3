@@ -70,7 +70,10 @@ reaches the editor and a call the app refuses fails the test. It holds each bloc
 (`hold`), applies the editor's operations and sends them back as the host would, and keeps what
 else the app sent (the `take_*` methods). Give it host-side state (view, chrome, a drag) through
 its own calls (`set_view`, `set_chrome`, `drag_block`): setting it on the `EditorHost` directly
-skips the protocol, and the session overwrites it on the next frame.
+skips the protocol, and the session overwrites it on the next frame. `drag_files` drags files
+over the editor as files dragged in from outside the window, each a name and its bytes, at a
+point in the view's points: hovers (`dropped` false) and the drop are separate calls, as the host
+sends them, and a drop need not follow a hover at its point (drive's `drop` jumps there).
 
 A hosted block's two sides (guides/blocks/hosted.md) each have an opening: `BeuiTest::hosting`
 runs the app's host component, with no screen, and `BeuiTest::joined` its editor as a Join
