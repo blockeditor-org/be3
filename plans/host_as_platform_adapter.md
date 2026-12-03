@@ -3742,6 +3742,14 @@ Each step lands on its own.
            hosting beside the host's, each stopped where it is kept.
        - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
          the slices above. drive's `synced` and `offline` stay host-side until 5g6.
+         - Built, 5g4f1: what the organization open needs each frame beside its stack, which
+           be-host's frame did alone: the organizations listed again once the stack connects,
+           contacts and share links polled (one opening another organization lists them again
+           and opens it), and what editors watch of the account published (contacts, storage,
+           mutes, what its settings keep offline, the reads kinds' layers). be-host-core's
+           `StackState::serve_open`, which be-host's frame and `InstanceCore::run` both call;
+           the instance forgets what it published for an organization as another opens, as
+           be-host does.
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
          reorder, place, copy, restore), which must land before the switch (5g6). Until then
          the instance drops these commands under `--root`, where be-host does them today.

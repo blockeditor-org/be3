@@ -138,6 +138,12 @@ pub struct StackState {
     /// The block of the session this device shows, while the organization's blocks are open
     /// and the stack lists it (`ensure_session`, kept by whoever runs the stack each frame).
     pub showing: Option<Uuid>,
+    /// Whether the block stack was connected to its server at the last `serve_open`, which
+    /// lists the organizations again once it connects.
+    connected: bool,
+    /// The organization a share link opened elsewhere, opened once the organizations listed
+    /// again name it.
+    opening_after_link: Option<Uuid>,
 }
 
 pub type Account = SavedAccount;
@@ -274,6 +280,8 @@ impl StackState {
             choosing_session: false,
             set_up_profile: None,
             showing: None,
+            connected: false,
+            opening_after_link: None,
         })
     }
 
@@ -888,6 +896,75 @@ impl StackState {
         });
     }
 
+    /// What the organization open needs each frame while its block stack runs, whoever runs it
+    /// (be-host's frame, the stack's instance): the organizations listed again once the stack
+    /// connects, the contacts and share links polled, an organization a share link opened
+    /// elsewhere opened, and what its editors watch of the account (its contacts, storage and
+    /// mutes, what its settings keep offline, the reads kinds' layers) published, `changes`
+    /// being what the block stack changed since the last call.
+    pub fn serve_open(&mut self, changes: &be_host_stack::Changes) {
+        let connected = be_host_stack::status().connected;
+        if connected && !self.connected {
+            self.retry_organizations();
+        }
+        self.connected = connected;
+        let ready = self.organization.as_ref().is_some_and(|organization| {
+            be_host_stack::installed_for(self.account.id, organization.id)
+        });
+        let local = self.account.server == ServerLocation::Local;
+        let base = accounts::link_base(&self.server_url);
+        self.contacts.poll(&base, ready, local);
+        self.share_links.poll(&base, ready, local);
+        let current = self
+            .organization
+            .as_ref()
+            .map(|organization| organization.id);
+        if let Some(elsewhere) = self.share_links.take_elsewhere(current) {
+            // Listed again, so a guest's new organization is among them, then opened.
+            self.opening_after_link = Some(elsewhere);
+            self.organizations_loaded = false;
+            self.begin_organization_request(OrganizationOperation::Load);
+        }
+        if self.organizations_loaded
+            && let Some(wanted) = self.opening_after_link
+            && let Some(organization) = self
+                .organizations
+                .iter()
+                .find(|organization| organization.id == wanted)
+                .cloned()
+        {
+            self.opening_after_link = None;
+            self.open_organization(organization);
+        }
+        if changes.contacts {
+            self.contacts.publish();
+        }
+        publish_storage(changes.storage);
+        if changes.mutes {
+            publish_mutes();
+        }
+        if self.root_settings.loaded() {
+            let settings = &self.root_settings;
+            let company = self
+                .organization
+                .as_ref()
+                .filter(|organization| {
+                    organization.kind == be_block_protocol::OrganizationKind::Company
+                })
+                .map(|organization| organization.id);
+            be_host_stack::offline_choice::publish(
+                &settings.offline_settings(self.client, company),
+                settings.workspaces(),
+                company.is_none(),
+            );
+            for (kind, layers) in
+                settings.reads_moved(be_host_stack::unread::kinds, changes, self.client)
+            {
+                be_host_stack::unread::publish(kind, layers);
+            }
+        }
+    }
+
     pub fn retry_organizations(&mut self) {
         if self.pending_organization_request.is_some() || self.reauth.is_some() {
             return;
@@ -1179,3 +1256,33 @@ impl StackState {
 
 #[cfg(test)]
 mod tests;
+
+/// Follows the account's storage while an editor watches it, and publishes each answer.
+fn publish_storage(changed: bool) {
+    be_host_stack::watch_storage(be_host_base::watches::watched::<
+        be_sdk_api::StorageUsageWatch,
+    >());
+    if !changed {
+        return;
+    }
+    let usage = be_host_stack::storage_usage().map(|usage| be_sdk_api::AccountStorage {
+        held: usage.held,
+        pending: usage.pending,
+        quota: usage.quota,
+    });
+    be_host_base::watches::publish::<be_sdk_api::StorageUsageWatch>(&usage);
+}
+
+/// Publishes the account's mutes, which the block stack read anew.
+fn publish_mutes() {
+    let mutes = be_host_stack::mutes().map(|mutes| {
+        mutes
+            .into_iter()
+            .map(|(block, mode)| be_sdk_api::BlockMute {
+                block: block.into_bytes(),
+                mode: be_host_stack::app_graph::mute_to(mode),
+            })
+            .collect::<Vec<_>>()
+    });
+    be_host_base::watches::publish::<be_sdk_api::MutesWatch>(&mutes);
+}
