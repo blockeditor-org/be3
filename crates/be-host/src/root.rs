@@ -755,10 +755,14 @@ impl beui::native::Program for RootShell {
         if std::mem::take(&mut self.active) {
             self.document.note_input();
         }
-        self.hurried = context.hurried();
+        let was_hurried = std::mem::replace(&mut self.hurried, context.hurried());
         if self.hurried {
             be_host_stack::seal_owed();
-            self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+            // Told as a hurried stretch begins, not each frame of it, which would leave the root
+            // something to hear every frame.
+            if !was_hurried {
+                self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+            }
         }
         // The desktop host before the core, as be-host's own UI steps them (`Shell::update`): a
         // window it took in this frame is in the list the core publishes in it.
