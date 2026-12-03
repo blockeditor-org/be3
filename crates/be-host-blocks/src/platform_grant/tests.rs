@@ -5,6 +5,7 @@ use super::*;
 
 mod a_granted_instance_hears_what_is_published_and_its_calls_are_taken;
 mod an_extension_is_granted_only_to_an_app_that_names_it_on_a_host_that_offers_it;
+mod only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls;
 
 fn app(extensions: &[&str]) -> AppManifest {
     AppManifest {
@@ -27,6 +28,12 @@ fn app(extensions: &[&str]) -> AppManifest {
     }
 }
 
+/// A handle no other test's instance has, as the shells are the process's.
+fn fresh_instance() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// An instance's end of its channel, with the guest's end it talks to.
 struct Ends {
     guest: Connection,
@@ -36,7 +43,11 @@ struct Ends {
 
 impl Ends {
     fn granted(extension: &str) -> Self {
-        let make = grant(&app(&[extension]), extension).expect("granted");
+        Self::granted_as(extension, &app(&[extension]), fresh_instance())
+    }
+
+    fn granted_as(extension: &str, app: &AppManifest, instance: u64) -> Self {
+        let make = grant(app, extension, instance).expect("granted");
         Self {
             guest: Connection::new(Side::Guest),
             host: Connection::new(Side::Host),

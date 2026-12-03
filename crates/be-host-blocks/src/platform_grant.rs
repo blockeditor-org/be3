@@ -18,9 +18,49 @@ use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
 
 use be_host_base::watches::GrantedPart;
 
-/// Makes the interface of `extension` for an instance of `app`, or says why it may not have it:
-/// its manifest does not name it, or this host offers none of its interfaces.
-pub fn grant(app: &AppManifest, extension: &str) -> Result<MakeInterface, String> {
+/// Each granted instance's standing as the session's shell, by its handle as the root names it:
+/// one flag for every extension it holds, the steps that answer its interfaces, and whether its
+/// app may be the shell at all (`published::can_be_shell`).
+struct Shell {
+    flag: Arc<AtomicBool>,
+    steps: Vec<Arc<dyn Fn() + Send + Sync>>,
+    can_be: bool,
+}
+
+static SHELLS: Mutex<Option<HashMap<u64, Shell>>> = Mutex::new(None);
+
+fn with_shells<R>(act: impl FnOnce(&mut HashMap<u64, Shell>) -> R) -> R {
+    let mut shells = SHELLS.lock().unwrap_or_else(PoisonError::into_inner);
+    let shells = shells.get_or_insert_with(HashMap::default);
+    // An instance whose interfaces all went holds its flag here alone.
+    shells.retain(|_, shell| Arc::strong_count(&shell.flag) > 1);
+    act(shells)
+}
+
+/// Names `instance` the one whose editor is the session's shell (`be3:root`'s `set-shell`, the
+/// root's word): it alone hears and makes the shell's watches and calls, and only if its app may
+/// be the shell. Every other granted instance loses them, and each that changed is asked for a
+/// step to end or start what it holds.
+pub fn set_shell(instance: Option<u64>) {
+    let steps: Vec<_> = with_shells(|shells| {
+        shells
+            .iter()
+            .filter_map(|(key, shell)| {
+                let is = Some(*key) == instance && shell.can_be;
+                (shell.flag.swap(is, Ordering::Relaxed) != is).then(|| shell.steps.clone())
+            })
+            .flatten()
+            .collect()
+    });
+    for step in steps {
+        step();
+    }
+}
+
+/// Makes the interface of `extension` for the instance `instance` (its handle, as the root names
+/// it) of `app`, or says why it may not have it: its manifest does not name it, or this host
+/// offers none of its interfaces.
+pub fn grant(app: &AppManifest, extension: &str, instance: u64) -> Result<MakeInterface, String> {
     let Some(extension) = extension_of(&format!("{extension}/")) else {
         return Err(format!("{extension} is no extension"));
     };
@@ -33,7 +73,19 @@ pub fn grant(app: &AppManifest, extension: &str) -> Result<MakeInterface, String
     if !offers_any(extension) {
         return Err(format!("this host offers nothing of {extension}"));
     }
-    let shell = Arc::new(AtomicBool::new(false));
+    let can_be = crate::published::can_be_shell(app);
+    let shell = with_shells(|shells| {
+        Arc::clone(
+            &shells
+                .entry(instance)
+                .or_insert_with(|| Shell {
+                    flag: Arc::new(AtomicBool::new(false)),
+                    steps: Vec::new(),
+                    can_be,
+                })
+                .flag,
+        )
+    });
     // Granted on the host's thread, whose published values the part reads, though the instance's
     // own thread makes it.
     let scope = be_host_base::watches::publishing_scope();
@@ -41,7 +93,12 @@ pub fn grant(app: &AppManifest, extension: &str) -> Result<MakeInterface, String
         let part = be_host_base::watches::granted_part(scope);
         part.lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .wake_with(step);
+            .wake_with(Arc::clone(&step));
+        with_shells(|shells| {
+            if let Some(held) = shells.get_mut(&instance) {
+                held.steps.push(step);
+            }
+        });
         Box::new(PlatformInterface {
             extension,
             shell: Arc::clone(&shell),
@@ -170,6 +227,24 @@ impl Interface for PlatformInterface {
     }
 
     fn poll(&mut self, connection: &mut Connection) {
+        // No longer the shell: what only the shell holds ends, and its calls not taken yet go.
+        if !self.shell() {
+            let ended: Vec<OpId> = self
+                .watches
+                .iter()
+                .filter(|(_, (open, _, _))| crate::published::shell_only(*open))
+                .map(|(op, _)| *op)
+                .collect();
+            for op in ended {
+                if let Some((open, mut watch, _)) = self.watches.remove(&op) {
+                    watch.end(connection);
+                    connection.complete(op, Outcome::Err(OpError::Denied));
+                    self.part().close(open);
+                }
+            }
+            self.part()
+                .drop_calls(crate::published::shell_only_call);
+        }
         let part = Arc::clone(&self.part);
         let part = part.lock().unwrap_or_else(PoisonError::into_inner);
         for (open, watch, set) in self.watches.values_mut() {

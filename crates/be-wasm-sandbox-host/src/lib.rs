@@ -78,11 +78,14 @@ pub struct Capabilities {
     pub platform: Option<Platform>,
 }
 
-/// Makes the interface of the extension `extension` for an instance of the staged app `app`, or
-/// says why it may not have it: its manifest does not name it, or the host offers nothing of it.
+/// Makes the interface of the extension `extension` for the instance `instance` (its handle, as
+/// the root names it) of the staged app `app`, or says why it may not have it: its manifest does
+/// not name it, or the host offers nothing of it.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Platform = Arc<
-    dyn Fn(&str, &str) -> Result<be_wasm_host::capabilities::MakeInterface, String> + Send + Sync,
+    dyn Fn(&str, &str, u64) -> Result<be_wasm_host::capabilities::MakeInterface, String>
+        + Send
+        + Sync,
 >;
 
 /// Finds a staged app's type module by the app's id, or says why there is none.
@@ -548,7 +551,12 @@ impl Server {
     /// What `asked` grants an instance, if this guest may grant it: an app and an instance granted
     /// the sandbox may grant nothing, and the root only what its host lets it
     /// (`set_capabilities`).
-    fn grants(&self, asked: Vec<api::Grant>, app: Option<&str>) -> Result<sandbox::Grants, String> {
+    fn grants(
+        &self,
+        asked: Vec<api::Grant>,
+        app: Option<&str>,
+        instance: OpId,
+    ) -> Result<sandbox::Grants, String> {
         if asked.is_empty() {
             return Ok(sandbox::Grants::default());
         }
@@ -568,7 +576,9 @@ impl Server {
                 api::Grant::Files(name) => grants.files = Some(self.files(&name)?),
                 api::Grant::Extension(extension) => {
                     let app = app.ok_or("only a staged app's module is granted an extension")?;
-                    grants.interfaces.push(self.extension(app, &extension.name)?);
+                    grants
+                        .interfaces
+                        .push(self.extension(app, &extension.name, instance)?);
                 }
             }
         }
@@ -598,17 +608,18 @@ impl Server {
         &self,
         app: &str,
         name: &str,
+        instance: OpId,
     ) -> Result<be_wasm_host::capabilities::MakeInterface, String> {
         let platform = self
             .capabilities
             .platform
             .as_ref()
             .ok_or_else(|| "this host lets its guest grant no extension".to_owned())?;
-        platform(app, name)
+        platform(app, name, instance)
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn extension(&self, _: &str, _: &str) -> Result<(), String> {
+    fn extension(&self, _: &str, _: &str, _: OpId) -> Result<(), String> {
         Err(web::NO_GRANTS_YET.to_owned())
     }
 
@@ -720,7 +731,7 @@ impl Server {
                     Some(_) => config.memory_limit.min(WORKER_MEMORY_LIMIT),
                     None => config.memory_limit,
                 };
-                let grants = self.grants(config.grants, app.as_deref());
+                let grants = self.grants(config.grants, app.as_deref(), resource.op());
                 let instance = source.and_then(|source| {
                     let grants = grants?;
                     sandbox::spawn(

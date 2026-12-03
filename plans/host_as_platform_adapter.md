@@ -3859,16 +3859,17 @@ Each step lands on its own.
            instance, so a revision preview's editor in a granted instance now makes published
            calls, which be-host's own runtimes refuse it (as the shell flag, 5g4i3); grants per
            editor would restore it (the decision's "Under study: the editor as a grant").
-         - 5g4i3. The shell. Each `PlatformInterface` holds a shell flag, false as it starts.
-           `be3:root` gains `set-shell(instance)`: the root names the instance its session's
-           editor runs in (its own choice under `Reach::Host`, the instance's under
-           `Reach::Instance`), and the host sets the flag only on an instance of an app that
-           `can_be_shell`, clearing every other's, which ends its shell-only watches and drops
-           its shell-only calls. The flag is per instance, so another editor of the shell's app
-           makes the shell's calls too: apps are trusted, and the editor as a grant
-           (the decision's section under study) would make it per editor. Tests: only the
-           named instance of a shell-capable app hears and makes the shell's calls; another named
-           after it takes them over.
+         - Built, 5g4i3. The shell. Each granted instance has one shell flag, false as it starts,
+           kept by its handle (be-host-blocks' `platform_grant`, the handle the sandbox passes
+           `Capabilities::platform`). `be3:root` gained `set-shell(instance)`: the root names
+           the instance its session's editor runs in as it spawns it (be-root's `load_session`,
+           whichever reach), and be-host applies it each frame (`Root::take_shell`,
+           `platform_grant::set_shell`), setting the flag only on an instance of an app that
+           `can_be_shell` and clearing every other's; an instance that loses it ends its
+           shell-only watches (answered `Denied`) and drops its shell-only calls. The flag is per
+           instance, so another editor of the shell's app makes the shell's calls too: apps are
+           trusted, and the editor as a grant (the decision's section under study) would make
+           it per editor.
        - 5g4j. The services a root gives its apps as guest-served grants: be-wasm-capabilities-host's
          router (`Serving::ours`, `unparented`, the `Interface` trait) moves into a crate a guest
          links, and the root installs an `Interface` on each app channel it forwards that claims
