@@ -151,9 +151,10 @@ impl Document {
             {
                 continue;
             }
-            let (Some(placed), Some(held)) =
-                (rects.placed(&boundary), self.placements.get(boundary).copied())
-            else {
+            let (Some(placed), Some(held)) = (
+                rects.placed(&boundary),
+                self.placements.get(boundary).copied(),
+            ) else {
                 continue;
             };
             let transform = rects.transform(held.given.space);

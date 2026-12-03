@@ -38,7 +38,13 @@ impl Document {
         }
         self.place_after_layout(ctx);
         let (window_damage, window_moves) = self.paint_frame(ctx, rect, &mut measurement);
-        self.publish_frame(ctx, rect, measurement, window_damage.as_ref(), &window_moves);
+        self.publish_frame(
+            ctx,
+            rect,
+            measurement,
+            window_damage.as_ref(),
+            &window_moves,
+        );
     }
 
     /// Follows the viewport `rect` and the context's scale and fonts, relaying out or
