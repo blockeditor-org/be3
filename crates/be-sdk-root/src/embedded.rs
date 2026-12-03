@@ -2690,6 +2690,9 @@ thread_local! {
         const { RefCell::new((None, None)) };
     /// How many catalogs the apps were told, which counts the one told next.
     static TOLD_TYPES: Cell<u64> = const { Cell::new(0) };
+    /// Which hearing of the stack's catalog is the one that tells the apps: each new one, and
+    /// the hearing of the catalog ending, ends those before it (`hear_catalog_through`).
+    static CATALOG_EPOCH: Cell<u64> = const { Cell::new(0) };
     /// The apps whose editors the root's host opened, by their instances' handles, which hear
     /// what the host sends them (`host.forwarded`).
     static RELAYS: RefCell<HashMap<u64, Weak<RefCell<State>>>> = RefCell::default();
@@ -2723,6 +2726,17 @@ pub fn staged_apps() -> Vec<be_wasm_root_api::FoundApp> {
     TYPES
         .with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
         .unwrap_or_default()
+}
+
+/// The catalog the apps the root runs were last told, and which telling it was (counted from
+/// 1): none until both its halves were heard, the stack's and the host's program editors. A
+/// root reads it to list block types and editors itself; `when_apps_change` says it changed.
+pub fn told_catalog() -> Option<(u64, Catalog)> {
+    TYPES.with_borrow(|types| {
+        types
+            .as_ref()
+            .map(|types| (types.generation, types.catalog.clone()))
+    })
 }
 
 /// Relays the app `state` runs as `handle` what the root's host sends it, hearing the host
@@ -2762,19 +2776,26 @@ async fn hear_types() {
             tell_types();
         }
     }
+    // The stack's catalog heard ends with it, and what was heard goes: a root that hears the
+    // catalog again tells its apps nothing until both halves are heard afresh.
+    CATALOG_EPOCH.set(CATALOG_EPOCH.get() + 1);
+    HEARD_TYPES.set((None, None));
     HEARING_TYPES.set(false);
 }
 
-/// Hears the stack's catalog through `reach` while the root reaches the stack that way, once it
-/// hears the catalog at all: the stack spawned again is heard afresh (`stack::reach_through`).
+/// Hears the stack's catalog through `reach` while the root reaches the stack that way and no
+/// later hearing replaced this one, once it hears the catalog at all: the stack spawned again
+/// is heard afresh (`stack::reach_through`), and the hearing before it ends.
 pub(crate) fn hear_catalog_through(reach: crate::stack::Reach) {
     if !HEARING_TYPES.get() {
         return;
     }
+    let epoch = CATALOG_EPOCH.get() + 1;
+    CATALOG_EPOCH.set(epoch);
     be_wasm_ops::guest::spawn(async move {
         let mut seen = 0;
         while let Ok(heard) = reach.block_types(seen).await {
-            if !crate::stack::reaches_by(&reach) {
+            if CATALOG_EPOCH.get() != epoch || !crate::stack::reaches_by(&reach) {
                 return;
             }
             seen = heard.generation;

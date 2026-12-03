@@ -19,6 +19,7 @@ pub mod members;
 pub mod placing;
 pub mod published;
 pub mod quick_open;
+pub mod read_from;
 pub mod reveals;
 pub mod serving;
 #[cfg(be_guest)]

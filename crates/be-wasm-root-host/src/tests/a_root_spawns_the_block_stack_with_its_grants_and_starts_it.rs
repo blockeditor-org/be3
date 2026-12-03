@@ -5,8 +5,9 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
 use be_sdk_root_testing::{
-    CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, RESPAWNS_STACK, SESSION_NAMED,
-    SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
+    CATALOG_TOLD, CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, PROGRAM_EDITOR,
+    RESPAWNS_STACK, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO,
+    STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{LayerSettings, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite};
@@ -192,6 +193,39 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         assert!(!left.is_zero(), "{what} within the deadline");
         let _ = woken.recv_timeout(left);
     };
+    // The catalog the root tells its apps merges the stack's, which it hears through the
+    // instance, with the host's program editors (`host.program-editors`): none is told while the
+    // host lists none yet, and once it does, its program editor is in the catalog once.
+    let told = |page: &str| -> Option<(u64, usize)> {
+        let (generation, programs) = page.strip_prefix(CATALOG_TOLD)?.split_once(' ')?;
+        Some((generation.parse().ok()?, programs.parse().ok()?))
+    };
+    assert!(
+        !pages.iter().any(|(page, _)| told(page).is_some()),
+        "no catalog is told before the host's program editors are heard, told {pages:?}"
+    );
+    root.show_program_editors(be_sdk_api::ops::encode(&vec![
+        be_sdk_api::EditorDescriptor {
+            editor: [7; 16],
+            edits: be_sdk_api::Edits::Any,
+            name: PROGRAM_EDITOR.to_owned(),
+            icon_codepoint: String::new(),
+            extensions: vec!["txt".to_owned()],
+            exporters: Vec::new(),
+        },
+    ]));
+    let mut first = None;
+    until(
+        &mut root,
+        "the root tells its apps the catalog with the host's program editor in it",
+        &mut |root: &mut Root| {
+            first = first.or(root.take_pages().iter().find_map(|(page, _)| told(page)));
+            first.is_some()
+        },
+    );
+    let (first, programs) = first.expect("a catalog is told");
+    assert_eq!(programs, 1, "the host's program editor is told once");
+
     let none = SettingsBlocks {
         every_device: None,
         this_device: None,
@@ -259,20 +293,24 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         be_lib_ui_types::input::encode(&chord(RESPAWNS_STACK, Modifiers::NONE)),
     )
     .expect("the root takes input");
-    let (mut dropped, mut reapplied) = (false, false);
+    // The new instance's catalog is heard and told the apps afresh, the host's program editor
+    // still in it once: the hearing of the one before ended.
+    let (mut dropped, mut reapplied, mut retold) = (false, false, false);
     until(
         &mut root,
-        "the instance before is dropped and the new one's settings are applied",
+        "the instance before is dropped, the new one's settings are applied and its catalog told",
         &mut |root: &mut Root| {
-            dropped |= root
-                .take_pages()
-                .iter()
-                .any(|(page, _)| page == STACK_LET_GO);
+            let pages = root.take_pages();
+            dropped |= pages.iter().any(|(page, _)| page == STACK_LET_GO);
+            for (generation, programs) in pages.iter().filter_map(|(page, _)| told(page)) {
+                assert_eq!(programs, 1, "the host's program editor is told once");
+                retold |= generation > first;
+            }
             reapplied |= root
                 .take_applied_settings()
                 .iter()
                 .any(|(kind, _)| *kind == SettingsKind::Display);
-            dropped && reapplied
+            dropped && reapplied && retold
         },
     );
 

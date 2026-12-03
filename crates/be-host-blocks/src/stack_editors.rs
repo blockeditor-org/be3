@@ -43,12 +43,9 @@ pub struct StackEditors {
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
     /// index has not answered yet, which the step wants searched.
     searching: Vec<String>,
-    /// The catalog of the apps staged as last read, with the apps it was read from: read again
-    /// only once they are others (`block_types`).
-    catalog: Option<(
-        Arc<be_host_stack::discovery::Apps>,
-        be_wasm_stack_api::BlockCatalog,
-    )>,
+    /// The apps staged the catalog was last read from: read again only once they are others
+    /// (`changed_block_types`).
+    catalog_of: crate::read_from::ReadFrom<be_host_stack::discovery::Apps>,
 }
 
 impl StackEditors {
@@ -303,12 +300,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
     }
 
-    fn block_types(&mut self) -> be_wasm_stack_api::BlockCatalog {
+    fn changed_block_types(&mut self) -> Option<be_wasm_stack_api::BlockCatalog> {
         let apps = be_host_stack::discovery::apps();
-        if let Some((read, catalog)) = &self.catalog
-            && Arc::ptr_eq(read, &apps)
-        {
-            return catalog.clone();
+        if !self.catalog_of.changed(&apps) {
+            return None;
         }
         let manifests = apps.manifests();
         let types = crate::serving::AppCatalog::of(&manifests);
@@ -325,8 +320,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 })
                 .collect(),
         };
-        self.catalog = Some((apps, catalog.clone()));
-        catalog
+        Some(catalog)
     }
 
     fn find_blocks(&mut self, text: &str) -> Option<Vec<be_wasm_stack_api::OpenableBlock>> {
