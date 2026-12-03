@@ -25,7 +25,9 @@ fn budget() -> (std::ops::RangeInclusive<u64>, usize) {
 /// draws the same frames, and leaves no more reactive values alive the second time.
 #[test]
 fn seeded_input_keeps_the_demo_painting_settled_and_deterministic() {
-    beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
+    beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(
+        beui_devtools::PaintVerifier::new(),
+    )));
     // A panic in a frame aborts the wasm test, so it says which frame of which seed and run.
     let reported: std::sync::Arc<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync> =
         std::sync::Arc::from(std::panic::take_hook());

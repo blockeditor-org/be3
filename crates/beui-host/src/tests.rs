@@ -1415,7 +1415,9 @@ impl Harness {
 
     fn start(mut document: Document, viewport: Vec2, hosting: bool) -> Self {
         use crate::native::testing::{Showing, Stepped};
-        beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
+        beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(
+            beui_devtools::PaintVerifier::new(),
+        )));
         crate::inspector::install(&mut document);
         let window = beui_core::window::WindowSize {
             size: viewport,
