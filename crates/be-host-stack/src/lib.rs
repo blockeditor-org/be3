@@ -414,6 +414,7 @@ impl Stack {
         if handed.is_empty() {
             return taken;
         }
+        taken.took = true;
         for handed in handed {
             match handed.update {
                 Some(seen::Update::Whole(seen)) => self.base = *seen,
@@ -536,6 +537,8 @@ impl Drop for Stack {
 /// What taking the worker's updates has to tell, once the stack is let go of (`Stack::catch_up`).
 #[derive(Default)]
 struct Taken {
+    /// Whether the worker had handed over anything since the last take.
+    took: bool,
     changes: Changes,
     answers: Vec<(replies::Waiting, Option<Vec<u8>>)>,
     notices: Vec<seen::Notice>,
@@ -575,18 +578,25 @@ pub fn take_updates_in_frame() {
 /// other. So a callback the taking thread runs as it tells must not block on another thread that
 /// takes: that take waits for the callback, and the two never finish.
 pub fn take_updates() {
+    take_any_updates();
+}
+
+/// `take_updates`, answering whether the worker had handed over anything to take.
+fn take_any_updates() -> bool {
     let me = std::thread::current().id();
     let (taken, number) = {
         let mut held = stack().lock().unwrap_or_else(PoisonError::into_inner);
         (held.as_mut().map(Stack::catch_up), telling::began(me))
     };
     let told = telling::Told(number);
+    let took = taken.as_ref().is_some_and(|taken| taken.took);
     if let Some(taken) = taken {
         taken.tell();
     }
     drop(told);
     #[cfg(not(target_arch = "wasm32"))]
     telling::await_earlier(me, number);
+    took
 }
 
 /// The takes whose updates are not told yet (`take_updates`), by the order they took in.
@@ -2185,25 +2195,30 @@ pub fn finish_commands(limit: std::time::Duration) -> bool {
     true
 }
 
-/// Takes the worker's updates and, unless `done` then holds, waits for the worker to hand over
-/// more and takes those: one step of a test whose stack is taken by frames
+/// Takes the worker's updates and, unless that took any or `done` then holds, waits for the
+/// worker to hand over more and takes those: one step of a test whose stack is taken by frames
 /// (`take_updates_in_frame`) and that waits on what a reply's callback does. The callback runs
 /// only as updates are taken, and a served command's answer makes none of the progress
-/// `wait_until` waits on. Panics after `WAIT_LIMIT` without an update, naming `what`.
+/// `wait_until` waits on. What this take took may need the caller's own pass to act on (a graph
+/// change wakes the host, and posts no letter), so it returns for that pass rather than waiting
+/// for an update past one it holds already, which may never come. Panics after `WAIT_LIMIT`
+/// without an update, naming `what`.
 #[cfg(not(target_arch = "wasm32"))]
 #[track_caller]
 pub fn take_updates_or_wait(what: &str, done: impl Fn() -> bool) {
     let handover = with_stack(|stack| Arc::clone(&stack.handover)).expect("the stack is running");
     let puts = handover.puts();
-    take_updates();
-    if done() {
+    if take_any_updates() || done() {
         return;
     }
     let until = std::time::Instant::now() + WAIT_LIMIT;
-    assert!(
-        handover.wait_past(puts, Some(until)),
-        "the stack never handed over {what}"
-    );
+    if !handover.wait_past(puts, Some(until)) {
+        panic!(
+            "the stack never handed over {what}\n  busy: {:?}\n  not in step with the server: {:?}",
+            busy(false),
+            unsynced()
+        );
+    }
     take_updates();
 }
 
