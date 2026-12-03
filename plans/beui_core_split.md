@@ -90,6 +90,6 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
     its scale (the platform's pixels per point, zoom, what applies) is `Scale` (`scale.rs`); its
     pacing and a driver's holds are `Pacing` (`pacing.rs`). With step 15, its action registry
     goes with `actions.rs`.
-20. `rich.rs` and the shaped text it lays out (`Galley`, `GalleyLine`, `Glyph`, `Wraps`) are the
-    `beui-text-layout` crate; the core shapes (`FontBackend`) and paints them
+20. Done: `rich.rs` and the shaped text it lays out (`Galley`, `GalleyLine`, `Glyph`, `Wraps`) are
+    the `beui-text-layout` crate; the core shapes (`FontBackend`) and paints them
     (`Painter::rich_runs`).
