@@ -3826,10 +3826,11 @@ Each step lands on its own.
        - 5g4i. The platform's published interfaces reach apps as grants
          (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md), replacing 5g4h1's
          relay. Before 5g5.
-         - 5g4i1. be-host-base's `watches` publishes process-wide: what is published moves from a
-           thread_local to a store any thread reads, with its revision, and a registry of granted
+         - Built, 5g4i1. be-host-base's `watches` publishes for any thread to read: what is published
+           moves from a thread_local to a store kept by publishing thread, which a granted part
+           reads from its instance's thread (`GrantedPart::value`), and a registry of granted
            parts (a `Weak` each: the watches it holds open and how often each was opened, and
-           its calls, at most `published::MAX_CALLS` of a method) sits beside `WatchHost` and the
+           its calls, at most `watches::MAX_GRANTED_CALLS` of a method) sits beside `WatchHost` and the
            relayed part: `watched`, `openings` and `take_calls` read it, and a part whose
            instance stopped is forgotten as its `Weak` dies. Tests: a part's opens and openings
            count, its calls are taken, a dropped one is forgotten.
