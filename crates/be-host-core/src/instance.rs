@@ -98,9 +98,16 @@ impl InstanceCore {
             state.publish_open();
             be_host_stack::start(config);
         }
+        let changes = self.changes.take();
+        state.root_settings.heard(&changes);
+        // What its editors watch of the account, polled and published as be-host's frame does.
+        state.serve_open(&changes);
+        // An organization a share link opened: what the one before held goes first.
+        if !state.events.is_empty() {
+            return;
+        }
         // The session it shows, once the stack lists its block; none while the person chooses
         // another.
-        state.root_settings.heard(&self.changes.take());
         if state.choosing_session {
             state.ensure_settings();
         } else {
@@ -130,10 +137,14 @@ impl InstanceCore {
                 StackEvent::SignInPage(page) => self.pages.push(page),
                 // The block stack of the organization open before stops: `run` starts the next
                 // one's.
+                // What the one before published for its editors goes with it, as be-host's own
+                // frame forgets it.
                 StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
                     if self.running {
                         be_host_stack::stop();
                     }
+                    be_host_stack::offline_choice::forget();
+                    be_host_stack::unread::forget();
                 }
                 // Natively a local account's storage is kept: the web's asking to keep it is
                 // its root's (plans/host_as_platform_adapter.md, 5g5).

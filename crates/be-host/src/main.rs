@@ -42,10 +42,10 @@ use be_block::DisplaySettings;
 use be_block_content::Root;
 use be_block_graph::{Access, BlockParent};
 use be_block_input::InputSettings;
-use be_block_protocol::{Organization, OrganizationRole};
+use be_block_protocol::OrganizationRole;
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
 use be_host_core::root_settings;
-use be_host_core::{Account, Joining, OrganizationOperation, StackEvent, StackState, workspaces};
+use be_host_core::{Account, Joining, StackEvent, StackState, workspaces};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
 #[cfg(target_os = "linux")]
@@ -629,11 +629,8 @@ struct HostCore {
     /// A local account was just made: its stack's start says so if the browser will not keep
     /// its storage.
     tell_unkept_storage: bool,
-    be_connected: bool,
     warmed: bool,
     apps_in_use: Vec<String>,
-    /// An organization a share link opened into, which the host opens once it lists it.
-    opening_after_link: Option<Uuid>,
     /// What the host stack changed since the last frame.
     stack_changes: be_host_stack::ChangeWatch,
     /// What a pressed notification's block last waited on (the open organization, how many
@@ -989,10 +986,8 @@ impl HostCore {
             #[cfg(not(target_os = "android"))]
             root_dialogs: Vec::new(),
             tell_unkept_storage: false,
-            be_connected: false,
             warmed: false,
             apps_in_use: Vec::new(),
-            opening_after_link: None,
             stack_changes: be_host_stack::ChangeWatch::new(),
             #[cfg(any(target_arch = "wasm32", target_os = "android"))]
             pressed_waiting_on: None,
@@ -1432,13 +1427,6 @@ impl HostCore {
         self.hear_stack();
     }
 
-    /// Opens `organization`: the block stack's state opens it, and what the host held for the
-    /// one open before goes.
-    fn open_organization(&mut self, organization: Organization) {
-        self.stack.open_organization(organization);
-        self.hear_stack();
-    }
-
     /// Signs out at `url` the account signed in with `token`, the `last` the device keeps.
     fn sign_out(&self, url: String, token: String, last: bool) {
         #[cfg(target_arch = "wasm32")]
@@ -1469,14 +1457,6 @@ impl HostCore {
         self.shell = None;
         self.input.set_layers(Default::default());
         self.display.set_layers(Default::default());
-    }
-
-    fn notice_reconnect(&mut self) {
-        let connected = be_host_stack::status().connected;
-        if connected && !self.be_connected {
-            self.stack.retry_organizations();
-        }
-        self.be_connected = connected;
     }
 
     /// Signs in to `account`: the block stack's state switches to it, and what the host held
@@ -2932,59 +2912,16 @@ impl HostCore {
         self.stack.root_settings.heard(&changes);
         self.input.heard(&changes);
         self.display.heard(&changes);
-        self.sync_local_settings(&changes);
+        self.sync_local_settings();
         self.programs.frame();
         self.sync_be_stack();
-        self.notice_reconnect();
-        let ready = self
-            .stack
-            .organization
-            .as_ref()
-            .is_some_and(|organization| {
-                be_host_stack::installed_for(self.stack.account.id, organization.id)
-            });
-        let local = self.stack.account.server == ServerLocation::Local;
-        self.stack
-            .contacts
-            .poll(&accounts::link_base(&self.stack.server_url), ready, local);
-        self.stack
-            .share_links
-            .poll(&accounts::link_base(&self.stack.server_url), ready, local);
-        let current = self
-            .stack
-            .organization
-            .as_ref()
-            .map(|organization| organization.id);
-        if let Some(elsewhere) = self.stack.share_links.take_elsewhere(current) {
-            // Listed again, so a guest's new organization is among them, then opened.
-            self.opening_after_link = Some(elsewhere);
-            self.stack.organizations_loaded = false;
-            self.stack
-                .begin_organization_request(OrganizationOperation::Load);
-        }
-        if self.stack.organizations_loaded
-            && let Some(wanted) = self.opening_after_link
-            && let Some(organization) = self
-                .stack
-                .organizations
-                .iter()
-                .find(|organization| organization.id == wanted)
-                .cloned()
-        {
-            self.opening_after_link = None;
-            self.open_organization(organization);
-        }
-        if changes.contacts {
-            self.stack.contacts.publish();
-        }
+        self.stack.serve_open(&changes);
+        // What it asked of the host in that (an organization a share link opened).
+        self.hear_stack();
         #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         {
             self.open_pressed_notifications(&changes);
             self.sync_push_subscription();
-        }
-        self.publish_storage(changes.storage);
-        if changes.mutes {
-            self.publish_mutes();
         }
         self.stack.load_organizations_if_needed();
         if self.stack.choosing_session {
@@ -3101,57 +3038,11 @@ impl HostCore {
         be_host_stack::start(config);
     }
 
-    /// Follows the account's storage while an editor watches it, and publishes each answer.
-    fn publish_storage(&mut self, changed: bool) {
-        be_host_stack::watch_storage(be_host_base::watches::watched::<
-            be_sdk_api::StorageUsageWatch,
-        >());
-        if !changed {
-            return;
-        }
-        let usage = be_host_stack::storage_usage().map(|usage| be_sdk_api::AccountStorage {
-            held: usage.held,
-            pending: usage.pending,
-            quota: usage.quota,
-        });
-        be_host_base::watches::publish::<be_sdk_api::StorageUsageWatch>(&usage);
-    }
-
-    /// Publishes the account's mutes, which the host stack read anew.
-    fn publish_mutes(&mut self) {
-        let mutes = be_host_stack::mutes().map(|mutes| {
-            mutes
-                .into_iter()
-                .map(|(block, mode)| be_sdk_api::BlockMute {
-                    block: block.into_bytes(),
-                    mode: be_host_stack::app_graph::mute_to(mode),
-                })
-                .collect::<Vec<_>>()
-        });
-        be_host_base::watches::publish::<be_sdk_api::MutesWatch>(&mutes);
-    }
-
-    fn sync_local_settings(&mut self, changes: &be_host_stack::Changes) {
+    /// The layers of the settings the host applies itself, from the account's settings at the
+    /// root, synced to the device.
+    fn sync_local_settings(&mut self) {
         if self.stack.root_settings.loaded() {
             let settings = &self.stack.root_settings;
-            let company = self
-                .stack
-                .organization
-                .as_ref()
-                .filter(|organization| {
-                    organization.kind == be_block_protocol::OrganizationKind::Company
-                })
-                .map(|organization| organization.id);
-            offline_choice::publish(
-                &settings.offline_settings(self.stack.client, company),
-                settings.workspaces(),
-                company.is_none(),
-            );
-            for (kind, layers) in
-                settings.reads_moved(be_host_stack::unread::kinds, changes, self.stack.client)
-            {
-                be_host_stack::unread::publish(kind, layers);
-            }
             self.input
                 .set_layers(settings.layers(InputSettings::CONTENT_TYPE, self.stack.client));
             self.display
