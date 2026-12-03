@@ -50,8 +50,8 @@ pub struct Switches {
     /// (`FingerClaim::hold`), and where on the node.
     hold: Cell<bool>,
     within: RefCell<Area>,
-    /// Told when `moves` or `presses` changes, to attach or drop the listeners of a node a hold
-    /// lifts or presses.
+    /// Told when `moves` or `presses` changes, to attach or drop the listeners of a node that
+    /// times a hold.
     changed: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
@@ -419,8 +419,8 @@ mod web {
             });
         }
 
-        /// Attaches the listeners of a node a hold lifts to its element while it lifts on a
-        /// hold, and drops them when it stops or its element changes.
+        /// Attaches the listeners of a node that times a hold (`times_hold`) to its element while
+        /// it does, and drops them when it stops or its element changes.
         fn sync_hold(self: &Rc<Self>) {
             let element = self.element().filter(|_| self.times_hold());
             let mut attached = self.hold_listeners.borrow_mut();
@@ -438,8 +438,8 @@ mod web {
             }
         }
 
-        /// A finger held still on a node that takes it after a hold: from now on the browser
-        /// may not pan with it, and the hold lifts.
+        /// A finger held still past the long-press delay on a node that times it: the hold is
+        /// settled among every owner of its press (`settle_hold`).
         fn hold_passes(&self) {
             let Some((pointer, _, _)) = self.holding.borrow().clone() else {
                 return;
@@ -702,6 +702,17 @@ mod web {
                             .unwrap_or_else(|| vec![event.clone()]),
                         false => vec![event.clone()],
                     };
+                    if event.pointer_type() == "touch"
+                        && let Some(origin) = held.origin.get()
+                        && (press(&element, &event).pos - origin).length()
+                            >= beui_types::input::TOUCH_DRAG_THRESHOLD
+                    {
+                        OWNERS.with(|owners| {
+                            if let Some(owners) = owners.borrow_mut().get_mut(&pointer) {
+                                owners.moved = true;
+                            }
+                        });
+                    }
                     for sample in &samples {
                         // A finger settles as natively (`settle_finger`): on an axis this node's
                         // claim does not take, it lets the finger go and hears a cancel, so a
@@ -771,7 +782,16 @@ mod web {
                 return;
             }
             self.pressed.set(None);
-            OWNERS.with(|owners| owners.borrow_mut().remove(&pointer));
+            OWNERS.with(|owners| {
+                let mut owners = owners.borrow_mut();
+                if let Some(held) = owners.get_mut(&pointer) {
+                    held.owners
+                        .retain(|owner| !std::ptr::eq(owner.as_ptr(), self as *const State));
+                    if held.owners.is_empty() {
+                        owners.remove(&pointer);
+                    }
+                }
+            });
             // A press its owner took the pointer of ends with its release, wherever that is,
             // and the browser's click after it is not another press; so does a finger held
             // past the long-press delay that no owner took the hold of, since a phone's browser
@@ -938,6 +958,9 @@ mod web {
     struct Owners {
         owners: Vec<std::rc::Weak<State>>,
         settled: bool,
+        /// Whether the finger moved past the drag threshold, after which it is a drag, never a
+        /// hold, whichever owner's timer comes due.
+        moved: bool,
     }
 
     thread_local! {
@@ -959,7 +982,15 @@ mod web {
             if first {
                 *held = Owners::default();
             }
-            held.owners.push(Rc::downgrade(state));
+            // A node that is the press's target hears it go down from both its capturing and
+            // its bubbling listener.
+            let known = held
+                .owners
+                .iter()
+                .any(|owner| std::ptr::eq(owner.as_ptr(), Rc::as_ptr(state)));
+            if !known {
+                held.owners.push(Rc::downgrade(state));
+            }
         });
     }
 
@@ -973,7 +1004,7 @@ mod web {
         let owners: Vec<Rc<State>> = OWNERS.with(|owners| {
             let mut owners = owners.borrow_mut();
             match owners.get_mut(&pointer) {
-                Some(held) if !held.settled => {
+                Some(held) if !held.settled && !held.moved => {
                     held.settled = true;
                     held.owners
                         .iter()
@@ -983,6 +1014,11 @@ mod web {
                 _ => Vec::new(),
             }
         });
+        // A timer come due after an owner took the pointer, or after an inner node kept its
+        // moves from the rest, is stale: the press is a drag.
+        if owners.iter().any(|owner| owner.taken.get()) {
+            return;
+        }
         let held = |state: &Rc<State>| state.holding.borrow().as_ref().map(|(_, _, press)| *press);
         if let Some(keeper) = owners.iter().find(|owner| owner.keeps_held()) {
             for owner in owners.iter().filter(|owner| !Rc::ptr_eq(owner, keeper)) {
@@ -1016,13 +1052,12 @@ mod web {
         }
     }
 
-    /// The listeners of a node a held finger lifts (`State::times_hold`) or presses
-    /// (`State::times_secondary`). The hold is timed
-    /// here, on the frame clock, not taken from the browser's `contextmenu`, whose timing
-    /// varies and which some browsers never fire for a finger; once it passes, a non-passive
-    /// `touchmove` keeps the browser from panning. They are attached only while the node lifts
-    /// on a hold, as a non-passive `touchmove` makes the browser wait on the page before it
-    /// scrolls.
+    /// The listeners of a node that keeps a held finger (`State::keeps_hold`) or takes it as a
+    /// secondary press (`State::times_secondary`). The hold is timed here, on the frame clock,
+    /// not taken from the browser's `contextmenu`, whose timing varies and which some browsers
+    /// never fire for a finger; once a keeper keeps it, a non-passive `touchmove` keeps the
+    /// browser from panning. They are attached only while the node times a hold, as a
+    /// non-passive `touchmove` makes the browser wait on the page before it scrolls.
     fn attach_hold(state: &Rc<State>, element: &web_sys::Element) -> Vec<Listener> {
         let mut listeners = Vec::new();
         let node = state.node;
@@ -1099,7 +1134,7 @@ mod web {
                 }),
             ));
         }
-        // Only a node a hold lifts keeps the browser from panning after it: a non-passive
+        // Only a node that keeps a held finger keeps the browser from panning after it: a non-passive
         // `touchmove` makes the browser wait on the page before it scrolls.
         if state.keeps_hold() {
             let held = state.clone();

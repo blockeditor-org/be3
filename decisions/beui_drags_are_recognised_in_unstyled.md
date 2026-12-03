@@ -17,8 +17,11 @@ press, and every node under the finger that takes secondary presses hears `Held`
 secondary button, innermost last (a canvas notes where, the context menu around it opens). With
 neither, a hold does nothing: the press goes on, and lifting the finger clicks, as a phone's
 button does; the HTML core ends such a press with an owned `Up` at its release, since a phone's
-browser sends no click after a long press. Both cores settle a hold once for its finger, among
-every owner of its press, the HTML core from whichever owner's timer fires first.
+browser sends no click after a long press. Each owner ends its own press there, so on the HTML
+core a long hold on a button in a clickable row clicks the row too, where a tap's click, stopped
+by the button, does not. Both cores settle a hold once for its finger, among
+every owner of its press, the HTML core from whichever owner's timer fires first, and not once
+an owner has taken the pointer or the finger has moved past the drag threshold.
 
 **An owner hears every move of its press on both cores.** Natively the core always handed
 owners each move. The HTML core hands an owner each `pointermove` of its pointer from a window
