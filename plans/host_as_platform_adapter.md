@@ -3898,7 +3898,14 @@ Each step lands on its own.
            claim would have left this path beside it. It comes back with the editor as a grant
            (the decision's section under study), where an editor's grants are its own.
          - Not tested end to end: an editor the instance serves under `--root` picking a file;
-           the instance's bounds and answers are (`instance_services` tests).
+           the instance's bounds and answers are (`instance_services` tests), and so are the
+           root's (be-sdk-root's `stack` tests: the call past the bound refused, every place
+           given back, an answer for an instance let go of dropped). A call the instance cancels
+           keeps its place until the host is done with it, as the dialog stays open there.
+         - The `instance` a call names is the stack's instance's word, which neither the root nor
+           the host checks against the editors the stack opened; the host takes only the app from
+           it. Once a dialog names its app, the root must check it (be-host's
+           `root::file_dialogs`).
      - 5g5. The web, before the switch: `?root=` spawns the instance in a worker, the accounts moved into its own
        directory in the origin's storage.
      - 5g6. The switch, natively and on the web, with `Reach::Host`'s removal, in one slice:

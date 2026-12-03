@@ -52,8 +52,8 @@ struct Spoken {
     failure: RefCell<Option<String>>,
     /// The tasks waiting for it to stop (`WeakStack::stopped`), woken once it does.
     stopping: RefCell<Vec<Waker>>,
-    /// How many of its `services` calls wait for their answer (`MAX_SERVICE_REQUESTS`).
-    serving: std::cell::Cell<usize>,
+    /// Its `services` calls that wait for their answer (`MAX_SERVICE_REQUESTS`).
+    desk: Rc<Desk>,
 }
 
 /// An instance held without keeping it alive: what a task that waits on something else (its
@@ -181,7 +181,7 @@ impl Stack {
             calls: RefCell::default(),
             failure: RefCell::default(),
             stopping: RefCell::default(),
-            serving: std::cell::Cell::new(0),
+            desk: Rc::default(),
         }));
         stack.listen();
         stack
@@ -326,12 +326,11 @@ impl Stack {
     /// at once. Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
-        if self.0.serving.get() >= be_wasm_stack_api::MAX_SERVICE_REQUESTS {
+        let Some(place) = Desk::take(&self.0.desk) else {
             let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
             self.0.connection.borrow_mut().complete(op, outcome);
             return;
-        }
-        self.0.serving.set(self.0.serving.get() + 1);
+        };
         let stack = Rc::downgrade(&self.0);
         be_wasm_ops::guest::spawn(async move {
             let answered = match call {
@@ -372,12 +371,14 @@ impl Stack {
                     })
                 }
             };
-            let Some(spoken) = stack.upgrade() else {
-                return;
-            };
-            spoken.serving.set(spoken.serving.get().saturating_sub(1));
-            answered(&mut spoken.connection.borrow_mut());
-            Self(spoken).send();
+            // Its place is given back once the host is done, whatever it answered; a call the
+            // instance canceled meanwhile holds its place till then, as the host still does it
+            // (a dialog open on the platform, which nothing closes from here).
+            drop(place);
+            answer_while(&stack, |spoken| {
+                answered(&mut spoken.connection.borrow_mut());
+                Self(Rc::clone(spoken)).send();
+            });
         });
     }
 
@@ -394,6 +395,48 @@ impl Stack {
         }
     }
 }
+
+/// How many of the instance's `services` calls wait for their answer: at most
+/// `MAX_SERVICE_REQUESTS`, a place taken for each (`take`).
+#[derive(Default)]
+struct Desk {
+    waiting: std::cell::Cell<usize>,
+}
+
+impl Desk {
+    /// A place for one more call, none once `MAX_SERVICE_REQUESTS` wait.
+    fn take(desk: &Rc<Self>) -> Option<Place> {
+        if desk.waiting.get() >= be_wasm_stack_api::MAX_SERVICE_REQUESTS {
+            return None;
+        }
+        desk.waiting.set(desk.waiting.get() + 1);
+        Some(Place(Rc::downgrade(desk)))
+    }
+}
+
+/// A call's place at the `Desk`, given back as it drops, whatever the call's outcome.
+struct Place(Weak<Desk>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        if let Some(desk) = self.0.upgrade() {
+            desk.waiting.set(desk.waiting.get().saturating_sub(1));
+        }
+    }
+}
+
+/// Answers through `held` while it is held: an answer for an instance let go of meanwhile is
+/// dropped.
+fn answer_while<T>(held: &Weak<T>, answer: impl FnOnce(&Rc<T>)) -> bool {
+    let Some(held) = held.upgrade() else {
+        return false;
+    };
+    answer(&held);
+    true
+}
+
+#[cfg(test)]
+mod tests;
 
 /// What a call of the stack answers, once it does, or why it could not be asked.
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, String>>>>;
