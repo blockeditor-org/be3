@@ -20,7 +20,7 @@ fn a_rebuilt_panel_that_paints_the_same_is_reported_as_an_over_repaint() {
     let mut harness = Harness::new(document);
     let verifier = std::rc::Rc::new(beui_devtools::PaintVerifier::new());
     verifier.detect_over_repaint(true);
-    crate::native::install_paint_tools(Some(verifier.clone()));
+    beui_core::paint_tools::install_paint_tools(Some(verifier.clone()));
     harness.frame(Vec::new());
     verifier.take_over_repaints();
 

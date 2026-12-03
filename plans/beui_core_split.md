@@ -23,9 +23,13 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   `touch_cursor.rs` draw the cursor icons the DRM and web platforms show; `fade.rs` is
   ordinary drawing; `ScreenSimulation` is state `Context` holds, set by the inspector; the
   software keyboard host is already a trait.
-- beui-view holds bindings only: `actions.rs` (994 lines) moves to unstyled. (`KeepAlive` is
-  beui-tree's already, `beui_tree::keep`; beui-view keeps only its tree's `Kept`, as
-  plans/beui_tree.md has each tree do.)
+- beui-view holds bindings only. `KeepAlive` is beui-tree's already (`beui_tree::keep`);
+  beui-view keeps only its tree's `Kept`, as plans/beui_tree.md has each tree do. `actions.rs`
+  (994 lines, the action registry and its key dispatch) stays in beui-view for now: it reaches
+  the document through ten per-core hooks (the focus path, the key window, which window hosts
+  which, key listening, the run hook, publishing groups, intercepted keys, the document's scope
+  and two watches), and its names reach callers through `beui::reactive::*`. It moves to
+  unstyled once an `ActionsHost` trait in the `Backend` contract gives it those hooks (step 15).
 - The windowing maths of virtual lists is shared where it is maths: both cores estimate, place
   and find rows with `beui_types::rows`. The walk stays each core's: natively rows are measured
   as they are laid out (`beui-core/src/base/virtual_list.rs`), while on HTML a range is built
@@ -65,3 +69,6 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
     `TestIds`.
 14. Done: `KeepAlive` was beui-tree's already, and the virtual lists' maths is shared in
     `beui_types::rows`; each core keeps its own walk.
+15. An `ActionsHost` trait in the `Backend` contract (beui-view's `contract.rs`) gives the action
+    registry what it asks of a document; then `actions.rs` moves to unstyled, with every
+    caller reaching it as `beui::unstyled::…`.

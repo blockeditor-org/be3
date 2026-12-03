@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use be_app_infinite_canvas::root::CanvasRoot;
 use be_sdk_beui::beui::{
-    self, Input, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2, native::FramePerformance,
+    Input, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2, native::FramePerformance,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -66,7 +66,6 @@ fn shape(index: usize) -> CanvasEntity {
 
 fn open(count: usize) -> BeuiTest<CanvasRoot> {
     let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4()).in_viewport();
-    beui::native::install_paint_tools(None);
     let canvas = Canvas::with_entities((0..count).map(shape));
     test.hold(None, CanvasContent::new(&canvas));
     test.store().keep_history::<CanvasContent>(None);

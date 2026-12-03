@@ -402,6 +402,7 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-sdk-test:be-sdk-test",
                 "//crates/be-tool-bench:be-tool-bench",
+                "//crates/beui-core:beui-core",
                 "//crates/beui-devtools:beui-devtools",
                 "//crates/beui-host:beui-host",
                 "//crates/beui-inspector:beui-inspector",

@@ -14,7 +14,7 @@ use crate::context::Moved;
 use crate::display::Display;
 
 /// A window's painting, as its displays and where each is drawn.
-pub type Painting = [(Rc<Display>, Vec2)];
+pub type Displays = [(Rc<Display>, Vec2)];
 
 /// What a frame changed in a window's painting outside what it damaged.
 pub enum PaintFailure {
@@ -32,8 +32,8 @@ pub enum PaintFailure {
 /// One window of one frame to check: what it showed before, what it shows now (retained), and
 /// what the frame damaged.
 pub struct PaintCheck<'a> {
-    pub previous: &'a Painting,
-    pub retained: &'a Painting,
+    pub previous: &'a Displays,
+    pub retained: &'a Displays,
     pub moved: Option<Moved>,
     pub viewport: Rect,
     pub region: &'a Region,
@@ -63,7 +63,8 @@ thread_local! {
     static PAINT_TOOLS: RefCell<Option<Rc<dyn PaintTools>>> = const { RefCell::new(None) };
 }
 
-/// Checks the painting of every document painted on this thread with `tools`, or nothing.
+/// Checks the painting of every document painted on this thread (this thread only: tests run
+/// side by side, each installing its own) with `tools`, or nothing.
 /// Paints made for the check run while `Context::is_verifying_paint` is set, so a test counting
 /// paints skips them.
 pub fn install_paint_tools(tools: Option<Rc<dyn PaintTools>>) {

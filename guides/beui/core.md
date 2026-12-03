@@ -429,12 +429,13 @@ them:
   group also erases the target beneath it at the group's opacity. Edge fades
   (`fade_edges`) are one isolated layer holding what is faded, with a
   destination-in gradient across each faded edge.
-- **Checking paint.** Tests install beui-devtools' `PaintVerifier`
-  (`install_paint_tools`): every frame then paints again from scratch and fails
-  when the retained painting differs or changed outside the damage. The core
-  repaints and names the nodes; the verifier compares (`beui_core::paint_tools`).
-  `BEUI_OVER_REPAINT=1`, or `PaintVerifier::detect_over_repaint`, reports frames
-  that damage over four times what changed.
+- **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
+  thread (`beui_core::paint_tools::install_paint_tools`): every frame then
+  paints again from scratch and fails when the retained painting differs or
+  changed outside the damage. The core repaints and names the nodes; the
+  verifier compares. `BEUI_OVER_REPAINT=1`, or
+  `PaintVerifier::detect_over_repaint`, reports frames that damage over four
+  times what changed.
 - **Seeded input.** beui-demo's
   `seeded_input_keeps_the_demo_painting_settled_and_deterministic` drives the
   whole demo with pointer, key, text, touch, back, focus, clock and resize

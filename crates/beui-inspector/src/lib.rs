@@ -408,6 +408,8 @@ pub struct Inspector {
     over: Option<(WindowId, Rect)>,
     /// What the inspected document changed and painted again, while flashes are on.
     flashes: Rc<Flashes>,
+    /// The document `flashes` is handed to, by its accessibility id.
+    flashed: Cell<Option<u32>>,
     _panel_scope: ::beui_reactive::Scope,
     state: OwnedStored<State>,
 }
@@ -446,6 +448,7 @@ impl Inspector {
             embeds_program,
             over: None,
             flashes: Rc::default(),
+            flashed: Cell::new(None),
         }
     }
 
@@ -703,6 +706,12 @@ impl Inspector {
             ctx.set_preference_layer(PreferenceSource::Developer, layer);
         }
         ctx.set_accessibility_active(self.state().accessibility.get());
+        // A new target gets flashes of its own; the old target's stop recording, as the
+        // inspector can no longer reach that document to take them back.
+        if self.flashed.replace(Some(target.accessibility_id)) != Some(target.accessibility_id) {
+            self.flashes.track(false, false);
+            self.flashes = Rc::default();
+        }
         self.flashes.track(
             self.state().flash_changes.get(),
             self.state().flash_damage.get(),

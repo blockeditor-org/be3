@@ -340,9 +340,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     fn open(kind: Kind, adopted: Adopted, data: Vec<u8>) -> Self {
-        beui::native::install_paint_tools(Some(std::rc::Rc::new(
-            beui_devtools::PaintVerifier::new(),
-        )));
+        beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(beui_devtools::PaintVerifier::new())));
         beui::native::fail_unsettled_layout(true);
         beui::native::time_frames(false);
         let host = match &adopted {
