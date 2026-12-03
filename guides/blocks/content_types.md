@@ -168,7 +168,7 @@ How the model works:
   lines both changed is past `CHARACTER_MERGE_BYTES`. Then `live.changes_to` the
   merge gives the edit. That is one splice per text, from the first difference
   to the last, so an edit made since that deletes within it refuses the whole
-  edit (backlog §51).
+  edit (backlog §53).
 
 Examples worth reading for identity: the browser tab (current page is an
 `Option<ObjectId>`, not an index), video (attached clips are objects in the

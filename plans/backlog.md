@@ -353,7 +353,7 @@ deliberate 1 GiB allocation fails the same way in a passing run. Done: the page'
 cheapened so a loaded verify finishes it well inside its timeout, or its rate under load measured
 as 0.
 
-## 51. Whole-state edits splice each changed region
+## 53. Whole-state edits splice each changed region
 
 `Document::changes_to` splices a text (or rich text, or series) from where it and the state
 wanted first differ to where they last differ (`diff.rs`, `splice`), so an edit that
