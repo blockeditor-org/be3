@@ -761,10 +761,6 @@ impl Document {
         self.arena.get(id).properties()
     }
 
-    pub fn node_parent(&self, id: NodeId) -> Option<NodeId> {
-        self.arena.parent(id)
-    }
-
     pub fn node_test_ids(&self, id: NodeId) -> &[String] {
         self.test_ids.of(id)
     }

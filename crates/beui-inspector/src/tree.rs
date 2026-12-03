@@ -299,7 +299,7 @@ pub fn properties(target: &Document, id: NodeId) -> Vec<(String, String)> {
             format!("{} x {}", rect.width().round(), rect.height().round()),
         ));
     }
-    if let Some(parent) = target.node_parent(id) {
+    if let Some(parent) = target.arena.parent(id) {
         rows.push((
             "parent".to_owned(),
             format!("{} #{}", target.node_kind(parent), parent.index()),
