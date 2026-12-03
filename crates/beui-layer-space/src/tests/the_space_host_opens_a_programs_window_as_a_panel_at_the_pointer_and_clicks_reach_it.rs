@@ -44,13 +44,15 @@ fn the_space_host_opens_a_programs_window_as_a_panel_at_the_pointer_and_clicks_r
     let heard = create_signal(Vec::<WindowReport>::new());
     let clicks = create_signal(0);
     let document = build_node(move || {
+        let press = beui_components_styled::Press::new()
+            .on_click(move || clicks.update(|clicks| *clicks += 1));
         view! {
             <Window
                 id={window}
                 size={vec2(200.0, 100.0)}
                 on_report={move |report: WindowReport| heard.update(|heard| heard.push(report))}
             >|_: WindowHandle|
-                <Interactive on_click={move || clicks.update(|clicks| *clicks += 1)}>
+                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame width=200.0 height=100.0 />
                 </Interactive>
             </Window>

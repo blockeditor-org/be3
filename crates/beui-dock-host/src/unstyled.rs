@@ -1923,14 +1923,16 @@ fn DockFullscreenView(dock: State) -> NodeId {
     let body = dock.fullscreen.call(view! {
         <DockPanel dock tab={panel} />
     });
+    let press = beui_components_unstyled::Press::new().on_press(move |_: PointerPress| {
+        if let Some(tab) = dock.fullscreen_tab() {
+            dock.show(tab);
+            dock.release_dialog_focus();
+        }
+    });
     let face = view! {
         <Interactive
-            on_press={move |_: PointerPress| {
-                if let Some(tab) = dock.fullscreen_tab() {
-                    dock.show(tab);
-                    dock.release_dialog_focus();
-                }
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <Frame @test_id="dock.fullscreen" width=width height=height>{body}</Frame>
         </Interactive>
@@ -2399,15 +2401,17 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     let barred = bar.is_some();
     let bar = bar.map(|handle| {
         let face = dock.bar.call(handle);
+        let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
+            if let Some(leaf) = leaf {
+                dock.chrome_pressed(leaf, Some(press.pos));
+            }
+        });
         view! {
             <Interactive
                 press_focus=false
                 touch_target=false
-                on_press={move |press: PointerPress| {
-                    if let Some(leaf) = leaf {
-                        dock.chrome_pressed(leaf, Some(press.pos));
-                    }
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 children={face}
             />
         }
@@ -2638,25 +2642,28 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
         let vertical = !hoisted && !bare && state.with(|state| state.is_vertical(leaf));
         (vertical, bare)
     };
+    let press = beui_components_unstyled::Press::new()
+        .on_press(move |press: PointerPress| {
+            if dock.modifier_held(press.modifiers) {
+                return;
+            }
+            let hosted = dock.state.with_untracked(|state| state.active_entry(leaf));
+            let inside = hosted
+                .and_then(Entry::group)
+                .and_then(|group| dock.pane_rect(Tree::Group(group)))
+                .is_some_and(|inner| inner.contains(press.pos));
+            if !inside {
+                dock.edit(|state| state.focus(leaf));
+                dock.release_dialog_focus();
+            }
+        })
+        .listening(beui_components_unstyled::gestures::secondary_drag(resized));
     view! {
         <Interactive
             touch_target=false
             claims={claimed}
-            on_pointer={beui_components_unstyled::gestures::secondary_drag(resized)}
-            on_press={move |press: PointerPress| {
-                if dock.modifier_held(press.modifiers) {
-                    return;
-                }
-                let hosted = dock.state.with_untracked(|state| state.active_entry(leaf));
-                let inside = hosted
-                    .and_then(Entry::group)
-                    .and_then(|group| dock.pane_rect(Tree::Group(group)))
-                    .is_some_and(|inner| inner.contains(press.pos));
-                if !inside {
-                    dock.edit(|state| state.focus(leaf));
-                    dock.release_dialog_focus();
-                }
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <List spacing=0.0>
                 <Dynamic value={shape}>|(vertical, bare): (bool, bool)| {
@@ -3304,6 +3311,11 @@ fn TabMenu(
             "Close group",
         ),
     };
+    let press = beui_components_unstyled::Press::new().on_middle_click(move || {
+        if closable.get_untracked() {
+            close.call(());
+        }
+    });
     view! {
         <ContextMenu
             menu
@@ -3337,11 +3349,8 @@ fn TabMenu(
             }}
         >
             <Interactive
-                on_middle_click={move || {
-                    if closable.get_untracked() {
-                        close.call(());
-                    }
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 {children}
             </Interactive>
@@ -3633,6 +3642,14 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
     });
     let held: Rc<Cell<Option<(f32, Pos2, f32)>>> = Rc::new(Cell::new(None));
     let grabbed = held.clone();
+    let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
+        let start = state.with_untracked(|state| state.sidebar_width(leaf));
+        let start = match state.with_untracked(|state| state.is_icons_only(leaf)) {
+            true => narrow,
+            false => start,
+        };
+        grabbed.set(Some((start, press.pos, press.pos.x)));
+    });
     let node = view! {
         <Interactive
             @test_id={dock.pane_test_id("dock.sidebar", leaf)}
@@ -3666,14 +3683,8 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
             capture_presses=true
             on_hover_change={hovered}
             on_active_change={active}
-            on_press={move |press: PointerPress| {
-                let start = state.with_untracked(|state| state.sidebar_width(leaf));
-                let start = match state.with_untracked(|state| state.is_icons_only(leaf)) {
-                    true => narrow,
-                    false => start,
-                };
-                grabbed.set(Some((start, press.pos, press.pos.x)));
-            }}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
             on_drag={move |press: PointerPress| {
                 let Some((start, from, last)) = held.get() else {
                     return;
@@ -3925,20 +3936,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 });
                 window_bar.set(bar.map_or(Area::Nowhere, Area::Within));
             });
-            view! {
-                <Root clear_color=Color::TRANSPARENT>
-                    <Frame width=outer_width height=outer_height>
-                        <Canvas>
-                            <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height>
-                                    <Canvas>
-                                        <CanvasItem x=0.0 y=0.0 width={width} height={height}>
-                                            <Interactive
-                                                @node_ref=&catcher
-                                                capture_presses={window_bar}
-                                                claims={claimed}
-                                                on_pointer={beui_components_unstyled::gestures::secondary_drag(resized)}
-                                                on_press={move |press: PointerPress| {
+            let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
                                                     let carried = dock.modifier_held(press.modifiers);
                                                     let bar = carried || dock.over_window_bar(surface, press.pos);
                                                     let moving = bar && !handle.begin_move();
@@ -3967,7 +3965,21 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     });
                                                     dock.raise_window(overlay);
                                                     dock.release_dialog_focus();
-                                                }}
+                                                }).listening(beui_components_unstyled::gestures::secondary_drag(resized));
+            view! {
+                <Root clear_color=Color::TRANSPARENT>
+                    <Frame width=outer_width height=outer_height>
+                        <Canvas>
+                            <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
+                                <Frame @node_ref=&frame width=width height=height>
+                                    <Canvas>
+                                        <CanvasItem x=0.0 y=0.0 width={width} height={height}>
+                                            <Interactive
+                                                @node_ref=&catcher
+                                                capture_presses={window_bar}
+                                                claims={claimed}
+                                                presses={press.presses()}
+                                                on_pointer={press.on_pointer()}
                                                 on_drag={move |press: PointerPress| {
                                                     let Some((start, from)) = grabbed.get() else {
                                                         return;
@@ -4112,12 +4124,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                 let height = create_memo(move || handle_rect.get().height());
                                 let held: Rc<Cell<Option<(Rect, Pos2)>>> = Rc::new(Cell::new(None));
                                 let pressed = held.clone();
-                                view! {
-                                    <CanvasItem x={x} y={y} width={width} height={height}>
-                                        <Interactive
-                                            cursor={grip.cursor()}
-                                            capture_presses=true
-                                            on_press={move |press: PointerPress| {
+                                let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
                                                 let by_host = handle.begin_resize(grip.edge());
                                                 pressed.set((!by_host).then(|| (placed.get_untracked(), press.pos)));
                                                 let leaf = dock.state.with_untracked(|state| {
@@ -4134,7 +4141,14 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                 if let Some(leaf) = leaf {
                                                     dock.chrome_pressed(leaf, None);
                                                 }
-                                            }}
+                                            });
+                                view! {
+                                    <CanvasItem x={x} y={y} width={width} height={height}>
+                                        <Interactive
+                                            cursor={grip.cursor()}
+                                            capture_presses=true
+                                            presses={press.presses()}
+                                            on_pointer={press.on_pointer()}
                                             on_drag={move |press: PointerPress| {
                                                 let Some((start, from)) = held.get() else {
                                                     return;

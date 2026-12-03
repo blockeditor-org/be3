@@ -293,8 +293,9 @@ pub fn Fixture(name: String) -> Root {
 
 #[component]
 fn Button(id: &'static str, label: &'static str, on_click: Callback<()>) -> NodeId {
+    let press = beui::styled::Press::new().on_click(on_click);
     view! {
-        <Interactive @test_id={id} focusable=true on_click={on_click}>
+        <Interactive @test_id={id} focusable=true presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)} radius={Corners::all(4.0)}>
                 <Text color={INK}>{label}</Text>
             </Frame>
@@ -577,6 +578,7 @@ fn FocusFixture() -> NodeId {
         }
         stop
     };
+    let press = beui::styled::Press::new().on_click(move || asked.set(true));
     view! {
         <List spacing=12.0>
             <List direction={Direction::Horizontal} spacing=12.0>
@@ -605,7 +607,7 @@ fn FocusFixture() -> NodeId {
                 >
                     <Frame width=80.0 height=40.0 fill={Color32::from_rgb(200, 80, 80)} />
                 </Interactive>
-                <Interactive @test_id="focus.ask" on_click={move || asked.set(true)}>
+                <Interactive @test_id="focus.ask" presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame width=80.0 height=40.0 fill={INK} />
                 </Interactive>
             </List>
@@ -845,6 +847,14 @@ fn InteractiveFixture() -> NodeId {
     let heard = create_signal(Vec::<&'static str>::new());
     let active = create_signal(false);
     let order = create_memo(move || format!("Heard {}", heard.get().join(" ")));
+    let press = beui::styled::Press::new().on_press(move |_: beui::PointerPress| {
+        let word = if active.get_untracked() {
+            "press-active"
+        } else {
+            "press-idle"
+        };
+        heard.update(|heard| heard.push(word));
+    });
     view! {
         <List spacing=12.0>
             <Button
@@ -881,10 +891,8 @@ fn InteractiveFixture() -> NodeId {
                     active.set(on);
                     heard.update(|heard| heard.push(if on { "armed" } else { "released" }));
                 }}
-                on_press={move |_: beui::PointerPress| {
-                    let word = if active.get_untracked() { "press-active" } else { "press-idle" };
-                    heard.update(|heard| heard.push(word));
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame width=160.0 height=30.0 fill={BLUE} />
             </Interactive>
@@ -911,12 +919,15 @@ fn ThresholdFixture() -> NodeId {
             drags.get()
         )
     });
+    let press = beui::styled::Press::new()
+        .on_press(move |_: beui::PointerPress| first.set(None))
+        .on_click(move || clicks.set(clicks.get_untracked() + 1));
     view! {
         <List spacing=12.0>
             <Interactive
                 @test_id="threshold.pad"
-                on_press={move |_: beui::PointerPress| first.set(None)}
-                on_click={move || clicks.set(clicks.get_untracked() + 1)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_drag={move |press: beui::PointerPress| {
                     drags.set(drags.get_untracked() + 1);
                     if first.get_untracked().is_none() {
@@ -946,6 +957,7 @@ fn HostFixture() -> NodeId {
     let plain = view! {
         <Frame height=20.0 fill={BLUE} />
     };
+    let press = beui::styled::Press::new().on_press(move |_: beui::PointerPress| swap());
     let hosted: NodeId = into_child(view! {
         <Show
             value={swapped}
@@ -953,7 +965,8 @@ fn HostFixture() -> NodeId {
                 <Interactive
                     @test_id="host.first"
                     focusable=true
-                    on_press={move |_: beui::PointerPress| swap()}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <Frame height=20.0 fill={GREEN} />
                 </Interactive>
@@ -995,11 +1008,13 @@ fn HostFixture() -> NodeId {
             <Frame @test_id="host.hovered" height=20.0 fill={AMBER} />
         </Show>
     });
+    let press = beui::styled::Press::new().on_press(move |_: beui::PointerPress| swap());
     let wrapped = view! {
         <Interactive
             @test_id="host.wrapped"
             focusable=true
-            on_press={move |_: beui::PointerPress| swap()}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <Show
                 value={swapped}
@@ -1289,12 +1304,14 @@ fn OverlayFixture() -> NodeId {
     let dismissed = create_signal(String::from("nothing"));
     let anchor = NodeRef::new();
     let report = create_memo(move || format!("Dismissed {}", dismissed.get()));
+    let press = beui::styled::Press::new().on_click(move || open.set(true));
     let trigger = view! {
         <Interactive
             @test_id="overlay.open"
             @node_ref=&anchor
             focusable=true
-            on_click={move || open.set(true)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
                 <Text color={INK}>"Open"</Text>
@@ -1342,11 +1359,13 @@ fn CoveringFixture() -> NodeId {
         </List>
     };
     let opener = |label: &'static str, open: Signal<bool>| {
+        let press = beui::styled::Press::new().on_click(move || open.set(true));
         view! {
             <Interactive
                 @test_id={format!("covering.open-{label}")}
                 focusable=true
-                on_click={move || open.set(true)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill={GREEN} padding={Sides::symmetric(12.0, 6.0)}>
                     <Text color={INK}>{label}</Text>
@@ -1427,11 +1446,13 @@ fn OverlayContent(anchor: Memo<Option<Rect>>) -> NodeId {
 fn PortalFixture() -> NodeId {
     let in_first = create_signal(true);
     let clicks = create_signal(0_u32);
+    let press = beui::styled::Press::new().on_click(move || clicks.set(clicks.get_untracked() + 1));
     let lent = view! {
         <Interactive
             @test_id="portal.lent"
             focusable=true
-            on_click={move || clicks.set(clicks.get_untracked() + 1)}
+            presses={press.presses()}
+            on_pointer={press.on_pointer()}
         >
             <Frame width=100.0 height=30.0 fill={GREEN} />
         </Interactive>
@@ -1586,13 +1607,19 @@ fn LayerReportsFixture() -> NodeId {
             if holds { "is" } else { "is not" }
         ));
     };
+    let press = beui::styled::Press::new().on_click(move || open.set(true));
+    let press_2 = beui::styled::Press::new().on_click(read_facts);
+    let press_3 = beui::styled::Press::new().on_click(move || open.set(false));
+    let press_4 = beui::styled::Press::new().on_click(move || modal_open.set(true));
+    let press_5 = beui::styled::Press::new().on_click(move || modal_open.set(false));
     view! {
         <List spacing=40.0>
             <Interactive
                 @test_id="reports.open"
                 @node_ref=&anchor
                 focusable=true
-                on_click={move || open.set(true)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
                     <Text color={INK}>"Open"</Text>
@@ -1621,11 +1648,12 @@ fn LayerReportsFixture() -> NodeId {
                             @test_id="reports.inside"
                             @node_ref=&inside
                             focusable=true
-                            on_click={read_facts}
+                            presses={press_2.presses()}
+                            on_pointer={press_2.on_pointer()}
                         >
                             <Text color={INK}>"Facts"</Text>
                         </Interactive>
-                        <Interactive @test_id="reports.close" on_click={move || open.set(false)}>
+                        <Interactive @test_id="reports.close" presses={press_3.presses()} on_pointer={press_3.on_pointer()}>
                             <Text color={INK}>"Close"</Text>
                         </Interactive>
                     </List>
@@ -1637,7 +1665,8 @@ fn LayerReportsFixture() -> NodeId {
                 @test_id="reports.modal"
                 @node_ref=&modal_anchor
                 focusable=true
-                on_click={move || modal_open.set(true)}
+                presses={press_4.presses()}
+                on_pointer={press_4.on_pointer()}
             >
                 <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
                     <Text color={INK}>"Modal"</Text>
@@ -1659,7 +1688,8 @@ fn LayerReportsFixture() -> NodeId {
                         </Interactive>
                         <Interactive
                             @test_id="reports.modal.close"
-                            on_click={move || modal_open.set(false)}
+                            presses={press_5.presses()}
+                            on_pointer={press_5.on_pointer()}
                         >
                             <Text color={INK}>"Close modal"</Text>
                         </Interactive>
@@ -1680,15 +1710,19 @@ fn StackTiesFixture() -> NodeId {
     let passing = create_signal(false);
     let heard = create_signal(String::from("nothing"));
     let report = create_memo(move || format!("Pressed {}", heard.get()));
+    let press = beui::styled::Press::new().on_click(move || {
+        blocking.set(true);
+        after_input(move || passing.set(true));
+    });
+    let press_2 = beui::styled::Press::new().on_click(move || heard.set("blocking".into()));
+    let press_3 = beui::styled::Press::new().on_click(move || heard.set("passing".into()));
     view! {
         <List spacing=8.0>
             <Interactive
                 @test_id="ties.open"
                 focusable=true
-                on_click={move || {
-                    blocking.set(true);
-                    after_input(move || passing.set(true));
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
                     <Text color={INK}>"Open"</Text>
@@ -1703,7 +1737,8 @@ fn StackTiesFixture() -> NodeId {
             >
                 <Interactive
                     @test_id="ties.blocking"
-                    on_click={move || heard.set("blocking".into())}
+                    presses={press_2.presses()}
+                    on_pointer={press_2.on_pointer()}
                 >
                     <Frame width=80.0 height=60.0 fill={GREEN} />
                 </Interactive>
@@ -1715,7 +1750,7 @@ fn StackTiesFixture() -> NodeId {
                 contains_focus=false
                 open={passing}
             >
-                <Interactive @test_id="ties.passing" on_click={move || heard.set("passing".into())}>
+                <Interactive @test_id="ties.passing" presses={press_3.presses()} on_pointer={press_3.on_pointer()}>
                     <Frame width=200.0 height=120.0 fill={PAPER} />
                 </Interactive>
             </Overlay>
@@ -1731,15 +1766,19 @@ fn NestedStackTiesFixture() -> NodeId {
     let sibling = create_signal(false);
     let heard = create_signal(String::from("nothing"));
     let report = create_memo(move || format!("Pressed {}", heard.get()));
+    let press = beui::styled::Press::new().on_click(move || {
+        open.set(true);
+        after_input(move || sibling.set(true));
+    });
+    let press_2 = beui::styled::Press::new().on_click(move || heard.set("popover".into()));
+    let press_3 = beui::styled::Press::new().on_click(move || heard.set("sibling".into()));
     view! {
         <List spacing=8.0>
             <Interactive
                 @test_id="nested.open"
                 focusable=true
-                on_click={move || {
-                    open.set(true);
-                    after_input(move || sibling.set(true));
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
                     <Text color={INK}>"Open"</Text>
@@ -1761,7 +1800,8 @@ fn NestedStackTiesFixture() -> NodeId {
                     >
                         <Interactive
                             @test_id="nested.popover"
-                            on_click={move || heard.set("popover".into())}
+                            presses={press_2.presses()}
+                            on_pointer={press_2.on_pointer()}
                         >
                             <Frame width=100.0 height=60.0 fill={GREEN} />
                         </Interactive>
@@ -1777,7 +1817,8 @@ fn NestedStackTiesFixture() -> NodeId {
             >
                 <Interactive
                     @test_id="nested.sibling"
-                    on_click={move || heard.set("sibling".into())}
+                    presses={press_3.presses()}
+                    on_pointer={press_3.on_pointer()}
                 >
                     <Frame width=200.0 height=120.0 fill={AMBER} />
                 </Interactive>
@@ -1796,13 +1837,15 @@ fn ModalEscapeFixture() -> NodeId {
     let anchor = NodeRef::new();
     let inner_anchor = NodeRef::new();
     let report = create_memo(move || format!("Closed by {}", closed.get()));
+    let press = beui::styled::Press::new().on_click(move || open.set(true));
     view! {
         <List spacing=40.0>
             <Interactive
                 @test_id="modal.open"
                 @node_ref=&anchor
                 focusable=true
-                on_click={move || open.set(true)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill={AMBER} padding={Sides::symmetric(12.0, 6.0)}>
                     <Text color={INK}>"Open"</Text>

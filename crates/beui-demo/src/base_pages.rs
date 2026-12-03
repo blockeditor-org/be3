@@ -933,6 +933,7 @@ fn InteractiveCard() -> NodeId {
             focused.get()
         )
     });
+    let press = beui::styled::Press::new().on_click(move || log.set("Clicked".to_owned()));
     view! {
         <List spacing={SECTION_SPACING.px()}>
             <Interactive
@@ -940,7 +941,8 @@ fn InteractiveCard() -> NodeId {
                 on_hover_change={hovered}
                 on_active_change={active}
                 on_focus_change={focused}
-                on_click={move || log.set("Clicked".to_owned())}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
                 on_key={move |press: KeyPress| {
                     if press.pressed {
                         log.set(format!("Pressed {:?}", press.key));
@@ -1058,9 +1060,11 @@ fn NudgedTile() -> NodeId {
     });
     let face = theme.control;
     let ink = theme.text;
+    let press =
+        beui::styled::Press::new().on_click(move || nudged.update(|nudged| *nudged = !*nudged));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
-            <Interactive on_click={move || nudged.update(|nudged| *nudged = !*nudged)}>
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Nudge"</Text>
                 </Frame>
@@ -1077,10 +1081,14 @@ fn TiltedLabel() -> NodeId {
     let angle = create_signal(0.25f32);
     let face = theme.control;
     let ink = theme.text;
+    let press = beui::styled::Press::new().on_click(move || {
+        angle.update(|angle| *angle = (*angle + 0.25) % std::f32::consts::FRAC_PI_2)
+    });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
             <Interactive
-                on_click={move || angle.update(|angle| *angle = (*angle + 0.25) % std::f32::consts::FRAC_PI_2)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Tilt"</Text>
@@ -1142,10 +1150,13 @@ fn TurnedLabel() -> NodeId {
     let face = theme.control;
     let ink = theme.text;
     let angle = create_memo(move || f32::from(quarters.get()) * std::f32::consts::FRAC_PI_2);
+    let press = beui::styled::Press::new()
+        .on_click(move || quarters.update(|quarters| *quarters = (*quarters + 1) % 4));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=16.0>
             <Interactive
-                on_click={move || quarters.update(|quarters| *quarters = (*quarters + 1) % 4)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Turn"</Text>
@@ -1264,9 +1275,10 @@ fn FrameEffects() -> NodeId {
 fn DimmedOverlay() -> NodeId {
     let theme = use_theme();
     let open = create_signal(false);
+    let press = beui::styled::Press::new().on_click(move || open.set(true));
     view! {
         <List direction=Direction::Horizontal spacing=0.0>
-            <Interactive @test_id="demo.backdrop.trigger" on_click={move || open.set(true)}>
+            <Interactive @test_id="demo.backdrop.trigger" presses={press.presses()} on_pointer={press.on_pointer()}>
                 <Frame
                     fill={theme.control}
                     radius={Radius::Md.px()}
@@ -1307,11 +1319,13 @@ fn AnchoredOverlay() -> NodeId {
     let open = create_signal(false);
     let face = theme.control;
     let ink = theme.text;
+    let press = beui::styled::Press::new().on_click(move || open.update(|open| *open = !*open));
     view! {
         <List direction=Direction::Horizontal spacing=0.0>
             <Interactive
                 @test_id="demo.overlay.trigger"
-                on_click={move || open.update(|open| *open = !*open)}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame
                     @node_ref=&anchor
@@ -1394,12 +1408,16 @@ fn PlacementSet() -> NodeId {
     ];
     let face = theme.control;
     let ink = theme.text;
+    let press = beui::styled::Press::new().on_click(move || open.update(|open| *open = !*open));
+    let press_2 =
+        beui::styled::Press::new().on_click(move || corner.update(|corner| *corner = !*corner));
     view! {
         <Frame padding={Sides::symmetric(120.0, 40.0)}>
             <List direction=Direction::Horizontal spacing=0.0>
                 <Interactive
                     @test_id="demo.placements.trigger"
-                    on_click={move || open.update(|open| *open = !*open)}
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
                 >
                     <Frame
                         @node_ref=&anchor
@@ -1416,7 +1434,8 @@ fn PlacementSet() -> NodeId {
                 <Frame padding={Sides { left: 130.0, top: 0.0, right: 0.0, bottom: 0.0 }}>
                     <Interactive
                         @test_id="demo.placements.corner.trigger"
-                        on_click={move || corner.update(|corner| *corner = !*corner)}
+                        presses={press_2.presses()}
+                        on_pointer={press_2.on_pointer()}
                     >
                         <Frame
                             fill=face
@@ -1501,14 +1520,16 @@ fn FloatingWindow() -> NodeId {
     let at = create_signal(Pos2::ZERO);
     let face = theme.control;
     let ink = theme.text;
+    let press = beui::styled::Press::new().on_click_at(move |press: beui::PointerPress| {
+        at.set(press.pos + vec2(16.0, 16.0));
+        open.update(|open| *open = !*open);
+    });
     view! {
         <List direction=Direction::Horizontal spacing=0.0>
             <Interactive
                 @test_id="demo.window.trigger"
-                on_click_at={move |press: beui::PointerPress| {
-                    at.set(press.pos + vec2(16.0, 16.0));
-                    open.update(|open| *open = !*open);
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Open a window"</Text>
@@ -1565,15 +1586,17 @@ fn PopupWindow() -> NodeId {
         },
         None => WindowPlacement::AtPointer,
     });
+    let press = beui::styled::Press::new().on_click_at(move |press: beui::PointerPress| {
+        at.set(press.pos + vec2(16.0, 16.0));
+        inner.set(false);
+        open.update(|open| *open = !*open);
+    });
     view! {
         <List direction=Direction::Horizontal spacing=0.0>
             <Interactive
                 @test_id="demo.popup.trigger"
-                on_click_at={move |press: beui::PointerPress| {
-                    at.set(press.pos + vec2(16.0, 16.0));
-                    inner.set(false);
-                    open.update(|open| *open = !*open);
-                }}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
             >
                 <Frame fill=face radius={Radius::Md.px()} padding={Sides::symmetric(16.0, 10.0)}>
                     <Text color={ink}>"Open a popup"</Text>
@@ -1589,6 +1612,7 @@ fn PopupWindow() -> NodeId {
             >|outer: WindowHandle| {
                 let beside = vec2(PANEL_WIDTH - 32.0, WINDOW_HEIGHT - 40.0);
                 let inner_at = create_memo(move || at.get() + beside);
+                let press = beui::styled::Press::new().on_click(move || inner.update(|inner| *inner = !*inner));
                 view! {
                     <Frame
                         @test_id="demo.popup.panel"
@@ -1604,7 +1628,8 @@ fn PopupWindow() -> NodeId {
                                 </Text>
                                 <Interactive
                                     @test_id="demo.popup.more"
-                                    on_click={move || inner.update(|inner| *inner = !*inner)}
+                                    presses={press.presses()}
+                                    on_pointer={press.on_pointer()}
                                 >
                                     <Text color={theme.accent}>"More"</Text>
                                 </Interactive>

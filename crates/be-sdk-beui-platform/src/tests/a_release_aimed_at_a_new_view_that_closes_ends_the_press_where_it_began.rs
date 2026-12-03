@@ -16,8 +16,9 @@ fn a_release_aimed_at_a_new_view_that_closes_ends_the_press_where_it_began() {
                     clicks.update(|clicks| *clicks += 1);
                 }
             };
+            let press = beui::styled::Press::new().on_click(clicked);
             view! {
-                <Interactive on_click={clicked}>
+                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                     <Frame width=Length::FILL height=Length::FILL />
                 </Interactive>
             }
