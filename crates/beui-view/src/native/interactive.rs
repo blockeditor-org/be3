@@ -47,10 +47,8 @@ pub(crate) fn interactive(
     cursor: Prop<Option<CursorIcon>>,
     cursor_image: Prop<Option<beui_types::CursorImage>>,
     pointer_locked: Prop<bool>,
-    key_active: Prop<bool>,
     capture_presses: Prop<Area>,
     presses: Prop<beui_types::Presses>,
-    repeat_drag: Prop<bool>,
     takes: Prop<FingerClaim>,
     touch_target: Prop<bool>,
     every_sample: Prop<bool>,
@@ -58,10 +56,6 @@ pub(crate) fn interactive(
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
-    on_active_change: Callback<bool>,
-    on_cancel: Callback<()>,
-    on_long_press_drag: Callback<PointerPress>,
-    on_drag: Callback<PointerPress>,
     on_pointer: Callback<PointerInput, bool>,
     on_wheel: Callback<WheelInput, bool>,
     hit_area: Prop<Area>,
@@ -119,10 +113,6 @@ pub(crate) fn interactive(
         node.on_hover_change = on_hover_change;
         node.on_hover_move = on_hover_move;
         node.on_pointed_change = on_pointed_change;
-        node.on_active_change = on_active_change;
-        node.on_cancel = on_cancel;
-        node.on_long_press_drag = on_long_press_drag;
-        node.on_drag = on_drag;
         node.on_pointer = on_pointer;
         node.on_wheel = on_wheel;
         node.on_forward = on_forward;
@@ -179,21 +169,18 @@ pub(crate) fn interactive(
         with_document(|document| document.set_interactive_cursor_image(interactive, image))
     });
     create_binding(move || {
-        let repeat = repeat_drag.get();
         let pressing = press_focus.get();
         let (target, grabs) = (touch_target.get(), grabs_pointer.get());
         let every = every_sample.get();
-        let (active, inhibits) = (key_active.get(), inhibits_shortcuts.get());
+        let inhibits = inhibits_shortcuts.get();
         let wheel = forwards_wheel.get();
         let clipboard = clipboard_keys.get();
         with_document(|document| {
             document.set_interactive_clipboard_keys(interactive, clipboard);
             document.set_interactive_press_focus(interactive, pressing);
-            document.set_interactive_repeat_drag(interactive, repeat);
             document.set_interactive_touch_target(interactive, target);
             document.set_interactive_every_sample(interactive, every);
             document.set_interactive_grabs_pointer(interactive, grabs);
-            document.set_interactive_key_active(interactive, active);
             document.set_interactive_inhibits_shortcuts(interactive, inhibits);
             document.set_interactive_forwards_wheel(interactive, wheel);
         })

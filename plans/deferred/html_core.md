@@ -9,7 +9,7 @@ Set aside until the user picks them up.
 - Porting be-host itself to the HTML core; it runs the native core with wgpu
   on the web.
 - Web apps as iframes, which could run the HTML core.
-- The rest of the props the HTML core ignores: `Interactive`'s `key_active`,
+- The rest of the props the HTML core ignores: `Interactive`'s
   `touch_target` and most of the forwarding group (`inhibits_shortcuts`,
   `clipboard_keys`, `forwards_wheel`; `on_forward` hears only the pointer, no
   keys, focus or hover); `Overlay`'s `window` and `shown_in`; `Root`'s

@@ -53,12 +53,11 @@ browser's `contextmenu`, click counting). Only the constants are shared
 2. Done (decisions/beui_presses_are_declared_and_press_recognises_them.md). Left with the drags
    for step 3: the hold timer in both cores, `on_long_press_drag`, `repeat_drag`, and hover and
    active recognition.
-3. Drags (decisions/beui_drags_are_recognised_in_unstyled.md): the hold is a claim both cores
-   settle (`FingerClaim::hold`, `PointerStage::Held`), the HTML core hands owners their moves
-   and captures for one that answers, and `unstyled::Drag` recognises drags, flings and repeats
-   (done); `Interactive`'s `drag` and the carry move to unstyled's `DragSource`,
-   `on_long_press_drag`, `repeat_drag`, `on_cancel` and active state with them, and pressed
-   state moves into `Press`.
+3. Done (decisions/beui_drags_are_recognised_in_unstyled.md): the hold is a claim both cores
+   settle, `unstyled::Drag` and `DragSource` recognise drags and carry, and `Press` has the
+   pressed state; `Interactive` has no drag, carry, `repeat_drag`, `on_long_press_drag`,
+   `on_cancel`, `on_active_change` or `key_active` left. Flings are `Drag::on_drag_end`'s
+   velocity; `Scroll` keeps its own until step 4.
 4. Wheel latching to unstyled `Scroll`.
 5. Rewrite `guides/beui_keyboard.md`'s touch section and `guides/beui/components.md`'s input
    sections; update `plans/deferred/html_core.md`'s list of ignored props.

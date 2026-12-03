@@ -243,7 +243,7 @@ Dropping a tab on a tab bar inserts it where the bar parts for it (each bar is a
 pane's middle groups it with the tab the pane shows (`DockDrop::Group`; the carried tab names that
 tab unless tidying would only fold it into the pane), on an edge splits it; Alt while dropping floats it. Dragging a pane's grip carries the pane.
 Tabs and panes are carries on the drag board (guides/beui/components.md, Drag and drop): a bar's
-row lifts its tab, the grip an `Interactive`'s `drag`, and `DockTiles` is a drop site
+row lifts its tab, the grip a `DragSource`, and `DockTiles` is a drop site
 (`unstyled/fluid.rs`). At the lift, `State::spec` offers every drop the state admits as a
 place (`DockPlace`), so a locked place is no place: for each pane laid out now, a split on each
 edge, chosen in a band along it (`EDGE_ZONE` of the pane, each corner split along its diagonal by `Candidate::nearest_edge`; a pane hosting a group gives its edges
@@ -275,7 +275,7 @@ would; so does a pointer's drop of a tab its press focused. Pane grips are not f
 moves only by the pointer.
 
 **Splitters.** A splitter is a carry too (`SplitterCarry`), lifted at a mouse's or pen's press
-(`lifts_on_press`) and past the threshold along its axis by a finger, and the drop site of its own
+(`DragSource::lifts_on_press`) and past the threshold along its axis by a finger, and the drop site of its own
 carry alone: a `free` place over its tree's canvas, unbounded, which turns the pointer's travel from
 the press into a `SplitSize` as `SplitSize::moved` does. Unlike a tab it previews by writing: each
 place chosen is written with `State::edit` from its site's own effect, and a drop writes its place

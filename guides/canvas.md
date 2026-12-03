@@ -161,9 +161,9 @@ the drag.
 
 Moving the selection is a drag board carry (`root/carry.rs`;
 guides/beui/components.md, Drag and drop): a press on the selection begins
-`Gesture::Move`, and the surface's `drag` lifts it once the press passes the
+`Gesture::Move`, and the surface's `DragSource` lifts it once the press passes the
 threshold, or Move in the palette lifts it from the keyboard (Space stays the
-host's, a held Space panning: `lifts_on_space=false`; listed only while something unlocked is
+host's, a held Space panning: `lifts_on_space(false)`; listed only while something unlocked is
 selected and the tool selects, `can_lift`) and the arrows step it. The
 arrows also nudge a selection not carried, by the same world unit (ten with
 Shift), each nudge an edit of its own; a carry is the move a screen reader hears

@@ -45,10 +45,8 @@ pub(crate) fn interactive(
     cursor: Prop<Option<CursorIcon>>,
     cursor_image: Prop<Option<beui_types::CursorImage>>,
     pointer_locked: Prop<bool>,
-    key_active: Prop<bool>,
     capture_presses: Prop<Area>,
     presses: Prop<beui_types::Presses>,
-    repeat_drag: Prop<bool>,
     takes: Prop<FingerClaim>,
     touch_target: Prop<bool>,
     every_sample: Prop<bool>,
@@ -56,10 +54,6 @@ pub(crate) fn interactive(
     on_hover_change: Callback<bool>,
     on_hover_move: Callback<PointerPress>,
     on_pointed_change: Callback<bool>,
-    on_active_change: Callback<bool>,
-    on_cancel: Callback<()>,
-    on_long_press_drag: Callback<PointerPress>,
-    on_drag: Callback<PointerPress>,
     on_pointer: Callback<PointerInput, bool>,
     on_wheel: Callback<WheelInput, bool>,
     hit_area: Prop<Area>,
@@ -72,7 +66,6 @@ pub(crate) fn interactive(
     children: Option<Child>,
 ) -> NodeId {
     let _ = (
-        key_active,
         touch_target,
         inhibits_shortcuts,
         clipboard_keys,
@@ -123,8 +116,6 @@ pub(crate) fn interactive(
     let held = switches.clone();
     bind(grabs_pointer, move |grabs| held.grabs_pointer.set(grabs));
     let held = switches.clone();
-    bind(repeat_drag, move |repeat| held.repeat_drag.set(repeat));
-    let held = switches.clone();
     bind(pointer_locked, move |locked| {
         held.pointer_locked.set(locked);
         beui_core_html::interactive::lock_pointer(node, locked);
@@ -135,9 +126,8 @@ pub(crate) fn interactive(
         held.keyboard.set(keyboard);
         beui_core_html::ime::keyboard(node, keyboard);
     });
-    // A node a held finger lifts keeps the browser's long-press callout and text selection
-    // off, which would otherwise take the hold.
-    let lifts = !on_long_press_drag.is_empty();
+    // A node a held finger is kept by keeps the browser's long-press callout and text
+    // selection off, which would otherwise take the hold.
     create_binding(move || {
         let claim = takes.get();
         set_style(
@@ -146,7 +136,7 @@ pub(crate) fn interactive(
             touch_action(&claim).map(str::to_owned),
         );
         held_switches.set_claim(claim.moves, claim.hold);
-        let held_lifts = claim.hold || (lifts && claim.moves != FingerMoves::None);
+        let held_lifts = claim.hold;
         for name in [
             "-webkit-touch-callout",
             "user-select",
@@ -170,10 +160,6 @@ pub(crate) fn interactive(
             on_hover_change,
             on_hover_move,
             on_pointed_change,
-            on_active_change,
-            on_cancel,
-            on_long_press_drag,
-            on_drag,
             on_pointer,
             on_forward,
             on_wheel,

@@ -20,10 +20,6 @@ pub struct Handlers {
     pub on_hover_change: Callback<bool>,
     pub on_hover_move: Callback<PointerPress>,
     pub on_pointed_change: Callback<bool>,
-    pub on_active_change: Callback<bool>,
-    pub on_cancel: Callback<()>,
-    pub on_long_press_drag: Callback<PointerPress>,
-    pub on_drag: Callback<PointerPress>,
     pub on_pointer: Callback<PointerInput, bool>,
     pub on_forward: Callback<ForwardedInput>,
     pub on_wheel: Callback<WheelInput, bool>,
@@ -46,7 +42,6 @@ pub struct Switches {
     pub pointer_locked: Cell<bool>,
     pub every_sample: Cell<bool>,
     pub grabs_pointer: Cell<bool>,
-    pub repeat_drag: Cell<bool>,
     pub keyboard: Cell<SoftKeyboard>,
     /// The movement its finger claim takes (`set_claim`). A finger settles on it by
     /// `settle_finger`, as natively.
@@ -132,16 +127,9 @@ mod web {
         composed: RefCell<String>,
         last_press: RefCell<Option<PointerPress>>,
         activating: Cell<bool>,
-        repeating: Cell<Option<crate::frame::Timer>>,
         release: RefCell<Vec<Listener>>,
-        /// A press this node drags but has not captured yet, as a node inside it takes its
-        /// click: the pointer and where it went down. It captures once the press moves a
-        /// drag's threshold.
-        uncaptured: Cell<Option<(i32, Pos2)>>,
-        /// Where the press went down, and whether it has moved a drag's threshold from there:
-        /// `on_drag` hears it only from then, first at the move that crossed it.
+        /// Where the press went down, which a finger settles from (`watch_owned`).
         origin: Cell<Option<Pos2>>,
-        dragging: Cell<bool>,
         /// A finger held on a node that takes it after a hold: its pointer, where it went
         /// down, the press, and whether the hold has passed, after which the browser may no
         /// longer pan.
@@ -166,30 +154,13 @@ mod web {
         hold_listeners: RefCell<Option<(web_sys::Element, Vec<Listener>)>>,
     }
 
-    const CAPTURED: &str = "beuiCaptured";
-
-    /// How far a press moves before it drags: a click's or a tap's jitter is no drag.
+    /// How far a finger moves before it settles on an axis, as natively.
     fn threshold(at: &PointerPress) -> f32 {
         match at.touch {
             true => beui_types::input::TOUCH_DRAG_THRESHOLD,
             false => beui_types::input::DRAG_THRESHOLD,
         }
     }
-
-    fn captured(event: &web_sys::PointerEvent) -> bool {
-        js_sys::Reflect::get(event, &CAPTURED.into()).is_ok_and(|held| held.is_truthy())
-    }
-
-    /// Set on a press by a node that takes its click, so a node around it that drags does
-    /// not capture the pointer at once: a captured pointer's click goes to the capturing
-    /// node, and the inner node would never hear it.
-    const CLICKED: &str = "beuiClicked";
-
-    fn clicked(event: &web_sys::PointerEvent) -> bool {
-        js_sys::Reflect::get(event, &CLICKED.into()).is_ok_and(|held| held.is_truthy())
-    }
-
-    const REPEAT: std::time::Duration = std::time::Duration::from_millis(16);
 
     /// How long an owned finger's press released over its node waits for the browser's click
     /// before it ends with a cancel.
@@ -398,8 +369,7 @@ mod web {
 
         /// Whether a finger held still on this node lifts it.
         fn keeps_hold(&self) -> bool {
-            let lifts = !self.handlers.on_long_press_drag.is_empty();
-            self.switches.hold.get() || (lifts && self.switches.moves.get() != FingerMoves::None)
+            self.switches.hold.get()
         }
 
         /// Whether a finger held still on this node is a secondary press it takes: timed here,
@@ -464,7 +434,6 @@ mod web {
                 // The finger is this node's from now on: the browser may no longer pan with it.
                 self.hold_passed.set(true);
                 self.tell_held(press, PointerButton::Primary);
-                self.handlers.on_long_press_drag.call(press);
             } else if self.times_secondary() {
                 // The hold was a secondary press: the press it began ends there, and no click
                 // follows it.
@@ -610,22 +579,6 @@ mod web {
             }
         }
 
-        fn repeat(&self) -> Option<std::time::Duration> {
-            if self.pressed.get().is_none()
-                || !self.switches.repeat_drag.get()
-                || !self.dragging.get()
-            {
-                return None;
-            }
-            let press = self.last_press.borrow().clone()?;
-            self.handlers.on_drag.call(PointerPress {
-                time: crate::frame::now(),
-                ..press
-            });
-            beui_reactive::flush();
-            Some(REPEAT)
-        }
-
         fn down(
             self: &Rc<Self>,
             element: &web_sys::Element,
@@ -640,22 +593,11 @@ mod web {
                 let at = press(element, event);
                 *self.last_press.borrow_mut() = Some(at.clone());
                 self.origin.set(Some(at.pos));
-                self.dragging.set(false);
-                let drags = !self.handlers.on_drag.is_empty() || self.switches.grabs_pointer.get();
-                self.uncaptured.set(None);
-                if drags && !captured(event) {
-                    match clicked(event) {
-                        true => self.uncaptured.set(Some((event.pointer_id(), at.pos))),
-                        false => {
-                            let _ = element.set_pointer_capture(event.pointer_id());
-                        }
-                    }
-                    let _ = js_sys::Reflect::set(event, &CAPTURED.into(), &true.into());
+                // A node that grabs the pointer takes it from its press.
+                if self.switches.grabs_pointer.get() {
+                    let _ = element.set_pointer_capture(event.pointer_id());
                 }
                 self.watch_release(element, event.pointer_id());
-                if self.uncaptured.get().is_some() {
-                    self.watch_uncaptured(element);
-                }
                 if self.switches.pointer_locked.get() {
                     element.request_pointer_lock();
                 }
@@ -664,7 +606,6 @@ mod web {
                 {
                     crate::ime::show_keyboard(true);
                 }
-                self.handlers.on_active_change.call(true);
                 self.swallows_click.set(false);
                 let presses = self.switches.presses.get();
                 if presses.primary && !self.handlers.on_pointer.is_empty() {
@@ -674,22 +615,13 @@ mod web {
                     self.settled.set(false);
                     self.watch_owned(element, event.pointer_id());
                 }
-                // An owner that answers its press going down takes its release as a click,
-                // so a node around it that drags does not capture the pointer at once.
-                if self.own(
+                self.own(
                     element,
                     event,
                     PointerButton::Primary,
                     PointerStage::Down,
                     None,
-                ) {
-                    let _ = js_sys::Reflect::set(event, &CLICKED.into(), &true.into());
-                }
-                if self.switches.repeat_drag.get()
-                    && let Some(timer) = self.repeating.get()
-                {
-                    timer.restart(REPEAT);
-                }
+                );
                 if super::covers(&self.switches.capture_presses.borrow(), at.local) {
                     done = true;
                 }
@@ -808,75 +740,6 @@ mod web {
             self.release.borrow_mut().push(moved);
         }
 
-        /// Follows an uncaptured press on the window, as its first moves can leave the node
-        /// before it captures: one past the threshold outside the node captures the pointer
-        /// and is the node's drag, as a move over it would be.
-        /// A move outside the node below the threshold is not passed on: `on_drag` hears
-        /// only moves over the node until the press crosses it.
-        fn watch_uncaptured(self: &Rc<Self>, element: &web_sys::Element) {
-            let Some(window) = crate::dom::window() else {
-                return;
-            };
-            let held = Rc::downgrade(self);
-            let element = element.clone();
-            let moved = crate::dom::listen(
-                window.as_ref(),
-                "pointermove",
-                true,
-                move |event: web_sys::PointerEvent| {
-                    let Some(held) = held.upgrade() else {
-                        return;
-                    };
-                    let inside = event
-                        .target()
-                        .and_then(|target| target.dyn_into::<web_sys::Node>().ok())
-                        .is_some_and(|target| element.contains(Some(&target)));
-                    if inside || held.pressed.get() != Some(event.pointer_id()) {
-                        return;
-                    }
-                    let at = press(&element, &event);
-                    if held.capture_late(&element, &at) && held.drags_at(&element, &at) {
-                        *held.last_press.borrow_mut() = Some(at.clone());
-                        held.handlers.on_drag.call(at);
-                        beui_reactive::flush();
-                    }
-                },
-            );
-            self.release.borrow_mut().push(moved);
-        }
-
-        /// Whether the press drags at `at`: it has moved a drag's threshold from where it
-        /// went down, now or before. A finger settles as natively (`settle_finger`): on an axis
-        /// this node's claim does not take, the node lets it go and hears a cancel, so a
-        /// contender around it takes the moves that follow.
-        fn drags_at(&self, element: &web_sys::Element, at: &PointerPress) -> bool {
-            // A node that keeps every sample (a pen's stroke) drags from the first move, so a
-            // short stroke keeps every point.
-            // A finger held until it lifted is this node's, whichever way it moves.
-            if self.dragging.get() || self.hold_passed.get() {
-                self.dragging.set(true);
-                return true;
-            }
-            let moved = self.origin.get().map(|origin| at.pos - origin);
-            let past = match (moved, at.touch, self.switches.moves.get()) {
-                (None, _, _) => true,
-                (Some(moved), true, moves) if moves != FingerMoves::None => {
-                    let settled = settle_finger(moved, threshold(at), &[moves]);
-                    match settled {
-                        None => false,
-                        Some(settled) if settled.claimant.is_some() => true,
-                        Some(_) => {
-                            self.lose_finger(element);
-                            return false;
-                        }
-                    }
-                }
-                (Some(moved), _, _) => moved.length() >= threshold(at),
-            };
-            self.dragging.set(past);
-            past || self.switches.every_sample.get()
-        }
-
         /// Gives up a finger that settled on an axis this node does not take.
         fn lose_finger(&self, element: &web_sys::Element) {
             let Some(pointer) = self.pressed.get() else {
@@ -886,20 +749,6 @@ mod web {
                 let _ = element.release_pointer_capture(pointer);
             }
             self.released(pointer, PointerStage::Cancel, false, None);
-        }
-
-        /// Captures the pointer of an uncaptured press once it has moved a drag's
-        /// threshold, and says whether it did.
-        fn capture_late(&self, element: &web_sys::Element, at: &PointerPress) -> bool {
-            let Some((pointer, from)) = self.uncaptured.get() else {
-                return false;
-            };
-            if (at.pos - from).length() < threshold(at) {
-                return false;
-            }
-            self.uncaptured.set(None);
-            let _ = element.set_pointer_capture(pointer);
-            true
         }
 
         /// Ends the press of `pointer`; `over` says whether it was released over the node, where
@@ -916,7 +765,6 @@ mod web {
                 return;
             }
             self.pressed.set(None);
-            self.uncaptured.set(None);
             // A press its owner took the pointer of ends with its release, wherever that is,
             // and the browser's click after it is not another press.
             if let (PointerStage::Up, Some(event), Some(element)) = (stage, event, self.element())
@@ -934,10 +782,8 @@ mod web {
                 if let Some(timer) = self.awaiting.get() {
                     timer.restart(TAP_CLICK_GRACE);
                 }
-                self.handlers.on_active_change.call(false);
                 return;
             }
-            // A press called off hears so before it hears it ended, as on the native core.
             match (stage, over) {
                 (PointerStage::Cancel, _) | (_, false) => {
                     self.swallows_click.set(false);
@@ -963,10 +809,6 @@ mod web {
                     }
                 }
             }
-            if stage == PointerStage::Cancel {
-                self.handlers.on_cancel.call(());
-            }
-            self.handlers.on_active_change.call(false);
         }
 
         /// Ends the owned press no click ended with a cancel, so every press an owner hears go
@@ -1445,15 +1287,9 @@ mod web {
                 for sample in &samples {
                     done |= held.pointer(sample, PointerStage::Move);
                     let at = press(&element, sample);
-                    match held.pressed.get() {
-                        Some(pointer) if pointer == event.pointer_id() => {
-                            held.capture_late(&element, &at);
-                            if held.drags_at(&element, &at) {
-                                *held.last_press.borrow_mut() = Some(at.clone());
-                                held.handlers.on_drag.call(at);
-                            }
-                        }
-                        _ => held.handlers.on_hover_move.call(at),
+                    // A press's own moves go to its owner from the window (`watch_owned`).
+                    if held.pressed.get() != Some(event.pointer_id()) {
+                        held.handlers.on_hover_move.call(at);
                     }
                 }
                 handled(event, done);
@@ -1657,11 +1493,8 @@ mod web {
             composed: RefCell::default(),
             last_press: RefCell::default(),
             activating: Cell::new(false),
-            repeating: Cell::new(None),
             release: RefCell::default(),
-            uncaptured: Cell::new(None),
             origin: Cell::new(None),
-            dragging: Cell::new(false),
             holding: RefCell::default(),
             hold_passed: Cell::new(false),
             hold: Cell::new(None),
@@ -1672,10 +1505,6 @@ mod web {
             awaiting: Cell::new(None),
             hold_listeners: RefCell::default(),
         });
-        let held = state.clone();
-        state
-            .repeating
-            .set(Some(crate::frame::create_timer(move || held.repeat())));
         let weak = Rc::downgrade(&state);
         state.hold.set(Some(crate::frame::create_timer(move || {
             if let Some(state) = weak.upgrade() {

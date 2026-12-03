@@ -514,7 +514,6 @@ fn handlers(node: &InteractiveNode) -> Vec<&'static str> {
         ("press", node.presses.primary),
         ("secondary press", node.takes_secondary()),
         ("middle click", node.takes_middle()),
-        ("drag", !node.on_drag.is_empty()),
         ("pointers", !node.on_pointer.is_empty()),
         ("wheel", !node.on_wheel.is_empty()),
         (

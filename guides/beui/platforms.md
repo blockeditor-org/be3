@@ -121,8 +121,8 @@ merges batches by: scrolls and zooms fold into the last of a run, and each
 pointer is heard once per frame at its latest move, but an event between two
 moves keeps both, so a click lands where it was made. An `Interactive` with
 `every_sample` (the canvas's pen tool) sets
-`WindowRequests::every_sample`, and then every move is kept and `on_drag` runs
-per sample. The window asks with a frame's output, so the moves queued with the
+`WindowRequests::every_sample`, and then every move is kept and its `Drag`'s
+`on_drag` runs per sample. The window asks with a frame's output, so the moves queued with the
 press that turns it on are still merged: a component that must keep those asks
 before the press.
 

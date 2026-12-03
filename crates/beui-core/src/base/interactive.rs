@@ -26,26 +26,18 @@ pub struct InteractiveNode {
     /// Which presses it takes (decisions/beui_presses_are_declared_and_press_recognises_them.md).
     pub presses: Presses,
     pub press_focus: bool,
-    pub repeat_drag: bool,
     /// Which finger movement it takes, where (decisions/beui_touch_claims_are_core_arbitration.md).
     pub takes: FingerClaim,
     /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
     /// nearest control.
     pub touch_target: bool,
     pub every_sample: bool,
-    pub key_active: bool,
-    pub armed: bool,
     pub hovered: bool,
     pub hover_pos: Option<Pos2>,
     pub pointed: bool,
-    pub active: bool,
     pub on_hover_change: Callback<bool>,
     pub on_hover_move: Callback<PointerPress>,
     pub on_pointed_change: Callback<bool>,
-    pub on_active_change: Callback<bool>,
-    pub on_cancel: Callback<()>,
-    pub on_long_press_drag: Callback<PointerPress>,
-    pub on_drag: Callback<PointerPress>,
     pub on_pointer: Callback<PointerInput, bool>,
     pub on_wheel: Callback<WheelInput, bool>,
     pub hit_area: Area,
@@ -75,23 +67,15 @@ impl InteractiveNode {
             captures: Area::Nowhere,
             presses: Presses::NONE,
             press_focus: true,
-            repeat_drag: false,
             takes: FingerClaim::none(),
             touch_target: true,
             every_sample: false,
-            key_active: false,
-            armed: false,
             hovered: false,
             hover_pos: None,
             pointed: false,
-            active: false,
             on_hover_change: Callback::empty(),
             on_hover_move: Callback::empty(),
             on_pointed_change: Callback::empty(),
-            on_active_change: Callback::empty(),
-            on_cancel: Callback::empty(),
-            on_long_press_drag: Callback::empty(),
-            on_drag: Callback::empty(),
             on_pointer: Callback::empty(),
             on_wheel: Callback::empty(),
             hit_area: Area::Whole,
@@ -118,10 +102,6 @@ impl InteractiveNode {
 
     pub fn holds_presses(&self) -> bool {
         self.takes_presses()
-            || !self.on_drag.is_empty()
-            || !self.on_long_press_drag.is_empty()
-            || !self.on_cancel.is_empty()
-            || !self.on_active_change.is_empty()
             || !matches!(self.captures, Area::Nowhere | Area::Whole)
             || !self.claims.is_empty()
     }
@@ -150,24 +130,6 @@ impl InteractiveNode {
 
     pub fn stops_middle(&self) -> bool {
         self.takes_middle() || self.forwards()
-    }
-
-    pub fn is_active(&self) -> bool {
-        self.armed || self.key_active
-    }
-
-    pub(crate) fn arm(&mut self, armed: bool) -> Option<(Callback<bool>, bool)> {
-        self.armed = armed;
-        self.report_active()
-    }
-
-    fn report_active(&mut self) -> Option<(Callback<bool>, bool)> {
-        let active = self.is_active();
-        if active == self.active {
-            return None;
-        }
-        self.active = active;
-        Some((self.on_active_change, active))
     }
 }
 
@@ -308,13 +270,9 @@ impl Element for InteractiveNode {
             (!self.presses.primary, "press"),
             (!self.presses.secondary, "secondary press"),
             (!self.presses.middle, "middle click"),
-            (self.on_cancel.is_empty(), "cancel"),
             (self.on_hover_change.is_empty(), "hover"),
             (self.on_hover_move.is_empty(), "hover move"),
             (self.on_pointed_change.is_empty(), "pointed"),
-            (self.on_active_change.is_empty(), "active"),
-            (self.on_drag.is_empty(), "drag"),
-            (self.on_long_press_drag.is_empty(), "long press drag"),
             (self.on_pointer.is_empty(), "pointer"),
             (self.on_wheel.is_empty(), "wheel"),
             (self.on_forward.is_empty(), "forward"),
@@ -325,9 +283,6 @@ impl Element for InteractiveNode {
         let states: Vec<&str> = [
             (self.hovered, "hovered"),
             (self.pointed, "pointed"),
-            (self.active, "active"),
-            (self.armed, "armed"),
-            (self.key_active, "key active"),
             (self.grabs_pointer, "grabbing the pointer"),
         ]
         .into_iter()
@@ -704,26 +659,5 @@ impl Document {
             .flatten()
             .filter(|(_, rect)| rect.is_positive())
             .collect()
-    }
-
-    pub fn set_interactive_repeat_drag(&mut self, id: NodeOf<InteractiveNode>, repeat_drag: bool) {
-        if self.arena.get_as::<InteractiveNode>(id).repeat_drag != repeat_drag {
-            self.arena.touch_mut_as::<InteractiveNode>(id).repeat_drag = repeat_drag;
-        }
-    }
-
-    pub fn set_interactive_key_active(&mut self, id: NodeOf<InteractiveNode>, key_active: bool) {
-        if !self.contains(id) || self.arena.get_as::<InteractiveNode>(id).key_active == key_active {
-            return;
-        }
-        let interactive = self.arena.touch_mut_as::<InteractiveNode>(id);
-        interactive.key_active = key_active;
-        let active = interactive.is_active();
-        if active == interactive.active {
-            return;
-        }
-        interactive.active = active;
-        let on_active_change = interactive.on_active_change;
-        on_active_change.call(active);
     }
 }

@@ -81,7 +81,8 @@ letting go), and `drop_target`/`switch_to_state_and_follow` handle what is not r
 
 1. **Starting a drag**, for every pointer drag: the threshold, long press on touch,
    the finger claim (`takes`), `capture_presses`, and choosing between dragging and something else. It lives in
-   `Interactive`'s `drag` prop, so no component keeps its own press state machine.
+   unstyled's `DragSource` (decisions/beui_drags_are_recognised_in_unstyled.md), so no component
+   keeps its own press state machine.
 2. **The spec language**, for moves into places (lists, dock, timeline, game pieces, across apps)
    and drags that snap between rests (sheet detents, display arrangement, a switch).
 3. **`custom`**, for a site whose places are a function of the point (the video timeline, where a
@@ -131,8 +132,8 @@ use those defaults unless given others. `Free`
 replaces Dragology's `vary`: every continuous drag in the repo is the pointer minus the grab offset,
 clamped or quantised, so there is no optimiser until a drag needs one.
 
-- **The source:** `Interactive`'s `drag: Func<PointerPress, Option<Carry<P>>>`, asked once the
-  press passes the threshold (or a finger's long press). `None` lets the press go on as `on_drag`,
+- **The source:** `DragSource::new(drag: Func<PointerPress, Option<Carry<P>>>)`, asked once the
+  press passes the threshold (or a finger's hold). `None` lets the press go on as its `Drag`,
   which is how the game board drags pieces and pans with one `Interactive`. `Carry::new(payload)`
   previews the source's own face unless given `.preview(..)`. Being declarative lets the board lift
   the same item from the keyboard, glide it home on Escape, and hear when its node is torn down.
@@ -157,9 +158,8 @@ What stays below unstyled, and what changes there:
   a drag is carried (`beui-core-html` `drags.rs`). Drops outside every window stay as they are.
 - **`Driver` becomes per pointer:** `track(pointer, point)`, `release(pointer, ..)`, so the core
   drives one carry per pointer.
-- **`Interactive`'s `drag`** lives on the `beui-view` component, not the core node: at the first
-  drag the core already reports, the component calls `drag` and hands the result to the
-  registered `Driver`. The core gains no logic.
+- **`DragSource`** lives in unstyled, not the core: at the first drag its `Drag` recognises, it
+  calls `drag` and hands the result to the registered `Driver`. The core gains no logic.
 - **Leaves `beui-types`:** `Target`, `DragSource` and their callback aliases are deleted;
   `EdgeScroller` and `EDGE_BAND`, edge-scroll policy used only by the board and `Scroll` (and
   re-exported by `beui_view::drag`), move to unstyled, the band staying a behaviour
