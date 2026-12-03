@@ -22,7 +22,7 @@ fn power(action: PowerAction) -> Started {
 /// made it publishes, so tests on other threads neither see it nor reach it.
 #[test]
 fn granted_parts_are_read_beside_the_hosts_own_until_let_go() {
-    let part = granted_part();
+    let part = granted_part(publishing_scope());
     let woken = Arc::new(AtomicUsize::new(0));
     part.lock().unwrap().wake_with({
         let woken = Arc::clone(&woken);

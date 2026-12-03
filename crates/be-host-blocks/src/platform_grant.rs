@@ -34,8 +34,11 @@ pub fn grant(app: &AppManifest, extension: &str) -> Result<MakeInterface, String
         return Err(format!("this host offers nothing of {extension}"));
     }
     let shell = Arc::new(AtomicBool::new(false));
+    // Granted on the host's thread, whose published values the part reads, though the instance's
+    // own thread makes it.
+    let scope = be_host_base::watches::publishing_scope();
     Ok(Arc::new(move |step: Arc<dyn Fn() + Send + Sync>| {
-        let part = be_host_base::watches::granted_part();
+        let part = be_host_base::watches::granted_part(scope);
         part.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .wake_with(step);
