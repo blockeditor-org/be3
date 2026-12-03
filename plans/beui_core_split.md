@@ -36,3 +36,5 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 2. Done: its timers are `FrameTimers` (`timer.rs`).
 3. Done: its actions (the hooks that run requested actions, the published groups, which window
    hosts which) are `DocumentActions` (`actions.rs`).
+4. Done: its preferences (theme, motion, canvas touch, colour definitions) are
+   `DocumentPreferences` (`preferences.rs`).

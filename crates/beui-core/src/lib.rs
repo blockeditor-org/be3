@@ -36,6 +36,7 @@ pub mod paste;
 pub mod path;
 pub mod performance;
 pub mod pixels;
+mod preferences;
 pub mod program;
 
 mod requests;

@@ -193,11 +193,7 @@ pub struct Document {
     damage: Damage,
     damage_flashes: FlashLog<Rect>,
     painters: NodeMap<Placing>,
-    motion: ::beui_reactive::OwnedSignal<beui_types::Motion>,
-    theme: ::beui_reactive::OwnedSignal<beui_types::ThemeKind>,
-    colors: std::rc::Rc<beui_types::ColorDefinitions>,
-    canvas_touch: ::beui_reactive::OwnedSignal<beui_types::CanvasTouch>,
-    preference_layers: ::beui_reactive::OwnedSignal<beui_types::PreferenceLayers>,
+    preferences: crate::preferences::DocumentPreferences,
     out_of_bounds: Option<Vec<(WindowId, String)>>,
     animations: Rc<Cell<usize>>,
     pub(crate) windows: crate::window::hosted::Windows,
@@ -445,11 +441,7 @@ impl Document {
             damage: Damage::default(),
             damage_flashes: FlashLog::default(),
             painters: NodeMap::default(),
-            motion: ::beui_reactive::OwnedSignal::new(beui_types::Motion::default()),
-            theme: ::beui_reactive::OwnedSignal::new(beui_types::ThemeKind::default()),
-            colors: std::rc::Rc::default(),
-            canvas_touch: ::beui_reactive::OwnedSignal::new(Default::default()),
-            preference_layers: ::beui_reactive::OwnedSignal::new(Default::default()),
+            preferences: crate::preferences::DocumentPreferences::new(),
             out_of_bounds: None,
             animations: Rc::default(),
             windows: Default::default(),
@@ -951,7 +943,7 @@ impl Document {
     }
 
     pub fn motion(&self) -> beui_types::Motion {
-        self.motion.get_untracked()
+        self.preferences.motion()
     }
 
     pub fn animations(&self) -> Rc<Cell<usize>> {
@@ -959,77 +951,53 @@ impl Document {
     }
 
     pub fn watch_motion(&self) -> ::beui_reactive::ReadSignal<beui_types::Motion> {
-        self.motion.read_only()
+        self.preferences.watch_motion()
     }
 
     pub fn preferences(&self) -> beui_types::Preferences {
-        beui_types::Preferences {
-            theme: self.theme.get_untracked(),
-            motion: self.motion.get_untracked(),
-            canvas_touch: self.canvas_touch.get_untracked(),
-        }
+        self.preferences.preferences()
     }
 
     pub fn watch_canvas_touch(&self) -> ::beui_reactive::ReadSignal<beui_types::CanvasTouch> {
-        self.canvas_touch.read_only()
+        self.preferences.watch_canvas_touch()
     }
 
     pub fn color_scheme(&self) -> beui_types::ColorScheme {
-        self.theme.get_untracked().into()
+        self.preferences.color_scheme()
     }
 
     pub fn resolve_color(&self, color: beui_types::Color) -> beui_types::Color32 {
-        color.resolve_in(&self.colors, self.color_scheme())
+        self.preferences.resolve_color(color)
     }
 
     pub fn color_definitions(&self) -> std::rc::Rc<beui_types::ColorDefinitions> {
-        self.colors.clone()
+        self.preferences.colors()
     }
 
     pub fn set_color_definitions(&mut self, colors: beui_types::ColorDefinitions) {
-        if *self.colors == colors {
-            return;
-        }
-        let repaints = self
-            .colors
-            .iter()
-            .any(|(var, held)| colors.get(var) != Some(held));
-        self.colors = std::rc::Rc::new(colors);
-        if repaints {
+        if self.preferences.set_colors(colors) {
             self.arena.invalidate();
         }
     }
 
     pub fn watch_theme(&self) -> ::beui_reactive::ReadSignal<beui_types::ThemeKind> {
-        self.theme.read_only()
+        self.preferences.watch_theme()
     }
 
     pub fn watch_preference_layers(
         &self,
     ) -> ::beui_reactive::ReadSignal<beui_types::PreferenceLayers> {
-        self.preference_layers.read_only()
+        self.preferences.watch_layers()
     }
 
     fn follow_preferences(&mut self, layers: beui_types::PreferenceLayers) {
-        if self.preference_layers.get_untracked() == layers {
+        if self.preferences.holds(&layers) {
             return;
         }
-        let preferences = layers.resolve();
         crate::current::run_in(self, |document| {
-            document.preference_layers.set(layers);
-            if document.motion() != preferences.motion {
+            if document.preferences.apply(layers) {
                 document.arena.invalidate();
-                document.motion.set(preferences.motion);
             }
-            if document.theme.get_untracked() != preferences.theme {
-                if beui_types::color::ColorScheme::from(document.theme.get_untracked())
-                    != beui_types::color::ColorScheme::from(preferences.theme)
-                {
-                    document.arena.invalidate();
-                }
-                document.theme.set(preferences.theme);
-            }
-            document.canvas_touch.set(preferences.canvas_touch);
         });
     }
 
