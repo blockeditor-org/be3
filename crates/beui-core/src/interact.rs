@@ -34,17 +34,13 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     let events = ctx.input(|input| input.events.clone());
     let pointer_events = ctx.input(|input| input.pointer_events.clone());
     let frame = pointer::Frame::new(ctx, rects);
-    let (long_pressed, taps) = run_in(document, |doc| {
+    let taps = run_in(document, |doc| {
         if events.iter().any(is_activity) {
             doc.note_input();
         }
-        (pointer::begin(doc, &frame), taps(doc, &events))
+        pointer::begin(doc, &frame);
+        taps(doc, &events)
     });
-    if !long_pressed.is_empty() {
-        run_in(document, |doc| {
-            pointer::long_pressed(doc, &frame, long_pressed)
-        });
-    }
     let mut keep = Vec::with_capacity(events.len());
     let mut pointed = 0;
     for (index, event) in events.iter().enumerate() {

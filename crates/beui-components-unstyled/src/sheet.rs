@@ -778,7 +778,7 @@ fn SheetHandle(
             match input.stage {
                 PointerStage::Down => grip_taken.call(true),
                 PointerStage::Up | PointerStage::Cancel => grip_taken.call(false),
-                PointerStage::Move => {}
+                PointerStage::Move | PointerStage::Held => {}
             }
             false
         });

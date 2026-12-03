@@ -38,6 +38,8 @@ struct Held {
     origin: Pos2,
     /// Whether a finger has moved past the slop, after which its release is no tap.
     moved: bool,
+    /// Whether the finger was held still past the long-press delay: its release is no tap.
+    held: bool,
 }
 
 impl Press {
@@ -124,6 +126,17 @@ impl Press {
                     self.on_secondary_press.call(press);
                     false
                 }
+                // A finger held still: a secondary press where the core says so (the secondary
+                // button), and in any case no tap when it lifts.
+                (Some(button), PointerStage::Held) => {
+                    if let Some(held) = held.iter_mut().find(|held| held.pointer == input.pointer) {
+                        held.held = true;
+                    }
+                    if button == PointerButton::Secondary {
+                        self.on_secondary_press.call(press);
+                    }
+                    false
+                }
                 (Some(PointerButton::Middle), PointerStage::Up) => {
                     if input.inside {
                         self.on_middle_click.call(());
@@ -136,6 +149,7 @@ impl Press {
                         pointer: input.pointer,
                         origin: input.pos,
                         moved: false,
+                        held: false,
                     });
                     self.on_press.call(press);
                     // Answering says the release is a click here, so a node around it that
@@ -152,7 +166,7 @@ impl Press {
                     let index = held.iter().position(|held| held.pointer == input.pointer);
                     let moved = index.is_some_and(|index| {
                         let held = held.remove(index);
-                        held.moved || moved_far(&held, input)
+                        held.moved || held.held || moved_far(&held, input)
                     });
                     // A finger the touch reach brought here taps wherever it lands.
                     let clicked = match input.pointer.is_touch() {

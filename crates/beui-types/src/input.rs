@@ -15,8 +15,8 @@ pub mod typing;
 pub const TOUCH_DRAG_THRESHOLD: f32 = 8.0;
 /// How far a mouse or pen moves while pressed before the press is a drag.
 pub const DRAG_THRESHOLD: f32 = 4.0;
-/// How long a finger is held still before it is a long press: a secondary press, or a hold an
-/// `AfterHold` claim takes the finger after.
+/// How long a finger is held still before it is a hold, which a claim that holds takes the
+/// finger at (`FingerClaim::hold`): a secondary press, or a lift.
 pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
 pub const WHEEL_LATCH_TIMEOUT: Duration = Duration::from_millis(500);
 pub const TOUCH_VELOCITY_WINDOW: f32 = 0.12;
@@ -107,6 +107,10 @@ pub enum SoftKeyboard {
 pub enum PointerStage {
     Down,
     Move,
+    /// A finger held still past the long-press delay, handed to the owner of its press that
+    /// takes it (`FingerClaim::hold`, or secondary presses): the finger is that owner's from now
+    /// on, and the press was cancelled for every other.
+    Held,
     Up,
     Cancel,
 }

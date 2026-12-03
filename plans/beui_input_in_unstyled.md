@@ -21,11 +21,13 @@ browser's `contextmenu`, click counting). Only the constants are shared
   `touch_target`, which the decision keeps apart from it. It delivers "this pointer is yours on this axis" and a
   cancel. Around 25 props.
 - `click`, `click_at`, `press`, `secondary`,
-  `middle`, `long_press_drag`, `drag`, `repeat_drag`, `hover`/`pointed`/`active` recognition
-  and the `lifts_*` props leave `Interactive`.
+  `middle`, `long_press_drag`, `drag`, `repeat_drag`, `active` recognition
+  and the `lifts_*` props leave `Interactive`. Hover (`hover`, `pointed`, hover moves) stays
+  there, raw: it is what hit testing says lies under a pointer that presses nothing
+  (decisions/beui_drags_are_recognised_in_unstyled.md).
 - Unstyled has the recognisers, written once on the frame clock: `Press` (named apart from styled `Pressable`, the ghost-button face
   around a crate's own content, which is built on it; tap, click count,
-  repeat, secondary and middle, long press as a timer over an `AfterHold` claim, hover and
+  repeat, secondary and middle, long press as the core's hold of a claim that holds, and
   pressed state), a drag recogniser (starts on touch when the core grants the axis, with a mouse
   at its own threshold), flings, wheel latching, and the keyboard carry, which joins the board
   (plans/declarative_dragging.md) as an unstyled `DragSource`. `unstyled::Button` is built on
@@ -34,7 +36,7 @@ browser's `contextmenu`, click counting). Only the constants are shared
   `beui-types`, which native `pointer.rs` and the HTML core both call, so two beui contenders on
   HTML (a swipe row inside a scroll that owns its fingers) settle as they do natively.
 - The HTML core maps `takes` to `touch-action`, blocks panning with a non-passive `touchmove`
-  after a hold for `AfterHold`, and suppresses the browser's long-press callout and menu where a
+  after a hold a claim that holds took, and suppresses the browser's long-press callout and menu where a
   claim asks. It no longer turns `contextmenu` into a long press.
 - Activation on HTML stays a real `<button>`, link or `<form>` where it already is: that switch
   is in `unstyled::Button` (`CORE`), not in the core.
@@ -51,10 +53,12 @@ browser's `contextmenu`, click counting). Only the constants are shared
 2. Done (decisions/beui_presses_are_declared_and_press_recognises_them.md). Left with the drags
    for step 3: the hold timer in both cores, `on_long_press_drag`, `repeat_drag`, and hover and
    active recognition.
-3. Drags: the drag recogniser and flings in unstyled; `Interactive`'s `drag` and the carry move
-   to unstyled's `DragSource` on the board, `on_long_press_drag` and `repeat_drag` with them;
-   long press becomes `Press`'s frame-clock timer over an `AfterHold` claim on both cores, and
-   hover and pressed state move into `Press`.
+3. Drags (decisions/beui_drags_are_recognised_in_unstyled.md): the hold is a claim both cores
+   settle (`FingerClaim::hold`, `PointerStage::Held`), the HTML core hands owners their moves
+   and captures for one that answers, and `unstyled::Drag` recognises drags, flings and repeats
+   (done); `Interactive`'s `drag` and the carry move to unstyled's `DragSource`,
+   `on_long_press_drag`, `repeat_drag`, `on_cancel` and active state with them, and pressed
+   state moves into `Press`.
 4. Wheel latching to unstyled `Scroll`.
 5. Rewrite `guides/beui_keyboard.md`'s touch section and `guides/beui/components.md`'s input
    sections; update `plans/deferred/html_core.md`'s list of ignored props.

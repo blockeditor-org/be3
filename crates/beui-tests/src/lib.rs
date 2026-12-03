@@ -224,6 +224,9 @@ pub fn Fixture(name: String) -> Root {
         "scroll_chain" => view! {
             <rows::ScrollChainFixture />
         },
+        "drags" => view! {
+            <presses::DragsFixture />
+        },
         "press" => view! {
             <presses::PressFixture />
         },

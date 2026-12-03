@@ -19,6 +19,7 @@ pub mod date_time_field;
 pub mod date_time_picker;
 pub mod dialog;
 pub mod disclosure;
+pub mod drag;
 mod drag_board;
 pub mod drop_site;
 pub mod first_fit;
@@ -118,6 +119,7 @@ pub use dialog::{
     FrameAnchor, footer_order, provide_frame_anchor, use_frame_anchor,
 };
 pub use disclosure::{Disclosure, DisclosureApi, DisclosureHandle};
+pub use drag::{Drag, DragEnd};
 pub use drag_board::{Board, drag_board};
 pub use drop_site::{DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site};
 pub use first_fit::FirstFit;

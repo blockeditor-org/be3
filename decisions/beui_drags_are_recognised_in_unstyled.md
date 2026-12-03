@@ -1,0 +1,51 @@
+# A held finger is a claim the core settles; drags are recognised in unstyled
+
+Builds on decisions/beui_presses_are_declared_and_press_recognises_them.md (owners hear their
+press through `on_pointer`) and decisions/beui_touch_claims_are_core_arbitration.md (the core
+settles who owns a finger).
+
+**A hold is arbitration.** A finger claim says whether a finger held still on it is its
+(`FingerClaim::hold`, `.held()`; `after_hold()` is `none().held()`, and `FingerMoves::AfterHold`
+is gone). Both cores time the hold on the frame clock (`LONG_PRESS_DELAY`, the native
+`long_press_delay`). When it passes, the innermost owner of the press whose claim holds where the
+finger landed keeps it: the press is its alone, the others hear a cancel, nothing the press
+deferred to its release (a press outside) happens, and it hears `PointerStage::Held` with the
+primary button, after which every movement of the finger is its and the HTML core keeps the
+browser from panning. Only that one node keeps a held finger, as only one can follow it. With no
+such owner the hold is a secondary press, as a secondary button's is: every owner loses the
+press, and every node under the finger that takes secondary presses hears `Held` with the
+secondary button, innermost last (a canvas notes where, the context menu around it opens).
+
+**An owner hears every move of its press on both cores.** Natively the core always handed
+owners each move. The HTML core hands an owner each `pointermove` of its pointer from a window
+listener while it owns the press (every coalesced sample under `every_sample`), and an owner
+that answers a move `true` takes the pointer: the core captures it to the node's element, and
+the press then ends with its release wherever that is, an owned `Up`, rather than with the
+browser's click. Answering is a no-op natively, where owners already hear every move. This
+replaces the HTML core's own threshold, its capture-late juggling and its repeat timer.
+
+**Unstyled recognises.** `unstyled::Drag`, a value like `Press` (whose presses it composes), is
+the one drag recogniser: a press drags past `DRAG_THRESHOLD` (mouse, pen) or
+`TOUCH_DRAG_THRESHOLD` (a finger, which has by then settled: an owner that does not take the
+axis hears a cancel instead), first at the move that crossed it; from the first move with
+`every_sample`; after a hold its claim took; again each frame while held still with `repeat`; and
+it hears the drag end with its velocity, a fling. `unstyled::DragSource`, the carry onto the
+board, is built on it, as a value too, and `Press` reports its pressed state
+(`on_pressed_change`), so `Interactive` gives up `on_drag`, `drag` and the `lifts_*` props,
+`repeat_drag`, `on_long_press_drag`, `on_cancel`, `on_active_change` and `key_active`.
+
+**Hover stays on `Interactive`.** `on_hover_change`, `on_hover_move` and `on_pointed_change`
+report what lies under a pointer that presses nothing, from hit testing, and whether it has moved
+there or a view appeared under it at rest (`PointerRested`). No owned stream carries them, so
+moving them would rename a raw callback, not move a recogniser.
+
+## Rejected
+
+- A long press as `Press`'s own timer: the core would still have to be told the press was taken,
+  so that the other owners stop, the press outside deferred to the release does not close the
+  menu the hold opened, and the scroll's arbitration knows the finger is spoken for. That is the
+  claim.
+- `DragSource` as a component that is the `Interactive`: it would forward a dozen of its props,
+  and a second shape beside `Press`'s.
+- Capturing the pointer for every owner at its press on the HTML core: a captured pointer's click
+  goes to the capturing node, so an inner node's click would never come.

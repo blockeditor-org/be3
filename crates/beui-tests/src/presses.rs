@@ -75,7 +75,7 @@ pub fn PressFixture() -> NodeId {
                     };
                     stages.update(|stages| stages.push(stage));
                 }
-                PointerStage::Move => {}
+                PointerStage::Move | PointerStage::Held => {}
             }
         }
         recognise.call(input)
@@ -133,6 +133,95 @@ pub fn PressFixture() -> NodeId {
                 </Scroll>
             </Frame>
             <Text>{scrolled}</Text>
+        </List>
+    }
+}
+
+/// `unstyled::Drag` on both cores: a press moved less than the threshold drags nothing, and one
+/// moved past it drags first at the point that crossed it, then at each move, and ends; a node
+/// that hears every sample drags from the first move; a handle whose claim holds takes a finger
+/// held still, then drags with it; and a repeating drag held still hears its place again.
+#[component]
+pub fn DragsFixture() -> NodeId {
+    let drags = create_signal(0_u32);
+    let first = create_signal(None::<beui::Pos2>);
+    let ended = create_signal(0_u32);
+    let sampled = create_signal(0_u32);
+    let held = create_signal(0_u32);
+    let handled = create_signal(0_u32);
+    let repeats = create_signal(0_u32);
+    let report = create_memo(move || {
+        let first = first.get().map_or_else(
+            || "nowhere".to_owned(),
+            |at| format!("{:.0},{:.0}", at.x, at.y),
+        );
+        format!(
+            "Dragged {}, first at {first}, ended {}",
+            drags.get(),
+            ended.get()
+        )
+    });
+    let others = create_memo(move || {
+        let repeated = match repeats.get() >= 2 {
+            true => "repeated",
+            false => "not repeated",
+        };
+        format!(
+            "Sampled {}, held {}, handle dragged {}, {repeated}",
+            sampled.get(),
+            held.get(),
+            handled.get()
+        )
+    });
+    let pad = beui::styled::Drag::new()
+        .on_drag(move |press: PointerPress| {
+            drags.update(|drags| *drags += 1);
+            if first.get_untracked().is_none() {
+                first.set(Some(press.local));
+            }
+        })
+        .on_drag_end(move |_: beui::styled::DragEnd| ended.update(|ended| *ended += 1));
+    let pen = beui::styled::Drag::new()
+        .every_sample(true)
+        .on_drag(move |_: PointerPress| sampled.update(|count| *count += 1));
+    let handle = beui::styled::Drag::new()
+        .on_held(move |_: PointerPress| held.update(|count| *count += 1))
+        .on_drag(move |_: PointerPress| handled.update(|count| *count += 1));
+    let repeat = beui::styled::Drag::new()
+        .repeat(true)
+        .on_drag(move |_: PointerPress| repeats.update(|count| *count += 1));
+    view! {
+        <List spacing=Space::Md>
+            <List direction=beui::Direction::Horizontal spacing=Space::Md>
+                <Interactive @test_id="drags.pad" presses={pad.presses()} on_pointer={pad.on_pointer()}>
+                    <Frame width=Size::Custom(160.0) height=Size::Custom(80.0) />
+                </Interactive>
+                <Interactive
+                    @test_id="drags.pen"
+                    every_sample={pen.samples_every_move()}
+                    presses={pen.presses()}
+                    on_pointer={pen.on_pointer()}
+                >
+                    <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
+                </Interactive>
+                <Interactive
+                    @test_id="drags.handle"
+                    takes={beui::FingerClaim::after_hold()}
+                    presses={handle.presses()}
+                    on_pointer={handle.on_pointer()}
+                >
+                    <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
+                </Interactive>
+                <Interactive
+                    @test_id="drags.repeat"
+                    presses={repeat.presses()}
+                    on_pointer={repeat.on_pointer()}
+                >
+                    <Frame width=Size::Custom(80.0) height=Size::Custom(80.0) />
+                </Interactive>
+            </List>
+            <Text>{report}</Text>
+            <Text>{others}</Text>
         </List>
     }
 }

@@ -48,18 +48,22 @@ pub struct Switches {
     pub grabs_pointer: Cell<bool>,
     pub repeat_drag: Cell<bool>,
     pub keyboard: Cell<SoftKeyboard>,
-    /// The movement its finger claim takes (`set_moves`). A finger settles on it by
-    /// `settle_finger`, as natively, and a finger held still past `LONG_PRESS_DELAY` lifts the
-    /// node where `FingerMoves::lifts_on_hold` says so.
+    /// The movement its finger claim takes (`set_claim`). A finger settles on it by
+    /// `settle_finger`, as natively.
     moves: Cell<FingerMoves>,
+    /// Whether its finger claim takes a finger held still past `LONG_PRESS_DELAY`
+    /// (`FingerClaim::hold`).
+    hold: Cell<bool>,
     /// Told when `moves` or `presses` changes, to attach or drop the listeners of a node a hold
     /// lifts or presses.
     changed: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 impl Switches {
-    pub fn set_moves(&self, moves: FingerMoves) {
-        if self.moves.replace(moves) != moves {
+    pub fn set_claim(&self, moves: FingerMoves, hold: bool) {
+        let moved = self.moves.replace(moves) != moves;
+        let held = self.hold.replace(hold) != hold;
+        if moved || held {
             self.tell_changed();
         }
     }
@@ -147,9 +151,13 @@ mod web {
         /// The pointer of a primary press this node owns that has not ended yet: the browser's
         /// click ends it, or, when none follows its release, a cancel (`end_owned`).
         owning: Cell<Option<i32>>,
-        /// Whether a finger's hold was this node's secondary press: the browser's click or
-        /// `contextmenu` after it is not the node's.
-        held_secondary: Cell<bool>,
+        /// Whether the browser's next click or `contextmenu` is not the node's: its owned press
+        /// already ended, as a hold that was a secondary press or a release the owner had taken
+        /// the pointer for.
+        swallows_click: Cell<bool>,
+        /// Whether the owner of the press took its pointer, answering a move: its release is
+        /// then its end, not the click after it.
+        taken: Cell<bool>,
         /// Ends an owned press released over the node once its click has had the chance to come.
         awaiting: Cell<Option<crate::frame::Timer>>,
         /// The listeners `attach_hold` gave, and the element they are on.
@@ -387,9 +395,9 @@ mod web {
         }
 
         /// Whether a finger held still on this node lifts it.
-        fn times_hold(&self) -> bool {
+        fn keeps_hold(&self) -> bool {
             let lifts = !self.handlers.on_long_press_drag.is_empty();
-            self.switches.moves.get().lifts_on_hold(lifts)
+            self.switches.hold.get() || (lifts && self.switches.moves.get() != FingerMoves::None)
         }
 
         /// Whether a finger held still on this node is a secondary press it takes: timed here,
@@ -398,12 +406,37 @@ mod web {
             self.switches.presses.get().secondary && !self.handlers.on_pointer.is_empty()
         }
 
+        /// Whether this node times a finger's hold: it keeps a held finger, or takes the hold
+        /// as a secondary press.
+        fn times_hold(&self) -> bool {
+            self.keeps_hold() || self.times_secondary()
+        }
+
+        /// Hands the owner of the held press its `PointerStage::Held`: with the primary button
+        /// for an owner that keeps the finger, the secondary for one that takes it as a
+        /// secondary press.
+        fn tell_held(&self, press: PointerPress, button: PointerButton) {
+            self.handlers.on_pointer.call(PointerInput {
+                pointer: press.pointer,
+                button: Some(button),
+                stage: PointerStage::Held,
+                pos: press.pos,
+                local: press.local,
+                size: press.size,
+                scale: 1.0,
+                inside: true,
+                modifiers: press.modifiers,
+                time: crate::frame::now(),
+                settles: None,
+                unclaimed: false,
+                press: Some(press),
+            });
+        }
+
         /// Attaches the listeners of a node a hold lifts to its element while it lifts on a
         /// hold, and drops them when it stops or its element changes.
         fn sync_hold(self: &Rc<Self>) {
-            let element = self
-                .element()
-                .filter(|_| self.times_hold() || self.times_secondary());
+            let element = self.element().filter(|_| self.times_hold());
             let mut attached = self.hold_listeners.borrow_mut();
             if attached.as_ref().map(|(held, _)| held) == element.as_ref() {
                 return;
@@ -425,29 +458,18 @@ mod web {
             let Some((_, _, press)) = self.holding.borrow().clone() else {
                 return;
             };
-            if self.times_hold() {
+            if self.keeps_hold() {
+                // The finger is this node's from now on: the browser may no longer pan with it.
                 self.hold_passed.set(true);
+                self.tell_held(press, PointerButton::Primary);
                 self.handlers.on_long_press_drag.call(press);
             } else if self.times_secondary() {
-                // The press it began is called off, and no click follows it.
+                // The hold was a secondary press: the press it began ends there, and no click
+                // follows it.
                 self.holding.borrow_mut().take();
+                self.swallows_click.set(true);
                 self.end_owned();
-                self.held_secondary.set(true);
-                self.handlers.on_pointer.call(PointerInput {
-                    pointer: press.pointer,
-                    button: Some(PointerButton::Secondary),
-                    stage: PointerStage::Down,
-                    pos: press.pos,
-                    local: press.local,
-                    size: press.size,
-                    scale: 1.0,
-                    inside: true,
-                    modifiers: press.modifiers,
-                    time: crate::frame::now(),
-                    settles: None,
-                    unclaimed: false,
-                    press: Some(press),
-                });
+                self.tell_held(press, PointerButton::Secondary);
             }
             beui_reactive::flush();
         }
@@ -491,6 +513,7 @@ mod web {
                 PointerStage::Move => PointerPhase::Move,
                 PointerStage::Up => PointerPhase::Up(button),
                 PointerStage::Cancel => PointerPhase::Cancel,
+                PointerStage::Held => return false,
             };
             let rect = Rect::from_min_size(input.pos - input.local.to_vec2(), input.size);
             let event = beui_types::input::PointerEvent {
@@ -640,11 +663,13 @@ mod web {
                     crate::ime::show_keyboard(true);
                 }
                 self.handlers.on_active_change.call(true);
-                self.held_secondary.set(false);
+                self.swallows_click.set(false);
                 let presses = self.switches.presses.get();
                 if presses.primary && !self.handlers.on_pointer.is_empty() {
                     self.end_owned();
                     self.owning.set(Some(event.pointer_id()));
+                    self.taken.set(false);
+                    self.watch_owned(element, event.pointer_id());
                 }
                 // An owner that answers its press going down takes its release as a click,
                 // so a node around it that drags does not capture the pointer at once.
@@ -694,11 +719,67 @@ mod web {
                             .and_then(|target| target.dyn_into::<web_sys::Node>().ok())
                             .is_some_and(|target| element.contains(Some(&target)));
                         if event.pointer_id() == pointer && !reaches {
-                            held.released(pointer, stage, false);
+                            held.released(pointer, stage, false, Some(&event));
                         }
                     },
                 ));
             }
+        }
+
+        /// Hands the owner of a press each move of its pointer, wherever it goes, from the
+        /// window, as natively (every sample under `every_sample`); an owner that answers a move
+        /// takes the pointer, which is captured to its element
+        /// (decisions/beui_drags_are_recognised_in_unstyled.md). The listener goes with the
+        /// press (`released`).
+        fn watch_owned(self: &Rc<Self>, element: &web_sys::Element, pointer: i32) {
+            let Some(window) = crate::dom::window() else {
+                return;
+            };
+            let held = Rc::downgrade(self);
+            let element = element.clone();
+            let moved = crate::dom::listen(
+                window.as_ref(),
+                "pointermove",
+                true,
+                move |event: web_sys::PointerEvent| {
+                    let Some(held) = held.upgrade() else {
+                        return;
+                    };
+                    if event.pointer_id() != pointer || held.owning.get() != Some(pointer) {
+                        return;
+                    }
+                    let samples: Vec<web_sys::PointerEvent> = match held.switches.every_sample.get()
+                    {
+                        true => crate::dom::call(event.as_ref(), "getCoalescedEvents", &[])
+                            .map(|samples| {
+                                js_sys::Array::from(&samples)
+                                    .iter()
+                                    .filter_map(|sample| sample.dyn_into().ok())
+                                    .collect()
+                            })
+                            .filter(|samples: &Vec<web_sys::PointerEvent>| !samples.is_empty())
+                            .unwrap_or_else(|| vec![event.clone()]),
+                        false => vec![event.clone()],
+                    };
+                    for sample in &samples {
+                        let input = owned_input(
+                            &element,
+                            sample,
+                            PointerButton::Primary,
+                            PointerStage::Move,
+                            None,
+                        );
+                        if held.handlers.on_pointer.call(input) {
+                            held.taken.set(true);
+                            if !element.has_pointer_capture(pointer) {
+                                let _ = element.set_pointer_capture(pointer);
+                            }
+                        }
+                    }
+                    beui_reactive::flush();
+                },
+            );
+            self.release.borrow_mut().push(moved);
         }
 
         /// Follows an uncaptured press on the window, as its first moves can leave the node
@@ -754,7 +835,7 @@ mod web {
             let past = match (moved, at.touch, self.switches.moves.get()) {
                 (None, _, _) => true,
                 (Some(moved), true, moves) if moves != FingerMoves::None => {
-                    let settled = settle_finger(moved, threshold(at), false, &[moves]);
+                    let settled = settle_finger(moved, threshold(at), &[moves]);
                     match settled {
                         None => false,
                         Some(settled) if settled.claimant.is_some() => true,
@@ -778,7 +859,7 @@ mod web {
             if element.has_pointer_capture(pointer) {
                 let _ = element.release_pointer_capture(pointer);
             }
-            self.released(pointer, PointerStage::Cancel, false);
+            self.released(pointer, PointerStage::Cancel, false, None);
         }
 
         /// Captures the pointer of an uncaptured press once it has moved a drag's
@@ -797,17 +878,43 @@ mod web {
 
         /// Ends the press of `pointer`; `over` says whether it was released over the node, where
         /// the browser may follow it with a click.
-        fn released(&self, pointer: i32, stage: PointerStage, over: bool) {
+        fn released(
+            &self,
+            pointer: i32,
+            stage: PointerStage,
+            over: bool,
+            event: Option<&web_sys::PointerEvent>,
+        ) {
             drop(std::mem::take(&mut *self.release.borrow_mut()));
             if self.pressed.get() != Some(pointer) {
                 return;
             }
             self.pressed.set(None);
             self.uncaptured.set(None);
+            // A press its owner took the pointer of ends with its release, wherever that is,
+            // and the browser's click after it is not another press.
+            if let (PointerStage::Up, Some(event), Some(element)) = (stage, event, self.element())
+                && self.taken.get()
+                && self.owning.take() == Some(pointer)
+            {
+                self.handlers.on_pointer.call(owned_input(
+                    &element,
+                    event,
+                    PointerButton::Primary,
+                    PointerStage::Up,
+                    None,
+                ));
+                self.swallows_click.set(true);
+                if let Some(timer) = self.awaiting.get() {
+                    timer.restart(TAP_CLICK_GRACE);
+                }
+                self.handlers.on_active_change.call(false);
+                return;
+            }
             // A press called off hears so before it hears it ended, as on the native core.
             match (stage, over) {
                 (PointerStage::Cancel, _) | (_, false) => {
-                    self.held_secondary.set(false);
+                    self.swallows_click.set(false);
                     self.end_owned();
                 }
                 // Its click, if one comes: a mouse's or pen's in the same task as its release,
@@ -815,7 +922,7 @@ mod web {
                 // touch (Chrome on Android after its ack, Safari later still), so a frame may
                 // run first. The next press ends it sooner (`down`).
                 (_, true) => {
-                    let waits = self.owning.get() == Some(pointer) || self.held_secondary.get();
+                    let waits = self.owning.get() == Some(pointer) || self.swallows_click.get();
                     let touch = self
                         .last_press
                         .borrow()
@@ -978,8 +1085,19 @@ mod web {
                 }
                 // The innermost node that lifts on a hold times it; those around it do not. A
                 // node that takes a held finger as a secondary press times it as well.
-                let lifted_inside = held.times_hold() && held_by_inner(event);
-                if lifted_inside || (!held.times_hold() && !held.times_secondary()) {
+                // The innermost node that keeps a held finger times it, and those around it do
+                // not; every node that takes the hold as a secondary press times it, as each
+                // hears a secondary button, unless a node inside it keeps it.
+                if !held.times_hold() {
+                    return;
+                }
+                let kept_inside = match held.keeps_hold() {
+                    true => held_by_inner(event),
+                    false => {
+                        js_sys::Reflect::get(event, &HELD.into()).is_ok_and(|held| held.is_truthy())
+                    }
+                };
+                if kept_inside {
                     return;
                 }
                 let at = press(&element, event);
@@ -1036,7 +1154,7 @@ mod web {
         }
         // Only a node a hold lifts keeps the browser from panning after it: a non-passive
         // `touchmove` makes the browser wait on the page before it scrolls.
-        if state.times_hold() {
+        if state.keeps_hold() {
             let held = state.clone();
             listeners.push(on(
                 "touchmove",
@@ -1327,7 +1445,7 @@ mod web {
                         return;
                     };
                     let done = held.pointer(event, stage);
-                    held.released(event.pointer_id(), stage, true);
+                    held.released(event.pointer_id(), stage, true, Some(event));
                     handled(event, done);
                 }),
             ));
@@ -1363,7 +1481,7 @@ mod web {
                 if let Some(timer) = held.awaiting.get() {
                     timer.stop();
                 }
-                if held.held_secondary.replace(false) {
+                if held.swallows_click.replace(false) {
                     handled(event, true);
                     return;
                 }
@@ -1415,7 +1533,7 @@ mod web {
                     .is_some_and(|event| event.pointer_type() == "touch");
                 // A finger's long press is timed (`times_hold`), not taken from here; the
                 // browser's own menu stays off such a node.
-                if touch && (held.times_hold() || held.times_secondary()) {
+                if touch && held.times_hold() {
                     handled(event, true);
                     return;
                 }
@@ -1522,7 +1640,8 @@ mod web {
             hold_passed: Cell::new(false),
             hold: Cell::new(None),
             owning: Cell::new(None),
-            held_secondary: Cell::new(false),
+            swallows_click: Cell::new(false),
+            taken: Cell::new(false),
             awaiting: Cell::new(None),
             hold_listeners: RefCell::default(),
         });
@@ -1540,7 +1659,7 @@ mod web {
         let weak = Rc::downgrade(&state);
         state.awaiting.set(Some(crate::frame::create_timer(move || {
             if let Some(state) = weak.upgrade() {
-                state.held_secondary.set(false);
+                state.swallows_click.set(false);
                 state.end_owned();
                 beui_reactive::flush();
             }

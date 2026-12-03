@@ -1,0 +1,30 @@
+# unstyled::Drag on both cores. A press moved less than the drag threshold drags nothing; one
+# moved past it drags first at the point that crossed it, then at each move, and ends once. A
+# node that hears every sample drags from the first move. A handle whose claim holds takes a
+# finger held still past the long press, and every move of it after. A repeating drag held
+# still hears its place again each frame.
+clock stop
+wait 'value="Dragged 0, first at nowhere, ended 0"'
+down '#drags.pad+20,20'
+move '#drags.pad+22,20'
+up
+wait 'value="Dragged 0, first at nowhere, ended 0"'
+down '#drags.pad+20,20'
+move '#drags.pad+30,20'
+move '#drags.pad+60,20'
+up
+wait 'value="Dragged 2, first at 30,20, ended 1"'
+down '#drags.pen+20,20'
+move '#drags.pen+21,20'
+up
+wait 'value="Sampled 1, held 0, handle dragged 0, not repeated"'
+touch down '#drags.handle'
+pause 600
+touch move '#drags.handle+60,40'
+touch up
+wait 'value="Sampled 1, held 1, handle dragged 1, not repeated"'
+down '#drags.repeat+10,10'
+move '#drags.repeat+30,10'
+pause 200
+up
+wait 'value="Sampled 1, held 1, handle dragged 1, repeated"'

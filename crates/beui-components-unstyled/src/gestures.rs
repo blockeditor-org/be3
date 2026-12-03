@@ -126,6 +126,8 @@ pub fn chaining_scroll_drag<M1, M2>(
         let mut drags = Vec::new();
         let mut claimed = false;
         match input.stage {
+            // Only an owner of a press is handed a hold.
+            PointerStage::Held => {}
             PointerStage::Down => {}
             PointerStage::Cancel => {
                 if track.axis.is_some() {
@@ -229,6 +231,8 @@ pub fn autoscroll<M>(
                 return true;
             };
             match input.stage {
+                // Only an owner of a press is handed a hold.
+                PointerStage::Held => false,
                 PointerStage::Down => finish(),
                 PointerStage::Move if !input.pointer.hovers() => false,
                 PointerStage::Move => {
@@ -303,6 +307,8 @@ pub fn secondary_drag<M>(
         };
         let last = held[index].1;
         let drag = match input.stage {
+            // Only an owner of a press is handed a hold.
+            PointerStage::Held => return false,
             PointerStage::Down => return false,
             PointerStage::Move if input.pos == last.pos => return false,
             PointerStage::Move => SecondaryDrag {
@@ -446,6 +452,8 @@ pub fn pan_zoom<M1, M2>(
             let mut pinch = pinch.borrow_mut();
             match (input.button, input.pointer) {
                 (Some(PointerButton::Middle), _) => match input.stage {
+                    // Only an owner of a press is handed a hold.
+                    PointerStage::Held => {}
                     PointerStage::Down => {
                         pinch.middle = Some((input.pointer, input.pos));
                         taken = true;
@@ -465,6 +473,8 @@ pub fn pan_zoom<M1, M2>(
                     }
                 },
                 (Some(PointerButton::Secondary), PointerId::Touch(_)) => match input.stage {
+                    // Only an owner of a press is handed a hold.
+                    PointerStage::Held => {}
                     PointerStage::Down => pinch.holds += 1,
                     PointerStage::Up | PointerStage::Cancel => {
                         pinch.holds = pinch.holds.saturating_sub(1);
@@ -472,6 +482,8 @@ pub fn pan_zoom<M1, M2>(
                     PointerStage::Move => {}
                 },
                 (_, PointerId::Touch(_)) => match input.stage {
+                    // Only an owner of a press is handed a hold.
+                    PointerStage::Held => {}
                     PointerStage::Down | PointerStage::Move => {
                         match pinch
                             .touches

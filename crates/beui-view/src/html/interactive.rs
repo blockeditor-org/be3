@@ -145,8 +145,8 @@ pub(crate) fn interactive(
             "touch-action",
             touch_action(&claim).map(str::to_owned),
         );
-        held_switches.set_moves(claim.moves);
-        let held_lifts = claim.moves.lifts_on_hold(lifts);
+        held_switches.set_claim(claim.moves, claim.hold);
+        let held_lifts = claim.hold || (lifts && claim.moves != FingerMoves::None);
         for name in [
             "-webkit-touch-callout",
             "user-select",
@@ -199,10 +199,10 @@ fn touch_action(claim: &FingerClaim) -> Option<&'static str> {
         return Some("none");
     }
     match claim.moves {
+        FingerMoves::None if claim.hold => Some("manipulation"),
         FingerMoves::None => None,
         FingerMoves::All | FingerMoves::Draws => Some("none"),
         FingerMoves::Along(crate::types::Direction::Horizontal) => Some("pan-y"),
         FingerMoves::Along(crate::types::Direction::Vertical) => Some("pan-x"),
-        FingerMoves::AfterHold => Some("manipulation"),
     }
 }

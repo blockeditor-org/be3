@@ -64,6 +64,7 @@ mod docking;
 mod docking_keys;
 mod document_order;
 mod drag;
+mod drags;
 mod editing;
 mod fields;
 mod floating;

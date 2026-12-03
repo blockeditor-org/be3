@@ -20,7 +20,7 @@ use crate::types::forward::ForwardedInput;
 use crate::types::input::PointerInput;
 use crate::types::input::WheelInput;
 use crate::types::region::{Area, Claim};
-use crate::types::{FingerClaim, FingerMoves, Presses};
+use crate::types::{FingerClaim, Presses};
 
 #[component]
 pub fn Interactive(
@@ -128,13 +128,7 @@ pub fn Interactive(
     // A source a finger lifts by holding it first takes the finger after a hold, unless its
     // own claim already takes more.
     let takes = match lifts_on_long_press {
-        true => takes.map(|claim| match claim.moves {
-            FingerMoves::None => FingerClaim {
-                moves: FingerMoves::AfterHold,
-                ..claim
-            },
-            _ => claim,
-        }),
+        true => takes.map(FingerClaim::held),
         false => takes,
     };
     // A source owns its presses: the carry hears each one go down.
