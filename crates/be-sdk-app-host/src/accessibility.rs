@@ -55,6 +55,10 @@ pub struct Graft {
     next: u64,
     changed: HashSet<NodeId>,
     restructured: bool,
+    /// Each node's place in the tree as sent, while its shape holds: its index in preorder and
+    /// the last index under it (`order`), by which a text selection's ends are known to be its
+    /// own runs and a line link to point onwards.
+    order: Option<HashMap<NodeId, (u32, u32)>>,
     placed: Option<(Option<String>, Rect, Vec2, f32)>,
 }
 
@@ -74,6 +78,7 @@ impl Graft {
             next: PANE + 1,
             changed: HashSet::default(),
             restructured: false,
+            order: None,
             placed: None,
         }
     }
@@ -96,13 +101,16 @@ impl Graft {
         self.focus = None;
         self.changed.clear();
         self.restructured = true;
+        self.order = None;
     }
 
     /// Takes the app's update to its tree, sent with its frame report, once it checked it
     /// (`InvalidTree`): an update that would not leave a tree, or that holds what AccessKit's
     /// consumer would panic on, is refused whole, and the graft keeps the tree it had. The check
-    /// takes time linear in the update (and in the depth of the nodes it moves), not in the
-    /// tree. What an update cuts off from the root is let go, as AccessKit lets it go.
+    /// costs the update's size plus, for each child it gives a new parent, the walk up from that
+    /// parent, which stops at a node already walked this update. What an update cuts off from
+    /// the root is let go, as AccessKit lets it go. A selection and line links, which depend on
+    /// other nodes, are decided as a node is sent (`translate`).
     ///
     /// Two faults it repairs rather than refuses, for now: a child neither the update nor the
     /// tree defines is left out, and so is a node the update defines that is neither in the tree
@@ -118,35 +126,39 @@ impl Graft {
             self.root = Some(root);
             self.restructured = true;
         }
+        // Every node the update defines claims its children, one it sends unchanged too: the
+        // tree it leaves is the one `check` looked at.
         let mut claimed = Vec::new();
         for (id, node) in update.nodes {
-            if let Some(old) = self.nodes.get(&id) {
-                if *old == node {
-                    continue;
-                }
-                if old.children() != node.children() {
-                    self.restructured = true;
-                    for child in old.children() {
-                        if self.parents.get(child) == Some(&id) {
-                            self.parents.remove(child);
-                            self.detached.push(*child);
-                        }
-                    }
-                }
-            } else {
-                self.restructured = true;
-            }
             claimed.extend(
                 node.children()
                     .iter()
                     .filter(|child| ids.contains(child) || self.nodes.contains_key(child))
                     .map(|child| (*child, id)),
             );
+            match self.nodes.get(&id) {
+                Some(old) if *old == node => continue,
+                Some(old) => {
+                    if old.children() != node.children() {
+                        self.restructured = true;
+                        for child in old.children() {
+                            if self.parents.get(child) == Some(&id) {
+                                self.parents.remove(child);
+                                self.detached.push(*child);
+                            }
+                        }
+                    }
+                    // What a node is decides whether another's selection or line link may
+                    // name it (`translate`), so every node is sent again.
+                    self.restructured |= old.role() != node.role();
+                }
+                None => self.restructured = true,
+            }
             self.changed.insert(id);
             self.nodes.insert(id, node);
         }
         for (child, parent) in claimed {
-            self.parents.insert(child, parent);
+            self.restructured |= self.parents.insert(child, parent) != Some(parent);
         }
         // What the update defines that no one lists is let go with what it cut off.
         self.detached.extend(
@@ -155,7 +167,74 @@ impl Graft {
         );
         self.focus = Some(update.focus);
         self.let_go_of_detached();
+        if self.restructured {
+            self.order = None;
+        }
+        debug_assert!(
+            self.holds_only_its_tree(),
+            "a graft holds the nodes its root reaches, and those only"
+        );
         Ok(())
+    }
+
+    /// Whether the nodes it holds are those its root reaches through `parents`, once each.
+    fn holds_only_its_tree(&self) -> bool {
+        let Some(root) = self.root.filter(|root| self.nodes.contains_key(root)) else {
+            return self.nodes.is_empty();
+        };
+        let mut reached = HashSet::default();
+        let mut pending = vec![root];
+        while let Some(id) = pending.pop() {
+            if !reached.insert(id) {
+                return false;
+            }
+            pending.extend(
+                self.nodes[&id]
+                    .children()
+                    .iter()
+                    .filter(|child| self.parents.get(child) == Some(&id)),
+            );
+        }
+        reached.len() == self.nodes.len()
+    }
+
+    /// Each node's place in the tree as sent (`order`), worked out once a shape: one walk.
+    fn order(&mut self) -> &HashMap<NodeId, (u32, u32)> {
+        if self.order.is_none() {
+            let mut order = HashMap::with_capacity_and_hasher(self.nodes.len(), Default::default());
+            if let Some(root) = self.root.filter(|root| self.nodes.contains_key(root)) {
+                let mut next = 0u32;
+                // A node and how many of its children were walked.
+                let mut walking = vec![(root, 0usize)];
+                order.insert(root, (0, 0));
+                while let Some((id, walked)) = walking.last_mut() {
+                    let id = *id;
+                    let child = self.nodes[&id]
+                        .children()
+                        .iter()
+                        .skip(*walked)
+                        .position(|child| self.parents.get(child) == Some(&id))
+                        .map(|at| *walked + at);
+                    match child {
+                        Some(at) => {
+                            *walked = at + 1;
+                            let child = self.nodes[&id].children()[at];
+                            next += 1;
+                            order.insert(child, (next, next));
+                            walking.push((child, 0));
+                        }
+                        None => {
+                            walking.pop();
+                            if let Some(place) = order.get_mut(&id) {
+                                place.1 = next;
+                            }
+                        }
+                    }
+                }
+            }
+            self.order = Some(order);
+        }
+        self.order.as_ref().expect("worked out above")
     }
 
     /// Checks `update` against the tree the graft holds, and says the root it leaves.
@@ -216,7 +295,7 @@ impl Graft {
             return Err(InvalidTree::Focus(update.focus));
         }
         for (id, node) in &update.nodes {
-            check_text(*id, node, &after)?;
+            check_text(*id, node)?;
         }
         Ok(root)
     }
@@ -386,21 +465,59 @@ impl Graft {
             error_message set_error_message clear_error_message,
             in_page_link_target set_in_page_link_target clear_in_page_link_target,
             member_of set_member_of clear_member_of,
-            next_on_line set_next_on_line clear_next_on_line,
-            previous_on_line set_previous_on_line clear_previous_on_line,
             popup_for set_popup_for clear_popup_for
         );
+        // A line link names a text run onwards in the tree (back, for the one before), so
+        // following links ends: AccessKit walks them to a line's ends without a bound.
+        let runs_on = |graft: &mut Self, to: Option<NodeId>, forward: bool| {
+            let to = to.filter(|to| {
+                graft
+                    .nodes
+                    .get(to)
+                    .is_some_and(|run| run.role() == Role::TextRun)
+            })?;
+            let order = graft.order();
+            let (from, to_at) = (order.get(&id)?.0, order.get(&to)?.0);
+            (if forward { to_at > from } else { to_at < from }).then_some(to)
+        };
+        match runs_on(self, node.next_on_line(), true) {
+            Some(next) => {
+                let next = self.host(next);
+                node.set_next_on_line(next);
+            }
+            None => node.clear_next_on_line(),
+        }
+        match runs_on(self, node.previous_on_line(), false) {
+            Some(previous) => {
+                let previous = self.host(previous);
+                node.set_previous_on_line(previous);
+            }
+            None => node.clear_previous_on_line(),
+        }
+        // A selection's ends are text runs under the node that holds it, or AccessKit panics
+        // reading it; one that is not is left out.
         if let Some(mut selection) = node.text_selection().copied() {
-            match (
-                self.nodes.contains_key(&selection.anchor.node),
-                self.nodes.contains_key(&selection.focus.node),
-            ) {
-                (true, true) => {
+            let own = |graft: &mut Self, end: NodeId| {
+                if graft
+                    .nodes
+                    .get(&end)
+                    .is_none_or(|run| run.role() != Role::TextRun)
+                {
+                    return false;
+                }
+                let order = graft.order();
+                match (order.get(&id), order.get(&end)) {
+                    (Some(&(first, last)), Some(&(at, _))) => first <= at && at <= last,
+                    _ => false,
+                }
+            };
+            match own(self, selection.anchor.node) && own(self, selection.focus.node) {
+                true => {
                     selection.anchor.node = self.host(selection.anchor.node);
                     selection.focus.node = self.host(selection.focus.node);
                     node.set_text_selection(selection);
                 }
-                _ => node.clear_text_selection(),
+                false => node.clear_text_selection(),
             }
         }
         node.clear_tree_id();
@@ -566,26 +683,12 @@ impl After<'_> {
         self.climb(id, None, climbed)
     }
 
-    /// Whether `id` is `ancestor` or under it.
-    fn within(&self, id: NodeId, ancestor: NodeId) -> bool {
-        let mut seen = HashSet::default();
-        let mut at = Some(id);
-        while let Some(node) = at {
-            if node == ancestor {
-                return true;
-            }
-            if !seen.insert(node) {
-                return false;
-            }
-            at = self.parent(node);
-        }
-        false
-    }
 }
 
 /// Checks what AccessKit's consumer reads of a node's text without checking it: a text run's
-/// value and the lengths and offsets that index it, and a text selection's ends.
-fn check_text(id: NodeId, node: &Node, after: &After) -> Result<(), InvalidTree> {
+/// value and the lengths and offsets that index it. A selection and line links, which depend on
+/// other nodes, are checked as the node is sent (`translate`).
+fn check_text(id: NodeId, node: &Node) -> Result<(), InvalidTree> {
     let bad = |problem| Err(InvalidTree::Text { node: id, problem });
     if node.role() == Role::TextRun {
         let Some(value) = node.value() else {
@@ -616,17 +719,6 @@ fn check_text(id: NodeId, node: &Node, after: &After) -> Result<(), InvalidTree>
                 .is_some_and(|widths| widths.len() != lengths.len())
         {
             return bad("has character positions or widths that are not one a character");
-        }
-    }
-    if node.next_on_line() == Some(id) || node.previous_on_line() == Some(id) {
-        return bad("is on a line next to itself");
-    }
-    if let Some(selection) = node.text_selection() {
-        for end in [selection.anchor.node, selection.focus.node] {
-            let run = after.node(end).filter(|run| run.role() == Role::TextRun);
-            if run.is_none() || !after.within(end, id) {
-                return bad("has a text selection that ends outside its text runs");
-            }
         }
     }
     Ok(())
