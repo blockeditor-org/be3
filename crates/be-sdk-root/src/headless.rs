@@ -153,8 +153,6 @@ thread_local! {
     static HEADLESS: RefCell<Headless<Embedded>> = RefCell::new(Headless::default());
     /// Which hearing of the list is the one that counts: each new one ends those before it.
     static EPOCH: Cell<u64> = const { Cell::new(0) };
-    /// Whether the apps' last frames are still being answered (`frame`).
-    static FRAMING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Hears the headless editors the stack wants through `reach` from now on, ending the hearing
@@ -183,26 +181,33 @@ pub(crate) fn hear_through(reach: Reach) {
 
 /// Spawns and lets go of the apps of the headless editors the stack lists, at the frame clock's
 /// `now` (`Headless::reconcile`), then asks each app for a frame (`Embedded::frame`), which it
-/// needs to run, answering once each answered. While the frames asked before are still
-/// answered it does nothing and answers at once, so a stalled app holds up no more than one.
+/// needs to run, answering once each answered or the frame's deadline passed, whichever is
+/// first, as the root waits for the apps it shows. Each call does both afresh: an app that
+/// stalls (one that never says hello) holds up no other, and the next call finds it past its
+/// load timeout (`Embedded::frame`), so the one after lets go of it and tells the stack.
 pub fn frame(now: Duration) -> impl Future<Output = ()> + use<> {
-    let framing = FRAMING.replace(true);
-    let frames: Vec<Pin<Box<dyn Future<Output = ()>>>> = match framing {
-        true => Vec::new(),
-        false => HEADLESS
-            .with_borrow_mut(|headless| headless.reconcile(&mut Embedding, now))
-            .into_iter()
-            .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
-                Box::pin(async move { app.frame(now).await })
-            })
-            .collect(),
-    };
+    let frames: Vec<Pin<Box<dyn Future<Output = ()>>>> = HEADLESS
+        .with_borrow_mut(|headless| headless.reconcile(&mut Embedding, now))
+        .into_iter()
+        .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
+            Box::pin(async move { app.frame(now).await })
+        })
+        .collect();
+    let deadline = be_wasm_root_api::host::guest::deadline();
     async move {
-        if framing {
-            return;
-        }
-        crate::children::All(frames).await;
-        FRAMING.set(false);
+        let mut frames = std::pin::pin!(crate::children::All(frames));
+        let mut deadline = std::pin::pin!(deadline);
+        // Dropped once the deadline passes, a frame asked for is still taken in when its app
+        // presents it (`Embedded::frame`).
+        std::future::poll_fn(|context| {
+            match frames.as_mut().poll(context).is_ready()
+                || deadline.as_mut().poll(context).is_ready()
+            {
+                true => std::task::Poll::Ready(()),
+                false => std::task::Poll::Pending,
+            }
+        })
+        .await;
     }
 }
 

@@ -1913,7 +1913,8 @@ impl frames::exports::Guest for Root {
             // the children it places, and its notice over it while it loads or after it stopped.
             let mut layers = vec![own];
             // The headless editors the stack wants run (host components) are paced by the
-            // root's frames too, which do not wait on them: they draw nothing.
+            // root's frames too, which do not wait on them, as they draw nothing: each frame's
+            // ends by that frame's deadline at the latest.
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
             layers.extend(root.session_frame(time).await);
             layers.extend(root.session_notice_layer());
