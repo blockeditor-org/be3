@@ -62,7 +62,7 @@ pub struct StackEditors {
     headless: crate::instance_host::Headless,
     /// Which blocks this device hosts, which its editors are told (`InstanceHost::hosting`).
     hosting: crate::instance_host::Hosting,
-    /// What its editors asked of the platform, which its root does (`service-requests`).
+    /// What its editors asked of the platform, which it asks its root for (`be3:stack`'s `services`).
     services: crate::instance_services::Services,
     /// What changed in the stack since the hosts last looked (the account's access).
     changes: Option<be_host_stack::ChangeWatch>,
