@@ -201,6 +201,16 @@ impl<H: ServingHost + Default> Forwarded<H> {
         true
     }
 
+    /// Shows `block`'s history at `commit` in its shell, as be-host's own shell shows it.
+    /// Answers whether it has a shell.
+    pub fn show_history(&mut self, block: Uuid, commit: Option<[u8; 32]>) -> bool {
+        let Some(shell) = self.shell else {
+            return false;
+        };
+        self.serving.show_history(shell, block, commit);
+        true
+    }
+
     /// Takes the focus the shell reports (`ShellMessage::Focused`: the tab shown, or a
     /// container revealed in its files) as the host's, which every editor's focused block
     /// answers, as be-host's own UI takes it from its shell. What another editor reports is
