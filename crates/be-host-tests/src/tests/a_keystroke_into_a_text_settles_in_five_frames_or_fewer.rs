@@ -18,6 +18,18 @@ fn frames_for_a_key(host: &mut HostTest, key: &str) -> u32 {
     counted.saturating_sub(DRIVES_OWN)
 }
 
+/// Known flake, not fixed: under `stress` at 4 at a time on 4 cores, 2 to 10 runs in 100 count
+/// 6 or 7 frames for one key ([4, 4, 6], [4, 7, 3]; each key takes 3 to 7), with the device
+/// offline as often as online, so not the server's answers. Drive's busy reasons each frame,
+/// with the block store's commands and pass ends, show the late part is a second wave: the
+/// text editor's next message to its replica (`from editor`), the title's rename (a page
+/// `edit`), then workspace-ui and file-tree drawing again, landing a frame or two later in slow
+/// runs while every gate reports settled, so one hop of editor message, type-module rename and
+/// workspace-ui redraw is not waited on. Ruled out, each still 10 in 200: `finish_commands`
+/// also waiting for the end of the worker's pass that ran the commands, and a stopped clock's
+/// root re-passes not bounded by the frame's deadline (`another_root_pass`). The other failure
+/// verify saw ("in step with the server" timing out with 3 unsealed edits owing a seal) did
+/// not show in 700 stressed runs.
 #[test]
 fn a_keystroke_into_a_text_settles_in_five_frames_or_fewer() {
     let mut host = HostTest::start(Options::default());
