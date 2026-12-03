@@ -18,7 +18,7 @@ fn a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize() {
         settled,
         "a panel the taller window gives the same size must keep its placement"
     );
-    let work = harness.document().latest_performance().work;
+    let work = harness.document().performance().latest().work;
     assert!(work.reused_placements > 0, "got {work:?}");
     assert!(work.replayed_nodes > 0, "got {work:?}");
 

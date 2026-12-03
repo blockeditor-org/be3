@@ -35,6 +35,6 @@ fn a_scroll_only_re_measures_the_row_that_changed() {
 }
 
 fn measure_calls(harness: &Harness) -> usize {
-    let work = harness.document().latest_performance().work;
+    let work = harness.document().performance().latest().work;
     work.measured
 }

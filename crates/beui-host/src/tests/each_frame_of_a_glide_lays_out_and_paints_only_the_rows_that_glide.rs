@@ -22,7 +22,7 @@ fn each_frame_of_a_glide_lays_out_and_paints_only_the_rows_that_glide() {
         moving > 0.0 && moving < GLIDE_ROW,
         "row 1 is mid-glide at {moving}"
     );
-    let work = harness.document().latest_performance().work;
+    let work = harness.document().performance().latest().work;
     assert!(
         work.placed <= 4,
         "a frame of the glide lays out the two gliding rows and nothing else: {} nodes were \

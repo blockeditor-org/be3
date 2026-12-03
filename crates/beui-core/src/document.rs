@@ -31,9 +31,7 @@ use crate::layout;
 use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, NodeOf, Placed, Rects, SpaceId};
 use crate::paint::{self, PaintCache};
 use crate::painter::{Painter, PainterState, Zoom};
-use crate::performance::{
-    FrameMeasurement, FramePerformance, FrameWork, PerformanceSnapshot, PerformanceTracker,
-};
+use crate::performance::{FrameMeasurement, FrameWork, PerformanceTracker};
 use crate::screen_simulation::{self, Placement};
 use crate::sight::Sight;
 use beui_types::NodeId;
@@ -818,18 +816,13 @@ impl Document {
         self.arena.contains(id)
     }
 
-    pub fn performance(&self) -> PerformanceSnapshot {
-        self.performance.snapshot()
+    /// What the document measured of its recent frames.
+    pub fn performance(&self) -> &PerformanceTracker {
+        &self.performance
     }
 
-    /// The newest frame measured: what a caller wanting only it reads, rather than copying every
-    /// frame kept with `performance`.
-    pub fn latest_performance(&self) -> FramePerformance {
-        self.performance.latest()
-    }
-
-    pub fn reset_performance(&mut self) {
-        self.performance.clear();
+    pub fn performance_mut(&mut self) -> &mut PerformanceTracker {
+        &mut self.performance
     }
 
     /// Tells `flashes` what the document's nodes change and what it paints again, or no one.

@@ -18,7 +18,7 @@ fn turning_the_accessibility_tree_off_in_the_inspector_stops_building_it() {
     for _ in 0..2 {
         let output = harness.frame(Vec::new());
         assert_eq!(
-            harness.document().latest_performance().work.described_nodes,
+            harness.document().performance().latest().work.described_nodes,
             0
         );
         assert_eq!(output.accessibility_tree("Test", VIEWPORT).nodes.len(), 1);

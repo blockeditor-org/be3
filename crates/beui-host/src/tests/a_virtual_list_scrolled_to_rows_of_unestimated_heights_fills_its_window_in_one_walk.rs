@@ -58,7 +58,7 @@ fn a_virtual_list_scrolled_to_rows_of_unestimated_heights_fills_its_window_in_on
         "every row is built while the first walk reaches it, got {walks:?}"
     );
     assert!(
-        harness.document().latest_performance().layout_passes <= 2,
+        harness.document().performance().latest().layout_passes <= 2,
         "a second layout follows only from the estimated total changing"
     );
     let mut rects: Vec<Rect> = harness

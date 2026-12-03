@@ -75,6 +75,7 @@ pub struct PerformanceSnapshot {
     pub frames: std::sync::Arc<[FramePerformance]>,
 }
 
+/// The frames a document measured, newest last, up to a bound (`Document::performance`).
 #[derive(Default)]
 pub struct PerformanceTracker {
     frames: VecDeque<FramePerformance>,
@@ -82,7 +83,7 @@ pub struct PerformanceTracker {
 }
 
 impl PerformanceTracker {
-    pub fn record(&mut self, mut frame: FramePerformance) {
+    pub(crate) fn record(&mut self, mut frame: FramePerformance) {
         self.recorded += 1;
         frame.number = self.recorded;
         if self.frames.len() == SAMPLE_CAPACITY {

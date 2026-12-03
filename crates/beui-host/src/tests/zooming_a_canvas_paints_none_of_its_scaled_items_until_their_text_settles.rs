@@ -53,7 +53,7 @@ fn zooming_a_canvas_paints_none_of_its_scaled_items_until_their_text_settles() {
 
     view.set(Some(CanvasView::new(pos2(25.0, 15.0), 2.0)));
     let output = harness.frame(Vec::new());
-    let work = harness.document().latest_performance().work;
+    let work = harness.document().performance().latest().work;
     assert_eq!(
         work.placed, 1,
         "zooming scales the canvas's items without laying any of them out again"
@@ -80,7 +80,7 @@ fn zooming_a_canvas_paints_none_of_its_scaled_items_until_their_text_settles() {
 
     harness.advance(Duration::from_millis(200));
     let settled = harness.frame(Vec::new());
-    let work = harness.document().latest_performance().work;
+    let work = harness.document().performance().latest().work;
     assert!(
         work.painted_nodes > 1,
         "once the zoom settles, the scaled items paint their text again"

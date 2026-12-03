@@ -29,7 +29,7 @@ fn panning_paints_no_selection_handle_again() {
     editor.step(Vec::new());
 
     assert_eq!(
-        editor.document().latest_performance().work.painted_nodes,
+        editor.document().performance().latest().work.painted_nodes,
         1,
         "a pan paints the selection's outline or handles again, not only the canvas"
     );

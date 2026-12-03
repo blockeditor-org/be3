@@ -111,7 +111,7 @@ mod bench {
                     .filter(|window| window.changed)
                     .count()
             });
-            let latest = self.program().latest_performance();
+            let latest = self.program().performance().latest();
             Timed {
                 frame,
                 present,

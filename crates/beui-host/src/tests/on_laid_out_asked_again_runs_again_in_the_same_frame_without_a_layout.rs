@@ -26,7 +26,7 @@ fn on_laid_out_asked_again_runs_again_in_the_same_frame_without_a_layout() {
         "a hook that asks to run again is run again in the frame, until it stops asking"
     );
     assert_eq!(
-        harness.document().latest_performance().layout_passes,
+        harness.document().performance().latest().layout_passes,
         1,
         "running it again lays nothing out that did not change"
     );

@@ -694,7 +694,7 @@ impl Inspector {
             self.blur();
         }
         if self.state().reset_performance.take() {
-            target.reset_performance();
+            target.performance_mut().clear();
             ctx.request_repaint();
         }
         if self.state().keyboard_toggled.take() {
@@ -968,7 +968,7 @@ impl Inspector {
         }
         self.synced_shown = shown;
         let summary = self.summary(target, ctx);
-        let performance = panel::PerformanceSummary::from(target.performance());
+        let performance = panel::PerformanceSummary::from(target.performance().snapshot());
         let renderer = ctx
             .renderer_info()
             .map(|info| info.rows)

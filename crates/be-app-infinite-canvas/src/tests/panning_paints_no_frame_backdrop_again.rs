@@ -20,7 +20,7 @@ fn painted_by_a_pan(frames: u128) -> usize {
     editor.run();
     editor.set_view(view.translate(Vec2::new(40.0, 25.0)), 1.0);
     editor.step(Vec::new());
-    editor.document().latest_performance().work.painted_nodes
+    editor.document().performance().latest().work.painted_nodes
 }
 
 #[test]
