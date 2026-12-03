@@ -267,6 +267,9 @@ impl Transfers {
         if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }
+        let Ok(unchecked_child) = child_unchecked(child, !linked) else {
+            return;
+        };
         if child == parent
             || self
                 .transfers
@@ -276,16 +279,16 @@ impl Transfers {
             return;
         }
         host.remember_type(child, block_type);
-        if is_unfiled(parent) {
+        if is_unfiled(parent) && !unchecked_child {
             if !linked {
                 be_host_stack::set_parent(child, BlockParent::Block(parent));
             }
             return;
         }
-        if !ensure_container(host, parent) {
+        if !is_unfiled(parent) && !ensure_container(host, parent) {
             return;
         }
-        if !linked {
+        if !linked && !is_unfiled(parent) {
             be_host_stack::placing(child, true);
         }
         self.transfers.push(PendingTransfer {
@@ -295,6 +298,7 @@ impl Transfers {
             parent_after: (!linked).then_some(BlockParent::Block(parent)),
             stage: TransferStage::AddDestination,
             putting_back: false,
+            unchecked_child,
             name: name_of(child, "that block"),
             was_after: None,
         });
@@ -314,11 +318,17 @@ impl Transfers {
         {
             return;
         }
+        // A move that is not of a reference gives the block a parent, and one out of the root,
+        // the orphaned or Unfiled detaches it on the way.
+        let reparents = !is_reference || !matches!(source, SidebarDragSource::Block(_));
         if matches!(source, SidebarDragSource::Block(source) if refused_editing(source, child, false))
             || refused_editing(destination, child, true)
         {
             return;
         }
+        let Ok(unchecked_child) = child_unchecked(child, reparents) else {
+            return;
+        };
         if self
             .transfers
             .iter()
@@ -346,6 +356,7 @@ impl Transfers {
             parent_after: (!is_reference).then_some(BlockParent::Block(destination)),
             stage: TransferStage::DeleteSource,
             putting_back: false,
+            unchecked_child,
             name: name_of(child, "that block"),
             was_after: match source {
                 SidebarDragSource::Block(source) => sibling_before(source, child),
@@ -469,6 +480,12 @@ impl Transfers {
         {
             return;
         }
+        // A delete from the root, the orphaned or Unfiled detaches the block itself.
+        let Ok(unchecked_child) =
+            child_unchecked(child, !matches!(source, SidebarDragSource::Block(_)))
+        else {
+            return;
+        };
         if self.transfers.iter().any(|pending| {
             pending.child == child
                 && pending.source == Some(source)
@@ -493,6 +510,7 @@ impl Transfers {
             parent_after: None,
             stage: TransferStage::DeleteSource,
             putting_back: false,
+            unchecked_child,
             name: name_of(child, "that block"),
             was_after: None,
         });
@@ -501,6 +519,17 @@ impl Transfers {
     pub fn process_pending_transfers(&mut self, host: &mut impl TransferHost) {
         let pending = std::mem::take(&mut self.transfers);
         for mut transfer in pending {
+            if transfer.unchecked_child {
+                if be_host_stack::node(transfer.child).is_none() {
+                    self.transfers.push(transfer);
+                    continue;
+                }
+                transfer.unchecked_child = false;
+                if refused_reparenting(transfer.child) {
+                    be_host_stack::placing(transfer.child, false);
+                    continue;
+                }
+            }
             // The transfer lives only in memory: leaving the source before the destination can
             // take the block would lose it from both on a restart.
             if matches!(transfer.stage, TransferStage::DeleteSource)
@@ -605,6 +634,7 @@ impl Transfers {
                         parent_after: None,
                         stage: TransferStage::AddDestination,
                         putting_back: true,
+                        unchecked_child: false,
                         name: transfer.name.clone(),
                         was_after: transfer.was_after,
                     });
@@ -711,9 +741,39 @@ impl Transfers {
 
 /// Whether the account may change `block`, as moving a block into, out of or along it, or
 /// restoring it, does: at the access the stack gives it, under any simulated
-/// (`be_host_stack::access`). The account's Unfiled, which lists nothing, is its own.
+/// (`be_host_stack::access`). The signed-in account's own Unfiled (`be_host_stack::unfiled`),
+/// which lists nothing, is its own; another Unfiled is not (`is_unfiled` says only what type a
+/// block is).
 fn may_edit(block: Uuid) -> bool {
-    is_unfiled(block) || be_host_stack::access(block).can_edit()
+    be_host_stack::unfiled() == Some(block) || be_host_stack::access(block).can_edit()
+}
+
+/// Whether a transfer that gives `child` another parent (`reparents`) waits to check the
+/// account's access to it (`refused_reparenting`) until the graph lists it: a block its editor
+/// just made (a creation committed, `commit_child`) can be placed before the stack has made it.
+/// Refuses one the graph lists that the account may not edit (`Err`).
+fn child_unchecked(child: Uuid, reparents: bool) -> Result<bool, ()> {
+    if !reparents {
+        return Ok(false);
+    }
+    if be_host_stack::node(child).is_none() {
+        return Ok(true);
+    }
+    match refused_reparenting(child) {
+        true => Err(()),
+        false => Ok(false),
+    }
+}
+
+/// Refuses a transfer that gives `child` another parent when the account may not edit it, as
+/// setting its parent outright (`BlockCommand::SetParent`) is refused.
+fn refused_reparenting(child: Uuid) -> bool {
+    if may_edit(child) {
+        return false;
+    }
+    let name = name_of(child, "That block");
+    be_host_base::notices::refuse(format!("{name} can't be moved: you can't edit it."));
+    true
 }
 
 /// Refuses moving `child` into `container` (`into`) or out of it when the account may not edit
@@ -750,6 +810,9 @@ struct PendingTransfer {
     /// Puts a block back in the source a refused move took it out of: refused again, it is not
     /// reported twice.
     putting_back: bool,
+    /// Gives the block another parent, which the account must edit, before the graph listed it
+    /// (`child_unchecked`): it waits for the graph, then is checked before anything else.
+    unchecked_child: bool,
     /// What the block is called as it is queued, for a refusal to name: the graph can let it go
     /// once its source does.
     name: String,

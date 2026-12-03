@@ -101,8 +101,8 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             }
         }
         ServedEvent::Command { block, command } => match command {
-            // Not scoped to the blocks the editor shows: each is refused unless the account
-            // may edit what it changes (guides/apps/host_services.md, "The graph").
+            // Apps are trusted, so not scoped to the blocks the editor shows: each is refused
+            // unless the account may edit what it changes (guides/apps/host_services.md).
             command if crate::transfers::is_transfer(&command) => targets.transfer(block, command),
             BlockCommand::Share => {
                 if !targets.show_dialog(app, block, be_sdk_api::ShellDialog::Share) {
