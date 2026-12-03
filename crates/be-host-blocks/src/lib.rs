@@ -12,6 +12,7 @@
 //!   host that runs it through `ServingHost`.
 
 pub mod apps;
+pub mod artifacts;
 pub mod cuts;
 pub mod forwarded;
 pub mod heads;

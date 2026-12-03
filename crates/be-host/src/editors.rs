@@ -70,8 +70,11 @@ pub enum Chrome {
 
 type CreateOptions = Box<dyn Fn() -> Box<dyn PendingCreation>>;
 
-pub(super) trait ArtifactSession {
-    fn poll(&mut self, registry: &EditorRegistry, data: &[u8]) -> ArtifactStatus;
+/// An artifact's session as be-host runs it (be-host-blocks' `ArtifactSession`, polled with
+/// its registry), with the settings dialog be-host's own UI shows of it.
+pub(super) trait ArtifactSettings:
+    be_host_blocks::artifacts::ArtifactSession<EditorRegistry>
+{
     fn settings_region(&mut self, registry: &EditorRegistry) -> HostedView;
     fn take_draft(&mut self) -> Option<Vec<u8>>;
     fn settings_height(&self) -> f32;
@@ -79,15 +82,6 @@ pub(super) trait ArtifactSession {
     fn dialog(&self) -> be_sdk_api::DialogStatus;
     fn dismiss(&mut self);
     fn close_dialog(&mut self);
-    fn regenerate(&mut self, data: &[u8]);
-    fn take_outcome(&mut self) -> Option<Result<(), String>>;
-    fn regenerating(&self) -> bool;
-}
-
-pub(super) enum ArtifactStatus {
-    Starting,
-    Described(String),
-    Failed(String),
 }
 
 /// Why the creation `name` could not make its block, as both of be-host's hosts word it.
@@ -290,7 +284,7 @@ impl EditorRegistry {
         target_id: Uuid,
         target_type: Uuid,
         client_id: Uuid,
-    ) -> Result<Box<dyn ArtifactSession>, String> {
+    ) -> Result<Box<dyn ArtifactSettings>, String> {
         let (app, editor) = self.artifact_editor(source_type, exporter)?;
         Ok(Box::new(app::AppArtifact::new(
             app,

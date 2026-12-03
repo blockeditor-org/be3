@@ -55,8 +55,7 @@ use be_sdk_api::{ArtifactAction, BlockCommand, BlockLocation, HostPanel, ShellDi
 use be_sdk_manifest::ShellRequest;
 use beui::native::Document;
 use editors::{
-    AppEditor, ArtifactSession, ArtifactStatus, EditorRegistry, SidebarDragSource,
-    app::InstanceSource,
+    AppEditor, ArtifactSettings, EditorRegistry, SidebarDragSource, app::InstanceSource,
 };
 use host_state::{AccountStore, HostStateStore, SavedAccount, ServerLocation};
 use local_settings::SettingsSync;
@@ -649,15 +648,9 @@ struct HostCore {
     shell: Option<Uuid>,
     focus_reports: HashMap<Uuid, editors::FocusReport>,
     /// The artifacts each editor watches (`InstanceEvent::ArtifactWatch`), by its app and
-    /// instance: be-host's own, or one a root's app runs, which the root's host hands the states
-    /// (`artifact_states`).
-    artifact_watches: HashMap<(String, be_sdk_api::EditorInstanceId), Vec<Uuid>>,
-    /// The states of the artifacts watched, as `poll_artifacts` made them last.
-    artifact_states: Vec<be_sdk_api::ArtifactState>,
-    /// The editors whose watches were forgotten as they closed since the watches were last
-    /// heard: a watch one reported before it closed, heard after, is dropped
-    /// (`hear_artifact_watches`), so its exporter does not go on making its artifact.
-    closed_watchers: HashSet<(String, be_sdk_api::EditorInstanceId)>,
+    /// instance: be-host's own, or one a root's app runs, which the root's host hands the
+    /// states; with a session of each, and their states as `poll_artifacts` made them last.
+    artifacts: be_host_blocks::artifacts::Artifacts<Box<dyn ArtifactSettings>>,
     /// What instances reported that the core acts on: focus, artifact watches, and their
     /// children's commits, dismissals and closes.
     instance_events: Vec<be_host_runtime::Heard>,
@@ -674,10 +667,6 @@ struct HostCore {
     /// The host components this device runs (guides/blocks/hosted.md, "Hosting").
     hosts: hosting::Hosts,
     editors: compositor::OwnedEditors,
-
-    watched_artifacts: Vec<Uuid>,
-    dynamic_artifact_sessions: HashMap<Uuid, Box<dyn ArtifactSession>>,
-    dynamic_artifact_errors: HashMap<Uuid, String>,
 
     dynamic_artifact_settings: HashMap<Uuid, Vec<u8>>,
 
@@ -1012,9 +1001,7 @@ impl HostCore {
             every_session_type: false,
             shell: None,
             focus_reports: HashMap::new(),
-            artifact_watches: HashMap::new(),
-            artifact_states: Vec::new(),
-            closed_watchers: HashSet::new(),
+            artifacts: Default::default(),
             instance_events: Vec::new(),
             _instance_events: {
                 let (mailbox, post) = desk().mailbox(HostCore::instance_heard);
@@ -1032,9 +1019,6 @@ impl HostCore {
             registry,
             hosts: hosting::Hosts::default(),
             editors,
-            watched_artifacts: Vec::new(),
-            dynamic_artifact_sessions: HashMap::new(),
-            dynamic_artifact_errors: HashMap::new(),
             dynamic_artifact_settings: HashMap::new(),
             dynamic_artifact_settings_open: None,
             pending_transfers: Vec::new(),
@@ -1406,8 +1390,8 @@ impl HostCore {
             (!self.pending_copies.is_empty(), "a copy is pending"),
             (
                 // Its exporter's answer arrives as an event, which wakes the host for it.
-                self.dynamic_artifact_sessions
-                    .values()
+                self.artifacts
+                    .sessions()
                     .any(|session| session.regenerating()),
                 "an artifact is being made again",
             ),
@@ -1473,14 +1457,11 @@ impl HostCore {
     /// Lets go of what the host held for the organization open before another opened.
     fn organization_opened(&mut self) {
         self.focus_reports.clear();
-        self.artifact_watches.clear();
+        self.artifacts.clear();
         be_host_stack::stop();
         self.block_types.clear();
         self.registry = Rc::new(EditorRegistry::new());
         self.editors.reset(Rc::clone(&self.registry));
-        self.watched_artifacts.clear();
-        self.dynamic_artifact_sessions.clear();
-        self.dynamic_artifact_errors.clear();
         self.dynamic_artifact_settings.clear();
         self.dynamic_artifact_settings_open = None;
         offline_choice::forget();
@@ -2310,10 +2291,8 @@ impl HostCore {
             self.forget_artifact_watch(source.app_id, source.instance);
         }
         be_host_stack::simulate_access(id, None);
-        self.dynamic_artifact_sessions.remove(&id);
-        self.dynamic_artifact_errors.remove(&id);
+        self.artifacts.close(id);
         self.forget_dynamic_artifact_dialogs(id);
-        self.watched_artifacts.retain(|watched| *watched != id);
         if let Some(mut editor) = self.editors.with(|open| open.remove(&id)) {
             editor.tab_closed();
         }
@@ -2321,11 +2300,9 @@ impl HostCore {
 
     /// Forgets what the editor `instance` of the app `app_id` watched, once it closed.
     fn forget_artifact_watch(&mut self, app_id: String, instance: be_sdk_api::EditorInstanceId) {
-        let watcher = (app_id, instance);
-        if self.artifact_watches.remove(&watcher).is_some() {
-            self.watch_artifacts(self.watched());
+        for gone in self.artifacts.closed((app_id, instance)) {
+            self.forget_dynamic_artifact_dialogs(gone);
         }
-        self.closed_watchers.insert(watcher);
     }
 
     /// Takes in the artifacts editors watch, as they reported them, which `poll_artifacts`
@@ -2333,49 +2310,24 @@ impl HostCore {
     /// rest dropped. Answers the rest.
     fn hear_artifact_watches(&mut self) -> Vec<be_host_runtime::Heard> {
         let mut rest = Vec::new();
-        let mut rewatched = false;
-        // What an editor reported before it closed reaches here by the next delivery at the
-        // latest, which this follows: those closed since the last are forgotten after it.
-        let closed = std::mem::take(&mut self.closed_watchers);
+        let mut watches = Vec::new();
         for heard in std::mem::take(&mut self.instance_events) {
             match heard.event {
                 be_host_runtime::InstanceEvent::ArtifactWatch(watch) => {
-                    let watcher = (heard.app_id, heard.instance);
-                    if !closed.contains(&watcher) {
-                        self.artifact_watches.insert(watcher, watch);
-                        rewatched = true;
-                    }
+                    watches.push(((heard.app_id, heard.instance), watch));
                 }
                 _ => rest.push(heard),
             }
         }
-        if rewatched {
-            self.watch_artifacts(self.watched());
+        for gone in self.artifacts.hear(watches) {
+            self.forget_dynamic_artifact_dialogs(gone);
         }
         rest
     }
 
-    fn watch_artifacts(&mut self, blocks: Vec<Uuid>) {
-        for id in std::mem::replace(&mut self.watched_artifacts, blocks) {
-            if !self.watched_artifacts.contains(&id) {
-                self.dynamic_artifact_sessions.remove(&id);
-                self.dynamic_artifact_errors.remove(&id);
-                self.forget_dynamic_artifact_dialogs(id);
-            }
-        }
-    }
-
     fn act_on_artifact(&mut self, id: Uuid, action: ArtifactAction) {
         match action {
-            ArtifactAction::Regenerate => {
-                let data = artifact_of(id).map(|artifact| artifact.settings);
-                if let (Some(data), Some(session)) =
-                    (data, self.dynamic_artifact_sessions.get_mut(&id))
-                {
-                    session.regenerate(&data);
-                    self.dynamic_artifact_errors.remove(&id);
-                }
-            }
+            ArtifactAction::Regenerate => self.artifacts.regenerate::<EditorRegistry>(id),
             ArtifactAction::Unlink => self.unlink_artifact(id),
         }
     }
@@ -2511,13 +2463,6 @@ impl HostCore {
             .unwrap_or(block)
     }
 
-    fn watched(&self) -> Vec<Uuid> {
-        let mut watched: Vec<Uuid> = self.artifact_watches.values().flatten().copied().collect();
-        watched.sort_unstable();
-        watched.dedup();
-        watched
-    }
-
     /// Acts on what instances' children asked: commits, dismissals and closes.
     fn forward_child_commits(&mut self, heard: Vec<be_host_runtime::Heard>) {
         if heard.is_empty() {
@@ -2565,7 +2510,7 @@ impl HostCore {
                 if let Some(session) = self
                     .editors
                     .settings_block(*id, child)
-                    .and_then(|block| self.dynamic_artifact_sessions.get_mut(&block))
+                    .and_then(|block| self.artifacts.session_mut(block))
                 {
                     session.dismiss();
                 }
@@ -2581,78 +2526,45 @@ impl HostCore {
     }
 
     fn poll_artifacts(&mut self) {
-        let watched = self.watched_artifacts.clone();
-        let mut states = Vec::new();
-        for id in watched {
-            let Some(descriptor) = artifact_of(id) else {
-                self.dynamic_artifact_sessions.remove(&id);
-                self.forget_dynamic_artifact_dialogs(id);
-                continue;
-            };
-            let mut session = self.dynamic_artifact_sessions.remove(&id);
-            let mut unsupported = None;
-            if session.is_none() {
-                let block_type = self.block_type_of(id).unwrap_or_default();
-                match self.registry.artifact_session(
-                    descriptor.source_type,
-                    *descriptor.source,
-                    &descriptor.exporter,
-                    id,
-                    block_type,
-                    self.stack.client,
-                ) {
-                    Ok(started) => session = Some(started),
-                    Err(error) => unsupported = Some(error),
-                }
-            }
-            let status = session
-                .as_mut()
-                .map(|session| session.poll(&self.registry, &descriptor.settings));
-            if let Some(outcome) = session.as_mut().and_then(|session| session.take_outcome()) {
-                match outcome {
-                    Ok(()) => {
-                        self.dynamic_artifact_errors.remove(&id);
-                    }
-                    Err(error) => {
-                        self.dynamic_artifact_errors.insert(id, error);
-                    }
-                }
-            }
-            let mut state = be_sdk_api::ArtifactState {
-                block_id: id.into_bytes(),
-                source_type: descriptor.source_type.into_bytes(),
-                source: descriptor.source.into_bytes(),
-                summary: None,
-                error: self.dynamic_artifact_errors.get(&id).cloned(),
-                regenerating: session
-                    .as_ref()
-                    .is_some_and(|session| session.regenerating()),
-            };
-            match &status {
-                Some(ArtifactStatus::Described(summary)) => {
-                    state.summary = Some(summary.clone());
-                }
-                Some(ArtifactStatus::Failed(error)) => {
-                    state.error = Some(error.clone());
-                }
-                Some(ArtifactStatus::Starting) => {}
-                None => state.error = Some(unsupported.unwrap_or_default()),
-            }
-            let described = matches!(status, Some(ArtifactStatus::Described { .. }));
-            if let Some(session) = session {
-                self.dynamic_artifact_sessions.insert(id, session);
-            }
-            if !described && self.dynamic_artifact_settings_open == Some(id) {
-                self.dynamic_artifact_settings_open = None;
-            }
-            states.push(state);
+        // The types of the blocks watched, which a session started for one is told.
+        let block_types: HashMap<Uuid, Uuid> = self
+            .artifacts
+            .watched()
+            .iter()
+            .map(|id| (*id, self.block_type_of(*id).unwrap_or_default()))
+            .collect();
+        let registry = Rc::clone(&self.registry);
+        let client = self.stack.client;
+        let polled = self.artifacts.poll(&*registry, |id, descriptor| {
+            let block_type = block_types.get(&id).copied().unwrap_or_default();
+            registry.artifact_session(
+                descriptor.source_type,
+                *descriptor.source,
+                &descriptor.exporter,
+                id,
+                block_type,
+                client,
+            )
+        });
+        for id in polled.unlinked {
+            self.forget_dynamic_artifact_dialogs(id);
+        }
+        if let Some(open) = self.dynamic_artifact_settings_open
+            && self
+                .artifacts
+                .states()
+                .iter()
+                .any(|state| state.block_id == open.into_bytes())
+            && !polled.described.contains(&open)
+        {
+            self.dynamic_artifact_settings_open = None;
         }
         // be-host's own editors are told here; a root's by the root's host (root.rs), which
         // serves them.
-        for (app_id, instance) in self.artifact_watches.keys() {
+        let states = self.artifacts.states().to_vec();
+        for (app_id, instance) in self.artifacts.watchers() {
             be_host_runtime::set_artifact_states(app_id, *instance, states.clone());
         }
-        self.artifact_states = states;
         self.show_artifact_settings();
     }
 
@@ -2667,8 +2579,7 @@ impl HostCore {
             return;
         };
         let descriptor = artifact_of(id);
-        let (Some(descriptor), Some(mut session)) =
-            (descriptor, self.dynamic_artifact_sessions.remove(&id))
+        let (Some(descriptor), Some(mut session)) = (descriptor, self.artifacts.take_session(id))
         else {
             self.dynamic_artifact_settings_open = None;
             return;
@@ -2686,7 +2597,7 @@ impl HostCore {
         }
         self.editors
             .set_settings_status(Some((id, session.settings_height(), session.dialog())));
-        self.dynamic_artifact_sessions.insert(id, session);
+        self.artifacts.put_session(id, session);
     }
 
     /// Applies the settings `data` a root's artifact settings child accepted to the artifact
@@ -2695,20 +2606,7 @@ impl HostCore {
     /// Keeps `data` as the artifact `id`'s settings and makes it again with them, as both
     /// be-host's settings dialog and a root's artifact settings child apply them.
     fn store_artifact_settings(&mut self, id: Uuid, data: Vec<u8>) {
-        let Some(descriptor) = artifact_of(id) else {
-            return;
-        };
-        set_artifact(
-            id,
-            Some(be_block_content::Artifact {
-                settings: data.clone(),
-                ..descriptor
-            }),
-        );
-        if let Some(session) = self.dynamic_artifact_sessions.get_mut(&id) {
-            session.regenerate(&data);
-        }
-        self.dynamic_artifact_errors.remove(&id);
+        self.artifacts.store_settings::<EditorRegistry>(id, data);
     }
 
     fn apply_artifact_settings(&mut self, id: Uuid) {
@@ -2723,7 +2621,7 @@ impl HostCore {
             return;
         };
         self.store_artifact_settings(id, data);
-        if let Some(session) = self.dynamic_artifact_sessions.get_mut(&id) {
+        if let Some(session) = self.artifacts.session_mut(id) {
             session.close_dialog();
         }
         self.dynamic_artifact_settings_open = None;
@@ -2734,14 +2632,13 @@ impl HostCore {
             return;
         };
         self.dynamic_artifact_settings.remove(&id);
-        if let Some(session) = self.dynamic_artifact_sessions.get_mut(&id) {
+        if let Some(session) = self.artifacts.session_mut(id) {
             session.cancel_settings();
         }
     }
 
     fn unlink_artifact(&mut self, id: Uuid) {
-        set_artifact(id, None);
-        self.dynamic_artifact_errors.remove(&id);
+        self.artifacts.unlink(id);
         self.forget_dynamic_artifact_dialogs(id);
     }
 
@@ -3781,20 +3678,7 @@ fn discard_view(action: &PendingDestructiveAction) -> ui::DiscardView {
     }
 }
 
-fn artifact_of(id: Uuid) -> Option<be_block_content::Artifact> {
-    be_host_stack::node(id)?
-        .metadata
-        .get(&be_block_content::ARTIFACT)
-}
-
-fn set_artifact(id: Uuid, artifact: Option<be_block_content::Artifact>) {
-    let mut defined = vec![be_block_content::ARTIFACT.definition(artifact.as_ref())];
-    // An unlinked block keeps what was made, and no longer says what made it.
-    if artifact.is_none() {
-        defined.push(be_block_content::ARTIFACT_MADE.definition(None));
-    }
-    be_host_stack::define(id, defined);
-}
+use be_host_blocks::artifacts::artifact_of;
 
 /// What Restore knows of a deleted block: where it was, and what it was deleted from when its
 /// parent no longer says (`DELETED_FROM`).
