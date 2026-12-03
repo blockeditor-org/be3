@@ -3702,6 +3702,11 @@ Each step lands on its own.
          opens it, and lets go of what drops out of the list; the instance serves it. Keep
          hosting and stop hosting go to the instance. One slice, split if it grows past a
          reviewable size.
+         - Built, 5g4e1: the state machine of host components (`Hosts`, `HostedTypes`) moved
+           from be-host into be-host-blocks' `hosting`, run through a `HostRunner` (the blocks
+           edited here and the components that run, opening, closing, telling the editors
+           whether this device hosts a block): be-host's is its runtime (`hosting::Runtime`),
+           the instance's is to ask the root through `headless`.
        - 5g4f. What remains of `HostCore`'s stack reads under `--root`, found while building
          the slices above. drive's `synced` and `offline` stay host-side until 5g6.
        - 5g4g. The transfers of blocks between containers an editor asks for (delete, move,
