@@ -11,10 +11,10 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenedEditor,
-    PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks,
-    SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
-    ViewSize, stack::exports as stack,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenableBlock,
+    OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
+    SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
+    ShownNotification, StartConfig, ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -58,6 +58,9 @@ pub trait Editors {
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
     /// instance to count.
     fn block_types(&mut self) -> BlockCatalog;
+    /// The blocks quick open offers for `text` (`find-blocks`), or none until the search index
+    /// answered it, which is wanted until then and is asked again for each step.
+    fn find_blocks(&mut self, text: &str) -> Option<Vec<OpenableBlock>>;
 }
 
 /// The block stack as the person deals with it: its accounts, organizations, keys and what
@@ -119,6 +122,7 @@ pub type OpenCore = Box<dyn Fn(&str) -> Result<Box<dyn Core>, String>>;
 /// An ask for an editor waiting for the stack to list its block (`Editors::editor_of`).
 enum Ask {
     EditorOf(Shown, oneshot::Sender<Result<EditorApp, String>>),
+    Find(String, oneshot::Sender<Vec<OpenableBlock>>),
     Open(
         u64,
         Shown,
@@ -414,6 +418,15 @@ impl Stack {
         let mut answered = false;
         for ask in asks {
             match ask {
+                // One the root gave up on is let go of, and no longer searched for.
+                Ask::Find(_, answer) if answer.is_closed() => {}
+                Ask::Find(text, answer) => match editors.find_blocks(&text) {
+                    Some(found) => {
+                        let _ = answer.send(found);
+                        answered = true;
+                    }
+                    None => self.0.asks.borrow_mut().push(Ask::Find(text, answer)),
+                },
                 Ask::EditorOf(shown, answer) => match editors.editor_of(&shown) {
                     Some(editor) => {
                         let _ = answer.send(editor);
@@ -573,6 +586,20 @@ impl stack::Guest for Stack {
             let secret = replied.await;
             drop(served);
             secret.ok().flatten()
+        })
+    }
+
+    fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {
+        if let Some(found) = self.0.editors.borrow_mut().find_blocks(&text) {
+            return Box::pin(async move { found });
+        }
+        let (answer, answered) = oneshot::channel();
+        self.0.asks.borrow_mut().push(Ask::Find(text, answer));
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let found = answered.await;
+            drop(served);
+            found.unwrap_or_default()
         })
     }
 

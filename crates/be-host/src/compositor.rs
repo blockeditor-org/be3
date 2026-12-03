@@ -25,9 +25,7 @@ pub(crate) use editors::{
 };
 pub(crate) use palette::HostPalette;
 #[cfg(not(target_os = "android"))]
-pub(crate) use palette::{
-    OpenableBlock, quick_open, quick_open_blocks, quick_open_ready, search_ask,
-};
+pub(crate) use palette::{OpenableBlock, quick_open, quick_open_blocks};
 
 type Listeners = HashMap<String, Vec<(u64, Trigger)>>;
 

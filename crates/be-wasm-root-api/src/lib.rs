@@ -15,7 +15,6 @@ pub use be_wasm_ops as ops;
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
     use be_wasm_ops::ids::BlockId;
-    use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::BlockCatalog;
     use be_wasm_stack_api::types::CoreCommand;
@@ -23,6 +22,7 @@ pub mod host {
     use be_wasm_stack_api::types::CoreView;
     use be_wasm_stack_api::types::EditorApp;
     use be_wasm_stack_api::types::LayerSettings;
+    use be_wasm_stack_api::types::OpenableBlock;
     use be_wasm_stack_api::types::OpenedEditor;
     use be_wasm_stack_api::types::OpenedIn;
     use be_wasm_stack_api::types::RelayedFrames;
@@ -329,22 +329,6 @@ pub mod host {
         /// Its thumbnail, which the host offered the placer's app as the
         /// image the root named.
         Kept(KeptThumbnail),
-    }
-
-    /// A block quick open offers, as be-host's own palette offers it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct OpenableBlock {
-        pub block: BlockId,
-        pub block_type: BlockTypeId,
-        pub name: String,
-        /// What its row says under the name: where the block is (the name
-        /// of the block holding it), or a search hit's text.
-        pub detail: String,
-        /// Where in the block a search hit is (be-sdk-api's
-        /// `SearchLocation`, in be-wasm-ops' encoding), which opening it
-        /// shows; empty for none.
-        pub at: Vec<u8>,
     }
 
     /// The layer blocks of each kind of settings the host applies itself, as
@@ -940,18 +924,18 @@ pub use be_wasm_stack_api::{
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, FoundApp, HeldLayers, Invitation, InvitationRow, InvitationState,
     InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    Notice, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
-    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
-    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState, UnlockArea, UnsentEdit,
-    ViewSize,
+    Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
+    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, SyncState, UnlockArea,
+    UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
     HostSettingsBlocks, HostStatistics, HostView, HostedBlock, KeptThumbnail, KindWrites,
-    LockState, MemoryMinutes, MemoryPoint, OpenableBlock, PowerAction, ProgramEditors,
-    StatisticRow, ThumbnailAnswer, ViewRect,
+    LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
+    ThumbnailAnswer, ViewRect,
 };

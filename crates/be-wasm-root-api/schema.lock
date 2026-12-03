@@ -312,13 +312,6 @@ struct MemoryPoint
   4 shared
   5 wasm
 
-struct OpenableBlock
-  1 block
-  2 block_type
-  3 name
-  4 detail
-  5 at
-
 struct PaintingsPaintingsArgs
 
 enum PowerAction

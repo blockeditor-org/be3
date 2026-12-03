@@ -13,6 +13,7 @@ be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
 be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }
+be-lib-rank = { path = "../be-lib-rank" }
 be-host-base = { path = "../be-host-base" }
 be-host-stack = { path = "../be-host-stack" }
 be-lib-geometry = { path = "../be-lib-geometry" }

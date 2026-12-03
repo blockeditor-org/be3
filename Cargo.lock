@@ -1750,6 +1750,7 @@ dependencies = [
  "be-host-base",
  "be-host-stack",
  "be-lib-geometry",
+ "be-lib-rank",
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
