@@ -36,7 +36,6 @@ use beui_types::{Pos2, Rect, pos2};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
 
-
 #[derive(Default)]
 struct Kept {
     dump: AccessibilityDump,
@@ -1063,7 +1062,10 @@ impl Context {
 
     /// Ctrl+V, or Ctrl+Shift+V (`plain`), which pastes plain text only.
     pub fn paste_shortcut(&self, plain: bool) {
-        self.inner.services.paste.set(Some(PasteRequest::Shortcut { plain }));
+        self.inner
+            .services
+            .paste
+            .set(Some(PasteRequest::Shortcut { plain }));
     }
 
     pub fn accept_pastes(&self, formats: &[String]) {
@@ -1091,7 +1093,11 @@ impl Context {
 
     /// Calls `watcher` with each clip the program copies.
     pub fn watch_copies(&self, watcher: impl Fn(&Clip) + 'static) {
-        self.inner.services.copy_watchers.borrow_mut().push(Rc::new(watcher));
+        self.inner
+            .services
+            .copy_watchers
+            .borrow_mut()
+            .push(Rc::new(watcher));
     }
 
     pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
