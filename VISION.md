@@ -191,7 +191,7 @@ simple whatever that costs in application code. Each layer has a picture of what
   everything interesting is in unstyled. The drawn core's retained tree is built for beui's
   reactive layer and is not a product of its own
   (`decisions/beui_behaviour_lives_in_unstyled_components.md`,
-  `decisions/beui_touch_claims_are_core_arbitration.md`, `plans/beui_core_contract.md`,
+  `decisions/beui_touch_claims_are_core_arbitration.md`, `guides/beui/core.md`,
   `decisions/beui_drags_are_recognised_in_unstyled.md`,
   `plans/beui_core_split.md`).
 - **Unstyled** has all the fiddly behaviour and no look at all. Its components are parts a caller

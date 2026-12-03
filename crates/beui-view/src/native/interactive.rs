@@ -1,73 +1,59 @@
+use crate::components::interactive::InteractiveProps;
 use crate::reactive::Callback;
-use crate::reactive::Child;
 use crate::reactive::Get;
-use crate::reactive::Prop;
 use crate::reactive::create_binding;
 use crate::reactive::create_effect_on;
 use crate::reactive::on_cleanup;
 use beui_core::base::interactive::InteractiveNode;
 use beui_core::current::with_document;
-use beui_types::CursorIcon;
-use beui_types::ForwardedInput;
-use beui_types::ImeCursor;
-use beui_types::ImeEvent;
-use beui_types::ImeText;
-use beui_types::KeyPress;
 use beui_types::NodeId;
 
-use beui_types::FingerClaim;
-use beui_types::PointerInput;
-use beui_types::PointerPress;
-use beui_types::Pos2;
-use beui_types::SoftKeyboard;
-use beui_types::Vec2;
-use beui_types::WheelInput;
-use beui_types::region::{Area, Claim};
 use std::cell::Cell;
 use std::rc::Rc;
 
-pub(crate) fn interactive(
-    focusable: bool,
-    tab_stop: Prop<bool>,
-    yields_tab_stop: bool,
-    press_focus: Prop<bool>,
-    focused: Prop<bool>,
-    ime: Prop<bool>,
-    keyboard: Prop<SoftKeyboard>,
-    ime_cursor: Prop<Option<ImeCursor>>,
-    ime_text: Prop<Option<ImeText>>,
-    on_focus_change: Callback<bool>,
-    on_activate_change: Callback<bool>,
-    on_activate: Callback<()>,
-    on_step: Callback<f32>,
-    on_text: Callback<String>,
-    on_ime: Callback<ImeEvent>,
-    on_key: Callback<KeyPress, bool>,
-    on_motion: Callback<Vec2>,
-    cursor: Prop<Option<CursorIcon>>,
-    cursor_image: Prop<Option<beui_types::CursorImage>>,
-    pointer_locked: Prop<bool>,
-    capture_presses: Prop<Area>,
-    presses: Prop<beui_types::Presses>,
-    takes: Prop<FingerClaim>,
-    touch_target: Prop<bool>,
-    every_sample: Prop<bool>,
-    grabs_pointer: Prop<bool>,
-    takes_wheel: Prop<bool>,
-    on_hover_change: Callback<bool>,
-    on_hover_move: Callback<PointerPress>,
-    on_pointed_change: Callback<bool>,
-    on_pointer: Callback<PointerInput, bool>,
-    on_wheel: Callback<WheelInput, bool>,
-    hit_area: Prop<Area>,
-    on_forward: Callback<ForwardedInput>,
-    inhibits_shortcuts: Prop<bool>,
-    clipboard_keys: Prop<bool>,
-    forwards_wheel: Prop<bool>,
-    claims: Prop<Vec<Claim>>,
-    on_press_outside: Callback<Pos2>,
-    children: Option<Child>,
-) -> NodeId {
+pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
+    let InteractiveProps {
+        focusable,
+        tab_stop,
+        yields_tab_stop,
+        press_focus,
+        focused,
+        ime,
+        keyboard,
+        ime_cursor,
+        ime_text,
+        on_focus_change,
+        on_activate_change,
+        on_activate,
+        on_step,
+        on_text,
+        on_ime,
+        on_key,
+        on_motion,
+        cursor,
+        cursor_image,
+        pointer_locked,
+        capture_presses,
+        presses,
+        takes,
+        touch_target,
+        every_sample,
+        grabs_pointer,
+        takes_wheel,
+        on_hover_change,
+        on_hover_move,
+        on_pointed_change,
+        on_pointer,
+        on_wheel,
+        hit_area,
+        on_forward,
+        inhibits_shortcuts,
+        clipboard_keys,
+        forwards_wheel,
+        claims,
+        on_press_outside,
+        children,
+    } = props;
     assert!(
         focusable
             || (on_focus_change.is_empty()
