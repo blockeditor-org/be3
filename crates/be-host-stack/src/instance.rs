@@ -13,8 +13,8 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, Notice, OpenedEditor, PushEndpoint,
     PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig, SyncState,
-    ViewSize, stack::exports as stack,
+    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig, ViewSize,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -836,18 +836,6 @@ fn saving_now() -> SavingState {
         unsaved: status.unsaved > 0,
         saves: status.saves,
         unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
-        sync: sync_state(&status),
-    }
-}
-
-/// How the stack's sync stands, as be-host shows it: a local account, which has no server, is
-/// saved once saved on this device.
-fn sync_state(status: &crate::Status) -> SyncState {
-    match (&status.error, status.connected || status.local) {
-        (_, false) if status.connecting => SyncState::Connecting,
-        (_, false) => SyncState::Offline(u32::try_from(status.waiting).unwrap_or(u32::MAX)),
-        (Some(error), true) => SyncState::Failed(error.clone()),
-        (None, true) if status.syncing || status.waiting > 0 => SyncState::Syncing,
-        (None, true) => SyncState::Saved,
+        sync: status.sync_state(),
     }
 }

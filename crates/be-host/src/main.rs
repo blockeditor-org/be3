@@ -3774,15 +3774,15 @@ impl HostCore {
 }
 
 fn sync_state(status: &be_host_stack::Status) -> ui::SyncState {
-    // A local account has no server: saved on this device is saved.
-    match (&status.error, status.connected || status.local) {
-        (_, false) if status.connecting => ui::SyncState::Connecting,
-        (_, false) => ui::SyncState::Offline {
+    use be_wasm_root_api::SyncState;
+    match status.sync_state() {
+        SyncState::Connecting => ui::SyncState::Connecting,
+        SyncState::Offline(_) => ui::SyncState::Offline {
             waiting: status.waiting,
         },
-        (Some(error), true) => ui::SyncState::Error(error.clone()),
-        (None, true) if status.syncing || status.waiting > 0 => ui::SyncState::Syncing,
-        (None, true) => ui::SyncState::Saved,
+        SyncState::Failed(error) => ui::SyncState::Error(error),
+        SyncState::Syncing => ui::SyncState::Syncing,
+        SyncState::Saved => ui::SyncState::Saved,
     }
 }
 

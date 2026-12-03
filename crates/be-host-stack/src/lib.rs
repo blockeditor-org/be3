@@ -205,6 +205,21 @@ pub struct Status {
     pub local: bool,
 }
 
+impl Status {
+    /// How the stack's sync stands, as a host shows it: a local account, which has no server,
+    /// is saved once saved on this device, and never offline.
+    pub fn sync_state(&self) -> be_wasm_stack_api::SyncState {
+        use be_wasm_stack_api::SyncState;
+        match (&self.error, self.connected || self.local) {
+            (_, false) if self.connecting => SyncState::Connecting,
+            (_, false) => SyncState::Offline(u32::try_from(self.waiting).unwrap_or(u32::MAX)),
+            (Some(error), true) => SyncState::Failed(error.clone()),
+            (None, true) if self.syncing || self.waiting > 0 => SyncState::Syncing,
+            (None, true) => SyncState::Saved,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnsentEdit {
     pub block: Uuid,
@@ -1781,6 +1796,12 @@ pub fn status() -> Status {
     let Some((shared, pending)) = with_stack(|stack| (stack.view(), stack.pending())) else {
         return Status::default();
     };
+    // A local account has no server to seal its replicas' edits for: only what its outbox holds
+    // is still on its way, into this device's store.
+    let unsealed = match shared.local {
+        true => 0,
+        false => shared.unsealed(),
+    };
     Status {
         running: true,
         connected: shared.connected,
@@ -1793,8 +1814,8 @@ pub fn status() -> Status {
         conflicts: shared.conflicts.values().map(Vec::len).sum(),
         conflicted: shared.conflicts.keys().copied().collect(),
         error: shared.error.clone().or_else(|| shared.sync_error.clone()),
-        waiting: shared.unsealed() + shared.waiting,
-        syncing: shared.draining || (shared.connected && shared.unsealed() + shared.waiting > 0),
+        waiting: unsealed + shared.waiting,
+        syncing: shared.draining || (shared.connected && unsealed + shared.waiting > 0),
         unsent: shared.unsent.len(),
         local: shared.local,
     }
