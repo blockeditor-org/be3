@@ -62,7 +62,7 @@ fn name_shell(named: Option<Granted>) {
         let mut lost = Vec::new();
         for (key, shell) in shells.iter() {
             let is = Some(*key) == named && shell.can_be;
-            if shell.flag.swap(is, Ordering::Relaxed) == is {
+            if shell.flag.swap(is, Ordering::SeqCst) == is {
                 continue;
             }
             steps.extend(shell.steps.iter().cloned());
@@ -175,7 +175,7 @@ impl PlatformInterface {
     }
 
     fn shell(&self) -> bool {
-        self.shell.load(Ordering::Relaxed)
+        self.shell.load(Ordering::SeqCst)
     }
 
     fn open(&mut self, started: &Started, open: MethodId, connection: &mut Connection) {
@@ -228,7 +228,11 @@ impl Interface for PlatformInterface {
                     .and_then(|parent| Some(parent).zip(self.watches.get_mut(&parent)))
                 {
                     Some((parent, (_, watch, _))) => {
+                        // A watch holds one `next` waiting, the one before answered `Canceled`
+                        // (`Watch::next_encoded`), so it is told apart alone: `nexts` holds at
+                        // most one per watch, and the watches are at most `MAX_WATCHES`.
                         watch.next_encoded(connection, started.op);
+                        self.nexts.retain(|_, watch| *watch != parent);
                         self.nexts.insert(started.op, parent);
                     }
                     None => connection.complete(started.op, Outcome::Err(OpError::Canceled)),
@@ -239,9 +243,18 @@ impl Interface for PlatformInterface {
             return;
         }
         let op = started.op;
-        let shell = self.shell();
-        let queued = (shell || !crate::published::shell_only_call(&started))
-            && be_host_base::watches::call_granted(&self.part, started);
+        // A shell-only call is queued only while the instance is the shell, checked under its
+        // part's lock: `name_shell` clears the flag before it drops the part's shell-only calls
+        // under that lock, so one queued meanwhile is dropped, never taken.
+        let queued = match crate::published::shell_only_call(&started) {
+            true => {
+                let shell = Arc::clone(&self.shell);
+                be_host_base::watches::call_granted_if(&self.part, started, move || {
+                    shell.load(Ordering::SeqCst)
+                })
+            }
+            false => be_host_base::watches::call_granted(&self.part, started),
+        };
         let outcome = match queued {
             true => Outcome::returned_as::<wire::Schema, _>(&()),
             false => Outcome::Err(OpError::Denied),

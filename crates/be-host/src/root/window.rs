@@ -222,6 +222,7 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
 /// found as be-host finds every app's, draw on, waking the host whenever it has something to
 /// step for.
+///
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
 /// instances it spawns to the grants it is given.
 pub(super) fn start(

@@ -317,6 +317,25 @@ pub fn call_granted(part: &Mutex<GrantedPart>, started: Started) -> bool {
     queued
 }
 
+/// Queues `started` on `part` as `call_granted` does, only if `admit` holds when checked under
+/// the part's lock: what a call that may be revoked meanwhile (a shell-only call) is queued with,
+/// so a revocation that drops the part's calls under that lock after it changed what `admit`
+/// reads leaves none of them queued.
+pub fn call_granted_if(
+    part: &Mutex<GrantedPart>,
+    started: Started,
+    admit: impl FnOnce() -> bool,
+) -> bool {
+    let queued = {
+        let mut part = part.lock().unwrap_or_else(PoisonError::into_inner);
+        admit() && part.call(started)
+    };
+    if queued {
+        crate::host::wake();
+    }
+    queued
+}
+
 /// `read` of each granted part still held whose publishing scope is this thread's, forgetting
 /// those let go.
 fn with_granted<R>(mut read: impl FnMut(&mut GrantedPart) -> R) -> Vec<R> {
