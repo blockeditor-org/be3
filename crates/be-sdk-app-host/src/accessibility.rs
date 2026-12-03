@@ -89,9 +89,11 @@ impl Order {
 }
 
 /// Whether `node` holds text AccessKit reads as one: a text input, a label, a document, a
-/// terminal, or a node with a selection of its own.
+/// terminal, or a node with a selection of its own or that takes one (Android walks the text of
+/// such a node).
 fn holds_text(node: &Node) -> bool {
     node.text_selection().is_some()
+        || node.supports_action(Action::SetTextSelection)
         || matches!(
             node.role(),
             Role::TextInput
@@ -219,7 +221,9 @@ impl Graft {
                     // so every node is sent again.
                     self.restructured |= old.role() != node.role()
                         || empty_run(old) != empty_run(&node)
-                        || old.text_selection().is_some() != node.text_selection().is_some();
+                        || old.text_selection().is_some() != node.text_selection().is_some()
+                        || old.supports_action(Action::SetTextSelection)
+                            != node.supports_action(Action::SetTextSelection);
                 }
                 None => self.restructured = true,
             }
@@ -232,12 +236,6 @@ impl Graft {
             if held_parents.get(&child).is_some_and(|held| *held != parent) {
                 moved.push(child);
             }
-        }
-        // A screen reader may hold a range over runs it read (Windows' UI Automation does),
-        // which AccessKit takes back while its ends are still runs, wherever they now are:
-        // moved under another parent, the runs under a node are new nodes to it.
-        for moved in moved {
-            self.renumber_runs_under(moved);
         }
         // What the update defines that no one lists is let go with what it cut off.
         self.detached.extend(
@@ -255,6 +253,10 @@ impl Graft {
                 return Err(InvalidTree::TooDeep { limit: MAX_DEPTH });
             }
         }
+        // A screen reader may hold a range over runs it read (Windows' UI Automation does),
+        // which AccessKit takes back while its ends are still runs, wherever they now are:
+        // moved under another parent, the runs under a node are new nodes to it.
+        self.renumber_runs_under(moved);
         debug_assert!(
             self.holds_only_its_tree(),
             "a graft holds the nodes its root reaches, and those only"
@@ -262,10 +264,15 @@ impl Graft {
         Ok(())
     }
 
-    /// Gives every text run at or under `id` a host id it never had.
-    fn renumber_runs_under(&mut self, id: NodeId) {
-        let mut pending = vec![id];
+    /// Gives every text run at or under each of `moved` a host id it never had: one walk, which
+    /// passes each node once however many of `moved` it is under.
+    fn renumber_runs_under(&mut self, moved: Vec<NodeId>) {
+        let mut walked = HashSet::default();
+        let mut pending = moved;
         while let Some(id) = pending.pop() {
+            if !walked.insert(id) {
+                continue;
+            }
             let Some(node) = self.nodes.get(&id) else {
                 continue;
             };
@@ -325,8 +332,8 @@ impl Graft {
         reached.len() == self.nodes.len()
     }
 
-    /// The tree as sent (`Order`), worked out once a shape: a walk, and for each run with no
-    /// text a walk up to the root, which `MAX_DEPTH` bounds.
+    /// The tree as sent (`Order`), worked out once a shape: a walk down the tree, and a pass
+    /// over the nodes in its order.
     fn order(&mut self) -> &Order {
         if self.order.is_none() {
             let mut places =
@@ -385,21 +392,26 @@ impl Graft {
             };
             // A run with no text is one only as the one run of every node above it that holds
             // text: AccessKit steps over runs without a bound, and never past one that is empty.
+            // One pass down the tree carries whether a node above holds text over other runs.
+            let mut crowded: HashMap<NodeId, bool> =
+                HashMap::with_capacity_and_hasher(walked.len(), Default::default());
+            for id in &walked {
+                let above = self
+                    .parents
+                    .get(id)
+                    .is_some_and(|parent| crowded.get(parent).copied().unwrap_or(false));
+                let here = holds_text(&self.nodes[id]) && under(*id, &all_runs) > 1;
+                crowded.insert(*id, above || here);
+            }
             let runs: HashSet<NodeId> = walked
                 .iter()
                 .filter(|id| is_run(id))
                 .filter(|id| {
-                    if !empty_run(&self.nodes[*id]) {
-                        return true;
-                    }
-                    let mut above = self.parents.get(*id).copied();
-                    while let Some(id) = above {
-                        if holds_text(&self.nodes[&id]) && under(id, &all_runs) != 1 {
-                            return false;
-                        }
-                        above = self.parents.get(&id).copied();
-                    }
-                    true
+                    !empty_run(&self.nodes[*id])
+                        || !self
+                            .parents
+                            .get(*id)
+                            .is_some_and(|parent| crowded[parent])
                 })
                 .copied()
                 .collect();
