@@ -3,7 +3,8 @@ use super::*;
 /// A frame's head (its kind, op, a start's parent and method) is read without what it carries,
 /// as decoding the whole frame reads it, and a start is given no parent by copying its arguments
 /// across as they were encoded: whatever the parent and method, and arguments whose length takes
-/// one byte, two or three to encode, as a start the connection frames itself is.
+/// one byte, two or three to encode, as a start the connection frames itself is. A head is read
+/// from a frame's first bytes alone too (`of_start`), as the web's capabilities shim hands them.
 #[test]
 fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries() {
     let start = |parent, method, args: &[u8]| {
@@ -38,6 +39,12 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
                     args.len()
                 );
                 assert_eq!(
+                    FrameHead::of_start(&frame[..frame.len().min(64)]),
+                    FrameHead::of(&frame),
+                    "a start's head is read from its first bytes alone: {parent:?} {method} {}",
+                    args.len()
+                );
+                assert_eq!(
                     start_frame(FrameHead::Start { op: 7, parent, method }, &args),
                     frame,
                     "a start is framed as postcard encodes it: {parent:?} {method} {}",
@@ -61,4 +68,10 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
     assert!(unparented_start(&completed).is_err(), "only a start is given no parent");
     let frame = start(Some(5), 3, b"args");
     assert!(FrameHead::of(&frame[..frame.len() - 1]).is_err(), "a frame cut short");
+    assert_eq!(
+        FrameHead::of_start(&frame[..frame.len() - 1]),
+        FrameHead::of(&frame),
+        "a frame's start reads as its head, its length unchecked"
+    );
+    assert!(FrameHead::of_start(&frame[..3]).is_err(), "no head in three bytes");
 }
