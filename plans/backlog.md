@@ -318,7 +318,7 @@ one name twice at once yet. Done: when something does, one files worker serves e
 granted a name (or the handles are let go between calls), with a page test of two live instances
 writing and reading the same file.
 
-## 47. The network capability's loose ends
+## 48. The network capability's loose ends
 
 Left from serving `be3:capabilities`' `net` (plans/host_as_platform_adapter.md, steps 5a and 5b2):
 - **A fetch cannot be cancelled.** An instance that drops a `fetch` it waits on leaves the request
@@ -334,3 +334,13 @@ Left from serving `be3:capabilities`' `net` (plans/host_as_platform_adapter.md, 
   for its origin (the gateway's credential among them), which is fine while plugins are trusted
   (decisions/plugins_are_trusted_for_now.md). Done: when they stop being trusted, revisited, with
   the credential granted to an instance only for the hosts it may reach.
+
+## 49. A build that downloads only what it is asked for
+
+`./scripts/buck build` downloads every target it builds, so a wide check (`//crates/X:`) costs
+gigabytes unless the caller passes `-M none` (guides/buck2.md). `materializations =
+deferred_skip_final_artifacts` in `.buckconfig` was tried and taken out: it also kept what BXL
+scripts ensure off the disk, so verify's autofixes and paintings and buckify's generated facts were
+never written. Done: the bootstrap passes `-M none` to `build` unless the command names `-M`,
+`--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
+--update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.

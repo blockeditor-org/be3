@@ -127,12 +127,13 @@ rebuilds nothing else:
 A file's executable bit is part of every action that reads it, and a Windows checkout has none,
 so `./scripts/verify`'s lint clears the bit outside `scripts/`; scripts are run with `sh`.
 
-**A build downloads nothing it is not asked for**: `.buckconfig` sets
-`materializations = deferred_skip_final_artifacts`, so `./scripts/buck build` leaves what it built
-on the build server, and a compile check costs no download. `--out DIR` writes what it names and
-`run` fetches its program; to use a built file where `--show-output` says it is, build with
-`-M all`. Still name the targets a check needs (the library, `:test`): `//crates/X:` is every
-target in the package, which builds test harnesses, examples and be-host's Android templates.
+**Pass `-M none` to a build whose outputs you won't use**: a compile check needs none of them,
+and `//crates/X:` is every target in the package, gigabytes of test harnesses, examples and
+be-host's Android templates. Better still, name only the targets a check needs (the library,
+`:test`). `--out DIR` writes what it names and `run` fetches its program. Don't set
+`materializations` in `.buckconfig`: `deferred_skip_final_artifacts` there also keeps what a BXL
+script ensures off the disk, so verify read no autofixes or paintings, and `./scripts/buckify`
+saw every crate's facts as deleted.
 
 ## Adding things
 
