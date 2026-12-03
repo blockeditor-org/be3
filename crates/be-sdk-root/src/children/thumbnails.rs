@@ -15,6 +15,8 @@ use be_wasm_root_api::Shown;
 use be_wasm_root_api::ThumbnailAnswer;
 use be_wasm_root_api::host::guest as host;
 
+use crate::stack::Keep;
+
 use super::{
     Child, Editor, Embedding, Showing, SpawnWith, Spawning, close, open_with, preview_screen_of,
 };
@@ -202,7 +204,7 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
             return wake();
         }
         let image = next_image(placer);
-        let answer = host::thumbnail(placer, block, image).await;
+        let answer = crate::stack::reach().thumbnail(placer, block, image).await;
         let Some(held) = editor.upgrade() else {
             return;
         };
@@ -497,44 +499,20 @@ pub(super) fn step(
     }
 }
 
-/// What a render asks the host to keep: what `surface` of `instance` shows, as `block`'s
-/// thumbnail drawn by `app` from `source`, offered to `placer`.
-struct Keep {
-    placer: u64,
-    instance: u64,
-    surface: u32,
-    /// The pixels at the surface's top left the preview was painted in.
-    width: u32,
-    height: u32,
-    block: [u8; 16],
-    app: String,
-    source: Vec<u8>,
-}
-
 /// Asks the host to keep what a render shows as its block's thumbnail, offered to its placer
 /// as a new image, then marks the render ended for the next settle.
 fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
     be_wasm_ops::guest::spawn(async move {
         let image = next_image(keep.placer);
-        let kept = host::keep_thumbnail(
-            keep.placer,
-            keep.instance,
-            keep.surface,
-            keep.width,
-            keep.height,
-            keep.block,
-            keep.app,
-            keep.source,
-            image,
-        )
-        .await;
+        let placer = keep.placer;
+        let kept = crate::stack::reach().keep_thumbnail(keep, image).await;
         let kept = matches!(kept, Ok(Ok(_))).then_some(image);
         let shown = editor
             .upgrade()
             .is_some_and(|editor| kept_as(&editor, kept));
         // Placed live meanwhile, or its place went: the picture offered for it shows nowhere.
         if !shown && let Some(image) = kept {
-            let _ = host::forget_thumbnail(keep.placer, image).await;
+            let _ = host::forget_thumbnail(placer, image).await;
         }
         wake();
     });

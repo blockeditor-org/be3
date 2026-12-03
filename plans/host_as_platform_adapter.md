@@ -3658,7 +3658,12 @@ Each step lands on its own.
            requests, else the editor showing the session's block) and tells the place opened
            at once its editor opens (`reveals`, moved from be-host). be-root's palette reaches
            both through `Reach`.
-         - The thumbnails (`thumbnail`, `keep-thumbnail`, `forget-thumbnail`).
+         - Built: the thumbnails. `be3:stack`'s `thumbnail` and `keep-thumbnail` read and
+           write a block's thumbnail; the pixels stay the root host's, since they need its
+           sandbox: `be3:root`'s `offer-thumbnail` offers a read's picture to the placer (or
+           answers Live where pictures pass between no instances), `keep-picture` reads a
+           render's frame back, offers it and answers its PNG, and `forget-thumbnail` stays as
+           it is. `host.thumbnail` and `host.keep-thumbnail` stay for `Reach::Host` until 5g6.
        - 5g4d. What editors raise (`open-block`, shell dialogs, artifact watches), which the
          instance's `Forwarded` hears, as `be3:stack` watches in place of the host's.
        - 5g4e. Host components: the instance says which blocks this device hosts (a

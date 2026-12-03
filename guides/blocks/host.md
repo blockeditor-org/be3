@@ -965,7 +965,11 @@ be-host's own UI draws every preview live.
   `RENDERS_AT_ONCE` at a time in the order asked (a place that goes takes its queued render with
   it), giving up after `RENDER_TIMEOUT` by the frame clock, and the host keeps
   a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`), offering
-  it to the placer at once, so the editor closes with no second ask. Pictures are decoded and
+  it to the placer at once, so the editor closes with no second ask. A root that reaches the
+  stack through its instance reads and keeps the thumbnail there (`be3:stack`'s `thumbnail` and
+  `keep-thumbnail`) and asks its host only for the pixels: to offer what it read
+  (`host.offer-thumbnail`), and to read a render's frame back and offer it (`host.keep-picture`,
+  answering the PNG the root keeps); be-sdk-root's `Reach` picks the way. Pictures are decoded and
   offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`, `MAX_PICTURE_SIDE`). A preview
   placed live while it draws keeps its editor. A render that fails (its editor does not open,
   it times out, or its picture is not kept) is remembered per block and `source`

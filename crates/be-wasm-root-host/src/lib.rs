@@ -299,12 +299,23 @@ pub struct ThumbnailAsk {
     /// The op of the sandbox `instance` resource of the app placing the preview, which the
     /// thumbnail is offered to.
     pub placer: u64,
-    pub block: [u8; 16],
+    pub of: ThumbnailOf,
     /// The image the placer imports it as.
     pub image: u64,
 }
 
-/// A picture the root asked to keep as a block's thumbnail (`host.keep-thumbnail`), which the
+/// Whose thumbnail a `ThumbnailAsk` shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThumbnailOf {
+    /// A block's, which the host reads of its own block stack (`host.thumbnail`).
+    Block([u8; 16]),
+    /// What the root read of the stack's instance (`host.offer-thumbnail`), which the host
+    /// offers as it stands.
+    Read(be_wasm_root_api::ThumbnailRead),
+}
+
+/// A picture the root asked to keep as a block's thumbnail (`host.keep-thumbnail`), or to read
+/// back and offer for it to keep through the stack's instance (`host.keep-picture`), which the
 /// host answers by `id` (`Root::answer_keep`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThumbnailKeep {
@@ -319,32 +330,47 @@ pub struct ThumbnailKeep {
     /// larger than what was painted on it.
     pub width: u32,
     pub height: u32,
+    /// The thumbnail the host keeps it as in its own block stack: none for `keep-picture`.
+    pub kept_as: Option<KeptAs>,
+    pub image: u64,
+}
+
+/// A picture's block, as the host keeps it as its thumbnail (`host.keep-thumbnail`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptAs {
     pub block: [u8; 16],
     /// The app whose editor drew it.
     pub app: String,
     /// The content it was drawn from (`kept-thumbnail.source`).
     pub source: Vec<u8>,
-    pub image: u64,
 }
 
 /// A root's call about thumbnails, waiting for the host's answer.
 enum ThumbnailReply {
     Show(Reply<be_wasm_root_api::ThumbnailAnswer, be_wasm_ops::wire::Schema>),
-    Keep(Reply<Result<be_wasm_root_api::KeptThumbnail, String>, be_wasm_ops::wire::Schema>),
+    /// `keep-thumbnail`, answered with what the root asked it to keep as.
+    Keep {
+        reply: Reply<Result<be_wasm_root_api::KeptThumbnail, String>, be_wasm_ops::wire::Schema>,
+        app: String,
+        source: Vec<u8>,
+    },
+    Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
 }
 
 impl ThumbnailReply {
     fn op(&self) -> OpId {
         match self {
             Self::Show(reply) => reply.op(),
-            Self::Keep(reply) => reply.op(),
+            Self::Keep { reply, .. } => reply.op(),
+            Self::Picture(reply) => reply.op(),
         }
     }
 
     fn fail(self, connection: &mut Connection, error: OpError) {
         match self {
             Self::Show(reply) => reply.fail(connection, error),
-            Self::Keep(reply) => reply.fail(connection, error),
+            Self::Keep { reply, .. } => reply.fail(connection, error),
+            Self::Picture(reply) => reply.fail(connection, error),
         }
     }
 }
@@ -1034,16 +1060,27 @@ impl<G: Inline> Core<G> {
         true
     }
 
-    /// Answers the root's `host.keep-thumbnail` of `id`. Answers whether the root waited for it.
+    /// Answers the root's `host.keep-thumbnail` or `host.keep-picture` of `id` with the picture
+    /// read back and offered, or why not. Answers whether the root waited for it.
     fn answer_keep(
         &mut self,
         id: u64,
-        kept: Result<be_wasm_root_api::KeptThumbnail, String>,
+        kept: Result<be_wasm_root_api::KeptPicture, String>,
     ) -> bool {
-        let Some(ThumbnailReply::Keep(reply)) = self.take_thumbnail_reply(id) else {
-            return false;
-        };
-        reply.send(&mut self.connection, &kept);
+        match self.take_thumbnail_reply(id) {
+            Some(ThumbnailReply::Keep { reply, app, source }) => {
+                let kept = kept.map(|kept| be_wasm_root_api::KeptThumbnail {
+                    width: kept.width,
+                    height: kept.height,
+                    current: true,
+                    app,
+                    source,
+                });
+                reply.send(&mut self.connection, &kept);
+            }
+            Some(ThumbnailReply::Picture(reply)) => reply.send(&mut self.connection, &kept),
+            _ => return false,
+        }
         true
     }
 
@@ -1693,11 +1730,52 @@ impl<G: Inline> Core<G> {
                 self.thumbnail_asks.push(ThumbnailAsk {
                     id,
                     placer,
-                    block,
+                    of: ThumbnailOf::Block(block),
                     image,
                 });
                 self.thumbnail_replies
                     .push((id, ThumbnailReply::Show(reply)));
+            }
+            host::embed::Call::OfferThumbnail {
+                placer,
+                image,
+                read,
+                reply,
+            } => {
+                let id = self.next_editor;
+                self.next_editor += 1;
+                self.thumbnail_asks.push(ThumbnailAsk {
+                    id,
+                    placer,
+                    of: ThumbnailOf::Read(read),
+                    image,
+                });
+                self.thumbnail_replies
+                    .push((id, ThumbnailReply::Show(reply)));
+            }
+            host::embed::Call::KeepPicture {
+                placer,
+                instance,
+                surface,
+                width,
+                height,
+                image,
+                reply,
+            } => {
+                let id = self.next_editor;
+                self.next_editor += 1;
+                self.thumbnail_keeps.push(ThumbnailKeep {
+                    id,
+                    placer,
+                    instance,
+                    surface,
+                    width,
+                    height,
+                    kept_as: None,
+                    image,
+                });
+                self.thumbnail_replies
+                    .push((id, ThumbnailReply::Picture(reply)));
             }
             host::embed::Call::KeepThumbnail {
                 placer,
@@ -1720,13 +1798,15 @@ impl<G: Inline> Core<G> {
                     surface,
                     width,
                     height,
-                    block,
-                    app,
-                    source,
+                    kept_as: Some(KeptAs {
+                        block,
+                        app: app.clone(),
+                        source: source.clone(),
+                    }),
                     image,
                 });
                 self.thumbnail_replies
-                    .push((id, ThumbnailReply::Keep(reply)));
+                    .push((id, ThumbnailReply::Keep { reply, app, source }));
             }
             host::embed::Call::OpenEditor {
                 instance,

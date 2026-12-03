@@ -3,6 +3,7 @@
 //! children, quick open and the windows they show, which do not depend on where the root's
 //! frames are drawn.
 
+use be_wasm_root_api::ThumbnailRead;
 use beui::Clip;
 
 use super::*;
@@ -1068,62 +1069,91 @@ pub(super) struct Offered {
 /// child went meanwhile is withdrawn after.
 const UNNAMED_THUMBNAIL_FRAMES: u32 = 120;
 
-/// The thumbnails the root asked to show and keep that the block stack has yet to answer.
+/// The thumbnails the root asked to show that the block stack has yet to read.
 #[derive(Default)]
 pub(super) struct Thumbnails {
-    read: Arc<
-        Mutex<
-            Vec<(
-                be_wasm_root_host::ThumbnailAsk,
-                be_host_stack::thumbnails::Answered,
-            )>,
-        >,
-    >,
+    read: Arc<Mutex<Vec<(be_wasm_root_host::ThumbnailAsk, ThumbnailRead)>>>,
+}
+
+/// What the block stack read of a block's thumbnail, as the stack's instance answers it
+/// (`be3:stack`'s `thumbnail`).
+fn thumbnail_read(answer: be_host_stack::thumbnails::Answered) -> ThumbnailRead {
+    let be_host_stack::thumbnails::Answered::Read(Ok(read)) = answer else {
+        return ThumbnailRead::None(Vec::new());
+    };
+    let source = read.source.unwrap_or_default();
+    match read.kept {
+        Some(kept) => ThumbnailRead::Kept(be_wasm_root_api::StoredThumbnail {
+            picture: kept.picture,
+            current: kept.current,
+            app: kept.header.app,
+            source,
+        }),
+        None => ThumbnailRead::None(source),
+    }
 }
 
 /// Answers the root's thumbnail calls (guides/blocks/host.md, "Thumbnails"): `host.thumbnail` from
-/// the block stack's read of a block's thumbnail, offering its picture to the placer's app;
-/// `host.keep-thumbnail` by reading the surface back, encoding it and writing it.
+/// the block stack's read of a block's thumbnail, and `host.offer-thumbnail` from the read the
+/// root made of the stack's instance, offering its picture to the placer's app;
+/// `host.keep-thumbnail` by reading the surface back, encoding it and writing it, and
+/// `host.keep-picture` by reading it back and encoding it for the root to keep.
 pub(super) fn serve_thumbnails(
     root: &mut Root,
     pictures: &mut HashMap<(u64, u64), Offered>,
     thumbnails: &Thumbnails,
 ) {
-    use be_host_stack::thumbnails::{Answered, Asked};
-    use be_wasm_root_api::{KeptThumbnail, ThumbnailAnswer};
+    use be_host_stack::thumbnails::Asked;
+    use be_wasm_root_api::{KeptPicture, KeptThumbnail, ThumbnailAnswer};
+    use be_wasm_root_host::ThumbnailOf;
+    let mut read = Vec::new();
     for ask in root.take_thumbnail_asks() {
-        let block = Uuid::from_bytes(ask.block);
-        // An editor of it attached here, it is drawn live: what that shows may be ahead of any
-        // picture kept. (Not content still held: a replica closes some time after its last
-        // editor detaches, as a render's does once its picture is kept.) Where no picture
-        // passes between instances (the web), every preview is drawn live.
-        if !root.passes_pictures() || be_host_stack::editing(block) {
+        // Where no picture passes between instances (the web), every preview is drawn live.
+        if !root.passes_pictures() {
             root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
             continue;
         }
-        let read = Arc::clone(&thumbnails.read);
+        let block = match &ask.of {
+            ThumbnailOf::Read(answered) => {
+                let answered = answered.clone();
+                read.push((ask, answered));
+                continue;
+            }
+            ThumbnailOf::Block(block) => Uuid::from_bytes(*block),
+        };
+        // An editor of it attached here, it is drawn live: what that shows may be ahead of any
+        // picture kept. (Not content still held: a replica closes some time after its last
+        // editor detaches, as a render's does once its picture is kept.)
+        if be_host_stack::editing(block) {
+            root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
+            continue;
+        }
+        let reads = Arc::clone(&thumbnails.read);
         be_host_stack::thumbnails::request(block, Asked::Read, move |answer| {
-            read.lock()
+            reads
+                .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push((ask, answer));
+                .push((ask, thumbnail_read(answer)));
             be_host_base::host::wake();
         });
     }
-    let read = std::mem::take(
+    read.extend(std::mem::take(
         &mut *thumbnails
             .read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
-    for (ask, answer) in read {
-        let Answered::Read(Ok(read)) = answer else {
-            root.answer_thumbnail(ask.id, ThumbnailAnswer::None(Vec::new()));
-            continue;
-        };
-        let source = read.source.unwrap_or_default();
-        let Some(kept) = read.kept else {
-            root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
-            continue;
+    ));
+    for (ask, read) in read {
+        let kept = match read {
+            ThumbnailRead::Live => {
+                root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
+                continue;
+            }
+            ThumbnailRead::None(source) => {
+                root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
+                continue;
+            }
+            ThumbnailRead::Kept(kept) => kept,
         };
         let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
             |(rgba, width, height)| {
@@ -1135,10 +1165,10 @@ pub(super) fn serve_thumbnails(
                 width,
                 height,
                 current: kept.current,
-                app: kept.header.app,
-                source,
+                app: kept.app,
+                source: kept.source,
             }),
-            None => ThumbnailAnswer::None(source),
+            None => ThumbnailAnswer::None(kept.source),
         };
         root.answer_thumbnail(ask.id, answer);
     }
@@ -1169,27 +1199,34 @@ pub(super) fn serve_thumbnails(
             );
             continue;
         }
-        if let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height) {
+        let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height)
+        else {
+            root.answer_keep(
+                keep.id,
+                Err("the preview's picture could not be encoded".to_owned()),
+            );
+            continue;
+        };
+        // Kept in be-host's own block stack, or by the root through the stack's instance.
+        if let Some(kept_as) = keep.kept_as {
             be_host_stack::thumbnails::request(
-                Uuid::from_bytes(keep.block),
+                Uuid::from_bytes(kept_as.block),
                 Asked::Write {
-                    source: keep.source.clone(),
-                    app: keep.app.clone(),
+                    source: kept_as.source,
+                    app: kept_as.app,
                     width,
                     height,
-                    picture,
+                    picture: picture.clone(),
                 },
                 |_| {},
             );
         }
         root.answer_keep(
             keep.id,
-            Ok(KeptThumbnail {
+            Ok(KeptPicture {
                 width,
                 height,
-                current: true,
-                app: keep.app,
-                source: keep.source,
+                picture,
             }),
         );
     }
