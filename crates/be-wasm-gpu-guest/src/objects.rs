@@ -886,8 +886,15 @@ impl DeviceInterface for Device {
         &self,
         poll_type: wgpu::wgt::PollType<u64>,
     ) -> Result<wgpu::PollStatus, wgpu::PollError> {
+        // A waiting poll returns once every map and submitted work has settled, as wgpu's does:
+        // the host's waiting poll returns at the first thing that settles (an earlier map
+        // that failed, say), which need not be what this one waits on.
         let wait = matches!(poll_type, wgpu::wgt::PollType::Wait { .. });
-        Ok(match settle(wait) {
+        let mut empty = settle(wait);
+        while wait && !empty {
+            empty = settle(true);
+        }
+        Ok(match empty {
             true => wgpu::PollStatus::QueueEmpty,
             false => wgpu::PollStatus::Poll,
         })
