@@ -1332,7 +1332,13 @@ impl<G: Inline> Core<G> {
                     } else if let Some(call) =
                         host::embed::Call::accept(&mut self.connection, started)
                     {
+                        // A call answered at once (`open-page`, `dismiss-notice`, a watch whose
+                        // answer changed) waits for the root to be stepped with its answer: one
+                        // the root made in the step that drew its frame would otherwise wait for
+                        // whatever stepped it next.
+                        let before = self.connection.outbound_len();
                         self.call(call);
+                        self.unstepped |= self.connection.outbound_len() > before;
                     }
                 }
                 Incoming::Canceled { op } => {
