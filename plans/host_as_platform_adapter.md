@@ -3668,7 +3668,10 @@ Each step lands on its own.
        holds the `Stack`, and `be3:root` loses `saving`, `ask-core`, `make-secret`, the editor
        calls, the block reads and `host-view.stack`, which be-wasm-root-host stops serving.
        drive's `synced` and `offline` reach the stack through a `be3:root` export the root
-       answers. The host tests pass unchanged, and
+       answers. Switching organization and the discard it asks about move from
+       `host-command` and `host-view`'s `discarding` to the stack's `core-command` and
+       `core-view`, since the instance knows the changes unsaved; Close's discard stays the
+       host's. The host tests pass unchanged, and
        decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md is rewritten
        as the stack's instance serving them.
      - be-host under `--root` opens no `AccountStore`. Before it spawns the instance, while it

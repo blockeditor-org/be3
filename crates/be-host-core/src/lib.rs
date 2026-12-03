@@ -306,14 +306,23 @@ impl StackState {
         self.root_settings.new_profile(self.client);
     }
 
+    /// The account's settings at the root of the organization open, made where they are not
+    /// yet, as a guest's (its own, owner-only) when the account is one: none until the root is
+    /// read.
+    pub fn ensure_settings(&mut self) -> Option<Uuid> {
+        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+        self.root_settings.ensure()
+    }
+
     /// The session this device shows of the organization open, made with the account's files
     /// and a device profile of `class` first where they are not yet: none until the settings
     /// at the root are read. A profile it set up is kept for the host to show
     /// (`set_up_profile`).
     pub fn ensure_session(&mut self, class: be_block::DeviceClass) -> Option<Uuid> {
-        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+        let settings = self.ensure_settings();
         self.root_settings.ensure_my_files();
         self.root_settings.ensure_unfiled();
+        settings?;
         self.root_settings.ensure_profile(self.client, class)?;
         if let Some(profile) = self.root_settings.take_set_up() {
             self.set_up_profile = Some(profile);
@@ -1158,3 +1167,6 @@ impl StackState {
         };
     }
 }
+
+#[cfg(test)]
+mod tests;

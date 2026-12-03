@@ -3112,8 +3112,7 @@ impl HostCore {
         }
         self.stack.load_organizations_if_needed();
         if self.stack.choosing_session {
-            be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
-            self.stack.root_settings.ensure();
+            self.stack.ensure_settings();
             performance::end_frame();
             return;
         }
