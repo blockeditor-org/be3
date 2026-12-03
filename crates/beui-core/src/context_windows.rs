@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
-use beui_types::{HostPlacement, Pos2, Vec2, WindowId, WindowReport, WindowRequest};
+use beui_types::{CursorIcon, HostPlacement, Pos2, Vec2, WindowId, WindowReport, WindowRequest};
 
 use crate::context::{EscapedOutput, Moved};
 use crate::display::Layer;
@@ -78,5 +78,159 @@ impl ContextWindows {
             close_requested: Cell::new(false),
             raise_requested: Cell::new(false),
         }
+    }
+
+    pub(crate) fn states(&self, mut main: WindowState, pointer: WindowId) -> (WindowState, Vec<WindowState>) {
+        let keyboard = self.keyboard_window.get();
+        let shown = self.shown_windows.borrow();
+        let mut others = Vec::with_capacity(shown.len());
+        for window in shown.iter() {
+            let mut state = WindowState {
+                typed: main.typed,
+                ..WindowState::default()
+            };
+            let own = window.appearance.as_ref().unwrap_or(&main.appearance);
+            state.appearance.clear_color = own.clear_color;
+            state.appearance.system_bars = own.system_bars;
+            state.appearance.title.clone_from(&window.title);
+            state.appearance.notice.clone_from(&window.notice);
+            if pointer == window.id {
+                state.requests.cursor = main.requests.cursor;
+                state.cursor_image.clone_from(&main.cursor_image);
+                state.requests.pointer_locked = main.requests.pointer_locked;
+            }
+            if keyboard == window.id {
+                state.requests.ime = main.requests.ime.take();
+            }
+            state.requests.every_sample = self
+                .every_sample
+                .borrow()
+                .contains(&window.id);
+            others.push(state);
+        }
+        if shown.iter().any(|window| window.id == pointer) {
+            main.requests.cursor = CursorIcon::default();
+            main.cursor_image = None;
+        }
+        (main, others)
+    }
+
+    pub(crate) fn main_state(&self, keyboard_toggles: u32, touch_emulation: bool) -> WindowState {
+        let mut window = self.window.borrow().clone();
+        window.requests.every_sample = self
+            .every_sample
+            .borrow()
+            .contains(&WindowId::MAIN);
+        window.requests.keyboard_toggles = keyboard_toggles;
+        if touch_emulation {
+            window.requests.cursor = CursorIcon::Touch;
+            window.cursor_image = None;
+        }
+        window
+    }
+
+    pub(crate) fn with_shown(&self, window: WindowId, change: impl FnOnce(&mut ShownWindow)) {
+        if let Some(shown) = self
+            .shown_windows
+            .borrow_mut()
+            .iter_mut()
+            .find(|shown| shown.id == window)
+        {
+            change(shown);
+        }
+    }
+
+    /// Notes what the platform reports of a window, and queues the report when it changed
+    /// what is known.
+    pub(crate) fn report(&self, report: WindowReport) {
+        let mut windows = self.known.borrow_mut();
+        let changed = match &report {
+            WindowReport::Resized { window, size } => {
+                let known = &mut windows.entry(*window).or_default().size;
+                known.replace(*size) != Some(*size)
+            }
+            WindowReport::Placed { window, placement } => {
+                let known = &mut windows.entry(*window).or_default().placement;
+                known.replace(placement.clone()).as_ref() != Some(placement)
+            }
+            WindowReport::Rastered {
+                window,
+                pixels_per_point,
+            } => {
+                let known = &mut windows.entry(*window).or_default().pixels_per_point;
+                known.replace(*pixels_per_point) != Some(*pixels_per_point)
+            }
+            WindowReport::Moved { window, origin } => {
+                let known = &mut windows.entry(*window).or_default().origin;
+                known.replace(*origin) != Some(*origin)
+            }
+            WindowReport::Closed(window) => {
+                windows.remove(window);
+                true
+            }
+            WindowReport::Focused { .. } => true,
+        };
+        if changed {
+            self.window_reports.borrow_mut().push(report);
+        }
+    }
+
+    pub(crate) fn take_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
+        let mut reports = self.window_reports.borrow_mut();
+        let (taken, left) = std::mem::take(&mut *reports)
+            .into_iter()
+            .partition(|report: &WindowReport| of(report.window()));
+        *reports = left;
+        taken
+    }
+
+    pub(crate) fn size(&self, window: WindowId) -> Option<Vec2> {
+        self.known.borrow().get(&window).and_then(|known| known.size)
+    }
+
+    pub(crate) fn placement(&self, window: WindowId) -> Option<HostPlacement> {
+        self.known
+            .borrow()
+            .get(&window)
+            .and_then(|known| known.placement.clone())
+    }
+
+    pub(crate) fn origin(&self, window: WindowId) -> Option<Pos2> {
+        self.known.borrow().get(&window).and_then(|known| known.origin)
+    }
+
+    /// The density the platform reports `window` drawn at, when it reported a usable one.
+    pub(crate) fn known_pixels_per_point(&self, window: WindowId) -> Option<f32> {
+        self.known
+            .borrow()
+            .get(&window)
+            .and_then(|known| known.pixels_per_point)
+            .filter(|scale| *scale > 0.0 && scale.is_finite())
+    }
+
+    pub(crate) fn dismiss(&self, id: u64) {
+        self.layer_dismissals.borrow_mut().push(id);
+    }
+
+    pub(crate) fn take_dismissals(&self) -> Vec<u64> {
+        std::mem::take(&mut *self.layer_dismissals.borrow_mut())
+    }
+
+    /// The window an escaped layer is shown in, and how its points map to that window's host.
+    pub(crate) fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
+        self.escaped_targets
+            .borrow()
+            .iter()
+            .find(|(held, _, _)| *held == id)
+            .map(|(_, window, to_host)| (*window, *to_host))
+    }
+
+    pub(crate) fn set_escaped(
+        &self,
+        escaped: Vec<EscapedOutput>,
+        targets: Vec<(u64, WindowId, HostTransform)>,
+    ) {
+        *self.escaped_targets.borrow_mut() = targets;
+        *self.escaped.borrow_mut() = escaped;
     }
 }

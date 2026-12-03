@@ -777,7 +777,13 @@ impl Context {
             }
             None => None,
         };
-        let (main, others) = self.window_states(self.shown_window());
+        let (main, others) = self.inner.windows.states(
+            self.inner.windows.main_state(
+                self.inner.keyboard.borrow().toggles(),
+                self.touch_emulation(),
+            ),
+            self.inner.input.borrow().pointer.window,
+        );
         let main_size = self.window_size(WindowId::MAIN).unwrap_or(Vec2::ZERO);
         let mut windows = vec![WindowOutput {
             id: WindowId::MAIN,
@@ -1191,22 +1197,16 @@ impl Context {
     /// Heard after the frame's input, and not at all if that input already asked the layer
     /// to close, so a press on a popover's trigger toggles it closed once.
     pub fn dismiss_layer(&self, id: u64) {
-        self.inner.windows.layer_dismissals.borrow_mut().push(id);
+        self.inner.windows.dismiss(id);
         self.request_repaint();
     }
 
     pub(crate) fn take_layer_dismissals(&self) -> Vec<u64> {
-        std::mem::take(&mut *self.inner.windows.layer_dismissals.borrow_mut())
+        self.inner.windows.take_dismissals()
     }
 
     pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
-        self.inner
-            .windows
-            .escaped_targets
-            .borrow()
-            .iter()
-            .find(|(held, _, _)| *held == id)
-            .map(|(_, window, to_host)| (*window, *to_host))
+        self.inner.windows.layer_target(id)
     }
 
     pub(crate) fn show_escaped(
@@ -1214,27 +1214,17 @@ impl Context {
         escaped: Vec<EscapedOutput>,
         targets: Vec<(u64, WindowId, HostTransform)>,
     ) {
-        *self.inner.windows.escaped_targets.borrow_mut() = targets;
-        *self.inner.windows.escaped.borrow_mut() = escaped;
+        self.inner.windows.set_escaped(escaped, targets);
     }
 
     pub fn window_size(&self, window: WindowId) -> Option<Vec2> {
-        self.inner
-            .windows
-            .known
-            .borrow()
-            .get(&window)
-            .and_then(|known| known.size)
+        self.inner.windows.size(window)
     }
 
     pub fn window_pixels_per_point(&self, window: WindowId) -> f32 {
         self.inner
             .windows
-            .known
-            .borrow()
-            .get(&window)
-            .and_then(|known| known.pixels_per_point)
-            .filter(|scale| *scale > 0.0 && scale.is_finite())
+            .known_pixels_per_point(window)
             .unwrap_or_else(|| self.inner.pixels_per_point.get())
     }
 
@@ -1254,63 +1244,19 @@ impl Context {
     }
 
     pub fn window_placement(&self, window: WindowId) -> Option<HostPlacement> {
-        self.inner
-            .windows
-            .known
-            .borrow()
-            .get(&window)
-            .and_then(|known| known.placement.clone())
+        self.inner.windows.placement(window)
     }
 
     pub fn window_origin(&self, window: WindowId) -> Option<Pos2> {
-        self.inner
-            .windows
-            .known
-            .borrow()
-            .get(&window)
-            .and_then(|known| known.origin)
+        self.inner.windows.origin(window)
     }
 
     pub fn window_reported(&self, report: WindowReport) {
-        let mut windows = self.inner.windows.known.borrow_mut();
-        let changed = match &report {
-            WindowReport::Resized { window, size } => {
-                let known = &mut windows.entry(*window).or_default().size;
-                known.replace(*size) != Some(*size)
-            }
-            WindowReport::Placed { window, placement } => {
-                let known = &mut windows.entry(*window).or_default().placement;
-                known.replace(placement.clone()).as_ref() != Some(placement)
-            }
-            WindowReport::Rastered {
-                window,
-                pixels_per_point,
-            } => {
-                let known = &mut windows.entry(*window).or_default().pixels_per_point;
-                known.replace(*pixels_per_point) != Some(*pixels_per_point)
-            }
-            WindowReport::Moved { window, origin } => {
-                let known = &mut windows.entry(*window).or_default().origin;
-                known.replace(*origin) != Some(*origin)
-            }
-            WindowReport::Closed(window) => {
-                windows.remove(window);
-                true
-            }
-            WindowReport::Focused { .. } => true,
-        };
-        if changed {
-            self.inner.windows.window_reports.borrow_mut().push(report);
-        }
+        self.inner.windows.report(report);
     }
 
     pub fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
-        let mut reports = self.inner.windows.window_reports.borrow_mut();
-        let (taken, left) = std::mem::take(&mut *reports)
-            .into_iter()
-            .partition(|report: &WindowReport| of(report.window()));
-        *reports = left;
-        taken
+        self.inner.windows.take_reports(of)
     }
 
     pub fn set_keyboard_window(&self, window: WindowId) {
@@ -1352,59 +1298,7 @@ impl Context {
             });
     }
 
-    fn window_states(&self, mut main: WindowState) -> (WindowState, Vec<WindowState>) {
-        let pointer = self.inner.input.borrow().pointer.window;
-        let keyboard = self.inner.windows.keyboard_window.get();
-        let shown = self.inner.windows.shown_windows.borrow();
-        let mut others = Vec::with_capacity(shown.len());
-        for window in shown.iter() {
-            let mut state = WindowState {
-                typed: main.typed,
-                ..WindowState::default()
-            };
-            let own = window.appearance.as_ref().unwrap_or(&main.appearance);
-            state.appearance.clear_color = own.clear_color;
-            state.appearance.system_bars = own.system_bars;
-            state.appearance.title.clone_from(&window.title);
-            state.appearance.notice.clone_from(&window.notice);
-            if pointer == window.id {
-                state.requests.cursor = main.requests.cursor;
-                state.cursor_image.clone_from(&main.cursor_image);
-                state.requests.pointer_locked = main.requests.pointer_locked;
-            }
-            if keyboard == window.id {
-                state.requests.ime = main.requests.ime.take();
-            }
-            state.requests.every_sample = self
-                .inner
-                .windows
-                .every_sample
-                .borrow()
-                .contains(&window.id);
-            others.push(state);
-        }
-        if shown.iter().any(|window| window.id == pointer) {
-            main.requests.cursor = CursorIcon::default();
-            main.cursor_image = None;
-        }
-        (main, others)
-    }
 
-    fn shown_window(&self) -> WindowState {
-        let mut window = self.inner.windows.window.borrow().clone();
-        window.requests.every_sample = self
-            .inner
-            .windows
-            .every_sample
-            .borrow()
-            .contains(&WindowId::MAIN);
-        window.requests.keyboard_toggles = self.inner.keyboard.borrow().toggles();
-        if self.touch_emulation() {
-            window.requests.cursor = CursorIcon::Touch;
-            window.cursor_image = None;
-        }
-        window
-    }
 
     pub fn preferences(&self) -> Preferences {
         self.inner.preferences.get().resolve()
@@ -1721,19 +1615,6 @@ impl Context {
         !window.is_main() || self.shows_main()
     }
 
-    fn with_drawn_window(&self, change: impl FnOnce(&mut ShownWindow)) {
-        let window = self.drawing_window();
-        if let Some(shown) = self
-            .inner
-            .windows
-            .shown_windows
-            .borrow_mut()
-            .iter_mut()
-            .find(|shown| shown.id == window)
-        {
-            change(shown);
-        }
-    }
 
     /// The one move this frame copies, if it may: what other documents and shapes paint under
     /// it would move with the copy, so none may; what they paint over it, and what they damaged
@@ -1791,13 +1672,13 @@ impl Context {
         }
         match self.drawing_window().is_main() {
             true => self.inner.damage.borrow_mut().push(rect),
-            false => self.with_drawn_window(|shown| shown.damage = shown.damage.union(rect.into())),
+            false => self.inner.windows.with_shown(self.drawing_window(), |shown| shown.damage = shown.damage.union(rect.into())),
         }
     }
 
     pub fn show_painting(&self, painting: &[(Rc<Display>, Vec2)], within: Rect) {
         if !self.drawing_window().is_main() {
-            self.with_drawn_window(|shown| {
+            self.inner.windows.with_shown(self.drawing_window(), |shown| {
                 shown.layers.extend(
                     painting
                         .iter()

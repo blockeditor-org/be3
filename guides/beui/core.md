@@ -369,14 +369,22 @@ each a crate-private field of `Document`:
 `focused_node`, ...) stay the one way in; put new state of such a concern in
 its struct, not on `Document`.
 
-`Context` is split the same way: what it simulates for development and tests
-(touch with the mouse, the inspector's input simulation, another screen's size
-and density) is `simulation.rs`'s `Simulation`, and what it does for its
-documents through the platform (the clipboard, the share sheet, pastes, file
-dialogs) is `platform_requests.rs`'s `ContextRequests`, and its windows (the
-main one's state and requests, the others it knows and shows, layer spaces and
-escaped layers) are `context_windows.rs`'s `ContextWindows`, each a crate-private
-field of its inner state behind `Context`'s methods.
+`Context` is split the same way, each a crate-private field of its inner state
+behind `Context`'s methods:
+
+- `Simulation` (`simulation.rs`): what it simulates for development and tests
+  (touch with the mouse, the inspector's input simulation, another screen's
+  size and density).
+- `ContextRequests` (`platform_requests.rs`): what it does for its documents
+  through the platform (the clipboard, the share sheet, pastes, file dialogs).
+- `ContextWindows` (`context_windows.rs`): its windows (the main one's state
+  and requests, the others it knows and shows, layer spaces and escaped
+  layers), and what it does with them.
+- `DriveQueries` (`context_drive.rs`): what a driver asks of a running program
+  (hits, components, overflows), and the actions it publishes and is asked to
+  run.
+- `ContextAccessibility` (`context_accessibility.rs`): its accessibility
+  fragments, actions and kept dump.
 
 The `Element` methods and arena accessors document their contracts. What spans
 them:
