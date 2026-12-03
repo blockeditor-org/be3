@@ -58,6 +58,12 @@ impl be_host_stack::instance::Core for FakeCore {
         Ok(Uuid::nil())
     }
 
+    fn showing(&self) -> Option<Uuid> {
+        None
+    }
+
+    fn ask_to_leave(&mut self, _: Uuid) {}
+
     fn sign_in_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }

@@ -3666,6 +3666,17 @@ Each step lands on its own.
            it is. `host.thumbnail` and `host.keep-thumbnail` stay for `Reach::Host` until 5g6.
        - 5g4d. What editors raise (`open-block`, shell dialogs, artifact watches), which the
          instance's `Forwarded` hears, as `be3:stack` watches in place of the host's.
+         - Built, 5g4d1: what the instance acts on itself. `StackEditors` takes what its
+           editors raise (`InstanceHost::emit`) and acts on it each step, as be-host acts on a
+           root's editors': a block one opens goes to the editor that handles show requests
+           (`show_block`, shared with `open-block`); a share, export or history dialog shows in
+           the session's shell, the editor of `Core::showing` (`Forwarded::set_shell`); undo
+           and redo go to the stack where the account may edit the block; leaving one is asked
+           of the person (`Core::ask_to_leave`, `core-view`'s `leaving`).
+         - Closing an editor, which the root must hear; artifact watches and their sessions;
+           the transfers of blocks between containers (delete, move, reorder, place, copy,
+           restore), which open source editors; and `simulate-access` wait on the design note
+           sent with 5g4d1.
        - 5g4e. Host components: the instance says which blocks this device hosts (a
          `hosting` watch), the root spawns each host component as an app and the instance
          serves it; Keep hosting and stop hosting go to the instance. One slice, split if it
