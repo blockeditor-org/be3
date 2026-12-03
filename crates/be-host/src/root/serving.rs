@@ -1543,13 +1543,13 @@ pub(super) fn open_editor(
             role,
             exporter,
             data,
-            core.client_id,
+            core.stack.client,
             core.registry.app_block_types(),
         ),
         None => forwarded.open(
             instance,
             role,
-            core.client_id,
+            core.stack.client,
             core.registry.app_block_types(),
         ),
     };

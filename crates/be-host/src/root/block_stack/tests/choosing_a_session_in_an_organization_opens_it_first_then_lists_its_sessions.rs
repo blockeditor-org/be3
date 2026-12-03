@@ -32,7 +32,7 @@ fn choosing_a_session_in_an_organization_opens_it_first_then_lists_its_sessions(
         "the organization is open"
     );
     assert!(
-        served.core.choosing_session,
+        served.core.stack.choosing_session,
         "and its sessions are listed to choose from"
     );
 }

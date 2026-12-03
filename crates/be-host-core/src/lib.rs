@@ -126,6 +126,15 @@ pub struct StackState {
     pub pairing_refused: HashMap<u64, String>,
     pub keys: keys::KeyState,
     pub identity: Option<[u8; 32]>,
+    /// This device's id among its account's devices.
+    pub client: Uuid,
+    /// The account's settings at the root of the organization open: its sessions, device
+    /// profiles and files.
+    pub root_settings: root_settings::RootSettings,
+    /// Whether the person is choosing which session of the organization to open.
+    pub choosing_session: bool,
+    /// The device profile just set up for this device, until the host shows it.
+    pub set_up_profile: Option<Uuid>,
 }
 
 pub type Account = SavedAccount;
@@ -205,6 +214,7 @@ impl StackState {
             })
             .cloned();
         let signed_in = account.is_some();
+        let client = store.client_id().map_err(|error| error.to_string())?;
         let identity = match &account {
             Some(account) => store.identity(account).map_err(|error| error.to_string())?,
             None => None,
@@ -256,7 +266,55 @@ impl StackState {
             pairing_refused: HashMap::new(),
             keys: keys::KeyState::default(),
             identity,
+            client,
+            root_settings: root_settings::RootSettings::new(be_block::WORKSPACE_EDITOR),
+            choosing_session: false,
+            set_up_profile: None,
         })
+    }
+
+    /// Opens the organization `id` once listed, choosing its session.
+    pub fn choose_session_of(&mut self, id: Uuid) {
+        if self.open_listed(id) {
+            self.choosing_session = true;
+        }
+    }
+
+    /// Opens `session`, the session of the organization open the person chose, on this device.
+    pub fn open_session(&mut self, session: Uuid) {
+        self.root_settings.use_session(self.client, session);
+        self.choosing_session = false;
+    }
+
+    /// Opens a new session of the organization open, shown in `editor`, on this device.
+    pub fn open_new_session(&mut self, editor: Uuid) {
+        self.root_settings.new_session(self.client, editor);
+        self.choosing_session = false;
+    }
+
+    /// Uses the device profile `profile` on this device.
+    pub fn use_profile(&mut self, profile: Uuid) {
+        self.root_settings.use_profile(self.client, profile);
+    }
+
+    /// Makes a device profile, for this device.
+    pub fn new_profile(&mut self) {
+        self.root_settings.new_profile(self.client);
+    }
+
+    /// The session this device shows of the organization open, made with the account's files
+    /// and a device profile of `class` first where they are not yet: none until the settings
+    /// at the root are read. A profile it set up is kept for the host to show
+    /// (`set_up_profile`).
+    pub fn ensure_session(&mut self, class: be_block::DeviceClass) -> Option<Uuid> {
+        be_host_stack::set_guest(self.role() == be_sdk_api::AccountRole::Guest);
+        self.root_settings.ensure_my_files();
+        self.root_settings.ensure_unfiled();
+        self.root_settings.ensure_profile(self.client, class)?;
+        if let Some(profile) = self.root_settings.take_set_up() {
+            self.set_up_profile = Some(profile);
+        }
+        self.root_settings.ensure_session(self.client, class)
     }
 
     /// Makes an invitation to the organization open, which the Invite member dialog shows.
@@ -868,6 +926,7 @@ impl StackState {
         self.resumed = false;
         // What the host held for the organization open before goes.
         self.events.push(StackEvent::OrganizationOpened);
+        self.forget_root_settings();
         self.keys.cancel_pairing();
         self.organization = Some(organization.clone());
         self.account.last_organization_id = Some(organization.id);
@@ -953,10 +1012,18 @@ impl StackState {
         self.publish_role();
     }
 
+    /// Lets go of what was read and chosen of the root settings of the organization open
+    /// before, as another opens.
+    fn forget_root_settings(&mut self) {
+        self.root_settings = root_settings::RootSettings::new(self.root_settings.shell());
+        self.choosing_session = false;
+    }
+
     pub fn switch_account(&mut self, account: Account) {
         let server_url = account.server.url();
         // What the host held for the account signed in before goes.
         self.events.push(StackEvent::AccountSwitched);
+        self.forget_root_settings();
         self.organization = None;
         self.organizations.clear();
         // A held invite link is looked up again for the account signed in now.

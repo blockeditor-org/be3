@@ -142,12 +142,13 @@ fn view(core: &HostCore) -> HostView {
     HostView {
         generation: 0,
         stack: core.stack.core_view(),
-        choosing_session: core.choosing_session,
+        choosing_session: core.stack.choosing_session,
         sessions: SessionsArea {
-            loaded: core.root_settings.loaded(),
+            loaded: core.stack.root_settings.loaded(),
             sessions: core
+                .stack
                 .root_settings
-                .sessions(core.client_id, true)
+                .sessions(core.stack.client, true)
                 .into_iter()
                 .map(|session| SessionRow {
                     id: session.id.into_bytes(),
@@ -163,10 +164,11 @@ fn view(core: &HostCore) -> HostView {
                     name: (*name).to_owned(),
                 })
                 .collect(),
-            session_type: core.root_settings.shell().into_bytes(),
+            session_type: core.stack.root_settings.shell().into_bytes(),
             profiles: core
+                .stack
                 .root_settings
-                .profiles(core.client_id)
+                .profiles(core.stack.client)
                 .into_iter()
                 .map(|profile| ProfileRow {
                     id: profile.id.into_bytes(),

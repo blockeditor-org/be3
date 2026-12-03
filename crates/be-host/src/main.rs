@@ -40,13 +40,13 @@ use std::{
 #[cfg(not(target_arch = "wasm32"))]
 use std::io;
 
-use be_block::{DisplaySettings, WORKSPACE_EDITOR};
+use be_block::DisplaySettings;
 use be_block_content::Root;
 use be_block_graph::{Access, BlockParent};
 use be_block_input::InputSettings;
 use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
-use be_host_core::root_settings::{self, RootSettings};
+use be_host_core::root_settings;
 use be_host_core::{Account, Joining, OrganizationOperation, StackEvent, StackState, workspaces};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
@@ -613,7 +613,6 @@ struct HostCore {
     #[cfg(target_arch = "wasm32")]
     host_files: Option<host_files::Jobs>,
 
-    client_id: Uuid,
     #[cfg(not(target_arch = "wasm32"))]
     login_session_mode: bool,
     desktop: bool,
@@ -653,9 +652,6 @@ struct HostCore {
     /// The organization this device's push endpoint was last registered for.
     #[cfg(any(target_arch = "wasm32", target_os = "android"))]
     push_synced: Option<Uuid>,
-    root_settings: RootSettings,
-    set_up_profile: Option<Uuid>,
-    choosing_session: bool,
     every_session_type: bool,
     shell: Option<Uuid>,
     focus_reports: HashMap<Uuid, editors::FocusReport>,
@@ -990,10 +986,9 @@ impl HostCore {
         host_state: HostStateStore,
         store: AccountStore,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let client_id = store.client_id()?;
         let stack = StackState::open(store)?;
         let registry = Rc::new(EditorRegistry::new());
-        let editors = compositor::OwnedEditors::install(Rc::clone(&registry), client_id);
+        let editors = compositor::OwnedEditors::install(Rc::clone(&registry), stack.client);
         let mut core = Self {
             host_state,
             stack,
@@ -1001,7 +996,6 @@ impl HostCore {
             host_files_failed: None,
             #[cfg(target_arch = "wasm32")]
             host_files: None,
-            client_id,
             #[cfg(not(target_arch = "wasm32"))]
             login_session_mode: false,
             desktop: false,
@@ -1024,9 +1018,6 @@ impl HostCore {
             pressed_waiting_on: None,
             #[cfg(any(target_arch = "wasm32", target_os = "android"))]
             push_synced: None,
-            root_settings: RootSettings::new(WORKSPACE_EDITOR),
-            set_up_profile: None,
-            choosing_session: false,
             every_session_type: false,
             shell: None,
             focus_reports: HashMap::new(),
@@ -1129,7 +1120,7 @@ impl HostCore {
     fn run_desktop_shell(&mut self) {
         self.desktop = true;
         be_host_runtime::run_as_desktop();
-        self.root_settings = RootSettings::new(be_block::DESKTOP_EDITOR);
+        self.stack.root_settings = root_settings::RootSettings::new(be_block::DESKTOP_EDITOR);
         be_host_base::watches::publish::<be_sdk_api::DesktopBarWatch>(&true);
         #[cfg(windows)]
         be_host_base::watches::publish::<be_sdk_api::SuperKeptWatch>(&true);
@@ -1501,10 +1492,8 @@ impl HostCore {
         self.dynamic_artifact_errors.clear();
         self.dynamic_artifact_settings.clear();
         self.dynamic_artifact_settings_open = None;
-        self.root_settings = RootSettings::new(self.root_settings.shell());
         offline_choice::forget();
         be_host_stack::unread::forget();
-        self.choosing_session = false;
         self.shell = None;
         self.input.set_layers(Default::default());
         self.display.set_layers(Default::default());
@@ -1747,7 +1736,7 @@ impl HostCore {
         let restoring = Restoring {
             parent: node.parent,
             deleted_from: node.metadata.get(&be_block_content::DELETED_FROM),
-            unfiled: self.root_settings.unfiled(),
+            unfiled: self.stack.root_settings.unfiled(),
             root_addable: addable(root),
         };
         let destination = match restore_to(&restoring, usable, addable) {
@@ -2070,15 +2059,7 @@ impl HostCore {
     /// The block of the session this device shows, made with what it needs (My files, Unfiled,
     /// this device's profile) if it has not been yet.
     fn ensure_session(&mut self) -> Option<Uuid> {
-        be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
-        self.root_settings.ensure_my_files();
-        self.root_settings.ensure_unfiled();
-        let class = device_class();
-        self.root_settings.ensure_profile(self.client_id, class)?;
-        if let Some(profile) = self.root_settings.take_set_up() {
-            self.set_up_profile = Some(profile);
-        }
-        self.root_settings.ensure_session(self.client_id, class)
+        self.stack.ensure_session(device_class())
     }
 
     #[cfg(not(target_os = "android"))]
@@ -2106,7 +2087,7 @@ impl HostCore {
             return Err("the person may neither view nor join the block".to_owned());
         }
         let shell = match self.root_session == Some(block) {
-            true => self.root_settings.session_editor(block),
+            true => self.stack.root_settings.session_editor(block),
             false => None,
         };
         let named = shown.editor.map(Uuid::from_bytes);
@@ -2130,7 +2111,7 @@ impl HostCore {
         if self.shell.is_some_and(|previous| previous != id) {
             self.stop_shell();
         }
-        let shell_editor = self.root_settings.session_editor(id)?;
+        let shell_editor = self.stack.root_settings.session_editor(id)?;
         let view_type = be_host_stack::node(id)?.content_type;
         self.block_types.insert(id, view_type);
         let open_as = self
@@ -2184,7 +2165,7 @@ impl HostCore {
         };
         self.stop_shell();
         be_host_runtime::kill(&app);
-        self.choosing_session = true;
+        self.stack.choosing_session = true;
     }
 
     fn handler_for(&self, from: Option<Uuid>, request: ShellRequest) -> Option<Uuid> {
@@ -2426,7 +2407,7 @@ impl HostCore {
         {
             return;
         }
-        if let Some(profile) = self.set_up_profile.take() {
+        if let Some(profile) = self.stack.set_up_profile.take() {
             self.show_block(
                 None,
                 BlockOpen {
@@ -2628,7 +2609,7 @@ impl HostCore {
                     &descriptor.exporter,
                     id,
                     block_type,
-                    self.client_id,
+                    self.stack.client,
                 ) {
                     Ok(started) => session = Some(started),
                     Err(error) => unsupported = Some(error),
@@ -3077,7 +3058,7 @@ impl HostCore {
             return;
         }
         let changes = self.stack_changes.take();
-        self.root_settings.heard(&changes);
+        self.stack.root_settings.heard(&changes);
         self.input.heard(&changes);
         self.display.heard(&changes);
         self.sync_local_settings(&changes);
@@ -3135,16 +3116,16 @@ impl HostCore {
             self.publish_mutes();
         }
         self.stack.load_organizations_if_needed();
-        if self.choosing_session {
+        if self.stack.choosing_session {
             be_host_stack::set_guest(self.stack.role() == be_sdk_api::AccountRole::Guest);
-            self.root_settings.ensure();
+            self.stack.root_settings.ensure();
             performance::end_frame();
             return;
         }
         self.hosts.step(
             self.registry.hosted(),
             self.registry.app_block_types(),
-            self.client_id,
+            self.stack.client,
             changes.graph,
         );
         self.process_pending_transfers();
@@ -3185,7 +3166,7 @@ impl HostCore {
         if !opening || std::mem::replace(&mut self.warmed, true) {
             return;
         }
-        let shell = self.root_settings.shell().into_bytes();
+        let shell = self.stack.root_settings.shell().into_bytes();
         let in_use = self.host_state.warm_apps().unwrap_or_default();
         let manifests = be_host_stack::discovery::manifests();
         let opened: Vec<[u8; 16]> = manifests
@@ -3279,8 +3260,8 @@ impl HostCore {
     }
 
     fn sync_local_settings(&mut self, changes: &be_host_stack::Changes) {
-        if self.root_settings.loaded() {
-            let settings = &self.root_settings;
+        if self.stack.root_settings.loaded() {
+            let settings = &self.stack.root_settings;
             let company = self
                 .stack
                 .organization
@@ -3290,19 +3271,19 @@ impl HostCore {
                 })
                 .map(|organization| organization.id);
             offline_choice::publish(
-                &settings.offline_settings(self.client_id, company),
+                &settings.offline_settings(self.stack.client, company),
                 settings.workspaces(),
                 company.is_none(),
             );
             for (kind, layers) in
-                settings.reads_moved(be_host_stack::unread::kinds, changes, self.client_id)
+                settings.reads_moved(be_host_stack::unread::kinds, changes, self.stack.client)
             {
                 be_host_stack::unread::publish(kind, layers);
             }
             self.input
-                .set_layers(settings.layers(InputSettings::CONTENT_TYPE, self.client_id));
+                .set_layers(settings.layers(InputSettings::CONTENT_TYPE, self.stack.client));
             self.display
-                .set_layers(settings.layers(DisplaySettings::CONTENT_TYPE, self.client_id));
+                .set_layers(settings.layers(DisplaySettings::CONTENT_TYPE, self.stack.client));
         }
         self.input.sync(&self.host_state);
         self.display.sync(&self.host_state);
@@ -3341,26 +3322,14 @@ impl HostCore {
                     context.close_window();
                 }
             }
-            UiCommand::ChooseSession(id) => {
-                if self.stack.open_listed(id) {
-                    self.choosing_session = true;
-                }
-            }
-            UiCommand::SwitchSession => self.choosing_session = true,
-            UiCommand::CloseSessions => self.choosing_session = false,
-            UiCommand::OpenSession(session) => {
-                self.root_settings.use_session(self.client_id, session);
-                self.choosing_session = false;
-            }
-            UiCommand::OpenNewSession(editor) => {
-                self.root_settings.new_session(self.client_id, editor);
-                self.choosing_session = false;
-            }
+            UiCommand::ChooseSession(id) => self.stack.choose_session_of(id),
+            UiCommand::SwitchSession => self.stack.choosing_session = true,
+            UiCommand::CloseSessions => self.stack.choosing_session = false,
+            UiCommand::OpenSession(session) => self.stack.open_session(session),
+            UiCommand::OpenNewSession(editor) => self.stack.open_new_session(editor),
             UiCommand::EverySessionType(every) => self.every_session_type = every,
-            UiCommand::UseProfile(profile) => {
-                self.root_settings.use_profile(self.client_id, profile);
-            }
-            UiCommand::NewProfile => self.root_settings.new_profile(self.client_id),
+            UiCommand::UseProfile(profile) => self.stack.use_profile(profile),
+            UiCommand::NewProfile => self.stack.new_profile(),
             UiCommand::OpenInspector => self.inspector_requested = Some(true),
             UiCommand::OpenLoginBrowser => {
                 let page = self
@@ -3501,7 +3470,7 @@ impl HostCore {
             (None, Some(CoreWait::Recovery)) => ui::Screen::Recovery,
             (None, Some(CoreWait::Unlock)) => ui::Screen::Unlock,
             (None, Some(CoreWait::Organization)) => ui::Screen::Organizations,
-            (None, None) if self.choosing_session => ui::Screen::Sessions,
+            (None, None) if self.stack.choosing_session => ui::Screen::Sessions,
             (None, None) => ui::Screen::Organization,
         };
         let be_status = be_host_stack::status();
@@ -3628,20 +3597,22 @@ impl HostCore {
                 organization: organization_name.clone(),
                 signed_in_as: format!("Signed in as {}", self.stack.account.name),
                 sessions: self
+                    .stack
                     .root_settings
-                    .sessions(self.client_id, self.every_session_type)
+                    .sessions(self.stack.client, self.every_session_type)
                     .into_iter()
                     .map(|session| ui::SessionRow {
                         id: session.id,
                         name: session.name,
-                        kind: (session.editor != self.root_settings.shell())
+                        kind: (session.editor != self.stack.root_settings.shell())
                             .then(|| root_settings::session_type_name(session.editor).to_owned()),
                         current: session.current,
                     })
                     .collect(),
                 profiles: self
+                    .stack
                     .root_settings
-                    .profiles(self.client_id)
+                    .profiles(self.stack.client)
                     .into_iter()
                     .map(|profile| ui::ProfileRow {
                         id: profile.id,
@@ -3649,9 +3620,9 @@ impl HostCore {
                         current: profile.current,
                     })
                     .collect(),
-                settings_loaded: self.root_settings.loaded(),
+                settings_loaded: self.stack.root_settings.loaded(),
                 every_session_type: self.every_session_type,
-                session_type: self.root_settings.shell(),
+                session_type: self.stack.root_settings.shell(),
                 can_close: !cfg!(target_arch = "wasm32"),
                 company: self
                     .stack
@@ -3734,7 +3705,8 @@ impl HostCore {
         be_host_stack::stop();
         match Self::new(Some(self.data_dir.clone())) {
             Ok(mut fresh) => {
-                fresh.root_settings = RootSettings::new(self.root_settings.shell());
+                fresh.stack.root_settings =
+                    root_settings::RootSettings::new(self.stack.root_settings.shell());
                 #[cfg(target_os = "linux")]
                 {
                     fresh.login_session = self.login_session.take();
