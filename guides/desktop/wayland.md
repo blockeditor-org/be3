@@ -227,7 +227,7 @@ be-host's clipboard and the Wayland clipboard are one (`selection.rs`, `composit
 
 - A program that sets the selection (through `wl_data_device` or `ext-data-control-v1` /
   `zwlr-data-control-v1`, which `wl-copy` and clipboard managers use) is asked for its text and
-  its `image/png`, read without blocking and handed to be-host as one clip (`Context::copy`), so
+  its `image/png`, read without blocking and handed to be-host as one clip (`Context::requests().copy`), so
   both outlive the program; the program keeps its selection with all its types.
 - Otherwise the selection is `HostClipboard`, offered under the MIME type of every format the
   host's clip holds (plain text under each text name) and read from the host's clip, by format,

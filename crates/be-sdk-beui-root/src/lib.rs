@@ -320,7 +320,7 @@ impl BeuiSurface {
             return;
         }
         self.describing = describing;
-        self.runner.context().set_accessibility_active(describing);
+        self.runner.context().accessibility().set_active(describing);
         match describing {
             true => {
                 self.runner.accessibility_requested();
