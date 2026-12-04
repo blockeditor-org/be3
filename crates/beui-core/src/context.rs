@@ -1,4 +1,3 @@
-use beui_types::ActionGroup;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -57,13 +56,14 @@ struct Inner {
     services: crate::platform_requests::RequestsState,
     windows: crate::context_windows::WindowsState,
     drive: crate::context_drive::DriveState,
+    actions: crate::context_actions::ActionsState,
     accessibility: crate::context_accessibility::AccessibilityState,
 }
 
 mod handles;
 
 pub use crate::simulation::InputSimulation;
-pub use handles::{Accessibility, Drive, Pacing, Requests, Simulation, Windows};
+pub use handles::{Accessibility, Actions, Drive, Pacing, Requests, Simulation, Windows};
 
 impl Inner {
     fn wake(&self) {
@@ -113,6 +113,7 @@ impl Context {
                 windows: crate::context_windows::WindowsState::new(),
                 accessibility: crate::context_accessibility::AccessibilityState::new(),
                 drive: crate::context_drive::DriveState::new(),
+                actions: Default::default(),
             }),
         }
     }
@@ -148,74 +149,10 @@ impl Context {
         Pacing { context: self }
     }
 
-    pub fn publish_actions(&self, group: ActionGroup) {
-        self.inner.drive.actions.borrow_mut().push(group);
-    }
-
-    /// A document's actions (`Document::published_actions`) when they changed, kept from frame
-    /// to frame.
-    pub fn document_actions(&self, document: u32, groups: &[ActionGroup]) {
-        let mut held = self.inner.drive.document_actions.borrow_mut();
-        match held.iter_mut().find(|(id, _)| *id == document) {
-            Some((_, kept)) => groups.clone_into(kept),
-            None => held.push((document, groups.to_vec())),
-        }
-        self.inner
-            .drive
-            .actions_version
-            .set(self.inner.drive.actions_version.get() + 1);
-    }
-
-    pub(crate) fn forget_document_actions(&self, document: u32) {
-        let mut held = self.inner.drive.document_actions.borrow_mut();
-        let before = held.len();
-        held.retain(|(id, _)| *id != document);
-        if held.len() != before {
-            self.inner
-                .drive
-                .actions_version
-                .set(self.inner.drive.actions_version.get() + 1);
-            self.request_repaint();
-        }
-    }
-
-    /// How often any document's actions changed: a host of the context reads
-    /// `every_document_action` again when this moves.
-    pub fn actions_version(&self) -> u64 {
-        self.inner.drive.actions_version.get()
-    }
-
-    /// Every document's actions, as each last published them.
-    pub fn every_document_action(&self) -> Vec<ActionGroup> {
-        self.inner
-            .drive
-            .document_actions
-            .borrow()
-            .iter()
-            .flat_map(|(_, groups)| groups.iter().cloned())
-            .collect()
-    }
-
-    pub fn request_action(&self, id: String) {
-        self.inner
-            .drive
-            .action_requests
-            .borrow_mut()
-            .push((None, id));
-        self.request_repaint();
-    }
-
-    pub fn request_action_in(&self, window: WindowId, id: String) {
-        self.inner
-            .drive
-            .action_requests
-            .borrow_mut()
-            .push((Some(window), id));
-        self.request_repaint();
-    }
-
-    pub fn action_requests(&self) -> Vec<(Option<WindowId>, String)> {
-        self.inner.drive.action_requests.borrow().clone()
+    /// The actions published to its host and asked of it: each frame's groups, each
+    /// document's, and the requests to run one.
+    pub fn actions(&self) -> Actions<'_> {
+        Actions { context: self }
     }
 
     pub(crate) fn comps_query(&self) -> Option<bool> {
@@ -240,14 +177,6 @@ impl Context {
 
     pub(crate) fn answer_hit(&self, answer: String) {
         self.inner.drive.hit_answers.borrow_mut().push(answer);
-    }
-
-    pub fn action_ran(&self, id: &str) {
-        self.inner
-            .drive
-            .action_requests
-            .borrow_mut()
-            .retain(|(_, requested)| requested != id);
     }
 
     pub fn now(&self) -> Instant {
@@ -333,7 +262,7 @@ impl Context {
         self.inner.windows.close_requested.set(false);
         self.inner.windows.raise_requested.set(false);
         self.inner.accessibility.fragments.borrow_mut().clear();
-        self.inner.drive.actions.borrow_mut().clear();
+        self.inner.actions.published.borrow_mut().clear();
         self.inner.drive.overflows.borrow_mut().clear();
         let published = std::mem::take(&mut *self.inner.accessibility.published.borrow_mut());
         *self.inner.accessibility.known.borrow_mut() = published;
@@ -510,9 +439,10 @@ impl Context {
             repaint: self.inner.repaint.get(),
             accessibility,
             actions: {
-                let published = std::mem::take(&mut *self.inner.drive.actions.borrow_mut());
+                let published = std::mem::take(&mut *self.inner.actions.published.borrow_mut());
                 match self.drive().automated() {
                     true => self
+                        .actions()
                         .every_document_action()
                         .into_iter()
                         .chain(published)
@@ -520,7 +450,7 @@ impl Context {
                     false => published,
                 }
             },
-            unran_actions: std::mem::take(&mut *self.inner.drive.action_requests.borrow_mut())
+            unran_actions: std::mem::take(&mut *self.inner.actions.requests.borrow_mut())
                 .into_iter()
                 .map(|(_, id)| id)
                 .collect(),
@@ -695,9 +625,6 @@ impl Context {
             .push(request);
     }
 
-    pub(crate) fn keyboard_in_a_window(&self) -> bool {
-        self.inner.windows.keyboard_in_a_window.get()
-    }
 
     /// The windows the context knows and shows, as its host and platform configure and report
     /// them: which windows it may open and whether it shows the main one, the layer spaces of

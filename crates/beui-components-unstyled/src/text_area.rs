@@ -1,3 +1,4 @@
+use crate::actions::action_scope;
 mod actions;
 pub mod colors;
 mod completion;

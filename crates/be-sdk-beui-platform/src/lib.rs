@@ -723,9 +723,9 @@ impl ModuleRunner {
         self.sent_actions
             .retain(|view, _| regions.iter().any(|region| region.id() == *view));
         let context = self.runner.context();
-        let version = context.actions_version();
+        let version = context.actions().version();
         if version != self.actions_version {
-            self.actions = context.every_document_action();
+            self.actions = context.actions().every_document_action();
             self.actions_version = version;
         }
     }
@@ -1035,8 +1035,8 @@ impl Regions for ModuleRunner {
     fn run_action(&mut self, region: &ShownView, id: &str) {
         let context = self.runner.context();
         match self.windows.get(&region.id()) {
-            Some(window) => context.request_action_in(*window, id.to_owned()),
-            None => context.request_action(id.to_owned()),
+            Some(window) => context.actions().request_in(*window, id.to_owned()),
+            None => context.actions().request(id.to_owned()),
         }
     }
 

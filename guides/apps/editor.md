@@ -255,12 +255,12 @@ shortcut as a `key-chord`, enabled, checked, and `live` (answering where the
 focus is). It is `none` when nothing changed since the view's last report, and
 is sent whether or not anything asks the app to describe: be-sdk-beui-platform
 follows the document's `PublishedActions`, which an effect in beui's action
-registry keeps (`Context::document_actions`), so a label or enabled state
+registry keeps (`Actions::every_document_action`), so a label or enabled state
 changing sends the list again with no per-frame comparison. The host keeps
 each view's list while it asks the app to draw that view (the main view's
 always), offers a window's or dock view's only while it shows it and an
 anchored view's while it is open, and runs one with `app.run-action(screen, id)`, which
-the guest resolves through `request_action_in` and runs only if still
+the guest resolves through `Actions::request_in` and runs only if still
 enabled. `BeuiTest::described_actions` and `run_action` do what the host does.
 
 be-host draws the one palette (`be-host/src/compositor/palette.rs`, Ctrl+Shift+P

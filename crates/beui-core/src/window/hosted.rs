@@ -24,7 +24,7 @@ use beui_types::{WindowId, WindowReport, WindowRequest};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 
-pub(crate) struct Windows {
+pub(crate) struct DocumentWindows {
     nodes: Vec<(WindowId, NodeOf<OverlayNode>)>,
     opens: ::beui_reactive::OwnedSignal<bool>,
     placed: ::beui_reactive::OwnedSignal<bool>,
@@ -51,7 +51,7 @@ pub(crate) struct Windows {
     fitted: HashMap<WindowId, Vec2>,
 }
 
-impl Default for Windows {
+impl Default for DocumentWindows {
     fn default() -> Self {
         Self {
             nodes: Vec::new(),
@@ -77,7 +77,7 @@ impl Default for Windows {
     }
 }
 
-impl Windows {
+impl DocumentWindows {
     pub(crate) fn note(&mut self, id: WindowId, overlay: NodeOf<OverlayNode>) {
         self.nodes
             .retain(|(held, node)| *held != id && *node != overlay);

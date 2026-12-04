@@ -212,7 +212,7 @@ thread_local! {
     static CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     // Each dock tab's block and menu, recorded by the test editor for these tests to read.
     #[allow(clippy::type_complexity)]
-    static DOCK_TABS: std::cell::RefCell<Vec<(Option<Uuid>, beui::reactive::Memo<Vec<beui::reactive::MenuNode>>)>> =
+    static DOCK_TABS: std::cell::RefCell<Vec<(Option<Uuid>, beui::reactive::Memo<Vec<beui::styled::MenuNode>>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
     static LAYOUT: std::cell::Cell<Option<beui::dock::DockingLayout<u64>>> =
         const { std::cell::Cell::new(None) };

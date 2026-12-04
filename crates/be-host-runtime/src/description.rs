@@ -150,7 +150,7 @@ pub fn describe(context: &beui::native::Context) {
         }
     });
     regions.sort_by_key(|region| region.document);
-    for (_, requested) in context.action_requests() {
+    for (_, requested) in context.actions().requests() {
         let (pane, id) = match requested.split_once(beui_layer_drive::PANE) {
             Some((pane, id)) => (Some(pane), id),
             None => (None, requested.as_str()),
@@ -172,13 +172,13 @@ pub fn describe(context: &beui::native::Context) {
             let screen = owner.screen;
             let id = id.to_owned();
             runtime::with(&owner.app, |runtime| runtime.run_action(screen, id));
-            context.action_ran(&requested);
+            context.actions().ran(&requested);
         }
     }
     for region in regions {
         context
             .accessibility()
             .publish(region.document, region.fragment);
-        context.publish_actions(region.actions);
+        context.actions().publish(region.actions);
     }
 }

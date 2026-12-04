@@ -200,7 +200,7 @@ struct Harness {
 #[component]
 fn Shown(windows: Windows) -> NodeId {
     {
-        beui::reactive::Action::new("test.fullscreen", "Toggle fullscreen", move || {
+        beui::styled::Action::new("test.fullscreen", "Toggle fullscreen", move || {
             let Some(id) = windows.focused() else {
                 return;
             };
@@ -214,21 +214,21 @@ fn Shown(windows: Windows) -> NodeId {
                 document.request_repaint_after(std::time::Duration::ZERO);
             });
         })
-        .shortcut(beui::reactive::Chord::logo(Key::F))
+        .shortcut(beui::styled::Chord::logo(Key::F))
         .at(KeyAt::Window)
         .capture()
         .register();
-        beui::reactive::Action::new("test.switch", "Switch", || {
+        beui::styled::Action::new("test.switch", "Switch", || {
             SWITCHED.with(|ran| ran.set(ran.get() + 1))
         })
-        .shortcut(beui::reactive::Chord::key(Key::Tab).alt())
+        .shortcut(beui::styled::Chord::key(Key::Tab).alt())
         .at(KeyAt::Window)
         .capture()
         .register();
-        beui::reactive::Action::new("test.global", "Global", || {
+        beui::styled::Action::new("test.global", "Global", || {
             GLOBAL_RAN.with(|ran| ran.set(ran.get() + 1))
         })
-        .shortcut(beui::reactive::Chord::logo(Key::G))
+        .shortcut(beui::styled::Chord::logo(Key::G))
         .at(KeyAt::Window)
         .register();
         crate::view::register_restore_shortcuts(windows);

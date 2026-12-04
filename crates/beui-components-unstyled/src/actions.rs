@@ -3,20 +3,17 @@ use std::rc::{Rc, Weak};
 
 use std::any::Any;
 
-use crate::reactive::{
+use beui_view::reactive::{
     Get, IntoPropValue, KeyAt, KeyEvent, KeyInput, Memo, NodeId, NodeRef, OwnedTrigger, Prop,
     create_effect, create_memo, on_cleanup, provide_context, untrack, use_context,
 };
-use crate::types::icons::Glyph;
-use crate::types::input::KeyChord;
-use crate::types::{ActionGroup, ActionInfo, Key, KeyPhase, KeyPress, Modifiers, WindowId};
+use beui_view::types::icons::Glyph;
+use beui_view::types::input::KeyChord;
+use beui_view::types::{ActionGroup, ActionInfo, Key, KeyPhase, KeyPress, Modifiers, WindowId};
 
 type KeyHandler = dyn Fn(KeyEvent) -> bool;
 
-/// Runs the actions asked for by id (`Context::request_action_in`), each in the window it names,
-/// and answers the ids it ran.
-pub(crate) type RunRequested =
-    dyn Fn(&[(Option<WindowId>, String)], &[NodeId], &[(WindowId, WindowId)]) -> Vec<String>;
+use beui_view::actions_host::RunRequested;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Chord {
@@ -378,7 +375,7 @@ impl ActionBuilder {
         action
             .0
             .window
-            .set(crate::window::use_window().map(|window| window.id));
+            .set(beui_view::window::use_window().map(|window| window.id));
         scope.add(action.clone());
         if let Some(KeyAt::Node(node)) = &action.0.at {
             let phase = match action.0.capture {
@@ -386,10 +383,10 @@ impl ActionBuilder {
                 false => KeyPhase::Bubble,
             };
             let listening = action.clone();
-            crate::reactive::on_key(
+            beui_view::reactive::on_key(
                 KeyAt::Node(*node),
                 phase,
-                crate::reactive::KeyReveal::Focus,
+                beui_view::reactive::KeyReveal::Focus,
                 move |event| run_matching(std::iter::once(&listening), event),
             );
         }
@@ -436,10 +433,10 @@ pub fn action_scope(node: &NodeRef) -> ActionScope {
     provide_context(scope.clone());
     for phase in [KeyPhase::Capture, KeyPhase::Bubble] {
         let listening = Rc::downgrade(&scope.0);
-        crate::reactive::on_key(
+        beui_view::reactive::on_key(
             KeyAt::Node(*node),
             phase,
-            crate::reactive::KeyReveal::Focus,
+            beui_view::reactive::KeyReveal::Focus,
             move |event| {
                 listening.upgrade().is_some_and(|scope| {
                     let actions = scope.actions.borrow().clone();
@@ -538,9 +535,9 @@ impl Registry {
     }
 
     fn root_key(&self, event: KeyEvent) -> bool {
-        let path = crate::core::actions::focus_ancestry();
-        let window = crate::core::actions::key_window();
-        let hosts = crate::core::actions::window_hosts();
+        let path = beui_view::actions_host::focus_ancestry();
+        let window = beui_view::actions_host::key_window();
+        let hosts = beui_view::actions_host::window_hosts();
         let host = |own: WindowId| host_of(&hosts, own);
         let scopes = self.scopes();
         let scoped = path
@@ -562,8 +559,8 @@ impl Registry {
 
     fn outer_key(&self, at: &KeyAt, event: KeyEvent) -> bool {
         let actions = self.all();
-        let window = crate::core::actions::key_window();
-        let hosts = crate::core::actions::window_hosts();
+        let window = beui_view::actions_host::key_window();
+        let hosts = beui_view::actions_host::window_hosts();
         let host = |own: WindowId| host_of(&hosts, own);
         run_matching(
             actions
@@ -706,7 +703,7 @@ fn run_matching<'a>(actions: impl Iterator<Item = &'a Action>, event: KeyEvent) 
 
 fn registry() -> Registry {
     let mut fresh = false;
-    let registry = crate::reactive::tree_local(|| {
+    let registry = beui_view::reactive::tree_local(|| {
         fresh = true;
         Registry::new()
     });
@@ -729,7 +726,7 @@ fn install(registry: &Registry) {
                 }
             })
         });
-        crate::core::actions::listen_keys(at, phase, Rc::downgrade(&handler));
+        beui_view::actions_host::listen_keys(at, phase, Rc::downgrade(&handler));
         registry.0.listeners.borrow_mut().push(handler);
     };
     for at in [KeyAt::Root, KeyAt::Window, KeyAt::Host] {
@@ -745,15 +742,15 @@ fn install(registry: &Registry) {
             None => Vec::new(),
         },
     );
-    *registry.0.described.borrow_mut() = Some(crate::core::actions::register(run));
-    let intercepted = crate::core::actions::intercepted_keys();
-    let publish = crate::core::actions::publish_actions();
+    *registry.0.described.borrow_mut() = Some(beui_view::actions_host::register(run));
+    let intercepted = beui_view::actions_host::intercepted_keys();
+    let publish = beui_view::actions_host::publish_actions();
     let weak = Rc::downgrade(&registry.0);
     let reported = RefCell::new(Vec::new());
     let published = RefCell::new(None::<Vec<ActionGroup>>);
-    crate::core::actions::in_document_scope(Box::new(move || {
-        let focused = crate::core::actions::watch_focused();
-        let hosting = crate::core::actions::watch_window_hosts();
+    beui_view::actions_host::in_document_scope(Box::new(move || {
+        let focused = beui_view::actions_host::watch_focused();
+        let hosting = beui_view::actions_host::watch_window_hosts();
         let following = weak.clone();
         create_effect(move || {
             let Some(registry) = weak.upgrade() else {
@@ -774,10 +771,10 @@ fn install(registry: &Registry) {
             let registry = Registry(registry);
             registry.0.changed.track();
             focused.track();
-            let path = untrack(crate::core::actions::focus_ancestry);
+            let path = untrack(beui_view::actions_host::focus_ancestry);
             let hosts = match hosting {
                 Some(hosting) => hosting.get(),
-                None => untrack(crate::core::actions::window_hosts),
+                None => untrack(beui_view::actions_host::window_hosts),
             };
             let groups = registry.groups(&path, &hosts);
             if published.borrow().as_ref() != Some(&groups) {
@@ -790,7 +787,7 @@ fn install(registry: &Registry) {
 
 pub fn active_actions() -> Vec<Action> {
     let registry = registry();
-    let path = crate::core::actions::focus_ancestry();
+    let path = beui_view::actions_host::focus_ancestry();
     registry.actions(&path)
 }
 

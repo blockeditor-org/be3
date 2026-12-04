@@ -108,7 +108,7 @@ pub struct FrameOutput {
     pub repaint_after: Duration,
     pub animating: bool,
     pub(crate) accessibility: Vec<Fragment>,
-    /// While automated, every document's actions (`every_document_action`), then what the host
+    /// While automated, every document's actions (`Actions::every_document_action`), then what the host
     /// published this frame (`publish_actions`).
     pub actions: Vec<ActionGroup>,
     pub unran_actions: Vec<String>,

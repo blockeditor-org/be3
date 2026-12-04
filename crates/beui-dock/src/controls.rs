@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, LeafId, TabId};
-use beui_view::actions::{Action, MenuNode};
+use beui_components_unstyled::actions::{Action, MenuNode};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::window::WindowId;

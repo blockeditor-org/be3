@@ -1,5 +1,6 @@
 //! The dock as window manager of its floating windows, for any shell: areas (displays), hiding and
 //! show-desktop, groups, closing and the window actions. The shell picks the keys.
+use beui_components_unstyled::{Action, ActionBuilder};
 
 use beui_view::reactive::*;
 use beui_view::types::icons::{

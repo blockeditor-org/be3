@@ -5,7 +5,7 @@
 mod browser;
 mod native;
 
-use beui_view::actions::Chord;
+use crate::actions::Chord;
 use beui_view::reactive::{Callback, Child, ComponentRef, NodeId, Prop};
 use beui_view::reactive::{component, view};
 use beui_view::types::{Color, Key, Rect};

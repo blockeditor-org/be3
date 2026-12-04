@@ -1,4 +1,4 @@
-use beui_view::actions::{Action, MenuNode, Pin, tidy_menu};
+use crate::actions::{Action, MenuNode, Pin, tidy_menu};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
