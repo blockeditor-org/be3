@@ -562,7 +562,7 @@ impl ScreenReader {
 }
 
 fn request(ctx: &Context, action: Action, target: AccessNodeId) {
-    ctx.accessibility_action(ActionRequest {
+    ctx.accessibility().action(ActionRequest {
         action,
         target_tree: TreeId::ROOT,
         target_node: target,

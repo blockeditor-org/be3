@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 /// A context's pacing (`Context::pacing`). The driver's holds it keeps (`unhurried`,
 /// `presents_late`, `held`) are read on `Context`, which honours them only while automated.
-pub struct Pacing {
+pub(crate) struct PacingState {
     pub(crate) seen: Cell<bool>,
     pub(crate) refresh_interval: Cell<Option<Duration>>,
     pub(crate) next_present: Cell<Option<Instant>>,
@@ -20,7 +20,7 @@ pub struct Pacing {
     pub(crate) held: RefCell<Option<String>>,
 }
 
-impl Default for Pacing {
+impl Default for PacingState {
     fn default() -> Self {
         Self {
             seen: Cell::new(true),
@@ -34,36 +34,36 @@ impl Default for Pacing {
     }
 }
 
-impl Pacing {
-    pub fn set_seen(&self, seen: bool) {
+impl PacingState {
+    pub(crate) fn set_seen(&self, seen: bool) {
         self.seen.set(seen);
     }
 
-    pub fn seen(&self) -> bool {
+    pub(crate) fn seen(&self) -> bool {
         self.seen.get()
     }
 
-    pub fn set_refresh_interval(&self, interval: Option<Duration>) {
+    pub(crate) fn set_refresh_interval(&self, interval: Option<Duration>) {
         self.refresh_interval.set(interval);
     }
 
-    pub fn refresh_interval(&self) -> Option<Duration> {
+    pub(crate) fn refresh_interval(&self) -> Option<Duration> {
         self.refresh_interval.get()
     }
 
-    pub fn set_next_present(&self, at: Option<Instant>) {
+    pub(crate) fn set_next_present(&self, at: Option<Instant>) {
         self.next_present.set(at);
     }
 
-    pub fn next_present(&self) -> Option<Instant> {
+    pub(crate) fn next_present(&self) -> Option<Instant> {
         self.next_present.get()
     }
 
-    pub fn note_prepared(&self, at: Instant) {
+    pub(crate) fn note_prepared(&self, at: Instant) {
         self.prepared.set(Some(at));
     }
 
-    pub fn last_prepared(&self) -> Option<Instant> {
+    pub(crate) fn last_prepared(&self) -> Option<Instant> {
         self.prepared.get()
     }
 }

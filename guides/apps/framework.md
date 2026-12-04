@@ -131,7 +131,7 @@ space is its view's anchor space (guides/beui/overlays.md, Layers that escape
 their window). `crates/be-sdk-beui-platform/src/escaped.rs` turns each
 escaped layer into one anchored view; input on it goes to beui as
 `Incoming::layer`, and a press outside dismisses it through
-`ViewHandler::dismiss_anchored`, which becomes `Context::dismiss_layer`. A
+`ViewHandler::dismiss_anchored`, which becomes `Context::windows().dismiss_layer`. A
 child placed inside an escaped layer is placed in that layer's anchored view.
 The native host draws anchored views from the commit with no round trip
 (`crates/be-host/src/compositor/anchored.rs`) and hit-tests them first; the

@@ -46,7 +46,7 @@ fn a_screen_reader_steps_a_sheet_handle_between_its_stops() {
     assert_eq!(height(&harness), Some(300.0));
 
     let act = |harness: &mut Harness, action| {
-        harness.context().accessibility_action(ActionRequest {
+        harness.context().accessibility().action(ActionRequest {
             action,
             target_tree: TreeId::ROOT,
             target_node: handle,

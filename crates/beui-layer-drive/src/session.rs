@@ -1308,7 +1308,7 @@ impl Session {
         };
         frame
             .context
-            .accessibility_action(accesskit::ActionRequest {
+            .accessibility().action(accesskit::ActionRequest {
                 action: accesskit::Action::ScrollIntoView,
                 target_tree: accesskit::TreeId::ROOT,
                 target_node: id,
@@ -1819,7 +1819,7 @@ impl Session {
                 };
                 frame
                     .context
-                    .accessibility_action(accesskit::ActionRequest {
+                    .accessibility().action(accesskit::ActionRequest {
                         action,
                         target_tree: accesskit::TreeId::ROOT,
                         target_node: line.id,

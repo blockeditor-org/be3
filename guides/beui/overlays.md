@@ -485,7 +485,7 @@ host keeps those presses too.
 ## Layers that escape their window
 
 A window given a layer space
-(`Context::set_layer_space(window, Some(LayerSpace { to_host, bounds }))`) lets
+(`Context::windows().set_layer_space(window, Some(LayerSpace { to_host, bounds }))`) lets
 its escaping overlays out of its rectangle. `to_host` maps the window's points
 to the host's; `bounds` is where layers may go, in host coordinates. Native
 be-host, tests and standalone programs never set one. In the app protocol an
@@ -520,7 +520,7 @@ What the host gets:
 - Accessibility: `FrameOutput::window_accessibility_tree` leaves escaped nodes
   out and `escaped_accessibility_tree` describes each layer on its own.
 - Input: `Incoming::layer(id, input)` with host positions, which the runner
-  maps into the owning window. `Context::dismiss_layer(id)` asks the layer to
+  maps into the owning window. `Context::windows().dismiss_layer(id)` asks the layer to
   close as a press outside does; it is ignored if that frame's input already
   asked, so a press on a popover's trigger toggles it closed once.
 

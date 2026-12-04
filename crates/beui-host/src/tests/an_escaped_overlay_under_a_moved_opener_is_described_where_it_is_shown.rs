@@ -31,7 +31,7 @@ fn an_escaped_overlay_under_a_moved_opener_is_described_where_it_is_shown() {
     let mut harness = Harness::new(document);
     harness
         .context()
-        .set_layer_space(WindowId::MAIN, Some(LAYER_SPACE));
+        .windows().set_layer_space(WindowId::MAIN, Some(LAYER_SPACE));
     let mut dump = AccessibilityDump::new();
     for _ in 0..2 {
         dump.update(

@@ -13,7 +13,7 @@ const SPACE: LayerSpace = LayerSpace {
 #[test]
 fn a_menu_and_a_card_escape_the_frame_given_a_layer_space() {
     let mut test = alone(FRAME, Page::Menus);
-    test.context().set_layer_space(WindowId::MAIN, Some(SPACE));
+    test.context().windows().set_layer_space(WindowId::MAIN, Some(SPACE));
     test.frame(Vec::new());
     reveal(&mut test, "demo.actions");
     let card = test.rect_of("demo.actions");
@@ -40,7 +40,7 @@ fn a_menu_and_a_card_escape_the_frame_given_a_layer_space() {
     );
 
     let mut test = alone(FRAME, Page::Overlays);
-    test.context().set_layer_space(WindowId::MAIN, Some(SPACE));
+    test.context().windows().set_layer_space(WindowId::MAIN, Some(SPACE));
     test.frame(Vec::new());
     reveal(&mut test, "demo.rename.open");
     let button = test.rect_of("demo.rename.open");
@@ -66,7 +66,7 @@ fn a_menu_and_a_card_escape_the_frame_given_a_layer_space() {
         },
         ..SPACE
     };
-    test.context().set_layer_space(WindowId::MAIN, Some(zoomed));
+    test.context().windows().set_layer_space(WindowId::MAIN, Some(zoomed));
     test.frame(Vec::new());
     reveal(&mut test, "demo.actions");
     let card = test.rect_of("demo.actions");

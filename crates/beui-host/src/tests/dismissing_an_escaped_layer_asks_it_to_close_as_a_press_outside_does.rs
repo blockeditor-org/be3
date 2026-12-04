@@ -28,7 +28,7 @@ fn dismissing_an_escaped_layer_asks_it_to_close_as_a_press_outside_does() {
     let layers = harness.document().escaped_layers();
     assert_eq!(layers.len(), 1);
 
-    harness.context().dismiss_layer(layers[0].id);
+    harness.context().windows().dismiss_layer(layers[0].id);
     harness.frame(Vec::new());
     assert_eq!(heard.get_untracked(), vec![Dismiss::OutsidePress]);
     assert!(
@@ -36,7 +36,7 @@ fn dismissing_an_escaped_layer_asks_it_to_close_as_a_press_outside_does() {
         "the owner closed it"
     );
 
-    harness.context().dismiss_layer(layers[0].id);
+    harness.context().windows().dismiss_layer(layers[0].id);
     harness.frame(Vec::new());
     assert_eq!(
         heard.get_untracked().len(),

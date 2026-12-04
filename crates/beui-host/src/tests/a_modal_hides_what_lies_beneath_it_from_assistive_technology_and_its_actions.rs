@@ -83,7 +83,7 @@ fn a_modal_hides_what_lies_beneath_it_from_assistive_technology_and_its_actions(
             Some(true),
             "{level:?}: an embed beneath the modal hears it is inert, so its app can be hidden too"
         );
-        harness.context().accessibility_action(ActionRequest {
+        harness.context().accessibility().action(ActionRequest {
             action: Action::Click,
             target_tree: TreeId::ROOT,
             target_node: behind,
@@ -104,7 +104,7 @@ fn a_modal_hides_what_lies_beneath_it_from_assistive_technology_and_its_actions(
             "{level:?}: closing the modal gives it back"
         );
         assert_eq!(inert.get_untracked(), Some(false));
-        harness.context().accessibility_action(ActionRequest {
+        harness.context().accessibility().action(ActionRequest {
             action: Action::Click,
             target_tree: TreeId::ROOT,
             target_node: behind,

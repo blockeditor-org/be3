@@ -1028,7 +1028,7 @@ impl Regions for ModuleRunner {
 
     fn dismiss_anchored(&mut self, _region: &ShownView, views: &[ViewId]) {
         for layer in views.iter().copied().filter_map(anchored_layer) {
-            self.runner.context().dismiss_layer(layer);
+            self.runner.context().windows().dismiss_layer(layer);
         }
     }
 

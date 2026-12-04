@@ -33,7 +33,7 @@ pub(crate) fn set_space(
         bounds: space.bounds,
     });
     if context.windows().layer_space(window) != space {
-        context.set_layer_space(window, space);
+        context.windows().set_layer_space(window, space);
     }
 }
 

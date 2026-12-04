@@ -3343,7 +3343,7 @@ pub(crate) const LAYER_SPACE: crate::LayerSpace = crate::LayerSpace {
 pub(crate) fn give_layer_space(harness: &mut Harness) {
     harness
         .context()
-        .set_layer_space(WindowId::MAIN, Some(LAYER_SPACE));
+        .windows().set_layer_space(WindowId::MAIN, Some(LAYER_SPACE));
     harness.frame(Vec::new());
 }
 

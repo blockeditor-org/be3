@@ -253,7 +253,7 @@ standalone window and in an app:
   inspector applies it after the screen reader's outline and before its
   readout, so the outline blurs and the words stay readable.
 - **Simulate a screen reader** walks the AccessKit tree the document publishes
-  and acts only through `Context::accessibility_action`, as a platform reader
+  and acts only through `Context::accessibility().action`, as a platform reader
   does; a control announced as a bare role has no name. While it is on the
   document gets no pointer input directly. Its commands hold Alt (walk, jump,
   activate, adjust, scroll, repeat), touch has the usual flicks and double tap,

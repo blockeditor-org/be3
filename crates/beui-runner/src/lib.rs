@@ -389,17 +389,17 @@ impl Runner {
     /// host asks what it embeds to describe itself only while something listens.
     pub fn accessibility_requested(&mut self) {
         self.publishing_accessibility = true;
-        self.context.set_accessibility_requested(true);
+        self.context.accessibility().set_requested(true);
         self.context.accessibility().reset();
     }
 
     pub fn accessibility_deactivated(&mut self) {
         self.publishing_accessibility = false;
-        self.context.set_accessibility_requested(false);
+        self.context.accessibility().set_requested(false);
     }
 
     pub fn accessibility_action(&mut self, request: accesskit::ActionRequest) {
-        self.context.accessibility_action(request);
+        self.context.accessibility().action(request);
     }
 
     pub fn accessibility(&self) -> Option<Ref<'_, AccessibilityDump>> {

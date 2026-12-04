@@ -46,14 +46,14 @@ fn focusing_the_focused_node_again_keeps_a_pointer_focus_unringed() {
         target_node,
         data: None,
     };
-    harness.context().accessibility_action(focus(buttons[0]));
+    harness.context().accessibility().action(focus(buttons[0]));
     harness.frame(Vec::new());
     assert!(
         !visible.get_untracked(),
         "a window that gets the focus back, and is asked to focus what already has it, shows no ring"
     );
 
-    harness.context().accessibility_action(focus(buttons[1]));
+    harness.context().accessibility().action(focus(buttons[1]));
     harness.frame(Vec::new());
     assert!(
         visible.get_untracked(),

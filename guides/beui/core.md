@@ -391,26 +391,35 @@ core's half of checking paint).
 `Context` is split the same way, each a crate-private field of its inner state
 behind `Context`'s methods:
 
-- `Simulation` (`simulation.rs`): what it simulates for development and tests
+- `SimulationState` (`simulation.rs`): what it simulates for development and tests
   (touch with the mouse, the inspector's input simulation, another screen's
   size and density).
-- `ContextRequests` (`platform_requests.rs`): what it does for its documents
+- `RequestsState` (`platform_requests.rs`): what it does for its documents
   through the platform (the clipboard, the share sheet, pastes, file dialogs).
-- `ContextWindows` (`context_windows.rs`): its windows (the main one's state
+- `WindowsState` (`context_windows.rs`): its windows (the main one's state
   and requests, the others it knows and shows, layer spaces and escaped
   layers), and what it does with them.
 - `DriveQueries` (`context_drive.rs`): what a driver asks of a running program
   (hits, components, overflows), and the actions it publishes and is asked to
   run.
-- `ContextAccessibility` (`context_accessibility.rs`): its accessibility
+- `AccessibilityState` (`context_accessibility.rs`): its accessibility
   fragments, actions and kept dump.
 - `PaintRecorder` (`paint_recorder.rs`): what its documents paint in a frame
   (layers, groups, the frame of each node painting, reported damage and moves)
   and what the frame before was painted at; it settles the moves.
 - `Scale` (`scale.rs`): the platform's pixels per point, the zoom, and what
   applies.
-- `Pacing` (`pacing.rs`): whether its window is seen, the refresh interval,
+- `PacingState` (`pacing.rs`): whether its window is seen, the refresh interval,
   the next present, and what a driver holds back.
+
+Each of these concerns a platform or host reaches is a handle `Context` lends
+(`ctx.windows()`, `requests()`, `accessibility()`, `simulation()`, `pacing()`,
+`software_keyboard()`), a thin value borrowing the context that holds all of the
+concern's methods, those that ask for a frame included; nothing stays on
+`Context` only because it asks for a frame. `Context` keeps the frame's own
+request API (fullscreen, closing and raising a window, the cursor, the input
+method's area, pointer lock, `want_*`, `accept_pastes`) and what belongs to no
+concern.
 
 What a frame produces (`FrameOutput`, `WindowOutput`, `EscapedOutput`,
 `Moved`) is `beui_core::frame_output`.

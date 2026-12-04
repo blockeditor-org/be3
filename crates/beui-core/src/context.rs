@@ -37,7 +37,7 @@ pub struct Context {
 struct Inner {
     fonts: RefCell<Fonts>,
     paint: crate::paint_recorder::PaintRecorder,
-    pacing: crate::pacing::Pacing,
+    pacing: crate::pacing::PacingState,
     input: RefCell<InputState>,
     touchscreen: Cell<bool>,
     preferences: Cell<PreferenceLayers>,
@@ -53,18 +53,17 @@ struct Inner {
     renderer_info: RefCell<Option<RendererInfo>>,
     clock: Cell<Option<Instant>>,
     now: Cell<Instant>,
-    simulation: crate::simulation::Simulation,
-    services: crate::platform_requests::ContextRequests,
-    windows: crate::context_windows::ContextWindows,
+    simulation: crate::simulation::SimulationState,
+    services: crate::platform_requests::RequestsState,
+    windows: crate::context_windows::WindowsState,
     drive: crate::context_drive::DriveQueries,
-    accessibility: crate::context_accessibility::ContextAccessibility,
+    accessibility: crate::context_accessibility::AccessibilityState,
 }
 
-pub use crate::context_accessibility::ContextAccessibility;
-pub use crate::context_windows::ContextWindows;
-pub use crate::pacing::Pacing;
-pub use crate::platform_requests::ContextRequests;
-pub use crate::simulation::{InputSimulation, Simulation};
+mod handles;
+
+pub use crate::simulation::InputSimulation;
+pub use handles::{Accessibility, Pacing, Requests, Simulation, Windows};
 
 impl Inner {
     fn wake(&self) {
@@ -109,10 +108,10 @@ impl Context {
                 renderer_info: RefCell::new(None),
                 clock: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
-                simulation: crate::simulation::Simulation::new(),
-                services: crate::platform_requests::ContextRequests::new(),
-                windows: crate::context_windows::ContextWindows::new(),
-                accessibility: crate::context_accessibility::ContextAccessibility::new(),
+                simulation: crate::simulation::SimulationState::new(),
+                services: crate::platform_requests::RequestsState::new(),
+                windows: crate::context_windows::WindowsState::new(),
+                accessibility: crate::context_accessibility::AccessibilityState::new(),
                 drive: crate::context_drive::DriveQueries::new(),
             }),
         }
@@ -132,16 +131,8 @@ impl Context {
 
     /// The accessibility trees its documents publish, the actions assistive technology asks of
     /// them, and whether they are wanted and kept for a driver.
-    pub fn accessibility(&self) -> &ContextAccessibility {
-        &self.inner.accessibility
-    }
-
-    /// Asks for the accessibility tree from the next frame on, or stops asking: a frame is asked
-    /// for when it changes, so this is `Context`'s rather than `accessibility()`'s.
-    pub fn set_accessibility_requested(&self, requested: bool) {
-        if self.inner.accessibility.requested.replace(requested) != requested {
-            self.request_repaint();
-        }
+    pub fn accessibility(&self) -> Accessibility<'_> {
+        Accessibility { context: self }
     }
 
     pub fn set_automated(&self, automated: bool) {
@@ -195,8 +186,8 @@ impl Context {
 
     /// How the context's frames are paced: whether its window is seen, the display's refresh
     /// interval, and when the next present and the last prepared frame are.
-    pub fn pacing(&self) -> &Pacing {
-        &self.inner.pacing
+    pub fn pacing(&self) -> Pacing<'_> {
+        Pacing { context: self }
     }
 
     pub fn publish_actions(&self, group: ActionGroup) {
@@ -707,8 +698,8 @@ impl Context {
     /// What the program asks of the platform's clipboard, share sheet and file dialogs, and
     /// what the platform answers: the platform's side (a runner, or a host serving its apps).
     /// Views ask through their document (`Document::copy`, `pick_file`, ...).
-    pub fn requests(&self) -> &ContextRequests {
-        &self.inner.services
+    pub fn requests(&self) -> Requests<'_> {
+        Requests { context: self }
     }
 
     pub fn set_pointer_locked(&self, locked: bool) {
@@ -767,34 +758,12 @@ impl Context {
     /// The windows the context knows and shows, as its host and platform configure and report
     /// them: which windows it may open and whether it shows the main one, the layer spaces of
     /// the host's layers, and each window's size, placement and origin.
-    pub fn windows(&self) -> &ContextWindows {
-        &self.inner.windows
-    }
-
-    pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
-        let mut spaces = self.inner.windows.layer_spaces.borrow_mut();
-        let held = spaces.get(&window).copied();
-        if held == space {
-            return;
-        }
-        match space {
-            Some(space) => spaces.insert(window, space),
-            None => spaces.remove(&window),
-        };
-        drop(spaces);
-        self.request_repaint();
+    pub fn windows(&self) -> Windows<'_> {
+        Windows { context: self }
     }
 
     pub(crate) fn layer_spaces(&self) -> be_lib_stable_hash::HashMap<WindowId, LayerSpace> {
         self.inner.windows.layer_spaces.borrow().clone()
-    }
-
-    /// Asks an escaped layer to close as a press outside it does, with its nested layers.
-    /// Heard after the frame's input, and not at all if that input already asked the layer
-    /// to close, so a press on a popover's trigger toggles it closed once.
-    pub fn dismiss_layer(&self, id: u64) {
-        self.inner.windows.dismiss(id);
-        self.request_repaint();
     }
 
     pub(crate) fn take_layer_dismissals(&self) -> Vec<u64> {
@@ -925,8 +894,8 @@ impl Context {
 
     /// What the context simulates for development and tests: touch with the mouse, the
     /// inspector's input simulation, and another screen's size and density.
-    pub fn simulation(&self) -> &Simulation {
-        &self.inner.simulation
+    pub fn simulation(&self) -> Simulation<'_> {
+        Simulation { context: self }
     }
 
     pub fn measure_mouse_simulation(&self, viewport: Rect) -> f32 {
@@ -1148,12 +1117,6 @@ impl Context {
 
     pub fn put_back(&self, layers: Vec<Layer>) {
         self.inner.paint.layers.borrow_mut().extend(layers);
-    }
-
-    /// Queues an action assistive technology asked of a node and asks for a frame to run it.
-    pub fn accessibility_action(&self, request: ActionRequest) {
-        self.inner.accessibility.actions.borrow_mut().push(request);
-        self.request_repaint();
     }
 
     /// The pixels per point that apply now, as the platform and what draws read them; views
@@ -1397,18 +1360,22 @@ pub struct SoftwareKeyboard<'a> {
 }
 
 impl SoftwareKeyboard<'_> {
+    /// Lets the context show beui's software keyboard where the platform has none of its own.
     pub fn enable(&self) {
         self.context.inner.keyboard.borrow_mut().enable();
     }
 
+    /// Whether beui's software keyboard may show.
     pub fn enabled(&self) -> bool {
         self.context.inner.keyboard.borrow().enabled()
     }
 
+    /// Whether a hardware keyboard is attached, so the software one stays closed.
     pub fn attached(&self) -> bool {
         self.context.inner.keyboard.borrow().attached()
     }
 
+    /// Says whether a hardware keyboard is attached.
     pub fn set_attached(&self, attached: bool) {
         self.context
             .inner
@@ -1417,30 +1384,37 @@ impl SoftwareKeyboard<'_> {
             .set_attached(attached);
     }
 
+    /// The share of the window's height the keyboard covers when open.
     pub fn share(&self) -> f32 {
         self.context.inner.keyboard.borrow().share()
     }
 
+    /// Sets the share of the window's height the keyboard covers, asking for a frame when it
+    /// changes.
     pub fn set_share(&self, share: f32) {
         if self.context.inner.keyboard.borrow_mut().set_share(share) {
             self.context.request_repaint();
         }
     }
 
+    /// Opens the keyboard, or closes it if open, asking for a frame.
     pub fn toggle(&self) {
         self.context.inner.keyboard.borrow_mut().toggle();
         self.context.request_repaint();
     }
 
+    /// Closes the keyboard, asking for a frame.
     pub fn close(&self) {
         self.context.inner.keyboard.borrow_mut().close();
         self.context.request_repaint();
     }
 
+    /// Where the keyboard shows, while it is open.
     pub fn rect(&self) -> Option<Rect> {
         self.context.inner.keyboard.borrow().rect()
     }
 
+    /// Types `events` as the keyboard's keys do, asking for a frame.
     pub fn type_events(&self, events: impl IntoIterator<Item = beui_types::Input>) {
         self.context.inner.keyboard.borrow_mut().type_events(events);
         self.context.request_repaint();

@@ -44,7 +44,7 @@ fn a_menu_from_a_zoomed_out_window_escapes_at_full_size() {
     };
     harness
         .context()
-        .set_layer_space(WindowId::MAIN, Some(zoomed));
+        .windows().set_layer_space(WindowId::MAIN, Some(zoomed));
     harness.frame(Vec::new());
     press_secondary(&mut harness, pos);
 

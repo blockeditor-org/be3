@@ -18,7 +18,7 @@ pub(crate) struct Kept {
 
 /// A context's accessibility (`Context::accessibility`): the fragments its documents publish
 /// each frame, the actions asked of them, and the dump a driver keeps.
-pub struct ContextAccessibility {
+pub(crate) struct AccessibilityState {
     pub(crate) fragments: RefCell<Vec<Fragment>>,
     pub(crate) actions: RefCell<Vec<ActionRequest>>,
     pub(crate) active: Cell<bool>,
@@ -28,9 +28,9 @@ pub struct ContextAccessibility {
     pub(crate) kept: RefCell<Option<Kept>>,
 }
 
-impl ContextAccessibility {
+impl AccessibilityState {
     /// Turns building the accessibility tree on or off; off forgets what was published.
-    pub fn set_active(&self, active: bool) {
+    pub(crate) fn set_active(&self, active: bool) {
         self.active.set(active);
         if !active {
             self.reset();
@@ -38,29 +38,29 @@ impl ContextAccessibility {
     }
 
     /// Forgets which documents' trees were published, so each publishes its whole tree again.
-    pub fn reset(&self) {
+    pub(crate) fn reset(&self) {
         self.known.borrow_mut().clear();
         self.published.borrow_mut().clear();
     }
 
     /// Whether `document`'s whole tree was published since the last reset.
-    pub fn known(&self, document: u32) -> bool {
+    pub(crate) fn known(&self, document: u32) -> bool {
         self.known.borrow().contains(&document)
     }
 
     /// Whether the accessibility tree is built.
-    pub fn active(&self) -> bool {
+    pub(crate) fn active(&self) -> bool {
         self.active.get()
     }
 
     /// Whether assistive technology asks for the tree, as set with
     /// `Context::set_accessibility_requested`.
-    pub fn requested(&self) -> bool {
+    pub(crate) fn requested(&self) -> bool {
         self.requested.get()
     }
 
     /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
-    pub fn keep(&self, keep: bool) {
+    pub(crate) fn keep(&self, keep: bool) {
         let mut kept = self.kept.borrow_mut();
         if keep != kept.is_some() {
             *kept = keep.then(Kept::default);
@@ -70,14 +70,14 @@ impl ContextAccessibility {
     }
 
     /// Sets the viewport the kept dump places nodes in.
-    pub fn set_viewport(&self, viewport: Vec2) {
+    pub(crate) fn set_viewport(&self, viewport: Vec2) {
         if let Some(kept) = &mut *self.kept.borrow_mut() {
             kept.viewport = Some(viewport);
         }
     }
 
     /// The accessibility dump kept from the last frame, while `keep` holds.
-    pub fn kept(&self) -> Option<Ref<'_, AccessibilityDump>> {
+    pub(crate) fn kept(&self) -> Option<Ref<'_, AccessibilityDump>> {
         Ref::filter_map(self.kept.borrow(), |kept| {
             kept.as_ref().map(|kept| &kept.dump)
         })
@@ -87,7 +87,7 @@ impl ContextAccessibility {
     /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
     /// it, published at most once a frame: published twice, its root would be listed twice, a
     /// duplicate child AccessKit rejects.
-    pub fn publish(&self, document: u32, fragment: Fragment) {
+    pub(crate) fn publish(&self, document: u32, fragment: Fragment) {
         let first = self.published.borrow_mut().insert(document);
         debug_assert!(
             first,
@@ -97,7 +97,7 @@ impl ContextAccessibility {
     }
 
     /// Takes the actions assistive technology asked of `document_id`'s nodes.
-    pub fn take_actions(&self, document_id: u32) -> Vec<ActionRequest> {
+    pub(crate) fn take_actions(&self, document_id: u32) -> Vec<ActionRequest> {
         let mut actions = self.actions.borrow_mut();
         let all = std::mem::take(&mut *actions);
         let (matched, remaining) = all.into_iter().partition(|request| {

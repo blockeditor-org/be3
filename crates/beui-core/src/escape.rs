@@ -81,6 +81,8 @@ impl Escapes {
 }
 
 impl Document {
+    /// The layer space `window` was shown in as the frame began: the view-side snapshot of what
+    /// the platform reads on `Context::windows().layer_space`.
     pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
         self.escapes.spaces.get(&window).copied()
     }
