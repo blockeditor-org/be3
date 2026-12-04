@@ -445,9 +445,9 @@ impl beui::native::Program for Shell {
     fn update(&mut self, context: &beui::native::Context, rect: beui::Rect) {
         let started = std::time::Instant::now();
         be_host_runtime::begin_frame(
-            context.next_present(),
-            context.refresh_interval(),
-            context.last_prepared(),
+            context.pacing().next_present(),
+            context.pacing().refresh_interval(),
+            context.pacing().last_prepared(),
         );
         frame::begin(context);
         self.hurried = context.hurried();

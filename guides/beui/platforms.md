@@ -84,7 +84,7 @@ A window nobody can see is `Runner::set_occluded`: its frames still run
 `Renderer::note`, which keeps what it damaged, and nothing is presented. The
 headless platform is always occluded and draws only for a driver's `shot`.
 
-`Context::seen` tells the program whether the current frame will be drawn. A
+`Context::pacing().seen()` tells the program whether the current frame will be drawn. A
 shot makes an occluded window seen until it is taken, in the first frame whose
 `Program::drawing` says nothing is still to draw. be-host passes `seen` to its
 apps in each `DrawFrame`: an unseen app runs its frames without encoding them

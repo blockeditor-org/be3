@@ -60,9 +60,9 @@ struct Showing {
 impl Program for Showing {
     fn update(&mut self, context: &Context, rect: Rect) {
         let mut seen = self.seen.take();
-        seen.push(context.seen());
+        seen.push(context.pacing().seen());
         self.seen.set(seen);
-        if context.seen() {
+        if context.pacing().seen() {
             self.drawing.set(self.drawing.get().saturating_sub(1));
         }
         self.document.show(context, rect);

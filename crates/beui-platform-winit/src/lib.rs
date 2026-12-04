@@ -364,7 +364,7 @@ impl Runner {
             self.next_update,
             (
                 self.presents.last_started(),
-                self.runner.context().refresh_interval(),
+                self.runner.context().pacing().refresh_interval(),
             ),
             Instant::now(),
         ) {
