@@ -152,7 +152,9 @@ fn secret(variable: &str, name: &str, description: &str) -> Result<String, Strin
         what: description,
         checkout: None,
     }
-    .require(&format!("./scripts/deploy needs {description} (guides/hosting.md)."))
+    .require(&format!(
+        "./scripts/deploy needs {description} (guides/hosting.md)."
+    ))
 }
 
 fn setting(name: &str, default: &str) -> String {

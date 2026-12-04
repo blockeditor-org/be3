@@ -27,8 +27,7 @@ pub use test::crate_of_function;
 
 pub type Result<T> = std::result::Result<T, String>;
 
-const USAGE: &str =
-    "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|be|deploy|setup|switch|install-buck2 ...";
+const USAGE: &str = "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|be|deploy|setup|switch|install-buck2 ...";
 
 pub fn run() -> ExitCode {
     let mut arguments = std::env::args().skip(1);

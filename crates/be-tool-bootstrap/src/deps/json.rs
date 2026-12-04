@@ -33,7 +33,11 @@ fn write(value: &Value, indent: usize, out: &mut String) {
             for (index, each) in values.iter().enumerate() {
                 out.push_str(&inner);
                 write(each, indent + 2, out);
-                out.push_str(if index + 1 < values.len() { ",\n" } else { "\n" });
+                out.push_str(if index + 1 < values.len() {
+                    ",\n"
+                } else {
+                    "\n"
+                });
             }
             out.push_str(&" ".repeat(indent));
             out.push(']');

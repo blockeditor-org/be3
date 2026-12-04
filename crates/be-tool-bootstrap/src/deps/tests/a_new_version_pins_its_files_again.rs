@@ -26,7 +26,11 @@ fn a_new_version_pins_its_files_again() {
     let (fetch, unpinned) = stale(&manifest, &lock);
     assert_eq!(
         fetch,
-        [("tool".to_owned(), "b".to_owned(), "https://example.com/b-2.0.zip".to_owned())]
+        [(
+            "tool".to_owned(),
+            "b".to_owned(),
+            "https://example.com/b-2.0.zip".to_owned()
+        )]
     );
     assert_eq!(unpinned, ["ours's \"lib\""]);
 }
