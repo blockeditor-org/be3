@@ -107,7 +107,8 @@ impl DocumentActions {
     /// Hands `ctx` the groups published before the document had a context.
     pub(crate) fn hand_changed_to(&self, document: u32, ctx: &Context) {
         if self.published.changed.take() {
-            ctx.actions().set_document(document, &self.published.groups.borrow());
+            ctx.actions()
+                .set_document(document, &self.published.groups.borrow());
         }
     }
 }

@@ -1,5 +1,5 @@
-use beui_components_unstyled::{Action, Chord, MenuNode, tidy_menu};
 use beui_components_unstyled::LayerPolicy;
+use beui_components_unstyled::{Action, Chord, MenuNode, tidy_menu};
 use beui_view::types::icons::Glyph;
 mod bars;
 mod compact;

@@ -625,7 +625,6 @@ impl Context {
             .push(request);
     }
 
-
     /// The windows the context knows and shows, as its host and platform configure and report
     /// them: which windows it may open and whether it shows the main one, the layer spaces of
     /// the host's layers, and each window's size, placement and origin.

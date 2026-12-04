@@ -1,4 +1,3 @@
-use beui::styled::{Action, Chord};
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
@@ -12,6 +11,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_type_infinite_canvas::{CanvasLayerMove, CanvasProfile};
+use beui::styled::{Action, Chord};
 use uuid::Uuid;
 
 use super::grid::{GridActions, grid_actions};

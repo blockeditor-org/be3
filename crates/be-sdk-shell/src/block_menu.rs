@@ -1,7 +1,7 @@
-use beui::styled::{Action, MenuNode, tidy_menu};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{ICON_ARROW_DOWN_LEFT, ICON_ARROW_UP_RIGHT, ICON_BELL, ICON_EYE};
 use be_sdk_beui::{AccessLevel, BlockParent, NotifyMode, label_glyph};
+use beui::styled::{Action, MenuNode, tidy_menu};
 
 use super::panel::{Refs, TabInfo};
 use super::tab::TabItem;

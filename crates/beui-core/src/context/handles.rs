@@ -522,7 +522,12 @@ pub struct Actions<'a> {
 impl Actions<'_> {
     /// Publishes `group` to the host with this frame.
     pub fn publish(&self, group: ActionGroup) {
-        self.context.inner.actions.published.borrow_mut().push(group);
+        self.context
+            .inner
+            .actions
+            .published
+            .borrow_mut()
+            .push(group);
     }
 
     /// Keeps `document`'s groups (`Document::actions`) as they changed, from frame to frame.
@@ -568,7 +573,12 @@ impl Actions<'_> {
 
     /// Asks the next frame to run the action `id` where the focus is.
     pub fn request(&self, id: String) {
-        self.context.inner.actions.requests.borrow_mut().push((None, id));
+        self.context
+            .inner
+            .actions
+            .requests
+            .borrow_mut()
+            .push((None, id));
         self.context.request_repaint();
     }
 

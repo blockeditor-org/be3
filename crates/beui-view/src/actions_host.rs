@@ -5,7 +5,7 @@
 use std::any::Any;
 use std::rc::{Rc, Weak};
 
-use crate::contract::{Active, ActionsHost};
+use crate::contract::{ActionsHost, Active};
 use crate::reactive::{KeyAt, KeyEvent, NodeId, ReadSignal};
 use crate::types::input::KeyChord;
 use crate::types::{ActionGroup, KeyPhase, WindowId};

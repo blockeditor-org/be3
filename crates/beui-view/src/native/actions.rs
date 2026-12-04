@@ -49,9 +49,10 @@ impl crate::contract::ActionsHost for super::Native {
         with_document(|document| document.input().watch_focused())
     }
 
-    fn watch_window_hosts() -> Option<crate::reactive::ReadSignal<Vec<(WindowId, WindowId)>>>
-    {
-        Some(with_document(|document| document.actions().watch_window_hosts()))
+    fn watch_window_hosts() -> Option<crate::reactive::ReadSignal<Vec<(WindowId, WindowId)>>> {
+        Some(with_document(|document| {
+            document.actions().watch_window_hosts()
+        }))
     }
 
     fn intercepted_keys() -> Box<dyn Fn(Vec<KeyChord>)> {

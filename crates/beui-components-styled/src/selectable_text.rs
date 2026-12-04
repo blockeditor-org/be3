@@ -2,10 +2,10 @@ use crate::ContextMenu;
 use crate::text_area::text_area_geometry;
 use crate::theme::use_theme;
 use beui_components_unstyled::MenuItem;
+use beui_components_unstyled::actions::Chord;
 use beui_components_unstyled::{
     COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection,
 };
-use beui_components_unstyled::actions::Chord;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Rect;

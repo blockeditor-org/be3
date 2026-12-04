@@ -3,6 +3,7 @@
 //! hands them to [`Active`], the core this build chose (`--cfg beui_html`), so a change to
 //! a node's props, or a core missing a node, fails to compile on both cores at once.
 
+use crate::actions_host::RunRequested;
 use crate::components::canvas::{CanvasItem, CanvasItemProps, CanvasProps};
 use crate::components::drawing::DrawingProps;
 use crate::components::frame::FrameProps;
@@ -17,20 +18,19 @@ use crate::components::replica::ReplicaProps;
 use crate::components::root::{Root, RootProps};
 use crate::components::text::{TextItem, TextItemProps, TextProps};
 use crate::components::virtual_list::VirtualListProps;
-use crate::actions_host::RunRequested;
 use crate::reactive::Callback;
-use crate::reactive::{KeyAt, KeyEvent};
-use crate::types::input::KeyChord;
-use crate::types::{ActionGroup, KeyPhase, WindowId};
-use std::any::Any;
-use std::rc::{Rc, Weak};
 use crate::reactive::NodeId;
 use crate::reactive::ReadSignal;
+use crate::reactive::{KeyAt, KeyEvent};
+use crate::types::input::KeyChord;
 use crate::types::layout::Measured;
+use crate::types::{ActionGroup, KeyPhase, WindowId};
 use crate::types::{CaretHandle, Color, ScrollPosition, Vec2};
 use crate::types::{LayerReport, OpenLayer};
+use std::any::Any;
 use std::hash::Hash;
 use std::ops::Range;
+use std::rc::{Rc, Weak};
 
 /// One method per base node, each taking that node's props and returning what its component
 /// returns (the node it built in the current document, or that node with what its parent

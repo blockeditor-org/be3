@@ -43,8 +43,7 @@ impl crate::contract::ActionsHost for super::Html {
         beui_core_html::focus::watch_focused()
     }
 
-    fn watch_window_hosts() -> Option<crate::reactive::ReadSignal<Vec<(WindowId, WindowId)>>>
-    {
+    fn watch_window_hosts() -> Option<crate::reactive::ReadSignal<Vec<(WindowId, WindowId)>>> {
         None
     }
 

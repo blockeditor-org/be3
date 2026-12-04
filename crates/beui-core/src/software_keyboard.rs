@@ -268,7 +268,8 @@ pub fn show_with_keyboard(
 ) {
     let mut host = document.take_keyboard_host();
     let (placed, changed, moved, uncovered, left, hidden) = ctx.keyboard(|state| {
-        let changed = state.decide(ctx.windows().opens_windows() && ctx.windows().keyboard_in_a_window());
+        let changed =
+            state.decide(ctx.windows().opens_windows() && ctx.windows().keyboard_in_a_window());
         let shown = state.rect.is_some() || state.shown_in.is_some();
         let placed = state.place(document, ctx, rect, host.as_mut());
         let before = (state.window, state.rect);

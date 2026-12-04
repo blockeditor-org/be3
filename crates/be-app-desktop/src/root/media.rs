@@ -1,4 +1,3 @@
-use beui::styled::{Action, Chord};
 use super::osd::{LevelOsd, OsdLevel};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
@@ -11,6 +10,7 @@ use be_sdk_beui::beui::{Key, NodeId, Rect};
 use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, MediaLevel, MediaLevels, MediaRequest, MediaWatch, PlayerCommand};
 use beui::KeyAt;
+use beui::styled::{Action, Chord};
 
 pub(crate) const VOLUME_STEP: f32 = 0.05;
 pub(crate) const BRIGHTNESS_STEP: f32 = 0.05;

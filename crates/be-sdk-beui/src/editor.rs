@@ -1,5 +1,5 @@
-use beui::styled::MenuNode;
 use beui::dock::DockTabControl;
+use beui::styled::MenuNode;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
