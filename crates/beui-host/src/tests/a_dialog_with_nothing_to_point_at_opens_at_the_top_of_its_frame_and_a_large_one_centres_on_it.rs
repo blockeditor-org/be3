@@ -48,7 +48,10 @@ fn a_dialog_with_nothing_to_point_at_opens_at_the_top_of_its_frame_and_a_large_o
     assert_eq!(layers.len(), 1, "it escapes as one card");
     assert!(layers[0].scrims.is_empty(), "dimming nothing");
     assert!(layers[0].dismiss_on_outside_press && layers[0].blocks_owner);
-    harness.context().windows().set_layer_space(WindowId::MAIN, None);
+    harness
+        .context()
+        .windows()
+        .set_layer_space(WindowId::MAIN, None);
     small.set(false);
     harness.settle();
 

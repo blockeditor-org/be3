@@ -6,13 +6,13 @@ use super::*;
 
 use std::cell::Ref;
 
+use crate::accessibility::Fragment;
 use crate::clipboard::Clip;
 use crate::file_picker::FilePickId;
 use crate::file_saver::FileSaveId;
 use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
-use crate::accessibility::Fragment;
 use beui_types::{ClipItem, FileFilter, FilePick, FileSave, HostPlacement, SavedFile};
 
 /// What the program asks of the platform's clipboard, share sheet and file dialogs, and what the
@@ -116,14 +116,26 @@ impl<'a> Accessibility<'a> {
     /// Asks for the accessibility tree from the next frame on, or stops asking; a frame is asked
     /// for when it changes.
     pub fn set_requested(&self, requested: bool) {
-        if self.context.inner.accessibility.requested.replace(requested) != requested {
+        if self
+            .context
+            .inner
+            .accessibility
+            .requested
+            .replace(requested)
+            != requested
+        {
             self.context.request_repaint();
         }
     }
 
     /// Queues an action assistive technology asked of a node and asks for a frame to run it.
     pub fn action(&self, request: ActionRequest) {
-        self.context.inner.accessibility.actions.borrow_mut().push(request);
+        self.context
+            .inner
+            .accessibility
+            .actions
+            .borrow_mut()
+            .push(request);
         self.context.request_repaint();
     }
 
@@ -230,7 +242,10 @@ impl<'a> Simulation<'a> {
 
     /// Sets the density the simulated screen asks for, or none.
     pub fn set_pixels_per_point(&self, pixels_per_point: Option<f32>) {
-        self.context.inner.simulation.set_pixels_per_point(pixels_per_point)
+        self.context
+            .inner
+            .simulation
+            .set_pixels_per_point(pixels_per_point)
     }
 
     /// The simulated screen documents are shown on, if any.

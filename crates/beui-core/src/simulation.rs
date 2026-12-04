@@ -69,7 +69,10 @@ impl SimulationState {
         *self.input_simulation.borrow_mut() = Some(simulation);
     }
 
-    pub(crate) fn input_mut<R>(&self, change: impl FnOnce(&mut dyn InputSimulation) -> R) -> Option<R> {
+    pub(crate) fn input_mut<R>(
+        &self,
+        change: impl FnOnce(&mut dyn InputSimulation) -> R,
+    ) -> Option<R> {
         let mut simulation = self.input_simulation.borrow_mut();
         simulation.as_deref_mut().map(change)
     }
