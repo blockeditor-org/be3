@@ -148,14 +148,15 @@ bundled program (`program()` in buck/program/defs.bzl) has `:native`, `:web`, `:
 **A dependency**: its version in the root `Cargo.toml`'s `[workspace.dependencies]` and
 `NAME.workspace = true` in the crate (guides/dependencies.md), then `./scripts/buckify`, which
 brings `Cargo.lock` up to date and pins any crate new to it (the bootstrap's lock step) and
-uploads it to our CDN, then, in one buck2 command
-(`buck/cargo/buckify.bxl`), regenerates the facts on a worker and builds crates/be-tool-verify,
-which writes them into the checkout (`--check` fails instead). That includes a dev-dependency on
-a workspace crate: until it runs, the crate's `:test` reports it unresolved. `./scripts/verify`
-does both too, but builds with the checked-in facts, so stale ones are fixed by the run after.
-Its action plans with crates/be-tool-buck as buck2
-builds it from the checked-in facts; when those cannot build it, because its own dependencies
-changed, `./scripts/buckify` plans again with be-tool-buck built by cargo inside the action.
+uploads it to our CDN, then, in one buck2 command (`buck/cargo/buckify.bxl`), regenerates the facts
+on a worker, and the bootstrap writes them into the checkout (`--check` fails instead). That
+includes a dev-dependency on a workspace crate: until it runs, the crate's `:test` reports it
+unresolved. `./scripts/verify` does both too, but builds with the checked-in facts, so stale ones
+are fixed by the run after. Its action plans with crates/be-tool-buck as buck2 builds it from the
+checked-in facts; when those cannot build it, because its own dependencies changed,
+`./scripts/buckify` plans again with be-tool-buck built by cargo inside the action from every
+crate's sources. Nothing else buckify runs is built from the facts, so it always recovers in one
+run.
 
 **A crate**: add it to the workspace, write a `BUCK` beside `Cargo.toml`, run `./scripts/buckify`:
 

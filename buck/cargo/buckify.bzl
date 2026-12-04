@@ -6,7 +6,8 @@ load(":inputs.bzl", "CargoInputsInfo")
 # beside the Cargo.lock they were planned with: //:cargo-plan, which
 # ./scripts/verify builds (buck/dev/verify.bxl), and buckify.bxl, which
 # ./scripts/buckify runs, since only BXL can find a crate the members index
-# does not name yet. crates/be-tool-verify copies the files into place.
+# does not name yet. The bootstrap (./scripts/buckify) or crates/be-tool-verify
+# (./scripts/verify) copies the files into place (be_lib_crate_pins::generated).
 #
 # The action is crates/be-tool-cargo-offline: it copies the workspace's
 # manifests and Cargo.lock, with empty files at the paths cargo discovers
@@ -21,10 +22,6 @@ load(":inputs.bzl", "CargoInputsInfo")
 # be-tool-buck is built by buck2 from the checked-in facts. When those cannot
 # build it, because its own dependencies changed, ./scripts/buckify plans with
 # one cargo builds inside the action instead (cargo_built in buckify.bxl).
-
-# The crates buckify's fallback builds be-tool-buck from with cargo, whose
-# sources are its inputs then.
-TOOLS = ["crates/be-tool-buck", "crates/be-lib-crate-pins"]
 
 # Every crate the checked-in downloads pin, as the targets that unpack them
 # (third_party.bzl), by key.

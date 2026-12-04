@@ -1,16 +1,16 @@
-load("@root//buck/cargo:buckify.bzl", "TOOLS", "VENDORED", "buckify_action")
+load("@root//buck/cargo:buckify.bzl", "VENDORED", "buckify_action")
 
 # ./scripts/buckify's buck2 command (crates/be-tool-bootstrap/src/buckify.rs):
 # buckify.bzl's action over every crate below crates/, found by listing the
 # directory, which a rule cannot do, so that a crate the members index does
-# not name yet is planned too, and crates/be-tool-verify built for this
-# machine (platform). Prints a "generated<TAB>DIRECTORY" and a
-# "verify<TAB>EXECUTABLE" line, and the bootstrap runs `EXECUTABLE buckify
-# DIRECTORY`, which writes the generated files into the checkout.
+# not name yet is planned too. Prints a "generated<TAB>DIRECTORY" line, and the
+# bootstrap writes the generated files into the checkout.
 #
 # With cargo_built, be-tool-buck is built by cargo inside the action rather
 # than by buck2 from the checked-in facts, which the bootstrap retries with when
-# those cannot build it.
+# those cannot build it. cargo is then given the real sources of every crate,
+# so that whichever of them be-tool-buck depends on compile; the rest of the
+# time they are placeholders, which are all cargo's planning reads.
 
 def _files(ctx, directory: str) -> list[str]:
     found = []
@@ -52,7 +52,7 @@ def _generate(ctx, actions, cargo_built: bool):
     real = ["Cargo.toml", "Cargo.lock"] + [directory + "/Cargo.toml" for directory in crate_dirs]
     tools = []
     if cargo_built:
-        tools = [path for path in files if [tool for tool in TOOLS if path.startswith(tool + "/src/")]]
+        tools = [path for path in files if [directory for directory in crate_dirs if path.startswith(directory + "/src/") or path == directory + "/build.rs"]]
     real.extend(tools)
     placeholders = [path for path in files if _discovered(path, crate_dirs) and path not in tools]
     return buckify_action(
@@ -68,14 +68,11 @@ def _generate(ctx, actions, cargo_built: bool):
 
 def _impl(ctx):
     generated = _generate(ctx, ctx.bxl_actions().actions, ctx.cli_args.cargo_built)
-    verify = _analysis(ctx, "root//crates/be-tool-verify:release", ctx.cli_args.platform)[DefaultInfo].default_outputs[0]
     ctx.output.print("generated", ctx.output.ensure(generated).abs_path(), sep = "\t")
-    ctx.output.print("verify", ctx.output.ensure(verify).abs_path(), sep = "\t")
 
 main = bxl_main(
     cli_args = {
         "cargo_built": cli_args.bool(False),
-        "platform": cli_args.string(),
     },
     impl = _impl,
 )
