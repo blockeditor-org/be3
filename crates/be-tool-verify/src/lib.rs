@@ -313,7 +313,12 @@ impl Run {
     /// Writes what buckify's action generated into the checkout, as ./scripts/buckify does
     /// (be_lib_crate_pins::generated). Says whether anything was out of date.
     fn buckified(&mut self, generated: &Path, again: &str) -> bool {
-        let written = be_lib_crate_pins::generated::write(generated, Path::new("."), self.options.check, again);
+        let written = be_lib_crate_pins::generated::write(
+            generated,
+            Path::new("."),
+            self.options.check,
+            again,
+        );
         self.failed |= written.failed;
         written.stale
     }
@@ -391,7 +396,13 @@ impl Run {
 
     fn update(&mut self, from: &Path, to: &Path) -> bool {
         let mut written = be_lib_crate_pins::generated::Written::default();
-        be_lib_crate_pins::generated::update(from, Path::new("."), &slashed(to), self.options.check, &mut written);
+        be_lib_crate_pins::generated::update(
+            from,
+            Path::new("."),
+            &slashed(to),
+            self.options.check,
+            &mut written,
+        );
         self.failed |= written.failed;
         written.stale
     }
@@ -777,7 +788,6 @@ fn create_parent(path: &Path) -> io::Result<()> {
         _ => Ok(()),
     }
 }
-
 
 fn one_pattern(paths: &BTreeSet<PathBuf>) -> String {
     let split: Vec<Vec<_>> = paths

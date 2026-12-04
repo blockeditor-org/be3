@@ -57,10 +57,17 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
         .find(|(kind, _)| *kind == "generated")
         .map(|(_, path)| path.trim_end_matches('\r').to_owned())
         .ok_or("buck/cargo/buckify.bxl did not print its generated line.")?;
-    let written = be_lib_crate_pins::generated::write(Path::new(&generated), repository(), check, "./scripts/buckify");
+    let written = be_lib_crate_pins::generated::write(
+        Path::new(&generated),
+        repository(),
+        check,
+        "./scripts/buckify",
+    );
     if written.failed {
         if check {
-            println!("Out of date with the Cargo.toml files; run ./scripts/buckify without --check.");
+            println!(
+                "Out of date with the Cargo.toml files; run ./scripts/buckify without --check."
+            );
         }
         return Ok(ExitCode::FAILURE);
     }
