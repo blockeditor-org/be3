@@ -980,7 +980,7 @@ Each step lands on its own.
        input method needed nothing new in `be3:root`: its events already reach the root as
        input, which the root's router hands its focused layer, and `frame-done`'s `ime` names
        the focused field's area. be-host's `--root` puts what the root copies on the window's
-       clipboard (`Context::copy`) and reads each paste there (`Context::read_clipboard`).
+       clipboard (`Context::requests().copy`) and reads each paste there (`requests().read_clipboard`).
        be-sdk-beui-root's `BeuiSurface` window copies and pastes through those calls, says the
        host shows the keyboard, and answers its focused field's input method area in the
        window's points (`BeuiSurface::ime`). be-sdk-root's `Embedding` gained `intercept`

@@ -7,8 +7,8 @@ use beui_types::{Key, KeyChord, Modifiers, NodeId, Pos2};
 
 use crate::document::Acted;
 
-/// A document's input state (`Document::input`): its fields are the document's own, and views
-/// read and follow them through these methods.
+/// A document's input state (`Document::input`): views read and follow it through these
+/// methods; its fields are the document's own and private to beui-core.
 pub struct DocumentInput {
     pub(crate) focused: Option<NodeId>,
     pub(crate) focus_before: Option<NodeId>,
@@ -37,46 +37,57 @@ pub struct DocumentInput {
 }
 
 impl DocumentInput {
+    /// The node that has the focus, as it changes.
     pub fn watch_focused(&self) -> ::beui_reactive::ReadSignal<Option<NodeId>> {
         self.focus_watched.read_only()
     }
 
+    /// Whether the focus shows its ring (it moved by keyboard), as it changes.
     pub fn watch_focus_visible(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.focus_visible.read_only()
     }
 
+    /// Whether a node that takes text has the keyboard now.
     pub fn has_keyboard(&self) -> bool {
         self.keyboard.get_untracked()
     }
 
+    /// Whether a node that takes text has the keyboard, as it changes.
     pub fn watch_keyboard(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.keyboard.read_only()
     }
 
+    /// Whether the last press was a touch rather than a mouse's.
     pub fn touched(&self) -> bool {
         self.touched.get_untracked()
     }
 
+    /// Whether a finger, not a mouse or a pen, made the last touch.
     pub fn touched_by_finger(&self) -> bool {
         self.finger_pressed && self.touched()
     }
 
+    /// How many frames carried the person's input (`Document::note_input`).
     pub fn frames(&self) -> u64 {
         self.input_frames
     }
 
+    /// The modifier keys held, as they change.
     pub fn watch_modifiers(&self) -> ::beui_reactive::ReadSignal<Modifiers> {
         self.modifiers.read_only()
     }
 
+    /// Where the keys the document intercepts before the platform are set.
     pub fn intercepted_keys_writer(&self) -> ::beui_reactive::Signal<Vec<KeyChord>> {
         self.intercepted_keys.handle()
     }
 
+    /// The keys the document intercepts before the platform acts on them.
     pub fn intercepted_keys(&self) -> Vec<KeyChord> {
         self.intercepted_keys.get_untracked()
     }
 
+    /// Sets the modifier keys held, as a driver or a host that took the keys itself does.
     pub fn set_modifiers(&self, modifiers: Modifiers) {
         self.modifiers.set(modifiers);
     }

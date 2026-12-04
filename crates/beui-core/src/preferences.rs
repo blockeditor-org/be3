@@ -33,6 +33,9 @@ impl DocumentPreferences {
         self.motion.get_untracked()
     }
 
+    /// The motion the preferences ask for, as it changes; `Document::motion` reads it once. A
+    /// component that animates follows this, while one that reads the motion as it starts something
+    /// reads `Document::motion`.
     pub fn watch_motion(&self) -> ::beui_reactive::ReadSignal<Motion> {
         self.motion.read_only()
     }
@@ -45,6 +48,7 @@ impl DocumentPreferences {
         }
     }
 
+    /// What a touch on a canvas does (draw or pan), as it changes.
     pub fn watch_canvas_touch(&self) -> ::beui_reactive::ReadSignal<CanvasTouch> {
         self.canvas_touch.read_only()
     }
@@ -74,10 +78,12 @@ impl DocumentPreferences {
         repaints
     }
 
+    /// The theme the preferences resolve to, as it changes.
     pub fn watch_theme(&self) -> ::beui_reactive::ReadSignal<ThemeKind> {
         self.theme.read_only()
     }
 
+    /// The layers the preferences resolve from, as they change.
     pub fn watch_layers(&self) -> ::beui_reactive::ReadSignal<PreferenceLayers> {
         self.layers.read_only()
     }

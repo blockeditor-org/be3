@@ -198,7 +198,7 @@ actions answer: be-host's Super+L lock and be-host-wayland's Super+Escape
 
 A document inside a host - an app's - intercepts the same way: the chords of
 its enabled capturing host and window actions are
-`Document::intercepted_keys`, sent as `WindowRequests::intercepted_keys`. The
+`Document::input().intercepted_keys()`, sent as `WindowRequests::intercepted_keys`. The
 host offers them ahead of the focused program and hands a press it takes, with
 its repeats and release, back as `Event::InterceptedKey` (taps as
 `InterceptedTap`), and keeps sending held modifiers until the chord's are
@@ -317,7 +317,7 @@ hidden or removed node loses the focus and hears `on_focus_change(false)`.
 (single-stop groups use it). `press_focus=false` on any `Interactive` or
 control built on one makes a press anywhere inside it leave the focus, and a
 text field's caret, where they are; put it on a whole toolbar, not on each
-button, so its padding keeps the focus too. `Document::watch_focused` signals
+button, so its padding keeps the focus too. `Document::input().watch_focused()` signals
 the focus and `holds_focus(node_ref)` is a memo of whether it is inside a node;
 `focus_held()` is one of whether any node has it.
 
