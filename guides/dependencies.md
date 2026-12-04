@@ -56,19 +56,22 @@ served from `https://be-deps.b-cdn.net/<sha256>`, the CDN in front of the Bunny 
 downloads it from there. A name that is its content's hash never changes what it points at, and
 nothing deletes them, so every commit's pins keep working.
 
-Before buck2 runs, `./scripts/verify`, `./scripts/ci` and `./scripts/buckify` pin what
-dependencies.json declares and the lock lacks, then ask the CDN about every hosted file pinned
-anywhere that it was not seen to serve before, and upload what it lacks
-(crates/be-tool-bootstrap/src/deps.rs); under `--check` they fail instead. What it was seen to serve
-is kept in `target/tools/deps/served`, so a checkout asks about each file once, all of them in one
-parallel curl. Asking needs no key; only uploading does, so only a change that pins a new file
-needs the zone's password, read as every tool's keys are (`be_lib_prompt::Saved`):
-`BE3_DEPS_STORAGE_KEY`, `.deps-storage-key` at the checkout's root, or
-`~/.config/be3/deps-storage-key`, and asked for at a terminal otherwise. In a cloud session the
-proxy adds it, so any value does. The CDN does not cache an answer that a file is missing.
+A file is uploaded before anything pins it, so every hash a pin names is on the CDN and no run
+has to ask. Each tool that writes a pin downloads the file to hash it, uploads the ones it newly
+pins with crates/be-lib-deps, and writes the pin only once they are there:
 
-The sysroots' packages are resolved inside buck2, so new ones are pinned at the end of a verify
-and uploaded at the start of the next.
+| Pins | In | Tool |
+|---|---|---|
+| dependencies.json's files | `dependencies.lock.json` | `./scripts/deps`, and verify, ci and buckify before buck2 |
+| crates | `third-party/rust/downloads.bzl` | the bootstrap's lock step, before buck2 |
+| the sysroots' packages | `third-party/sysroot/packages.bzl` | crates/be-tool-verify, after buck2 resolves them |
+| PDFium's repositories | `third-party/pdfium/sources.bzl` | `./scripts/buck run //:pdfium` |
+
+Only uploading needs the zone's password, so only a change that pins a new file does. It is read as
+every tool's keys are (`be_lib_prompt::Saved`): `BE3_DEPS_STORAGE_KEY`, `.deps-storage-key` at the
+checkout's root, or `~/.config/be3/deps-storage-key`, and asked for at a terminal otherwise; without
+it the pin is not written and the tool fails naming what it could not upload. In a cloud session
+the proxy adds it, so any value does. Never edit a pin by hand.
 
 ## ./scripts/deps
 
@@ -78,9 +81,9 @@ and uploaded at the start of the next.
 - `outdated`: newer releases of each checked dependency, and what `cargo update` would change
   (cargo's own report, with what is available past the declared requirements).
 - `pin NAME FILE PATH`: pins and uploads a file we built.
-- `mirror`: asks the CDN about every hosted file, whatever `target/tools/deps/served` says, and
-  uploads what it lacks.
-- `check`: asks the CDN about every hosted file, uploading nothing.
+- `check`: asks the CDN about every hosted file pinned anywhere, in one parallel curl, and names
+  any it lacks. Nothing runs it on its own.
+- `mirror`: as `check`, then uploads what the CDN lacks.
 - `url NAME [FILE]`: where a file is downloaded from, its SHA-256 and size, for a script.
 
 Some versions are tied to others, which the entries' `about` names: wasm-bindgen's to the

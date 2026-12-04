@@ -1,0 +1,13 @@
+[package]
+name = "be-lib-deps"
+description = "The CDN third-party files are served from: what the lists pin, downloading them and uploading them before a pin is written"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-prompt = { path = "../be-lib-prompt" }
+be-lib-sha256 = { path = "../be-lib-sha256" }
+
+[lints]
+workspace = true

@@ -1,5 +1,5 @@
 //! What is newer upstream, by the `check` a dependency declares, and what cargo would update; and
-//! which hosted files the CDN serves.
+//! which hosted files the CDN serves, for `./scripts/deps check` and `mirror`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;

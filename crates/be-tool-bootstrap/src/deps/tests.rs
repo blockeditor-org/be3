@@ -4,4 +4,3 @@ mod a_build_file_that_downloads_by_itself_is_found;
 mod a_new_version_pins_its_files_again;
 mod the_dependency_files_are_written_one_way;
 mod the_lock_reads_back_what_it_wrote;
-mod the_sysroot_and_pdfium_lists_name_their_files;

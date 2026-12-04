@@ -1,0 +1,4 @@
+load("@root//buck/cargo:defs.bzl", "cargo_crate")
+
+# Our CDN for third-party files: uploading what a tool pins before it writes the pin.
+cargo_crate()

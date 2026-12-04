@@ -1,4 +1,4 @@
-use super::super::pinned::{packages, pdfium};
+use crate::{packages, pdfium};
 
 #[test]
 fn the_sysroot_and_pdfium_lists_name_their_files() {
