@@ -292,8 +292,7 @@ impl Interface for PlatformInterface {
                     self.part().close(open);
                 }
             }
-            self.part()
-                .drop_calls(crate::published::shell_only_call);
+            self.part().drop_calls(crate::published::shell_only_call);
         }
         let part = Arc::clone(&self.part);
         let part = part.lock().unwrap_or_else(PoisonError::into_inner);
@@ -309,8 +308,11 @@ impl Interface for PlatformInterface {
         }
         // A `next` answered no longer needs telling apart.
         let watches = &self.watches;
-        self.nexts
-            .retain(|_, watch| watches.get(watch).is_some_and(|(_, watch, _)| watch.waiting()));
+        self.nexts.retain(|_, watch| {
+            watches
+                .get(watch)
+                .is_some_and(|(_, watch, _)| watch.waiting())
+        });
     }
 
     fn unsettled(&self) -> Option<&'static str> {

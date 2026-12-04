@@ -9,7 +9,10 @@ fn the_instance_s_service_calls_wait_bounded_and_answer_only_while_held() {
     let places: Vec<Place> = (0..be_wasm_stack_api::MAX_SERVICE_REQUESTS)
         .map(|_| Desk::take(&desk).expect("a place"))
         .collect();
-    assert!(Desk::take(&desk).is_none(), "the call past the bound is refused");
+    assert!(
+        Desk::take(&desk).is_none(),
+        "the call past the bound is refused"
+    );
 
     let mut places = places.into_iter();
     drop(places.next());

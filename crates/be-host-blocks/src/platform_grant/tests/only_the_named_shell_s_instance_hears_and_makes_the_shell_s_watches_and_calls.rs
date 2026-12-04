@@ -24,7 +24,10 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
 
     set_shell(root, Some(shell));
     let (watch, _) = ends.start(None, screen.open, Vec::new());
-    assert!(ends.completed().is_empty(), "the shell's instance opens them");
+    assert!(
+        ends.completed().is_empty(),
+        "the shell's instance opens them"
+    );
     assert!(be_host_base::watches::watched::<be_sdk_api::ScreenInputWatch>());
 
     set_shell(root, None);
@@ -32,5 +35,7 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
         matches!(ends.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == watch),
         "no longer the shell's, what it held ends"
     );
-    assert!(!be_host_base::watches::watched::<be_sdk_api::ScreenInputWatch>());
+    assert!(!be_host_base::watches::watched::<
+        be_sdk_api::ScreenInputWatch,
+    >());
 }

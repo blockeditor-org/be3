@@ -7,8 +7,8 @@ use be_sdk_api::{
     WindowsWatch,
     ops::{MethodId, Started},
 };
-use be_sdk_manifest::AppManifest;
 use be_sdk_app_host::published::interface_of;
+use be_sdk_manifest::AppManifest;
 use be_sdk_manifest::extension_of;
 
 use be_sdk_app_host::calls::{EditorCall, Outbound};
@@ -31,7 +31,11 @@ pub fn offered(interface: &str) -> bool {
     if extension_of(interface) != Some("be3:desktop") {
         return false;
     }
-    offers(interface, Platform::current(), DESKTOP.load(Ordering::Relaxed))
+    offers(
+        interface,
+        Platform::current(),
+        DESKTOP.load(Ordering::Relaxed),
+    )
 }
 
 /// Whether an editor of `app` may make the published call `started` on this host, the session's
@@ -54,9 +58,9 @@ pub fn admits(app: &AppManifest, shell: bool, started: &Started) -> bool {
 /// stack's word that it is: an app declaring one of the editors a session opens in
 /// (`be_block::SESSION_EDITORS`).
 pub fn can_be_shell(app: &AppManifest) -> bool {
-    app.editors.iter().any(|editor| {
-        be_block::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id))
-    })
+    app.editors
+        .iter()
+        .any(|editor| be_block::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

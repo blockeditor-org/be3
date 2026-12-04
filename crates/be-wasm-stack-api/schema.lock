@@ -199,11 +199,6 @@ struct HeldLayers
   1 generation
   2 read
 
-enum HostPlatform
-  1 Linux
-  2 Windows
-  3 Other
-
 struct HostedBlock
   1 block
   2 name
@@ -340,34 +335,6 @@ struct ProfileRow
   2 name
   3 current
 
-struct PublishedCall
-  1 instance
-  2 shell
-  3 method
-  4 args
-
-struct PublishedOffer
-  1 platform
-  2 desktop
-
-struct PublishedOpenings
-  1 open
-  2 count
-
-struct PublishedValue
-  1 open
-  2 value
-
-struct PublishedValues
-  1 generation
-  2 offer
-  3 values
-
-struct PublishedWatching
-  1 generation
-  2 opens
-  3 openings
-
 struct PushEndpoint
   1 service
   2 address
@@ -424,6 +391,22 @@ enum SecretCommand
 struct ServerAccount
   1 url
   2 gateway
+
+struct ServicesCopyArgs
+  1 instance
+  2 items
+
+struct ServicesOpenLinkArgs
+  1 instance
+  2 url
+
+struct ServicesPickFileArgs
+  1 instance
+  2 filter
+
+struct ServicesSaveFileArgs
+  1 instance
+  2 file
 
 struct SessionKind
   1 id
@@ -526,10 +509,6 @@ enum ShownPreview
 struct SigningIn
   1 browser
 
-struct StackAnswerServiceArgs
-  1 id
-  2 answer
-
 struct StackAskCoreArgs
   1 command
 
@@ -621,14 +600,6 @@ struct StackOpenHeadlessArgs
 struct StackOpenPushArgs
   1 message
 
-struct StackPublishArgs
-  1 values
-
-struct StackPublishedCallsArgs
-
-struct StackPublishedWatchingArgs
-  1 seen
-
 struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
@@ -636,8 +607,6 @@ struct StackRegisterPushArgs
 
 struct StackSavingArgs
   1 seen
-
-struct StackServiceRequestsArgs
 
 struct StackShowChildrenArgs
   1 instance
@@ -724,6 +693,12 @@ struct ViewSize
   1 width
   2 height
 
+interface services
+  1 pick_file
+  2 save_file
+  3 open_link
+  4 copy
+
 interface stack
   1 start
   2 stop
@@ -763,8 +738,8 @@ interface stack
   36 open_headless
   37 headless_failed
   38 lifecycle
-  39 publish
-  40 published_calls
-  41 published_watching
-  42 service_requests
-  43 answer_service
+  39 retired publish
+  40 retired published_calls
+  41 retired published_watching
+  42 retired service_requests
+  43 retired answer_service

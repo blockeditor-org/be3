@@ -39,13 +39,20 @@ fn a_granted_instance_hears_what_is_published_and_its_calls_are_taken() {
             action: PowerAction::Lock,
         },
     );
-    let (call, accepted) = ends.start(None, be_sdk_api::desktop::power::__args::POWER_REQUEST, args);
+    let (call, accepted) = ends.start(
+        None,
+        be_sdk_api::desktop::power::__args::POWER_REQUEST,
+        args,
+    );
     assert!(accepted);
     assert!(
         matches!(ends.completed().as_slice(), [(op, Outcome::Ok(_))] if *op == call),
         "the call is answered at once"
     );
-    assert_eq!(be_host_base::watches::take_calls(requested::power), [PowerAction::Lock]);
+    assert_eq!(
+        be_host_base::watches::take_calls(requested::power),
+        [PowerAction::Lock]
+    );
 
     let screen = be_sdk_app_host::published::watching(be_sdk_api::ScreenInputWatch::OPEN).unwrap();
     let (refused, _) = ends.start(None, screen.open, Vec::new());

@@ -225,11 +225,7 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 ///
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
 /// instances it spawns to the grants it is given.
-pub(super) fn start(
-    app: &str,
-    setup: &beui::native::Setup,
-    root: u64,
-) -> Result<Root, String> {
+pub(super) fn start(app: &str, setup: &beui::native::Setup, root: u64) -> Result<Root, String> {
     let gpu = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
         .ok_or("the window has no GPU renderer, and the root's apps draw on its device")?;

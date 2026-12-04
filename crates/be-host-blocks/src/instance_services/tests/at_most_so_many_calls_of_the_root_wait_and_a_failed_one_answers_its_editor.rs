@@ -15,7 +15,11 @@ fn at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor() 
         Box::new(move |picked: FilePick| heard.borrow_mut().push(format!("{editor} {picked:?}")))
     };
     for editor in 1..=3 {
-        services.pick(EditorInstanceId(editor), FileFilter::default(), hear(editor));
+        services.pick(
+            EditorInstanceId(editor),
+            FileFilter::default(),
+            hear(editor),
+        );
     }
 
     let first = services.take(2);
@@ -32,5 +36,9 @@ fn at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor() 
         "only the editor whose call failed hears"
     );
     services.pick(EditorInstanceId(2), FileFilter::default(), hear(2));
-    assert_eq!(services.take(usize::MAX).len(), 1, "its dialog is free again");
+    assert_eq!(
+        services.take(usize::MAX).len(),
+        1,
+        "its dialog is free again"
+    );
 }

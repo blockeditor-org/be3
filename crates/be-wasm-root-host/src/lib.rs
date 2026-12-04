@@ -32,10 +32,10 @@ use be_wasm_root_api::{
     host::HostStatistics, host::LockState, host::PowerAction, host::ProgramEditors,
     host::StatisticRow, input, paintings,
 };
-use be_wasm_sandbox_host::Server;
-pub use be_wasm_sandbox_host::{Capabilities, Loader, Staged};
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
+use be_wasm_sandbox_host::Server;
+pub use be_wasm_sandbox_host::{Capabilities, Loader, Staged};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;

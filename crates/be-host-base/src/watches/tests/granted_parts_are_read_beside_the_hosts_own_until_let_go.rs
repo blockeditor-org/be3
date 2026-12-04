@@ -37,26 +37,46 @@ fn granted_parts_are_read_beside_the_hosts_own_until_let_go() {
     assert!(watched::<be_sdk_api::PowerWatch>());
     assert_eq!(openings::<be_sdk_api::PowerWatch>(), 2);
     part.lock().unwrap().close(be_sdk_api::PowerWatch::OPEN);
-    assert!(watched::<be_sdk_api::PowerWatch>(), "one watch still holds it");
+    assert!(
+        watched::<be_sdk_api::PowerWatch>(),
+        "one watch still holds it"
+    );
 
     publish_encoded(be_sdk_api::PowerWatch::OPEN, vec![1, 2, 3]);
-    assert_eq!(woken.load(Ordering::Relaxed), 1, "the change asks it for a step");
     assert_eq!(
-        part.lock().unwrap().value(be_sdk_api::PowerWatch::OPEN).as_deref(),
+        woken.load(Ordering::Relaxed),
+        1,
+        "the change asks it for a step"
+    );
+    assert_eq!(
+        part.lock()
+            .unwrap()
+            .value(be_sdk_api::PowerWatch::OPEN)
+            .as_deref(),
         Some(&vec![1, 2, 3]),
         "readable from its thread"
     );
     publish_encoded(be_sdk_api::PowerWatch::OPEN, vec![1, 2, 3]);
-    assert_eq!(woken.load(Ordering::Relaxed), 1, "the same value again changes nothing");
+    assert_eq!(
+        woken.load(Ordering::Relaxed),
+        1,
+        "the same value again changes nothing"
+    );
 
     for _ in 0..MAX_GRANTED_CALLS {
         assert!(call_granted(&part, power(PowerAction::Lock)));
     }
-    assert!(!call_granted(&part, power(PowerAction::Lock)), "bounded by method");
+    assert!(
+        !call_granted(&part, power(PowerAction::Lock)),
+        "bounded by method"
+    );
     assert_eq!(take_calls(requested::power).len(), MAX_GRANTED_CALLS);
     assert!(take_calls(requested::power).is_empty(), "taken once");
 
     drop(part);
-    assert!(!watched::<be_sdk_api::PowerWatch>(), "let go, it is forgotten");
+    assert!(
+        !watched::<be_sdk_api::PowerWatch>(),
+        "let go, it is forgotten"
+    );
     assert_eq!(openings::<be_sdk_api::PowerWatch>(), 0);
 }

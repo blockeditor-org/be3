@@ -43,7 +43,10 @@ fn a_granted_part_answered_on_another_thread_reads_and_is_read_in_its_scope() {
     });
     assert_eq!(read.as_deref(), Some(&vec![7]), "it read its scope's store");
 
-    assert!(watched::<be_sdk_api::WifiWatch>(), "its scope sees its watch");
+    assert!(
+        watched::<be_sdk_api::WifiWatch>(),
+        "its scope sees its watch"
+    );
     assert_eq!(take_calls(requested::wifi), [WifiRequest::Scan]);
     publish_encoded(be_sdk_api::WifiWatch::OPEN, vec![8]);
     assert_eq!(woken.load(Ordering::Relaxed), 1, "a change wakes it");

@@ -24,10 +24,19 @@ fn the_shell_is_named_by_root_and_handle_and_cleared_as_its_root_goes() {
 
     // The root restarts: its instance reuses the handle, for an app that may not be the shell.
     let mut reused = Ends::granted_as("be3:desktop", &app(&["be3:desktop"]), second, 1);
-    assert!(!opens_the_shell_s(&mut reused), "not the old shell's, though the old one runs");
+    assert!(
+        !opens_the_shell_s(&mut reused),
+        "not the old shell's, though the old one runs"
+    );
     set_shell(second, Some(1));
-    assert!(!opens_the_shell_s(&mut reused), "an app that may not be the shell never is");
-    assert!(!opens_the_shell_s(&mut old), "the old root's shell is not one any more");
+    assert!(
+        !opens_the_shell_s(&mut reused),
+        "an app that may not be the shell never is"
+    );
+    assert!(
+        !opens_the_shell_s(&mut old),
+        "the old root's shell is not one any more"
+    );
 
     // Of two roots, the one named holds it.
     let mut shell = Ends::granted_as("be3:desktop", &desktop(), second, 2);

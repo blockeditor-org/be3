@@ -2,5 +2,5 @@ use super::*;
 
 mod a_copy_reaches_the_root_once_each_representation_is_rendered;
 mod an_editor_that_floods_its_host_fills_no_queue;
-mod at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor;
 mod an_editor_waits_on_one_file_dialog_at_a_time;
+mod at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor;

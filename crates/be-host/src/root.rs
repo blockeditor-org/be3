@@ -382,8 +382,7 @@ impl RootShell {
     /// platform's own reach an app through its grant, never through here
     /// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
     fn relay_published(&mut self) {
-        self.served_watching
-            .gather(self.editors.served.iter_mut());
+        self.served_watching.gather(self.editors.served.iter_mut());
         // The instance the root's session's editor runs in alone holds the shell's watches and
         // calls (`platform_grant::set_shell`), by the root that named it: once that root is gone
         // or replaced, no instance does.
