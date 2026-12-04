@@ -29,6 +29,7 @@ use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::gestures::{Frames, Gestures};
+use crate::record::Recording;
 use crate::target::{coordinates, hidden, locate, node, place, point, scaled, shown_part};
 use crate::{Inbox, Reply, Request, changes};
 
@@ -60,6 +61,10 @@ pub const USAGE: &str = "Session:
                             runs only its own frames; or run the frames the program asks for
   frames                    how many frames ran since the last frames, and the longest one's wall time:
                             the window's, and those the program ran elsewhere, such as an app's
+  record start DIR / record stop   draw every frame and keep each that changes what shows in DIR,
+                            with frames.tsv saying when, whether it animated, whether input was
+                            held and where the pen touched; `drive epaper DIR` says what an
+                            e-paper panel would flash
   close                     ask the window to close, as its close button does; a program that stays
                             open, to ask about unsaved changes, answers with what changed
   synced                    wait until the program has settled and says it waits on nothing outside
@@ -186,7 +191,7 @@ enum Kind {
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
         "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "step"
-        | "frames" | "close" | "synced" | "offline" | "network" => Kind::Session,
+        | "frames" | "record" | "close" | "synced" | "offline" | "network" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
@@ -274,6 +279,11 @@ impl Layer for Drive {
             .drive()
             .set_overflows_wanted(session.reading_overflows(self.tap));
         session.push_steps(self.tap, incoming);
+        if self.bottom()
+            && let Some(recording) = &mut session.recording
+        {
+            recording.delivered(incoming);
+        }
     }
 
     fn output(&mut self, shown: &mut Shown, _output: &FrameOutput, _frame: &mut LayerFrame<'_>) {
@@ -542,6 +552,7 @@ struct Session {
     other_frames: BTreeMap<String, FrameTimes>,
     shown: Vec<Option<WindowOutput>>,
     windows: Vec<(WindowId, Rc<be_lib_stable_hash::HashSet<accesskit::NodeId>>)>,
+    recording: Option<Recording>,
 }
 
 /// A program that closes its window while a `close` it put off waits (`Phase::Closing`) drops
@@ -583,6 +594,7 @@ impl Session {
             frames: FrameTimes::default(),
             other_frames: BTreeMap::new(),
             windows: Vec::new(),
+            recording: None,
         }
     }
 
@@ -854,6 +866,9 @@ impl Session {
     ) {
         let took = frame.started.elapsed();
         self.frames.add(took);
+        if let Some(recording) = &mut self.recording {
+            recording.framed(view.now, run.animating, view.pixels_per_point);
+        }
         self.windows = match output.windows.len() > 1 {
             true => output
                 .windows
@@ -1176,23 +1191,25 @@ impl Session {
     }
 
     fn wants_sight(&self) -> bool {
-        matches!(
-            self.active,
-            Some(Active {
-                phase: Phase::Capturing { .. },
-                ..
-            })
-        )
+        self.recording.is_some()
+            || matches!(
+                self.active,
+                Some(Active {
+                    phase: Phase::Capturing { .. },
+                    ..
+                })
+            )
     }
 
     fn wants_capture(&self) -> bool {
-        matches!(
-            self.active,
-            Some(Active {
-                phase: Phase::Capturing { drawn: true, .. },
-                ..
-            })
-        )
+        self.recording.is_some()
+            || matches!(
+                self.active,
+                Some(Active {
+                    phase: Phase::Capturing { drawn: true, .. },
+                    ..
+                })
+            )
     }
 
     fn wants_painting(&self) -> Option<u64> {
@@ -1266,6 +1283,11 @@ impl Session {
     }
 
     fn captured(&mut self, capture: Option<Capture>) {
+        if let Some(recording) = &mut self.recording
+            && let Some(capture) = &capture
+        {
+            recording.captured(capture);
+        }
         let Some(Active {
             phase: Phase::Capturing { crop, .. },
             ..
@@ -1392,6 +1414,18 @@ impl Session {
         };
         match command {
             "frames" => Ok(Started::Done(Reply::Text(self.take_frames()))),
+            "record" => match argument(0)? {
+                "start" => {
+                    let dir = PathBuf::from(argument(1)?);
+                    self.recording = Some(Recording::start(dir, view.now)?);
+                    Ok(Started::Done(Reply::Text(String::new())))
+                }
+                "stop" => match self.recording.take() {
+                    Some(recording) => Ok(Started::Done(Reply::Text(recording.stop()))),
+                    None => Err("record stop: nothing is being recorded".to_owned()),
+                },
+                other => Err(format!("record takes start DIR or stop, not {other}")),
+            },
             "close" => match frame.program.close_requested() {
                 true => {
                     frame.close();
