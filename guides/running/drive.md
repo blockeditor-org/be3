@@ -120,6 +120,13 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
 - `frames` gives the frame count and longest wall time since it was last asked, with each app's
   steps on a line of its own; it is wall time, for benchmarks (guides/performance.md).
+- `record start DIR` draws every frame, live clock and all, until `record stop`, keeping each
+  one that changes what shows as a grey PGM, and a line per frame in `frames.tsv`: when, whether
+  it animated, whether input was held or let go, and the pen's samples (crates/beui-layer-drive's
+  `record.rs`). It is what an e-paper panel would be sent: with the pacing `epaper.rs` applies,
+  it shows which frames draw in the slow four-grey mode, the same place redrawn twice in a row,
+  a state replaced a frame or two later, and how many frames ink trails the pen. Drawing each
+  frame makes frames slower than a person would see them.
 - `actions [all]` lists the command palette's actions where focus is (guides/beui_keyboard.md).
 - `shot FILE.png [TARGET]` is a PNG of what the platform shows (under space, the 3D view).
 - `paint FILE.paint [TARGET] [in WINDOW]` is a paint snapshot (guides/testing_a_gui.md, 4) with

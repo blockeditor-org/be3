@@ -11,6 +11,7 @@ use beui_core::program::Waker;
 mod diff;
 pub mod gestures;
 mod plan;
+mod record;
 mod session;
 #[cfg(all(unix, not(target_arch = "wasm32")))]
 pub mod socket;
