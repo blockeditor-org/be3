@@ -522,7 +522,7 @@ impl Inspector {
         self.state().hovered.get().or_else(|| {
             let tree = self.tree_api()?;
             self.document
-                .watch_focus_visible()
+                .input().watch_focus_visible()
                 .get_untracked()
                 .then(|| tree.focused())
                 .flatten()

@@ -26,7 +26,7 @@ fn a_node_on_laid_out_removes_is_gone_before_the_next_layout() {
             </List>
         }
     });
-    let watched = document.watch_focused();
+    let watched = document.input().watch_focused();
     create_binding(move || focused.set(watched.get().is_some()));
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());

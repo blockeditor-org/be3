@@ -626,7 +626,7 @@ impl Document {
             self.note_focus_outside_scopes(new);
         }
         self.watch_focus();
-        self.input.keyboard_held = self.touched()
+        self.input.keyboard_held = self.input().touched()
             && new_focus.is_some_and(|focused| {
                 self.contains(focused)
                     && focus_of(self.arena.get(focused))

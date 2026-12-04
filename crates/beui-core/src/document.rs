@@ -22,7 +22,6 @@ use beui_types::geometry::Region;
 use beui_types::{FileFilter, FilePick};
 use beui_types::{FileSave, SavedFile};
 use beui_types::{FontId, TextLayout};
-use beui_types::{KeyChord, Modifiers};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::display::Display;
@@ -496,10 +495,6 @@ impl Document {
         }
     }
 
-    pub fn watch_focused(&self) -> ::beui_reactive::ReadSignal<Option<NodeId>> {
-        self.input.focus_watched.read_only()
-    }
-
     pub(crate) fn set_focused(&mut self, focused: Option<NodeId>) {
         let entered = focused.filter(|node| self.input.focused != Some(*node));
         self.input.focused = focused;
@@ -511,38 +506,18 @@ impl Document {
         }
     }
 
-    pub fn watch_focus_visible(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.input.focus_visible.read_only()
-    }
-
     pub(crate) fn set_focus_visible(&self, visible: bool) {
         self.input.focus_visible.set(visible);
     }
 
-    pub fn has_keyboard(&self) -> bool {
-        self.input.keyboard.get_untracked()
-    }
-
-    pub fn watch_keyboard(&self) -> ::beui_reactive::ReadSignal<bool> {
-        self.input.keyboard.read_only()
-    }
-
-    pub fn touched(&self) -> bool {
-        self.input.touched.get_untracked()
-    }
-
-    pub fn touched_by_finger(&self) -> bool {
-        self.input.finger_pressed && self.touched()
-    }
-
     pub(crate) fn set_touched(&self, touched: bool) {
-        if self.touched() != touched {
+        if self.input().touched() != touched {
             self.input.touched.set(touched);
         }
     }
 
     pub(crate) fn set_keyboard(&self, keyboard: bool) {
-        if self.has_keyboard() != keyboard {
+        if self.input().has_keyboard() != keyboard {
             self.input.keyboard.set(keyboard);
         }
     }
@@ -615,31 +590,11 @@ impl Document {
         self.keys.listen(at, phase, reveal, handler, window);
     }
 
-    pub fn input_frames(&self) -> u64 {
-        self.input.input_frames
-    }
-
     /// Counts a frame that carried the person's input (`input_frames`). The document counts what
     /// it hears itself; a program that takes the platform's input before the document hears it
     /// (`Program::input`) notes the frames it took some in.
     pub fn note_input(&mut self) {
         self.input.input_frames += 1;
-    }
-
-    pub fn watch_modifiers(&self) -> ::beui_reactive::ReadSignal<Modifiers> {
-        self.input.modifiers.read_only()
-    }
-
-    pub fn intercepted_keys_writer(&self) -> ::beui_reactive::Signal<Vec<KeyChord>> {
-        self.input.intercepted_keys.handle()
-    }
-
-    pub fn intercepted_keys(&self) -> Vec<KeyChord> {
-        self.input.intercepted_keys.get_untracked()
-    }
-
-    pub fn set_modifiers(&self, modifiers: Modifiers) {
-        self.input.modifiers.set(modifiers);
     }
 
     fn run_timers(&self) {
@@ -828,6 +783,12 @@ impl Document {
     /// Tells `flashes` what the document's nodes change and what it paints again, or no one.
     pub fn set_paint_flashes(&mut self, flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>) {
         self.flashes = flashes;
+    }
+
+    /// The document's input as views read it: where the focus is, whether the keyboard and a
+    /// touch are in play, the modifiers held and the keys intercepted.
+    pub fn input(&self) -> &crate::document_input::DocumentInput {
+        &self.input
     }
 
     /// The motion the document's preferences ask for now. Views read it here; a platform

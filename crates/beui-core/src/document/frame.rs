@@ -181,7 +181,7 @@ impl Document {
             None => WindowId::MAIN,
         };
         ctx.set_keyboard_window(keyboard_window);
-        if self.has_keyboard()
+        if self.input().has_keyboard()
             && let Some(area) = self.focused_ime_area()
         {
             ctx.set_ime_area(Some(area));

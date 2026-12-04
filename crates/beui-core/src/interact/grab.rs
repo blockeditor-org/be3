@@ -47,7 +47,7 @@ pub(crate) fn end(doc: &mut Document) -> bool {
         None,
         PointerStage::Cancel,
         pos,
-        doc.watch_modifiers().get_untracked(),
+        doc.input().watch_modifiers().get_untracked(),
         now,
     );
     if let Some(node) = node(doc, id) {

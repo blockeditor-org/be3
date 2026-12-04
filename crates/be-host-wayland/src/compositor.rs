@@ -1193,8 +1193,8 @@ impl Compositor {
 
     fn watch_idle(&mut self, context: &Context, document: &mut Document) {
         let now = context.now();
-        let active = document.input_frames() != self.input_frames;
-        self.input_frames = document.input_frames();
+        let active = document.input().frames() != self.input_frames;
+        self.input_frames = document.input().frames();
         let inhibited = !self.locked
             && self
                 .server

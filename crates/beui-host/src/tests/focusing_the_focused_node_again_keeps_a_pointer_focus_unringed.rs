@@ -30,7 +30,7 @@ fn focusing_the_focused_node_again_keeps_a_pointer_focus_unringed() {
     let at = harness.center(first);
     harness.click(at);
     harness.frame(Vec::new());
-    let visible = harness.document().watch_focus_visible();
+    let visible = harness.document().input().watch_focus_visible();
     assert!(!visible.get_untracked(), "a click shows no focus ring");
 
     harness.frame(vec![Input::Focus(false)]);

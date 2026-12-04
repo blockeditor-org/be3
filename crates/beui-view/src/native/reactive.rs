@@ -46,32 +46,32 @@ pub(crate) fn use_fullscreen() -> ReadSignal<bool> {
 }
 
 pub(crate) fn touched_by_finger() -> bool {
-    try_with_document(|document| document.touched_by_finger()).unwrap_or(false)
+    try_with_document(|document| document.input().touched_by_finger()).unwrap_or(false)
 }
 
 pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
-    with_document(|document| document.watch_keyboard())
+    with_document(|document| document.input().watch_keyboard())
 }
 
 pub(crate) fn focus_ring(focused: Prop<bool>) -> Memo<bool> {
-    let visible = with_document(|document| document.watch_focus_visible());
-    let keyboard = with_document(|document| document.watch_keyboard());
+    let visible = with_document(|document| document.input().watch_focus_visible());
+    let keyboard = with_document(|document| document.input().watch_keyboard());
     create_memo(move || focused.get() && visible.get() && keyboard.get())
 }
 
 pub(crate) fn focus_visible() -> bool {
     with_document(|document| {
-        document.watch_focus_visible().get_untracked() && document.watch_keyboard().get_untracked()
+        document.input().watch_focus_visible().get_untracked() && document.input().watch_keyboard().get_untracked()
     })
 }
 
 pub(crate) fn focus_held() -> Memo<bool> {
-    let focused = with_document(|document| document.watch_focused());
+    let focused = with_document(|document| document.input().watch_focused());
     create_memo(move || focused.get().is_some())
 }
 
 pub(crate) fn holds_focus(node: NodeRef) -> Memo<bool> {
-    let focused = with_document(|document| document.watch_focused());
+    let focused = with_document(|document| document.input().watch_focused());
     create_memo(move || {
         focused.get().is_some()
             && with_document(|document| {
@@ -189,7 +189,7 @@ pub(crate) fn arrow_focus(row: NodeRef, direction: Prop<Direction>) {
 }
 
 pub(crate) fn held_modifiers() -> ReadSignal<beui_types::Modifiers> {
-    with_document(|document| document.watch_modifiers())
+    with_document(|document| document.input().watch_modifiers())
 }
 
 pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
