@@ -99,7 +99,7 @@ impl Document {
     /// answers and the pointer and keys, then what they ask of the context.
     fn take_input(&mut self, ctx: &Context, measurement: &mut FrameMeasurement, resized: bool) {
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
-            let actions = ctx.take_accessibility_actions(self.accessibility_id);
+            let actions = ctx.accessibility().take_actions(self.accessibility_id);
             if !actions.is_empty() {
                 crate::current::run_in(self, |document| {
                     for request in actions {
@@ -368,7 +368,7 @@ impl Document {
         self.send_file_dialogs(ctx);
         let regrouped = self.escapes.take_regrouped();
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
-            if !ctx.accessibility_active() {
+            if !ctx.accessibility().active() {
                 let mut tree = self.accessibility_tree.borrow_mut();
                 match tree.take_inspected() {
                     true => tree.discard_changes(),
@@ -376,9 +376,9 @@ impl Document {
                 }
                 return;
             }
-            let full = !ctx.accessibility_known(self.accessibility_id) || regrouped;
+            let full = !ctx.accessibility().known(self.accessibility_id) || regrouped;
             if let Some(fragment) = self.accessibility_update(full) {
-                ctx.publish_accessibility(self.accessibility_id, fragment);
+                ctx.accessibility().publish(self.accessibility_id, fragment);
             }
         });
         measurement.work = self.work.gathered();

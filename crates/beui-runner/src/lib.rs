@@ -266,7 +266,7 @@ impl Runner {
             mut layers,
         } = launch;
         context.set_window_hosting(beui_core::window::WindowHosting::None);
-        context.keep_accessibility(options.accessibility_tree);
+        context.accessibility().keep(options.accessibility_tree);
         for layer in &mut layers {
             layer.attach(&context);
         }
@@ -380,7 +380,7 @@ impl Runner {
     }
 
     pub fn keep_accessibility(&mut self) {
-        self.context.keep_accessibility(true);
+        self.context.accessibility().keep(true);
     }
 
     /// Trees are published only between this and `accessibility_deactivated`, so a
@@ -388,7 +388,7 @@ impl Runner {
     pub fn accessibility_requested(&mut self) {
         self.publishing_accessibility = true;
         self.context.set_accessibility_requested(true);
-        self.context.reset_accessibility();
+        self.context.accessibility().reset();
     }
 
     pub fn accessibility_deactivated(&mut self) {
@@ -401,7 +401,7 @@ impl Runner {
     }
 
     pub fn accessibility(&self) -> Option<Ref<'_, AccessibilityDump>> {
-        self.context.kept_accessibility()
+        self.context.accessibility().kept()
     }
 
     pub fn output(&self) -> Option<&FrameOutput> {
@@ -681,7 +681,7 @@ impl Runner {
         let seen = (!self.occluded && visible.is_some())
             || self.layers.iter().any(|layer| layer.wants_sight());
         self.context.set_seen(seen);
-        self.context.set_accessibility_viewport(screen);
+        self.context.accessibility().set_viewport(screen);
         let program = &mut self.program;
         let mut output = self.context.run_with(events, view.now, |context| {
             program.update(context, safe_rect(screen, safe_area, scale));

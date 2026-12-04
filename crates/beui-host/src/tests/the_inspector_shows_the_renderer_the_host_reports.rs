@@ -26,7 +26,7 @@ fn the_inspector_shows_the_renderer_the_host_reports() {
     harness.toggle_inspector();
 
     harness.show_inspector_tab(crate::inspector::InspectorTab::Performance);
-    harness.context().reset_accessibility();
+    harness.context().accessibility().reset();
     let output = harness.frame(Vec::new());
 
     let tree = output.accessibility_tree("Test", TALL_VIEWPORT);

@@ -1,12 +1,11 @@
 use beui_types::ActionGroup;
-use std::cell::{Cell, Ref, RefCell};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use accesskit::ActionRequest;
 
-use crate::accessibility::{self, Fragment};
-use crate::context_accessibility::Kept;
+use crate::accessibility;
 use crate::context_windows::ShownWindow;
 use crate::display::{Display, Group, Layer};
 use crate::filter::Filter;
@@ -17,7 +16,6 @@ use crate::input::InputState;
 use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
-use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::{Appearance, WindowHosting};
 use beui_types::Event;
@@ -63,6 +61,7 @@ struct Inner {
     accessibility: crate::context_accessibility::ContextAccessibility,
 }
 
+pub use crate::context_accessibility::ContextAccessibility;
 pub use crate::platform_requests::ContextRequests;
 pub use crate::simulation::InputSimulation;
 
@@ -130,34 +129,18 @@ impl Context {
         self.inner.fonts.borrow_mut().replace(fonts)
     }
 
-    pub fn set_accessibility_active(&self, active: bool) {
-        self.inner.accessibility.active.set(active);
-        if !active {
-            self.reset_accessibility();
-        }
+    /// The accessibility trees its documents publish, the actions assistive technology asks of
+    /// them, and whether they are wanted and kept for a driver.
+    pub fn accessibility(&self) -> &ContextAccessibility {
+        &self.inner.accessibility
     }
 
-    pub fn reset_accessibility(&self) {
-        self.inner.accessibility.known.borrow_mut().clear();
-        self.inner.accessibility.published.borrow_mut().clear();
-    }
-
-    pub fn accessibility_known(&self, document: u32) -> bool {
-        self.inner.accessibility.known.borrow().contains(&document)
-    }
-
-    pub fn accessibility_active(&self) -> bool {
-        self.inner.accessibility.active.get()
-    }
-
-    pub fn set_accessibility_requested(&self, requested: bool) {
+    /// Asks for the accessibility tree from the next frame on, or stops asking: a frame is asked
+    /// for when it changes, so this is `Context`'s rather than `accessibility()`'s.
+        pub fn set_accessibility_requested(&self, requested: bool) {
         if self.inner.accessibility.requested.replace(requested) != requested {
             self.request_repaint();
         }
-    }
-
-    pub fn accessibility_requested(&self) -> bool {
-        self.inner.accessibility.requested.get()
     }
 
     pub fn set_automated(&self, automated: bool) {
@@ -353,28 +336,6 @@ impl Context {
             .action_requests
             .borrow_mut()
             .retain(|(_, requested)| requested != id);
-    }
-
-    pub fn keep_accessibility(&self, keep: bool) {
-        let mut kept = self.inner.accessibility.kept.borrow_mut();
-        if keep != kept.is_some() {
-            *kept = keep.then(Kept::default);
-            drop(kept);
-            self.reset_accessibility();
-        }
-    }
-
-    pub fn set_accessibility_viewport(&self, viewport: Vec2) {
-        if let Some(kept) = &mut *self.inner.accessibility.kept.borrow_mut() {
-            kept.viewport = Some(viewport);
-        }
-    }
-
-    pub fn kept_accessibility(&self) -> Option<Ref<'_, AccessibilityDump>> {
-        Ref::filter_map(self.inner.accessibility.kept.borrow(), |kept| {
-            kept.as_ref().map(|kept| &kept.dump)
-        })
-        .ok()
     }
 
     pub fn now(&self) -> Instant {
@@ -1342,40 +1303,10 @@ impl Context {
         self.inner.paint.layers.borrow_mut().extend(layers);
     }
 
-    /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
-    /// it, published at most once a frame: published twice, its root would be listed twice, a
-    /// duplicate child AccessKit rejects.
-    pub fn publish_accessibility(&self, document: u32, fragment: Fragment) {
-        let first = self
-            .inner
-            .accessibility
-            .published
-            .borrow_mut()
-            .insert(document);
-        debug_assert!(
-            first,
-            "document {document} is published twice in one frame: a document is one fragment of the window's tree"
-        );
-        self.inner
-            .accessibility
-            .fragments
-            .borrow_mut()
-            .push(fragment);
-    }
-
+    /// Queues an action assistive technology asked of a node and asks for a frame to run it.
     pub fn accessibility_action(&self, request: ActionRequest) {
         self.inner.accessibility.actions.borrow_mut().push(request);
         self.request_repaint();
-    }
-
-    pub fn take_accessibility_actions(&self, document_id: u32) -> Vec<ActionRequest> {
-        let mut actions = self.inner.accessibility.actions.borrow_mut();
-        let all = std::mem::take(&mut *actions);
-        let (matched, remaining) = all.into_iter().partition(|request| {
-            crate::accessibility::document_of(request.target_node) == document_id as u64
-        });
-        *actions = remaining;
-        matched
     }
 
     /// The pixels per point that apply now, as the platform and what draws read them; views

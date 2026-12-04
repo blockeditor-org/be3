@@ -178,7 +178,7 @@ its commands, taps and sessions. The native run functions stack one where
 (`drive,space,drive`). be-host's web build stacks one its `automate` export
 feeds. What a driver relies on from beui:
 
-- `Context::keep_accessibility`, on by default for a bare `Context` and a
+- `Context::accessibility().keep`, on by default for a bare `Context` and a
   headless app, and turned on by other runners only for a driver.
 - Its input commands become `Incoming`s already in points, skipping the
   platform's intake (`beui_core::input::typing` names the keys); a tap under

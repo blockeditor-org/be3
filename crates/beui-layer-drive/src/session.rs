@@ -244,7 +244,7 @@ impl Drive {
 
 impl Layer for Drive {
     fn attach(&mut self, context: &Context) {
-        context.keep_accessibility(true);
+        context.accessibility().keep(true);
         context.set_automated(true);
         self.context = Some(context.clone());
     }
@@ -263,7 +263,7 @@ impl Layer for Drive {
     fn input(&mut self, incoming: &mut Vec<Incoming>, frame: &mut LayerFrame<'_>) {
         let mut session = self.session.borrow_mut();
         let context = frame.context;
-        if let Some(dump) = context.kept_accessibility() {
+        if let Some(dump) = context.accessibility().kept() {
             let view = View::of(&dump, frame);
             if self.bottom() {
                 session.begin(&view, frame);
@@ -283,7 +283,7 @@ impl Layer for Drive {
             return;
         }
         let context = frame.context;
-        let Some(dump) = context.kept_accessibility() else {
+        let Some(dump) = context.accessibility().kept() else {
             return;
         };
         let mut session = self.session.borrow_mut();
