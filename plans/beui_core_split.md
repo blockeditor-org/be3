@@ -24,12 +24,9 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
   ordinary drawing; `ScreenSimulation` is state `Context` holds, set by the inspector; the
   software keyboard host is already a trait.
 - beui-view holds bindings only. `KeepAlive` is beui-tree's already (`beui_tree::keep`);
-  beui-view keeps only its tree's `Kept`, as plans/beui_tree.md has each tree do. `actions.rs`
-  (994 lines, the action registry and its key dispatch) stays in beui-view for now: it reaches
-  the document through ten per-core hooks (the focus path, the key window, which window hosts
-  which, key listening, the run hook, publishing groups, intercepted keys, the document's scope
-  and two watches), and its names reach callers through `beui::reactive::*`. It moves to
-  unstyled once an `ActionsHost` trait in the `Backend` contract gives it those hooks (step 15).
+  beui-view keeps only its tree's `Kept`, as plans/beui_tree.md has each tree do. The action
+  registry (`actions.rs`) is unstyled's, reaching the document through beui-view's
+  `ActionsHost` (step 15).
 - The windowing maths of virtual lists is shared where it is maths: both cores estimate, place
   and find rows with `beui_types::rows`. The walk stays each core's: natively rows are measured
   as they are laid out (`beui-core/src/base/virtual_list.rs`), while on HTML a range is built
@@ -82,9 +79,11 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
     thinner `FrameOutput`.
 14. Done: `KeepAlive` was beui-tree's already, and the virtual lists' maths is shared in
     `beui_types::rows`; each core keeps its own walk.
-15. An `ActionsHost` trait in the `Backend` contract (beui-view's `contract.rs`) gives the action
-    registry what it asks of a document; then `actions.rs` moves to unstyled, with every
-    caller reaching it as `beui::unstyled::…`.
+15. Done: `ActionsHost`, a supertrait of `Backend` in beui-view's `contract.rs`, gives the action
+    registry what it asks of a document (`beui_view::actions_host`); `actions.rs` is
+    beui-components-unstyled's, re-exported by styled, so apps reach it as `beui::styled::…`.
+    `Context`'s actions are `ActionsState` (`context_actions.rs`, `ctx.actions()`) and
+    `Document`'s `DocumentActions` (`Document::actions()`).
 16. Done: the document's measurement cache is `Measurements` (`measurements.rs`), its
     placements `Placements` (`placements.rs`), and what layout never culls `Culling`
     (`culling.rs`).
@@ -97,8 +96,25 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 19. Done: `Context`'s paint recording is `PaintRecorder` (`paint_recorder.rs`); its output
     types (`FrameOutput`, `WindowOutput`, `Moved`, `EscapedOutput`) are `beui_core::frame_output`;
     its scale (the platform's pixels per point, zoom, what applies) is `Scale` (`scale.rs`); its
-    pacing and a driver's holds are `Pacing` (`pacing.rs`). With step 15, its action registry
-    goes with `actions.rs`.
+    display pacing is `PacingState` (`pacing.rs`), a driver's holds `DriveState`.
 20. Done: `rich.rs` and the shaped text it lays out (`Galley`, `GalleyLine`, `Glyph`, `Wraps`) are
     the `beui-text-layout` crate; the core shapes (`FontBackend`) and paints them
     (`Painter::rich_runs`).
+
+## Where the work stopped
+
+Paused after step 15. Every `Context` concern is a handle borrowing it (`windows()`,
+`requests()`, `accessibility()`, `simulation()`, `pacing()`, `drive()`, `actions()`,
+`software_keyboard()`), and `Document`'s are accessors returning their structs (`input()`,
+`performance()`, `actions()`, `preference_state()`). `document.rs` is about 1800 lines and
+`context.rs` about 1300, so "Done means"'s 1000 lines is not met yet. Next:
+
+- `Context`: the clock (`now`, `stop_clock`, `run_clock`, `set_clock`, `advance_clock`,
+  `frame_time`) and the preferences and touchscreen methods are concerns that could be handles
+  like the rest; the frame loop (`run`, `run_with`, `begin_frame`, `end_frame`) and the paint
+  recording helpers (`draw_into`, `set_aside`, `put_back`, `report_damage`) are what stays.
+- `Document`: about 100 public methods, most one-line forwards to the structs above. Judge each
+  by the rule in "Done means": keep a forward only where it is the best name for a common
+  operation, and otherwise have callers reach the concern's accessor. Focus and key listening
+  (`focus_ancestry`, `listen_keys`) and the window hosting reads (`window_hosts`, `key_window`)
+  are the clearest candidates.
