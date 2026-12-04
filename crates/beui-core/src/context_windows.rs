@@ -31,7 +31,9 @@ pub(crate) struct ShownWindow {
     pub(crate) appearance: Option<Appearance>,
 }
 
-pub(crate) struct ContextWindows {
+/// A context's windows (`Context::windows`): how its host and platform configure them, and
+/// what they report of each.
+pub struct ContextWindows {
     pub(crate) window: RefCell<WindowState>,
     pub(crate) window_requests: RefCell<Vec<WindowRequest>>,
     pub(crate) known: RefCell<be_lib_stable_hash::HashMap<WindowId, KnownWindow>>,
@@ -55,6 +57,50 @@ pub(crate) struct ContextWindows {
 }
 
 impl ContextWindows {
+    pub fn opens_windows(&self) -> bool {
+        self.window_hosting.get() == WindowHosting::Any
+    }
+
+    pub fn window_hosting(&self) -> WindowHosting {
+        self.window_hosting.get()
+    }
+
+    pub fn set_window_hosting(&self, hosting: WindowHosting) {
+        self.window_hosting.set(hosting);
+    }
+
+    pub fn shows_main(&self) -> bool {
+        self.shows_main.get()
+    }
+
+    pub fn set_shows_main(&self, shows: bool) {
+        self.shows_main.set(shows);
+    }
+
+    pub fn set_keyboard_in_a_window(&self, own: bool) {
+        self.keyboard_in_a_window.set(own);
+    }
+
+    pub fn hosts_scrims(&self) -> bool {
+        self.hosts_scrims.get()
+    }
+
+    pub fn set_hosts_scrims(&self, hosts: bool) {
+        self.hosts_scrims.set(hosts);
+    }
+
+    pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
+        self.layer_spaces
+            .borrow()
+            .get(&window)
+            .copied()
+    }
+
+    pub fn keyboard_window(&self) -> WindowId {
+        self.keyboard_window.get()
+    }
+
+
     pub(crate) fn new() -> Self {
         Self {
             window: RefCell::new(WindowState::default()),
@@ -140,7 +186,7 @@ impl ContextWindows {
 
     /// Notes what the platform reports of a window, and queues the report when it changed
     /// what is known.
-    pub(crate) fn report(&self, report: WindowReport) {
+    pub fn report(&self, report: WindowReport) {
         let mut windows = self.known.borrow_mut();
         let changed = match &report {
             WindowReport::Resized { window, size } => {
@@ -182,21 +228,21 @@ impl ContextWindows {
         taken
     }
 
-    pub(crate) fn size(&self, window: WindowId) -> Option<Vec2> {
+    pub fn size(&self, window: WindowId) -> Option<Vec2> {
         self.known
             .borrow()
             .get(&window)
             .and_then(|known| known.size)
     }
 
-    pub(crate) fn placement(&self, window: WindowId) -> Option<HostPlacement> {
+    pub fn placement(&self, window: WindowId) -> Option<HostPlacement> {
         self.known
             .borrow()
             .get(&window)
             .and_then(|known| known.placement.clone())
     }
 
-    pub(crate) fn origin(&self, window: WindowId) -> Option<Pos2> {
+    pub fn origin(&self, window: WindowId) -> Option<Pos2> {
         self.known
             .borrow()
             .get(&window)
@@ -221,7 +267,7 @@ impl ContextWindows {
     }
 
     /// The window an escaped layer is shown in, and how its points map to that window's host.
-    pub(crate) fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
+    pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
         self.escaped_targets
             .borrow()
             .iter()

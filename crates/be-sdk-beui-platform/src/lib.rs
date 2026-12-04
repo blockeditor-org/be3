@@ -63,9 +63,9 @@ impl Platform for AppPlatform {
                 be_sdk_api::ops::guest::spawn(future);
                 Ok(())
             });
-            runner.context().set_window_hosting(WindowHosting::Placed);
-            runner.context().set_shows_main(false);
-            runner.context().set_hosts_scrims(true);
+            runner.context().windows().set_window_hosting(WindowHosting::Placed);
+            runner.context().windows().set_shows_main(false);
+            runner.context().windows().set_hosts_scrims(true);
             let waker = self
                 .host
                 .module()
@@ -538,7 +538,7 @@ impl ModuleRunner {
             return;
         };
         let requests = output.window_requests.clone();
-        let hosted = self.runner.context().opens_windows();
+        let hosted = self.runner.context().windows().opens_windows();
         for request in requests {
             match &request {
                 WindowRequest::Open {
@@ -649,7 +649,7 @@ impl ModuleRunner {
     }
 
     fn keyboard_view(&self) -> Option<ViewRef> {
-        let keyboard = self.runner.context().keyboard_window();
+        let keyboard = self.runner.context().windows().keyboard_window();
         self.windows
             .iter()
             .find(|(_, window)| **window == keyboard)
@@ -877,7 +877,7 @@ impl ModuleRunner {
         if describe
             && let Some(owner) = self.owner_of(region.id())
             && let Some(window) = self.windows.get(&owner).copied()
-            && let Some(space) = context.layer_space(window)
+            && let Some(space) = context.windows().layer_space(window)
             && let Some(output) = output
             && let Some(shown) = self.escaped.get(&owner).and_then(|held| {
                 held.iter()
@@ -1060,8 +1060,8 @@ impl Regions for ModuleRunner {
             true => WindowHosting::Any,
             false => WindowHosting::Placed,
         };
-        if self.runner.context().window_hosting() != hosting {
-            self.runner.context().set_window_hosting(hosting);
+        if self.runner.context().windows().window_hosting() != hosting {
+            self.runner.context().windows().set_window_hosting(hosting);
         }
         self.show(regions, ratio);
         self.runner

@@ -21,7 +21,7 @@ pub(crate) fn locked() -> ReadSignal<bool> {
 }
 
 pub(crate) fn window_origin(window: WindowId) -> Option<Pos2> {
-    with_document(|document| document.context()?.window_origin(window))
+    with_document(|document| document.window_origin(window))
 }
 
 /// Tells the document a window it named will not open again (`Document::forget_window`).

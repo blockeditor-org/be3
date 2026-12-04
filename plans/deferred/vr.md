@@ -88,7 +88,7 @@ The riskiest: wgpu has no WebXR binding, the WebGL route needs an
   block, `RootSettings::ensure_session`), not in beui or the space host: no
   file under the config folder, so a plain beui app such as beui-demo keeps
   nothing. It needs the `Placed` reports for `WindowId::MAIN`
-  (`Context::window_placement`) saved in the session, and a canonical way to
+  (`Context::windows().placement()`) saved in the session, and a canonical way to
   hand a placement back for the main window, which space opens on its own
   before the session is known (a `WindowRequest` that places `MAIN`, say).
   Floating dock windows' placements now reach the workspace dock

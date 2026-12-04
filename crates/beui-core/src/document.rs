@@ -428,8 +428,22 @@ impl Document {
         std::mem::take(&mut self.inspector_requested)
     }
 
-    pub fn context(&self) -> Option<&Context> {
+    pub(crate) fn context(&self) -> Option<&Context> {
         self.viewport.as_ref().map(|(context, _, _)| context)
+    }
+
+    /// Where `window` lies on the screen, read through the context the document is shown in:
+    /// none while it is shown nowhere or the window has not reported.
+    pub fn window_origin(&self, window: WindowId) -> Option<Pos2> {
+        self.context()?.windows().origin(window)
+    }
+
+    /// Sets the preference layer `source` to `layer` on the context the document is shown in,
+    /// which every document it shows then follows; nothing while it is shown nowhere.
+    pub fn set_preference_layer(&self, source: beui_types::PreferenceSource, layer: beui_types::PreferenceLayer) {
+        if let Some(context) = self.context() {
+            context.set_preference_layer(source, layer);
+        }
     }
 
     /// Asks for a frame once `delay` has passed for a timer started now, armed in `armed`,

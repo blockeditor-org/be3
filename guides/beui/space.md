@@ -246,7 +246,7 @@ its own (Android, the web, an app's host). It is a document of its own, shown
 after the program. Normally `Document::show` takes its height
 (`Context::software_keyboard().set_share`) off the bottom of the window the focused field
 is in, lays that window's content out above it, and paints the keyboard there
-(`Context::draw_into`). Where windows open (`Context::opens_windows`, as in
+(`Context::draw_into`). Where windows open (`Context::windows().opens_windows()`, as in
 space) it takes nothing off the screen and shows in a `Window` with
 `WindowRole::Keyboard` instead; window reports go only to the document holding
 the window, so the keyboard's document hears its own `Rastered`.

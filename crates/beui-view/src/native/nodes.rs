@@ -259,11 +259,7 @@ pub(crate) fn use_preference_layer(source: PreferenceSource) -> Binding<Preferen
     Binding::new(
         create_memo(move || layers.get().layer(source)),
         Callback::new(move |layer: PreferenceLayer| {
-            with_document(|document| {
-                if let Some(context) = document.context() {
-                    context.set_preference_layer(source, layer);
-                }
-            });
+            with_document(|document| document.set_preference_layer(source, layer));
         }),
     )
 }

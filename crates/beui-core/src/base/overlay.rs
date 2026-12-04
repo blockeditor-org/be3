@@ -509,7 +509,7 @@ impl Element for OverlayNode {
         if let Some(window) = real {
             let size = match window.fit {
                 Some(max) => doc.fitted_size_of(window.id).unwrap_or(max),
-                None => painter.ctx().window_size(window.id).unwrap_or(window.size),
+                None => painter.ctx().windows().size(window.id).unwrap_or(window.size),
             };
             let rect = painter
                 .ctx()

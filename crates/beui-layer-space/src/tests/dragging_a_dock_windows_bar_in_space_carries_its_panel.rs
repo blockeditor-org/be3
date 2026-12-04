@@ -25,10 +25,9 @@ fn dragging_a_dock_windows_bar_in_space_carries_its_panel() {
         "the tab stays in its window"
     );
     let placement = space
-        .document
-        .borrow()
-        .context()
-        .and_then(|context| context.window_placement(window))
+        .context
+        .windows()
+        .placement(window)
         .expect("the host reports where it put the window");
     assert_eq!(
         placement,

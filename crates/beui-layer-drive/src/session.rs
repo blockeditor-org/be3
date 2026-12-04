@@ -352,7 +352,7 @@ impl<'a> View<'a> {
             platform,
             program: frame
                 .context
-                .window_size(WindowId::MAIN)
+                .windows().size(WindowId::MAIN)
                 .unwrap_or(platform),
             fullscreen: frame.context.fullscreen(),
         }

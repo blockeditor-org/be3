@@ -568,6 +568,7 @@ pub(crate) struct InSpace {
     runner: beui_runner::Runner,
     pub(crate) space: Rc<RefCell<crate::Space>>,
     pub(crate) document: Rc<RefCell<Document>>,
+    pub(crate) context: Context,
 }
 
 impl InSpace {
@@ -595,6 +596,7 @@ impl InSpace {
             runner,
             space,
             document,
+            context,
         }
     }
 

@@ -25,7 +25,7 @@ fn a_placed_window_focused_again_while_it_holds_the_focus_forgets_what_it_kept()
         }
     });
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
-    harness.context().set_window_hosting(WindowHosting::Placed);
+    harness.context().windows().set_window_hosting(WindowHosting::Placed);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let input = harness.find("input");

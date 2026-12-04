@@ -775,7 +775,7 @@ impl Document {
     }
 
     pub(crate) fn hosts_scrims(&self) -> bool {
-        self.context().is_some_and(|ctx| ctx.hosts_scrims())
+        self.context().is_some_and(|ctx| ctx.windows().hosts_scrims())
     }
 
     pub fn overlay_scrims(&self, window: WindowId) -> Vec<Scrim> {

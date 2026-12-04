@@ -186,7 +186,7 @@ impl KeyboardState {
             return None;
         }
         host?;
-        if ctx.opens_windows() && ctx.keyboard_in_a_window() {
+        if ctx.windows().opens_windows() && ctx.keyboard_in_a_window() {
             let window = *self.own.get_or_insert_with(WindowId::next);
             return Some((window, Spot::Window(window), rect));
         }
@@ -253,7 +253,7 @@ pub fn typing_window(document: &Document, ctx: &Context) -> WindowId {
     document
         .key_window()
         .filter(hosted)
-        .or_else(|| match ctx.shows_main() {
+        .or_else(|| match ctx.windows().shows_main() {
             true => None,
             false => document.open_windows().into_iter().find(hosted),
         })
@@ -268,7 +268,7 @@ pub fn show_with_keyboard(
 ) {
     let mut host = document.take_keyboard_host();
     let (placed, changed, moved, uncovered, left, hidden) = ctx.keyboard(|state| {
-        let changed = state.decide(ctx.opens_windows() && ctx.keyboard_in_a_window());
+        let changed = state.decide(ctx.windows().opens_windows() && ctx.keyboard_in_a_window());
         let shown = state.rect.is_some() || state.shown_in.is_some();
         let placed = state.place(document, ctx, rect, host.as_mut());
         let before = (state.window, state.rect);
@@ -339,7 +339,7 @@ pub fn show_with_keyboard(
     damage_uncovered(ctx, uncovered);
     remember(ctx);
     if let Some(mut host) = host {
-        let typing_in = ctx.keyboard_window();
+        let typing_in = ctx.windows().keyboard_window();
         ctx.with_input(
             |input| {
                 let input = match keyboard {

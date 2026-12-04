@@ -49,7 +49,7 @@ struct Host {
 
 impl Layer for Host {
     fn attach(&mut self, context: &Context) {
-        context.set_window_hosting(WindowHosting::Any);
+        context.windows().set_window_hosting(WindowHosting::Any);
     }
 
     fn input(&mut self, incoming: &mut Vec<Incoming>, _frame: &mut LayerFrame<'_>) {
@@ -100,7 +100,7 @@ fn a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes() {
         })],
     });
     assert!(
-        context.opens_windows(),
+        context.windows().opens_windows(),
         "a window hosting layer opens the program's windows"
     );
     runner

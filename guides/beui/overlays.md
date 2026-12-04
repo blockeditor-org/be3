@@ -169,7 +169,7 @@ subtree of its own: the core keeps the scrim's node and lays it beneath the
 content over what the layer makes inert (the window, or the node it hangs
 from), counts it in the layer's covers for presses and embeds, makes the layer
 modal to assistive technology while it dims, and hands it to a host that paints
-scrims itself across other apps (`Context::hosts_scrims`) as a colour and a
+scrims itself across other apps (`Context::windows().hosts_scrims()`) as a colour and a
 radius. `Modal`, `Dialog`, `ModalSheet`, `Window` and the command palette place
 one from their `scrim` colour.
 

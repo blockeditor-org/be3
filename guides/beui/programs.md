@@ -210,7 +210,7 @@ tools pin a Pick toggle and every tool pins Close to the dock's bar.
 - **Whose inspector.** The chords (Ctrl+Shift+I, C, M, F) belong to the
   innermost document with the keyboard; while focus is on a node that forwards
   keys (be-host's app region) they go to that app. A document with no main
-  window (`Context::shows_main` false: an app, the DRM session) gets an
+  window (`Context::windows().shows_main()` false: an app, the DRM session) gets an
   inspector with no Program tab, drawn over the right edge of the window that
   has the keyboard.
 - **Drag** lists what the program's drag board carries and every fixed place it

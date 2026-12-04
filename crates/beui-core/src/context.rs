@@ -15,7 +15,7 @@ use crate::input::InputState;
 use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
-use crate::window::{Appearance, WindowHosting};
+use crate::window::Appearance;
 use beui_text_layout::Galley;
 use beui_types::Event;
 use beui_types::NodeId;
@@ -24,7 +24,7 @@ use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, ImeArea, KeyChord};
 use beui_types::{FontId, TextLayout};
-use beui_types::{HostPlacement, WindowId, WindowReport, WindowRequest};
+use beui_types::{WindowId, WindowReport, WindowRequest};
 use beui_types::{Pos2, Rect, pos2};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
@@ -61,6 +61,7 @@ struct Inner {
 }
 
 pub use crate::context_accessibility::ContextAccessibility;
+pub use crate::context_windows::ContextWindows;
 pub use crate::pacing::Pacing;
 pub use crate::platform_requests::ContextRequests;
 pub use crate::simulation::{InputSimulation, Simulation};
@@ -506,7 +507,7 @@ impl Context {
             ),
             self.inner.input.borrow().pointer.window,
         );
-        let main_size = self.window_size(WindowId::MAIN).unwrap_or(Vec2::ZERO);
+        let main_size = self.inner.windows.size(WindowId::MAIN).unwrap_or(Vec2::ZERO);
         let mut windows = vec![WindowOutput {
             id: WindowId::MAIN,
             size: main_size,
@@ -753,44 +754,19 @@ impl Context {
             .push(request);
     }
 
-    pub fn opens_windows(&self) -> bool {
-        self.inner.windows.window_hosting.get() == WindowHosting::Any
-    }
-
-    pub fn window_hosting(&self) -> WindowHosting {
-        self.inner.windows.window_hosting.get()
-    }
-
-    pub fn set_window_hosting(&self, hosting: WindowHosting) {
-        self.inner.windows.window_hosting.set(hosting);
-    }
-
-    pub fn shows_main(&self) -> bool {
-        self.inner.windows.shows_main.get()
-    }
-
     pub(crate) fn keyboard_in_a_window(&self) -> bool {
         self.inner.windows.keyboard_in_a_window.get()
     }
 
-    pub fn set_keyboard_in_a_window(&self, own: bool) {
-        self.inner.windows.keyboard_in_a_window.set(own);
-    }
-
-    pub fn set_shows_main(&self, shows: bool) {
-        self.inner.windows.shows_main.set(shows);
-    }
-
-    pub fn hosts_scrims(&self) -> bool {
-        self.inner.windows.hosts_scrims.get()
-    }
-
-    pub fn set_hosts_scrims(&self, hosts: bool) {
-        self.inner.windows.hosts_scrims.set(hosts);
-    }
-
     /// Lets `window`'s escaping overlays out of its rectangle (`beui_types::LayerSpace`).
     /// In the app protocol this is the view's anchor space.
+    /// The windows the context knows and shows, as its host and platform configure and report
+    /// them: which windows it may open and whether it shows the main one, the layer spaces of
+    /// the host's layers, and each window's size, placement and origin.
+    pub fn windows(&self) -> &ContextWindows {
+        &self.inner.windows
+    }
+
     pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
         let mut spaces = self.inner.windows.layer_spaces.borrow_mut();
         let held = spaces.get(&window).copied();
@@ -803,15 +779,6 @@ impl Context {
         };
         drop(spaces);
         self.request_repaint();
-    }
-
-    pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
-        self.inner
-            .windows
-            .layer_spaces
-            .borrow()
-            .get(&window)
-            .copied()
     }
 
     pub(crate) fn layer_spaces(&self) -> be_lib_stable_hash::HashMap<WindowId, LayerSpace> {
@@ -830,20 +797,12 @@ impl Context {
         self.inner.windows.take_dismissals()
     }
 
-    pub fn layer_target(&self, id: u64) -> Option<(WindowId, HostTransform)> {
-        self.inner.windows.layer_target(id)
-    }
-
     pub(crate) fn show_escaped(
         &self,
         escaped: Vec<EscapedOutput>,
         targets: Vec<(u64, WindowId, HostTransform)>,
     ) {
         self.inner.windows.set_escaped(escaped, targets);
-    }
-
-    pub fn window_size(&self, window: WindowId) -> Option<Vec2> {
-        self.inner.windows.size(window)
     }
 
     pub(crate) fn window_pixels_per_point(&self, window: WindowId) -> f32 {
@@ -868,28 +827,12 @@ impl Context {
         }
     }
 
-    pub fn window_placement(&self, window: WindowId) -> Option<HostPlacement> {
-        self.inner.windows.placement(window)
-    }
-
-    pub fn window_origin(&self, window: WindowId) -> Option<Pos2> {
-        self.inner.windows.origin(window)
-    }
-
-    pub fn window_reported(&self, report: WindowReport) {
-        self.inner.windows.report(report);
-    }
-
     pub(crate) fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
         self.inner.windows.take_reports(of)
     }
 
     pub(crate) fn set_keyboard_window(&self, window: WindowId) {
         self.inner.windows.keyboard_window.set(window);
-    }
-
-    pub fn keyboard_window(&self) -> WindowId {
-        self.inner.windows.keyboard_window.get()
     }
 
     pub fn show_window(
@@ -1136,7 +1079,7 @@ impl Context {
     }
 
     pub(crate) fn shows_window(&self, window: WindowId) -> bool {
-        !window.is_main() || self.shows_main()
+        !window.is_main() || self.inner.windows.shows_main()
     }
 
     /// Settles the frame's moves (`PaintRecorder::settle`), reporting the damage of what is

@@ -139,7 +139,6 @@ fn AnchoredPopover(
     let room = create_memo(move || {
         let area = beui::native::try_with_document(|document| {
             document
-                .context()?
                 .layer_space(window.unwrap_or(beui::WindowId::MAIN))
                 .map(|space| space.area())
         })

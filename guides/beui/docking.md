@@ -429,11 +429,11 @@ beui-view's `window` module: `WindowHandle` and `use_window` (the window somethi
   `Resize`, `Raise`, `BeginMove`, `Place`, `Close`), and the host answers with `WindowReport`s
   (`Resized`, `Placed`, `Moved`, `Rastered`, `Focused`, `Closed`) applied before the frame lays
   out. A `WindowPlacement::Host` is opaque to the program: store it from `Placed` and hand it back.
-- **Hosting** (`Context::window_hosting`): `None`, every `Window` is an overlay in the main window;
-  `Any`, a layer opens every window (space; `Context::opens_windows` is true only here); `Placed`,
+- **Hosting** (`Context::windows().window_hosting()`): `None`, every `Window` is an overlay in the main window;
+  `Any`, a layer opens every window (space; `Context::windows().opens_windows()` is true only here); `Placed`,
   the platform opens only windows opened with a placement it handed out (an app's views), the rest
   are overlays inside their window. Hosting may change while running, and a `Window` follows. A
-  platform with no main window of its own calls `Context::set_shows_main(false)`.
+  platform with no main window of its own calls `Context::windows().set_shows_main(false)`.
 
 A `Window` is an `Overlay` with a window spec, so a program looks the same hosted or not. While it
 is an overlay it may hang from an `owner` node (a reactive prop: an owner built after the window

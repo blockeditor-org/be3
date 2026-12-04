@@ -129,7 +129,7 @@ impl Document {
     /// Where the open windows of its own placed over `window` are, in its points: through
     /// where the host shows both once it said, else where they were placed.
     pub(crate) fn windows_over(&self, window: WindowId) -> Vec<Rect> {
-        let origin = |id| self.context().and_then(|ctx| ctx.window_origin(id));
+        let origin = |id| self.context().and_then(|ctx| ctx.windows().origin(id));
         self.windows
             .nodes
             .iter()
@@ -259,7 +259,7 @@ impl Document {
         if let Some(max) = spec.fit {
             return Some(self.windows.fitted.get(&window).copied().unwrap_or(max));
         }
-        let reported = self.context().and_then(|ctx| ctx.window_size(window));
+        let reported = self.context().and_then(|ctx| ctx.windows().size(window));
         Some(reported.unwrap_or(spec.size))
     }
 
@@ -434,7 +434,7 @@ impl Document {
     }
 
     pub(crate) fn follow_windows(&mut self, ctx: &Context) {
-        let hosting = ctx.window_hosting();
+        let hosting = ctx.windows().window_hosting();
         let opens = hosting == super::WindowHosting::Any;
         let placed = hosting == super::WindowHosting::Placed;
         if opens != self.windows.opens.get_untracked()
@@ -795,7 +795,7 @@ impl Document {
                 continue;
             }
             let wanted = self.windows.wanted.insert(*window, size);
-            if wanted != Some(size) && ctx.window_size(*window) != Some(size) {
+            if wanted != Some(size) && ctx.windows().size(*window) != Some(size) {
                 ctx.request_window(WindowRequest::Resize {
                     window: *window,
                     size,
