@@ -270,7 +270,9 @@ impl Layer for Drive {
             }
             session.start_pending(self.tap, &view, frame);
         }
-        context.drive().set_overflows_wanted(session.reading_overflows(self.tap));
+        context
+            .drive()
+            .set_overflows_wanted(session.reading_overflows(self.tap));
         session.push_steps(self.tap, incoming);
     }
 
@@ -1603,7 +1605,10 @@ impl Session {
                 Ok(Started::Phase(Phase::Components))
             }
             "hit" => {
-                frame.context.drive().request_hit(program_point(argument(0)?)?);
+                frame
+                    .context
+                    .drive()
+                    .request_hit(program_point(argument(0)?)?);
                 Ok(Started::Phase(Phase::Hitting))
             }
             "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),
