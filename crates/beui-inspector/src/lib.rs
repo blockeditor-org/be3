@@ -1204,7 +1204,7 @@ fn draw_drags(painter: &Painter, target: &Document, scale: f32) {
 }
 
 fn flashes(painter: &Painter, target: &Document, flashes: &Flashes, scale: f32) {
-    let now = target.now();
+    let now = painter.ctx().now();
     for (id, at) in flashes.changes() {
         let Some(rect) = target.node_rect(id) else {
             continue;

@@ -445,6 +445,9 @@ impl Document {
         }
     }
 
+    /// Asks the context showing the document for a frame after `delay`: what an editor or view
+    /// that holds a document and no context (be-sdk-beui's editors) asks through, and nothing
+    /// while the document is shown nowhere.
     pub fn request_repaint_after(&self, delay: std::time::Duration) {
         if let Some((ctx, _, _)) = &self.viewport {
             ctx.request_repaint_after(delay);
@@ -1060,6 +1063,8 @@ impl Document {
         }
     }
 
+    /// The scale of the simulated screen the document is shown on, 1 on none: what views read.
+    /// The platform's and the inspector's side, which sets it, is `Context::screen_scale`.
     pub fn screen_scale(&self) -> f32 {
         self.shown_screen().map_or(1.0, |placement| placement.scale)
     }
@@ -1068,7 +1073,9 @@ impl Document {
         self.placement.and_then(|(_, placement)| placement)
     }
 
-    pub fn now(&self) -> Instant {
+    /// The frame's time as the document sees it. Outside beui-core, views read it with
+    /// `timer::now` and platforms with `Context::now`.
+    pub(crate) fn now(&self) -> Instant {
         self.context()
             .map_or(self.now, |context| context.now().max(self.now))
     }
@@ -1687,6 +1694,8 @@ impl Document {
             })
     }
 
+    /// The pixels per point the document was last shown at: what views read. The platform's
+    /// side, with its setter, is `Context::pixels_per_point`.
     pub fn pixels_per_point(&self) -> f32 {
         self.viewport.as_ref().map_or(1.0, |(_, _, scale)| *scale)
     }
