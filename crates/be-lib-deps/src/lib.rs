@@ -158,6 +158,8 @@ pub fn fetch(checkout: &Path, pinned: &Pinned) -> Result<PathBuf, String> {
             "--location",
             "--proto",
             "=https",
+            "--proto-redir",
+            "=https",
         ])
         .args([
             "--connect-timeout",
@@ -233,6 +235,14 @@ fn curl(key: &str, arguments: &[&str]) -> Result<std::process::Output, String> {
 }
 
 fn upload_one(key: &str, file: &Local) -> Result<(), String> {
+    let actual = sha256_file(&file.path)?;
+    if actual != file.sha256 {
+        return Err(format!(
+            "{} hashes to {actual}, not the {} it is pinned as; not uploading it",
+            file.path.display(),
+            file.sha256
+        ));
+    }
     let url = format!("{STORAGE}{}", file.sha256);
     let checksum = format!("Checksum: {}", file.sha256.to_ascii_uppercase());
     let path = file.path.to_string_lossy();
