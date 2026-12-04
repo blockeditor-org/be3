@@ -245,7 +245,7 @@ impl Drive {
 impl Layer for Drive {
     fn attach(&mut self, context: &Context) {
         context.accessibility().keep(true);
-        context.set_automated(true);
+        context.drive().set_automated(true);
         self.context = Some(context.clone());
     }
 
@@ -270,7 +270,7 @@ impl Layer for Drive {
             }
             session.start_pending(self.tap, &view, frame);
         }
-        context.want_overflows(session.reading_overflows(self.tap));
+        context.drive().want_overflows(session.reading_overflows(self.tap));
         session.push_steps(self.tap, incoming);
     }
 
@@ -1419,7 +1419,7 @@ impl Session {
                     "off" => true,
                     other => return Err(format!("hurry takes on or off, not {other}")),
                 };
-                frame.context.set_hurried(!self.unhurried);
+                frame.context.drive().set_hurried(!self.unhurried);
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "present" => {
@@ -1428,7 +1428,7 @@ impl Session {
                     "now" => false,
                     other => return Err(format!("present takes late or now, not {other}")),
                 };
-                frame.context.set_presents_late(self.presents_late);
+                frame.context.drive().set_presents_late(self.presents_late);
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hold" => {
@@ -1448,7 +1448,7 @@ impl Session {
                         Some(name.to_owned())
                     }
                 };
-                frame.context.set_held(self.held.clone());
+                frame.context.drive().set_held(self.held.clone());
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "step" => {
@@ -1599,11 +1599,11 @@ impl Session {
                 {
                     return Err("usage: comps [--internals]".to_owned());
                 }
-                frame.context.request_comps(!arguments.is_empty());
+                frame.context.drive().request_comps(!arguments.is_empty());
                 Ok(Started::Phase(Phase::Components))
             }
             "hit" => {
-                frame.context.request_hit(program_point(argument(0)?)?);
+                frame.context.drive().request_hit(program_point(argument(0)?)?);
                 Ok(Started::Phase(Phase::Hitting))
             }
             "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),

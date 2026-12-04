@@ -220,8 +220,8 @@ pub(crate) fn begin(context: &beui::native::Context) {
         wall: Some(beui::reactive::wall_clock()),
         seen: context.pacing().seen(),
         clock_stopped: context.clock_stopped(),
-        presents_late: context.presents_late(),
-        held: context.held(),
+        presents_late: context.drive().presents_late(),
+        held: context.drive().held(),
         ..Frame::default()
     };
     frame.preferences = context.preferences();

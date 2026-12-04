@@ -4,7 +4,7 @@ struct Hurrying(Signal<Vec<bool>>);
 
 impl Program for Hurrying {
     fn update(&mut self, context: &Context, _rect: Rect) {
-        let hurried = context.hurried();
+        let hurried = context.drive().hurried();
         self.0.update(|seen| seen.push(hurried));
     }
 }

@@ -377,7 +377,7 @@ struct Shell {
     document: Document,
     view: HostUiStore,
     core: HostCore,
-    /// Whether the last frame was hurried (`Context::hurried`), which `busy` needs: only then
+    /// Whether the last frame was hurried (`Drive::hurried`), which `busy` needs: only then
     /// does the host seal what its blocks owe at once.
     hurried: bool,
 }
@@ -450,7 +450,7 @@ impl beui::native::Program for Shell {
             context.pacing().last_prepared(),
         );
         frame::begin(context);
-        self.hurried = context.hurried();
+        self.hurried = context.drive().hurried();
         if self.hurried {
             be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
         }

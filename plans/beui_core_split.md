@@ -62,7 +62,7 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
    `ContextRequests` (`platform_requests.rs`).
 9. Done: `Context`'s windows (the main one's state and requests, the others it knows and shows,
    layer spaces, escaped layers, window requests) are `ContextWindows` (`context_windows.rs`).
-10. Done: `Context`'s drive queries and actions are `DriveQueries` (`context_drive.rs`); its
+10. Done: `Context`'s drive queries, holds and actions are `DriveState` (`context_drive.rs`); its
     accessibility fragments, actions and kept dump are `ContextAccessibility`
     (`context_accessibility.rs`).
 11. Done: what `Context` does with its windows' state (each window's requests, reports, the

@@ -426,3 +426,83 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.layer_target(id)
     }
 }
+
+/// What a driver asks of a context's program (`Context::drive`). The holds it sets (hurried,
+/// presents late, held) are honoured only while automated.
+pub struct Drive<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl Drive<'_> {
+    /// Says whether the program's input comes from a driver, not a person.
+    pub fn set_automated(&self, automated: bool) {
+        self.context.inner.drive.automated.set(automated);
+    }
+
+    /// Whether the program's input comes from a driver, not a person.
+    pub fn automated(&self) -> bool {
+        self.context.inner.drive.automated.get()
+    }
+
+    /// Says whether each frame keeps the overflows layout finds for a driver to read.
+    pub fn want_overflows(&self, wanted: bool) {
+        self.context.inner.drive.overflows_wanted.set(wanted);
+    }
+
+    /// Whether each frame keeps the overflows layout finds for a driver to read.
+    pub fn wants_overflows(&self) -> bool {
+        self.context.inner.drive.overflows_wanted.get()
+    }
+
+    /// Says whether frames come as fast as they settle rather than at the display's pace
+    /// (`drive hurry`).
+    pub fn set_hurried(&self, hurried: bool) {
+        self.context.inner.drive.unhurried.set(!hurried);
+    }
+
+    /// Whether frames come as fast as they settle: automated and not asked otherwise.
+    pub fn hurried(&self) -> bool {
+        self.automated() && !self.context.inner.drive.unhurried.get()
+    }
+
+    /// Has the program take in what it hears from programs of its own (be-host's apps) only
+    /// at the start of the next frame, so a frame is drawn between an app's layout and its
+    /// present (`drive present late`).
+    pub fn set_presents_late(&self, late: bool) {
+        self.context.inner.drive.presents_late.set(late);
+    }
+
+    /// Whether the program takes in its own programs' presents a frame late, while automated.
+    pub fn presents_late(&self) -> bool {
+        self.automated() && self.context.inner.drive.presents_late.get()
+    }
+
+    /// Has the program hold back everything one of its own programs sends it (a be-host app,
+    /// by its id) until this is cleared, as though that program were slow to answer
+    /// (`drive hold`): a test's way to make what it sends arrive late.
+    pub fn set_held(&self, held: Option<String>) {
+        *self.context.inner.drive.held.borrow_mut() = held;
+    }
+
+    /// The program of its own whose messages are held back, while automated.
+    pub fn held(&self) -> Option<String> {
+        match self.automated() {
+            true => self.context.inner.drive.held.borrow().clone(),
+            false => None,
+        }
+    }
+
+    /// Asks the next frame for each document's component tree, with internals or without.
+    pub fn request_comps(&self, internals: bool) {
+        self.context.inner.drive.comps_query.set(Some(internals));
+        self.context.inner.drive.comps_answers.borrow_mut().clear();
+        self.context.request_repaint();
+    }
+
+    /// Asks the next frame what `pos` hits.
+    pub fn request_hit(&self, pos: Pos2) {
+        self.context.inner.drive.hit_query.set(Some(pos));
+        self.context.inner.drive.hit_answers.borrow_mut().clear();
+        self.context.request_repaint();
+    }
+}

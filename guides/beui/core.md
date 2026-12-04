@@ -399,9 +399,9 @@ behind `Context`'s methods:
 - `WindowsState` (`context_windows.rs`): its windows (the main one's state
   and requests, the others it knows and shows, layer spaces and escaped
   layers), and what it does with them.
-- `DriveQueries` (`context_drive.rs`): what a driver asks of a running program
-  (hits, components, overflows), and the actions it publishes and is asked to
-  run.
+- `DriveState` (`context_drive.rs`): what a driver asks of a running program
+  (hits, components, overflows, whether input is automated, the frames and
+  messages it holds back), and the actions it publishes and is asked to run.
 - `AccessibilityState` (`context_accessibility.rs`): its accessibility
   fragments, actions and kept dump.
 - `PaintRecorder` (`paint_recorder.rs`): what its documents paint in a frame
@@ -410,11 +410,11 @@ behind `Context`'s methods:
 - `Scale` (`scale.rs`): the platform's pixels per point, the zoom, and what
   applies.
 - `PacingState` (`pacing.rs`): whether its window is seen, the refresh interval,
-  the next present, and what a driver holds back.
+  the next present and the last prepared frame: display pacing only.
 
 Each of these concerns a platform or host reaches is a handle `Context` lends
 (`ctx.windows()`, `requests()`, `accessibility()`, `simulation()`, `pacing()`,
-`software_keyboard()`), a thin value borrowing the context that holds all of the
+`drive()`, `software_keyboard()`), a thin value borrowing the context that holds all of the
 concern's methods, those that ask for a frame included; nothing stays on
 `Context` only because it asks for a frame. `Context` keeps the frame's own
 request API (fullscreen, closing and raising a window, the cursor, the input

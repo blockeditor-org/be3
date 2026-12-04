@@ -3,21 +3,15 @@
 //! back (`drive hurry`, `drive present late`, `drive hold`). `Context` reads the driver's
 //! holds only while automated.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-/// A context's pacing (`Context::pacing`). The driver's holds it keeps (`unhurried`,
-/// `presents_late`, `held`) are read on `Context`, which honours them only while automated.
+/// A context's pacing (`Context::pacing`).
 pub(crate) struct PacingState {
     pub(crate) seen: Cell<bool>,
     pub(crate) refresh_interval: Cell<Option<Duration>>,
     pub(crate) next_present: Cell<Option<Instant>>,
     pub(crate) prepared: Cell<Option<Instant>>,
-    /// A driver asked for frames at the display's pace, not as fast as they settle.
-    pub(crate) unhurried: Cell<bool>,
-    pub(crate) presents_late: Cell<bool>,
-    /// The program of its own whose messages a driver holds back.
-    pub(crate) held: RefCell<Option<String>>,
 }
 
 impl Default for PacingState {
@@ -27,9 +21,6 @@ impl Default for PacingState {
             refresh_interval: Cell::new(None),
             next_present: Cell::new(None),
             prepared: Cell::new(None),
-            unhurried: Cell::new(false),
-            presents_late: Cell::new(false),
-            held: RefCell::new(None),
         }
     }
 }

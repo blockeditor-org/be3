@@ -237,7 +237,7 @@ struct RootShell {
     /// the root took before beui's document could hear it: the desktop host counts the time to
     /// lock the screen and turn the displays off from the document's input.
     active: bool,
-    /// Whether the last frame was hurried (`Context::hurried`), as be-host's own UI keeps it:
+    /// Whether the last frame was hurried (`Drive::hurried`), as be-host's own UI keeps it:
     /// the block stack seals what its blocks owe at once, and `busy` waits for that.
     hurried: bool,
 }
@@ -532,7 +532,7 @@ impl RootShell {
         // or a screen reader asks for the tree. A frame follows the one that starts it, which
         // the root answers with its whole tree once its surfaces and apps described theirs.
         let describing = context.accessibility().active()
-            && (context.automated() || context.accessibility().requested());
+            && (context.drive().automated() || context.accessibility().requested());
         if describing && !self.describing {
             context.request_repaint();
         }
@@ -556,8 +556,8 @@ impl RootShell {
                 .any(be_host_runtime::Forwarded::phone_layout),
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
             // `drive present late`).
-            held: context.held(),
-            presents_late: context.presents_late(),
+            held: context.drive().held(),
+            presents_late: context.drive().presents_late(),
             clock_stopped: context.clock_stopped(),
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -822,7 +822,7 @@ impl beui::native::Program for RootShell {
         if std::mem::take(&mut self.active) {
             self.document.note_input();
         }
-        let was_hurried = std::mem::replace(&mut self.hurried, context.hurried());
+        let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
             be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
             // The host's own stack seals in every hurried frame; the root, and through it the

@@ -283,7 +283,7 @@ on without it, sending it input and views. `drive hold off` hands over what it h
 The root holds back an app of its own the same way (`frame-request.held`).
 
 A driven program takes shortcuts a person never sees so that it settles sooner: be-host seals
-edits at once instead of after the usual pause (`Context::hurried`). `drive hurry off` turns
+edits at once instead of after the usual pause (`Drive::hurried`). `drive hurry off` turns
 them off, to time what a person waits for:
 `drive hurry off; drive --no-settle click TARGET; time drive wait TEXT`.
 

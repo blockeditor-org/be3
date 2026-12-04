@@ -56,14 +56,14 @@ struct Inner {
     simulation: crate::simulation::SimulationState,
     services: crate::platform_requests::RequestsState,
     windows: crate::context_windows::WindowsState,
-    drive: crate::context_drive::DriveQueries,
+    drive: crate::context_drive::DriveState,
     accessibility: crate::context_accessibility::AccessibilityState,
 }
 
 mod handles;
 
 pub use crate::simulation::InputSimulation;
-pub use handles::{Accessibility, Pacing, Requests, Simulation, Windows};
+pub use handles::{Accessibility, Drive, Pacing, Requests, Simulation, Windows};
 
 impl Inner {
     fn wake(&self) {
@@ -112,7 +112,7 @@ impl Context {
                 services: crate::platform_requests::RequestsState::new(),
                 windows: crate::context_windows::WindowsState::new(),
                 accessibility: crate::context_accessibility::AccessibilityState::new(),
-                drive: crate::context_drive::DriveQueries::new(),
+                drive: crate::context_drive::DriveState::new(),
             }),
         }
     }
@@ -135,53 +135,11 @@ impl Context {
         Accessibility { context: self }
     }
 
-    pub fn set_automated(&self, automated: bool) {
-        self.inner.drive.automated.set(automated);
-    }
-
-    pub fn automated(&self) -> bool {
-        self.inner.drive.automated.get()
-    }
-
-    pub fn want_overflows(&self, wanted: bool) {
-        self.inner.drive.overflows_wanted.set(wanted);
-    }
-
-    pub fn wants_overflows(&self) -> bool {
-        self.inner.drive.overflows_wanted.get()
-    }
-
-    pub fn set_hurried(&self, hurried: bool) {
-        self.inner.pacing.unhurried.set(!hurried);
-    }
-
-    pub fn hurried(&self) -> bool {
-        self.automated() && !self.inner.pacing.unhurried.get()
-    }
-
-    /// Has a driven program take in what it hears from programs of its own (be-host's apps)
-    /// only at the start of the next frame, so a frame is drawn between an app's layout and
-    /// its present (`drive present late`).
-    pub fn set_presents_late(&self, late: bool) {
-        self.inner.pacing.presents_late.set(late);
-    }
-
-    pub fn presents_late(&self) -> bool {
-        self.automated() && self.inner.pacing.presents_late.get()
-    }
-
-    /// Has a driven program hold back everything one of its own programs sends it (a be-host
-    /// app, by its id) until this is cleared, as though that program were slow to answer
-    /// (`drive hold`): a test's way to make what it sends arrive late.
-    pub fn set_held(&self, held: Option<String>) {
-        *self.inner.pacing.held.borrow_mut() = held;
-    }
-
-    pub fn held(&self) -> Option<String> {
-        match self.automated() {
-            true => self.inner.pacing.held.borrow().clone(),
-            false => None,
-        }
+    /// What a driver asks of the program: whether its input is automated, whether overflows
+    /// are kept, how its frames and its own programs' messages are held, and where a point
+    /// hits.
+    pub fn drive(&self) -> Drive<'_> {
+        Drive { context: self }
     }
 
     /// How the context's frames are paced: whether its window is seen, the display's refresh
@@ -260,12 +218,6 @@ impl Context {
         self.inner.drive.action_requests.borrow().clone()
     }
 
-    pub fn request_comps(&self, internals: bool) {
-        self.inner.drive.comps_query.set(Some(internals));
-        self.inner.drive.comps_answers.borrow_mut().clear();
-        self.request_repaint();
-    }
-
     pub(crate) fn comps_query(&self) -> Option<bool> {
         self.inner.drive.comps_query.get()
     }
@@ -280,12 +232,6 @@ impl Context {
             .overflows
             .borrow_mut()
             .extend_from_slice(found);
-    }
-
-    pub fn request_hit(&self, pos: Pos2) {
-        self.inner.drive.hit_query.set(Some(pos));
-        self.inner.drive.hit_answers.borrow_mut().clear();
-        self.request_repaint();
     }
 
     pub(crate) fn hit_query(&self) -> Option<Pos2> {
@@ -565,7 +511,7 @@ impl Context {
             accessibility,
             actions: {
                 let published = std::mem::take(&mut *self.inner.drive.actions.borrow_mut());
-                match self.automated() {
+                match self.drive().automated() {
                     true => self
                         .every_document_action()
                         .into_iter()

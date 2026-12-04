@@ -31,7 +31,7 @@ struct Region {
 
 pub fn describe(context: &beui::native::Context) {
     let on = context.accessibility().active()
-        && (context.automated() || context.accessibility().requested());
+        && (context.drive().automated() || context.accessibility().requested());
     let was = DESCRIBING.with(|describing| describing.replace(on));
     if !on {
         return;
