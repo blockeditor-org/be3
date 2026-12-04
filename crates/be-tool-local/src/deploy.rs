@@ -27,7 +27,7 @@ release keystore under the id and label --android-id and --android-label give
 (com.be3.host and be-host), so it installs beside CI's com.be3.host.ci. They go
 to data/BUILD/app/ beside a page linking them, and once the server runs the build,
 live/downloads.html is that unlinked page. It is not
-read back from the mirror, whose CDN may hold the last one until it is purged.
+read back from the mirror, whose CDN may hold the last one for a few seconds.
 
   --dry-run      print what it would do, uploading and changing nothing
   --allow-dirty  deploy a working tree that differs from its commit
@@ -38,13 +38,11 @@ read back from the mirror, whose CDN may hold the last one until it is purged.
   --skip-android    build and upload every download but the APK, which needs no keystore
 
 ./scripts/deploy asks at a terminal for any key it lacks and saves it in
-~/.config/be3: the storage zone's password (be-app-storage-key), the API
-key (bunny-api-key, required when publishing live pages) and the release keystore
-(android-release-keystore.base64), which it can make anew.
+~/.config/be3: the storage zone's password (be-app-storage-key) and the release
+keystore (android-release-keystore.base64), which it can make anew.
 
 Environment:
   BUNNY_STORAGE_KEY   the storage zone's password (be-app zone password for deployment artifacts)
-  BUNNY_API_KEY       the account's API key, to purge mutable entry points from the CDN
   BE3_DEPLOY_STORAGE  where be and the downloads go (https://la.storage.bunnycdn.com/be-app)
   BE3_DEPLOY_MIRROR   where it is read back from (https://be3.pfg.pw)
   BE3_DEPLOY_HOST     the server, for ssh and scp (root@api.be3.pfg.pw)
@@ -232,20 +230,6 @@ fn run(options: &mut Options) -> Result<(), String> {
         String::new()
     };
     let web = web.as_ref();
-    let publishes_pages = !options.skip_server
-        && (web.is_some()
-            || !options.skip_be
-            || (!options.skip_downloads && !options.downloads.is_empty()));
-    let api_key = if publishes_pages && !options.dry_run {
-        secret(
-            "BUNNY_API_KEY",
-            "bunny-api-key",
-            "the Bunny account's API key, to purge mutable entry points from the CDN",
-        )?
-    } else {
-        String::new()
-    };
-
     if let Some(web) = web {
         let id = read_build(&web.join("build-info.json"))?;
         if id != build {
@@ -416,7 +400,6 @@ fn run(options: &mut Options) -> Result<(), String> {
             "text/html; charset=utf-8",
             false,
         )?;
-        purge_pages(options, &client, &api_key, &mirror, &["index.html", ""])?;
     }
 
     if page.is_some() && options.skip_server {
@@ -432,13 +415,6 @@ fn run(options: &mut Options) -> Result<(), String> {
             "text/html; charset=utf-8",
             false,
         )?;
-        purge_pages(
-            options,
-            &client,
-            &api_key,
-            &mirror,
-            &["live/downloads.html"],
-        )?;
         println!("the downloads for build {build} are at {mirror}/live/downloads.html");
     }
 
@@ -450,7 +426,6 @@ fn run(options: &mut Options) -> Result<(), String> {
             "text/plain; charset=utf-8",
             false,
         )?;
-        purge_pages(options, &client, &api_key, &mirror, &[BE_RELEASE])?;
     } else if !options.skip_be {
         println!(
             "the server still runs its last build, so {mirror}/{BE_RELEASE} still names that one's be"
@@ -764,19 +739,6 @@ fn download_page(build: &str, downloads: &[Download], prefix: &str) -> String {
     })
 }
 
-fn purge(client: &Storage, api_key: &str, url: &str) -> Result<(), String> {
-    let api = "https://api.bunny.net/purge";
-    client
-        .agent(api)
-        .post(api)
-        .query("url", url)
-        .set("AccessKey", api_key)
-        .call()
-        .map_err(|error| format!("purging {url} from the CDN failed: {error}"))?;
-    println!("purged {url}");
-    Ok(())
-}
-
 fn web_entry_point(build: &str) -> String {
     crate::web_page::page(
         crate::web_page::Page::Host,
@@ -833,24 +795,6 @@ fn web_content_type(path: &Path) -> &'static str {
         Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     }
-}
-
-fn purge_pages(
-    options: &Options,
-    client: &Storage,
-    key: &str,
-    mirror: &str,
-    paths: &[&str],
-) -> Result<(), String> {
-    for path in paths {
-        let url = format!("{mirror}/{path}");
-        if options.dry_run {
-            println!("purge {url}");
-        } else {
-            purge(client, key.trim(), &url)?;
-        }
-    }
-    Ok(())
 }
 
 fn head_tree(repository: &Path) -> Result<String, String> {

@@ -304,7 +304,7 @@ platform in release in one buck2 command, then:
    (guides/apps/runtime.md, "Headless");
 3. copies `be-server` and `build-info.json` to the VPS, stops the units, swaps the files and
    starts them;
-4. then publishes the mutable files and purges them from the CDN: `/index.html` with a
+4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html` and
    `live/be-release`, the build id `./scripts/be` downloads `be` for (guides/tracker.md). Nothing
    else outside `data/` changes. The page registers the bundle's own `data/BUILD/web/sw.js` with
@@ -322,18 +322,18 @@ isolation headers or its service worker lacks `Service-Worker-Allowed`.
 
 ### Keys
 
-After the build, a Rust step loads `BUNNY_STORAGE_KEY` (the `be-app` zone's password),
-`BUNNY_API_KEY` (for purges) and the Android release keystore (`BE3_ANDROID_RELEASE_KEYSTORE`, a
-path), asking at a terminal for any that are missing and saving them in `~/.config/be3`. It
+After the build, a Rust step loads `BUNNY_STORAGE_KEY` (the `be-app` zone's password) and the
+Android release keystore (`BE3_ANDROID_RELEASE_KEYSTORE`, a path), asking at a terminal for any that are missing and saving them in `~/.config/be3`. It
 signs the APK locally; no key enters a remote build action. Keep a backup of the keystore:
 installed apps accept updates only with the same certificate.
 
-The workflow's `deploy` environment holds them as `BE3_DEPLOY_BUNNY_STORAGE_KEY`,
-`BE3_DEPLOY_BUNNY_API_KEY` and `BE3_ANDROID_RELEASE_KEYSTORE` (the keystore's base64), with
+The workflow's `deploy` environment holds them as `BE3_DEPLOY_BUNNY_STORAGE_KEY` and
+`BE3_ANDROID_RELEASE_KEYSTORE` (the keystore's base64), with
 `BE3_DEPLOY_SSH_KEY`, the CI deploy key, a key made for deploys alone whose public half is the
 "CI deploy key" entry among `root`'s keys in `servers/common.nix` (deployed to the server like
-any change there, guides/servers.md), `BE3_DEPLOY_KNOWN_HOSTS`, the VPS's `known_hosts` line,
-and the build server's `BE3_NL_TOKEN` (guides/build_server.md).
+any change there, guides/servers.md), `BE3_DEPLOY_KNOWN_HOSTS`, the VPS's `known_hosts` line
+for its ed25519 host key (`api.be3.pfg.pw ssh-ed25519 AAAA...`: on the server,
+`echo "api.be3.pfg.pw $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"`), and the build server's `BE3_NL_TOKEN` (guides/build_server.md).
 
 ### The CDN
 
@@ -341,9 +341,9 @@ These are settings of the Bunny pull zone, not something the uploader can set:
 
 | Paths | Headers and caching |
 | --- | --- |
-| `/data/*`, `/`, `/index.html` | `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` |
-| `/data/*` | CDN TTL one year; `Cache-Control: public, max-age=31536000, immutable`; `Service-Worker-Allowed: /` |
-| `/`, `/index.html`, `/live/*` | CDN TTL one hour; `Cache-Control: no-cache` to browsers |
+| everything | `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Service-Worker-Allowed: /` |
+| everything (the zone's default) | CDN and browser cache one year, since every path under `data/` is immutable |
+| `/`, `/index.html`, `/live/*` (an edge rule) | CDN cache 10 seconds; `Cache-Control: no-cache` to browsers |
 
 The zone resolves directory indexes and keeps uploaded content types (`application/wasm`
 especially).

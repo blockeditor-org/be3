@@ -18,8 +18,8 @@
       # The owner's.
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE8XE24zrQ5Z5cBfeP3ZJeYjlY6e3vIfK2VU78G9uBXU"
       # CI deploy key: the Deploy workflow's (.github/workflows/deploy.yml, guides/hosting.md, Keys), a key of its
-      # own whose private half is the deploy environment's BE3_DEPLOY_SSH_KEY. Uncomment it with the public key.
-      # "ssh-ed25519 AAAA... be3-ci-deploy"
+      # own whose private half is the deploy environment's BE3_DEPLOY_SSH_KEY.
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAuZBb+3svCn9j92fDRSKHT8lWwA7Qi6C/wYyOluCZqb deploy_be3"
     ];
 
     networking.firewall = {
