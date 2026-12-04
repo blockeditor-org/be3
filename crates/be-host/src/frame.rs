@@ -232,7 +232,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
             developer: layers.layer(beui::PreferenceSource::Developer),
         },
     );
-    frame.screen_scale = context.screen_scale();
+    frame.screen_scale = context.simulation().screen_scale();
     frame.pixels_per_point = context.pixels_per_point() * frame.screen_scale;
     frame.opens_windows = context.opens_windows();
     be_host_runtime::begin_host_frame(frame);

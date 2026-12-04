@@ -16,7 +16,6 @@ use crate::input::InputState;
 use crate::paint::Recorded;
 use crate::painter::{Painter, PainterState, Scope, Shape};
 use crate::program::Waker;
-use crate::screen_simulation::ScreenSimulation;
 use crate::window::{Appearance, WindowHosting};
 use beui_types::Event;
 use beui_types::NodeId;
@@ -63,7 +62,7 @@ struct Inner {
 
 pub use crate::context_accessibility::ContextAccessibility;
 pub use crate::platform_requests::ContextRequests;
-pub use crate::simulation::InputSimulation;
+pub use crate::simulation::{InputSimulation, Simulation};
 
 impl Inner {
     fn wake(&self) {
@@ -528,7 +527,7 @@ impl Context {
         let (main, others) = self.inner.windows.states(
             self.inner.windows.main_state(
                 self.inner.keyboard.borrow().toggles(),
-                self.touch_emulation(),
+                self.inner.simulation.touch_emulation(),
             ),
             self.inner.input.borrow().pointer.window,
         );
@@ -977,14 +976,6 @@ impl Context {
         self.request_repaint();
     }
 
-    pub fn touch_emulation(&self) -> bool {
-        self.inner.simulation.touch_emulation.get()
-    }
-
-    pub fn set_touch_emulation(&self, enabled: bool) {
-        self.inner.simulation.touch_emulation.set(enabled);
-    }
-
     pub fn enable_keyboard(&self) {
         self.inner.keyboard.borrow_mut().enable();
     }
@@ -1049,33 +1040,10 @@ impl Context {
         change(&mut self.inner.keyboard.borrow_mut())
     }
 
-    pub fn mouse_simulation(&self) -> bool {
-        self.inner
-            .simulation
-            .input_simulation
-            .borrow()
-            .as_ref()
-            .is_some_and(|simulation| simulation.enabled())
-    }
-
-    pub fn set_input_simulation(&self, mut simulation: Box<dyn InputSimulation>) {
-        let (viewport, scale) = self.inner.simulation.simulation_area.get();
-        simulation.measure(viewport, scale);
-        *self.inner.simulation.input_simulation.borrow_mut() = Some(simulation);
-    }
-
-    pub fn input_simulation_mut<R>(
-        &self,
-        change: impl FnOnce(&mut dyn InputSimulation) -> R,
-    ) -> Option<R> {
-        let mut simulation = self.inner.simulation.input_simulation.borrow_mut();
-        simulation.as_deref_mut().map(change)
-    }
-
-    pub fn input_simulation_as<T: 'static, R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
-        let simulation = self.inner.simulation.input_simulation.borrow();
-        let simulation = simulation.as_deref()?.as_any().downcast_ref::<T>()?;
-        Some(read(simulation))
+    /// What the context simulates for development and tests: touch with the mouse, the
+    /// inspector's input simulation, and another screen's size and density.
+    pub fn simulation(&self) -> &Simulation {
+        &self.inner.simulation
     }
 
     pub fn measure_mouse_simulation(&self, viewport: Rect) -> f32 {
@@ -1087,10 +1055,6 @@ impl Context {
         };
         simulation.measure(viewport, scale);
         simulation.reserved()
-    }
-
-    pub fn show_mouse_simulation(&self, viewport: Rect) {
-        self.inner.simulation.mouse_viewport.set(Some(viewport));
     }
 
     fn paint_mouse_simulation(&self, viewport: Rect) {
@@ -1328,35 +1292,6 @@ impl Context {
         self.inner.scale.native()
     }
 
-    pub fn simulated_pixels_per_point(&self) -> Option<f32> {
-        self.inner.simulation.simulated_pixels_per_point.get()
-    }
-
-    pub fn set_simulated_pixels_per_point(&self, pixels_per_point: Option<f32>) {
-        self.inner
-            .simulation
-            .simulated_pixels_per_point
-            .set(pixels_per_point);
-    }
-
-    pub fn screen_simulation(&self) -> Option<ScreenSimulation> {
-        self.inner.simulation.screen_simulation.get()
-    }
-
-    /// The simulated screen's scale the inspector set; views read the one their document is
-    /// shown at, `Document::screen_scale`.
-    pub fn screen_scale(&self) -> f32 {
-        self.inner.simulation.screen_scale.get()
-    }
-
-    pub fn set_screen_scale(&self, scale: f32) {
-        self.inner.simulation.screen_scale.set(scale);
-    }
-
-    pub fn set_screen_simulation(&self, simulation: Option<ScreenSimulation>) {
-        self.inner.simulation.screen_simulation.set(simulation);
-    }
-
     pub fn clipped<R>(&self, clip: Rect, content: impl FnOnce() -> R) -> R {
         let mark = self.inner.paint.mark();
         let result = self.inner.paint.grouping(mark.layers, content);
@@ -1381,7 +1316,7 @@ impl Context {
     fn apply_pixels_per_point(&self) {
         let window = self.inner.input.borrow().pointer.window;
         let before = self.window_pixels_per_point(window);
-        self.inner.scale.apply(self.simulated_pixels_per_point());
+        self.inner.scale.apply(self.inner.simulation.pixels_per_point());
         let after = self.window_pixels_per_point(window);
         if before != after {
             let rescaled = self.inner.input.borrow().scaled(before / after);

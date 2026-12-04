@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn touch_emulation_turns_the_mouse_into_a_finger() {
     let mut intaken = Intaken::new();
-    intaken.runner.context().set_touch_emulation(true);
+    intaken.runner.context().simulation().set_touch_emulation(true);
     let finger = |phase, pos| Event::Touch {
         id: TouchId {
             device: 0,
@@ -53,7 +53,7 @@ fn touch_emulation_turns_the_mouse_into_a_finger() {
         pressed: true,
     });
     intaken.frame(2.0, []);
-    intaken.runner.context().set_touch_emulation(false);
+    intaken.runner.context().simulation().set_touch_emulation(false);
     assert_eq!(
         intaken.frame(2.0, []),
         [finger(TouchPhase::Cancel, pos2(10.0, 20.0))],

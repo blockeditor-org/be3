@@ -972,7 +972,7 @@ impl Document {
         crate::software_keyboard::show_with_keyboard(self, ctx, content, |document, content| {
             document.show_screen(ctx, content)
         });
-        ctx.show_mouse_simulation(rect);
+        ctx.simulation().show_mouse(rect);
     }
 
     /// Runs once the frame's input has been dispatched and before anything is laid
@@ -1034,7 +1034,7 @@ impl Document {
         {
             self.input.screen_pointer = Some(pos);
         }
-        let placement = ctx.screen_simulation().and_then(|simulation| {
+        let placement = ctx.simulation().screen().and_then(|simulation| {
             simulation.place(rect, self.input.screen_pointer, ctx.pixels_per_point())
         });
         let previous = self.placement.replace((rect, placement));
@@ -1044,7 +1044,7 @@ impl Document {
         if previous.and_then(|(_, previous)| previous) != placement {
             ctx.request_repaint();
         }
-        ctx.set_screen_scale(placement.map_or(1.0, |placement| placement.scale));
+        ctx.simulation().set_screen_scale(placement.map_or(1.0, |placement| placement.scale));
         match placement {
             Some(placement) => {
                 let shown = placement.shown();
@@ -1066,7 +1066,8 @@ impl Document {
     }
 
     /// The scale of the simulated screen the document is shown on, 1 on none: what views read.
-    /// The platform's and the inspector's side, which sets it, is `Context::screen_scale`.
+    /// The platform's and the inspector's side, which sets it, is
+    /// `Context::simulation().screen_scale()`.
     pub fn screen_scale(&self) -> f32 {
         self.shown_screen().map_or(1.0, |placement| placement.scale)
     }

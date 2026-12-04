@@ -36,7 +36,8 @@ pub trait InputSimulation: Any {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
-pub(crate) struct Simulation {
+/// What a context simulates for development and tests (`Context::simulation`).
+pub struct Simulation {
     pub(crate) touch_emulation: Cell<bool>,
     pub(crate) input_simulation: RefCell<Option<Box<dyn InputSimulation>>>,
     pub(crate) simulation_area: Cell<(Rect, f32)>,
@@ -47,6 +48,73 @@ pub(crate) struct Simulation {
 }
 
 impl Simulation {
+    pub fn touch_emulation(&self) -> bool {
+        self.touch_emulation.get()
+    }
+
+    pub fn set_touch_emulation(&self, enabled: bool) {
+        self.touch_emulation.set(enabled);
+    }
+
+    pub fn mouse_enabled(&self) -> bool {
+        self.input_simulation
+            .borrow()
+            .as_ref()
+            .is_some_and(|simulation| simulation.enabled())
+    }
+
+    pub fn set_input(&self, mut simulation: Box<dyn InputSimulation>) {
+        let (viewport, scale) = self.simulation_area.get();
+        simulation.measure(viewport, scale);
+        *self.input_simulation.borrow_mut() = Some(simulation);
+    }
+
+    pub fn input_mut<R>(
+        &self,
+        change: impl FnOnce(&mut dyn InputSimulation) -> R,
+    ) -> Option<R> {
+        let mut simulation = self.input_simulation.borrow_mut();
+        simulation.as_deref_mut().map(change)
+    }
+
+    pub fn input_as<T: 'static, R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
+        let simulation = self.input_simulation.borrow();
+        let simulation = simulation.as_deref()?.as_any().downcast_ref::<T>()?;
+        Some(read(simulation))
+    }
+
+    pub fn show_mouse(&self, viewport: Rect) {
+        self.mouse_viewport.set(Some(viewport));
+    }
+
+    pub fn pixels_per_point(&self) -> Option<f32> {
+        self.simulated_pixels_per_point.get()
+    }
+
+    pub fn set_pixels_per_point(&self, pixels_per_point: Option<f32>) {
+        self.simulated_pixels_per_point
+            .set(pixels_per_point);
+    }
+
+    pub fn screen(&self) -> Option<ScreenSimulation> {
+        self.screen_simulation.get()
+    }
+
+    pub fn set_screen(&self, simulation: Option<ScreenSimulation>) {
+        self.screen_simulation.set(simulation);
+    }
+
+    /// The simulated screen's scale the inspector set; views read the one their document is
+    /// shown at, `Document::screen_scale`.
+    pub fn screen_scale(&self) -> f32 {
+        self.screen_scale.get()
+    }
+
+    pub fn set_screen_scale(&self, scale: f32) {
+        self.screen_scale.set(scale);
+    }
+
+
     pub(crate) fn new() -> Self {
         Self {
             touch_emulation: Cell::new(false),

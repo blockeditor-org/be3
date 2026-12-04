@@ -1543,7 +1543,7 @@ impl Harness {
     pub(crate) fn assert_screen_size(&self, size: Vec2) {
         let simulation = self
             .context()
-            .screen_simulation()
+            .simulation().screen()
             .expect("a screen is simulated");
         assert_eq!(simulation.size, size);
         let root = self.document().root().expect("the document has a root");
@@ -1709,12 +1709,12 @@ impl Harness {
     }
 
     pub(crate) fn mouse_simulation(&self) -> bool {
-        self.context().mouse_simulation()
+        self.context().simulation().mouse_enabled()
     }
 
     fn mouse_simulated<R>(&self, read: impl FnOnce(&MouseSimulation) -> R) -> R {
         self.context()
-            .input_simulation_as(read)
+            .simulation().input_as(read)
             .expect("the mouse is simulated")
     }
 
@@ -1902,7 +1902,7 @@ impl Harness {
     }
 
     pub(crate) fn touch_emulation(&self) -> bool {
-        self.context().touch_emulation()
+        self.context().simulation().touch_emulation()
     }
 
     pub(crate) fn chevron_center(&self, index: usize) -> Pos2 {
