@@ -123,12 +123,12 @@ impl State {
             selected: Cell::new(None),
             selected_component: Cell::new(None),
             picking: Cell::new(false),
-            touch_emulation: Cell::new(ctx.touch_emulation()),
-            mouse_simulation: Cell::new(ctx.mouse_simulation()),
+            touch_emulation: Cell::new(ctx.simulation().touch_emulation()),
+            mouse_simulation: Cell::new(ctx.simulation().mouse_enabled()),
             flash_changes: Cell::new(false),
             flash_damage: Cell::new(false),
-            simulated_pixels_per_point: Cell::new(ctx.simulated_pixels_per_point()),
-            screen_simulation: Cell::new(ctx.screen_simulation()),
+            simulated_pixels_per_point: Cell::new(ctx.simulation().pixels_per_point()),
+            screen_simulation: Cell::new(ctx.simulation().screen()),
             screen_reader: Cell::new(false),
             accessibility: Cell::new(ctx.accessibility().active()),
             blur: Cell::new(0.0),
@@ -548,7 +548,7 @@ impl Inspector {
         rect: Rect,
         keyboard_interactive: bool,
     ) -> Layout {
-        ctx.set_screen_simulation(self.screen_simulation());
+        ctx.simulation().set_screen(self.screen_simulation());
         let scale = scale(ctx);
         if let Some(tab) = self
             .tools
@@ -700,7 +700,7 @@ impl Inspector {
         if self.state().keyboard_toggled.take() {
             ctx.toggle_keyboard();
         }
-        ctx.set_touch_emulation(self.state().touch_emulation.get());
+        ctx.simulation().set_touch_emulation(self.state().touch_emulation.get());
         crate::mouse_simulation::simulate(ctx, self.state().mouse_simulation.get());
         if let Some(layer) = self.state().requested_developer.take() {
             ctx.set_preference_layer(PreferenceSource::Developer, layer);
@@ -718,7 +718,7 @@ impl Inspector {
         );
         let flashes: Rc<dyn beui_core::paint_tools::PaintFlashes> = self.flashes.clone();
         target.set_paint_flashes(self.flashes.tracking().then_some(flashes));
-        ctx.set_simulated_pixels_per_point(self.state().simulated_pixels_per_point.get());
+        ctx.simulation().set_pixels_per_point(self.state().simulated_pixels_per_point.get());
         if program_visible {
             self.resize(target, ctx, content);
             self.pick(target, ctx, content);
@@ -1490,7 +1490,7 @@ impl Tools for InspectorTools {
             self.inspector = Some(open());
             ctx.request_repaint();
         }
-        ctx.show_mouse_simulation(viewport);
+        ctx.simulation().show_mouse(viewport);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

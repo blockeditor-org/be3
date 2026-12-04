@@ -642,7 +642,7 @@ impl Runner {
             &mut Drain {
                 pixels_per_point: scale,
                 native_pixels_per_point: self.native,
-                touch_emulation: self.context.touch_emulation(),
+                touch_emulation: self.context.simulation().touch_emulation(),
                 window_size: &|window| {
                     self.context
                         .window_size(window)

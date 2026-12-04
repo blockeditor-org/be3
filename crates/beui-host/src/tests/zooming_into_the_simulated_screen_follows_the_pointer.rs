@@ -20,7 +20,7 @@ fn zooming_into_the_simulated_screen_follows_the_pointer() {
     let margin = vec2(MARGIN, MARGIN);
     harness
         .context()
-        .set_screen_simulation(Some(ScreenSimulation {
+        .simulation().set_screen(Some(ScreenSimulation {
             size: WIDE_VIEWPORT - margin * 2.0,
             zoom: Some(2.0),
         }));

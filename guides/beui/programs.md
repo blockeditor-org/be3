@@ -233,14 +233,14 @@ The Sim tab's tools work inside `Document::show`, so they behave the same in a
 standalone window and in an app:
 
 - **Emulate touch with mouse** turns mouse presses into touches
-  (`Context::touch_emulation`). **Simulate mouse with touch** turns the shown
+  (`Context::simulation().touch_emulation()`). **Simulate mouse with touch** turns the shown
   rectangle into a trackpad with a button strip, trimmed off the bottom of the
   layout rectangle.
 - **Responsive design mode** (Ctrl+Shift+M) lays the document out in a
   simulated screen of a chosen size and zoom, with `Context::scaled` and
   `clipped`. Its state lives in the `Context`, so it stays after the inspector
   closes. Every mapping is a pure scale, which a program that places surfaces
-  outside `Document::show` relies on through `Context::screen_scale` (be-host
+  outside `Document::show` relies on through `Context::simulation().screen_scale()` (be-host
   does, for app surfaces).
 - **Back gesture** plays Android's back gesture through `Document::back`, as
   the Android runner does, so a `BackSlide` can be tried without a phone.

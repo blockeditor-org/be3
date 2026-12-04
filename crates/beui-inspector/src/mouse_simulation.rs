@@ -677,12 +677,12 @@ impl InputSimulation for MouseSimulation {
 
 pub fn simulate(ctx: &Context, enabled: bool) {
     if ctx
-        .input_simulation_mut(|simulation| simulation.set_enabled(enabled))
+        .simulation().input_mut(|simulation| simulation.set_enabled(enabled))
         .is_none()
         && enabled
     {
         let mut simulation = MouseSimulation::new(ctx.now());
         simulation.enable(true);
-        ctx.set_input_simulation(Box::new(simulation));
+        ctx.simulation().set_input(Box::new(simulation));
     }
 }

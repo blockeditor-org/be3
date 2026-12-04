@@ -32,7 +32,7 @@ fn hovering_an_interactive_with_a_cursor_image_shows_the_picture() {
     let output = harness.frame(vec![Input::PointerMoved(pos2(1000.0, 1000.0))]);
     assert_eq!(output.main().window.cursor_image, None);
 
-    harness.context().set_touch_emulation(true);
+    harness.context().simulation().set_touch_emulation(true);
     let output = harness.frame(vec![Input::PointerMoved(over)]);
     let window = &output.main().window;
     assert_eq!(window.requests.cursor, CursorIcon::Touch);
