@@ -4,7 +4,8 @@ use be_sdk_api::{
     DockMessage, DockPane, DockTab, DockTabPath, DockTree, DockUpdate, MenuCheck, MenuCommand,
     MenuEntry, MenuPin, Vec2, dock_prefix,
 };
-use beui::reactive::{menu_action, untrack};
+use beui::reactive::untrack;
+use beui::styled::menu_action;
 
 const NESTED: Uuid = Uuid::from_u128(0x77);
 const NESTED_CHILD: ChildId = ChildId(40);

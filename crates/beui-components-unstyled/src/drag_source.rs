@@ -599,8 +599,8 @@ fn carrying(
                     return;
                 }
                 let lift = Rc::clone(&lift);
-                beui_view::actions::action_scope(&source);
-                beui_view::actions::Action::new("drag.move", "Move", move || {
+                crate::actions::action_scope(&source);
+                crate::actions::Action::new("drag.move", "Move", move || {
                     lift_by_keys(drag, at, &lift);
                 })
                 .register();

@@ -1,4 +1,5 @@
 pub mod accessibility;
+pub mod actions;
 pub mod action_bar;
 pub mod anchored;
 pub mod back_slide;
@@ -78,6 +79,11 @@ mod wheel_latch;
 pub mod window;
 
 pub use accessibility::labelled_node;
+pub use actions::{
+    Action, ActionBuilder, ActionScope, Chord, MenuNode, Pin, Submenu, action_checked,
+    action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
+    active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
+};
 pub use action_bar::{ActionBar, ActionBarHandle, ActionLabels, title_action};
 pub use anchored::{
     Anchored, AnchoredHandle, AnchoredSheetHandle, AnchoredStyle, Dropdown, SheetWhen,

@@ -351,12 +351,12 @@ control crate-private.
 `Document` is being split into a struct per concern (plans/beui_core_split.md),
 each a crate-private field of `Document`:
 
-- `Requests` (`requests.rs`): what it asks of the platform (the clipboard, the
+- `DocumentRequests` (`requests.rs`): what it asks of the platform (the clipboard, the
   share sheet, a paste, file dialogs).
 - `NodeTestIds` (`test_ids.rs`): the test ids its nodes carry.
 - `FrameTimers` (`timer.rs`): its timers, those armed and the frame each fires
   in.
-- `DocumentActions` (`actions.rs`): the hooks that run requested actions, the
+- `DocumentActions` (`actions.rs`, `Document::actions`): the hooks that run requested actions, the
   groups it publishes, and which window hosts which.
 - `DocumentPreferences` (`preferences.rs`): theme, motion, canvas touch and
   colour definitions.
@@ -401,7 +401,10 @@ behind `Context`'s methods:
   layers), and what it does with them.
 - `DriveState` (`context_drive.rs`): what a driver asks of a running program
   (hits, components, overflows, whether input is automated, the frames and
-  messages it holds back), and the actions it publishes and is asked to run.
+  messages it holds back).
+- `ActionsState` (`context_actions.rs`): the actions it publishes to its host
+  each frame, each document's as it last published them, and those it is
+  asked to run.
 - `AccessibilityState` (`context_accessibility.rs`): its accessibility
   fragments, actions and kept dump.
 - `PaintRecorder` (`paint_recorder.rs`): what its documents paint in a frame
@@ -414,11 +417,12 @@ behind `Context`'s methods:
 
 Each of these concerns a platform or host reaches is a handle `Context` lends
 (`ctx.windows()`, `requests()`, `accessibility()`, `simulation()`, `pacing()`,
-`drive()`, `software_keyboard()`), a thin value borrowing the context that holds all of the
+`drive()`, `actions()`, `software_keyboard()`), a thin value borrowing the context that holds all of the
 concern's methods, those that ask for a frame included; nothing stays on
 `Context` only because it asks for a frame. `Context` keeps the frame's own
 request API (fullscreen, closing and raising a window, the cursor, the input
-method's area, pointer lock, `want_*`, `accept_pastes`) and what belongs to no
+method's area, pointer lock, `want_*`, `accept_pastes`, `request_window`,
+`show_window`, `window_painter`) and what belongs to no
 concern.
 
 What a frame produces (`FrameOutput`, `WindowOutput`, `EscapedOutput`,
@@ -510,7 +514,11 @@ for most, a `TextItem`, `CanvasItem` or `Root` for those), plus the services
 both cores give: `measure` and `scrolled_by`, what `TreeNode` asks of a node
 (focus, overlays, reveal, offsets, text; `node_*`), and
 `sort_in_document_order`, which unstyled parts that register with a root use to
-order their items. `native::Native` and `html::Html` implement it, and
+order their items. Its supertrait `ActionsHost` is what unstyled's action
+registry (`beui-components-unstyled/src/actions.rs`) asks of a document (the
+focus path, which window hosts which, listening for keys, running requested
+actions, publishing groups), reached through `beui_view::actions_host`.
+`native::Native` and `html::Html` implement it, and
 `contract::Active` names the one `--cfg beui_html` chose, so adding a prop, a
 node or a service is a compile error on both cores until both give it.
 `./scripts/verify` builds both on every run: the native one natively, the HTML
@@ -528,7 +536,7 @@ Outside the trait, deliberately:
   (`text::ItemData`, `text_children.rs`). Putting them on the trait needs an
   associated type each, for no check the shared field does not already give.
 - Hooks and helpers that are one function per core with no props: `reactive.rs`,
-  `actions.rs`, `drag.rs`, `window.rs`, `selection.rs`, `animation.rs`,
+  `drag.rs`, `window.rs`, `selection.rs`, `animation.rs`,
   `colors.rs`, `file_picker.rs`, `file_saver.rs` and `component_ref.rs`
   (`tree::set_component_state`), and the per-core helpers they reach in
   `nodes`/`reactive`: `tree_local` and the preference hooks (`use_preferences`,

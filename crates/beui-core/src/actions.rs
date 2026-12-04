@@ -10,13 +10,13 @@ use beui_types::{NodeId, WindowId};
 
 use crate::context::Context;
 
-/// Runs the actions the frame's `Context::action_requests` ask for, given the focus path and
+/// Runs the actions the frame's `Actions::requests` ask for, given the focus path and
 /// which window hosts which.
 pub type ActionsHook = dyn Fn(&Context, &[NodeId], &[(WindowId, WindowId)]);
 
 /// The actions a document describes outside itself, as its action registry last published them
 /// (from a reactive effect, whenever the list or a field of it changes), handed to the
-/// document's context (`Context::document_actions`).
+/// document's context (`Actions::every_document_action`).
 #[derive(Default)]
 pub struct PublishedActions {
     document: Cell<u32>,
@@ -31,7 +31,7 @@ impl PublishedActions {
     pub fn publish(&self, groups: Vec<beui_types::ActionGroup>) {
         match self.context.borrow().as_ref() {
             Some(context) => {
-                context.document_actions(self.document.get(), &groups);
+                context.actions().set_document(self.document.get(), &groups);
                 context.request_repaint();
             }
             None => self.changed.set(true),
@@ -40,7 +40,8 @@ impl PublishedActions {
     }
 }
 
-pub(crate) struct DocumentActions {
+/// What a document does with actions (`Document::actions`).
+pub struct DocumentActions {
     hooks: RefCell<Vec<Weak<ActionsHook>>>,
     published: Rc<PublishedActions>,
     hosts: ::beui_reactive::OwnedSignal<Vec<(WindowId, WindowId)>>,
@@ -58,11 +59,13 @@ impl DocumentActions {
         }
     }
 
-    pub(crate) fn register(&self, hook: Weak<ActionsHook>) {
+    /// Registers `hook` to run the actions a frame asks for, while it is held.
+    pub fn register(&self, hook: Weak<ActionsHook>) {
         self.hooks.borrow_mut().push(hook);
     }
 
-    pub(crate) fn published(&self) -> Rc<PublishedActions> {
+    /// Where the document's action registry publishes its groups.
+    pub fn published(&self) -> Rc<PublishedActions> {
         Rc::clone(&self.published)
     }
 
@@ -73,7 +76,8 @@ impl DocumentActions {
         hooks.iter().filter_map(Weak::upgrade).collect()
     }
 
-    pub(crate) fn watch_hosts(&self) -> ::beui_reactive::ReadSignal<Vec<(WindowId, WindowId)>> {
+    /// Which window hosts which (`Document::window_hosts`), as it changes.
+    pub fn watch_window_hosts(&self) -> ::beui_reactive::ReadSignal<Vec<(WindowId, WindowId)>> {
         self.hosts.read_only()
     }
 
@@ -103,7 +107,7 @@ impl DocumentActions {
     /// Hands `ctx` the groups published before the document had a context.
     pub(crate) fn hand_changed_to(&self, document: u32, ctx: &Context) {
         if self.published.changed.take() {
-            ctx.document_actions(document, &self.published.groups.borrow());
+            ctx.actions().set_document(document, &self.published.groups.borrow());
         }
     }
 }

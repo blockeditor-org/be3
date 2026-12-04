@@ -17,7 +17,13 @@ use crate::components::replica::ReplicaProps;
 use crate::components::root::{Root, RootProps};
 use crate::components::text::{TextItem, TextItemProps, TextProps};
 use crate::components::virtual_list::VirtualListProps;
+use crate::actions_host::RunRequested;
 use crate::reactive::Callback;
+use crate::reactive::{KeyAt, KeyEvent};
+use crate::types::input::KeyChord;
+use crate::types::{ActionGroup, KeyPhase, WindowId};
+use std::any::Any;
+use std::rc::{Rc, Weak};
 use crate::reactive::NodeId;
 use crate::reactive::ReadSignal;
 use crate::types::layout::Measured;
@@ -30,7 +36,7 @@ use std::ops::Range;
 /// returns (the node it built in the current document, or that node with what its parent
 /// keeps beside it), then the node services both cores give. The name differs from the public
 /// `beui::Core` enum, which says which core a build chose.
-pub(crate) trait Backend {
+pub(crate) trait Backend: ActionsHost {
     fn frame(props: FrameProps) -> NodeId;
     fn list(props: ListProps) -> NodeId;
     /// An empty node a `Spacer` places in a list.
@@ -101,6 +107,26 @@ pub(crate) trait Backend {
     fn node_text(node: NodeId) -> String;
     fn node_set_text_selection(node: NodeId, selection: Option<(Range<usize>, Color)>);
     fn node_set_text_selection_handles(node: NodeId, handles: Vec<(usize, CaretHandle, Color)>);
+}
+
+/// What the action registry (`crate::actions`) asks of a document, which each core answers its
+/// own way: the focus path, the key window and which window hosts which, listening for keys,
+/// running requested actions, publishing groups and intercepted keys, and the document's scope.
+/// `crate::actions_host` reaches the active core's.
+pub(crate) trait ActionsHost {
+    fn focus_ancestry() -> Vec<NodeId>;
+    fn key_window() -> Option<WindowId>;
+    fn window_hosts() -> Vec<(WindowId, WindowId)>;
+    fn watch_focused() -> ReadSignal<Option<NodeId>>;
+    /// Which window hosts which, as it changes; None where a core has no such windows.
+    fn watch_window_hosts() -> Option<ReadSignal<Vec<(WindowId, WindowId)>>>;
+    fn listen_keys(at: KeyAt, phase: KeyPhase, handler: Weak<dyn Fn(KeyEvent) -> bool>);
+    /// Registers `run` to run the actions the document is asked for, as long as what it
+    /// answers is held.
+    fn register(run: Rc<RunRequested>) -> Rc<dyn Any>;
+    fn publish_actions() -> Box<dyn Fn(Vec<ActionGroup>)>;
+    fn intercepted_keys() -> Box<dyn Fn(Vec<KeyChord>)>;
+    fn in_document_scope(run: Box<dyn FnOnce()>);
 }
 
 #[cfg(not(beui_html))]

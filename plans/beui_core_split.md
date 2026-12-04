@@ -57,17 +57,20 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
    `DocumentInput` (`document_input.rs`); outside code reads it through `Document`'s methods.
 6. Done: the component records and states left on its nodes are `NodeComponents`
    (`component_records.rs`).
-7. Done: `Context`'s input and screen simulation are `Simulation` (`simulation.rs`).
+7. Done: `Context`'s input and screen simulation are `SimulationState` (`simulation.rs`),
+   reached through `ctx.simulation()`.
 8. Done: `Context`'s clipboard, share sheet, paste and file dialog services are
-   `RequestsState` (`platform_requests.rs`), reached through the `Requests` handle.
+   `RequestsState` (`platform_requests.rs`), reached through `ctx.requests()`.
 9. Done: `Context`'s windows (the main one's state and requests, the others it knows and shows,
-   layer spaces, escaped layers, window requests) are `WindowsState` (`context_windows.rs`), reached through the `Windows` handle.
-10. Done: `Context`'s drive queries, holds and actions are `DriveState` (`context_drive.rs`); its
-    accessibility fragments, actions and kept dump are `AccessibilityState`
-    (`context_accessibility.rs`), reached through the `Accessibility` handle.
+   layer spaces, escaped layers, window requests) are `WindowsState` (`context_windows.rs`), reached through
+   `ctx.windows()`.
+10. Done: `Context`'s drive queries and holds are `DriveState` (`context_drive.rs`), its actions
+    `ActionsState` (`context_actions.rs`); its accessibility fragments, actions and kept dump are
+    `AccessibilityState` (`context_accessibility.rs`); each is reached through its handle
+    (`ctx.drive()`, `ctx.actions()`, `ctx.accessibility()`).
 11. Done: what `Context` does with its windows' state (each window's requests, reports, the
-    known windows, the shown ones, escaped layers' targets and dismissals) is `WindowsState`'
-    methods.
+    known windows, the shown ones, escaped layers' targets and dismissals) is `WindowsState`'s
+    methods, reached through the `Windows` handle.
 12. Done: the paint verifier and the change and damage flashes are `beui-devtools`'
     `PaintVerifier` and `Flashes`, reached through `beui_core::paint_tools`' hooks
     (`install_paint_tools`, `Document::set_paint_flashes`).

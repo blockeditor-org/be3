@@ -46,7 +46,7 @@ mod paint_check;
 
 pub use layout_loop::{delay_measurement, fail_unsettled_layout};
 
-pub use crate::actions::{ActionsHook, PublishedActions};
+pub use crate::actions::{ActionsHook, DocumentActions, PublishedActions};
 
 pub trait Tools: Any {
     fn show(&mut self, document: &mut Document, ctx: &Context, rect: Rect);
@@ -109,7 +109,7 @@ pub struct Document {
     pub forward: crate::interact::forward::Routing,
     pub pointers: crate::interact::pointer::Pointers,
     pub drags: Option<Rc<dyn beui_types::drag::Driver>>,
-    requests: crate::requests::Requests,
+    requests: crate::requests::DocumentRequests,
     test_ids: crate::test_ids::NodeTestIds,
     layout_revision: u64,
     paint_revision: u64,
@@ -168,7 +168,7 @@ pub struct Document {
     preferences: crate::preferences::DocumentPreferences,
     out_of_bounds: Option<Vec<(WindowId, String)>>,
     animations: Rc<Cell<usize>>,
-    pub(crate) windows: crate::window::hosted::Windows,
+    pub(crate) windows: crate::window::hosted::DocumentWindows,
     pub(crate) escapes: crate::escape::Escapes,
 }
 
@@ -284,7 +284,7 @@ impl Document {
             above_embeds: HashMap::default(),
             forward: Default::default(),
             pointers: Default::default(),
-            requests: crate::requests::Requests::default(),
+            requests: crate::requests::DocumentRequests::default(),
             test_ids: crate::test_ids::NodeTestIds::default(),
             layout_revision: 0,
             paint_revision: 0,
@@ -396,7 +396,7 @@ impl Document {
 
     pub fn dispose(&mut self) {
         if let Some(ctx) = self.context() {
-            ctx.forget_document_actions(self.accessibility_id);
+            ctx.actions().forget_document(self.accessibility_id);
         }
         self.actions.detach();
         let scope = std::mem::replace(&mut self.reactive_scope, ::beui_reactive::Scope::detached());
@@ -565,17 +565,10 @@ impl Document {
         path
     }
 
-    pub fn register_actions(&self, hook: Weak<ActionsHook>) {
-        self.actions.register(hook);
-    }
-
-    pub fn published_actions(&self) -> Rc<PublishedActions> {
-        self.actions.published()
-    }
-
-    /// Which window hosts which (`window_hosts`), as a signal that moves when that changes.
-    pub fn watch_window_hosts(&self) -> ::beui_reactive::ReadSignal<Vec<(WindowId, WindowId)>> {
-        self.actions.watch_hosts()
+    /// What the document does with actions: the hooks that run those asked for, the groups it
+    /// publishes, and which window hosts which.
+    pub fn actions(&self) -> &crate::actions::DocumentActions {
+        &self.actions
     }
 
     fn run_requested_actions(&self, ctx: &Context) {
@@ -594,7 +587,7 @@ impl Document {
         if self.actions.hosts_moved_since(generation) {
             self.actions.set_hosts(self.window_hosts());
         }
-        if !ctx.action_requests().is_empty() {
+        if !ctx.actions().requests().is_empty() {
             crate::current::run_in(self, |document| document.run_requested_actions(ctx));
         }
         self.actions.hand_changed_to(self.accessibility_id, ctx);

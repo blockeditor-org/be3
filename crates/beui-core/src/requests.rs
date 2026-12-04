@@ -12,7 +12,7 @@ type PickedCallback = Box<dyn FnOnce(FilePick)>;
 type SavedCallback = Box<dyn FnOnce(FileSave)>;
 
 #[derive(Default)]
-pub(crate) struct Requests {
+pub(crate) struct DocumentRequests {
     copied: Option<Clip>,
     shared: Option<Clip>,
     paste: bool,
@@ -22,7 +22,7 @@ pub(crate) struct Requests {
     waiting_saves: Vec<(FileSaveId, SavedCallback)>,
 }
 
-impl Requests {
+impl DocumentRequests {
     pub(crate) fn copy(&mut self, clip: Clip) {
         self.copied = Some(clip);
     }

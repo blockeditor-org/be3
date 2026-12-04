@@ -1635,7 +1635,7 @@ impl Session {
                     Some(pane) => format!("{pane}{PANE}{}", argument(0)?),
                     None => argument(0)?.to_owned(),
                 };
-                frame.context.request_action(id.clone());
+                frame.context.actions().request(id.clone());
                 Ok(Started::Phase(Phase::Acting {
                     id,
                     before: view.rendered(),

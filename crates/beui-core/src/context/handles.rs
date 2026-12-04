@@ -13,7 +13,7 @@ use crate::file_saver::FileSaveId;
 use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
-use beui_types::{ClipItem, FileFilter, FilePick, FileSave, HostPlacement, SavedFile};
+use beui_types::{ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, SavedFile};
 
 /// What the program asks of the platform's clipboard, share sheet and file dialogs, and what the
 /// platform answers (`Context::requests`).
@@ -175,7 +175,8 @@ impl<'a> Accessibility<'a> {
         self.context.inner.accessibility.set_viewport(viewport)
     }
 
-    /// The accessibility dump kept from the last frame, while `keep` holds.
+    /// The accessibility dump kept from the last frame, while `keep` holds. Don't hold the
+    /// `Ref` across a frame or a call to `keep`, which write it.
     pub fn kept(&self) -> Option<Ref<'a, AccessibilityDump>> {
         self.context.inner.accessibility.kept()
     }
@@ -326,9 +327,8 @@ pub struct Windows<'a> {
 
 impl<'a> Windows<'a> {
     /// Sets the layer space a host gives `window` (its area and how it maps to the host's), asking
-    /// for a frame when it changes.
-    /// It lets `window`'s escaping overlays out of its rectangle; in the app protocol it is the
-    /// view's anchor space.
+    /// for a frame when it changes. It lets the window's escaping overlays out of its rectangle
+    /// (`beui_types::LayerSpace`); in the app protocol it is the view's anchor space.
     pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
         let mut spaces = self.context.inner.windows.layer_spaces.borrow_mut();
         let held = spaces.get(&window).copied();
@@ -374,6 +374,11 @@ impl<'a> Windows<'a> {
     /// Says whether the platform shows a main window of its own.
     pub fn set_shows_main(&self, shows: bool) {
         self.context.inner.windows.set_shows_main(shows)
+    }
+
+    /// Whether the software keyboard shows in a window of its own.
+    pub fn keyboard_in_a_window(&self) -> bool {
+        self.context.inner.windows.keyboard_in_a_window.get()
     }
 
     /// Says whether the software keyboard shows in a window of its own.
@@ -506,5 +511,90 @@ impl Drive<'_> {
         self.context.inner.drive.hit_query.set(Some(pos));
         self.context.inner.drive.hit_answers.borrow_mut().clear();
         self.context.request_repaint();
+    }
+}
+
+/// The actions a context publishes to its host and is asked to run (`Context::actions`).
+pub struct Actions<'a> {
+    pub(super) context: &'a Context,
+}
+
+impl Actions<'_> {
+    /// Publishes `group` to the host with this frame.
+    pub fn publish(&self, group: ActionGroup) {
+        self.context.inner.actions.published.borrow_mut().push(group);
+    }
+
+    /// Keeps `document`'s groups (`Document::actions`) as they changed, from frame to frame.
+    pub(crate) fn set_document(&self, document: u32, groups: &[ActionGroup]) {
+        let state = &self.context.inner.actions;
+        let mut held = state.documents.borrow_mut();
+        match held.iter_mut().find(|(id, _)| *id == document) {
+            Some((_, kept)) => groups.clone_into(kept),
+            None => held.push((document, groups.to_vec())),
+        }
+        state.version.set(state.version.get() + 1);
+    }
+
+    /// Forgets `document`'s groups, as it goes.
+    pub(crate) fn forget_document(&self, document: u32) {
+        let state = &self.context.inner.actions;
+        let mut held = state.documents.borrow_mut();
+        let before = held.len();
+        held.retain(|(id, _)| *id != document);
+        if held.len() != before {
+            state.version.set(state.version.get() + 1);
+            self.context.request_repaint();
+        }
+    }
+
+    /// How often any document's groups changed: a host reads `every_document_action` again
+    /// when this moves.
+    pub fn version(&self) -> u64 {
+        self.context.inner.actions.version.get()
+    }
+
+    /// Every document's groups, as each last published them.
+    pub fn every_document_action(&self) -> Vec<ActionGroup> {
+        self.context
+            .inner
+            .actions
+            .documents
+            .borrow()
+            .iter()
+            .flat_map(|(_, groups)| groups.iter().cloned())
+            .collect()
+    }
+
+    /// Asks the next frame to run the action `id` where the focus is.
+    pub fn request(&self, id: String) {
+        self.context.inner.actions.requests.borrow_mut().push((None, id));
+        self.context.request_repaint();
+    }
+
+    /// Asks the next frame to run the action `id` in `window`.
+    pub fn request_in(&self, window: WindowId, id: String) {
+        self.context
+            .inner
+            .actions
+            .requests
+            .borrow_mut()
+            .push((Some(window), id));
+        self.context.request_repaint();
+    }
+
+    /// The actions asked to run and not run yet, each with the window it names.
+    pub fn requests(&self) -> Vec<(Option<WindowId>, String)> {
+        self.context.inner.actions.requests.borrow().clone()
+    }
+
+    /// Notes that the action `id` ran, so it is no longer asked for.
+    pub fn ran(&self, id: &str) {
+        self.context
+            .inner
+            .actions
+            .requests
+            .borrow_mut()
+            .retain(|(_, requested)| requested != id);
     }
 }

@@ -2311,7 +2311,7 @@ pub(crate) fn run_dock_action(harness: &mut Harness, id: &str) -> bool {
 
 fn with_dock_action<R>(harness: &mut Harness, id: &str, f: impl FnOnce(Action) -> R) -> R {
     with_installed(harness.document_mut(), |document| {
-        let action = crate::reactive::active_actions_from(&document.focus_ancestry())
+        let action = beui::styled::active_actions_from(&document.focus_ancestry())
             .into_iter()
             .find(|action| action.id() == id)
             .unwrap_or_else(|| panic!("the palette offers {id} from inside the dock"));

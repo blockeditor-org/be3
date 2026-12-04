@@ -1,12 +1,11 @@
 //! What a driver asks a running program through its context (`Context::drive`), and how it
 //! answers: where a point hits, the components under it, overflows, whether input is
-//! automated, the frames and messages it holds back (`drive hurry`, `drive present late`,
-//! `drive hold`), and the actions it publishes and is asked to run. The holds are honoured only
-//! while automated.
+//! automated, and the frames and messages it holds back (`drive hurry`, `drive present
+//! late`, `drive hold`). The holds are honoured only while automated.
 
 use std::cell::{Cell, RefCell};
 
-use beui_types::{ActionGroup, Pos2, WindowId};
+use beui_types::{Pos2, WindowId};
 
 pub(crate) struct DriveState {
     pub(crate) hit_query: Cell<Option<Pos2>>,
@@ -21,10 +20,6 @@ pub(crate) struct DriveState {
     pub(crate) presents_late: Cell<bool>,
     /// The program of its own whose messages a driver holds back.
     pub(crate) held: RefCell<Option<String>>,
-    pub(crate) actions: RefCell<Vec<ActionGroup>>,
-    pub(crate) document_actions: RefCell<Vec<(u32, Vec<ActionGroup>)>>,
-    pub(crate) actions_version: Cell<u64>,
-    pub(crate) action_requests: RefCell<Vec<(Option<WindowId>, String)>>,
 }
 
 impl DriveState {
@@ -40,10 +35,6 @@ impl DriveState {
             unhurried: Cell::new(false),
             presents_late: Cell::new(false),
             held: RefCell::new(None),
-            actions: RefCell::new(Vec::new()),
-            document_actions: RefCell::new(Vec::new()),
-            actions_version: Cell::new(0),
-            action_requests: RefCell::new(Vec::new()),
         }
     }
 }
