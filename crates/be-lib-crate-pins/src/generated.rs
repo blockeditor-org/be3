@@ -27,14 +27,20 @@ pub fn write(generated: &Path, checkout: &Path, check: bool, again: &str) -> Wri
             why.trim_end(),
             if check { " without --check" } else { "" }
         );
-        return Written { stale: true, failed: true };
+        return Written {
+            stale: true,
+            failed: true,
+        };
     }
     let files = generated.join("files");
     let paths = files_under(&files);
     for path in &paths {
         update(&files.join(path), checkout, path, check, &mut written);
     }
-    let crates = fs::read_dir(checkout.join("crates")).into_iter().flatten().flatten();
+    let crates = fs::read_dir(checkout.join("crates"))
+        .into_iter()
+        .flatten()
+        .flatten();
     for entry in crates {
         let facts = entry.path().join("PACKAGE");
         let path = format!("crates/{}/PACKAGE", entry.file_name().to_string_lossy());
