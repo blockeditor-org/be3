@@ -9,16 +9,16 @@ beui-text-layout = { path = "../beui-text-layout" }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }
 beui-fonts = { path = "../beui-fonts" }
-harfrust = "0.12"
-icu_properties = "2.4"
-png = "0.18"
-skrifa = { version = "0.44", default-features = false, features = ["std"] }
-zeno = "0.3"
+harfrust.workspace = true
+icu_properties.workspace = true
+png.workspace = true
+skrifa = { workspace = true, features = ["std"] }
+zeno.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-libloading = "0.8"
+libloading.workspace = true
 
 [lints]
 workspace = true

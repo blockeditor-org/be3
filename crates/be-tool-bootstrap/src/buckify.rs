@@ -15,7 +15,7 @@
 use std::process::{Command, ExitCode};
 
 use crate::platform::target_platform;
-use crate::{Result, buck, lock, repository};
+use crate::{Result, buck, deps, lock, repository};
 
 const USAGE: &str = "Usage: ./scripts/buckify [--check]";
 
@@ -26,6 +26,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
         _ => return Err(USAGE.to_owned()),
     };
     lock::ensure(check)?;
+    deps::ensure(check)?;
     let buck2 = buck::prepare()?;
     buck::write_build_id()?;
     let host = target_platform().ok_or("No target platform is defined for this machine.")?;

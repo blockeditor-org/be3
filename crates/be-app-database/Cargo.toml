@@ -14,7 +14,7 @@ be-sdk-database = { path = "../be-sdk-database" }
 be-sdk-ui-database = { path = "../be-sdk-ui-database" }
 be-type-database = { path = "../be-type-database" }
 be-type-text = { path = "../be-type-text" }
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }

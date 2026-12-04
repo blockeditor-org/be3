@@ -3,9 +3,11 @@
 # What every script in scripts/ runs: crates/be-tool-bootstrap's release for this
 # machine, as scripts/internal/pins names it, downloaded into
 # target/tools/bootstrap-<sha256>/, checked against that hash, then run with
-# the script's arguments (guides/bootstrap.md). With BE3_BOOTSTRAP=cargo it
-# builds the crate with cargo instead and runs that, for when no release can
-# be downloaded or none is pinned for this machine. This is the only shell the
+# the script's arguments (guides/bootstrap.md). With BE3_BOOTSTRAP=cargo, or
+# while scripts/internal/pins has bootstrap_from='cargo', it builds the crate
+# with cargo instead and runs that: for when no release can be downloaded or
+# none is pinned for this machine, and while the checkout's bootstrap is newer
+# than the release pinned. This is the only shell the
 # scripts need; everything else is the bootstrap.
 #
 # Usage: sh scripts/internal/bootstrap.sh COMMAND [ARGUMENTS...]
@@ -21,9 +23,12 @@ fail() {
     exit 1
 }
 
+if [ "${BE3_BOOTSTRAP:-}" != cargo ] && grep -qx "bootstrap_from='cargo'" "$repository/scripts/internal/pins"; then
+    BE3_BOOTSTRAP=cargo
+fi
 if [ "${BE3_BOOTSTRAP:-}" = cargo ]; then
     if ! command -v cargo > /dev/null 2>&1; then
-        echo 'BE3_BOOTSTRAP=cargo: cargo was not found on PATH. Install Rust with rustup.' >&2
+        echo 'The bootstrap is built with cargo (BE3_BOOTSTRAP=cargo, or bootstrap_from in scripts/internal/pins), which was not found on PATH. Install Rust with rustup.' >&2
         exit 1
     fi
     built="$repository/target/tools/bootstrap-cargo"

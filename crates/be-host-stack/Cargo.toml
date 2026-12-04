@@ -27,23 +27,23 @@ be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-lib-search = { path = "../be-lib-search" }
-futures-util = { version = "0.3", features = ["io"] }
+futures-util = { workspace = true, features = ["default", "io"] }
 be-sdk-type-host = { path = "../be-sdk-type-host" }
-serde_bytes = "0.11"
-serde_json = "1"
+serde_bytes.workspace = true
+serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-tokio = { version = "1", features = ["sync"] }
-uuid = { version = "1", features = ["serde", "v4", "v7"] }
-zeroize = "1"
-imbl = { version = "5", features = ["serde"] }
-postcard = { version = "1", features = ["use-std"] }
-serde = { version = "1", features = ["derive", "rc"] }
+tokio = { workspace = true, features = ["sync"] }
+uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+zeroize.workspace = true
+imbl = { workspace = true, features = ["serde"] }
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive", "rc"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-lib-web-push = { path = "../be-lib-web-push" }
-sha2 = "0.10"
+sha2.workspace = true
 be-wasm-host = { path = "../be-wasm-host" }
-tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
 # A guest (the block stack's instance): its loop runs on its executor.
 [target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
@@ -51,10 +51,10 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 
 # The browser's program (wasm32-wasip1-threads, whose target has atomics).
 [target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
-js-sys = "0.3"
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["MessageChannel", "MessageEvent", "MessagePort"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["MessageChannel", "MessageEvent", "MessagePort"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }
@@ -76,7 +76,7 @@ be-type-image = { path = "../be-type-image" }
 be-type-presentation = { path = "../be-type-presentation" }
 be-type-terminal = { path = "../be-type-terminal" }
 be-type-text = { path = "../be-type-text" }
-ureq = { version = "2", features = ["gzip"] }
+ureq = { workspace = true, features = ["gzip"] }
 be-type-workspace = { path = "../be-type-workspace" }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dev-dependencies]

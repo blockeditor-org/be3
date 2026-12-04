@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-accesskit = "0.24.1"
+accesskit.workspace = true
 beui-core = { path = "../beui-core" }
 beui-runner = { path = "../beui-runner" }
 beui-types = { path = "../beui-types" }

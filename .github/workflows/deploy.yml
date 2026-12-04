@@ -58,9 +58,6 @@ jobs:
       # The build server and its token, as in ci.yml's ci job (guides/build_server.md).
       BE3_BUILD_SERVER: nl.be3.pfg.pw
       BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
-      # As in ci.yml: the pinned bootstrap predates the build servers it knows, so this runs the
-      # checkout's own, built with cargo. Remove it with ci.yml's.
-      BE3_BOOTSTRAP: cargo
     steps:
       - uses: actions/checkout@v7
         with:

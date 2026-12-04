@@ -27,8 +27,10 @@ trusts `SSL_CERT_FILE`, which is what a cloud environment's proxy needs.
 ### Credentials
 
 `be` reads `BE3_AGENT_CREDENTIALS`, the JSON copied from the host's Agents dialog
-(`server`, `organization`, `token`, `recovery_phrase`; all secret). `./scripts/be` fetches it
-on first use into `external/.tracker-credentials` (git-ignored) and passes it on. The bundle
+(`server`, `organization`, `token`, `recovery_phrase`; all secret). `./scripts/be` reads it
+as every tool reads a key (`be_lib_prompt::Saved`): from `BE3_AGENT_CREDENTIALS`, then
+`.agent-credentials` at the checkout's root, then `~/.config/be3/agent-credentials`, asking for
+it at a terminal and saving it there when none has it, and passes it on. The bundle
 overrides the separate `BE3_SERVER`, `BE3_ORGANIZATION`, `BE3_TOKEN` and `BE3_RECOVERY_PHRASE`.
 `BE3_AUTHORIZATION` sets the gateway header; without it `./scripts/be` sends the one in
 `.gateway-authorization` at the checkout's root or `~/.config/be3/gateway-authorization`, and a

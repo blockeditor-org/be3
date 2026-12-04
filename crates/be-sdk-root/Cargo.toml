@@ -19,7 +19,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

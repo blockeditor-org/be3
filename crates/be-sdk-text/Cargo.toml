@@ -8,9 +8,9 @@ license.workspace = true
 be-block-content = { path = "../be-block-content" }
 beui = { path = "../beui" }
 be-sdk = { path = "../be-sdk" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }

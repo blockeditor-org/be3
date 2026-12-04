@@ -8,7 +8,7 @@ license.workspace = true
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 beui-lucide = { path = "../beui-lucide" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

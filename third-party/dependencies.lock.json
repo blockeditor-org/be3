@@ -1,0 +1,606 @@
+{
+  "android-build-tools": {
+    "files": {
+      "": {
+        "sha256": "bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88",
+        "size": 61958799,
+        "url": "https://dl.google.com/android/repository/build-tools_r35_linux.zip"
+      }
+    },
+    "version": "r35"
+  },
+  "android-cmdline-tools": {
+    "files": {
+      "": {
+        "sha256": "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee",
+        "size": 164760899,
+        "url": "https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip"
+      }
+    },
+    "version": "13114758"
+  },
+  "android-ndk": {
+    "files": {
+      "": {
+        "sha256": "4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf",
+        "size": 783549481,
+        "url": "https://dl.google.com/android/repository/android-ndk-r29-linux.zip"
+      }
+    },
+    "version": "r29"
+  },
+  "android-platform": {
+    "files": {
+      "": {
+        "sha256": "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0",
+        "size": 64273788,
+        "url": "https://dl.google.com/android/repository/platform-35_r02.zip"
+      }
+    },
+    "version": "35_r02"
+  },
+  "binaryen": {
+    "files": {
+      "": {
+        "sha256": "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489",
+        "size": 111200018,
+        "url": "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz"
+      }
+    },
+    "version": "133"
+  },
+  "buck2": {
+    "files": {
+      "buck2-aarch64-apple-darwin.zst": {
+        "sha256": "aacdf7cabe34b9b5dc74866b8dcf7410cdbae3ad2dccef45b7ee9851cb781528",
+        "size": 34806620,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-aarch64-apple-darwin.zst"
+      },
+      "buck2-aarch64-pc-windows-msvc.exe.zst": {
+        "sha256": "58edb0718e3b89a3f875129cc72640f2f4cb80487ec42057eb88447519dff0cf",
+        "size": 30572186,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-aarch64-pc-windows-msvc.exe.zst"
+      },
+      "buck2-aarch64-unknown-linux-gnu.zst": {
+        "sha256": "e35027a8e3f702fd9f080074ac64ebc80e2a0fe8d669d46d85afc31b0ec4a463",
+        "size": 38370160,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-aarch64-unknown-linux-gnu.zst"
+      },
+      "buck2-x86_64-apple-darwin.zst": {
+        "sha256": "af1e51f198ecccfc41b9d960a2c79bb16f01e238f7169a86989caed9440fba0d",
+        "size": 36988734,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-apple-darwin.zst"
+      },
+      "buck2-x86_64-pc-windows-msvc.exe.zst": {
+        "sha256": "1f0619b285ee3cbdc562a38b70f2636f73e8233b2f5156aef93e9e8a00079e2c",
+        "size": 32085035,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-pc-windows-msvc.exe.zst"
+      },
+      "buck2-x86_64-unknown-linux-gnu.zst": {
+        "sha256": "1268fce33fb61273091dd5dd8c60b65de1521a3caa36b88983813e882b7ffd89",
+        "size": 39587698,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/buck2-x86_64-unknown-linux-gnu.zst"
+      },
+      "rust-project-x86_64-unknown-linux-gnu.zst": {
+        "sha256": "d3300715308a7c2d686b82549e203db904a4bce351091c11e7bfec6059c6e83b",
+        "size": 1110551,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/rust-project-x86_64-unknown-linux-gnu.zst"
+      },
+      "starlark_fmt-x86_64-unknown-linux-gnu.zst": {
+        "sha256": "7235fa17c2d937da5c509a7576049239a1aca854369863075cebf9ff181033ca",
+        "size": 2512157,
+        "url": "https://github.com/facebook/buck2/releases/download/2026-09-15/starlark_fmt-x86_64-unknown-linux-gnu.zst"
+      }
+    },
+    "version": "2026-09-15"
+  },
+  "caddy": {
+    "files": {
+      "linux_amd64.tar.gz": {
+        "sha256": "527fbf917c39189a1e3b31d34fa955601680b2d5c8055d2a87b8b9588dec7bb9",
+        "size": 17238873,
+        "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_linux_amd64.tar.gz"
+      },
+      "linux_arm64.tar.gz": {
+        "sha256": "52d42ae12b3462097e9868da6dfed3c9648ae12edd3b3638102312af84cb6904",
+        "size": 15704974,
+        "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_linux_arm64.tar.gz"
+      },
+      "mac_amd64.tar.gz": {
+        "sha256": "34bc9e5cceee8d67844ef51da624f5b79e8d070f27236e050c3f0066a2dba534",
+        "size": 17631734,
+        "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_mac_amd64.tar.gz"
+      },
+      "mac_arm64.tar.gz": {
+        "sha256": "9efb0af2d6cf09cfb5053c0e51721b9b3d4956d346234f39368d943d25a3c9a7",
+        "size": 16448366,
+        "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_mac_arm64.tar.gz"
+      },
+      "windows_amd64.zip": {
+        "sha256": "1708333f79e274c7697285afe6d592ab39314e0b131e9ec6bea08ad27df62ebf",
+        "size": 17559418,
+        "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_windows_amd64.zip"
+      },
+      "windows_arm64.zip": {
+        "sha256": "c7f16da93728f61455f77c04eac1ff4de06a38da281ed6d3dcbfae795be2a936",
+        "size": 15748221,
+        "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.4/caddy_2.11.4_windows_arm64.zip"
+      }
+    },
+    "version": "2.11.4"
+  },
+  "cargo": {
+    "files": {
+      "aarch64-apple-darwin.tar.gz": {
+        "sha256": "ae556d0783f4ab2a6fccd4674158df08cf36526b73de03b7fde0e10b2bfc3d2e",
+        "size": 12993393,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-aarch64-apple-darwin.tar.gz"
+      },
+      "aarch64-pc-windows-msvc.tar.gz": {
+        "sha256": "91145f927130f6a2c0eaf555725c3a83afe56a1fded4a0450d680b27323a633f",
+        "size": 16125527,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-aarch64-pc-windows-msvc.tar.gz"
+      },
+      "aarch64-unknown-linux-gnu.tar.gz": {
+        "sha256": "e271c3c5d50336259a166e68b60ba792a64278ab117686183be3e51a0958d34b",
+        "size": 15833225,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-aarch64-unknown-linux-gnu.tar.gz"
+      },
+      "x86_64-apple-darwin.tar.gz": {
+        "sha256": "7fdd094e131f98864fea06c6e0059fcecaba7b0010d07b90023f42215b6f33e8",
+        "size": 13345290,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-x86_64-apple-darwin.tar.gz"
+      },
+      "x86_64-pc-windows-msvc.tar.gz": {
+        "sha256": "c50b54520d2748c60cabbc50c3f45fadb522453f048f77ad6d5f4f1b7e3f300b",
+        "size": 14552810,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-x86_64-pc-windows-msvc.tar.gz"
+      },
+      "x86_64-unknown-linux-gnu.tar.gz": {
+        "sha256": "18bf1598891b30dd5eb52a337d08a92b4456255ddbe4c1ab996ffb578077031c",
+        "size": 15858529,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-x86_64-unknown-linux-gnu.tar.gz"
+      },
+      "x86_64-unknown-linux-gnu.tar.xz": {
+        "sha256": "2f512d170d3dd23e16ababcda32ee2e6d5172d861a7af1f504e0b1e270cafab9",
+        "size": 11669560,
+        "url": "https://static.rust-lang.org/dist/cargo-1.98.0-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    "version": "1.98.0"
+  },
+  "chrome-headless-shell": {
+    "files": {
+      "": {
+        "sha256": "a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d",
+        "size": 119809080,
+        "url": "https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip"
+      }
+    },
+    "version": "153.0.8010.12"
+  },
+  "clippy": {
+    "files": {
+      "x86_64-unknown-linux-gnu": {
+        "sha256": "646c6bd2450ea4c32a3c78ad7a3727294eea1f1519718a3f1487424021695ffa",
+        "size": 5379668,
+        "url": "https://static.rust-lang.org/dist/clippy-1.98.0-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    "version": "1.98.0"
+  },
+  "getopts": {
+    "files": {
+      "": {
+        "sha256": "cfe4fbac503b8d1f88e6676011885f34b7174f46e59956bba534ba83abded4df",
+        "size": 21467,
+        "url": "https://static.crates.io/crates/getopts/getopts-0.2.24.crate"
+      }
+    },
+    "version": "0.2.24"
+  },
+  "ghostty": {
+    "files": {
+      "": {
+        "sha256": "45fa2695920d1e513d4c070b7424c3de7e28e9d0d257d1ebb824c431866011ce",
+        "size": 40275030,
+        "url": "https://github.com/ghostty-org/ghostty/archive/7a8ff4d992edd2aad7537e5bef73ec911aa126bf.tar.gz"
+      }
+    },
+    "version": "7a8ff4d992edd2aad7537e5bef73ec911aa126bf"
+  },
+  "ghostty-zig-packages": {
+    "files": {
+      "aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz": {
+        "sha256": "cbe70387fdec7ba9bdaea4c28f1ea4a09a771eec03fd8165bff1f9ae9f604daa",
+        "size": 459925,
+        "url": "https://deps.files.ghostty.org/aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz"
+      },
+      "translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz": {
+        "sha256": "e344433bcce14759529e58ea600e67d7c39846b1775b122f88db7cb4dad58591",
+        "size": 155199,
+        "url": "https://deps.files.ghostty.org/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz"
+      },
+      "uucode-1fb73433bba5d93366c57f23ff2e9d7939746500.tar.gz": {
+        "sha256": "9e574f5b72c07f426eb31e2604860f22ba0fc5f9ccb44ef44e3212a5e9001828",
+        "size": 2237452,
+        "url": "https://deps.files.ghostty.org/uucode-1fb73433bba5d93366c57f23ff2e9d7939746500.tar.gz"
+      },
+      "wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz": {
+        "sha256": "17877d346f7988651d6c62e45b2e3b05c86809a6442c5e34612374b2a9719a1c",
+        "size": 771698,
+        "url": "https://deps.files.ghostty.org/wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz"
+      }
+    }
+  },
+  "jdk": {
+    "files": {
+      "": {
+        "sha256": "ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94",
+        "size": 207473347,
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_linux_hotspot_21.0.12.1_1.tar.gz"
+      }
+    },
+    "version": "21.0.12.1"
+  },
+  "llvm": {
+    "files": {
+      "clang-20": {
+        "sha256": "d3fec854d8b998510a6f525ba397123563be091939d11131ce2dff02ed9368bc",
+        "size": 77674,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/clang-20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "libclang-common-20-dev": {
+        "sha256": "1f50ed5cb36909b83e885e5e507ccb8a54c70816f4f6574d6190cfa5cf95a891",
+        "size": 782474,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libclang-common-20-dev_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "libclang-cpp20": {
+        "sha256": "0dc8f6d4cc8588e963fa86414c93f6065766211064cdc766e588c9b882b0714b",
+        "size": 14244738,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libclang-cpp20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "libclang-rt-20-dev": {
+        "sha256": "d8cfcefaa68296dd3a438c820dfa94bd0920357a94b7e61607592f1696b167b1",
+        "size": 4085912,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libclang-rt-20-dev_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "libclang1-20": {
+        "sha256": "a5aed87546aa7b645f06a5269cf1cc190c1b70f6d212b4db49311d6cfc6398e2",
+        "size": 8317988,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libclang1-20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "libllvm20": {
+        "sha256": "f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658",
+        "size": 30574382,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libllvm20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "lld-20": {
+        "sha256": "50d8db763d3e3526c050d01c2c8c9c94e3f94cca6f7dbdb8f9a4c65aefefcf83",
+        "size": 1488474,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/lld-20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      },
+      "llvm-20": {
+        "sha256": "b7ca50166943d94c786611ebe7a0dd8f5b9a9b1f81025620cf9dfcd8aac84563",
+        "size": 19772486,
+        "url": "https://launchpad.net/ubuntu/+archive/primary/+files/llvm-20_20.1.2-0ubuntu1~24.04.3_amd64.deb"
+      }
+    },
+    "version": "20.1.2-0ubuntu1~24.04.3"
+  },
+  "macos-sdk": {
+    "files": {
+      "": {
+        "sha256": "c15cf0f3f17d714d1aa5a642da8e118db53d79429eb015771ba816aa7c6c1cbd",
+        "size": 78401020,
+        "url": "https://github.com/joseluisq/macosx-sdks/releases/download/15.5/MacOSX15.5.sdk.tar.xz"
+      }
+    },
+    "version": "15.5"
+  },
+  "node": {
+    "files": {
+      "": {
+        "sha256": "1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce",
+        "size": 31029996,
+        "url": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.xz"
+      }
+    },
+    "version": "22.23.4"
+  },
+  "playwright": {
+    "files": {
+      "playwright": {
+        "sha256": "195a5ee9bfed7c6e9c03965950e32e5e4dbedaa02e740e5a530eb4b87dae050c",
+        "size": 899597,
+        "url": "https://registry.npmjs.org/playwright/-/playwright-1.63.0.tgz"
+      },
+      "playwright-core": {
+        "sha256": "208593d4e1bcd8f8fe5f869cad1cc332dc7f1d70dc1d58c102dc3ac36e30f26c",
+        "size": 3123044,
+        "url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.63.0.tgz"
+      }
+    },
+    "version": "1.63.0"
+  },
+  "rust-nightly": {
+    "files": {
+      "cargo": {
+        "sha256": "f2ff375d36c15603dad26d70b4c353c167b43973692b1f057a598f726612dd84",
+        "size": 11167952,
+        "url": "https://static.rust-lang.org/dist/2026-07-05/cargo-nightly-x86_64-unknown-linux-gnu.tar.xz"
+      },
+      "rust-std": {
+        "sha256": "7fd733405f7aefac314398727c9a02c108fa003a37399f2f2421710810212435",
+        "size": 30648272,
+        "url": "https://static.rust-lang.org/dist/2026-07-05/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz"
+      },
+      "rustc": {
+        "sha256": "f24c968957a924e1e3b43c81ef0a12d429fe8b5e5eac4c00b66b425c6c678a4d",
+        "size": 79631456,
+        "url": "https://static.rust-lang.org/dist/2026-07-05/rustc-nightly-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    "version": "2026-07-05"
+  },
+  "rust-src": {
+    "files": {
+      "": {
+        "sha256": "0e977492aed5ff137815bf9b4b796e8a85b80fb2367ed64e82d5c5839870f2bf",
+        "size": 5741336,
+        "url": "https://static.rust-lang.org/dist/rust-src-1.98.0.tar.xz"
+      }
+    },
+    "version": "1.98.0"
+  },
+  "rust-std": {
+    "files": {
+      "aarch64-apple-darwin": {
+        "sha256": "48c05269ed36fb5f0a8438065156891fe59fcb868d90cfed9b7209540d54b2ce",
+        "size": 29740736,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-aarch64-apple-darwin.tar.xz"
+      },
+      "aarch64-linux-android": {
+        "sha256": "e71a6405289f64b5edf00e255a32fe5e3d2e97d2d86324c279b5c1f3f20bdde6",
+        "size": 29451812,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-aarch64-linux-android.tar.xz"
+      },
+      "aarch64-pc-windows-msvc": {
+        "sha256": "df28cbf39697dfbfac0633814b56c1ca6f07fd32a70ab2074cb095f3871ae338",
+        "size": 23048684,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-aarch64-pc-windows-msvc.tar.xz"
+      },
+      "aarch64-unknown-linux-gnu": {
+        "sha256": "a36f7ac98af20ef0ba6368aace0345efabbebaef7962eba99f47190fd256162d",
+        "size": 30768752,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-aarch64-unknown-linux-gnu.tar.xz"
+      },
+      "wasm32-unknown-unknown": {
+        "sha256": "3bb537c09555b96020a38a3a8810c38908b194eff3c2cb6184a45dda5c6828de",
+        "size": 22441312,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-wasm32-unknown-unknown.tar.xz"
+      },
+      "wasm32-wasip1": {
+        "sha256": "07af7da4d9e943226c438cd5b60ba2b1f23a88c077eb09ccb227a385529c8b08",
+        "size": 23706632,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-wasm32-wasip1.tar.xz"
+      },
+      "wasm32-wasip1-threads": {
+        "sha256": "56002ff8232f0e82d446267b6d84dc394007e4b090b8f84b17124615802407f3",
+        "size": 23857356,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-wasm32-wasip1-threads.tar.xz"
+      },
+      "x86_64-apple-darwin": {
+        "sha256": "8923fa9d0e0407b8a492e59d568e7aceff75949e1eee2e3e1b60e174373890cb",
+        "size": 29760212,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-x86_64-apple-darwin.tar.xz"
+      },
+      "x86_64-pc-windows-msvc": {
+        "sha256": "81d123f834111ebeaf8b1eed0e93b0b66ea4bcf4cc1d3836d9a0314d4ea94a73",
+        "size": 23061408,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-x86_64-pc-windows-msvc.tar.xz"
+      },
+      "x86_64-unknown-linux-gnu": {
+        "sha256": "f5022e6c95a5ad23cca2513dc8281200f585fa188de6370aa37b128a43f876a3",
+        "size": 30715556,
+        "url": "https://static.rust-lang.org/dist/rust-std-1.98.0-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    "version": "1.98.0"
+  },
+  "rustc": {
+    "files": {
+      "x86_64-unknown-linux-gnu": {
+        "sha256": "0e37cb339f447fc44d6d781073bacacebfdc5612f2600e4c7e84c266f5f3aced",
+        "size": 79745456,
+        "url": "https://static.rust-lang.org/dist/rustc-1.98.0-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    "version": "1.98.0"
+  },
+  "rustfmt": {
+    "files": {
+      "x86_64-unknown-linux-gnu": {
+        "sha256": "8922a03e68265a74a8040590e28b173fb5d9d49655bb6eacfd880fbd3bef0dc3",
+        "size": 2484924,
+        "url": "https://static.rust-lang.org/dist/rustfmt-1.98.0-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    "version": "1.98.0"
+  },
+  "rusty-v8": {
+    "files": {
+      "librusty_v8_release_aarch64-apple-darwin.a.gz": {
+        "sha256": "a4a5484444ad4b5f10dc7bed141236dd9dbeabf2006d14520f19b935d4db4227",
+        "size": 40635999,
+        "url": "https://github.com/denoland/rusty_v8/releases/download/v152.2.0/librusty_v8_release_aarch64-apple-darwin.a.gz"
+      },
+      "librusty_v8_release_aarch64-unknown-linux-gnu.a.gz": {
+        "sha256": "c40196bbf182532e583f65b7daf0196fdbb3354e6fac59b31d0539c20f931f3d",
+        "size": 38513465,
+        "url": "https://github.com/denoland/rusty_v8/releases/download/v152.2.0/librusty_v8_release_aarch64-unknown-linux-gnu.a.gz"
+      },
+      "librusty_v8_release_x86_64-apple-darwin.a.gz": {
+        "sha256": "04cbc1c36c4cd5459c54049775d92889337c69d936fb0b011f9b26f1d454610d",
+        "size": 40481101,
+        "url": "https://github.com/denoland/rusty_v8/releases/download/v152.2.0/librusty_v8_release_x86_64-apple-darwin.a.gz"
+      },
+      "librusty_v8_release_x86_64-unknown-linux-gnu.a.gz": {
+        "sha256": "b6683e9afcb77fbd8cb2c3acf45d34d52029ab216b332522c95179c12f0fed3c",
+        "size": 39784686,
+        "url": "https://github.com/denoland/rusty_v8/releases/download/v152.2.0/librusty_v8_release_x86_64-unknown-linux-gnu.a.gz"
+      },
+      "rusty_v8_release_aarch64-pc-windows-msvc.lib.gz": {
+        "sha256": "cad105f510f59dd38a9cbcc8f6f78263d9bb8f009d0c111f972fbd529de92273",
+        "size": 38876586,
+        "url": "https://github.com/denoland/rusty_v8/releases/download/v152.2.0/rusty_v8_release_aarch64-pc-windows-msvc.lib.gz"
+      },
+      "rusty_v8_release_x86_64-pc-windows-msvc.lib.gz": {
+        "sha256": "0b17ca072bae37dd4ff00e6014d2b413becb031c9342ee11cb8226a5881f62b2",
+        "size": 39957087,
+        "url": "https://github.com/denoland/rusty_v8/releases/download/v152.2.0/rusty_v8_release_x86_64-pc-windows-msvc.lib.gz"
+      }
+    },
+    "version": "152.2.0"
+  },
+  "rusty-v8-android": {
+    "files": {
+      "librusty_v8_release_aarch64-linux-android.a.gz": {
+        "sha256": "2466ff4ff9b39adf5ce1db1088511eda46c229ae6fd3a4a8bf5c7284316986b6",
+        "size": 36359953,
+        "url": "https://lfs.pfg.pw/by-name/be3/v8/librusty_v8_release_aarch64-linux-android.a.gz"
+      },
+      "src_binding_release_aarch64-linux-android.rs": {
+        "sha256": "3e4d5fecdbe0f98a6017e69d7ca82519a77fb032c5eb5e4cdbecdd3e2ec519d5",
+        "size": 40045,
+        "url": "https://lfs.pfg.pw/by-name/be3/v8/src_binding_release_aarch64-linux-android.rs"
+      }
+    },
+    "version": "152.2.0"
+  },
+  "ubuntu-snapshot": {
+    "files": {
+      "noble-security/main/binary-amd64/Packages.gz": {
+        "sha256": "b4a1a0de202d0d25fae2c30e5e8e8324a4d4f7736195fc6bf749cadeaa87a20b",
+        "size": 1242473,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-security/main/binary-amd64/Packages.gz"
+      },
+      "noble-security/main/binary-arm64/Packages.gz": {
+        "sha256": "68a0aa1cf3eb0cc6759b3d18c706b70ae597b626bf32b832bf9882beed2bf2f2",
+        "size": 1312345,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-security/main/binary-arm64/Packages.gz"
+      },
+      "noble-security/universe/binary-amd64/Packages.gz": {
+        "sha256": "00062bc4c32071615e860f3e8954031799a38b698e7ed2936bf2abf9a3a9f239",
+        "size": 1531124,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-security/universe/binary-amd64/Packages.gz"
+      },
+      "noble-security/universe/binary-arm64/Packages.gz": {
+        "sha256": "7de8946498b2af91b4baee3064edb63da1dc42a766157b07efccbad016a10472",
+        "size": 1617670,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-security/universe/binary-arm64/Packages.gz"
+      },
+      "noble-updates/main/binary-amd64/Packages.gz": {
+        "sha256": "a18cd6450a937dc349ef1f79536fe9e87a94f72bf0012a5686008cf6159f165a",
+        "size": 1565391,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-updates/main/binary-amd64/Packages.gz"
+      },
+      "noble-updates/main/binary-arm64/Packages.gz": {
+        "sha256": "7e9c208683f116294f97aa1635a545d5d9cc2817ce30d7931d6f5ae606326ef7",
+        "size": 1630310,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-updates/main/binary-arm64/Packages.gz"
+      },
+      "noble-updates/universe/binary-amd64/Packages.gz": {
+        "sha256": "6296a6cecd604dacb9f39593289d8bdb4978df9251263071fd6362f693e55221",
+        "size": 2151668,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-updates/universe/binary-amd64/Packages.gz"
+      },
+      "noble-updates/universe/binary-arm64/Packages.gz": {
+        "sha256": "0d7cffac20dd44095ce3a501768e31b5eef84146a4a1ee0088f0da54ddf28ed4",
+        "size": 2195359,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble-updates/universe/binary-arm64/Packages.gz"
+      },
+      "noble/main/binary-amd64/Packages.gz": {
+        "sha256": "e0d7e4cbb09d2aa7f9e104a1488817417bc9d85f3e5d9a21156a52ec641ae531",
+        "size": 1808488,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble/main/binary-amd64/Packages.gz"
+      },
+      "noble/main/binary-arm64/Packages.gz": {
+        "sha256": "86d8c27108110e8ebceb4b8548e2995c422cff642666b4ca0307be7358c68b21",
+        "size": 1775784,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble/main/binary-arm64/Packages.gz"
+      },
+      "noble/universe/binary-amd64/Packages.gz": {
+        "sha256": "ce57756edcce0a5f7993ceb89057e1510148e04e3b85a066d780e4bc00485c8a",
+        "size": 19315644,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble/universe/binary-amd64/Packages.gz"
+      },
+      "noble/universe/binary-arm64/Packages.gz": {
+        "sha256": "b8408fe3d33d80c5f9b958ae19dc20f2a19ff65b0d1522e1e86d44316f552307",
+        "size": 19026623,
+        "url": "https://snapshot.ubuntu.com/ubuntu/20260915T000000Z/dists/noble/universe/binary-arm64/Packages.gz"
+      }
+    },
+    "version": "20260915T000000Z"
+  },
+  "vs-channel-manifest": {
+    "files": {
+      "": {
+        "sha256": "fca418ba94ffbcfb7a2b25f10f16f39dd09660568d21eef4bd3f274cb0b27b8c",
+        "size": 91781,
+        "url": "https://download.visualstudio.microsoft.com/download/pr/bc92e2cb-33de-4a0c-995d-efa817f16b16/0dbdfd40c17757e64fc9f72cd9954ec8471c04fd8461a77806e5291e23239ac0/VisualStudio.17.Release.chman"
+      }
+    },
+    "version": "17.14.41"
+  },
+  "wasi-sysroot": {
+    "files": {
+      "": {
+        "sha256": "063bc1b56582b9923e08ac9b89e58789618d851763f01530b3ff20b9e5df0ca3",
+        "size": 124253494,
+        "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-33/wasi-sysroot-33.0+m.tar.gz"
+      }
+    },
+    "version": "33.0+m"
+  },
+  "wasm-bindgen": {
+    "files": {
+      "": {
+        "sha256": "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f",
+        "size": 11860397,
+        "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    "version": "0.2.130"
+  },
+  "webgpu-wit": {
+    "files": {
+      "": {
+        "sha256": "8e34bf2a365bc0bbcdd16d0b30a55f1e5c7b26246728e7e5516f74ff9eb968b7",
+        "size": 35321,
+        "url": "https://raw.githubusercontent.com/WebAssembly/wasi-gfx/6a776bada0b66d3dbf9da304a49ff2947ce4e1f8/wit/webgpu.wit"
+      }
+    },
+    "version": "6a776bada0b66d3dbf9da304a49ff2947ce4e1f8"
+  },
+  "xwin": {
+    "files": {
+      "": {
+        "sha256": "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
+        "size": 3416863,
+        "url": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    "version": "0.10.0"
+  },
+  "zig": {
+    "files": {
+      "": {
+        "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+        "size": 57411036,
+        "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"
+      }
+    },
+    "version": "0.17.1"
+  }
+}

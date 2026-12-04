@@ -16,18 +16,18 @@ be-sdk-api = { path = "../be-sdk-api" }
 # instead: cpal's own Web Audio backend only targets wasm32-unknown-unknown,
 # not this project's wasm32-wasip1.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rodio = "0.20"
+rodio.workspace = true
 
 # Oboe links the NDK's shared libc++, which the APK ships (buck/android/defs.bzl), rather than
 # its static one: V8 brings its own libc++, whose std:: exception classes the static one would
 # define again, so be-host would not link (decisions/one_cpp_runtime_beside_v8_on_android.md).
 [target.'cfg(target_os = "android")'.dependencies]
-cpal = { version = "0.15", features = ["oboe-shared-stdcxx"] }
+cpal = { workspace = true, features = ["oboe-shared-stdcxx"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "0.3"
-wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = [
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = [
     "Blob",
     "BlobPropertyBag",
     "EventTarget",

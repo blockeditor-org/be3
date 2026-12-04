@@ -2,8 +2,9 @@ name: Install the buck2 tools
 description: >-
   Installs buck2 from the pinned release.
 
-# buck2 is a prebuilt release checked against the hash in
-# scripts/internal/pins, so installing it is a download and costs seconds.
+# buck2 is a prebuilt release checked against its pin in
+# third-party/dependencies.lock.json, so installing it is a download and costs
+# seconds.
 # Nothing else is needed: every other tool is one buck2 downloads or builds.
 
 runs:

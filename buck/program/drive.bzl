@@ -13,7 +13,7 @@ def headless(name, program, program_name, args = [], data = False, archive = Non
             "$(location //crates/be-tool-drive:bin)",
             "launch",
             "--name=" + program_name,
-            "--libraries=$(location //buck/sysroot:amd64-libraries)",
+            "--libraries=$(location //third-party/sysroot:amd64-libraries)",
             "--program=" + program,
         ]
         + (["--archive=" + archive] if archive else [])
@@ -23,10 +23,10 @@ def headless(name, program, program_name, args = [], data = False, archive = Non
     )
 
 # What a browser test needs on a worker, where it runs: Node, Playwright and the headless Chromium it installs, all
-# pinned downloads (buck/tools), and the libraries Chromium and Node load (buck/sysroot:amd64-browser). Chromium runs as root with no sandbox, which browser.mjs asks for.
+# pinned downloads (buck/tools), and the libraries Chromium and Node load (third-party/sysroot:amd64-browser). Chromium runs as root with no sandbox, which browser.mjs asks for.
 _BROWSER_ENV = {
     "BE3_CHROME": "$(location //buck/tools:chrome-headless-shell)/chrome-headless-shell",
-    "LD_LIBRARY_PATH": "$(location //buck/sysroot:amd64-browser)/usr/lib/x86_64-linux-gnu",
+    "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-browser)/usr/lib/x86_64-linux-gnu",
     "NODE_PATH": "$(location //buck/tools:playwright-modules)",
 }
 
@@ -142,7 +142,7 @@ def web_host_test(name, bundle, server, caddyfile, test, root = None):
 #   DIR/<name>            program, which finds the rest beside its own path
 #   DIR/chrome/chrome-headless-shell   the browser tests' Chromium, with only its American English
 #                         locale, which it falls back to in any language (the others are about 50 MB)
-#   DIR/lib/              the libraries it loads (buck/sysroot:amd64-browser), for LD_LIBRARY_PATH
+#   DIR/lib/              the libraries it loads (third-party/sysroot:amd64-browser), for LD_LIBRARY_PATH
 #
 # Each is copied, so the program's own path is in DIR. `./scripts/buck run :<name>` runs it. It is
 # about 280 MB, three quarters of it Chromium and most of the rest its libraries.
@@ -171,7 +171,7 @@ browser_program = rule(
     attrs = {
         "program": attrs.dep(),
         "_chrome": attrs.default_only(attrs.dep(default = "root//buck/tools:chrome-headless-shell")),
-        "_libraries": attrs.default_only(attrs.dep(default = "root//buck/sysroot:amd64-browser")),
+        "_libraries": attrs.default_only(attrs.dep(default = "root//third-party/sysroot:amd64-browser")),
     },
     impl = _browser_program_impl,
 )

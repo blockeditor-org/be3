@@ -12,7 +12,7 @@ beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-chat = { path = "../be-type-chat" }
 be-type-image = { path = "../be-type-image" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-block-commit = { path = "../be-block-commit", default-features = false }

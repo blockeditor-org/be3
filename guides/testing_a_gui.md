@@ -523,7 +523,7 @@ it `measure`s in a `Text` (`wait 'Inner 50x20 at 140,50'`). To cross a timeout, 
   `find TARGET reveal` says, so the browser's own focus, key and IME paths run. It also runs the page's
   `checks()` (src/web/live.rs). It runs on a worker, like any test, with Node, Playwright and
   Playwright's headless Chromium pinned in buck/tools (the versions buck/program/browser-tests'
-  lockfile names) and Chromium's libraries from `buck/sysroot:amd64-browser`; it fails rather than
+  lockfile names) and Chromium's libraries from `third-party/sysroot:amd64-browser`; it fails rather than
   skipping when the browser is missing. To run it by hand, set `BE3_CHROME` to a Chrome or
   Chromium and put Node's `playwright` package on `NODE_PATH`.
 - A script both cores run marks a step only the browser can make with `#web COMMAND` (a comment

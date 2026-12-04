@@ -10,8 +10,8 @@ name = "program-archive"
 path = "src/main.rs"
 
 [dependencies]
-sha2 = "0.10"
-zstd = { version = "0.13", default-features = false }
+sha2.workspace = true
+zstd.workspace = true
 
 [lints]
 workspace = true

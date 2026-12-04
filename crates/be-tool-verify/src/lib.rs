@@ -316,7 +316,7 @@ impl Run {
             self.stale_crates = self.buckified(&generated, "./scripts/verify");
         }
         if let Some(lock) = self.built("sysroot").first() {
-            self.update(lock, Path::new("buck/sysroot/packages.bzl"));
+            self.update(lock, Path::new("third-party/sysroot/packages.bzl"));
         }
     }
 

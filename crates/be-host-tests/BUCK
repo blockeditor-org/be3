@@ -227,10 +227,10 @@ cargo_test(
     run_env = {
         "BE_BUNDLE": "$(location :host-with-all)",
         "BE_HOST": "$(location //crates/be-host:bin)",
-        "HOST_LIBRARIES": "$(location //buck/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$(location //buck/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
-        "VK_ICD_FILENAMES": "$(location //buck/sysroot:lavapipe_icd.json)",
+        "HOST_LIBRARIES": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
         "WAYLAND_TEST_WINDOW": "$(location //crates/be-tool-wayland-window:bin)",
-        "XKB_CONFIG_ROOT": "$(location //buck/sysroot:amd64-test)/usr/share/X11/xkb",
+        "XKB_CONFIG_ROOT": "$(location //third-party/sysroot:amd64-test)/usr/share/X11/xkb",
     },
     target_compatible_with = ["prelude//os:linux", "prelude//cpu:x86_64"],
 )

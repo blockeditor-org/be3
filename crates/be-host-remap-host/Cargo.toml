@@ -12,7 +12,7 @@ be-wasm-host = { path = "../be-wasm-host" }
 
 [dev-dependencies]
 be-lib-remap = { path = "../be-lib-remap", features = ["text"] }
-wat = "1"
+wat.workspace = true
 
 [lints]
 workspace = true

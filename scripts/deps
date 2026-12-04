@@ -1,0 +1,12 @@
+#!/bin/sh
+#
+# Pins, updates and uploads the third-party dependencies: what
+# third-party/dependencies.json declares, and every file our CDN serves
+# (guides/dependencies.md).
+#
+# Usage:
+#   ./scripts/deps lock|update NAME [VERSION]|outdated|pin NAME FILE PATH|mirror|check|url NAME [FILE]
+#
+# guides/bootstrap.md says what runs it.
+
+exec sh "$(dirname "$0")/internal/bootstrap.sh" deps "$@"

@@ -66,15 +66,15 @@ be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-lib-build-id = { path = "../be-lib-build-id" }
-futures-util = { version = "0.3", features = ["io"] }
+futures-util = { workspace = true, features = ["default", "io"] }
 beui-reactive = { path = "../beui-reactive" }
-postcard = { version = "1", features = ["use-std"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 # Only the synchronisation primitives are shared with the browser build; the
 # new block stack's worker gets its executor and its timer from be/ instead.
-tokio = { version = "1", features = ["sync"] }
-uuid = { version = "1", features = ["serde", "v4", "v7"] }
+tokio = { workspace = true, features = ["sync"] }
+uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 beui-host-window = { path = "../beui-host-window" }
@@ -82,8 +82,8 @@ be-sdk-window-stack = { path = "../be-sdk-window-stack" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 beui-host = { path = "../beui-host" }
-directories-next = "2"
-tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+directories-next.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 # A root guest in place of the host's own UI (src/root.rs): `--root=APP` natively, `?root=APP`
 # on the web.
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -99,7 +99,7 @@ be-wasm-root-host = { path = "../be-wasm-root-host" }
 # `--root=APP` (src/root.rs), the root linked and drawn on the window's device.
 be-wasm-host = { path = "../be-wasm-host" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
-wgpu = { version = "30", default-features = false }
+wgpu.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # The block stack with the apps' type modules in process.
@@ -115,26 +115,26 @@ be-host-services = { path = "../be-host-services" }
 be-lib-dmabuf = { path = "../be-lib-dmabuf" }
 be-host-wayland = { path = "../be-host-wayland" }
 beui-platform-drm = { path = "../beui-platform-drm" }
-zbus = { version = "5", default-features = false, features = ["async-io"] }
+zbus = { workspace = true, features = ["async-io"] }
 
 # Windows's monitors and windows are captured onto the app's own Vulkan device.
 [target.'cfg(windows)'.dependencies]
 be-host-win32-capture = { path = "../be-host-win32-capture" }
 
 [target.'cfg(all(unix, not(target_os = "android"), not(target_arch = "wasm32")))'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.22"
-ndk-context = "0.1"
-libc = "0.2"
-zip = { version = "8", default-features = false, features = ["deflate"] }
+jni.workspace = true
+ndk-context.workspace = true
+libc.workspace = true
+zip = { workspace = true, features = ["deflate"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 beui-host = { path = "../beui-host", features = ["web"] }
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = [
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
     "AbortController",
     "AbortSignal",
     "Blob",

@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 be-lib-build-record = { path = "../be-lib-build-record" }
-serde_json = "1"
+serde_json.workspace = true
 be-lib-git = { path = "../be-lib-git" }
 be-lib-paint-accept = { path = "../be-lib-paint-accept" }
 be-lib-sha256 = { path = "../be-lib-sha256" }

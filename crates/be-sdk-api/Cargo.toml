@@ -5,19 +5,19 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-accesskit = { version = "0.24.1", features = ["serde"] }
+accesskit = { workspace = true, features = ["serde"] }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-geometry = { path = "../be-lib-geometry" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-ui-keys = { path = "../be-lib-ui-keys" }
 be-lib-ui-preferences = { path = "../be-lib-ui-preferences" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

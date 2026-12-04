@@ -6,25 +6,25 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-accesskit = "0.24.1"
-base64 = "0.22"
+accesskit.workspace = true
+base64.workspace = true
 beui-fonts = { path = "../beui-fonts" }
 beui-html = { path = "../beui-html" }
 beui-tree = { path = "../beui-tree" }
 beui-types = { path = "../beui-types" }
-png = "0.18"
+png.workspace = true
 beui-reactive = { path = "../beui-reactive" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-skrifa = { version = "0.44", default-features = false, features = ["std"] }
+skrifa = { workspace = true, features = ["std"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 beui-web-input = { path = "../beui-web-input" }
-js-sys = "0.3"
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = [
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
     "Blob",
     "BlobPropertyBag",

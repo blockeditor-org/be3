@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
-use crate::download::{MIRROR, download_verified, is_executable, make_executable};
-use crate::pins::Pins;
+use crate::download::{is_executable, make_executable};
 use crate::platform::{EXE, triple};
-use crate::{Result, partial_path, repository};
+use crate::{Result, deps, partial_path, repository};
 
-pub fn path(pins: &Pins) -> Result<PathBuf> {
-    let version = pins.get("buck2_version")?;
+/// Where the buck2 third-party/dependencies.json declares is installed.
+pub fn path() -> Result<PathBuf> {
+    let version = deps::version("buck2")?;
     Ok(repository().join(format!("target/tools/buck2-{version}/buck2{EXE}")))
 }
 
@@ -15,43 +15,38 @@ pub fn install_command(arguments: Vec<String>) -> Result<ExitCode> {
     if !arguments.is_empty() {
         return Err("Usage: install-buck2".to_owned());
     }
-    let pins = Pins::read()?;
-    let destination = path(&pins)?;
+    let destination = path()?;
     if is_executable(&destination) {
         println!(
             "buck2 {} is already installed at {}",
-            pins.get("buck2_version")?,
+            deps::version("buck2")?,
             destination.display()
         );
         return Ok(ExitCode::SUCCESS);
     }
-    install(&pins)?;
+    install()?;
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn ensure(pins: &Pins) -> Result<PathBuf> {
-    let destination = path(pins)?;
+pub fn ensure() -> Result<PathBuf> {
+    let destination = path()?;
     if !is_executable(&destination) {
-        install(pins)?;
+        install()?;
     }
     Ok(destination)
 }
 
-fn install(pins: &Pins) -> Result<()> {
-    let version = pins.get("buck2_version")?;
-    let triple = triple();
-    let sha256 = pins.sha256("buck2", triple)?;
-    let destination = path(pins)?;
-    let release = format!("buck2-{triple}{EXE}.zst");
-    let url = format!("https://github.com/facebook/buck2/releases/download/{version}/{release}");
-    let mirror = format!("{MIRROR}/{version}/{release}");
+fn install() -> Result<()> {
+    let version = deps::version("buck2")?;
+    let release = format!("buck2-{}{EXE}.zst", triple());
+    let (sources, sha256, _) = deps::locked("buck2", &release)?;
+    let destination = path()?;
     let directory = destination.parent().unwrap_or(repository()).to_path_buf();
-    let archive = directory.join(&release);
 
-    eprintln!("Downloading buck2 {version} from {url}...");
+    eprintln!("Downloading buck2 {version}...");
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
-    download_verified(&url, &archive, sha256, &[mirror])?;
+    let archive = deps::fetch(&sha256, &sources, false)?;
     let compressed = std::fs::read(&archive)
         .map_err(|error| format!("could not read {}: {error}", archive.display()))?;
     let binary = zstd::decode_all(compressed.as_slice())

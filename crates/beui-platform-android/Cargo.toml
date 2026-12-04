@@ -5,19 +5,19 @@ version.workspace = true
 license.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
-accesskit = "0.24.1"
-accesskit_android = { version = "0.7.5", features = ["embedded-dex"] }
+accesskit.workspace = true
+accesskit_android = { workspace = true, features = ["embedded-dex"] }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }
 beui-runner = { path = "../beui-runner" }
-base64 = "0.22"
-jni = "0.22"
-libc = "0.2"
-ndk = { version = "0.9", default-features = false }
-ndk-context = "0.1"
-ndk-sys = "0.6"
-raw-window-handle = "0.6"
-uuid = { version = "1", features = ["v4"] }
+base64.workspace = true
+jni.workspace = true
+libc.workspace = true
+ndk.workspace = true
+ndk-context.workspace = true
+ndk-sys.workspace = true
+raw-window-handle.workspace = true
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

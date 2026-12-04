@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 # No features: the beui library sets Vello's (crates/be-sdk-library-beui/Cargo.toml).
-vello_common = { version = "0.4", default-features = false }
+vello_common.workspace = true
 
 [lints]
 workspace = true

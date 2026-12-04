@@ -1,0 +1,344 @@
+{
+  "android-build-tools": {
+    "about": "Android's SDK build tools, aapt2 and zipalign (buck/android).",
+    "hosted": false,
+    "license": "Android Software Development Kit License Agreement",
+    "url": "https://dl.google.com/android/repository/build-tools_{version}_linux.zip",
+    "version": "r35"
+  },
+  "android-cmdline-tools": {
+    "about": "Android's command-line tools, whose sdkmanager scripts/android-emulator installs the emulator and its system image with.",
+    "hosted": false,
+    "license": "Android Software Development Kit License Agreement",
+    "url": "https://dl.google.com/android/repository/commandlinetools-linux-{version}_latest.zip",
+    "version": "13114758"
+  },
+  "android-ndk": {
+    "about": "Android's NDK: the aarch64 sysroot and compiler runtime (buck/tools).",
+    "hosted": false,
+    "license": "Android Software Development Kit License Agreement",
+    "url": "https://dl.google.com/android/repository/android-ndk-{version}-linux.zip",
+    "version": "r29"
+  },
+  "android-platform": {
+    "about": "Android's platform, android.jar (buck/android).",
+    "hosted": false,
+    "license": "Android Software Development Kit License Agreement",
+    "url": "https://dl.google.com/android/repository/platform-{version}.zip",
+    "version": "35_r02"
+  },
+  "binaryen": {
+    "about": "wasm-opt, which a release build runs over every app and game module, and wasm-as (buck/tools).",
+    "check": {
+      "github": "WebAssembly/binaryen",
+      "tag": "version_{version}"
+    },
+    "license": "Apache-2.0",
+    "url": "https://github.com/WebAssembly/binaryen/releases/download/version_{version}/binaryen-version_{version}-x86_64-linux.tar.gz",
+    "version": "133"
+  },
+  "buck2": {
+    "about": "buck2 for each platform the scripts run on (the bootstrap installs it), and the starlark_fmt (buck/tools) and rust-project (buck/cargo) released with it. A buck2 binary carries the prelude it was built with, so moving it is a change to verify with a build. The tag is a dated release; latest is repointed on every push upstream.",
+    "check": {
+      "github": "facebook/buck2",
+      "tag": "{version}"
+    },
+    "files": [
+      "buck2-x86_64-unknown-linux-gnu.zst",
+      "buck2-aarch64-unknown-linux-gnu.zst",
+      "buck2-x86_64-apple-darwin.zst",
+      "buck2-aarch64-apple-darwin.zst",
+      "buck2-x86_64-pc-windows-msvc.exe.zst",
+      "buck2-aarch64-pc-windows-msvc.exe.zst",
+      "starlark_fmt-x86_64-unknown-linux-gnu.zst",
+      "rust-project-x86_64-unknown-linux-gnu.zst"
+    ],
+    "license": "MIT OR Apache-2.0",
+    "url": "https://github.com/facebook/buck2/releases/download/{version}/{file}",
+    "version": "2026-09-15"
+  },
+  "caddy": {
+    "about": "Caddy, which //crates/be-host:web runs on this machine (buck/tools).",
+    "check": {
+      "github": "caddyserver/caddy",
+      "tag": "v{version}"
+    },
+    "files": [
+      "linux_amd64.tar.gz",
+      "linux_arm64.tar.gz",
+      "mac_amd64.tar.gz",
+      "mac_arm64.tar.gz",
+      "windows_amd64.zip",
+      "windows_arm64.zip"
+    ],
+    "license": "Apache-2.0",
+    "url": "https://github.com/caddyserver/caddy/releases/download/v{version}/caddy_{version}_{file}",
+    "version": "2.11.4"
+  },
+  "cargo": {
+    "about": "cargo: the .tar.xz is buckify's (buck/cargo), and each .tar.gz the bootstrap's lock step runs on that platform (crates/be-tool-bootstrap/src/cargo.rs).",
+    "files": [
+      "x86_64-unknown-linux-gnu.tar.xz",
+      "x86_64-unknown-linux-gnu.tar.gz",
+      "aarch64-unknown-linux-gnu.tar.gz",
+      "x86_64-apple-darwin.tar.gz",
+      "aarch64-apple-darwin.tar.gz",
+      "x86_64-pc-windows-msvc.tar.gz",
+      "aarch64-pc-windows-msvc.tar.gz"
+    ],
+    "group": "rust",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/cargo-{version}-{file}",
+    "version": "1.98.0"
+  },
+  "chrome-headless-shell": {
+    "about": "The headless Chromium the pinned Playwright installs: the chromium-headless-shell its browsers.json names (buck/tools).",
+    "license": "BSD-3-Clause",
+    "url": "https://cdn.playwright.dev/builds/cft/{version}/linux64/chrome-headless-shell-linux64.zip",
+    "version": "153.0.8010.12"
+  },
+  "clippy": {
+    "about": "Clippy, beside rustc (buck/tools).",
+    "files": [
+      "x86_64-unknown-linux-gnu"
+    ],
+    "group": "rust",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/clippy-{version}-{file}.tar.xz",
+    "version": "1.98.0"
+  },
+  "getopts": {
+    "about": "getopts, under the apps' libtest (third-party/libtest): the version rust-src's library/Cargo.lock names, with the same checksum.",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.crates.io/crates/getopts/getopts-{version}.crate",
+    "version": "0.2.24"
+  },
+  "ghostty": {
+    "about": "Ghostty's source at the commit libghostty-vt is built from (crates/be-lib-ghostty-vt).",
+    "license": "MIT",
+    "url": "https://github.com/ghostty-org/ghostty/archive/{version}.tar.gz",
+    "version": "7a8ff4d992edd2aad7537e5bef73ec911aa126bf"
+  },
+  "ghostty-zig-packages": {
+    "about": "The Zig packages Ghostty's build asks for (its deps/libghostty-vt.txt, less highway), each named after its URL's basename, which is how the build finds it (crates/be-lib-ghostty-vt). A newer Ghostty that asks for another fails its build naming the package.",
+    "files": [
+      "aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz",
+      "translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz",
+      "uucode-1fb73433bba5d93366c57f23ff2e9d7939746500.tar.gz",
+      "wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz"
+    ],
+    "license": "MIT",
+    "url": "https://deps.files.ghostty.org/{file}"
+  },
+  "jdk": {
+    "about": "Temurin's JDK 21: javac, d8 and apksigner (buck/android). The version is the release's without its build number, +1, which the URL and buck/android name.",
+    "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-{version}%2B1/OpenJDK21U-jdk_x64_linux_hotspot_{version}_1.tar.gz",
+    "version": "21.0.12.1"
+  },
+  "llvm": {
+    "about": "Ubuntu 24.04's clang 20, every C and C++ compiler and the linker (buck/tools), and libFuzzer from the same LLVM. Launchpad's copy of each package, which keeps every version, rather than the archive's.",
+    "files": [
+      "clang-20",
+      "libclang-common-20-dev",
+      "libclang-cpp20",
+      "libclang-rt-20-dev",
+      "libclang1-20",
+      "libllvm20",
+      "lld-20",
+      "llvm-20"
+    ],
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "url": "https://launchpad.net/ubuntu/+archive/primary/+files/{file}_{version}_amd64.deb",
+    "version": "20.1.2-0ubuntu1~24.04.3"
+  },
+  "macos-sdk": {
+    "about": "Apple's SDK, the headers and .tbd stubs a macOS binary is compiled and linked against (buck/tools). A repackaging of the one in Xcode, which Apple's licence does not let us redistribute.",
+    "check": {
+      "github": "joseluisq/macosx-sdks",
+      "tag": "{version}"
+    },
+    "hosted": false,
+    "license": "Apple Xcode and Apple SDKs Agreement",
+    "url": "https://github.com/joseluisq/macosx-sdks/releases/download/{version}/MacOSX{version}.sdk.tar.xz",
+    "version": "15.5"
+  },
+  "node": {
+    "about": "Node, which the browser tests run Playwright on (buck/tools).",
+    "check": {
+      "node": "22"
+    },
+    "license": "MIT",
+    "url": "https://nodejs.org/dist/v{version}/node-v{version}-linux-x64.tar.xz",
+    "version": "22.23.4"
+  },
+  "playwright": {
+    "about": "Playwright's two packages, which the browser tests drive Chromium with (buck/tools). A new version names its own chrome-headless-shell in its browsers.json.",
+    "check": {
+      "npm": "playwright"
+    },
+    "files": [
+      "playwright",
+      "playwright-core"
+    ],
+    "license": "Apache-2.0",
+    "url": "https://registry.npmjs.org/{file}/-/{file}-{version}.tgz",
+    "version": "1.63.0"
+  },
+  "rust-nightly": {
+    "about": "The nightly cargo and rustc buckify plans the workspace with: --unit-graph is nightly-only (buck/cargo).",
+    "files": [
+      "cargo",
+      "rust-std",
+      "rustc"
+    ],
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/{version}/{file}-nightly-x86_64-unknown-linux-gnu.tar.xz",
+    "version": "2026-07-05"
+  },
+  "rust-src": {
+    "about": "The standard library's sources: libtest for the apps (third-party/libtest) and rust-analyzer's (buck/cargo).",
+    "group": "rust",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/rust-src-{version}.tar.xz",
+    "version": "1.98.0"
+  },
+  "rust-std": {
+    "about": "Each target's standard library (buck/tools).",
+    "files": [
+      "wasm32-unknown-unknown",
+      "wasm32-wasip1",
+      "wasm32-wasip1-threads",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "aarch64-linux-android",
+      "aarch64-pc-windows-msvc",
+      "aarch64-unknown-linux-gnu",
+      "x86_64-apple-darwin",
+      "x86_64-pc-windows-msvc"
+    ],
+    "group": "rust",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/rust-std-{version}-{file}.tar.xz",
+    "version": "1.98.0"
+  },
+  "rustc": {
+    "about": "The Rust compiler every crate is built with (buck/tools).",
+    "check": {
+      "rust": "stable"
+    },
+    "files": [
+      "x86_64-unknown-linux-gnu"
+    ],
+    "group": "rust",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/rustc-{version}-{file}.tar.xz",
+    "version": "1.98.0",
+    "version_in": [
+      "rust-toolchain.toml"
+    ]
+  },
+  "rustfmt": {
+    "about": "rustfmt, for ./scripts/verify's fixes (buck/tools).",
+    "files": [
+      "x86_64-unknown-linux-gnu"
+    ],
+    "group": "rust",
+    "license": "MIT OR Apache-2.0",
+    "url": "https://static.rust-lang.org/dist/rustfmt-{version}-{file}.tar.xz",
+    "version": "1.98.0"
+  },
+  "rusty-v8": {
+    "about": "V8 as rusty_v8 builds it, prebuilt per platform for the `v8` crate (third-party/v8). Its version is the v8 crate's in Cargo.lock.",
+    "check": {
+      "github": "denoland/rusty_v8",
+      "tag": "v{version}"
+    },
+    "files": [
+      "librusty_v8_release_aarch64-unknown-linux-gnu.a.gz",
+      "librusty_v8_release_x86_64-unknown-linux-gnu.a.gz",
+      "librusty_v8_release_aarch64-apple-darwin.a.gz",
+      "librusty_v8_release_x86_64-apple-darwin.a.gz",
+      "rusty_v8_release_aarch64-pc-windows-msvc.lib.gz",
+      "rusty_v8_release_x86_64-pc-windows-msvc.lib.gz"
+    ],
+    "license": "MIT AND BSD-3-Clause",
+    "url": "https://github.com/denoland/rusty_v8/releases/download/v{version}/{file}",
+    "version": "152.2.0"
+  },
+  "rusty-v8-android": {
+    "about": "rusty_v8 for Android, which upstream does not publish: built by scripts/internal/build-rusty-v8-android.sh for rusty-v8's version and pinned with ./scripts/deps pin (third-party/v8).",
+    "files": [
+      "librusty_v8_release_aarch64-linux-android.a.gz",
+      "src_binding_release_aarch64-linux-android.rs"
+    ],
+    "license": "MIT AND BSD-3-Clause",
+    "url": null,
+    "version": "152.2.0"
+  },
+  "ubuntu-snapshot": {
+    "about": "The snapshot of Ubuntu's archive the sysroots' packages come from (third-party/sysroot): its package indexes, which the snapshot's dists/SUITE/InRelease lists. The packages themselves are resolved from them into third-party/sysroot/packages.bzl.",
+    "files": [
+      "noble-security/main/binary-amd64/Packages.gz",
+      "noble-security/main/binary-arm64/Packages.gz",
+      "noble-security/universe/binary-amd64/Packages.gz",
+      "noble-security/universe/binary-arm64/Packages.gz",
+      "noble-updates/main/binary-amd64/Packages.gz",
+      "noble-updates/main/binary-arm64/Packages.gz",
+      "noble-updates/universe/binary-amd64/Packages.gz",
+      "noble-updates/universe/binary-arm64/Packages.gz",
+      "noble/main/binary-amd64/Packages.gz",
+      "noble/main/binary-arm64/Packages.gz",
+      "noble/universe/binary-amd64/Packages.gz",
+      "noble/universe/binary-arm64/Packages.gz"
+    ],
+    "license": "Ubuntu archive",
+    "url": "https://snapshot.ubuntu.com/ubuntu/{version}/dists/{file}",
+    "version": "20260915T000000Z"
+  },
+  "vs-channel-manifest": {
+    "about": "Visual Studio's channel manifest, September 2026, which pins every MSVC and Windows SDK package xwin downloads by hash (buck/tools). Its URL names no version: a newer one is the URL https://aka.ms/vs/17/release/channel redirects to.",
+    "hosted": false,
+    "license": "Microsoft Visual Studio Build Tools licence",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/bc92e2cb-33de-4a0c-995d-efa817f16b16/0dbdfd40c17757e64fc9f72cd9954ec8471c04fd8461a77806e5291e23239ac0/VisualStudio.17.Release.chman",
+    "version": "17.14.41"
+  },
+  "wasi-sysroot": {
+    "about": "The WASI sysroot the apps' C and be-host's web build compile and link against (third-party/wasi). The release tag, wasi-sdk-33, is in the URL.",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-33/wasi-sysroot-{version}.tar.gz",
+    "version": "33.0+m"
+  },
+  "wasm-bindgen": {
+    "about": "The wasm-bindgen CLI (buck/cargo). Its version has to be the one Cargo.lock has for the wasm-bindgen crate: the tool refuses a module built against any other.",
+    "check": {
+      "github": "wasm-bindgen/wasm-bindgen",
+      "tag": "{version}"
+    },
+    "license": "MIT OR Apache-2.0",
+    "url": "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/{version}/wasm-bindgen-{version}-x86_64-unknown-linux-musl.tar.gz",
+    "version": "0.2.130"
+  },
+  "webgpu-wit": {
+    "about": "wasi:webgpu, at one commit of WebAssembly/wasi-gfx and never patched (crates/be-wasm-gpu-abi, decisions/be3_gpu_is_wasi_webgpu.md).",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "url": "https://raw.githubusercontent.com/WebAssembly/wasi-gfx/{version}/wit/webgpu.wit",
+    "version": "6a776bada0b66d3dbf9da304a49ff2947ce4e1f8"
+  },
+  "xwin": {
+    "about": "xwin, which lays out the MSVC C runtime and Windows SDK on a worker (buck/tools).",
+    "check": {
+      "github": "Jake-Shadle/xwin",
+      "tag": "{version}"
+    },
+    "license": "MIT OR Apache-2.0",
+    "url": "https://github.com/Jake-Shadle/xwin/releases/download/{version}/xwin-{version}-x86_64-unknown-linux-musl.tar.gz",
+    "version": "0.10.0"
+  },
+  "zig": {
+    "about": "Zig, the release Ghostty's build.zig.zon asks for (crates/be-lib-ghostty-vt): Zig breaks its build API between releases.",
+    "license": "MIT",
+    "url": "https://ziglang.org/download/{version}/zig-x86_64-linux-{version}.tar.xz",
+    "version": "0.17.1"
+  }
+}

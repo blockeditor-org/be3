@@ -12,10 +12,10 @@ beui-draw = { path = "../beui-draw" }
 beui-font-skrifa = { path = "../beui-font-skrifa" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 beui-types = { path = "../beui-types" }
-bytemuck = { version = "1", features = ["derive"] }
-glam = "0.30"
+bytemuck = { workspace = true, features = ["derive"] }
+glam.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [dev-dependencies]
 beui-paint-raster = { path = "../beui-paint-raster" }
@@ -26,7 +26,7 @@ beui-view = { path = "../beui-view" }
 beui-font-skrifa = { path = "../beui-font-skrifa" }
 beui-keyboard = { path = "../beui-keyboard" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
-pollster = "0.4"
+pollster.workspace = true
 
 [lints]
 workspace = true

@@ -6,9 +6,9 @@ version.workspace = true
 license.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-ash = "0.38"
-wgpu = { version = "30", default-features = false, features = ["vulkan"] }
-windows = { version = "0.62", features = [
+ash.workspace = true
+wgpu = { workspace = true, features = ["vulkan"] }
+windows = { workspace = true, features = [
     "Foundation",
     "Graphics",
     "Graphics_Capture",

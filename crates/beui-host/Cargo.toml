@@ -28,8 +28,8 @@ be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 beui-platform-web = { path = "../beui-platform-web", optional = true }
-wasm-bindgen = { version = "0.2", optional = true }
-web-sys = { version = "0.3", optional = true, features = [
+wasm-bindgen = { workspace = true, optional = true }
+web-sys = { workspace = true, optional = true, features = [
     "CssStyleDeclaration",
     "Document",
     "Element",
@@ -42,12 +42,12 @@ web-sys = { version = "0.3", optional = true, features = [
 [dev-dependencies]
 beui-text-layout = { path = "../beui-text-layout" }
 beui-devtools = { path = "../beui-devtools" }
-accesskit = "0.24.1"
+accesskit.workspace = true
 be-tool-bench = { path = "../be-tool-bench" }
-raw-window-handle = "0.6"
+raw-window-handle.workspace = true
 beui-reactive = { path = "../beui-reactive" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
-wgpu = { version = "30", default-features = false }
+wgpu.workspace = true
 
 [lints]
 workspace = true

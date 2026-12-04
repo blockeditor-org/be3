@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 beui-types = { path = "../beui-types" }
 be-lib-graphemes = { path = "../be-lib-graphemes" }
-unicode-linebreak = "0.1.5"
+unicode-linebreak.workspace = true
 
 [lints]
 workspace = true

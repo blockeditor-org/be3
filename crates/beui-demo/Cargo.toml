@@ -30,7 +30,7 @@ be-sdk-test = { path = "../be-sdk-test" }
 beui-layer-space = { path = "../beui-layer-space" }
 beui-runner = { path = "../beui-runner" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
-pollster = "0.4"
+pollster.workspace = true
 
 [lints]
 workspace = true

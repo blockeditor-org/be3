@@ -166,42 +166,35 @@ pub(crate) fn manifest(http: &mut dyn Http, url: &str) -> Result<Manifest, Strin
     parse_manifest(&body)
 }
 
+/// The gateway key, read as every tool reads one (be_lib_prompt::Saved): from BE3_AUTHORIZATION, then
+/// the saved file, which on Android is in the app's own files rather than a config directory.
 pub(crate) fn key(files: &Path) -> Option<String> {
-    std::env::var(KEY_VARIABLE)
-        .ok()
-        .into_iter()
-        .chain(
-            key_files(files)
-                .into_iter()
-                .filter_map(|path| std::fs::read_to_string(path).ok()),
-        )
-        .map(|key| key.trim().to_owned())
-        .find(|key| !key.is_empty())
+    let saved = saved_key();
+    saved.stored().or_else(|| read_key(&android_key_file(files)?))
 }
 
 pub(crate) fn save_key(files: &Path, key: &str) -> Result<(), String> {
-    let path = key_files(files)
-        .into_iter()
-        .next_back()
-        .ok_or("there is nowhere to keep the key")?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    match android_key_file(files) {
+        Some(path) => be_lib_prompt::save_private(&path, &format!("{}\n", key.trim())),
+        None => saved_key().save(key),
     }
-    std::fs::write(&path, key.trim()).map_err(|error| format!("{}: {error}", path.display()))
+    .map_err(|error| error.to_string())
 }
 
-#[cfg(target_os = "android")]
-fn key_files(files: &Path) -> Vec<PathBuf> {
-    vec![files.join(KEY_FILE)]
+fn saved_key() -> be_lib_prompt::Saved<'static> {
+    be_lib_prompt::Saved {
+        variable: KEY_VARIABLE,
+        name: KEY_FILE,
+        what: "api.be3.pfg.pw gateway key",
+        checkout: None,
+    }
 }
 
-#[cfg(not(target_os = "android"))]
-fn key_files(_files: &Path) -> Vec<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from));
-    config
-        .map(|config| vec![config.join("be3").join(KEY_FILE)])
-        .unwrap_or_default()
+fn read_key(path: &Path) -> Option<String> {
+    let key = std::fs::read_to_string(path).ok()?.trim().to_owned();
+    (!key.is_empty()).then_some(key)
+}
+
+fn android_key_file(files: &Path) -> Option<PathBuf> {
+    cfg!(target_os = "android").then(|| files.join(KEY_FILE))
 }

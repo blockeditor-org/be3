@@ -21,12 +21,12 @@ be-block-store = { path = "../be-block-store" }
 be-block-type-host = { path = "../be-block-type-host" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-type-database = { path = "../be-type-database" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { workspace = true, features = ["bundled"] }
 be-type-text = { path = "../be-type-text" }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
-uuid = { version = "1", features = ["v4"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 be-type-workspace = { path = "../be-type-workspace" }
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { workspace = true, features = ["deflate"] }
 
 [lints]
 workspace = true

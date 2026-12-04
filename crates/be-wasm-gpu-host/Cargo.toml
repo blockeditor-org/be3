@@ -10,12 +10,12 @@ be-wasm-gpu-convert = { path = "../be-wasm-gpu-convert" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-panic = { path = "../be-wasm-panic" }
-foldhash = "0.2"
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+foldhash.workspace = true
+wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-pollster = "0.4"
-wgpu = { version = "30", default-features = false, features = ["noop", "std", "vulkan", "wgsl"] }
+pollster.workspace = true
+wgpu = { workspace = true, features = ["noop", "std", "vulkan", "wgsl"] }

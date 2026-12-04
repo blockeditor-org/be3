@@ -13,7 +13,7 @@ tabletop-pieces = { path = "../tabletop-pieces" }
 
 [dev-dependencies]
 tabletop-host = { path = "../tabletop-host" }
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

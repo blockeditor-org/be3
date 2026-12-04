@@ -6,10 +6,10 @@ license.workspace = true
 
 [dependencies]
 tabletop-api = { path = "../tabletop-api" }
-uuid = { version = "1", default-features = false }
+uuid.workspace = true
 
 [dev-dependencies]
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

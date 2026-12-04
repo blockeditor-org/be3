@@ -37,10 +37,10 @@ to set.
 
 ## The release
 
-`scripts/internal/pins` names everything the scripts download, as
-`name='value'` lines that both the stub and the bootstrap read: buck2's
-version, cargo's, and the bootstrap's (`be` is not pinned:
-guides/tracker.md): `bootstrap_sha256_<triple>`
+`scripts/internal/pins` pins the bootstrap itself, as `name='value'` lines that
+both the stub and the bootstrap read; buck2 and cargo, which the bootstrap
+downloads, are third-party dependencies like any other (guides/dependencies.md),
+and `be` is not pinned (guides/tracker.md). `bootstrap_sha256_<triple>`
 is the SHA-256 of each platform's binary, which is also its name at
 `https://be3-ci.b-cdn.net/bootstrap/<sha256>`.
 `scripts/internal/bootstrap.sh` downloads the one for this machine into
@@ -87,9 +87,10 @@ build-info.json's path and keys, env vars) has to keep working with it, or that
 commit's verify fails. Renaming one takes steps, each landing after CI pins
 the release built from the step before: first the bootstrap speaks the new name
 while the tree accepts both, then the tree drops the old one. Or, in one step, the
-pull request sets `BE3_BOOTSTRAP: cargo` in .github/workflows/ci.yml, so its CI runs the
-checkout's own bootstrap, and drops it in a commit of its own once the autofix job has pinned
-the release that run published. A value the
+pull request adds `bootstrap_from='cargo'` to scripts/internal/pins, which has every
+script build the checkout's own bootstrap with cargo and run that (Recovery, below), for a
+person as for CI; the commit in which CI pins the release that run published removes the
+line (crates/be-tool-verify's bootstrap pinning). A value the
 release writes that nothing in verify checks, such as build-info.json's
 `program_id` or default server, changes in one step: until the new pin lands
 that branch's builds carry the old value, so deploy a branch, the one check on
@@ -110,12 +111,13 @@ it does nothing when `buck/cargo/lock.sha256` is the hash of what it reads (the
 root and `crates/*/Cargo.toml`, Cargo.lock, the `downloads`, the cargo
 release), which takes no cargo, and under `--check` it fails instead of
 writing. Otherwise it runs rust-toolchain.toml's cargo, downloaded once into
-`target/tools/cargo-<version>/` and checked against `cargo_sha256_<triple>` and
-`cargo_size_<triple>` in scripts/internal/pins, with its own `CARGO_HOME` under
+`target/tools/cargo-<version>/` from the `cargo` dependency's `<triple>.tar.gz`
+(guides/dependencies.md), with its own `CARGO_HOME` under
 `target/tools/` and the bootstrap itself as its `RUSTC`, answering only `-vV`,
 which is all cargo asks when resolving. Each crate new to Cargo.lock is
 downloaded from crates.io, checked against Cargo.lock's checksum and pinned with
-its size, and the hash is written last. `crates/be-lib-crate-pins` reads and
+its size, and the hash is written last; it is kept in `target/tools/deps/` for
+the dependencies' step, which uploads it to our CDN. `crates/be-lib-crate-pins` reads and
 writes the `downloads` for it, and the members index (buck/cargo/members.bzl)
 that the bootstrap checks against the crates under crates/ before buck2 runs.
 
@@ -125,14 +127,15 @@ generates the crates' facts and builds crates/be-tool-verify for this machine in
 one buck2 command, then that be-tool-verify's `buckify`, which writes them into
 the checkout as `./scripts/verify` does. When the bxl fails it runs it once more
 with crates/be-tool-buck built by cargo inside the action (guides/buck2.md). Moving
-rust-toolchain.toml's channel means pinning that release's cargo too, each
-platform's hash as `channel-rust-<version>.toml` lists it.
+rust-toolchain.toml's channel is `./scripts/deps update rust VERSION`, which moves
+it and every Rust component together.
 
 ## Recovery
 
 When the release cannot be had (the CDN is down, `scripts/internal/pins` has no
 release for this machine, or curl is missing), build the crate with cargo:
-`BE3_BOOTSTRAP=cargo ./scripts/buck ...` (any script) has `bootstrap.sh` run
+`BE3_BOOTSTRAP=cargo ./scripts/buck ...` (any script), or `bootstrap_from='cargo'` in
+scripts/internal/pins, has `bootstrap.sh` run
 `cargo build --locked --release -p be-tool-bootstrap --target-dir
 target/tools/bootstrap-cargo` and run that binary in the release's place. It
 needs rustup, which reads the toolchain from rust-toolchain.toml, and
@@ -147,11 +150,10 @@ so `target/tools/bootstrap-cargo/release/bootstrap COMMAND ...` runs it too.
 A cargo build is not byte for byte the release `:dist` builds, so nothing it
 makes is a pin: pins come only from CI (above).
 
-buck2 is downloaded by the bootstrap, from GitHub's release and then the
-mirror. When both fail, fetch it by hand: download
-`https://lfs.pfg.pw/by-name/be3/<buck2_version>/buck2-<triple>.zst` (or the
-same file from `https://github.com/facebook/buck2/releases/download/<buck2_version>/`),
-check that its SHA-256 is the pin's `buck2_sha256_<triple>`, which is the hash
-of the `.zst`, and decompress it with `zstd -d` to
-`target/tools/buck2-<buck2_version>/buck2` (`buck2.exe` on Windows), executable.
+buck2 is downloaded by the bootstrap, from our CDN and then GitHub's release.
+When both fail, fetch it by hand: `./scripts/deps url buck2 buck2-<triple>.zst`
+prints the CDN's URL and the SHA-256 (the hash of the `.zst`; the same file is at
+`https://github.com/facebook/buck2/releases/download/<version>/`), and
+decompress it with `zstd -d` to `target/tools/buck2-<version>/buck2`
+(`buck2.exe` on Windows), executable.
 The bootstrap uses whatever executable is there without hashing it.

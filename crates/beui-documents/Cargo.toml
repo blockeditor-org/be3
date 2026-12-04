@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 beui-text-layout = { path = "../beui-text-layout" }
-accesskit = "0.24.1"
+accesskit.workspace = true
 beui-view = { path = "../beui-view" }
 
 [target.'cfg(not(beui_html))'.dependencies]

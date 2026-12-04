@@ -4,3 +4,4 @@ mod a_failed_test_hides_only_its_own_packages_flaky_reports;
 mod a_link_that_prefers_this_machine_is_reported;
 mod a_release_that_matches_its_pins_is_current;
 mod a_wildcard_bind_outside_a_deployment_is_reported;
+mod pinning_a_release_stops_building_the_bootstrap_with_cargo;

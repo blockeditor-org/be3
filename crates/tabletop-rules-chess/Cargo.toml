@@ -12,9 +12,9 @@ tabletop-api = { path = "../tabletop-api" }
 tabletop-pieces = { path = "../tabletop-pieces" }
 
 [dev-dependencies]
-bincode = "1"
+bincode.workspace = true
 tabletop-host = { path = "../tabletop-host" }
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

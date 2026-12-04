@@ -6,11 +6,11 @@ license.workspace = true
 
 [dependencies]
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
-wgpu = { version = "30", default-features = false }
+wgpu.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 be-wasm-ops = { path = "../be-wasm-ops" }
-serde = "1"
+serde.workspace = true

@@ -8,27 +8,27 @@ license.workspace = true
 be-block-protocol = { path = "../be-block-protocol" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-lib-build-id = { path = "../be-lib-build-id" }
-rusqlite = { version = "0.32", features = ["bundled"] }
-postcard = { version = "1", features = ["use-std"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+rusqlite = { workspace = true, features = ["bundled"] }
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-uuid = { version = "1", features = ["serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
-ureq = { version = "2", features = ["gzip"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
+ureq = { workspace = true, features = ["gzip"] }
 
 [target.'cfg(all(unix, not(target_os = "android"), not(target_arch = "wasm32")))'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.22"
-libc = "0.2"
-ndk-context = "0.1"
+jni.workspace = true
+libc.workspace = true
+ndk-context.workspace = true
 
 # A guest (the block stack's instance): what it starts runs on its executor.
 [target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
@@ -36,10 +36,10 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 
 # The browser's program (wasm32-wasip1-threads, whose target has atomics).
 [target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
-js-sys = "0.3"
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = [
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
     "AbortController",
     "AbortSignal",
     "Headers",

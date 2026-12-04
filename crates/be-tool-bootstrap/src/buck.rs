@@ -4,7 +4,6 @@ use std::io::{BufRead as _, BufReader, IsTerminal as _, Read as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus, Stdio};
 
-use crate::pins::Pins;
 use crate::platform::target_platform;
 use crate::quiet::Quiet;
 use be_lib_prompt::columns;
@@ -67,8 +66,7 @@ fn recorded(buck2: &Path, mut arguments: Vec<String>, quiet: bool) -> Result<(i3
 }
 
 pub fn prepare() -> Result<PathBuf> {
-    let pins = Pins::read()?;
-    let buck2 = buck2::ensure(&pins)?;
+    let buck2 = buck2::ensure()?;
     let target = repository().join("target");
     std::fs::create_dir_all(&target)
         .map_err(|error| format!("could not create {}: {error}", target.display()))?;

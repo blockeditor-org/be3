@@ -146,23 +146,13 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
 }
 
 fn secret(variable: &str, name: &str, description: &str) -> Result<String, String> {
-    let saved = be_lib_prompt::Saved {
+    be_lib_prompt::Saved {
         variable,
         name,
-        what: variable,
+        what: description,
         checkout: None,
-    };
-    if let Some(value) = saved.stored() {
-        return Ok(value);
     }
-    saved
-        .ask(&format!("./scripts/deploy needs {description} (guides/hosting.md)."))
-        .ok_or_else(|| {
-            format!(
-                "set {variable}, or write {description} to {}, or run ./scripts/deploy at a terminal to be asked for it.",
-                saved.path().display()
-            )
-        })
+    .require(&format!("./scripts/deploy needs {description} (guides/hosting.md)."))
 }
 
 fn setting(name: &str, default: &str) -> String {

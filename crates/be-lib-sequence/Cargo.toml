@@ -6,11 +6,11 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-memchr = "2"
-serde = { version = "1", features = ["derive"] }
+memchr.workspace = true
+serde = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
-postcard = { version = "1", features = ["use-std"] }
+postcard = { workspace = true, features = ["use-std"] }
 
 [features]
 fuzzing = []

@@ -492,8 +492,8 @@ def app_tests(exports = [], env = {}, extra_deps = [], libraries = None):
     be_test(
         name = "test",
         env = {
-            "LD_LIBRARY_PATH": "$(location //buck/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
-            "VK_ICD_FILENAMES": "$(location //buck/sysroot:lavapipe_icd.json)",
+            "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
+            "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
         },
         harness = ":test-harness",
         labels = ["app"],

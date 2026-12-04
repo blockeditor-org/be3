@@ -12,16 +12,16 @@ cargo_library()
 cargo_test(
     env = {
         "LD_LIBRARY_PATH": ":".join([
-            "$(location //buck/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu",
-            "$(location //buck/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/lapack",
-            "$(location //buck/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/blas",
-            "$(location //buck/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/pulseaudio",
-            "$(location //buck/sysroot:amd64-xr)/usr/lib",
-            "$(location //buck/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/lapack",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/blas",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/pulseaudio",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib",
+            "$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
         ]),
-        "MONADO_SERVICE": "$(location //buck/sysroot:amd64-xr)/usr/bin/monado-service",
-        "VK_ICD_FILENAMES": "$(location //buck/sysroot:lavapipe_icd.json)",
-        "XR_RUNTIME_JSON": "$(location //buck/sysroot:monado_runtime.json)",
+        "MONADO_SERVICE": "$(location //third-party/sysroot:amd64-xr)/usr/bin/monado-service",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
+        "XR_RUNTIME_JSON": "$(location //third-party/sysroot:monado_runtime.json)",
     },
     target_compatible_with = ["prelude//os:linux"],
 )

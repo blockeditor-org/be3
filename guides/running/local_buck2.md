@@ -54,8 +54,8 @@ A first `:dev-host-text` build (`-c be3.apps=text`) took six minutes on 8 cores.
 `./scripts/verify` runs whole here, with nothing skipped: every compile, lint and test, the host
 tests, and the browser tests (`web_drive_test`, `page_test` in buck/program/drive.bzl), which run
 here like every action, with the pinned Node and headless Chromium (buck/tools) and Chromium's libraries from
-`buck/sysroot:amd64-browser`: nothing to install. Lavapipe, the D-Bus daemon and the XKB keymaps come from
-`buck/sysroot:amd64-test`.
+`third-party/sysroot:amd64-browser`: nothing to install. Lavapipe, the D-Bus daemon and the XKB keymaps come from
+`third-party/sysroot:amd64-test`.
 On 8 cores with `rustc_threads = 2`, measured:
 
 - **Nothing changed, daemon running**: 3 seconds.

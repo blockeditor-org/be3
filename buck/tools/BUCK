@@ -2,58 +2,53 @@ load("@root//buck/dev:verify.bzl", "package_fix")
 load("@root//buck/platforms:cross.bzl", "CROSS_PLATFORMS", "cross_triple")
 load("@toolchains//:defs.bzl", "script")
 load(":defs.bzl", "apple_sdk_tool", "configured_once", "llvm_tree", "rust_sysroot")
-load(":rust.bzl", "RUST_VERSION")
+load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_file", "dependency_files", "dependency_version")
 
 # The compilers and tools the build runs. A worker is a container with nothing
-# of this project's in it (defs.bzl), so everything is downloaded here, pinned
-# by hash, and reaches a worker as an input of the actions that use it:
-# rust-toolchain.toml's Rust, and Ubuntu 24.04's clang-20.
-
-# Every download has its size as well as its hash: with both, buck2 never asks
-# the host anything, where with the hash alone it sends a HEAD request per file
-# on every new daemon.
-rust_version = RUST_VERSION
+# of this project's in it (defs.bzl), so everything is downloaded here, as
+# third-party/dependencies.json declares it, and reaches a worker as an input
+# of the actions that use it: rust-toolchain.toml's Rust, and Ubuntu 24.04's
+# clang-20.
+rust_version = dependency_version("rustc")
 
 rust_host = "x86_64-unknown-linux-gnu"
 
 # The components buck/cargo's cargo shares (configured_once, defs.bzl), which
 # would otherwise be downloaded again for the exec configuration it is built in.
-configured_once(
-    http_archive,
+dependency_archive(
     name = "rustc-component",
-    sha256 = "0e37cb339f447fc44d6d781073bacacebfdc5612f2600e4c7e84c266f5f3aced",
-    size_bytes = 79745456,
+    dependency_name = "rustc",
+    file = rust_host,
+    once = True,
     strip_prefix = "rustc-{}-{}/rustc".format(rust_version, rust_host),
-    urls = ["https://static.rust-lang.org/dist/rustc-{}-{}.tar.xz".format(rust_version, rust_host)],
     visibility = ["//buck/cargo:"],
 )
 
-http_archive(
+dependency_archive(
     name = "clippy-component",
-    sha256 = "646c6bd2450ea4c32a3c78ad7a3727294eea1f1519718a3f1487424021695ffa",
-    size_bytes = 5379668,
+    dependency_name = "clippy",
+    file = rust_host,
     strip_prefix = "clippy-{}-{}/clippy-preview".format(rust_version, rust_host),
-    urls = ["https://static.rust-lang.org/dist/clippy-{}-{}.tar.xz".format(rust_version, rust_host)],
 )
 
-rust_std = {
-    "wasm32-unknown-unknown": ("3bb537c09555b96020a38a3a8810c38908b194eff3c2cb6184a45dda5c6828de", 22441312),
-    "wasm32-wasip1": ("07af7da4d9e943226c438cd5b60ba2b1f23a88c077eb09ccb227a385529c8b08", 23706632),
-    "wasm32-wasip1-threads": ("56002ff8232f0e82d446267b6d84dc394007e4b090b8f84b17124615802407f3", 23857356),
-    "x86_64-unknown-linux-gnu": ("f5022e6c95a5ad23cca2513dc8281200f585fa188de6370aa37b128a43f876a3", 30715556),
-}
+# The standard libraries the host's sysroot holds.
+rust_std = [
+    "wasm32-unknown-unknown",
+    "wasm32-wasip1",
+    "wasm32-wasip1-threads",
+    "x86_64-unknown-linux-gnu",
+]
 
 [
-    configured_once(
-        http_archive,
+    dependency_archive(
         name = "rust-std-" + target,
-        sha256 = sha256,
-        size_bytes = size_bytes,
+        dependency_name = "rust-std",
+        file = target,
+        once = True,
         strip_prefix = "rust-std-{}-{}/rust-std-{}".format(rust_version, target, target),
-        urls = ["https://static.rust-lang.org/dist/rust-std-{}-{}.tar.xz".format(rust_version, target)],
         visibility = ["//buck/cargo:"],
     )
-    for target, (sha256, size_bytes) in rust_std.items()
+    for target in rust_std
 ]
 
 rust_sysroot(
@@ -64,12 +59,11 @@ rust_sysroot(
 # rustfmt, for ./scripts/verify's fixes (buck/dev/verify.bzl): the formatter and the
 # rustc libraries it loads, in a sysroot of their own so that the compiler's is
 # unchanged by it.
-http_archive(
+dependency_archive(
     name = "rustfmt-component",
-    sha256 = "8922a03e68265a74a8040590e28b173fb5d9d49655bb6eacfd880fbd3bef0dc3",
-    size_bytes = 2484924,
+    dependency_name = "rustfmt",
+    file = rust_host,
     strip_prefix = "rustfmt-{}-{}/rustfmt-preview".format(rust_version, rust_host),
-    urls = ["https://static.rust-lang.org/dist/rustfmt-{}-{}.tar.xz".format(rust_version, rust_host)],
 )
 
 rust_sysroot(
@@ -82,14 +76,13 @@ command_alias(
     args = ["$(location :rustfmt-sysroot)/bin/rustfmt"],
 )
 
-# starlark_fmt, the BUCK files' formatter, from the buck2 release
-# scripts/internal/pins pins. The release is a bare zstd stream, which
-# http_archive does not unpack, so buck-tools does.
-http_file(
+# starlark_fmt, the BUCK files' formatter, from the buck2 release the scripts
+# run. The release is a bare zstd stream, which http_archive does not unpack,
+# so buck-tools does.
+dependency_file(
     name = "starlark_fmt.zst",
-    sha256 = "7235fa17c2d937da5c509a7576049239a1aca854369863075cebf9ff181033ca",
-    size_bytes = 2512157,
-    urls = ["https://github.com/facebook/buck2/releases/download/2026-09-15/starlark_fmt-x86_64-unknown-linux-gnu.zst"],
+    dependency_name = "buck2",
+    file = "starlark_fmt-x86_64-unknown-linux-gnu.zst",
 )
 
 genrule(
@@ -101,14 +94,10 @@ genrule(
 
 # wasm-opt, which a release build runs over every app and game module
 # (buck/wasm/defs.bzl), and wasm-as.
-binaryen_version = "133"
-
-http_archive(
+dependency_archive(
     name = "binaryen",
-    sha256 = "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489",
-    size_bytes = 111200018,
-    strip_prefix = "binaryen-version_{}".format(binaryen_version),
-    urls = ["https://github.com/WebAssembly/binaryen/releases/download/version_{0}/binaryen-version_{0}-x86_64-linux.tar.gz".format(binaryen_version)],
+    dependency_name = "binaryen",
+    strip_prefix = "binaryen-version_{}".format(dependency_version("binaryen")),
 )
 
 command_alias(
@@ -127,24 +116,14 @@ command_alias(
 # rustc with only that target's standard library beside it. Adding one to the
 # sysroot above would change the compiler every existing action names, and so
 # every cache key the host build has.
-cross_rust_std = {
-    "aarch64-apple-darwin": ("48c05269ed36fb5f0a8438065156891fe59fcb868d90cfed9b7209540d54b2ce", 29740736),
-    "aarch64-linux-android": ("e71a6405289f64b5edf00e255a32fe5e3d2e97d2d86324c279b5c1f3f20bdde6", 29451812),
-    "aarch64-pc-windows-msvc": ("df28cbf39697dfbfac0633814b56c1ca6f07fd32a70ab2074cb095f3871ae338", 23048684),
-    "aarch64-unknown-linux-gnu": ("a36f7ac98af20ef0ba6368aace0345efabbebaef7962eba99f47190fd256162d", 30768752),
-    "x86_64-apple-darwin": ("8923fa9d0e0407b8a492e59d568e7aceff75949e1eee2e3e1b60e174373890cb", 29760212),
-    "x86_64-pc-windows-msvc": ("81d123f834111ebeaf8b1eed0e93b0b66ea4bcf4cc1d3836d9a0314d4ea94a73", 23061408),
-}
-
 cross_targets = sorted([cross_triple(name) for name in CROSS_PLATFORMS])
 
 [
-    http_archive(
+    dependency_archive(
         name = "rust-std-" + target,
-        sha256 = cross_rust_std[target][0],
-        size_bytes = cross_rust_std[target][1],
+        dependency_name = "rust-std",
+        file = target,
         strip_prefix = "rust-std-{}-{}/rust-std-{}".format(rust_version, target, target),
-        urls = ["https://static.rust-lang.org/dist/rust-std-{}-{}.tar.xz".format(rust_version, target)],
     )
     for target in cross_targets
 ]
@@ -182,36 +161,22 @@ cross_targets = sorted([cross_triple(name) for name in CROSS_PLATFORMS])
 # linked against. It is a repackaging of the one in Xcode, which Apple's licence
 # only allows on Apple hardware; guides/buck2.md says where that leaves the
 # macOS build.
-http_archive(
+dependency_archive(
     name = "macos-sdk",
-    sha256 = "c15cf0f3f17d714d1aa5a642da8e118db53d79429eb015771ba816aa7c6c1cbd",
-    size_bytes = 78401020,
-    strip_prefix = "MacOSX15.5.sdk",
-    urls = ["https://github.com/joseluisq/macosx-sdks/releases/download/15.5/MacOSX15.5.sdk.tar.xz"],
+    dependency_name = "macos-sdk",
+    strip_prefix = "MacOSX{}.sdk".format(dependency_version("macos-sdk")),
 )
 
-# Launchpad's copy of each package rather than the archive's: the archive drops
-# a version once a newer one supersedes it, and Launchpad keeps every one.
-llvm_version = "20.1.2-0ubuntu1~24.04.3"
-
-llvm_packages = {
-    "clang-20": ("d3fec854d8b998510a6f525ba397123563be091939d11131ce2dff02ed9368bc", 77674),
-    "libclang-common-20-dev": ("1f50ed5cb36909b83e885e5e507ccb8a54c70816f4f6574d6190cfa5cf95a891", 782474),
-    "libclang-cpp20": ("0dc8f6d4cc8588e963fa86414c93f6065766211064cdc766e588c9b882b0714b", 14244738),
-    "libclang1-20": ("a5aed87546aa7b645f06a5269cf1cc190c1b70f6d212b4db49311d6cfc6398e2", 8317988),
-    "libllvm20": ("f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658", 30574382),
-    "lld-20": ("50d8db763d3e3526c050d01c2c8c9c94e3f94cca6f7dbdb8f9a4c65aefefcf83", 1488474),
-    "llvm-20": ("b7ca50166943d94c786611ebe7a0dd8f5b9a9b1f81025620cf9dfcd8aac84563", 19772486),
-}
+# Ubuntu's clang packages, less libFuzzer's (below).
+llvm_packages = [package for package in dependency_files("llvm") if package != "libclang-rt-20-dev"]
 
 [
-    http_file(
+    dependency_file(
         name = package + ".deb",
-        sha256 = sha256,
-        size_bytes = size_bytes,
-        urls = ["https://launchpad.net/ubuntu/+archive/primary/+files/{}_{}_amd64.deb".format(package, llvm_version)],
+        dependency_name = "llvm",
+        file = package,
     )
-    for package, (sha256, size_bytes) in llvm_packages.items()
+    for package in llvm_packages
 ]
 
 export_file(
@@ -228,11 +193,10 @@ llvm_tree(
 # its main: it reads the coverage rustc's sancov pass compiles into the code
 # under test (crates/be-lib-sequence's :fuzz). Its own package, so the tree above and
 # everything compiled with it are unchanged.
-http_file(
+dependency_file(
     name = "libclang-rt-20-dev.deb",
-    sha256 = "d8cfcefaa68296dd3a438c820dfa94bd0920357a94b7e61607592f1696b167b1",
-    size_bytes = 4085912,
-    urls = ["https://launchpad.net/ubuntu/+archive/primary/+files/libclang-rt-20-dev_{}_amd64.deb".format(llvm_version)],
+    dependency_name = "llvm",
+    file = "libclang-rt-20-dev",
 )
 
 genrule(
@@ -294,22 +258,15 @@ command_alias(
 # The MSVC C runtime and Windows SDK, laid out by xwin on a worker from a pinned
 # channel manifest that pins every package by hash. Downloading them accepts
 # Microsoft's Build Tools licence (--accept-license).
-http_archive(
+dependency_archive(
     name = "xwin",
-    sha256 = "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
-    size_bytes = 3416863,
-    strip_prefix = "xwin-0.10.0-x86_64-unknown-linux-musl",
-    urls = ["https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"],
+    dependency_name = "xwin",
+    strip_prefix = "xwin-{}-x86_64-unknown-linux-musl".format(dependency_version("xwin")),
 )
 
-# Visual Studio 17.14.41, September 2026.
-http_file(
+dependency_file(
     name = "vs-channel-manifest",
-    sha256 = "fca418ba94ffbcfb7a2b25f10f16f39dd09660568d21eef4bd3f274cb0b27b8c",
-    size_bytes = 91781,
-    urls = [
-        "https://download.visualstudio.microsoft.com/download/pr/bc92e2cb-33de-4a0c-995d-efa817f16b16/0dbdfd40c17757e64fc9f72cd9954ec8471c04fd8461a77806e5291e23239ac0/VisualStudio.17.Release.chman"
-    ],
+    dependency_name = "vs-channel-manifest",
 )
 
 [
@@ -336,12 +293,10 @@ http_file(
 # Android's NDK r29, pruned to the aarch64 sysroot and the compiler runtime (86
 # of its 780 MB), so only the action that prunes it takes the whole zip as an
 # input.
-configured_once(
-    http_file,
+dependency_file(
     name = "android-ndk.zip",
-    sha256 = "4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf",
-    size_bytes = 783549481,
-    urls = ["https://dl.google.com/android/repository/android-ndk-r29-linux.zip"],
+    dependency_name = "android-ndk",
+    once = True,
 )
 
 configured_once(
@@ -424,26 +379,14 @@ script(
 )
 
 # Caddy, which //crates/be-host:web runs on this machine, so the release
-# is this machine's. The same bytes as upstream's GitHub releases, mirrored.
-caddy_version = "2.11.4"
-
-caddy_releases = {
-    "linux_amd64": ("527fbf917c39189a1e3b31d34fa955601680b2d5c8055d2a87b8b9588dec7bb9", 17238873, "tar.gz"),
-    "linux_arm64": ("52d42ae12b3462097e9868da6dfed3c9648ae12edd3b3638102312af84cb6904", 15704974, "tar.gz"),
-    "mac_amd64": ("34bc9e5cceee8d67844ef51da624f5b79e8d070f27236e050c3f0066a2dba534", 17631734, "tar.gz"),
-    "mac_arm64": ("9efb0af2d6cf09cfb5053c0e51721b9b3d4956d346234f39368d943d25a3c9a7", 16448366, "tar.gz"),
-    "windows_amd64": ("1708333f79e274c7697285afe6d592ab39314e0b131e9ec6bea08ad27df62ebf", 17559418, "zip"),
-    "windows_arm64": ("c7f16da93728f61455f77c04eac1ff4de06a38da281ed6d3dcbfae795be2a936", 15748221, "zip"),
-}
-
+# is this machine's.
 [
-    http_archive(
-        name = "caddy-" + release,
-        sha256 = sha256,
-        size_bytes = size_bytes,
-        urls = ["https://lfs.pfg.pw/by-name/be3/caddy/caddy_{}_{}.{}".format(caddy_version, release, extension)],
+    dependency_archive(
+        name = "caddy-" + release.split(".")[0],
+        dependency_name = "caddy",
+        file = release,
     )
-    for release, (sha256, size_bytes, extension) in caddy_releases.items()
+    for release in dependency_files("caddy")
 ]
 
 _caddy_host = "{}_{}".format(
@@ -457,42 +400,29 @@ alias(
 )
 
 # What the browser tests run on a worker (web_drive_test and page_test, buck/program/drive.bzl): Node, Playwright's two
-# packages as buck/program/browser-tests' lockfile pins them (the integrity there is these files'), and the headless
-# Chromium that Playwright version installs (its browsers.json: chromium-headless-shell revision 1243, Chrome
-# 153.0.8010.12). The libraries Chromium and Node load come from buck/sysroot:amd64-browser.
-http_archive(
+# packages, and the headless Chromium that Playwright version installs. The libraries Chromium and Node load come
+# from third-party/sysroot:amd64-browser.
+dependency_archive(
     name = "node",
-    sha256 = "1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce",
-    size_bytes = 31029996,
-    strip_prefix = "node-v22.23.4-linux-x64",
-    urls = ["https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.xz"],
+    dependency_name = "node",
+    strip_prefix = "node-v{}-linux-x64".format(dependency_version("node")),
     visibility = ["PUBLIC"],
 )
 
-http_archive(
-    name = "playwright-core",
-    sha256 = "208593d4e1bcd8f8fe5f869cad1cc332dc7f1d70dc1d58c102dc3ac36e30f26c",
-    size_bytes = 3123044,
-    strip_prefix = "package",
-    type = "tar.gz",
-    urls = ["https://registry.npmjs.org/playwright-core/-/playwright-core-1.63.0.tgz"],
-)
+[
+    dependency_archive(
+        name = package,
+        dependency_name = "playwright",
+        file = package,
+        strip_prefix = "package",
+    )
+    for package in dependency_files("playwright")
+]
 
-http_archive(
-    name = "playwright",
-    sha256 = "195a5ee9bfed7c6e9c03965950e32e5e4dbedaa02e740e5a530eb4b87dae050c",
-    size_bytes = 899597,
-    strip_prefix = "package",
-    type = "tar.gz",
-    urls = ["https://registry.npmjs.org/playwright/-/playwright-1.63.0.tgz"],
-)
-
-http_archive(
+dependency_archive(
     name = "chrome-headless-shell",
-    sha256 = "a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d",
-    size_bytes = 119809080,
+    dependency_name = "chrome-headless-shell",
     strip_prefix = "chrome-headless-shell-linux64",
-    urls = ["https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip"],
     visibility = ["PUBLIC"],
 )
 

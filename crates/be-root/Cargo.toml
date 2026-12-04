@@ -42,7 +42,7 @@ be-wasm-root-host = { path = "../be-wasm-root-host" }
 beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
-wgpu = { version = "30", default-features = false, features = ["noop"] }
+wgpu = { workspace = true, features = ["noop"] }
 
 [lints]
 workspace = true

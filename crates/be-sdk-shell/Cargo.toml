@@ -8,10 +8,10 @@ license.workspace = true
 be-lib-quoted-name = { path = "../be-lib-quoted-name" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 be-type-settings = { path = "../be-type-settings" }
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

@@ -13,7 +13,7 @@ be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-deterministic-game = { path = "../be-type-deterministic-game" }
 tabletop-api = { path = "../tabletop-api" }
 tabletop-host = { path = "../tabletop-host" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }

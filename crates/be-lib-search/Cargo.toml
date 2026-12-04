@@ -7,11 +7,11 @@ license.workspace = true
 
 [dependencies]
 be-lib-graphemes = { path = "../be-lib-graphemes" }
-caseless = "0.2"
-postcard = { version = "1", features = ["use-std"] }
-serde = { version = "1", features = ["derive"] }
-sha2 = "0.10"
-unicode-normalization = "0.1"
+caseless.workspace = true
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive"] }
+sha2.workspace = true
+unicode-normalization.workspace = true
 
 [lints]
 workspace = true

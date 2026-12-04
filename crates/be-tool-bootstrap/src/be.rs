@@ -5,19 +5,9 @@ use crate::platform::triple;
 use crate::{Result, buck, partial_path, repository};
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
-    let credentials = repository().join("external/.tracker-credentials");
-    let bundle = match std::env::var("BE3_AGENT_CREDENTIALS") {
-        Ok(bundle) if !bundle.is_empty() => bundle,
-        _ => {
-            fetch_credentials(&credentials);
-            std::fs::read_to_string(&credentials).map_err(|_| {
-                format!(
-                    "Set BE3_AGENT_CREDENTIALS or save the copied agent JSON in {}.",
-                    credentials.display()
-                )
-            })?
-        }
-    };
+    let bundle = credentials().require(
+        "be needs the agent credentials the app copies for it (guides/tracker.md).",
+    )?;
     let be = ensure()?;
     let mut command = Command::new(be);
     command.args(arguments);
@@ -113,37 +103,13 @@ fn fetch(url: &str, destination: &std::path::Path) -> Result<()> {
     ))
 }
 
-fn fetch_credentials(credentials: &std::path::Path) {
-    if std::fs::metadata(credentials).is_ok_and(|metadata| metadata.len() > 0) {
-        return;
-    }
-    let partial = partial_path(credentials);
-    let _ = std::fs::create_dir_all(credentials.parent().unwrap_or(repository()));
-    let fetched = Command::new("curl")
-        .args(["-sSf", "--max-time", "30", "-o"])
-        .arg(&partial)
-        .arg("https://api.be3.pfg.pw/authorized-storage/tracker-credentials")
-        .status()
-        .is_ok_and(|status| status.success());
-    if fetched && restrict(&partial) && std::fs::rename(&partial, credentials).is_ok() {
-        eprintln!(
-            "Fetched the tracker's credentials into {}.",
-            credentials.display()
-        );
-    } else {
-        let _ = std::fs::remove_file(&partial);
-    }
-}
-
-fn restrict(path: &std::path::Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).is_ok()
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file()
+/// The JSON bundle the app copies for an agent, which `be` reads from `BE3_AGENT_CREDENTIALS`.
+fn credentials() -> be_lib_prompt::Saved<'static> {
+    be_lib_prompt::Saved {
+        variable: "BE3_AGENT_CREDENTIALS",
+        name: "agent-credentials",
+        what: "the agent credentials JSON",
+        checkout: Some(repository()),
     }
 }
 

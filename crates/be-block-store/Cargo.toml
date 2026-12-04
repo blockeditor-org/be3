@@ -13,14 +13,14 @@ vault = ["dep:be-block-keys", "dep:rand"]
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-keys = { path = "../be-block-keys", optional = true }
 be-lib-cbor = { path = "../be-lib-cbor" }
-ciborium = "0.2"
-rand = { version = "0.9", optional = true }
-serde = { version = "1", features = ["derive"] }
-sha2 = "0.10"
-uuid = { version = "1", features = ["serde", "v4"] }
+ciborium.workspace = true
+rand = { workspace = true, optional = true, features = ["default"] }
+serde = { workspace = true, features = ["derive"] }
+sha2.workspace = true
+uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [lints]
 workspace = true

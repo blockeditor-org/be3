@@ -6,8 +6,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-ciborium = "0.2"
-serde = "1"
+ciborium.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,4 @@
+# The SHA-256 of what pins the third-party dependencies, when ./scripts/deps last pinned and
+# uploaded them (crates/be-tool-bootstrap/src/deps.rs). ./scripts/verify does it again when
+# it differs.
+dc6a2ddf4aafeabc9be0d078ea13a3734d64bdd09eec51691ffe1c4fe29efac7
