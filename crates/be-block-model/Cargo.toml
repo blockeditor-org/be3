@@ -10,11 +10,11 @@ be-lib-cbor = { path = "../be-lib-cbor" }
 be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-model-derive = { path = "../be-block-model-derive" }
 be-block-store = { path = "../be-block-store", default-features = false }
-ciborium = "0.2"
-postcard = { version = "1", features = ["use-std"] }
+ciborium.workspace = true
+postcard = { workspace = true, features = ["use-std"] }
 be-lib-sequence = { path = "../be-lib-sequence" }
-serde = { version = "1", features = ["derive", "rc"] }
-uuid = { version = "1", features = ["serde", "v4"] }
+serde = { workspace = true, features = ["derive", "rc"] }
+uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [dev-dependencies]
 be-tool-bench = { path = "../be-tool-bench" }

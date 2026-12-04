@@ -6,9 +6,9 @@ license.workspace = true
 
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
-serde = { version = "1", features = ["derive"] }
-toml = { version = "0.9", optional = true }
-toml_edit = { version = "0.25", optional = true }
+serde = { workspace = true, features = ["derive"] }
+toml = { workspace = true, optional = true }
+toml_edit = { workspace = true, optional = true }
 
 [features]
 text = ["dep:toml", "dep:toml_edit"]

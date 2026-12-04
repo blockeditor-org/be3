@@ -44,3 +44,9 @@ bootstrap_sha256_x86_64_apple_darwin='9b8c3ea61c595a723c9572b14a2e15e6335e8a40b1
 bootstrap_sha256_aarch64_apple_darwin='71f73610b4c5dab211cfc47fe4780407e351327fe39b4491894020f0f30aa14b'
 bootstrap_sha256_x86_64_pc_windows_msvc='7f996fa1847c52378b111f21bb4c704af1a78be665cce8466d4c3a1741e9c17a'
 bootstrap_sha256_aarch64_pc_windows_msvc='a59c4683dc94baca6b150aad42eca57a5e582e91ab3bdf63478d47c723b24a4a'
+
+# bootstrap_from='cargo', added by hand to a change that needs the checkout's
+# own bootstrap, has every script build crates/be-tool-bootstrap with cargo and
+# run that, as BE3_BOOTSTRAP=cargo does (guides/bootstrap.md). CI removes the
+# line in the commit that pins the release built from that change.
+bootstrap_from='cargo'

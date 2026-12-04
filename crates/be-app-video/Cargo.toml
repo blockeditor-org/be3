@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 be-type-video = { path = "../be-type-video" }
 
 [dev-dependencies]

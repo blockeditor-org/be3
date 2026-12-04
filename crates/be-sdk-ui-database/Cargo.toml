@@ -8,10 +8,10 @@ license.workspace = true
 be-lib-datetime = { path = "../be-lib-datetime" }
 be-sdk-ui = { path = "../be-sdk-ui" }
 be-type-database = { path = "../be-type-database" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
 workspace = true

@@ -12,8 +12,8 @@ beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-sdk-shell = { path = "../be-sdk-shell" }
 be-type-workspace = { path = "../be-type-workspace" }
-serde = { version = "1", features = ["derive"] }
-uuid = { version = "1", features = ["v4"] }
+serde = { workspace = true, features = ["derive"] }
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
 be-type-chat = { path = "../be-type-chat" }

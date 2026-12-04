@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 beui-paint-raster = { path = "../beui-paint-raster" }
-base64 = "0.22"
+base64.workspace = true
 beui-html = { path = "../beui-html" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-git = { path = "../be-lib-git" }
@@ -21,19 +21,19 @@ be-tool-paint-compare = { path = "../be-tool-paint-compare" }
 be-tool-paint-review-manifest = { path = "../be-tool-paint-review-manifest" }
 be-tool-run-test = { path = "../be-tool-run-test" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
-serde_json = "1"
+serde_json.workspace = true
 be-lib-prompt = { path = "../be-lib-prompt" }
-jks = { version = "0.3", default-features = false }
-p12-keystore = "0.4"
-rsa = { version = "0.9", features = ["getrandom", "sha2"] }
-x509-cert = { version = "0.2", features = ["builder"] }
-image = { version = "0.25", default-features = false, features = ["png", "webp"] }
-sha2 = { version = "0.10", features = ["oid"] }
+jks.workspace = true
+p12-keystore.workspace = true
+rsa = { workspace = true, features = ["getrandom", "sha2"] }
+x509-cert = { workspace = true, features = ["builder"] }
+image = { workspace = true, features = ["png", "webp"] }
+sha2 = { workspace = true, features = ["oid"] }
 be-tool-storage = { path = "../be-tool-storage" }
-zip = { version = "8", default-features = false, features = ["deflate-flate2"] }
+zip = { workspace = true, features = ["deflate-flate2"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [lints]
 workspace = true

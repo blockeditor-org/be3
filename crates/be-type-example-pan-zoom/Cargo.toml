@@ -12,7 +12,7 @@ be-block-content = { path = "../be-block-content" }
 be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [features]
 module = []

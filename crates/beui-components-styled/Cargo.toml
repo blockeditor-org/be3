@@ -8,7 +8,7 @@ license.workspace = true
 gpu = ["dep:beui-core", "dep:beui-draw", "dep:bytemuck", "dep:wgpu"]
 
 [dependencies]
-accesskit = "0.24.1"
+accesskit.workspace = true
 beui-components-unstyled = { path = "../beui-components-unstyled" }
 be-lib-datetime = { path = "../be-lib-datetime" }
 beui-view = { path = "../beui-view" }
@@ -19,8 +19,8 @@ beui-text-editor-core = { path = "../beui-text-editor-core" }
 [target.'cfg(not(beui_html))'.dependencies]
 beui-core = { path = "../beui-core", optional = true }
 beui-draw = { path = "../beui-draw", optional = true }
-bytemuck = { version = "1", features = ["derive"], optional = true }
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl"], optional = true }
+bytemuck = { workspace = true, optional = true, features = ["derive"] }
+wgpu = { workspace = true, optional = true, features = ["std", "wgsl"] }
 
 [lints]
 workspace = true

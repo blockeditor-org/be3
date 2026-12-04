@@ -83,10 +83,6 @@ jobs:
       # sees an empty value, and the server refuses its build.
       BE3_BUILD_SERVER: nl.be3.pfg.pw
       BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
-      # The pinned bootstrap predates the change to the build servers it knows, so this job runs the
-      # checkout's own, built with cargo (guides/bootstrap.md, Recovery). Remove it once a release built
-      # from this checkout is pinned.
-      BE3_BOOTSTRAP: cargo
     outputs:
       bootstrap: ${{ steps.outputs.outputs.bootstrap }}
       previews: ${{ steps.outputs.outputs.previews }}
@@ -139,7 +135,7 @@ jobs:
           BOOTSTRAP_INPUTS: >-
             crates/be-tool-bootstrap crates/be-lib-prompt crates/be-lib-crate-pins crates/be-lib-build-record
             crates/be-lib-git crates/be-lib-paint-accept crates/be-lib-sha256 Cargo.lock
-            buck/cargo buck/platforms buck/sysroot buck/toolchains buck/tools
+            buck/cargo buck/platforms third-party/sysroot buck/toolchains buck/tools
             third-party/rust scripts/internal/pins .buckconfig
         run: |
           set --
@@ -200,7 +196,7 @@ jobs:
         id: collect
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
-          rm -f .buckconfig.local .gateway-authorization .nl-token buck/android/ci-keystore.base64
+          rm -f .buckconfig.local .gateway-authorization .nl-token .agent-credentials .deps-storage-key buck/android/ci-keystore.base64
           git add --all
           if git diff --cached --quiet; then
             echo 'Verification changed nothing.'

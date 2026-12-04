@@ -5,12 +5,12 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-accesskit = "0.24.1"
+accesskit.workspace = true
 be-wasm-panic = { path = "../be-wasm-panic" }
 beui-core = { path = "../beui-core" }
 beui-reactive = { path = "../beui-reactive" }
 beui-types = { path = "../beui-types" }
-raw-window-handle = { version = "0.6", features = ["alloc"] }
+raw-window-handle = { workspace = true, features = ["alloc"] }
 
 [lints]
 workspace = true

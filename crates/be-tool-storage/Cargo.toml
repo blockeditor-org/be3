@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-lib-sha256 = { path = "../be-lib-sha256" }
-ureq = "2"
+ureq.workspace = true
 
 [lints]
 workspace = true

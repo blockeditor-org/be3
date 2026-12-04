@@ -36,10 +36,10 @@ def _code_cache(name):
             "BE3_CODE_CACHE=$cache XDG_DATA_HOME=$TMP/data PULSE_SERVER=unix:$TMP/no-audio",
             "BEUI_PLATFORM=headless BEUI_HEADLESS_CLOCK=pinned TZ=UTC",
             # The root, which be-host runs, draws on the window's device: lavapipe.
-            "VK_ICD_FILENAMES=$here/$(location //buck/sysroot:lavapipe_icd.json)",
+            "VK_ICD_FILENAMES=$here/$(location //third-party/sysroot:lavapipe_icd.json)",
             "BEUI_HEADLESS_WINDOW=1100x720 BEUI_HEADLESS_SCREEN=1440x900",
-            "LD_LIBRARY_PATH=$here/$(location //buck/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$here/$(location //buck/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
-            "XKB_CONFIG_ROOT=$here/$(location //buck/sysroot:amd64-test)/usr/share/X11/xkb",
+            "LD_LIBRARY_PATH=$here/$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$here/$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
+            "XKB_CONFIG_ROOT=$here/$(location //third-party/sysroot:amd64-test)/usr/share/X11/xkb",
             # Stopped with SIGINT, the host writes what it optimised as it exits.
             "timeout -s INT 25 $here/$(location //crates/be-host:bin) --dev-workspace < /dev/null > $TMP/log 2>&1 || echo exit $? >> $TMP/log;",
             "find $cache -name '*.v8' | grep -q . || { tail -60 $TMP/log >&2; exit 1; }",

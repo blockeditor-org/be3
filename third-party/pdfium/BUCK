@@ -1,6 +1,7 @@
 load("@root//buck/dev:verify.bzl", "package_fix")
 load("@root//buck/tools:defs.bzl", "configured_once")
 load(":sources.bzl", "libraries", "repositories")
+load("@root//third-party:dependencies.bzl", "mirrored")
 
 # PDFium, which the PDF app renders pages with, built from source for the
 # apps' platform like the rest of their C and C++, so it is position-
@@ -12,7 +13,8 @@ load(":sources.bzl", "libraries", "repositories")
 # they compile is the apps' toolchain's.
 #
 # Each repository is a GitHub archive of its commit, pinned by hash and size
-# (pdfium.rs says why GitHub's), and :source lays them out as PDFium's
+# (pdfium.rs says why GitHub's) and downloaded from our CDN
+# (third-party/dependencies.bzl), and :source lays them out as PDFium's
 # checkout does, keeping only what compiles or is included. Both are configured
 # once: every configuration that builds PDFium reads the same files.
 _KEPT = ["c", "cc", "cpp", "def", "h", "hh", "hpp", "inc", "inl", "ipp"]
@@ -26,7 +28,8 @@ _ARCHIVES = {path: "archive-" + (path.replace("/", "-") if path else "pdfium") f
         sha256 = repository["sha256"],
         size_bytes = repository["size_bytes"],
         strip_prefix = repository["strip_prefix"],
-        urls = [repository["archive"]],
+        type = "tar.gz",
+        urls = [mirrored(repository["sha256"])],
     )
     for path, repository in repositories.items()
 ]

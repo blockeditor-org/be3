@@ -13,15 +13,15 @@ be-block-session = { path = "../be-block-session", default-features = false }
 be-block-store = { path = "../be-block-store", default-features = false }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
-postcard = { version = "1", features = ["use-std"] }
-serde = { version = "1", features = ["derive"] }
-serde_bytes = "0.11"
-uuid = { version = "1", features = ["serde", "v4"] }
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_bytes.workspace = true
+uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }
 be-block-store = { path = "../be-block-store" }
-pollster = "0.4"
+pollster.workspace = true
 
 [lints]
 workspace = true

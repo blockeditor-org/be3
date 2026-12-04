@@ -283,6 +283,162 @@ edition = "2024"
 version = "0.1.0"
 license = "MIT"
 
+[workspace.dependencies]
+# Every third-party crate the workspace depends on, by version: a crate names one with
+# `NAME.workspace = true`, adding the features it needs (guides/dependencies.md).
+accesskit = "0.24.1"
+accesskit_android = "0.7.5"
+accesskit_consumer = "0.38"
+accesskit_macos = "0.26.3"
+accesskit_unix = "0.22.1"
+accesskit_windows = "0.34.0"
+arboard = { version = "3.6", default-features = false }
+ash = "0.38"
+ashpd = { version = "0.11", default-features = false }
+async-executor = "1"
+async-io = "2"
+async-lock = "3"
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false }
+base64 = "0.22"
+bincode = "1"
+bip39 = { version = "2", default-features = false }
+bytemuck = "1"
+bytes = "1"
+caseless = "0.2"
+chacha20poly1305 = "0.10"
+ciborium = "0.2"
+clipboard-win = "5.4"
+comrak = { version = "0.55", default-features = false }
+cpal = "0.15"
+directories-next = "2"
+ed25519-dalek = "2"
+emojis = "0.9"
+flate2 = { version = "1", default-features = false }
+foldhash = "0.2"
+futures-channel = "0.3"
+futures-core = "0.3"
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.3"
+glam = "0.30"
+gvdb = "0.10"
+harfrust = "0.12"
+heck = "0.5"
+hex = "0.4"
+hkdf = "0.12"
+http = "1"
+httparse = "1"
+hyper = "1"
+hyper-util = "0.1"
+icu_properties = "2.4"
+ignore = "0.4"
+image = { version = "0.25", default-features = false }
+imbl = "5"
+jiff = "0.2"
+jks = { version = "0.3", default-features = false }
+jni = "0.22"
+js-sys = "0.3"
+kurbo = "0.13"
+libc = "0.2"
+libloading = "0.9"
+memchr = "2"
+ndk = { version = "0.9", default-features = false }
+ndk-context = "0.1"
+ndk-sys = "0.6"
+notify = "8"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false }
+objc2-quartz-core = "0.3"
+openidconnect = { version = "4", default-features = false }
+openxr = { version = "0.22", default-features = false }
+p12-keystore = "0.4"
+p256 = { version = "0.13", default-features = false }
+png = "0.18"
+pollster = "0.4"
+portable-pty = "0.9"
+postcard = "1"
+proc-macro-crate = "3"
+proc-macro2 = "1"
+pulseaudio = "0.3"
+qrcodegen = "1.8"
+quote = "1"
+ra_ap_syntax = "0.0.351"
+rand = { version = "0.9", default-features = false }
+rand_chacha = { version = "0.9", default-features = false }
+rand_core06 = { version = "0.6", package = "rand_core" }
+raw-window-handle = "0.6"
+resvg = { version = "0.48", default-features = false }
+rfd = "0.15"
+ring = "0.17"
+rodio = "0.20"
+roxmltree = "0.21"
+rsa = "0.9"
+rusqlite = "0.32"
+rustc-demangle = "0.1"
+rustix = "1"
+rustls = { version = "0.23", default-features = false }
+rusty-s3 = "0.11"
+s3s = "0.17"
+s3s-fs = "0.17"
+serde = "1"
+serde_bytes = "0.11"
+serde_json = "1"
+sha2 = "0.10"
+similar = "3.1"
+skrifa = { version = "0.44", default-features = false }
+smithay = { version = "0.7", default-features = false }
+spake2 = "0.4"
+syn = "2"
+thumbhash = "0.1"
+tokio = "1"
+tokio-rustls = { version = "0.26", default-features = false }
+tokio-tungstenite = "0.23"
+toml = "0.9"
+toml_edit = "0.25"
+tower = "0.5"
+tower-http = "0.6"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+tree-sitter = "0.26"
+tree-sitter-md = "0.5.3"
+tree-sitter-rust = "0.24"
+tree-sitter-zig = "1.1"
+unicode-linebreak = "0.1.5"
+unicode-normalization = "0.1"
+ureq = "2"
+url = "2"
+uuid = { version = "1", default-features = false }
+v8 = "=152.2.0"
+vello_common = { version = "0.4", default-features = false }
+vello_cpu = { version = "0.4", default-features = false }
+vello_gpu = { version = "0.4", default-features = false }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+wasm-encoder = "0.257"
+wasmi = { version = "1.1", default-features = false }
+wasmparser = "0.257"
+wat = "1"
+wayland-client = "0.31"
+wayland-protocols = "0.32"
+wayland-protocols-misc = "0.3"
+web-sys = "0.3"
+webauthn-rs = { version = "0.6.2", default-features = false }
+webpki-roots = "0.26"
+wgpu = { version = "30", default-features = false }
+windows = "0.62.2"
+windows-sys = "0.61"
+winit = "=0.31.0-beta.3"
+wit-parser = { version = "0.254", default-features = false }
+x11rb = "0.13"
+x25519-dalek = "2"
+x509-cert = "0.2"
+zbus = { version = "5", default-features = false }
+zeno = "0.3"
+zeroize = "1"
+zip = { version = "8", default-features = false }
+zstd = { version = "0.13", default-features = false }
+
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(beui_html)", "cfg(be_guest)"] }
 

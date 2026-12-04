@@ -8,10 +8,10 @@ license.workspace = true
 [dependencies]
 be-wasm-interface = { path = "../be-wasm-interface" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-futures-core = "0.3"
-postcard = { version = "1", features = ["use-std"] }
-serde = { version = "1", features = ["derive"] }
-serde_bytes = "0.11"
+futures-core.workspace = true
+postcard = { workspace = true, features = ["use-std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_bytes.workspace = true
 
 [dev-dependencies]
 be-wasm-ops-bindgen = { path = "../be-wasm-ops-bindgen" }

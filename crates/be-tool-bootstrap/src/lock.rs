@@ -12,10 +12,8 @@ use std::process::{Command, ExitCode};
 
 use be_lib_sha256::{Digest as _, Sha256};
 
-use crate::download::download_verified;
-use crate::pins::Pins;
 use crate::platform::triple;
-use crate::{Result, cargo, repository, write_if_changed};
+use crate::{Result, cargo, deps, repository, write_if_changed};
 
 /// What the step last left in step: the hash of [`inputs`] it wrote.
 pub const STAMP: &str = "buck/cargo/lock.sha256";
@@ -42,8 +40,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
 }
 
 pub fn ensure(check: bool) -> Result<()> {
-    let pins = Pins::read()?;
-    let version = cargo::version(&pins)?.to_owned();
+    let version = cargo::version()?;
     let repository = repository();
     let recorded = std::fs::read_to_string(repository.join(STAMP)).unwrap_or_default();
     if recorded_hash(&recorded) == Some(inputs(repository, &version)?.as_str()) {
@@ -59,7 +56,7 @@ pub fn ensure(check: bool) -> Result<()> {
         "Cargo.lock and {DOWNLOADS} may be out of date with the Cargo.toml files ({STAMP}): \
          bringing them up to date with cargo {version}."
     );
-    let cargo = cargo::ensure(&pins)?;
+    let cargo = cargo::ensure()?;
     update(repository, &cargo, &version)?;
     pin(repository)?;
     let stamp = format!(
@@ -163,18 +160,8 @@ fn read(repository: &Path, file: &str) -> Result<String> {
 /// date with the manifests, changing no crate it does not have to. cargo's home
 /// is the step's own, so a developer's cargo configuration plays no part.
 fn update(repository: &Path, cargo: &Path, version: &str) -> Result<()> {
-    let rustc = std::env::current_exe()
-        .map_err(|error| format!("could not find the bootstrap's own path: {error}"))?;
-    let tools = repository.join("target/tools");
-    let status = Command::new(cargo)
+    let status = cargo_command(repository, cargo, version)?
         .args(["update", "--workspace"])
-        .current_dir(repository)
-        .env("CARGO_HOME", tools.join("cargo-home"))
-        .env("CARGO_TARGET_DIR", tools.join("cargo-target"))
-        .env("RUSTC", rustc)
-        .env(RUSTC_RELEASE, version)
-        .env_remove("RUSTC_WRAPPER")
-        .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .status()
         .map_err(|error| format!("could not run {}: {error}", cargo.display()))?;
     if !status.success() {
@@ -183,25 +170,39 @@ fn update(repository: &Path, cargo: &Path, version: &str) -> Result<()> {
     Ok(())
 }
 
+/// The pinned cargo, run in the checkout with the step's own home, the bootstrap as its rustc
+/// and no wrapper.
+pub fn cargo_command(repository: &Path, cargo: &Path, version: &str) -> Result<Command> {
+    let rustc = std::env::current_exe()
+        .map_err(|error| format!("could not find the bootstrap's own path: {error}"))?;
+    let tools = repository.join("target/tools");
+    let mut command = Command::new(cargo);
+    command
+        .current_dir(repository)
+        .env("CARGO_HOME", tools.join("cargo-home"))
+        .env("CARGO_TARGET_DIR", tools.join("cargo-target"))
+        .env("RUSTC", rustc)
+        .env(RUSTC_RELEASE, version)
+        .env_remove("RUSTC_WRAPPER")
+        .env_remove("RUSTC_WORKSPACE_WRAPPER");
+    Ok(command)
+}
+
 /// Rewrites the downloads from Cargo.lock: a crate already pinned keeps
 /// its size, and a new one is downloaded from crates.io, checked against the
 /// checksum Cargo.lock has for it, and pinned with its size.
 fn pin(repository: &Path) -> Result<()> {
     let locked = be_lib_crate_pins::locked(&read(repository, "Cargo.lock")?);
     let mut sizes = be_lib_crate_pins::pinned_sizes(&read(repository, DOWNLOADS)?);
-    let directory = repository.join("target/tools/crates");
     for (key, crate_) in &locked {
         if sizes.contains_key(key) {
             continue;
         }
-        std::fs::create_dir_all(&directory)
-            .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
-        let archive = directory.join(format!("{key}.crate"));
-        download_verified(&crate_.url(), &archive, &crate_.sha256, &[])?;
+        // Kept in the dependencies' cache, which ./scripts/deps uploads it from (deps.rs).
+        let archive = deps::fetch(&crate_.sha256, &[crate_.url()], true)?;
         let size = std::fs::metadata(&archive)
             .map_err(|error| format!("could not read {}: {error}", archive.display()))?
             .len();
-        let _ = std::fs::remove_file(&archive);
         eprintln!("Pinned {key}, {size} bytes.");
         sizes.insert(key.clone(), size);
     }

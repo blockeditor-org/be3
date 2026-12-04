@@ -13,23 +13,24 @@ path = "src/main.rs"
 
 [dependencies]
 be-block-content = { path = "../be-block-content" }
+be-lib-prompt = { path = "../be-lib-prompt" }
 be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 beui-host-window = { path = "../beui-host-window" }
-comrak = { version = "0.55", default-features = false }
-image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+comrak.workspace = true
+image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 be-lib-sha256 = { path = "../be-lib-sha256" }
 be-tool-terminal-emulator = { path = "../be-tool-terminal-emulator" }
 be-type-terminal = { path = "../be-type-terminal" }
 be-sdk-terminal = { path = "../be-sdk-terminal" }
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.22"
-ndk-context = "0.1"
-ureq = "2"
+jni.workspace = true
+ndk-context.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }

@@ -1,46 +1,37 @@
 load("@root//buck/dev:verify.bzl", "package_fix")
-load("@root//buck/tools:defs.bzl", "configured_once", "rust_sysroot")
+load("@root//buck/tools:defs.bzl", "rust_sysroot")
+load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_file", "dependency_files", "dependency_version")
 
 # The cargo and nightly buckify.bxl plans the workspace with (--unit-graph is
 # nightly-only), pinned like buck/tools.
 
-nightly = "2026-07-05"
-
 host = "x86_64-unknown-linux-gnu"
 
-nightly_components = {
-    "cargo": ("f2ff375d36c15603dad26d70b4c353c167b43973692b1f057a598f726612dd84", 11167952),
-    "rust-std": ("7fd733405f7aefac314398727c9a02c108fa003a37399f2f2421710810212435", 30648272),
-    "rustc": ("f24c968957a924e1e3b43c81ef0a12d429fe8b5e5eac4c00b66b425c6c678a4d", 79631456),
-}
-
 [
-    http_archive(
+    dependency_archive(
         name = "nightly-" + component,
-        sha256 = sha256,
-        size_bytes = size_bytes,
+        dependency_name = "rust-nightly",
+        file = component,
         strip_prefix = "{}-nightly-{}/{}".format(component, host, component if component != "rust-std" else "rust-std-" + host),
-        urls = ["https://static.rust-lang.org/dist/{}/{}-nightly-{}.tar.xz".format(nightly, component, host)],
     )
-    for component, (sha256, size_bytes) in nightly_components.items()
+    for component in dependency_files("rust-nightly")
 ]
 
 rust_sysroot(
     name = "nightly",
-    components = [":nightly-" + component for component in sorted(nightly_components)],
+    components = [":nightly-" + component for component in sorted(dependency_files("rust-nightly"))],
 )
 
 # The cargo buckify's action checks Cargo.lock with, and builds be-tool-buck
 # with when buck2 cannot (buck/cargo/buckify.bzl):
 # rust-toolchain.toml's, the same one the workspace builds with and the
 # bootstrap's lock step brings Cargo.lock up to date with.
-configured_once(
-    http_archive,
+dependency_archive(
     name = "cargo-component",
-    sha256 = "2f512d170d3dd23e16ababcda32ee2e6d5172d861a7af1f504e0b1e270cafab9",
-    size_bytes = 11669560,
-    strip_prefix = "cargo-1.98.0-{}/cargo".format(host),
-    urls = ["https://static.rust-lang.org/dist/cargo-1.98.0-{}.tar.xz".format(host)],
+    dependency_name = "cargo",
+    file = host + ".tar.xz",
+    once = True,
+    strip_prefix = "cargo-{}-{}/cargo".format(dependency_version("cargo"), host),
 )
 
 rust_sysroot(
@@ -54,15 +45,14 @@ rust_sysroot(
 
 # buck2's rust-project, which writes the rust-project.json rust-analyzer reads
 # the workspace through: ./scripts/buck run //:rust-project runs it. It is the
-# one released beside the buck2 scripts/internal/pins pins, so it and the
+# one released beside the buck2 the scripts run, so it and the
 # prelude it queries agree. Like starlark_fmt (buck/tools), the release is a
 # bare zstd stream that buck-tools unpacks.
-configured_once(
-    http_file,
+dependency_file(
     name = "rust-project.zst",
-    sha256 = "d3300715308a7c2d686b82549e203db904a4bce351091c11e7bfec6059c6e83b",
-    size_bytes = 1110551,
-    urls = ["https://github.com/facebook/buck2/releases/download/2026-09-15/rust-project-x86_64-unknown-linux-gnu.zst"],
+    dependency_name = "buck2",
+    file = "rust-project-x86_64-unknown-linux-gnu.zst",
+    once = True,
 )
 
 genrule(
@@ -74,12 +64,10 @@ genrule(
 
 # rust-analyzer's standard library, its sources and its proc-macro server, kept
 # apart from buck/tools:rust so rust-src is not an input of every compile.
-http_archive(
+dependency_archive(
     name = "rust-src-component",
-    sha256 = "0e977492aed5ff137815bf9b4b796e8a85b80fb2367ed64e82d5c5839870f2bf",
-    size_bytes = 5741336,
-    strip_prefix = "rust-src-1.98.0/rust-src",
-    urls = ["https://static.rust-lang.org/dist/rust-src-1.98.0.tar.xz"],
+    dependency_name = "rust-src",
+    strip_prefix = "rust-src-{}/rust-src".format(dependency_version("rust-src")),
 )
 
 rust_sysroot(
@@ -92,19 +80,13 @@ rust_sysroot(
 )
 
 # wasm-bindgen, which writes the JavaScript the browser loads be-host's web
-# bundle and the gpu shim through. The version has to be the one Cargo.lock has
-# for the wasm-bindgen crate: the two agree on a schema that changes between
-# releases, and the tool refuses a module built against any other.
-# The project's own release of it, for Linux x86_64.
-wasm_bindgen_version = "0.2.130"
-
-configured_once(
-    http_archive,
+# bundle and the gpu shim through (third-party/dependencies.json says which
+# version).
+dependency_archive(
     name = "wasm-bindgen-release",
-    sha256 = "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f",
-    size_bytes = 11860397,
-    strip_prefix = "wasm-bindgen-{}-x86_64-unknown-linux-musl".format(wasm_bindgen_version),
-    urls = ["https://github.com/wasm-bindgen/wasm-bindgen/releases/download/{0}/wasm-bindgen-{0}-x86_64-unknown-linux-musl.tar.gz".format(wasm_bindgen_version)],
+    dependency_name = "wasm-bindgen",
+    once = True,
+    strip_prefix = "wasm-bindgen-{}-x86_64-unknown-linux-musl".format(dependency_version("wasm-bindgen")),
 )
 
 command_alias(

@@ -10,7 +10,7 @@ beui-tree = { path = "../beui-tree" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 beui-lucide = { path = "../beui-lucide" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-thumbhash = "0.1"
+thumbhash.workspace = true
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 
 [lints]

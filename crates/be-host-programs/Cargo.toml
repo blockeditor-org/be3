@@ -7,8 +7,8 @@ license.workspace = true
 [dependencies]
 beui-fonts = { path = "../beui-fonts" }
 beui-types = { path = "../beui-types" }
-image = { version = "0.25", default-features = false, features = ["png"] }
-resvg = { version = "0.48", default-features = false, features = ["system-fonts", "text"] }
+image = { workspace = true, features = ["png"] }
+resvg = { workspace = true, features = ["system-fonts", "text"] }
 
 [lints]
 workspace = true

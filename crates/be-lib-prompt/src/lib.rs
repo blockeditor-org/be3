@@ -305,6 +305,9 @@ pub fn config_directory() -> PathBuf {
     PathBuf::from(home).join(".config/be3")
 }
 
+/// A key or token a tool needs: read from `variable`, then from `.NAME` in the checkout, then from
+/// `NAME` in [`config_directory`], and asked for at a terminal when none of them has it, which
+/// saves it to the last of those. Every tool's credentials go through this.
 pub struct Saved<'a> {
     pub variable: &'a str,
     pub name: &'a str,
@@ -351,6 +354,26 @@ impl Saved<'_> {
             Err(error) => eprintln!("Could not save it to {}: {error}", path.display()),
         }
         Some(value)
+    }
+}
+
+impl Saved<'_> {
+    /// The stored value, or the one asked for at a terminal with `why`; otherwise a message that
+    /// says where to put it.
+    pub fn require(&self, why: &str) -> Result<String, String> {
+        self.stored().or_else(|| self.ask(why)).ok_or_else(|| {
+            format!(
+                "{why}\nSet {}, or save {} in {}, or run this at a terminal to be asked for it.",
+                self.variable,
+                self.what,
+                self.path().display()
+            )
+        })
+    }
+
+    /// Saves `value` where [`Saved::ask`] would.
+    pub fn save(&self, value: &str) -> std::io::Result<()> {
+        save_private(&self.path(), &format!("{}\n", value.trim()))
     }
 }
 

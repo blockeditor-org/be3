@@ -6,12 +6,12 @@ license.workspace = true
 
 [dependencies]
 # A device keeps its RFC 8291 key pair; ring agrees only with keys it made for one use.
-p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh", "std"] }
-ring = "0.17"
-zeroize = "1"
+p256 = { workspace = true, features = ["arithmetic", "ecdh", "std"] }
+ring.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
-base64 = "0.22"
+base64.workspace = true
 
 [lints]
 workspace = true

@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-icu_properties = "2.4"
+icu_properties.workspace = true
 
 [lints]
 workspace = true

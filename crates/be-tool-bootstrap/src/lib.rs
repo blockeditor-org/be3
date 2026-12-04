@@ -8,9 +8,9 @@ mod buck2;
 mod buckify;
 mod cargo;
 mod deploy;
+mod deps;
 mod download;
 mod lock;
-mod pins;
 mod platform;
 mod quiet;
 mod server;
@@ -21,7 +21,6 @@ mod tar;
 mod test;
 mod verify;
 
-pub use pins::Pins;
 pub use quiet::Quiet;
 pub use tar::file as tar_file;
 pub use test::crate_of_function;
@@ -29,7 +28,7 @@ pub use test::crate_of_function;
 pub type Result<T> = std::result::Result<T, String>;
 
 const USAGE: &str =
-    "usage: bootstrap buck|test|verify|ci|lock|buckify|be|deploy|setup|switch|install-buck2 ...";
+    "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|be|deploy|setup|switch|install-buck2 ...";
 
 pub fn run() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
@@ -48,6 +47,7 @@ pub fn run() -> ExitCode {
         "ci" => verify::ci(rest),
         "lock" => lock::main(rest),
         "buckify" => buckify::main(rest),
+        "deps" => deps::main(rest),
         "be" => be::main(rest),
         "deploy" => deploy::main(rest),
         "setup" => setup::main(rest),

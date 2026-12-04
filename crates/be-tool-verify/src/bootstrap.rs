@@ -42,8 +42,14 @@ pub fn check(built: Option<&Path>, out: Option<&Path>, check: bool) -> Result<Ou
     ))
 }
 
+/// Rewrites the pins with `values`, and drops `bootstrap_from`: the release it stood in for is
+/// the one being pinned.
 pub fn set(pins: &str, values: &[(String, String)]) -> Result<String, String> {
-    let mut lines: Vec<String> = pins.lines().map(str::to_owned).collect();
+    let mut lines: Vec<String> = pins
+        .lines()
+        .filter(|line| !line.starts_with("bootstrap_from="))
+        .map(str::to_owned)
+        .collect();
     for (name, value) in values {
         let line = lines
             .iter_mut()

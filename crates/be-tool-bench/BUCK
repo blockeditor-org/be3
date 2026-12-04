@@ -18,7 +18,7 @@ cargo_binary()
 suite(
     name = "suite-any-profile",
     host = "//crates/be-host:native",
-    libraries = "//buck/sysroot:amd64-libraries",
+    libraries = "//third-party/sysroot:amd64-libraries",
     programs = {
         "access-bench": "//crates/be-block-graph:example-access-bench",
         "canvas-bench": "//crates/be-app-infinite-canvas:example-canvas-bench",

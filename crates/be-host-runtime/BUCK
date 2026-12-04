@@ -6,8 +6,8 @@ cargo_library()
 
 # The tests that draw go through lavapipe, as the renderer's do.
 test_environment = {
-    "LD_LIBRARY_PATH": "$(location //buck/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
-    "VK_ICD_FILENAMES": "$(location //buck/sysroot:lavapipe_icd.json)",
+    "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
+    "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
 }
 
 # Each test file runs as a process of its own (run_apart): the host stack is one

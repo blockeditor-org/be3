@@ -2,6 +2,7 @@ load("@prelude//rust:cargo_buildscript.bzl", "buildscript_run")
 load("@prelude//rust:cargo_package.bzl", "cargo")
 load("@root//buck/platforms:cross.bzl", "PLAN_SETTINGS")
 load("@root//buck/platforms:profile.bzl", "OPT_LEVELS", "RUST_LOCAL", "SYMBOL_FLAGS", "dev_only")
+load("@root//third-party:dependencies.bzl", "mirrored")
 load(":defs.bzl", "proc_macro_visibility")
 
 # The rules for every third-party crate a workspace crate depends on, from
@@ -188,7 +189,8 @@ def third_party_crates(third_party, downloads, fixups):
             sha256 = download["sha256"],
             size_bytes = download["size_bytes"],
             strip_prefix = key,
-            urls = ["https://static.crates.io/crates/{}/{}/download".format(download["name"], download["version"])],
+            type = "tar.gz",
+            urls = [mirrored(download["sha256"])],
         )
     for key, crate in third_party.items():
         _crate(key, crate, fixups.get(crate["name"], {}))

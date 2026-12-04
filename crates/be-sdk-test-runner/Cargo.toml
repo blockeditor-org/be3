@@ -10,8 +10,8 @@ path = "src/main.rs"
 
 [dependencies]
 be-wasm-host = { path = "../be-wasm-host" }
-pollster = "0.4"
-wgpu = "30"
+pollster.workspace = true
+wgpu = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

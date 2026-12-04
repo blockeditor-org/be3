@@ -7,6 +7,9 @@ shelley.db*
 /.buckconfig.local
 /rust-project.json
 /.nl-token
+/.gateway-authorization
+/.agent-credentials
+/.deps-storage-key
 /dist/
 __pycache__/
 /buck/android/ci-keystore.base64

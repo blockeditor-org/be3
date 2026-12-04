@@ -6,13 +6,13 @@ license.workspace = true
 
 [dependencies]
 be-lib-rank = { path = "../be-lib-rank" }
-accesskit = "0.24.1"
+accesskit.workspace = true
 beui-view = { path = "../beui-view" }
 be-lib-datetime = { path = "../be-lib-datetime" }
 be-lib-graphemes = { path = "../be-lib-graphemes" }
-emojis = "0.9"
-foldhash = "0.2"
-memchr = "2"
+emojis.workspace = true
+foldhash.workspace = true
+memchr.workspace = true
 beui-reactive = { path = "../beui-reactive" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }

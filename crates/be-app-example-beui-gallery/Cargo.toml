@@ -12,7 +12,7 @@ beui = { path = "../beui" }
 beui-demo = { path = "../beui-demo" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-example-beui-gallery = { path = "../be-type-example-beui-gallery" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }

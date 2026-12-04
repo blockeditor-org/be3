@@ -50,9 +50,16 @@ ensure_sdk() {
     local sdkmanager="$SDK/cmdline-tools/latest/bin/sdkmanager"
     if [ ! -x "$sdkmanager" ]; then
         log "installing Android cmdline-tools into $SDK"
-        local zip
+        local zip url sha256 rest
         zip="$(mktemp --suffix=.zip)"
-        curl -fsSL -o "$zip" https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+        # The release third-party/dependencies.json declares, checked against its pin.
+        read -r url sha256 rest < <("$REPO/scripts/deps" url android-cmdline-tools)
+        curl -fsSL -o "$zip" "$url"
+        if [ "$(sha256sum "$zip" | cut -c1-64)" != "$sha256" ]; then
+            echo "$url is not the cmdline-tools third-party/dependencies.lock.json pins" >&2
+            rm -f "$zip"
+            exit 1
+        fi
         mkdir -p "$SDK/cmdline-tools"
         rm -rf "$SDK/cmdline-tools/latest" "$SDK/cmdline-tools/cmdline-tools"
         unzip -q "$zip" -d "$SDK/cmdline-tools"

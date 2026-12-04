@@ -5,10 +5,10 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-base64 = "0.22"
+base64.workspace = true
 be-server-portal = { path = "../be-server-portal" }
-async-trait = "0.1"
-axum = { version = "0.8", default-features = false }
+async-trait.workspace = true
+axum.workspace = true
 be-block = { path = "../be-block" }
 be-block-search-index = { path = "../be-block-search-index" }
 be-block-content = { path = "../be-block-content" }
@@ -20,41 +20,49 @@ be-block-protocol = { path = "../be-block-protocol" }
 be-block-session = { path = "../be-block-session" }
 be-block-store = { path = "../be-block-store" }
 be-lib-build-id = { path = "../be-lib-build-id" }
-bytes = "1"
-futures-util = "0.3"
-http = "1"
-hkdf = "0.12"
-zeroize = "1"
-hyper = { version = "1", features = ["http1", "server"] }
-hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
-openidconnect = { version = "4", default-features = false, features = ["ureq"] }
-rand = "0.9"
-ring = "0.17"
+bytes.workspace = true
+futures-util = { workspace = true, features = ["default"] }
+http.workspace = true
+hkdf.workspace = true
+zeroize.workspace = true
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, features = ["server-auto", "tokio"] }
+openidconnect = { workspace = true, features = ["ureq"] }
+rand = { workspace = true, features = ["default"] }
+ring.workspace = true
 be-lib-web-push = { path = "../be-lib-web-push" }
-rusqlite = { version = "0.32", features = ["bundled"] }
-rusty-s3 = "0.11"
-s3s = "0.17"
-s3s-fs = "0.17"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sha2 = "0.10"
+rusqlite = { workspace = true, features = ["bundled"] }
+rusty-s3.workspace = true
+s3s.workspace = true
+s3s-fs.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
 be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-tungstenite = "0.23"
-tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["limit", "set-header", "timeout"] }
-tracing = "0.1"
-ureq = { version = "2", features = ["json"] }
-url = "2"
-uuid = { version = "1", features = ["serde", "v4"] }
-webauthn-rs = { version = "0.6.2", default-features = false, features = ["conditional-ui"] }
+tokio = { workspace = true, features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "signal",
+    "sync",
+    "time",
+] }
+tokio-tungstenite.workspace = true
+tower = { workspace = true, features = ["util"] }
+tower-http = { workspace = true, features = ["limit", "set-header", "timeout"] }
+tracing.workspace = true
+ureq = { workspace = true, features = ["json"] }
+url.workspace = true
+uuid = { workspace = true, features = ["default", "serde", "v4"] }
+webauthn-rs = { workspace = true, features = ["conditional-ui"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 be-lib-test-pause = { path = "../be-lib-test-pause" }
-futures-util = "0.3"
-jiff = "0.2"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }
-tokio-tungstenite = "0.23"
+futures-util = { workspace = true, features = ["default"] }
+jiff.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }
+tokio-tungstenite.workspace = true

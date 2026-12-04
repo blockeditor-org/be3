@@ -2995,6 +2995,7 @@ name = "be-tool-launcher"
 version = "0.1.0"
 dependencies = [
  "be-block-content",
+ "be-lib-prompt",
  "be-lib-sha256",
  "be-sdk-terminal",
  "be-sdk-test",
@@ -4073,7 +4074,7 @@ dependencies = [
  "beui-types",
  "harfrust",
  "icu_properties",
- "libloading 0.8.9",
+ "libloading 0.9.0",
  "png",
  "skrifa 0.44.0",
  "zeno",

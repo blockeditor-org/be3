@@ -16,11 +16,11 @@ be-sdk-worker = { path = "../be-sdk-worker" }
 beui-lucide = { path = "../beui-lucide" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 beui-paint-format = { path = "../beui-paint-format" }
-serde = "1"
-serde_bytes = "0.11"
-serde_json = "1"
+serde.workspace = true
+serde_bytes.workspace = true
+serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-uuid = { version = "1", features = ["v7"] }
+uuid = { workspace = true, features = ["default", "v7"] }
 
 # An app is a wasm guest wherever it runs, so it links wgpu with only the
 # custom backend and reaches the host's device through the gpu abi, whether
@@ -31,7 +31,7 @@ uuid = { version = "1", features = ["v7"] }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
-wgpu = { version = "30", default-features = false, features = ["custom", "std", "web", "wgsl"] }
+wgpu = { workspace = true, features = ["custom", "std", "web", "wgsl"] }
 
 [dev-dependencies]
 be-sdk-app-host = { path = "../be-sdk-app-host" }

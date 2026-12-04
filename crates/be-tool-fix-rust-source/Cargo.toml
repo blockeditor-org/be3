@@ -10,4 +10,4 @@ path = "src/main.rs"
 
 [dependencies]
 be-wasm-schema-lock = { path = "../be-wasm-schema-lock" }
-ra_ap_syntax = "0.0.351"
+ra_ap_syntax.workspace = true

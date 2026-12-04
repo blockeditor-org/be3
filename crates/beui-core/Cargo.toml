@@ -7,16 +7,16 @@ license.workspace = true
 [dependencies]
 beui-text-layout = { path = "../beui-text-layout" }
 beui-types = { path = "../beui-types" }
-accesskit = "0.24.1"
+accesskit.workspace = true
 beui-tree = { path = "../beui-tree" }
-foldhash = "0.2"
+foldhash.workspace = true
 be-lib-geometry = { path = "../be-lib-geometry" }
-kurbo = "0.13"
+kurbo.workspace = true
 beui-paint-format = { path = "../beui-paint-format" }
-raw-window-handle = { version = "0.6", features = ["alloc"] }
+raw-window-handle = { workspace = true, features = ["alloc"] }
 beui-reactive = { path = "../beui-reactive" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-thumbhash = "0.1"
+thumbhash.workspace = true
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-input-router = { path = "../be-lib-input-router" }
 beui-lucide = { path = "../beui-lucide" }

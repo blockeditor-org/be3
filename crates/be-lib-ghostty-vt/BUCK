@@ -1,79 +1,38 @@
 load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
 load("@root//buck/platforms:cross.bzl", "cross_triple", "per_cross_platform")
-load("@root//buck/tools:defs.bzl", "configured_once")
+load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_file", "dependency_files", "dependency_version")
 
 cargo_package()
 
-# Zig 0.17.1, the release Ghostty's build.zig.zon asks for: Zig breaks its
-# build API between releases.
-configured_once(
-    http_archive,
+# Zig, Ghostty's source and the Zig packages its build asks for, as
+# third-party/dependencies.json declares them. Each package is named after its
+# URL's basename, which is how the build finds its Zig hash in
+# deps/packages.json.
+dependency_archive(
     name = "zig",
-    sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
-    size_bytes = 57411036,
-    strip_prefix = "zig-x86_64-linux-0.17.1",
-    urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
+    dependency_name = "zig",
+    once = True,
+    strip_prefix = "zig-x86_64-linux-{}".format(dependency_version("zig")),
 )
 
-# Ghostty's source, at the commit libghostty-vt is built from: GitHub's
-# archive of it (github.com/ghostty-org/ghostty/archive/COMMIT.tar.gz),
-# mirrored to lfs.pfg.pw because cloud sessions cannot fetch GitHub archives,
-# and http_file takes a single URL. To pick up a newer terminal emulator, ask
-# the maintainer to upload the new commit's GitHub archive to
-# lfs.pfg.pw/by-name/be3/zig/ first (agents cannot upload there), then bump
-# this and the hash and size below.
-ghostty_commit = "7a8ff4d992edd2aad7537e5bef73ec911aa126bf"
-
-configured_once(
-    http_file,
+dependency_file(
     name = "ghostty.tar.gz",
+    dependency_name = "ghostty",
+    once = True,
     out = "ghostty.tar.gz",
-    sha256 = "45fa2695920d1e513d4c070b7424c3de7e28e9d0d257d1ebb824c431866011ce",
-    size_bytes = 40275030,
-    urls = ["https://lfs.pfg.pw/by-name/be3/zig/ghostty-{}.tar.gz".format(ghostty_commit)],
 )
 
-# The Zig packages that build asks for, for every platform here, each pinned by
-# the hash of the bytes at its URL (its .zon manifest pins it again by its
-# contents): Ghostty's deps/libghostty-vt.txt lists them, less highway, which
-# only the SIMD build this one turns off reads. Each is named after its URL's
-# basename, which is how the build finds its Zig hash in deps/packages.json. A
-# newer Ghostty that asks for another fails its build naming the package.
-zig_packages = [
-    (
-        "https://deps.files.ghostty.org/aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz",
-        "cbe70387fdec7ba9bdaea4c28f1ea4a09a771eec03fd8165bff1f9ae9f604daa",
-        459925,
-    ),
-    (
-        "https://deps.files.ghostty.org/translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz",
-        "e344433bcce14759529e58ea600e67d7c39846b1775b122f88db7cb4dad58591",
-        155199,
-    ),
-    (
-        "https://deps.files.ghostty.org/uucode-1fb73433bba5d93366c57f23ff2e9d7939746500.tar.gz",
-        "9e574f5b72c07f426eb31e2604860f22ba0fc5f9ccb44ef44e3212a5e9001828",
-        2237452,
-    ),
-    (
-        "https://deps.files.ghostty.org/wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz",
-        "17877d346f7988651d6c62e45b2e3b05c86809a6442c5e34612374b2a9719a1c",
-        771698,
-    ),
-]
-
-zig_package_names = [url.split("/")[-1] for url, _, _ in zig_packages]
+zig_package_names = dependency_files("ghostty-zig-packages")
 
 [
-    configured_once(
-        http_file,
+    dependency_file(
         name = "zig-package-" + name,
+        dependency_name = "ghostty-zig-packages",
+        file = name,
+        once = True,
         out = name,
-        sha256 = sha256,
-        size_bytes = size_bytes,
-        urls = [url],
     )
-    for name, (url, sha256, size_bytes) in zip(zig_package_names, zig_packages)
+    for name in zig_package_names
 ]
 
 # libghostty-vt, be-launcher's terminal emulator: Zig, built by

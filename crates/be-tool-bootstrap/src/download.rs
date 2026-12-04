@@ -3,8 +3,6 @@ use std::process::Command;
 
 use crate::Result;
 
-pub const MIRROR: &str = "https://lfs.pfg.pw/by-name/be3";
-
 pub fn curl_error(error: std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::NotFound {
         "curl was not found on PATH. Install curl.".to_owned()
@@ -14,7 +12,13 @@ pub fn curl_error(error: std::io::Error) -> String {
 }
 
 pub fn fetch_https(destination: &Path, source: &str) -> Result<bool> {
+    fetch_https_quietly(destination, source, false)
+}
+
+/// As [`fetch_https`], without curl's progress meter when `quiet`.
+pub fn fetch_https_quietly(destination: &Path, source: &str, quiet: bool) -> Result<bool> {
     let status = Command::new("curl")
+        .args(if quiet { &["--silent", "--show-error"][..] } else { &[] })
         .args([
             "--fail",
             "--location",
@@ -51,13 +55,14 @@ pub fn download_verified(
     destination: &Path,
     expected: &str,
     mirrors: &[String],
+    quiet: bool,
 ) -> Result<()> {
     let sources: Vec<&str> = std::iter::once(url)
         .chain(mirrors.iter().map(String::as_str))
         .collect();
     for source in &sources {
         let _ = std::fs::remove_file(destination);
-        if fetch_https(destination, source)? {
+        if fetch_https_quietly(destination, source, quiet)? {
             let actual = sha256_file(destination)?;
             if actual == expected {
                 return Ok(());

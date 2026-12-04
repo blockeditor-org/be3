@@ -15,7 +15,7 @@ be-sdk-beui = { path = "../be-sdk-beui" }
 be-sdk-database = { path = "../be-sdk-database" }
 be-type-settings = { path = "../be-type-settings" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }

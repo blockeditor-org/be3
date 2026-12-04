@@ -10,12 +10,12 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 be-block-content = { path = "../be-block-content" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-serde = { version = "1", features = ["derive"] }
-uuid = "1"
+serde = { workspace = true, features = ["derive"] }
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-block-commit = { path = "../be-block-commit", default-features = false }
-pollster = "0.4"
+pollster.workspace = true
 
 [features]
 module = []

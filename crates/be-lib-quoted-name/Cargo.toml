@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-lib-graphemes = { path = "../be-lib-graphemes" }
-icu_properties = "2.4"
+icu_properties.workspace = true
 
 [lints]
 workspace = true

@@ -2,7 +2,7 @@ use std::process::{Command, ExitCode};
 
 use crate::platform::target_platform;
 use crate::quiet::Quiet;
-use crate::{Result, buck, in_ci, lock, repository};
+use crate::{Result, buck, deps, in_ci, lock, repository};
 
 const VERIFY_USAGE: &str =
     "Usage: ./scripts/verify [--check] [--lint] [--tests] [--app-tests] [--thorough] [--verbose]";
@@ -66,6 +66,7 @@ fn run(arguments: Vec<String>) -> Result<ExitCode> {
     // Before buck2, which reads the downloads from the start.
     lock::ensure(has("--check"))?;
     lock::check_members()?;
+    deps::ensure(has("--check"))?;
     let buck2 = buck::prepare()?;
     buck::write_build_id()?;
     let target = repository().join("target");

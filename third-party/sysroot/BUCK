@@ -2,15 +2,18 @@ load("@root//buck/dev:verify.bzl", "package_fix")
 load("@root//buck/platforms:cross.bzl", "per_cross_platform")
 load(":defs.bzl", "deb_downloads", "deb_indexes", "deb_lock", "pkg_config", "sysroot")
 load(":packages.bzl", "packages")
+load("@root//third-party:dependencies.bzl", "dependency_version")
 
 # The Linux the build compiles and links against: Ubuntu 24.04's own packages -
 # glibc, libstdc++ and every system library a crate links - unpacked into a
 # sysroot the toolchain passes with --sysroot, so a worker's image is only what
 # runs the tools. They come from a snapshot of the archive, which pins every
-# index; ./scripts/verify resolves the list below into packages.bzl
-# (buck/sysroot:lock, which crates/be-tool-verify copies into place).
+# index (ubuntu-snapshot in third-party/dependencies.json); ./scripts/verify
+# resolves the lists below into packages.bzl (third-party/sysroot:lock, which
+# crates/be-tool-verify copies into place), and ./scripts/deps uploads each
+# package to our CDN, which they are downloaded from.
 
-snapshot = "20260915T000000Z"
+snapshot = dependency_version("ubuntu-snapshot")
 
 wanted = [
     # The C and C++ runtime and the gcc install clang takes them from.
@@ -73,25 +76,8 @@ xr_runtime = test_runtime + [
     "monado-service",
 ]
 
-# The indexes :lock resolves against (deb_indexes in defs.bzl). A new snapshot
-# needs these too: its dists/SUITE/InRelease lists each one's sha256 and size.
-indexes = deb_indexes(
-    snapshot,
-    {
-        "noble-security/main/amd64": ("b4a1a0de202d0d25fae2c30e5e8e8324a4d4f7736195fc6bf749cadeaa87a20b", 1242473),
-        "noble-security/main/arm64": ("68a0aa1cf3eb0cc6759b3d18c706b70ae597b626bf32b832bf9882beed2bf2f2", 1312345),
-        "noble-security/universe/amd64": ("00062bc4c32071615e860f3e8954031799a38b698e7ed2936bf2abf9a3a9f239", 1531124),
-        "noble-security/universe/arm64": ("7de8946498b2af91b4baee3064edb63da1dc42a766157b07efccbad016a10472", 1617670),
-        "noble-updates/main/amd64": ("a18cd6450a937dc349ef1f79536fe9e87a94f72bf0012a5686008cf6159f165a", 1565391),
-        "noble-updates/main/arm64": ("7e9c208683f116294f97aa1635a545d5d9cc2817ce30d7931d6f5ae606326ef7", 1630310),
-        "noble-updates/universe/amd64": ("6296a6cecd604dacb9f39593289d8bdb4978df9251263071fd6362f693e55221", 2151668),
-        "noble-updates/universe/arm64": ("0d7cffac20dd44095ce3a501768e31b5eef84146a4a1ee0088f0da54ddf28ed4", 2195359),
-        "noble/main/amd64": ("e0d7e4cbb09d2aa7f9e104a1488817417bc9d85f3e5d9a21156a52ec641ae531", 1808488),
-        "noble/main/arm64": ("86d8c27108110e8ebceb4b8548e2995c422cff642666b4ca0307be7358c68b21", 1775784),
-        "noble/universe/amd64": ("ce57756edcce0a5f7993ceb89057e1510148e04e3b85a066d780e4bc00485c8a", 19315644),
-        "noble/universe/arm64": ("b8408fe3d33d80c5f9b958ae19dc20f2a19ff65b0d1522e1e86d44316f552307", 19026623),
-    },
-)
+# The indexes :lock resolves against (deb_indexes in defs.bzl).
+indexes = deb_indexes()
 
 deb_lock(
     name = "lock",

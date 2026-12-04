@@ -31,6 +31,7 @@ Guides:
 - guides/frozen_formats.md: that no saved format is frozen yet, and how to freeze one later: the rules, and the tests that would hold it
 - guides/hosting.md
 - guides/servers.md: the servers' NixOS configurations in servers/, deploying a change, installing a new machine
+- guides/dependencies.md: every third-party dependency: where each kind is declared and pinned, the crates' `[workspace.dependencies]`, third-party/dependencies.json, our CDN and `./scripts/deps`
 - guides/desktop.md: be-host as a desktop, what every host shares: the `be3:desktop` package, DesktopHost and the mailbox, program windows as tabs, displays as one space, a shell that stops
 - guides/desktop/shell.md: the desktop app: its bars per display, the Status bar and Quick settings, the Apps panel, window chips, window keys
 - guides/desktop/linux.md: the Linux host: running it windowed or as a login session (`BEUI_PLATFORM=drm`), where the code is, displays and outputs, files opened in programs
@@ -80,7 +81,7 @@ Commands (builds run on the build server; see guides/buck2.md and guides/build_s
 - `./scripts/test //crates/be-host-tests:test`: the host tests, which `./scripts/verify` runs too. Each starts be-host natively and headless with the apps it names in crates/be-host-tests/BUCK and the dev workspace open, drives it as `drive` does, compares what the whole window paints, and fails unless be-host exits cleanly (guides/testing_a_gui.md, 6).
 - `./scripts/buck build //crates/be-host:web`: for web-specific changes; `./scripts/buck run //crates/be-host:web` serves it on http://127.0.0.1:8080 (guides/running/web.md).
 - `./scripts/buck run //crates/be-host:android`: for Android-specific changes; builds the APK (guides/running/android.md).
-- `./scripts/be Issues row BE-7K3Q2M`: read or change a tracker row (guides/tracker.md); needs `external/.tracker-credentials`, which `./scripts/be` fetches on first use.
+- `./scripts/be Issues row BE-7K3Q2M`: read or change a tracker row (guides/tracker.md); needs the agent credentials `BE3_AGENT_CREDENTIALS` holds, which `./scripts/be` asks for at a terminal when it has none (guides/tracker.md).
 
 Do:
 - Use commit messages of the form `type: message`, ending with a Co-Authored-By line naming your model.

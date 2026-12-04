@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-example-pan-zoom = { path = "../be-type-example-pan-zoom" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 be-sdk-test = { path = "../be-sdk-test" }

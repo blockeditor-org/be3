@@ -1,6 +1,7 @@
 load("@root//buck/tools:defs.bzl", "configured_once")
+load("@root//third-party:dependencies.bzl", "dependency_file", "dependency_files", "mirrored")
 
-# The rules behind buck/sysroot/BUCK.
+# The rules behind third-party/sysroot/BUCK.
 
 # Resolves the package closure: buck-tools resolves what each set asks for
 # against the snapshot's package indexes for its architecture (deb_indexes)
@@ -58,7 +59,7 @@ deb_sysroot = rule(
         "keep_xkb": attrs.bool(default = False),
         "packages": attrs.list(attrs.source()),
         "programs": attrs.list(attrs.string(), default = []),
-        "_script": attrs.default_only(attrs.source(default = "root//buck/sysroot:deb_sysroot.sh")),
+        "_script": attrs.default_only(attrs.source(default = "root//third-party/sysroot:deb_sysroot.sh")),
     },
     impl = _deb_sysroot_impl,
 )
@@ -100,28 +101,28 @@ _ARCH_PREFIXES = {
     "arm64": "arm64-",
 }
 
-# The snapshot's package indexes, SUITE/COMPONENT/ARCHITECTURE to the sha256
-# and size of its Packages.gz, each a download of its own: a snapshot never
-# changes, so they are pinned like everything else and downloaded once rather
-# than by every deb_lock action. The snapshot's dists/SUITE/InRelease lists
-# them, under SHA256.
-def deb_indexes(snapshot, indexes):
-    for key, (sha256, size_bytes) in sorted(indexes.items()):
-        suite, component, architecture = key.split("/")
-        native.http_file(
-            name = "index-{}-{}-{}".format(suite, component, architecture),
-            sha256 = sha256,
-            size_bytes = size_bytes,
-            urls = ["https://snapshot.ubuntu.com/ubuntu/{}/dists/{}/{}/binary-{}/Packages.gz".format(snapshot, suite, component, architecture)],
-        )
-    return {key: ":index-" + key.replace("/", "-") for key in indexes}
+# The snapshot's package indexes, SUITE/COMPONENT/ARCHITECTURE to the target
+# that downloads its Packages.gz: each a download of its own, pinned with the
+# snapshot as the dependency ubuntu-snapshot (third-party/dependencies.json),
+# whose files are SUITE/COMPONENT/binary-ARCHITECTURE/Packages.gz.
+def deb_indexes():
+    indexes = {}
+    for file in dependency_files("ubuntu-snapshot"):
+        suite, component, binary, _ = file.split("/")
+        architecture = binary.removeprefix("binary-")
+        name = "index-{}-{}-{}".format(suite, component, architecture)
+        dependency_file(name = name, dependency_name = "ubuntu-snapshot", file = file)
+        indexes["{}/{}/{}".format(suite, component, architecture)] = ":" + name
+    return indexes
 
 # A package's download, by its set's architecture: the amd64 packages are named
 # after the package, the arm64 ones are prefixed.
 def _deb_name(set_name, name):
     return _ARCH_PREFIXES[set_name.split("-")[0]] + name.replace("+", "p") + ".deb"
 
-# One http_file for each package of each architecture, whichever sets name it:
+# One http_file for each package of each architecture, whichever sets name it,
+# from our CDN (`url` is where the snapshot serves it, which ./scripts/deps
+# uploads it from):
 # the sets resolve against the one snapshot, so a package is the same file in
 # every set of its architecture, and a sysroot that shares it with another does
 # not download it again.
@@ -134,7 +135,7 @@ def deb_downloads(packages):
                 fail("{} is {} in one set and {} in another".format(target, downloads[target][0], url))
             downloads[target] = (url, sha256, size_bytes)
     for target, (url, sha256, size_bytes) in sorted(downloads.items()):
-        native.http_file(name = target, sha256 = sha256, size_bytes = size_bytes, urls = [url])
+        native.http_file(name = target, sha256 = sha256, size_bytes = size_bytes, urls = [mirrored(sha256)])
 
 # A set's sysroot, configured once (buck/tools/defs.bzl), so every
 # configuration that compiles C or links shares its download and unpacking.

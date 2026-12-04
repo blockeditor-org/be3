@@ -10,8 +10,8 @@ be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-commit = { path = "../be-block-commit" }
 be-block-store = { path = "../be-block-store" }
-serde = { version = "1", features = ["derive"] }
-uuid = { version = "1", features = ["serde", "v4"] }
+serde = { workspace = true, features = ["derive"] }
+uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [lints]
 workspace = true

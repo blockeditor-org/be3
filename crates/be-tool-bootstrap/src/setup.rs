@@ -1,7 +1,6 @@
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::pins::Pins;
 use crate::{Result, be, buck2};
 
 const PACKAGES: &[&str] = &[
@@ -137,9 +136,8 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
         }
     }
 
-    let pins = Pins::read()?;
     steps.step("Installing buck2");
-    let buck2 = buck2::ensure(&pins)?;
+    let buck2 = buck2::ensure()?;
     println!("buck2 is installed at {}", buck2.display());
 
     steps.step("Installing be");

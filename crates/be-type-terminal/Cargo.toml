@@ -12,9 +12,9 @@ be-block-content = { path = "../be-block-content" }
 be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 be-lib-ui-keys = { path = "../be-lib-ui-keys" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [features]
 module = []

@@ -9,7 +9,7 @@ beui = { path = "../beui" }
 beui-core = { path = "../beui-core" }
 be-sdk = { path = "../be-sdk" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
-uuid = "1"
+uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

@@ -10,9 +10,9 @@ name = "be-tool-wayland-window"
 path = "src/main.rs"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1", features = ["fs"] }
-wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client"] }
+rustix = { workspace = true, features = ["fs"] }
+wayland-client.workspace = true
+wayland-protocols = { workspace = true, features = ["client"] }
 
 [lints]
 workspace = true

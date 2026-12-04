@@ -19,10 +19,10 @@ load("@root//buck/platforms:cross.bzl", "cross_setting")
 
 # A -sys crate whose build script asks pkg-config, directly or through
 # system-deps, how to link the library it binds: answered from the sysroot the
-# target is built against (buck/sysroot), and the libraries it names reach the
+# target is built against (third-party/sysroot), and the libraries it names reach the
 # link.
 _PKG_CONFIG = {
-    "build_script_env": {"PKG_CONFIG": "$(exe_target //buck/sysroot:pkg-config)"},
+    "build_script_env": {"PKG_CONFIG": "$(exe_target //third-party/sysroot:pkg-config)"},
 }
 
 # cc-rs adds a --target without an API level unless it sees one in the flags,
@@ -98,7 +98,7 @@ FIXUPS = {
     "smithay": {
         "build_script_env": {
             "CFLAGS": "-Wno-unused-command-line-argument",
-            "PKG_CONFIG": "$(exe_target //buck/sysroot:pkg-config)",
+            "PKG_CONFIG": "$(exe_target //third-party/sysroot:pkg-config)",
         },
         "overlay": {"src/xwayland/xwm/mod.rs": "overlays/smithay/xwm.rs"},
     },

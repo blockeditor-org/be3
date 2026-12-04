@@ -14,7 +14,7 @@ be-sdk-beui = { path = "../be-sdk-beui" }
 # Vello's GPU renderer, for beui-renderer-wgpu and for apps that draw with it
 # directly (decisions/beui_draws_with_vello.md). wgpu's `webgl` is not wanted: the browser
 # build runs wgpu over be3:gpu; nor `text`: beui shapes and draws its own glyphs.
-vello_gpu = { version = "0.4", default-features = false, features = [
+vello_gpu = { workspace = true, features = [
     "wgpu",
     "wgpu_external_texture",
     "gradient_sweep",
@@ -23,7 +23,7 @@ vello_gpu = { version = "0.4", default-features = false, features = [
 ] }
 # Without `png` (the font stack decodes strikes itself), `pico_svg`, or
 # `multithreading` (decisions/guests_are_single_threaded.md).
-vello_common = { version = "0.4", default-features = false }
+vello_common.workspace = true
 
 [lints]
 workspace = true
