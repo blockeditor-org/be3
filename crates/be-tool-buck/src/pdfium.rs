@@ -144,10 +144,9 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     let libraries = libraries(&project)?;
     repositories.retain(|path, _| path.is_empty() || used(&libraries, path));
     pin_archives(&root.join(ARCHIVES), &mut repositories)?;
-    write(
-        &root.join(OUTPUT),
-        &sources(revision, &repositories, &libraries),
-    )?;
+    let written = sources(revision, &repositories, &libraries);
+    publish(&root, &written)?;
+    write(&root.join(OUTPUT), &written)?;
     println!(
         "{OUTPUT}: PDFium {commit}, {} libraries from {} repositories",
         libraries.len(),
@@ -324,6 +323,30 @@ fn pin_archives(directory: &Path, repositories: &mut Map<String, Value>) -> Resu
         entry.insert("size_bytes".to_owned(), json!(contents.len()));
     }
     Ok(())
+}
+
+/// Uploads each archive `written` pins that the sources.bzl it replaces does not, as a file is on
+/// our CDN, which third-party/pdfium/BUCK downloads it from, before anything pins it
+/// (crates/be-lib-deps). pin_archives left each one in ARCHIVES under its URL's last part.
+fn publish(root: &Path, written: &str) -> Result<(), String> {
+    let before = match std::fs::read_to_string(root.join(OUTPUT)) {
+        Ok(text) => be_lib_deps::pdfium(&text)?,
+        Err(_) => Vec::new(),
+    };
+    let new = be_lib_deps::new_files(&before, &be_lib_deps::pdfium(written)?);
+    let paths: Vec<PathBuf> = new
+        .iter()
+        .map(|each| {
+            let url = each.url.as_deref().unwrap_or_default();
+            root.join(ARCHIVES).join(url.rsplit('/').next().unwrap_or_default())
+        })
+        .collect();
+    let files: Vec<be_lib_deps::Local> = new
+        .iter()
+        .zip(&paths)
+        .map(|(each, path)| be_lib_deps::Local { what: &each.what, sha256: &each.sha256, path })
+        .collect();
+    be_lib_deps::upload(root, &files)
 }
 
 fn name(label: &str) -> String {

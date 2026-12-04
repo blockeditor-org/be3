@@ -24,6 +24,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -36,6 +37,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",
@@ -54,6 +56,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -66,6 +69,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",
@@ -84,6 +88,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -96,6 +101,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",
@@ -114,6 +120,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -126,6 +133,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",
@@ -144,6 +152,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -156,6 +165,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",
@@ -174,6 +184,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -186,6 +197,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",
@@ -204,6 +216,7 @@ write_package_value("be3.cargo", {
                 "bootstrap": [
                     "//crates/be-lib-build-record:be-lib-build-record",
                     "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                    "//crates/be-lib-deps:be-lib-deps",
                     "//crates/be-lib-git:be-lib-git",
                     "//crates/be-lib-paint-accept:be-lib-paint-accept",
                     "//crates/be-lib-prompt:be-lib-prompt",
@@ -216,6 +229,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-build-record:be-lib-build-record",
                 "//crates/be-lib-crate-pins:be-lib-crate-pins",
+                "//crates/be-lib-deps:be-lib-deps",
                 "//crates/be-lib-git:be-lib-git",
                 "//crates/be-lib-paint-accept:be-lib-paint-accept",
                 "//crates/be-lib-prompt:be-lib-prompt",

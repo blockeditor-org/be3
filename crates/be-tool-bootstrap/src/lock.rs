@@ -194,17 +194,28 @@ pub fn cargo_command(repository: &Path, cargo: &Path, version: &str) -> Result<C
 fn pin(repository: &Path) -> Result<()> {
     let locked = be_lib_crate_pins::locked(&read(repository, "Cargo.lock")?);
     let mut sizes = be_lib_crate_pins::pinned_sizes(&read(repository, DOWNLOADS)?);
+    let mut new = Vec::new();
     for (key, crate_) in &locked {
         if sizes.contains_key(key) {
             continue;
         }
-        // Kept in the dependencies' cache, which ./scripts/deps uploads it from (deps.rs).
         let archive = deps::fetch(&crate_.sha256, &[crate_.url()], true)?;
         let size = std::fs::metadata(&archive)
             .map_err(|error| format!("could not read {}: {error}", archive.display()))?
             .len();
         eprintln!("Pinned {key}, {size} bytes.");
         sizes.insert(key.clone(), size);
+        new.push((format!("crate {key}"), crate_.sha256.clone(), archive));
+    }
+    // Each new crate goes to our CDN, which buck2 downloads it from, before the downloads name it
+    // (crates/be-lib-deps).
+    let files: Vec<be_lib_deps::Local> = new
+        .iter()
+        .map(|(what, sha256, path)| be_lib_deps::Local { what, sha256, path })
+        .collect();
+    be_lib_deps::upload(repository, &files)?;
+    for (_, _, path) in &new {
+        let _ = std::fs::remove_file(path);
     }
     let updated = be_lib_crate_pins::render(&locked, &sizes)?;
     if write_if_changed(&repository.join(DOWNLOADS), updated.as_bytes())? {

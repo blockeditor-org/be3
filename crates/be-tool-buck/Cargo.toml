@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 be-lib-crate-pins = { path = "../be-lib-crate-pins" }
+be-lib-deps = { path = "../be-lib-deps" }
 flate2 = { workspace = true, features = ["default"] }
 serde_json.workspace = true
 be-lib-sha256 = { path = "../be-lib-sha256" }

@@ -242,6 +242,7 @@ members = [
     "crates/be-lib-cbor",
     "crates/be-lib-prompt",
     "crates/be-lib-crate-pins",
+    "crates/be-lib-deps",
     "crates/beui-reactive",
     "crates/be-host-remap-host",
     "crates/be-lib-remap-module",

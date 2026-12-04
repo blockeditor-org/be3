@@ -9,9 +9,9 @@ load("@root//third-party:dependencies.bzl", "dependency_version")
 # sysroot the toolchain passes with --sysroot, so a worker's image is only what
 # runs the tools. They come from a snapshot of the archive, which pins every
 # index (ubuntu-snapshot in third-party/dependencies.json); ./scripts/verify
-# resolves the lists below into packages.bzl (third-party/sysroot:lock, which
-# crates/be-tool-verify copies into place), and ./scripts/deps uploads each
-# package to our CDN, which they are downloaded from.
+# resolves the lists below into packages.bzl (third-party/sysroot:lock), and
+# crates/be-tool-verify uploads each new package to our CDN, which they are
+# downloaded from, before it copies the list into place.
 
 snapshot = dependency_version("ubuntu-snapshot")
 
