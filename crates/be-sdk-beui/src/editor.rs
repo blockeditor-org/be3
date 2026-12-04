@@ -972,7 +972,7 @@ impl Editor {
                 BlockParent::Block(own)
             }
         };
-        let touch = beui::native::try_with_document(|document| document.touched()).unwrap_or(false);
+        let touch = beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
         state.picking.set(Some(crate::picking::Picking::new(
             serial,
             filter,
@@ -1003,7 +1003,7 @@ impl Editor {
         }
         let serial = state.next_pick.get() + 1;
         state.next_pick.set(serial);
-        let touch = beui::native::try_with_document(|document| document.touched()).unwrap_or(false);
+        let touch = beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
         state.popped.set(Some(crate::popover::Popped {
             serial,
             asked,

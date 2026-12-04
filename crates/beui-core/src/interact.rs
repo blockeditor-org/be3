@@ -104,7 +104,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
         .modifiers()
         .filter(|_| !matches!(event, Event::PointerButton { .. }))
     {
-        doc.set_modifiers(modifiers);
+        doc.input().set_modifiers(modifiers);
     }
     match event {
         Event::Focus(true) => doc.set_keyboard(true),

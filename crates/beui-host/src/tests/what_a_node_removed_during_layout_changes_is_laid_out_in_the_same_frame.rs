@@ -44,7 +44,7 @@ fn what_a_node_removed_during_layout_changes_is_laid_out_in_the_same_frame() {
             }
         });
     });
-    let watched = document.watch_focused();
+    let watched = document.input().watch_focused();
     create_binding(move || focused.set(watched.get().is_some()));
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
