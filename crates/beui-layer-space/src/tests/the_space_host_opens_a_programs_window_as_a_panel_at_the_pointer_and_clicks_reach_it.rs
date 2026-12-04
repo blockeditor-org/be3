@@ -87,7 +87,8 @@ fn the_space_host_opens_a_programs_window_as_a_panel_at_the_pointer_and_clicks_r
         "the host opens the window at its size: {heard:?}"
     );
     let placement = context
-        .windows().placement(window)
+        .windows()
+        .placement(window)
         .expect("the host places the window");
     assert!(
         placement.0.starts_with("space "),

@@ -20,7 +20,8 @@ fn the_software_keyboard_covers_the_share_of_the_screen_it_is_set_to() {
     let height = |harness: &Harness| {
         harness
             .context()
-            .software_keyboard().rect()
+            .software_keyboard()
+            .rect()
             .expect("the keyboard is open")
             .height()
     };

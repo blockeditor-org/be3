@@ -3,7 +3,11 @@ use super::*;
 #[test]
 fn losing_focus_lets_go_of_the_modifiers_but_not_an_emulated_touch() {
     let mut intaken = Intaken::new();
-    intaken.runner.context().simulation().set_touch_emulation(true);
+    intaken
+        .runner
+        .context()
+        .simulation()
+        .set_touch_emulation(true);
     intaken.frame(1.0, [Input::Modifiers(Modifiers::SHIFT).into()]);
     intaken.runner.push(Input::PointerButton {
         pos: pos2(4.0, 6.0),

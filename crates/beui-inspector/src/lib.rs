@@ -522,7 +522,8 @@ impl Inspector {
         self.state().hovered.get().or_else(|| {
             let tree = self.tree_api()?;
             self.document
-                .input().watch_focus_visible()
+                .input()
+                .watch_focus_visible()
                 .get_untracked()
                 .then(|| tree.focused())
                 .flatten()
@@ -700,12 +701,14 @@ impl Inspector {
         if self.state().keyboard_toggled.take() {
             ctx.software_keyboard().toggle();
         }
-        ctx.simulation().set_touch_emulation(self.state().touch_emulation.get());
+        ctx.simulation()
+            .set_touch_emulation(self.state().touch_emulation.get());
         crate::mouse_simulation::simulate(ctx, self.state().mouse_simulation.get());
         if let Some(layer) = self.state().requested_developer.take() {
             ctx.set_preference_layer(PreferenceSource::Developer, layer);
         }
-        ctx.accessibility().set_active(self.state().accessibility.get());
+        ctx.accessibility()
+            .set_active(self.state().accessibility.get());
         // A new target gets flashes of its own; the old target's stop recording, as the
         // inspector can no longer reach that document to take them back.
         if self.flashed.replace(Some(target.accessibility_id)) != Some(target.accessibility_id) {
@@ -718,7 +721,8 @@ impl Inspector {
         );
         let flashes: Rc<dyn beui_core::paint_tools::PaintFlashes> = self.flashes.clone();
         target.set_paint_flashes(self.flashes.tracking().then_some(flashes));
-        ctx.simulation().set_pixels_per_point(self.state().simulated_pixels_per_point.get());
+        ctx.simulation()
+            .set_pixels_per_point(self.state().simulated_pixels_per_point.get());
         if program_visible {
             self.resize(target, ctx, content);
             self.pick(target, ctx, content);

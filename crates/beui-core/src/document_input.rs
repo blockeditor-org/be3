@@ -92,7 +92,6 @@ impl DocumentInput {
         self.modifiers.set(modifiers);
     }
 
-
     pub(crate) fn new() -> Self {
         Self {
             focused: None,

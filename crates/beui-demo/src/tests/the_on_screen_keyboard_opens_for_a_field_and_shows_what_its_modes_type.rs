@@ -26,7 +26,8 @@ fn field() -> DocumentTest {
 fn key(test: &DocumentTest, layer: Layer, value: Value) -> Pos2 {
     let keyboard = test
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("the keyboard is open");
     key_center(keyboard, layer, value).expect("the layer has that key")
 }
@@ -59,7 +60,8 @@ fn the_on_screen_keyboard_opens_for_a_field_and_shows_what_its_modes_type() {
     test.frame(Vec::new());
     let keyboard = test
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("tapping a field opens the keyboard when no keyboard is attached");
     assert_eq!(
         keyboard.bottom(),

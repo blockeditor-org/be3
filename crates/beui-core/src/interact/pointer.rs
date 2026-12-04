@@ -381,7 +381,8 @@ pub(crate) fn begin(doc: &mut Document, frame: &Frame) {
     let within = |pos: Pos2| {
         frame
             .ctx
-            .windows().size(window)
+            .windows()
+            .size(window)
             .is_some_and(|size| Rect::from_min_size(Pos2::ZERO, size).contains(pos))
     };
     let outside = left && frame.ctx.windows().opens_windows() && !pos.is_some_and(within);

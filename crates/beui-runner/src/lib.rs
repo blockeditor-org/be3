@@ -265,7 +265,9 @@ impl Runner {
             program,
             mut layers,
         } = launch;
-        context.windows().set_window_hosting(beui_core::window::WindowHosting::None);
+        context
+            .windows()
+            .set_window_hosting(beui_core::window::WindowHosting::None);
         context.accessibility().keep(options.accessibility_tree);
         for layer in &mut layers {
             layer.attach(&context);
@@ -591,7 +593,8 @@ impl Runner {
         rendering.set_vsync(paced.is_none());
         self.context.pacing().set_next_present(paced.or_else(|| {
             self.context
-                .pacing().refresh_interval()
+                .pacing()
+                .refresh_interval()
                 .map(|interval| started + interval)
         }));
         let mut now = match paced {
@@ -636,7 +639,9 @@ impl Runner {
             .or(self.platform_keyboard);
         if attached != self.keyboard_attached {
             self.keyboard_attached = attached;
-            self.context.software_keyboard().set_attached(attached.unwrap_or(true));
+            self.context
+                .software_keyboard()
+                .set_attached(attached.unwrap_or(true));
         }
         self.intake.drain(
             &mut Drain {
@@ -645,7 +650,8 @@ impl Runner {
                 touch_emulation: self.context.simulation().touch_emulation(),
                 window_size: &|window| {
                     self.context
-                        .windows().size(window)
+                        .windows()
+                        .size(window)
                         .or((window == WindowId::MAIN).then_some(physical / scale))
                 },
                 layer_target: &|layer| self.context.windows().layer_target(layer),
@@ -664,7 +670,8 @@ impl Runner {
         let (screen, safe_area) = match self.context.windows().opens_windows() {
             true => (
                 self.context
-                    .windows().size(WindowId::MAIN)
+                    .windows()
+                    .size(WindowId::MAIN)
                     .unwrap_or(physical / scale),
                 SafeArea::default(),
             ),
@@ -801,7 +808,9 @@ impl Runner {
                 false
             }
         };
-        self.context.pacing().note_prepared(std::time::Instant::now());
+        self.context
+            .pacing()
+            .note_prepared(std::time::Instant::now());
         let mut frame = Frame {
             pending,
             deferred: !self.events.is_empty()

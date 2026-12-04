@@ -1543,7 +1543,8 @@ impl Harness {
     pub(crate) fn assert_screen_size(&self, size: Vec2) {
         let simulation = self
             .context()
-            .simulation().screen()
+            .simulation()
+            .screen()
             .expect("a screen is simulated");
         assert_eq!(simulation.size, size);
         let root = self.document().root().expect("the document has a root");
@@ -1714,7 +1715,8 @@ impl Harness {
 
     fn mouse_simulated<R>(&self, read: impl FnOnce(&MouseSimulation) -> R) -> R {
         self.context()
-            .simulation().input_as(read)
+            .simulation()
+            .input_as(read)
             .expect("the mouse is simulated")
     }
 
@@ -2974,7 +2976,9 @@ impl Program for Seeing {
             context.accept_pastes(&kinds);
             match request {
                 crate::native::PasteRequest::Asked => context.requests().request_paste(),
-                crate::native::PasteRequest::Shortcut { plain } => context.requests().paste_shortcut(plain),
+                crate::native::PasteRequest::Shortcut { plain } => {
+                    context.requests().paste_shortcut(plain)
+                }
                 crate::native::PasteRequest::Typed => context.requests().request_typed_paste(),
             }
         }

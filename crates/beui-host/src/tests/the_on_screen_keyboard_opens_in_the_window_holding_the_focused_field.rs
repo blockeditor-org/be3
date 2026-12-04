@@ -36,7 +36,8 @@ fn the_on_screen_keyboard_opens_in_the_window_holding_the_focused_field() {
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("tapping the field opens the keyboard");
     assert_eq!(
         keyboard.bottom(),

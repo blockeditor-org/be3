@@ -61,7 +61,8 @@ pub(crate) fn focus_ring(focused: Prop<bool>) -> Memo<bool> {
 
 pub(crate) fn focus_visible() -> bool {
     with_document(|document| {
-        document.input().watch_focus_visible().get_untracked() && document.input().watch_keyboard().get_untracked()
+        document.input().watch_focus_visible().get_untracked()
+            && document.input().watch_keyboard().get_untracked()
     })
 }
 

@@ -43,5 +43,10 @@ fn an_idle_frame_describes_no_accessibility_nodes_and_one_changed_row_describes_
 }
 
 fn described(harness: &Harness) -> usize {
-    harness.document().performance().latest().work.described_nodes
+    harness
+        .document()
+        .performance()
+        .latest()
+        .work
+        .described_nodes
 }

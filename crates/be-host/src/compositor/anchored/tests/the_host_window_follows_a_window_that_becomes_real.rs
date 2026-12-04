@@ -45,7 +45,10 @@ fn the_host_window_follows_a_window_that_becomes_real() {
         WindowId::MAIN,
         "a window the host does not open is drawn in the main window"
     );
-    stepped.context().windows().set_window_hosting(WindowHosting::Any);
+    stepped
+        .context()
+        .windows()
+        .set_window_hosting(WindowHosting::Any);
     stepped.frame(Vec::new());
     assert_eq!(
         host.get_untracked(),

@@ -205,7 +205,9 @@ struct TestHost(Rc<RefCell<Windows>>);
 
 impl Layer for TestHost {
     fn attach(&mut self, context: &Context) {
-        context.windows().set_window_hosting(beui_core::window::WindowHosting::Any);
+        context
+            .windows()
+            .set_window_hosting(beui_core::window::WindowHosting::Any);
     }
 
     fn input(&mut self, incoming: &mut Vec<Incoming>, frame: &mut LayerFrame<'_>) {
@@ -788,7 +790,8 @@ impl Stepped<Showing> {
     pub fn snapshot_layers(&mut self, name: &str) {
         let space = self
             .context()
-            .windows().layer_space(WindowId::MAIN)
+            .windows()
+            .layer_space(WindowId::MAIN)
             .expect("snapshot_layers shows the main window in the layer space it was given");
         let latest = self.latest();
         let composite = beui_core::escape::composite_layers(

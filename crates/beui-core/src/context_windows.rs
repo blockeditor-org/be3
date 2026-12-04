@@ -90,16 +90,12 @@ impl ContextWindows {
     }
 
     pub fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
-        self.layer_spaces
-            .borrow()
-            .get(&window)
-            .copied()
+        self.layer_spaces.borrow().get(&window).copied()
     }
 
     pub fn keyboard_window(&self) -> WindowId {
         self.keyboard_window.get()
     }
-
 
     pub(crate) fn new() -> Self {
         Self {

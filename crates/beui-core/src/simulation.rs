@@ -69,10 +69,7 @@ impl Simulation {
         *self.input_simulation.borrow_mut() = Some(simulation);
     }
 
-    pub fn input_mut<R>(
-        &self,
-        change: impl FnOnce(&mut dyn InputSimulation) -> R,
-    ) -> Option<R> {
+    pub fn input_mut<R>(&self, change: impl FnOnce(&mut dyn InputSimulation) -> R) -> Option<R> {
         let mut simulation = self.input_simulation.borrow_mut();
         simulation.as_deref_mut().map(change)
     }
@@ -92,8 +89,7 @@ impl Simulation {
     }
 
     pub fn set_pixels_per_point(&self, pixels_per_point: Option<f32>) {
-        self.simulated_pixels_per_point
-            .set(pixels_per_point);
+        self.simulated_pixels_per_point.set(pixels_per_point);
     }
 
     pub fn screen(&self) -> Option<ScreenSimulation> {
@@ -113,7 +109,6 @@ impl Simulation {
     pub fn set_screen_scale(&self, scale: f32) {
         self.screen_scale.set(scale);
     }
-
 
     pub(crate) fn new() -> Self {
         Self {

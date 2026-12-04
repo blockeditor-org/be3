@@ -79,16 +79,12 @@ impl ContextAccessibility {
     /// it, published at most once a frame: published twice, its root would be listed twice, a
     /// duplicate child AccessKit rejects.
     pub fn publish(&self, document: u32, fragment: Fragment) {
-        let first = self.published
-            .borrow_mut()
-            .insert(document);
+        let first = self.published.borrow_mut().insert(document);
         debug_assert!(
             first,
             "document {document} is published twice in one frame: a document is one fragment of the window's tree"
         );
-        self.fragments
-            .borrow_mut()
-            .push(fragment);
+        self.fragments.borrow_mut().push(fragment);
     }
 
     pub fn take_actions(&self, document_id: u32) -> Vec<ActionRequest> {
@@ -100,7 +96,6 @@ impl ContextAccessibility {
         *actions = remaining;
         matched
     }
-
 
     pub(crate) fn new() -> Self {
         Self {

@@ -36,7 +36,8 @@ fn a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it() {
     let focused = harness.document().focused_node();
     let keyboard = harness
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("tapping the field opens the keyboard");
     assert_eq!(keyboard.bottom(), VIEWPORT.y, "it sits along the bottom");
 

@@ -18,7 +18,8 @@ fn showing_the_program_again_in_a_stacked_inspector_keeps_its_accessibility_tree
     assert!(harness.inspector().program_visible());
     let lines = harness
         .context()
-        .accessibility().kept()
+        .accessibility()
+        .kept()
         .expect("the harness keeps the accessibility tree")
         .rendered()
         .lines()

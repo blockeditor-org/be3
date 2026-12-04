@@ -94,7 +94,8 @@ pub fn describe(context: &beui::native::Context) {
                 continue;
             }
             let requests: Vec<_> = context
-                .accessibility().take_actions(document)
+                .accessibility()
+                .take_actions(document)
                 .into_iter()
                 .filter_map(|mut request| {
                     request.target_node = described.tree.app_node(request.target_node)?;
@@ -175,7 +176,9 @@ pub fn describe(context: &beui::native::Context) {
         }
     }
     for region in regions {
-        context.accessibility().publish(region.document, region.fragment);
+        context
+            .accessibility()
+            .publish(region.document, region.fragment);
         context.publish_actions(region.actions);
     }
 }

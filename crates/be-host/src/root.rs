@@ -280,7 +280,8 @@ fn publish_tree(
     // ids, as be-host hands an app's to the app (`input.act`); one on a node the graft no longer
     // holds is dropped.
     let acts = context
-        .accessibility().take_actions(document)
+        .accessibility()
+        .take_actions(document)
         .into_iter()
         .filter_map(|mut request| {
             request.target_node = graft.app_node(request.target_node)?;

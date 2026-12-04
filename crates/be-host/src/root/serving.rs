@@ -1623,7 +1623,9 @@ pub(super) fn clipboard(
     }
     for (id, formats) in root.take_pastes() {
         let pasted = Rc::clone(pasted);
-        context.requests().read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
+        context
+            .requests()
+            .read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
     }
 }
 

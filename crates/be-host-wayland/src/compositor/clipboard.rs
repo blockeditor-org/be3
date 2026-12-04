@@ -75,7 +75,9 @@ impl Compositor {
             }
             let read = Rc::new(RefCell::new(None));
             clipboard.reading.insert(format.clone(), read.clone());
-            context.requests().read_clipboard(vec![format], move |item| *read.borrow_mut() = Some(item));
+            context
+                .requests()
+                .read_clipboard(vec![format], move |item| *read.borrow_mut() = Some(item));
         }
     }
 

@@ -62,8 +62,7 @@ impl ContextRequests {
 
     /// Ctrl+V, or Ctrl+Shift+V (`plain`), which pastes plain text only.
     pub fn paste_shortcut(&self, plain: bool) {
-        self.paste
-            .set(Some(PasteRequest::Shortcut { plain }));
+        self.paste.set(Some(PasteRequest::Shortcut { plain }));
     }
 
     /// Reads the clipboard for the program itself, outside any focus: the first
@@ -81,9 +80,7 @@ impl ContextRequests {
 
     /// Calls `watcher` with each clip the program copies.
     pub fn watch_copies(&self, watcher: impl Fn(&Clip) + 'static) {
-        self.copy_watchers
-            .borrow_mut()
-            .push(Rc::new(watcher));
+        self.copy_watchers.borrow_mut().push(Rc::new(watcher));
     }
 
     pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
@@ -123,7 +120,6 @@ impl ContextRequests {
         let index = saves.iter().position(|(saved, _)| *saved == id)?;
         Some(saves.remove(index).1)
     }
-
 
     pub(crate) fn new() -> Self {
         Self {

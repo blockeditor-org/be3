@@ -30,7 +30,10 @@ fn a_layer_that_traps_the_focus_in_a_window_takes_the_keyboard_there_with_nothin
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    assert_eq!(harness.context().windows().keyboard_window(), WindowId::MAIN);
+    assert_eq!(
+        harness.context().windows().keyboard_window(),
+        WindowId::MAIN
+    );
 
     open.set(true);
     let wants = harness

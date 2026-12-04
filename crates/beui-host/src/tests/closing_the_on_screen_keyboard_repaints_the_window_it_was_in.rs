@@ -33,7 +33,8 @@ fn closing_the_on_screen_keyboard_repaints_the_window_it_was_in() {
     harness.settle();
     let keyboard = harness
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("the keyboard opens in the field's window");
 
     harness.context().software_keyboard().close();

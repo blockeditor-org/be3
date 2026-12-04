@@ -85,7 +85,8 @@ fn the_space_host_carries_the_main_window_its_program_asks_to_move() {
     }
 
     let placement = context
-        .windows().placement(WindowId::MAIN)
+        .windows()
+        .placement(WindowId::MAIN)
         .expect("the carry ends with the window placed");
     assert!(
         placement.0.starts_with("space "),

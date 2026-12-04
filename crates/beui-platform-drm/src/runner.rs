@@ -226,7 +226,10 @@ pub fn run(launch: Launch) -> Result<(), Box<dyn Error>> {
     let hosted = runner.context().windows().opens_windows();
     outputs.borrow_mut().hosted = hosted;
     if !hosted {
-        runner.context().windows().set_window_hosting(WindowHosting::Placed);
+        runner
+            .context()
+            .windows()
+            .set_window_hosting(WindowHosting::Placed);
         runner.context().windows().set_shows_main(false);
     }
     let displays = Displays::default();

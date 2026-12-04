@@ -23,7 +23,8 @@ fn a_key_let_go_over_the_inspector_is_not_left_held() {
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("the keyboard is open");
     let panel = harness.inspector_panel_rect();
 

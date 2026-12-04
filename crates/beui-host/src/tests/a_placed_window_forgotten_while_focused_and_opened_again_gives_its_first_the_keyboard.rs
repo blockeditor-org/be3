@@ -39,7 +39,10 @@ fn a_placed_window_forgotten_while_focused_and_opened_again_gives_its_first_the_
         }
     });
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
-    harness.context().windows().set_window_hosting(WindowHosting::Placed);
+    harness
+        .context()
+        .windows()
+        .set_window_hosting(WindowHosting::Placed);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let at = harness.rect(harness.find("second")).center();

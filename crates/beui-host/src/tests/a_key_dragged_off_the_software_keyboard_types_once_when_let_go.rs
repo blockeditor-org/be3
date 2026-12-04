@@ -22,7 +22,8 @@ fn a_key_dragged_off_the_software_keyboard_types_once_when_let_go() {
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("the keyboard is open");
 
     let key = key_center(keyboard, Layer::Text, Value::Char('w')).expect("a w key");

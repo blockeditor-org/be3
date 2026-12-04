@@ -63,7 +63,10 @@ impl Platform for AppPlatform {
                 be_sdk_api::ops::guest::spawn(future);
                 Ok(())
             });
-            runner.context().windows().set_window_hosting(WindowHosting::Placed);
+            runner
+                .context()
+                .windows()
+                .set_window_hosting(WindowHosting::Placed);
             runner.context().windows().set_shows_main(false);
             runner.context().windows().set_hosts_scrims(true);
             let waker = self

@@ -20,7 +20,8 @@ fn focusable_around(document: &Document, node: NodeId) -> NodeId {
             return *first;
         }
         at = document
-            .arena.parent(at)
+            .arena
+            .parent(at)
             .expect("a focusable is around the tab");
     }
 }

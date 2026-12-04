@@ -22,7 +22,8 @@ fn the_simulated_mouse_opens_the_on_screen_keyboard_and_fingers_type_on_it() {
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("the simulation's keyboard button opens the on-screen keyboard");
     assert!(
         keyboard.bottom() <= toggle.y,

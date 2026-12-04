@@ -440,7 +440,11 @@ impl Document {
 
     /// Sets the preference layer `source` to `layer` on the context the document is shown in,
     /// which every document it shows then follows; nothing while it is shown nowhere.
-    pub fn set_preference_layer(&self, source: beui_types::PreferenceSource, layer: beui_types::PreferenceLayer) {
+    pub fn set_preference_layer(
+        &self,
+        source: beui_types::PreferenceSource,
+        layer: beui_types::PreferenceLayer,
+    ) {
         if let Some(context) = self.context() {
             context.set_preference_layer(source, layer);
         }
@@ -1058,7 +1062,8 @@ impl Document {
         if previous.and_then(|(_, previous)| previous) != placement {
             ctx.request_repaint();
         }
-        ctx.simulation().set_screen_scale(placement.map_or(1.0, |placement| placement.scale));
+        ctx.simulation()
+            .set_screen_scale(placement.map_or(1.0, |placement| placement.scale));
         match placement {
             Some(placement) => {
                 let shown = placement.shown();
@@ -1097,7 +1102,11 @@ impl Document {
             .map_or(self.now, |context| context.now().max(self.now))
     }
 
-    pub(crate) fn name_component(&mut self, id: NodeId, name: beui_tree::component::ComponentRecord) {
+    pub(crate) fn name_component(
+        &mut self,
+        id: NodeId,
+        name: beui_tree::component::ComponentRecord,
+    ) {
         self.components.name(id, name);
     }
 

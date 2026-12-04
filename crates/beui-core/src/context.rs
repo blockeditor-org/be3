@@ -24,10 +24,10 @@ use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, ImeArea, KeyChord};
 use beui_types::{FontId, TextLayout};
-use beui_types::{WindowId, WindowReport, WindowRequest};
 use beui_types::{Pos2, Rect, pos2};
 use beui_types::{PreferenceLayer, Preferences};
 use beui_types::{PreferenceLayers, PreferenceSource};
+use beui_types::{WindowId, WindowReport, WindowRequest};
 
 #[derive(Clone)]
 pub struct Context {
@@ -138,7 +138,7 @@ impl Context {
 
     /// Asks for the accessibility tree from the next frame on, or stops asking: a frame is asked
     /// for when it changes, so this is `Context`'s rather than `accessibility()`'s.
-        pub fn set_accessibility_requested(&self, requested: bool) {
+    pub fn set_accessibility_requested(&self, requested: bool) {
         if self.inner.accessibility.requested.replace(requested) != requested {
             self.request_repaint();
         }
@@ -507,7 +507,11 @@ impl Context {
             ),
             self.inner.input.borrow().pointer.window,
         );
-        let main_size = self.inner.windows.size(WindowId::MAIN).unwrap_or(Vec2::ZERO);
+        let main_size = self
+            .inner
+            .windows
+            .size(WindowId::MAIN)
+            .unwrap_or(Vec2::ZERO);
         let mut windows = vec![WindowOutput {
             id: WindowId::MAIN,
             size: main_size,
@@ -1195,7 +1199,9 @@ impl Context {
     fn apply_pixels_per_point(&self) {
         let window = self.inner.input.borrow().pointer.window;
         let before = self.window_pixels_per_point(window);
-        self.inner.scale.apply(self.inner.simulation.pixels_per_point());
+        self.inner
+            .scale
+            .apply(self.inner.simulation.pixels_per_point());
         let after = self.window_pixels_per_point(window);
         if before != after {
             let rescaled = self.inner.input.borrow().scaled(before / after);
@@ -1404,7 +1410,11 @@ impl SoftwareKeyboard<'_> {
     }
 
     pub fn set_attached(&self, attached: bool) {
-        self.context.inner.keyboard.borrow_mut().set_attached(attached);
+        self.context
+            .inner
+            .keyboard
+            .borrow_mut()
+            .set_attached(attached);
     }
 
     pub fn share(&self) -> f32 {

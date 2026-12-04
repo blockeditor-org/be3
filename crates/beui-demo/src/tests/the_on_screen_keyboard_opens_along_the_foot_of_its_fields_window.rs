@@ -43,7 +43,8 @@ fn the_on_screen_keyboard_opens_along_the_foot_of_its_fields_window() {
     test.frame(Vec::new());
     let keyboard = test
         .context()
-        .software_keyboard().rect()
+        .software_keyboard()
+        .rect()
         .expect("tapping the field opens the keyboard");
     assert_eq!(
         keyboard.bottom(),

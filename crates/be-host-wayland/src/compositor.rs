@@ -1253,7 +1253,12 @@ impl Compositor {
         }
         let awaits = (self.server.state.presentation).awaits_frame(|id| self.shown(id));
         if !context.pacing().seen() && awaits {
-            context.request_repaint_after(context.pacing().refresh_interval().unwrap_or(UNSEEN_REFRESH));
+            context.request_repaint_after(
+                context
+                    .pacing()
+                    .refresh_interval()
+                    .unwrap_or(UNSEEN_REFRESH),
+            );
         }
         if let Some(watch) = &self.watch {
             watch.resume();
