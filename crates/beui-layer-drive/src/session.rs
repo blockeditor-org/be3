@@ -270,7 +270,7 @@ impl Layer for Drive {
             }
             session.start_pending(self.tap, &view, frame);
         }
-        context.drive().want_overflows(session.reading_overflows(self.tap));
+        context.drive().set_overflows_wanted(session.reading_overflows(self.tap));
         session.push_steps(self.tap, incoming);
     }
 

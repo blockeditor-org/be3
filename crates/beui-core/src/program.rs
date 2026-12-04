@@ -134,7 +134,7 @@ pub trait Program: std::any::Any {
     /// (`Document::window_overflows`): computed when asked rather than every frame.
     ///
     /// Overflows have two paths. A program drive taps directly (be-host, the root, beui-demo)
-    /// reports them through its frame while drive reads them (`Drive::want_overflows`, set by
+    /// reports them through its frame while drive reads them (`Drive::set_overflows_wanted`, set by
     /// beui-layer-drive's painting phase), so they come with the painting drive takes of that
     /// frame. An app is asked by its host only when the host gathers paintings (be-sdk's
     /// `Screens::paintings`), between its frames, so it answers here instead; it never turns on

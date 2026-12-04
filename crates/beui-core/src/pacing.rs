@@ -1,7 +1,6 @@
-//! How a context's frames are paced and held: whether its window is seen, the display's refresh
-//! interval, when the next present and the last prepared frame are, and what a driver holds
-//! back (`drive hurry`, `drive present late`, `drive hold`). `Context` reads the driver's
-//! holds only while automated.
+//! How a context's frames are paced to its display: whether its window is seen, the display's
+//! refresh interval, and when the next present and the last prepared frame are. What a driver
+//! holds back is `Context::drive`'s.
 
 use std::cell::Cell;
 use std::time::{Duration, Instant};

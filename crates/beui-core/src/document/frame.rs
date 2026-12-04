@@ -356,7 +356,7 @@ impl Document {
                 taken.is_everything() || !taken.of(paint, Rect::EVERYTHING).is_empty()
             })
         });
-        if !ctx.drive().wants_overflows() {
+        if !ctx.drive().overflows_wanted() {
             self.out_of_bounds = None;
         } else {
             if measurement.painted || measurement.layout_passes > 0 || self.out_of_bounds.is_none()

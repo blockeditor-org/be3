@@ -43,7 +43,7 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
     })
     .reporting()
     .hooked(move |context| {
-        seen.set(seen.get() || context.drive().wants_overflows() || context.drive().automated());
+        seen.set(seen.get() || context.drive().overflows_wanted() || context.drive().automated());
     });
     let windows = Rc::clone(
         shown

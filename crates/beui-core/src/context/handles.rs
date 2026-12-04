@@ -447,12 +447,12 @@ impl Drive<'_> {
     }
 
     /// Says whether each frame keeps the overflows layout finds for a driver to read.
-    pub fn want_overflows(&self, wanted: bool) {
+    pub fn set_overflows_wanted(&self, wanted: bool) {
         self.context.inner.drive.overflows_wanted.set(wanted);
     }
 
     /// Whether each frame keeps the overflows layout finds for a driver to read.
-    pub fn wants_overflows(&self) -> bool {
+    pub fn overflows_wanted(&self) -> bool {
         self.context.inner.drive.overflows_wanted.get()
     }
 
