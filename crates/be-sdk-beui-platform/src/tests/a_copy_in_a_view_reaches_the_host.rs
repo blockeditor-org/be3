@@ -8,7 +8,7 @@ fn a_copy_in_a_view_reaches_the_host() {
         &host,
         Windowed::empty().hooked(move |context| {
             if let Some(text) = copy.take() {
-                context.copy(beui_core::clipboard::Clip::text(text));
+                context.requests().copy(beui_core::clipboard::Clip::text(text));
             }
         }),
     );

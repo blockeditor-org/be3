@@ -912,7 +912,7 @@ impl beui::native::Program for RootShell {
         // What an editor the root embeds copied, which the root relays to its host as its shell
         // would hear it (`host.tell-shell`): on the clipboard as be-host's own frame puts it.
         if let Some(copied) = output.copied {
-            context.copy(crate::frame::app_clip(copied));
+            context.requests().copy(crate::frame::app_clip(copied));
         }
         // The file dialogs its editors and the root asked for, as be-host's own frame opens them.
         crate::frame::open_file_dialogs(context, output.file_picks);

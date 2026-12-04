@@ -44,7 +44,7 @@ impl Compositor {
         }
         if let Some(items) = state.take_selection_items() {
             clipboard.program = Some(items.clone());
-            context.copy(Clip::items(items));
+            context.requests().copy(Clip::items(items));
         }
         let copied = clipboard.copied.borrow_mut().take();
         if let Some(formats) = copied {
@@ -75,7 +75,7 @@ impl Compositor {
             }
             let read = Rc::new(RefCell::new(None));
             clipboard.reading.insert(format.clone(), read.clone());
-            context.read_clipboard(vec![format], move |item| *read.borrow_mut() = Some(item));
+            context.requests().read_clipboard(vec![format], move |item| *read.borrow_mut() = Some(item));
         }
     }
 
@@ -87,7 +87,7 @@ impl Compositor {
         clipboard.watching = true;
         let copied = clipboard.copied.clone();
         let waker = self.waker.clone();
-        context.watch_copies(move |clip| {
+        context.requests().watch_copies(move |clip| {
             *copied.borrow_mut() = Some(clip.formats().map(str::to_owned).collect());
             if let Some(waker) = &waker {
                 waker.wake();
@@ -171,7 +171,7 @@ impl Clipboard {
         if refocused && !self.host_offered && self.checking.is_none() {
             let read = Rc::new(RefCell::new(None));
             self.checking = Some(read.clone());
-            context.read_clipboard(
+            context.requests().read_clipboard(
                 vec![beui::clipboard::formats::TEXT.to_owned()],
                 move |item| *read.borrow_mut() = Some(item),
             );

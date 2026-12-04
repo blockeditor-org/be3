@@ -42,8 +42,8 @@ impl Program for Typing {
     fn update(&mut self, context: &Context, _rect: Rect) {
         context.set_cursor_icon(CursorIcon::Text);
         if self.frames == 0 {
-            context.copy(Clip::text("copied"));
-            context.request_paste();
+            context.requests().copy(Clip::text("copied"));
+            context.requests().request_paste();
         }
         context.accept_pastes(&[formats::TEXT.to_owned()]);
         context.input(|input| {

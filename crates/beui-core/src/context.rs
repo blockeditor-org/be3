@@ -6,12 +6,9 @@ use std::time::{Duration, Instant};
 use accesskit::ActionRequest;
 
 use crate::accessibility::{self, Fragment};
-use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
 use crate::context_accessibility::Kept;
 use crate::context_windows::ShownWindow;
 use crate::display::{Display, Group, Layer};
-use crate::file_picker::{FilePickId, FilePickRequest};
-use crate::file_saver::{FileSaveId, FileSaveRequest};
 use crate::filter::Filter;
 use crate::font::{FontBackend, Fonts};
 use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
@@ -23,15 +20,12 @@ use crate::program::Waker;
 use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::{Appearance, WindowHosting};
-use beui_types::ClipItem;
 use beui_types::Event;
 use beui_types::NodeId;
 use beui_types::Vec2;
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, ImeArea, KeyChord};
-use beui_types::{FileFilter, FilePick};
-use beui_types::{FileSave, SavedFile};
 use beui_types::{FontId, TextLayout};
 use beui_types::{HostPlacement, WindowId, WindowReport, WindowRequest};
 use beui_types::{Pos2, Rect, pos2};
@@ -69,6 +63,7 @@ struct Inner {
     accessibility: crate::context_accessibility::ContextAccessibility,
 }
 
+pub use crate::platform_requests::ContextRequests;
 pub use crate::simulation::InputSimulation;
 
 impl Inner {
@@ -756,44 +751,6 @@ impl Context {
         Painter::new(self.clone(), Rect::EVERYTHING)
     }
 
-    /// Puts `clip` on the clipboard at the end of the frame.
-    pub fn copy(&self, clip: Clip) {
-        *self.inner.services.copied.borrow_mut() = Some(clip);
-    }
-
-    /// Hands `clip` to the platform's share sheet at the end of the frame, where
-    /// `has_share_sheet` says it has one.
-    pub fn share(&self, clip: Clip) {
-        *self.inner.services.shared.borrow_mut() = Some(clip);
-    }
-
-    /// Whether the platform has a share sheet, as its runner last said.
-    pub fn has_share_sheet(&self) -> bool {
-        self.inner.services.share_sheet.get()
-    }
-
-    pub fn set_share_sheet(&self, sheet: bool) {
-        self.inner.services.share_sheet.set(sheet);
-    }
-
-    pub fn request_paste(&self) {
-        if self.inner.services.paste.get().is_none() {
-            self.inner.services.paste.set(Some(PasteRequest::Asked));
-        }
-    }
-
-    pub fn request_typed_paste(&self) {
-        self.inner.services.paste.set(Some(PasteRequest::Typed));
-    }
-
-    /// Ctrl+V, or Ctrl+Shift+V (`plain`), which pastes plain text only.
-    pub fn paste_shortcut(&self, plain: bool) {
-        self.inner
-            .services
-            .paste
-            .set(Some(PasteRequest::Shortcut { plain }));
-    }
-
     pub fn accept_pastes(&self, formats: &[String]) {
         self.inner.windows.window.borrow_mut().requests.pastes = formats.to_vec();
     }
@@ -807,70 +764,11 @@ impl Context {
             .clipboard_keys = keys;
     }
 
-    /// Reads the clipboard for the program itself, outside any focus: the first
-    /// of `formats` it holds. Answered at the start of a later frame, `None`
-    /// when it holds none of them.
-    pub fn read_clipboard(
-        &self,
-        formats: Vec<String>,
-        answer: impl FnOnce(Option<ClipItem>) + 'static,
-    ) {
-        self.inner
-            .services
-            .clipboard_reads
-            .borrow_mut()
-            .push(ClipboardRead::new(formats, answer));
-    }
-
-    /// Calls `watcher` with each clip the program copies.
-    pub fn watch_copies(&self, watcher: impl Fn(&Clip) + 'static) {
-        self.inner
-            .services
-            .copy_watchers
-            .borrow_mut()
-            .push(Rc::new(watcher));
-    }
-
-    pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
-        let id = FilePickId(self.inner.services.next_file_pick.get() + 1);
-        self.inner.services.next_file_pick.set(id.0);
-        self.inner
-            .services
-            .file_pick_requests
-            .borrow_mut()
-            .push(FilePickRequest { id, filter });
-        id
-    }
-
-    pub fn file_picked(&self, id: FilePickId, pick: FilePick) {
-        self.inner.services.file_picks.borrow_mut().push((id, pick));
-    }
-
-    pub fn take_file_pick(&self, id: FilePickId) -> Option<FilePick> {
-        let mut picks = self.inner.services.file_picks.borrow_mut();
-        let index = picks.iter().position(|(picked, _)| *picked == id)?;
-        Some(picks.remove(index).1)
-    }
-
-    pub fn save_file(&self, file: SavedFile) -> FileSaveId {
-        let id = FileSaveId(self.inner.services.next_file_save.get() + 1);
-        self.inner.services.next_file_save.set(id.0);
-        self.inner
-            .services
-            .file_save_requests
-            .borrow_mut()
-            .push(FileSaveRequest { id, file });
-        id
-    }
-
-    pub fn file_saved(&self, id: FileSaveId, save: FileSave) {
-        self.inner.services.file_saves.borrow_mut().push((id, save));
-    }
-
-    pub fn take_file_save(&self, id: FileSaveId) -> Option<FileSave> {
-        let mut saves = self.inner.services.file_saves.borrow_mut();
-        let index = saves.iter().position(|(saved, _)| *saved == id)?;
-        Some(saves.remove(index).1)
+    /// What the program asks of the platform's clipboard, share sheet and file dialogs, and
+    /// what the platform answers: the platform's side (a runner, or a host serving its apps).
+    /// Views ask through their document (`Document::copy`, `pick_file`, ...).
+    pub fn requests(&self) -> &ContextRequests {
+        &self.inner.services
     }
 
     pub fn set_pointer_locked(&self, locked: bool) {

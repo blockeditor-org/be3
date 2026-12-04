@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beui_types::{FilePick, FileSave};
+use beui_types::{ClipItem, FileFilter, FilePick, FileSave, SavedFile};
 
 use crate::clipboard::{Clip, ClipboardRead, PasteRequest};
 use crate::file_picker::{FilePickId, FilePickRequest};
@@ -12,7 +12,9 @@ use crate::file_saver::{FileSaveId, FileSaveRequest};
 
 pub(crate) type CopyWatcher = Rc<dyn Fn(&Clip)>;
 
-pub(crate) struct ContextRequests {
+/// What a context's program asks of the platform's clipboard, share sheet and file dialogs, and
+/// what the platform answers (`Context::requests`).
+pub struct ContextRequests {
     pub(crate) copied: RefCell<Option<Clip>>,
     pub(crate) shared: RefCell<Option<Clip>>,
     pub(crate) share_sheet: Cell<bool>,
@@ -28,6 +30,101 @@ pub(crate) struct ContextRequests {
 }
 
 impl ContextRequests {
+    /// Puts `clip` on the clipboard at the end of the frame.
+    pub fn copy(&self, clip: Clip) {
+        *self.copied.borrow_mut() = Some(clip);
+    }
+
+    /// Hands `clip` to the platform's share sheet at the end of the frame, where
+    /// `has_share_sheet` says it has one.
+    pub fn share(&self, clip: Clip) {
+        *self.shared.borrow_mut() = Some(clip);
+    }
+
+    /// Whether the platform has a share sheet, as its runner last said.
+    pub fn has_share_sheet(&self) -> bool {
+        self.share_sheet.get()
+    }
+
+    pub fn set_share_sheet(&self, sheet: bool) {
+        self.share_sheet.set(sheet);
+    }
+
+    pub fn request_paste(&self) {
+        if self.paste.get().is_none() {
+            self.paste.set(Some(PasteRequest::Asked));
+        }
+    }
+
+    pub fn request_typed_paste(&self) {
+        self.paste.set(Some(PasteRequest::Typed));
+    }
+
+    /// Ctrl+V, or Ctrl+Shift+V (`plain`), which pastes plain text only.
+    pub fn paste_shortcut(&self, plain: bool) {
+        self.paste
+            .set(Some(PasteRequest::Shortcut { plain }));
+    }
+
+    /// Reads the clipboard for the program itself, outside any focus: the first
+    /// of `formats` it holds. Answered at the start of a later frame, `None`
+    /// when it holds none of them.
+    pub fn read_clipboard(
+        &self,
+        formats: Vec<String>,
+        answer: impl FnOnce(Option<ClipItem>) + 'static,
+    ) {
+        self.clipboard_reads
+            .borrow_mut()
+            .push(ClipboardRead::new(formats, answer));
+    }
+
+    /// Calls `watcher` with each clip the program copies.
+    pub fn watch_copies(&self, watcher: impl Fn(&Clip) + 'static) {
+        self.copy_watchers
+            .borrow_mut()
+            .push(Rc::new(watcher));
+    }
+
+    pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
+        let id = FilePickId(self.next_file_pick.get() + 1);
+        self.next_file_pick.set(id.0);
+        self.file_pick_requests
+            .borrow_mut()
+            .push(FilePickRequest { id, filter });
+        id
+    }
+
+    pub fn file_picked(&self, id: FilePickId, pick: FilePick) {
+        self.file_picks.borrow_mut().push((id, pick));
+    }
+
+    pub fn take_file_pick(&self, id: FilePickId) -> Option<FilePick> {
+        let mut picks = self.file_picks.borrow_mut();
+        let index = picks.iter().position(|(picked, _)| *picked == id)?;
+        Some(picks.remove(index).1)
+    }
+
+    pub fn save_file(&self, file: SavedFile) -> FileSaveId {
+        let id = FileSaveId(self.next_file_save.get() + 1);
+        self.next_file_save.set(id.0);
+        self.file_save_requests
+            .borrow_mut()
+            .push(FileSaveRequest { id, file });
+        id
+    }
+
+    pub fn file_saved(&self, id: FileSaveId, save: FileSave) {
+        self.file_saves.borrow_mut().push((id, save));
+    }
+
+    pub fn take_file_save(&self, id: FileSaveId) -> Option<FileSave> {
+        let mut saves = self.file_saves.borrow_mut();
+        let index = saves.iter().position(|(saved, _)| *saved == id)?;
+        Some(saves.remove(index).1)
+    }
+
+
     pub(crate) fn new() -> Self {
         Self {
             copied: RefCell::new(None),

@@ -535,7 +535,7 @@ impl Runner {
             self.context.enable_keyboard();
         }
         let share_sheet = services(&mut self.layers, platform).has_share_sheet();
-        self.context.set_share_sheet(share_sheet);
+        self.context.requests().set_share_sheet(share_sheet);
         if let Some(fullscreen) = self.reports.take_fullscreen() {
             self.context.fullscreen_changed(fullscreen);
         }
@@ -623,10 +623,10 @@ impl Runner {
         .upward(|layer, frame| layer.input(&mut incoming, frame));
         self.intake.incoming = incoming;
         while let Ok((id, pick)) = self.picks.1.try_recv() {
-            self.context.file_picked(id, pick);
+            self.context.requests().file_picked(id, pick);
         }
         while let Ok((id, save)) = self.saves.1.try_recv() {
-            self.context.file_saved(id, save);
+            self.context.requests().file_saved(id, save);
         }
         let attached = self
             .layers
