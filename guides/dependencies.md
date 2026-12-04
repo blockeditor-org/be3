@@ -56,17 +56,19 @@ served from `https://be-deps.b-cdn.net/<sha256>`, the CDN in front of the Bunny 
 downloads it from there. A name that is its content's hash never changes what it points at, and
 nothing deletes them, so every commit's pins keep working.
 
-Pinning a file and uploading it go together: `third-party/dependencies.sha256` is the hash of
-everything that pins files (the two JSON files, `Cargo.lock`, `downloads.bzl`, `packages.bzl`,
-`sources.bzl`), and when it differs, `./scripts/verify`, `./scripts/ci` and `./scripts/buckify`
-pin what the lock lacks, list the zone, upload what it lacks and rewrite the stamp before buck2
-runs (crates/be-tool-bootstrap/src/deps.rs); under `--check` they fail instead. Uploading needs the
-zone's password, read as every tool's keys are (`be_lib_prompt::Saved`): `BE3_DEPS_STORAGE_KEY`,
-`.deps-storage-key` at the checkout's root, or `~/.config/be3/deps-storage-key`, and asked for at a
-terminal otherwise. In a cloud session the proxy adds it, so any value does.
+Before buck2 runs, `./scripts/verify`, `./scripts/ci` and `./scripts/buckify` pin what
+dependencies.json declares and the lock lacks, then ask the CDN about every hosted file pinned
+anywhere that it was not seen to serve before, and upload what it lacks
+(crates/be-tool-bootstrap/src/deps.rs); under `--check` they fail instead. What it was seen to serve
+is kept in `target/tools/deps/served`, so a checkout asks about each file once, all of them in one
+parallel curl. Asking needs no key; only uploading does, so only a change that pins a new file
+needs the zone's password, read as every tool's keys are (`be_lib_prompt::Saved`):
+`BE3_DEPS_STORAGE_KEY`, `.deps-storage-key` at the checkout's root, or
+`~/.config/be3/deps-storage-key`, and asked for at a terminal otherwise. In a cloud session the
+proxy adds it, so any value does. The CDN does not cache an answer that a file is missing.
 
-A new package the sysroot resolves is pinned by `./scripts/verify` but uploaded by the run after,
-before its buck2 command; so is a crate the lock step pins.
+The sysroots' packages are resolved inside buck2, so new ones are pinned at the end of a verify
+and uploaded at the start of the next.
 
 ## ./scripts/deps
 
@@ -76,8 +78,9 @@ before its buck2 command; so is a crate the lock step pins.
 - `outdated`: newer releases of each checked dependency, and what `cargo update` would change
   (cargo's own report, with what is available past the declared requirements).
 - `pin NAME FILE PATH`: pins and uploads a file we built.
-- `mirror`: uploads every hosted file the zone lacks, whatever the stamp says.
-- `check`: asks the CDN for every hosted file.
+- `mirror`: asks the CDN about every hosted file, whatever `target/tools/deps/served` says, and
+  uploads what it lacks.
+- `check`: asks the CDN about every hosted file, uploading nothing.
 - `url NAME [FILE]`: where a file is downloaded from, its SHA-256 and size, for a script.
 
 Some versions are tied to others, which the entries' `about` names: wasm-bindgen's to the

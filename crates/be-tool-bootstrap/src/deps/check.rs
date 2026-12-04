@@ -1,13 +1,13 @@
 //! What is newer upstream, by the `check` a dependency declares, and what cargo would update; and
-//! whether the CDN serves every hosted file.
+//! which hosted files the CDN serves.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::Mutex;
 
 use serde_json::Value;
 
-use super::{CDN, Declared, read_lock, read_manifest};
+use super::{CDN, Declared, Pinned, read_manifest};
 use crate::download::curl_error;
 use crate::{Result, cargo, lock, repository};
 
@@ -113,42 +113,49 @@ pub fn outdated() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Asks the CDN for every hosted file, several at once.
-pub fn hosted() -> Result<ExitCode> {
-    let manifest = read_manifest()?;
-    let lock = read_lock()?;
-    let pinned = super::pinned::all(&manifest, &lock)?;
-    let total = pinned.len();
-    let queue = Mutex::new(pinned.iter());
-    let missing = Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for _ in 0..16 {
-            scope.spawn(|| {
-                loop {
-                    let next = queue.lock().map(|mut queue| queue.next());
-                    let Ok(Some(each)) = next else {
-                        break;
-                    };
-                    let url = format!("{CDN}{}", each.sha256);
-                    let found = Command::new("curl")
-                        .args(["--silent", "--fail", "--head", "--retry", "2", "--output", "/dev/null", &url])
-                        .status()
-                        .is_ok_and(|status| status.success());
-                    if !found && let Ok(mut missing) = missing.lock() {
-                        missing.push(format!("{url} ({})", each.what));
-                    }
-                }
-            });
+/// Which of `pinned` the CDN serves, by SHA-256: one curl asks about all of them, many at once.
+pub fn served(pinned: &[&Pinned]) -> Result<BTreeSet<String>> {
+    let mut child = Command::new("curl")
+        .args(["--silent", "--head", "--parallel", "--parallel-max", "64", "--retry", "2"])
+        .args(["--connect-timeout", "30", "--write-out", "%{http_code} %{url}\\n", "--config", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(curl_error)?;
+    let config: String = pinned
+        .iter()
+        .map(|each| format!("url = \"{CDN}{}\"\noutput = \"/dev/null\"\n", each.sha256))
+        .collect();
+    let mut stdin = child.stdin.take().ok_or("could not run curl")?;
+    // Written from another thread, as curl writes its answers while it reads the list.
+    let writer = std::thread::spawn(move || stdin.write_all(config.as_bytes()));
+    let output = child.wait_with_output().map_err(|error| format!("could not run curl: {error}"))?;
+    let _ = writer.join();
+    let mut served = BTreeSet::new();
+    let mut answered = 0;
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let Some((code, url)) = line.split_once(' ') else {
+            continue;
+        };
+        let Some(sha256) = url.strip_prefix(CDN) else {
+            continue;
+        };
+        match code {
+            "200" => {
+                served.insert(sha256.to_owned());
+            }
+            "404" => {}
+            _ => continue,
         }
-    });
-    let missing = missing.into_inner().unwrap_or_default();
-    if missing.is_empty() {
-        println!("The CDN serves all {total} hosted files.");
-        return Ok(ExitCode::SUCCESS);
+        answered += 1;
     }
-    Err(format!(
-        "The CDN lacks {} of {total} hosted files (./scripts/deps mirror uploads them):\n  {}",
-        missing.len(),
-        missing.join("\n  ")
-    ))
+    if answered < pinned.len() {
+        return Err(format!(
+            "{CDN} did not answer for {} of the {} files asked about; is the network up?",
+            pinned.len() - answered,
+            pinned.len()
+        ));
+    }
+    Ok(served)
 }
