@@ -63,7 +63,8 @@ pub const USAGE: &str = "Session:
                             the window's, and those the program ran elsewhere, such as an app's
   record start DIR / record stop   draw every frame and keep each that changes what shows in DIR,
                             with frames.tsv saying when, whether it animated, whether input was
-                            held and where the pen touched: what an e-paper panel would draw
+                            held and where the pen touched; `drive epaper DIR` says what an
+                            e-paper panel would flash
   close                     ask the window to close, as its close button does; a program that stays
                             open, to ask about unsaved changes, answers with what changed
   synced                    wait until the program has settled and says it waits on nothing outside

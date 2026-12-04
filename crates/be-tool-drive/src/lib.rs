@@ -1,4 +1,5 @@
 mod driven;
+mod epaper;
 mod launch;
 #[cfg(test)]
 mod tests;
@@ -35,6 +36,7 @@ fn run(mut arguments: Vec<String>) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("launch") => return launch::run(&arguments[1..]),
         Some("run") => return launch::run_script(&arguments[1..]),
+        Some("epaper") => return epaper::run(&arguments[1..]),
         _ => {}
     }
     let mut timeout = TIMEOUT;
@@ -64,6 +66,7 @@ fn run(mut arguments: Vec<String>) -> Result<(), String> {
              `-` reads one command a line from standard input, quoted as a shell would, and stops at the first that fails.\n\
              `env` prints the app's environment for programs as export lines, for `eval \"$(drive env)\"`.\n\
              `exec PROGRAM [ARGUMENTS]` runs PROGRAM in that environment, so its windows open inside the app.\n\
+             `epaper DIR [--strips]` reads a `record` and says what an e-paper panel would flash.\n\
              {USAGE}"
         ));
     }
