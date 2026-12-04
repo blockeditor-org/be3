@@ -147,7 +147,7 @@ pub fn layout_text(
 pub fn type_events(events: Vec<beui_types::Input>) {
     with_document(|document| {
         if let Some(context) = document.context() {
-            context.type_events(events);
+            context.software_keyboard().type_events(events);
         }
     });
 }
@@ -163,7 +163,7 @@ pub fn request_typed_paste() {
 pub fn toggle_keyboard() {
     with_document(|document| {
         if let Some(context) = document.context() {
-            context.toggle_keyboard();
+            context.software_keyboard().toggle();
         }
     });
 }
@@ -171,7 +171,7 @@ pub fn toggle_keyboard() {
 pub fn close_keyboard() {
     with_document(|document| {
         if let Some(context) = document.context() {
-            context.close_keyboard();
+            context.software_keyboard().close();
         }
     });
 }

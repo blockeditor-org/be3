@@ -532,7 +532,7 @@ impl Runner {
         if !std::mem::replace(&mut self.keyboard_chosen, true)
             && !services(&mut self.layers, platform).shows_keyboard()
         {
-            self.context.enable_keyboard();
+            self.context.software_keyboard().enable();
         }
         let share_sheet = services(&mut self.layers, platform).has_share_sheet();
         self.context.requests().set_share_sheet(share_sheet);
@@ -636,7 +636,7 @@ impl Runner {
             .or(self.platform_keyboard);
         if attached != self.keyboard_attached {
             self.keyboard_attached = attached;
-            self.context.set_keyboard_attached(attached.unwrap_or(true));
+            self.context.software_keyboard().set_attached(attached.unwrap_or(true));
         }
         self.intake.drain(
             &mut Drain {

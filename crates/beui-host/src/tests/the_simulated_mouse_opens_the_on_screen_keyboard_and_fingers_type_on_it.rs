@@ -11,7 +11,7 @@ fn the_simulated_mouse_opens_the_on_screen_keyboard_and_fingers_type_on_it() {
         }]
     });
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    harness.context().enable_keyboard();
+    harness.context().software_keyboard().enable();
     harness.frame(Vec::new());
     harness.enable_mouse_simulation();
     harness.key(Key::Tab, Modifiers::NONE);
@@ -22,7 +22,7 @@ fn the_simulated_mouse_opens_the_on_screen_keyboard_and_fingers_type_on_it() {
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("the simulation's keyboard button opens the on-screen keyboard");
     assert!(
         keyboard.bottom() <= toggle.y,
@@ -48,7 +48,7 @@ fn the_simulated_mouse_opens_the_on_screen_keyboard_and_fingers_type_on_it() {
     harness.finger(1, TouchPhase::End, toggle);
     harness.frame(Vec::new());
     assert!(
-        harness.context().keyboard_rect().is_none(),
+        harness.context().software_keyboard().rect().is_none(),
         "the button closes it again"
     );
 }

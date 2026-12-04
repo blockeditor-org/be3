@@ -11,7 +11,7 @@ fn a_keyboard_toggle_reaches_the_host_once_from_the_view_it_was_asked_in() {
         &EditorHost::default(),
         Windowed::empty().hooked(move |context| {
             if asking.replace(false) {
-                context.toggle_keyboard();
+                context.software_keyboard().toggle();
             }
         }),
     );

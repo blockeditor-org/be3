@@ -26,7 +26,7 @@ fn field() -> DocumentTest {
 fn key(test: &DocumentTest, layer: Layer, value: Value) -> Pos2 {
     let keyboard = test
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("the keyboard is open");
     key_center(keyboard, layer, value).expect("the layer has that key")
 }
@@ -48,10 +48,10 @@ fn value_of(test: &DocumentTest) -> String {
 #[test]
 fn the_on_screen_keyboard_opens_for_a_field_and_shows_what_its_modes_type() {
     let mut test = field();
-    test.context().set_keyboard_attached(false);
+    test.context().software_keyboard().set_attached(false);
     test.frame(Vec::new());
     assert!(
-        test.context().keyboard_rect().is_none(),
+        test.context().software_keyboard().rect().is_none(),
         "nothing asks for it yet"
     );
 
@@ -59,7 +59,7 @@ fn the_on_screen_keyboard_opens_for_a_field_and_shows_what_its_modes_type() {
     test.frame(Vec::new());
     let keyboard = test
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("tapping a field opens the keyboard when no keyboard is attached");
     assert_eq!(
         keyboard.bottom(),
@@ -114,14 +114,14 @@ fn the_on_screen_keyboard_opens_for_a_field_and_shows_what_its_modes_type() {
     test.click(close);
     test.frame(Vec::new());
     assert!(
-        test.context().keyboard_rect().is_none(),
+        test.context().software_keyboard().rect().is_none(),
         "its close button closes it"
     );
 
     test.click("test.field");
     test.frame(Vec::new());
     assert!(
-        test.context().keyboard_rect().is_some(),
+        test.context().software_keyboard().rect().is_some(),
         "tapping the field again opens it again"
     );
 }

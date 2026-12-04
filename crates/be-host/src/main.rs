@@ -473,7 +473,7 @@ impl beui::native::Program for Shell {
             context.set_zoom_factor(scale);
         }
         if let Some(share) = self.core.keyboard_share.take() {
-            context.set_keyboard_share(share);
+            context.software_keyboard().set_share(share);
         }
         if let Some(open) = self.core.inspector_requested.take()
             && open

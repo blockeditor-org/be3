@@ -22,23 +22,23 @@ fn closing_the_on_screen_keyboard_repaints_the_window_it_was_in() {
         }
     });
     let mut harness = Harness::hosting_windows(document, WIDE_VIEWPORT);
-    harness.context().enable_keyboard();
+    harness.context().software_keyboard().enable();
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let field = harness.find("field");
     let at = harness.rect(field).center();
     press_in(&mut harness, window, at, true);
     press_in(&mut harness, window, at, false);
-    harness.context().toggle_keyboard();
+    harness.context().software_keyboard().toggle();
     harness.settle();
     let keyboard = harness
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("the keyboard opens in the field's window");
 
-    harness.context().close_keyboard();
+    harness.context().software_keyboard().close();
     let output = harness.frame(Vec::new());
-    assert!(harness.context().keyboard_rect().is_none());
+    assert!(harness.context().software_keyboard().rect().is_none());
     let shown = output.window(window).expect("the window is shown");
     assert!(
         shown.changed && shown.damage.bounds().contains_rect(keyboard),

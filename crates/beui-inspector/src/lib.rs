@@ -698,7 +698,7 @@ impl Inspector {
             ctx.request_repaint();
         }
         if self.state().keyboard_toggled.take() {
-            ctx.toggle_keyboard();
+            ctx.software_keyboard().toggle();
         }
         ctx.simulation().set_touch_emulation(self.state().touch_emulation.get());
         crate::mouse_simulation::simulate(ctx, self.state().mouse_simulation.get());

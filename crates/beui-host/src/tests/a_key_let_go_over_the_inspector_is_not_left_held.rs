@@ -14,16 +14,16 @@ fn a_key_let_go_over_the_inspector_is_not_left_held() {
         }
     });
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    harness.context().enable_keyboard();
+    harness.context().software_keyboard().enable();
     harness.toggle_inspector();
     harness.frame(Vec::new());
     let field = harness.find("field");
     harness.click(harness.center(field));
-    harness.context().toggle_keyboard();
+    harness.context().software_keyboard().toggle();
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("the keyboard is open");
     let panel = harness.inspector_panel_rect();
 
