@@ -587,7 +587,7 @@ impl Document {
         if self.actions.hosts_moved_since(generation) {
             self.actions.set_hosts(self.window_hosts());
         }
-        if !ctx.actions().requests().is_empty() {
+        if !ctx.actions().pending().is_empty() {
             crate::current::run_in(self, |document| document.run_requested_actions(ctx));
         }
         self.actions.hand_changed_to(self.accessibility_id, ctx);

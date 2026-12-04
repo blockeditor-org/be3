@@ -584,7 +584,7 @@ impl Actions<'_> {
     }
 
     /// The actions asked to run and not run yet, each with the window it names.
-    pub fn requests(&self) -> Vec<(Option<WindowId>, String)> {
+    pub fn pending(&self) -> Vec<(Option<WindowId>, String)> {
         self.context.inner.actions.requests.borrow().clone()
     }
 

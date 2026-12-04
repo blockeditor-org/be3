@@ -30,6 +30,7 @@ impl crate::contract::ActionsHost for super::Html {
         });
     }
 
+    // The HTML core has no action requests to run, so `run` is only held.
     fn register(run: Rc<RunRequested>) -> Rc<dyn Any> {
         Rc::new(run)
     }

@@ -103,7 +103,7 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
 
 ## Where the work stopped
 
-Paused after step 15. Every `Context` concern is a handle borrowing it (`windows()`,
+Paused after step 15. Every `Context` concern split so far is a handle borrowing it (`windows()`,
 `requests()`, `accessibility()`, `simulation()`, `pacing()`, `drive()`, `actions()`,
 `software_keyboard()`), and `Document`'s are accessors returning their structs (`input()`,
 `performance()`, `actions()`, `preference_state()`). `document.rs` is about 1800 lines and

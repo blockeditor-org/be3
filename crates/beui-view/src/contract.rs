@@ -114,18 +114,26 @@ pub(crate) trait Backend: ActionsHost {
 /// running requested actions, publishing groups and intercepted keys, and the document's scope.
 /// `crate::actions_host` reaches the active core's.
 pub(crate) trait ActionsHost {
+    /// The focused node and its ancestors, innermost first.
     fn focus_ancestry() -> Vec<NodeId>;
+    /// The window that has the keyboard, if any.
     fn key_window() -> Option<WindowId>;
+    /// Which window hosts which, as (hosted, host) pairs.
     fn window_hosts() -> Vec<(WindowId, WindowId)>;
+    /// The focused node, as it changes.
     fn watch_focused() -> ReadSignal<Option<NodeId>>;
     /// Which window hosts which, as it changes; None where a core has no such windows.
     fn watch_window_hosts() -> Option<ReadSignal<Vec<(WindowId, WindowId)>>>;
+    /// Listens for keys at `at` in `phase` for as long as `handler` lives.
     fn listen_keys(at: KeyAt, phase: KeyPhase, handler: Weak<dyn Fn(KeyEvent) -> bool>);
     /// Registers `run` to run the actions the document is asked for, as long as what it
     /// answers is held.
     fn register(run: Rc<RunRequested>) -> Rc<dyn Any>;
+    /// A function that publishes this frame's action groups to the document.
     fn publish_actions() -> Box<dyn Fn(Vec<ActionGroup>)>;
+    /// A function that sets the key chords the document takes before anything focused sees them.
     fn intercepted_keys() -> Box<dyn Fn(Vec<KeyChord>)>;
+    /// Runs `run` in the document's reactive scope.
     fn in_document_scope(run: Box<dyn FnOnce()>);
 }
 

@@ -10,7 +10,7 @@ use beui_types::{NodeId, WindowId};
 
 use crate::context::Context;
 
-/// Runs the actions the frame's `Actions::requests` ask for, given the focus path and
+/// Runs the actions the frame's `Actions::pending` ask for, given the focus path and
 /// which window hosts which.
 pub type ActionsHook = dyn Fn(&Context, &[NodeId], &[(WindowId, WindowId)]);
 

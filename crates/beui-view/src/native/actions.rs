@@ -31,7 +31,7 @@ impl crate::contract::ActionsHost for super::Native {
     fn register(run: Rc<RunRequested>) -> Rc<dyn Any> {
         let hook: Rc<ActionsHook> = Rc::new(
             move |context: &Context, path: &[NodeId], hosts: &[(WindowId, WindowId)]| {
-                for ran in run(&context.actions().requests(), path, hosts) {
+                for ran in run(&context.actions().pending(), path, hosts) {
                     context.actions().ran(&ran);
                 }
             },
