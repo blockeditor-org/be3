@@ -327,19 +327,28 @@ impl Run {
     /// Uploads each package the resolved list `from` pins that `to` does not, as a file is on our
     /// CDN before anything pins it (crates/be-lib-deps). Whether they all are.
     fn published(&mut self, from: &Path, to: &Path) -> bool {
-        let read = |path: &Path| fs::read_to_string(path).map_err(|error| format!("could not read {}: {error}", path.display()));
+        let read = |path: &Path| {
+            fs::read_to_string(path)
+                .map_err(|error| format!("could not read {}: {error}", path.display()))
+        };
         let new = read(from)
             .and_then(|text| be_lib_deps::packages(&text))
             .and_then(|now| {
-                let before = read(to).and_then(|text| be_lib_deps::packages(&text)).unwrap_or_default();
+                let before = read(to)
+                    .and_then(|text| be_lib_deps::packages(&text))
+                    .unwrap_or_default();
                 Ok(be_lib_deps::new_files(&before, &now))
             });
         let published = new.and_then(|new| {
-            let checkout = std::env::current_dir().map_err(|error| format!("could not tell the checkout: {error}"))?;
+            let checkout = std::env::current_dir()
+                .map_err(|error| format!("could not tell the checkout: {error}"))?;
             be_lib_deps::publish(&checkout, &new)
         });
         if let Err(error) = published {
-            println!("Not updated: {}, as its new packages are not on our CDN: {error}", to.display());
+            println!(
+                "Not updated: {}, as its new packages are not on our CDN: {error}",
+                to.display()
+            );
             self.failed = true;
             return false;
         }

@@ -5,9 +5,8 @@ use crate::platform::triple;
 use crate::{Result, buck, partial_path, repository};
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
-    let bundle = credentials().require(
-        "be needs the agent credentials the app copies for it (guides/tracker.md).",
-    )?;
+    let bundle = credentials()
+        .require("be needs the agent credentials the app copies for it (guides/tracker.md).")?;
     let be = ensure()?;
     let mut command = Command::new(be);
     command.args(arguments);

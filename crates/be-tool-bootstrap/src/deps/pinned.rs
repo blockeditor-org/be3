@@ -21,7 +21,11 @@ pub fn of_lock(manifest: &BTreeMap<String, Declared>, lock: &Lock) -> Vec<Pinned
                 sha256: locked.sha256.clone(),
                 size: locked.size,
                 url: locked.url.clone(),
-                what: if file.is_empty() { name.clone() } else { format!("{name} {file}") },
+                what: if file.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{name} {file}")
+                },
             });
         }
     }
@@ -38,13 +42,17 @@ pub fn all(manifest: &BTreeMap<String, Declared>, lock: &Lock) -> Result<Vec<Pin
         add(each);
     }
     let read = |path: &str| {
-        std::fs::read_to_string(repository().join(path)).map_err(|error| format!("could not read {path}: {error}"))
+        std::fs::read_to_string(repository().join(path))
+            .map_err(|error| format!("could not read {path}: {error}"))
     };
     let sizes = be_lib_crate_pins::pinned_sizes(&read(be_lib_crate_pins::DOWNLOADS_PATH)?);
     for (key, crate_) in be_lib_crate_pins::locked(&read("Cargo.lock")?) {
-        let size = *sizes
-            .get(&key)
-            .ok_or_else(|| format!("{} pins no size for {key}", be_lib_crate_pins::DOWNLOADS_PATH))?;
+        let size = *sizes.get(&key).ok_or_else(|| {
+            format!(
+                "{} pins no size for {key}",
+                be_lib_crate_pins::DOWNLOADS_PATH
+            )
+        })?;
         add(Pinned {
             sha256: crate_.sha256.clone(),
             size,

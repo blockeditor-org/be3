@@ -19,6 +19,12 @@ fn the_lock_reads_back_what_it_wrote() {
         ),
     );
     let text = render_lock(&lock);
-    assert_eq!(parse_lock(&serde_json::from_str(&text).unwrap()).unwrap(), lock);
-    assert!(parse_lock(&serde_json::json!({"tool": {"files": {"": {"sha256": "short", "size": 1}}}})).is_err());
+    assert_eq!(
+        parse_lock(&serde_json::from_str(&text).unwrap()).unwrap(),
+        lock
+    );
+    assert!(
+        parse_lock(&serde_json::json!({"tool": {"files": {"": {"sha256": "short", "size": 1}}}}))
+            .is_err()
+    );
 }

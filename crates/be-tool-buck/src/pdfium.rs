@@ -338,13 +338,18 @@ fn publish(root: &Path, written: &str) -> Result<(), String> {
         .iter()
         .map(|each| {
             let url = each.url.as_deref().unwrap_or_default();
-            root.join(ARCHIVES).join(url.rsplit('/').next().unwrap_or_default())
+            root.join(ARCHIVES)
+                .join(url.rsplit('/').next().unwrap_or_default())
         })
         .collect();
     let files: Vec<be_lib_deps::Local> = new
         .iter()
         .zip(&paths)
-        .map(|(each, path)| be_lib_deps::Local { what: &each.what, sha256: &each.sha256, path })
+        .map(|(each, path)| be_lib_deps::Local {
+            what: &each.what,
+            sha256: &each.sha256,
+            path,
+        })
         .collect();
     be_lib_deps::upload(root, &files)
 }

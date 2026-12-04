@@ -58,12 +58,17 @@ pub fn new_files(before: &[Pinned], now: &[Pinned]) -> Vec<Pinned> {
 pub fn packages(text: &str) -> Result<Vec<Pinned>, String> {
     let mut found = Vec::new();
     for line in text.lines().map(str::trim) {
-        let Some(inner) = line.strip_prefix('(').and_then(|rest| rest.strip_suffix("),")) else {
+        let Some(inner) = line
+            .strip_prefix('(')
+            .and_then(|rest| rest.strip_suffix("),"))
+        else {
             continue;
         };
         let parts: Vec<&str> = inner.split(", ").collect();
         let [name, url, sha256, size] = parts.as_slice() else {
-            return Err(format!("{PACKAGES} has a line that is not a package: {line}"));
+            return Err(format!(
+                "{PACKAGES} has a line that is not a package: {line}"
+            ));
         };
         let unquote = |text: &str| text.trim_matches('"').to_owned();
         found.push(Pinned {
@@ -90,7 +95,11 @@ pub fn pdfium(text: &str) -> Result<Vec<Pinned>, String> {
         } else if let Some(value) = value("sha256") {
             sha256 = Some(value);
         } else if let Some(value) = value("size_bytes") {
-            size = Some(value.parse::<u64>().map_err(|_| format!("{PDFIUM}: {line}"))?);
+            size = Some(
+                value
+                    .parse::<u64>()
+                    .map_err(|_| format!("{PDFIUM}: {line}"))?,
+            );
         }
         if let (Some(url), Some(hash), Some(bytes)) = (&archive, &sha256, size) {
             found.push(Pinned {
@@ -120,7 +129,8 @@ fn curl_error(error: std::io::Error) -> String {
 
 /// The SHA-256 of a file.
 pub fn sha256_file(path: &Path) -> Result<String, String> {
-    let file = std::fs::File::open(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let file = std::fs::File::open(path)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
     be_lib_sha256::sha256_read(file)
         .map(|(sha256, _)| sha256)
         .map_err(|error| format!("could not read {}: {error}", path.display()))
@@ -141,22 +151,43 @@ pub fn fetch(checkout: &Path, pinned: &Pinned) -> Result<PathBuf, String> {
         .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
     let partial = directory.join(format!("{}.{}.partial", pinned.sha256, std::process::id()));
     let output = Command::new("curl")
-        .args(["--silent", "--show-error", "--fail", "--location", "--proto", "=https"])
-        .args(["--connect-timeout", "30", "--retry", "4", "--retry-connrefused", "--output"])
+        .args([
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--location",
+            "--proto",
+            "=https",
+        ])
+        .args([
+            "--connect-timeout",
+            "30",
+            "--retry",
+            "4",
+            "--retry-connrefused",
+            "--output",
+        ])
         .arg(&partial)
         .arg(url)
         .output()
         .map_err(curl_error)?;
     if !output.status.success() {
         let _ = std::fs::remove_file(&partial);
-        return Err(format!("could not download {url}: {}", String::from_utf8_lossy(&output.stderr).trim()));
+        return Err(format!(
+            "could not download {url}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
     }
     let actual = sha256_file(&partial)?;
     if actual != pinned.sha256 {
         let _ = std::fs::remove_file(&partial);
-        return Err(format!("{url} has SHA-256 {actual}, not the {} pinned", pinned.sha256));
+        return Err(format!(
+            "{url} has SHA-256 {actual}, not the {} pinned",
+            pinned.sha256
+        ));
     }
-    std::fs::rename(&partial, &path).map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    std::fs::rename(&partial, &path)
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     Ok(path)
 }
 
@@ -176,7 +207,14 @@ pub fn key(checkout: &Path) -> Result<String, String> {
 
 fn curl(key: &str, arguments: &[&str]) -> Result<std::process::Output, String> {
     let mut child = Command::new("curl")
-        .args(["--silent", "--show-error", "--fail", "--retry", "4", "--retry-connrefused"])
+        .args([
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--retry",
+            "4",
+            "--retry-connrefused",
+        ])
         .args(["--connect-timeout", "30", "--header", "@-"])
         .args(arguments)
         .stdin(Stdio::piped())
@@ -189,7 +227,9 @@ fn curl(key: &str, arguments: &[&str]) -> Result<std::process::Output, String> {
             .write_all(format!("AccessKey: {key}\n").as_bytes())
             .map_err(|error| format!("could not run curl: {error}"))?;
     }
-    child.wait_with_output().map_err(|error| format!("could not run curl: {error}"))
+    child
+        .wait_with_output()
+        .map_err(|error| format!("could not run curl: {error}"))
 }
 
 fn upload_one(key: &str, file: &Local) -> Result<(), String> {
@@ -256,7 +296,10 @@ pub fn upload(checkout: &Path, files: &[Local]) -> Result<(), String> {
     });
     let failures = failures.into_inner().unwrap_or_default();
     if let Some(first) = failures.first() {
-        return Err(format!("{} of {total} uploads failed; the first: {first}", failures.len()));
+        return Err(format!(
+            "{} of {total} uploads failed; the first: {first}",
+            failures.len()
+        ));
     }
     Ok(())
 }
@@ -271,7 +314,11 @@ pub fn publish(checkout: &Path, pinned: &[Pinned]) -> Result<(), String> {
     let files: Vec<Local> = pinned
         .iter()
         .zip(&paths)
-        .map(|(each, path)| Local { what: &each.what, sha256: &each.sha256, path })
+        .map(|(each, path)| Local {
+            what: &each.what,
+            sha256: &each.sha256,
+            path,
+        })
         .collect();
     upload(checkout, &files)?;
     for path in &paths {

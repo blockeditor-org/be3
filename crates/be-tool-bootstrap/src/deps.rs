@@ -23,7 +23,6 @@ mod check;
 mod json;
 mod pinned;
 
-
 pub const MANIFEST: &str = "third-party/dependencies.json";
 pub const LOCK: &str = "third-party/dependencies.lock.json";
 pub use be_lib_deps::{CDN, Pinned};
@@ -92,7 +91,9 @@ pub fn read_manifest() -> Result<BTreeMap<String, Declared>> {
 }
 
 pub fn parse_manifest(value: &Value) -> Result<BTreeMap<String, Declared>> {
-    let object = value.as_object().ok_or(format!("{MANIFEST} is not an object"))?;
+    let object = value
+        .as_object()
+        .ok_or(format!("{MANIFEST} is not an object"))?;
     let mut declared = BTreeMap::new();
     for (name, entry) in object {
         let string = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -100,7 +101,13 @@ pub fn parse_manifest(value: &Value) -> Result<BTreeMap<String, Declared>> {
             entry
                 .get(key)
                 .and_then(Value::as_array)
-                .map(|values| values.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .map(|values| {
+                    values
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
                 .unwrap_or_default()
         };
         if string("license").is_none() {
@@ -131,13 +138,27 @@ pub fn read_lock() -> Result<Lock> {
 }
 
 pub fn parse_lock(value: &Value) -> Result<Lock> {
-    let object = value.as_object().ok_or(format!("{LOCK} is not an object"))?;
+    let object = value
+        .as_object()
+        .ok_or(format!("{LOCK} is not an object"))?;
     let mut lock = Lock::new();
     for (name, entry) in object {
-        let version = entry.get("version").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let version = entry
+            .get("version")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
         let mut files = BTreeMap::new();
-        for (file, pinned) in entry.get("files").and_then(Value::as_object).into_iter().flatten() {
-            let sha256 = pinned.get("sha256").and_then(Value::as_str).unwrap_or_default();
+        for (file, pinned) in entry
+            .get("files")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let sha256 = pinned
+                .get("sha256")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let size = pinned.get("size").and_then(Value::as_u64);
             let (true, Some(size)) = (is_sha256(sha256), size) else {
                 return Err(format!("{LOCK}: {name}'s {file:?} has no SHA-256 and size"));
@@ -180,7 +201,10 @@ pub fn render_lock(lock: &Lock) -> String {
 }
 
 pub fn is_sha256(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A pinned file of a dependency: where to download it (the CDN for a hosted one, falling back to
@@ -212,7 +236,10 @@ pub fn version(name: &str) -> Result<String> {
 
 fn print_url(name: &str, file: &str) -> Result<ExitCode> {
     let (sources, sha256, size) = locked(name, file)?;
-    println!("{} {sha256} {size}", sources.first().map_or("", String::as_str));
+    println!(
+        "{} {sha256} {size}",
+        sources.first().map_or("", String::as_str)
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -231,16 +258,19 @@ pub fn fetch(sha256: &str, sources: &[String], quiet: bool) -> Result<PathBuf> {
     let (first, rest) = sources
         .split_first()
         .ok_or_else(|| format!("nothing says where to download the file {sha256} from"))?;
-    std::fs::create_dir_all(cache()).map_err(|error| format!("could not create {}: {error}", cache().display()))?;
+    std::fs::create_dir_all(cache())
+        .map_err(|error| format!("could not create {}: {error}", cache().display()))?;
     let partial = partial_path(&path);
     download_verified(first, &partial, sha256, rest, quiet)?;
-    std::fs::rename(&partial, &path).map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    std::fs::rename(&partial, &path)
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     Ok(path)
 }
 
 /// Downloads `url`, whose hash is not known yet, into the cache: its SHA-256 and size.
 fn fetch_new(url: &str) -> Result<File> {
-    std::fs::create_dir_all(cache()).map_err(|error| format!("could not create {}: {error}", cache().display()))?;
+    std::fs::create_dir_all(cache())
+        .map_err(|error| format!("could not create {}: {error}", cache().display()))?;
     let partial = partial_path(&cache().join("new"));
     eprintln!("Downloading {url}...");
     if !fetch_https(&partial, url)? {
@@ -257,12 +287,18 @@ fn fetch_new(url: &str) -> Result<File> {
 /// Moves `path` into the cache under its SHA-256.
 fn keep(path: &Path) -> Result<File> {
     let sha256 = sha256_file(path)?;
-    let size = std::fs::metadata(path).map_err(|error| format!("could not read {}: {error}", path.display()))?.len();
+    let size = std::fs::metadata(path)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))?
+        .len();
     let destination = cache().join(&sha256);
     std::fs::rename(path, &destination)
         .or_else(|_| std::fs::copy(path, &destination).map(drop))
         .map_err(|error| format!("could not write {}: {error}", destination.display()))?;
-    Ok(File { url: None, sha256, size })
+    Ok(File {
+        url: None,
+        sha256,
+        size,
+    })
 }
 
 /// What is wrong with the declarations as they stand, without the network: a group's versions
@@ -286,11 +322,16 @@ pub fn lint(manifest: &BTreeMap<String, Declared>) -> Result<()> {
         for path in &declared.version_in {
             let text = std::fs::read_to_string(repository().join(path)).unwrap_or_default();
             if !text.contains(&format!("\"{}\"", declared.version)) {
-                problems.push(format!("{path} does not name {name}'s version, \"{}\"", declared.version));
+                problems.push(format!(
+                    "{path} does not name {name}'s version, \"{}\"",
+                    declared.version
+                ));
             }
         }
         if declared.url.is_none() && declared.check.is_some() {
-            problems.push(format!("{name} has no URL, so nothing can check for a newer release"));
+            problems.push(format!(
+                "{name} has no URL, so nothing can check for a newer release"
+            ));
         }
     }
     if problems.is_empty() {
@@ -313,10 +354,18 @@ const DOWNLOADERS: [&str; 4] = [
 /// third-party/dependencies.bzl, which is what declares and hosts it.
 pub fn direct_downloads(repository: &Path) -> Vec<String> {
     let mut found = Vec::new();
-    let mut pending = vec![repository.join("buck"), repository.join("crates"), repository.join("third-party")];
+    let mut pending = vec![
+        repository.join("buck"),
+        repository.join("crates"),
+        repository.join("third-party"),
+    ];
     let mut files = vec![repository.join("BUCK.v2")];
     while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(&directory).into_iter().flatten().flatten() {
+        for entry in std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
             if path.is_dir() {
@@ -329,21 +378,31 @@ pub fn direct_downloads(repository: &Path) -> Vec<String> {
         }
     }
     for path in files {
-        let relative = path.strip_prefix(repository).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-        if DOWNLOADERS.contains(&relative.as_str()) || relative == be_lib_crate_pins::DOWNLOADS_PATH {
+        let relative = path
+            .strip_prefix(repository)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if DOWNLOADERS.contains(&relative.as_str()) || relative == be_lib_crate_pins::DOWNLOADS_PATH
+        {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let calls = text.lines().map(str::trim).filter(|line| !line.starts_with('#')).any(|line| {
-            ["http_archive", "http_file"].iter().any(|rule| {
-                line.match_indices(rule).any(|(at, _)| {
-                    let before = line[..at].chars().next_back();
-                    let after = line[at + rule.len()..].chars().next();
-                    !before.is_some_and(|character| character.is_alphanumeric() || character == '_')
-                        && matches!(after, Some('(' | ','))
+        let calls = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#'))
+            .any(|line| {
+                ["http_archive", "http_file"].iter().any(|rule| {
+                    line.match_indices(rule).any(|(at, _)| {
+                        let before = line[..at].chars().next_back();
+                        let after = line[at + rule.len()..].chars().next();
+                        !before.is_some_and(|character| {
+                            character.is_alphanumeric() || character == '_'
+                        }) && matches!(after, Some('(' | ','))
+                    })
                 })
-            })
-        });
+            });
         if calls {
             found.push(relative);
         }
@@ -354,7 +413,10 @@ pub fn direct_downloads(repository: &Path) -> Vec<String> {
 
 /// The files the lock lacks or pins at another URL than the declarations now name, and the
 /// declared files with no URL that are not pinned at all.
-fn stale(manifest: &BTreeMap<String, Declared>, lock: &Lock) -> (Vec<(String, String, String)>, Vec<String>) {
+fn stale(
+    manifest: &BTreeMap<String, Declared>,
+    lock: &Lock,
+) -> (Vec<(String, String, String)>, Vec<String>) {
     let mut fetch = Vec::new();
     let mut unpinned = Vec::new();
     for (name, declared) in manifest {
@@ -389,7 +451,10 @@ fn relock(manifest: &BTreeMap<String, Declared>, lock: &mut Lock) -> Result<bool
     let before = lock.clone();
     for (name, file, url) in fetch {
         let pinned = fetch_new(&url)?;
-        eprintln!("Pinned {name} {file:?}: {} bytes, {}", pinned.size, pinned.sha256);
+        eprintln!(
+            "Pinned {name} {file:?}: {} bytes, {}",
+            pinned.size, pinned.sha256
+        );
         lock.entry(name).or_default().1.insert(file, pinned);
     }
     lock.retain(|name, _| manifest.contains_key(name));
@@ -441,7 +506,10 @@ fn write_lock(manifest: &BTreeMap<String, Declared>, before: &Lock, lock: &Lock)
     if lock == before {
         return Ok(());
     }
-    let new = be_lib_deps::new_files(&pinned::of_lock(manifest, before), &pinned::of_lock(manifest, lock));
+    let new = be_lib_deps::new_files(
+        &pinned::of_lock(manifest, before),
+        &pinned::of_lock(manifest, lock),
+    );
     let mut paths = Vec::new();
     for each in &new {
         let sources: Vec<String> = each.url.iter().cloned().collect();
@@ -450,7 +518,11 @@ fn write_lock(manifest: &BTreeMap<String, Declared>, before: &Lock, lock: &Lock)
     let files: Vec<be_lib_deps::Local> = new
         .iter()
         .zip(&paths)
-        .map(|(each, path)| be_lib_deps::Local { what: &each.what, sha256: &each.sha256, path })
+        .map(|(each, path)| be_lib_deps::Local {
+            what: &each.what,
+            sha256: &each.sha256,
+            path,
+        })
         .collect();
     be_lib_deps::upload(repository(), &files)?;
     write_if_changed(&repository().join(LOCK), render_lock(lock).as_bytes())?;
@@ -466,12 +538,19 @@ fn audit(check: bool) -> Result<ExitCode> {
     let pinned = pinned::all(&manifest, &lock)?;
     let wanted: Vec<&Pinned> = pinned.iter().collect();
     let served = check::served(&wanted)?;
-    let missing: Vec<Pinned> = pinned.iter().filter(|each| !served.contains(&each.sha256)).cloned().collect();
+    let missing: Vec<Pinned> = pinned
+        .iter()
+        .filter(|each| !served.contains(&each.sha256))
+        .cloned()
+        .collect();
     if missing.is_empty() {
         println!("The CDN serves all {} hosted files.", pinned.len());
         return Ok(ExitCode::SUCCESS);
     }
-    let named: Vec<String> = missing.iter().map(|each| format!("{CDN}{} ({})", each.sha256, each.what)).collect();
+    let named: Vec<String> = missing
+        .iter()
+        .map(|each| format!("{CDN}{} ({})", each.sha256, each.what))
+        .collect();
     if check {
         return Err(format!(
             "The CDN lacks {} of {} hosted files (./scripts/deps mirror uploads them):\n  {}",
@@ -501,7 +580,9 @@ fn update(name: &str, version: Option<&str>) -> Result<ExitCode> {
         None => names
             .iter()
             .find_map(|each| manifest[*each].check.as_ref().map(|check| (each, check)))
-            .ok_or_else(|| format!("Nothing says how to find {name}'s latest release: give the version."))
+            .ok_or_else(|| {
+                format!("Nothing says how to find {name}'s latest release: give the version.")
+            })
             .and_then(|(each, check)| check::latest(each, check, &manifest[*each]))?,
     };
     for each in &names {
@@ -511,36 +592,52 @@ fn update(name: &str, version: Option<&str>) -> Result<ExitCode> {
         }
         for path in &declared.version_in {
             let file = repository().join(path);
-            let text = std::fs::read_to_string(&file).map_err(|error| format!("could not read {path}: {error}"))?;
+            let text = std::fs::read_to_string(&file)
+                .map_err(|error| format!("could not read {path}: {error}"))?;
             let old = format!("\"{}\"", declared.version);
             if !text.contains(&old) {
                 return Err(format!("{path} does not name {each}'s version, {old}"));
             }
-            write_if_changed(&file, text.replace(&old, &format!("\"{version}\"")).as_bytes())?;
+            write_if_changed(
+                &file,
+                text.replace(&old, &format!("\"{version}\"")).as_bytes(),
+            )?;
             eprintln!("Updated {path}.");
         }
         value[each.as_str()]["version"] = Value::from(version.as_str());
         eprintln!("{each}: {} -> {version}", declared.version);
     }
-    write_if_changed(&repository().join(MANIFEST), json::render(&value).as_bytes())?;
+    write_if_changed(
+        &repository().join(MANIFEST),
+        json::render(&value).as_bytes(),
+    )?;
     ensure(false)?;
     Ok(ExitCode::SUCCESS)
 }
 
 fn pin(name: &str, file: &str, path: &Path) -> Result<ExitCode> {
     let manifest = read_manifest()?;
-    let declared = manifest.get(name).ok_or_else(|| format!("{MANIFEST} declares no {name}"))?;
+    let declared = manifest
+        .get(name)
+        .ok_or_else(|| format!("{MANIFEST} declares no {name}"))?;
     if declared.url.is_some() {
-        return Err(format!("{name} has a URL, so ./scripts/deps lock pins it from there."));
+        return Err(format!(
+            "{name} has a URL, so ./scripts/deps lock pins it from there."
+        ));
     }
     if !declared.files.iter().any(|each| each == file) {
         return Err(format!("{MANIFEST} declares no file {file:?} of {name}"));
     }
-    std::fs::create_dir_all(cache()).map_err(|error| format!("could not create {}: {error}", cache().display()))?;
+    std::fs::create_dir_all(cache())
+        .map_err(|error| format!("could not create {}: {error}", cache().display()))?;
     let copy = partial_path(&cache().join("pin"));
-    std::fs::copy(path, &copy).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    std::fs::copy(path, &copy)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let pinned = keep(&copy)?;
-    eprintln!("Pinned {name} {file:?}: {} bytes, {}", pinned.size, pinned.sha256);
+    eprintln!(
+        "Pinned {name} {file:?}: {} bytes, {}",
+        pinned.size, pinned.sha256
+    );
     let before = read_lock()?;
     let mut lock = before.clone();
     let entry = lock.entry(name.to_owned()).or_default();

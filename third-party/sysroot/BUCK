@@ -1,8 +1,8 @@
 load("@root//buck/dev:verify.bzl", "package_fix")
 load("@root//buck/platforms:cross.bzl", "per_cross_platform")
+load("@root//third-party:dependencies.bzl", "dependency_version")
 load(":defs.bzl", "deb_downloads", "deb_indexes", "deb_lock", "pkg_config", "sysroot")
 load(":packages.bzl", "packages")
-load("@root//third-party:dependencies.bzl", "dependency_version")
 
 # The Linux the build compiles and links against: Ubuntu 24.04's own packages -
 # glibc, libstdc++ and every system library a crate links - unpacked into a

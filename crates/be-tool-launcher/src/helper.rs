@@ -170,7 +170,9 @@ pub(crate) fn manifest(http: &mut dyn Http, url: &str) -> Result<Manifest, Strin
 /// the saved file, which on Android is in the app's own files rather than a config directory.
 pub(crate) fn key(files: &Path) -> Option<String> {
     let saved = saved_key();
-    saved.stored().or_else(|| read_key(&android_key_file(files)?))
+    saved
+        .stored()
+        .or_else(|| read_key(&android_key_file(files)?))
 }
 
 pub(crate) fn save_key(files: &Path, key: &str) -> Result<(), String> {

@@ -18,7 +18,11 @@ pub fn fetch_https(destination: &Path, source: &str) -> Result<bool> {
 /// As [`fetch_https`], without curl's progress meter when `quiet`.
 pub fn fetch_https_quietly(destination: &Path, source: &str, quiet: bool) -> Result<bool> {
     let status = Command::new("curl")
-        .args(if quiet { &["--silent", "--show-error"][..] } else { &[] })
+        .args(if quiet {
+            &["--silent", "--show-error"][..]
+        } else {
+            &[]
+        })
         .args([
             "--fail",
             "--location",
