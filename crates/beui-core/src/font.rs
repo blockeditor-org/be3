@@ -97,8 +97,6 @@ impl Request<'_> {
 pub const GALLEY_CACHE_LIMIT: usize = 4096;
 const GALLEY_WIDTHS_PER_TEXT: usize = 4;
 
-
-
 pub trait FontBackend {
     fn shape(
         &mut self,

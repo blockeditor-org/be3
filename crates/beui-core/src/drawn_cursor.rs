@@ -1,7 +1,7 @@
-use beui_text_layout::Galley;
 use crate::icons;
 use crate::painter::Painter;
 use crate::touch_cursor;
+use beui_text_layout::Galley;
 use beui_types::Color32;
 use beui_types::CursorIcon;
 use beui_types::FontId;

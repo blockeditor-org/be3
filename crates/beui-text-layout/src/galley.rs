@@ -491,7 +491,6 @@ impl Galley {
     }
 }
 
-
 fn pixel_bounds(glyphs: &[Glyph]) -> [f32; 4] {
     let mut bounds = [
         f32::INFINITY,

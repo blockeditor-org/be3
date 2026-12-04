@@ -1,7 +1,7 @@
 use beui_core::context::Context;
 use beui_core::display::Layer;
-use beui_text_layout::Galley;
 use beui_core::painter::Shape;
+use beui_text_layout::Galley;
 use beui_types::Color32;
 use beui_types::Corners;
 use beui_types::{FontId, TextLayout};

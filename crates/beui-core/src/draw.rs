@@ -1,7 +1,7 @@
 use crate::drawing::Drawing;
 use crate::frame_output::WindowOutput;
-use beui_text_layout::Glyph;
 use crate::painter::Shape;
+use beui_text_layout::Glyph;
 use beui_types::Color32;
 use beui_types::Image;
 use beui_types::{Rect, Rotation, vec2};

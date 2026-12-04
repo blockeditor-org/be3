@@ -6,8 +6,8 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use beui_text_layout::Galley;
 use crate::painter::Painter;
+use beui_text_layout::Galley;
 use beui_types::Color;
 use beui_types::{FontFamily, FontId, TextLayout};
 use beui_types::{Overflow, TextAlign, WrapAt};
