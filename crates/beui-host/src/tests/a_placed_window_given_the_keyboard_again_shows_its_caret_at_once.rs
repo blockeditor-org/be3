@@ -23,7 +23,7 @@ fn a_placed_window_given_the_keyboard_again_shows_its_caret_at_once() {
         }
     });
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
-    harness.context().set_window_hosting(WindowHosting::Placed);
+    harness.context().windows().set_window_hosting(WindowHosting::Placed);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let at = harness.rect(harness.find("field")).center();

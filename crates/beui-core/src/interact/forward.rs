@@ -439,7 +439,7 @@ fn into_window(doc: &Document, home: WindowId, mut events: Vec<Forwarded>) -> Ve
         if event.window == home {
             continue;
         }
-        if let (Some(from), Some(to)) = (ctx.window_origin(event.window), ctx.window_origin(home)) {
+        if let (Some(from), Some(to)) = (ctx.windows().origin(event.window), ctx.windows().origin(home)) {
             event.pos += from - to;
             event.window = home;
         }

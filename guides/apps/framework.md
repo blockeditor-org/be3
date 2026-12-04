@@ -87,7 +87,7 @@ where it draws its own window.
 `Views` (`setup.get::<Views>()`) gives the platform each view's size, scale,
 placement and `FrameSpec`, and takes its `Report`: content, painted and
 floating rectangles, the overlays' dimming scrims and press claims. The app
-never paints scrims (`Context::hosts_scrims`): the host draws them over the
+never paints scrims (`Context::windows().hosts_scrims()`): the host draws them over the
 view's children, so a command palette dims program windows instead of hiding
 them. be-sdk-beui's `HeadlessApp` paints them itself. Under the rects its
 overlays paint (`floating_painted`, less the marks) the platform erases the

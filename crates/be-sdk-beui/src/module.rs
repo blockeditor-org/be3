@@ -227,7 +227,7 @@ impl beui::native::Program for ModuleProgram {
             let Some(shown) = module.shown(id.instance) else {
                 continue;
             };
-            let size = context.window_size(window).unwrap_or_default();
+            let size = context.windows().size(window).unwrap_or_default();
             let report = shown.host().in_view(be_sdk::View::window(id.view), || {
                 shown.floated(document, window, size)
             });

@@ -67,11 +67,11 @@ fn the_space_host_carries_the_main_window_its_program_asks_to_move() {
         .expect("the renderer loads");
     runner.frame(&mut Nowhere, SafeArea::default());
     assert_eq!(
-        context.window_size(WindowId::MAIN),
+        context.windows().size(WindowId::MAIN),
         Some(vec2(400.0, 300.0)),
         "space gives the main window the platform window's size"
     );
-    assert_eq!(context.window_placement(WindowId::MAIN), None);
+    assert_eq!(context.windows().placement(WindowId::MAIN), None);
 
     let middle = pos2(200.0, 150.0);
     for pressed in [true, false] {
@@ -85,7 +85,7 @@ fn the_space_host_carries_the_main_window_its_program_asks_to_move() {
     }
 
     let placement = context
-        .window_placement(WindowId::MAIN)
+        .windows().placement(WindowId::MAIN)
         .expect("the carry ends with the window placed");
     assert!(
         placement.0.starts_with("space "),

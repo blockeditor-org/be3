@@ -37,7 +37,7 @@ fn a_placed_window_focused_again_with_its_content_built_anew_gives_the_keyboard_
         }
     });
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
-    harness.context().set_window_hosting(WindowHosting::Placed);
+    harness.context().windows().set_window_hosting(WindowHosting::Placed);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let at = harness.rect(harness.find("second")).center();

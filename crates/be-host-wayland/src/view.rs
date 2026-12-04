@@ -49,7 +49,7 @@ pub fn WindowView(
     create_effect(move || {
         let origin = shown_in
             .and_then(|real| real.get())
-            .and_then(|window| with_document(|document| document.context()?.window_origin(window)))
+            .and_then(|window| with_document(|document| document.window_origin(window)))
             .map_or(Vec2::ZERO, |origin| origin.to_vec2());
         windows.placed(id, rect.get().translate(origin));
         if let Some(node) = catcher.try_get() {

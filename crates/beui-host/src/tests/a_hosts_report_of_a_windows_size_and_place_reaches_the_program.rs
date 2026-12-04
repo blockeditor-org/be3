@@ -60,5 +60,5 @@ fn a_hosts_report_of_a_windows_size_and_place_reaches_the_program() {
         output.window(window).map(|shown| shown.size),
         Some(vec2(200.0, 150.0))
     );
-    assert_eq!(harness.context().window_placement(window), Some(pose));
+    assert_eq!(harness.context().windows().placement(window), Some(pose));
 }

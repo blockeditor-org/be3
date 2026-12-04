@@ -139,7 +139,7 @@ pub(crate) fn above_embeds(node: NodeId, above: Prop<Option<crate::types::AboveE
 }
 
 pub(crate) fn to_host(window: crate::types::WindowId) -> Option<crate::types::HostTransform> {
-    try_with_document(|document| Some(document.context()?.layer_space(window)?.to_host)).flatten()
+    try_with_document(|document| Some(document.layer_space(window)?.to_host)).flatten()
 }
 
 pub(crate) fn arrow_focus(row: NodeRef, direction: Prop<Direction>) {

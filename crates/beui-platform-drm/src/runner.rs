@@ -223,11 +223,11 @@ pub fn run(launch: Launch) -> Result<(), Box<dyn Error>> {
         forced_scale.unwrap_or(1.0),
     )));
     let mut runner = Runner::new(launch);
-    let hosted = runner.context().opens_windows();
+    let hosted = runner.context().windows().opens_windows();
     outputs.borrow_mut().hosted = hosted;
     if !hosted {
-        runner.context().set_window_hosting(WindowHosting::Placed);
-        runner.context().set_shows_main(false);
+        runner.context().windows().set_window_hosting(WindowHosting::Placed);
+        runner.context().windows().set_shows_main(false);
     }
     let displays = Displays::default();
     let pictured = Rc::downgrade(&outputs);

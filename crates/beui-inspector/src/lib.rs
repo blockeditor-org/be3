@@ -417,7 +417,7 @@ pub struct Inspector {
 impl Inspector {
     pub fn new(ctx: &Context) -> Self {
         let state = OwnedStored::new(State::new(ctx));
-        let embeds_program = ctx.shows_main();
+        let embeds_program = ctx.windows().shows_main();
         let panel = panel::build(state.handle(), embeds_program);
         let toolbar = responsive::build(state.handle());
         Self {

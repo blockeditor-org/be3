@@ -234,7 +234,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
     );
     frame.screen_scale = context.simulation().screen_scale();
     frame.pixels_per_point = context.pixels_per_point() * frame.screen_scale;
-    frame.opens_windows = context.opens_windows();
+    frame.opens_windows = context.windows().opens_windows();
     be_host_runtime::begin_host_frame(frame);
 }
 

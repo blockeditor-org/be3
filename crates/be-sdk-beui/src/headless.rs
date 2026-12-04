@@ -107,7 +107,7 @@ impl HeadlessApp {
             .module()
             .with_handler(|handler| {
                 let runner = be_sdk_beui_platform_api::runtime().runner(handler)?;
-                runner.context().set_hosts_scrims(false);
+                runner.context().windows().set_hosts_scrims(false);
                 let windows: Vec<(ScreenPlacement, beui::WindowId)> = placements
                     .into_iter()
                     .filter_map(|placement| {

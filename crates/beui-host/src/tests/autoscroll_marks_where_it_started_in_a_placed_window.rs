@@ -37,7 +37,7 @@ fn autoscroll_marks_where_it_started_in_a_placed_window() {
         }
     });
     let mut harness = Harness::hosting_windows(document, VIEWPORT);
-    harness.context().set_window_hosting(WindowHosting::Placed);
+    harness.context().windows().set_window_hosting(WindowHosting::Placed);
     harness.frame(Vec::new());
     harness.report_window(crate::WindowReport::Rastered {
         window,

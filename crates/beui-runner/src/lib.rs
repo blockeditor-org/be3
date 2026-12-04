@@ -265,7 +265,7 @@ impl Runner {
             program,
             mut layers,
         } = launch;
-        context.set_window_hosting(beui_core::window::WindowHosting::None);
+        context.windows().set_window_hosting(beui_core::window::WindowHosting::None);
         context.accessibility().keep(options.accessibility_tree);
         for layer in &mut layers {
             layer.attach(&context);
@@ -645,10 +645,10 @@ impl Runner {
                 touch_emulation: self.context.simulation().touch_emulation(),
                 window_size: &|window| {
                     self.context
-                        .window_size(window)
+                        .windows().size(window)
                         .or((window == WindowId::MAIN).then_some(physical / scale))
                 },
-                layer_target: &|layer| self.context.layer_target(layer),
+                layer_target: &|layer| self.context.windows().layer_target(layer),
                 take: &mut |taken| match taken {
                     intake::Taken::Input(window, input, time) => {
                         self.program.input(window, input, time)
@@ -659,18 +659,18 @@ impl Runner {
             &mut self.events,
         );
         for report in self.intake.reports.drain(..) {
-            self.context.window_reported(report);
+            self.context.windows().report(report);
         }
-        let (screen, safe_area) = match self.context.opens_windows() {
+        let (screen, safe_area) = match self.context.windows().opens_windows() {
             true => (
                 self.context
-                    .window_size(WindowId::MAIN)
+                    .windows().size(WindowId::MAIN)
                     .unwrap_or(physical / scale),
                 SafeArea::default(),
             ),
             false => {
                 let screen = physical / scale;
-                self.context.window_reported(WindowReport::Resized {
+                self.context.windows().report(WindowReport::Resized {
                     window: WindowId::MAIN,
                     size: screen,
                 });
