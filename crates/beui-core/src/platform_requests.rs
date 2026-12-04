@@ -46,16 +46,19 @@ impl ContextRequests {
         self.share_sheet.get()
     }
 
+    /// Says whether the platform has a share sheet, as its runner finds.
     pub fn set_share_sheet(&self, sheet: bool) {
         self.share_sheet.set(sheet);
     }
 
+    /// Asks the platform to paste, unless a paste is asked already.
     pub fn request_paste(&self) {
         if self.paste.get().is_none() {
             self.paste.set(Some(PasteRequest::Asked));
         }
     }
 
+    /// Asks the platform for a paste the person typed (the platform's paste key).
     pub fn request_typed_paste(&self) {
         self.paste.set(Some(PasteRequest::Typed));
     }
@@ -83,6 +86,8 @@ impl ContextRequests {
         self.copy_watchers.borrow_mut().push(Rc::new(watcher));
     }
 
+    /// A view asks the platform to pick a file matching `filter`; the answer comes as
+    /// `file_picked`.
     pub fn pick_file(&self, filter: FileFilter) -> FilePickId {
         let id = FilePickId(self.next_file_pick.get() + 1);
         self.next_file_pick.set(id.0);
@@ -92,16 +97,19 @@ impl ContextRequests {
         id
     }
 
+    /// The platform answers the pick `id` asked for.
     pub fn file_picked(&self, id: FilePickId, pick: FilePick) {
         self.file_picks.borrow_mut().push((id, pick));
     }
 
+    /// The runner takes the answer to the pick `id`, once it has come.
     pub fn take_file_pick(&self, id: FilePickId) -> Option<FilePick> {
         let mut picks = self.file_picks.borrow_mut();
         let index = picks.iter().position(|(picked, _)| *picked == id)?;
         Some(picks.remove(index).1)
     }
 
+    /// A view asks the platform to save `file`; the answer comes as `file_saved`.
     pub fn save_file(&self, file: SavedFile) -> FileSaveId {
         let id = FileSaveId(self.next_file_save.get() + 1);
         self.next_file_save.set(id.0);
@@ -111,10 +119,12 @@ impl ContextRequests {
         id
     }
 
+    /// The platform answers the save `id` asked for.
     pub fn file_saved(&self, id: FileSaveId, save: FileSave) {
         self.file_saves.borrow_mut().push((id, save));
     }
 
+    /// The runner takes the answer to the save `id`, once it has come.
     pub fn take_file_save(&self, id: FileSaveId) -> Option<FileSave> {
         let mut saves = self.file_saves.borrow_mut();
         let index = saves.iter().position(|(saved, _)| *saved == id)?;
