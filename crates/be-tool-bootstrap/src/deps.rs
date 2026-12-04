@@ -5,15 +5,14 @@
 //! crates, packages and PDFium repositories their generators pin, is served from our CDN by its
 //! SHA-256, from the Bunny storage zone [`STORAGE`].
 //!
-//! [`ensure`], which ./scripts/verify, ./scripts/ci and ./scripts/buckify run before buck2 as they
-//! run the crates' lock step (lock.rs), pins what the declarations name and uploads what the zone
-//! lacks whenever [`STAMP`] is not the hash of what it reads. `./scripts/deps` runs the rest.
+//! [`ensure`], which ./scripts/verify, ./scripts/ci and ./scripts/buckify run before buck2 after the
+//! crates' lock step (lock.rs), pins what the declarations name and uploads each pinned file the CDN
+//! does not serve. `./scripts/deps` runs the rest.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use be_lib_sha256::{Digest as _, Sha256};
 use serde_json::{Map, Value};
 
 use crate::download::{download_verified, fetch_https, sha256_file};
@@ -28,8 +27,6 @@ pub use pinned::Pinned;
 
 pub const MANIFEST: &str = "third-party/dependencies.json";
 pub const LOCK: &str = "third-party/dependencies.lock.json";
-/// The hash of what [`ensure`] last brought into step: [`stamped`].
-pub const STAMP: &str = "third-party/dependencies.sha256";
 /// Where a hosted file is served, by its SHA-256, as third-party/dependencies.bzl's `CDN` says.
 pub const CDN: &str = "https://be-deps.b-cdn.net/";
 /// The storage zone behind [`CDN`].
@@ -41,20 +38,20 @@ const USAGE: &str = "Usage: ./scripts/deps COMMAND
                            release, where its check says how to find one), then lock
   outdated                 list newer releases, and what cargo would update
   pin NAME FILE PATH       pin PATH as FILE of NAME, a dependency with no URL (one we build)
-  mirror                   upload every hosted file the storage zone lacks
+  mirror                   ask the CDN for every hosted file, and upload what it lacks
   check                    ask the CDN for every hosted file
   url NAME [FILE]          print where a file is downloaded from, its SHA-256 and size";
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments.as_slice() {
-        ["lock"] => ensure_with(false, true).map(|()| ExitCode::SUCCESS),
+        ["lock"] => ensure(false).map(|()| ExitCode::SUCCESS),
         ["update", name] => update(name, None),
         ["update", name, version] => update(name, Some(version)),
         ["outdated"] => check::outdated(),
         ["pin", name, file, path] => pin(name, file, Path::new(path)),
-        ["mirror"] => mirror_all(),
-        ["check"] => check::hosted(),
+        ["mirror"] => publish_all(false),
+        ["check"] => publish_all(true),
         ["url", name] => print_url(name, ""),
         ["url", name, file] => print_url(name, file),
         _ => Err(USAGE.to_owned()),
@@ -408,47 +405,34 @@ fn relock(manifest: &BTreeMap<String, Declared>, lock: &mut Lock) -> Result<bool
     Ok(*lock != before)
 }
 
-/// Every file the stamp covers, which together say what is pinned.
-const STAMPED: [&str; 6] = [
-    MANIFEST,
-    LOCK,
-    "Cargo.lock",
-    be_lib_crate_pins::DOWNLOADS_PATH,
-    pinned::PACKAGES,
-    pinned::PDFIUM,
-];
-
-/// The hash of [`STAMPED`], with lines ended with \n so a checkout on Windows hashes the same.
-fn stamped() -> Result<String> {
-    let mut hasher = Sha256::new();
-    for path in STAMPED {
-        let text = std::fs::read_to_string(repository().join(path))
-            .map_err(|error| format!("could not read {path}: {error}"))?
-            .replace("\r\n", "\n");
-        hasher.update(format!("{path}\n{}\n", text.len()));
-        hasher.update(text);
-    }
-    Ok(be_lib_sha256::finish(hasher))
+/// The hosted files the CDN was seen to serve, by SHA-256, one a line. A name that is its
+/// content's hash goes on serving the same bytes, as nothing deletes it, so each is asked about once
+/// in a checkout.
+fn served_path() -> PathBuf {
+    cache().join("served")
 }
 
-fn recorded() -> String {
-    std::fs::read_to_string(repository().join(STAMP))
+fn read_served() -> BTreeSet<String> {
+    std::fs::read_to_string(served_path())
         .unwrap_or_default()
         .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with('#'))
-        .unwrap_or_default()
-        .to_owned()
+        .filter(|line| is_sha256(line))
+        .map(str::to_owned)
+        .collect()
 }
 
-/// Brings the lock and the storage zone into step with what is declared and pinned, unless the
-/// stamp says they are; under `check` it fails instead. Needs the network, and the zone's key to
-/// upload.
+fn write_served(served: &BTreeSet<String>) -> Result<()> {
+    std::fs::create_dir_all(cache()).map_err(|error| format!("could not create {}: {error}", cache().display()))?;
+    let text: String = served.iter().map(|sha256| format!("{sha256}\n")).collect();
+    write_if_changed(&served_path(), text.as_bytes())?;
+    Ok(())
+}
+
+/// Pins what third-party/dependencies.json declares, then makes sure our CDN serves every hosted
+/// file pinned anywhere ([`publish`]); under `check` it fails instead of pinning or uploading.
+/// ./scripts/verify, ./scripts/ci and ./scripts/buckify run it before buck2, after the crates'
+/// lock step.
 pub fn ensure(check: bool) -> Result<()> {
-    ensure_with(check, false)
-}
-
-fn ensure_with(check: bool, forced: bool) -> Result<()> {
     let manifest_value = read_json(MANIFEST)?;
     let manifest = parse_manifest(&manifest_value)?;
     lint(&manifest)?;
@@ -464,50 +448,60 @@ fn ensure_with(check: bool, forced: bool) -> Result<()> {
     let manifest_text = std::fs::read_to_string(repository().join(MANIFEST)).unwrap_or_default();
     let mut lock = read_lock()?;
     let (fetch, unpinned) = stale(&manifest, &lock);
-    let current = recorded() == stamped()?
-        && manifest_text.replace("\r\n", "\n") == canonical
-        && fetch.is_empty()
-        && unpinned.is_empty();
-    if current && !forced {
+    if manifest_text.replace("\r\n", "\n") != canonical || !fetch.is_empty() || !unpinned.is_empty() {
+        if check {
+            return Err(format!(
+                "Out of date: {LOCK} with {MANIFEST}. Run ./scripts/deps lock, which pins and uploads \
+                 what it declares."
+            ));
+        }
+        write_if_changed(&repository().join(MANIFEST), canonical.as_bytes())?;
+        if relock(&manifest, &mut lock)? {
+            write_if_changed(&repository().join(LOCK), render_lock(&lock).as_bytes())?;
+            eprintln!("Updated {LOCK}.");
+        }
+    }
+    publish(&manifest, &lock, check, false)
+}
+
+/// Makes sure our CDN serves every hosted file: asks it about each it was not seen to serve
+/// before ([`served_path`]), or about every one `again`, and uploads what it lacks, which needs the
+/// storage zone's key; under `check` it fails naming them instead.
+fn publish(manifest: &BTreeMap<String, Declared>, lock: &Lock, check: bool, again: bool) -> Result<()> {
+    let pinned = pinned::all(manifest, lock)?;
+    let mut served = if again { BTreeSet::new() } else { read_served() };
+    let unknown: Vec<&Pinned> = pinned.iter().filter(|each| !served.contains(&each.sha256)).collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    let found = check::served(&unknown)?;
+    let missing: Vec<&Pinned> = unknown.into_iter().filter(|each| !found.contains(&each.sha256)).collect();
+    served.extend(found);
+    write_served(&served)?;
+    if missing.is_empty() {
         return Ok(());
     }
     if check {
         return Err(format!(
-            "Out of date: {LOCK}, or the files on our CDN, with what is declared and pinned ({STAMP} \
-             is not the hash of them). Run ./scripts/deps lock, which pins and uploads them."
+            "Our CDN lacks {} pinned files, which ./scripts/deps lock uploads:\n  {}",
+            missing.len(),
+            missing.iter().map(|each| format!("{CDN}{} ({})", each.sha256, each.what)).collect::<Vec<_>>().join("\n  ")
         ));
     }
-    write_if_changed(&repository().join(MANIFEST), canonical.as_bytes())?;
-    if relock(&manifest, &mut lock)? {
-        write_if_changed(&repository().join(LOCK), render_lock(&lock).as_bytes())?;
-        eprintln!("Updated {LOCK}.");
-    }
-    mirror(&manifest, &lock)?;
-    write_stamp()
+    storage::upload(&missing).map_err(|error| {
+        format!("Our CDN lacks {} pinned files, such as {}, and uploading them failed: {error}", missing.len(), missing[0].what)
+    })?;
+    served.extend(missing.iter().map(|each| each.sha256.clone()));
+    write_served(&served)
 }
 
-fn write_stamp() -> Result<()> {
-    let stamp = format!(
-        "# The SHA-256 of what pins the third-party dependencies, when ./scripts/deps last pinned and\n\
-         # uploaded them (crates/be-tool-bootstrap/src/deps.rs). ./scripts/verify does it again when\n\
-         # it differs.\n{}\n",
-        stamped()?
-    );
-    write_if_changed(&repository().join(STAMP), stamp.as_bytes())?;
-    Ok(())
-}
-
-/// Uploads every hosted file the zone lacks.
-fn mirror(manifest: &BTreeMap<String, Declared>, lock: &Lock) -> Result<()> {
-    let pinned = pinned::all(manifest, lock)?;
-    storage::upload_missing(&pinned)
-}
-
-fn mirror_all() -> Result<ExitCode> {
+/// `./scripts/deps mirror` and `check`: asks the CDN about every hosted file, and uploads what it
+/// lacks unless `check`.
+fn publish_all(check: bool) -> Result<ExitCode> {
     let manifest = read_manifest()?;
     let lock = read_lock()?;
-    mirror(&manifest, &lock)?;
-    write_stamp()?;
+    publish(&manifest, &lock, check, true)?;
+    println!("The CDN serves every hosted file.");
     Ok(ExitCode::SUCCESS)
 }
 
@@ -549,7 +543,7 @@ fn update(name: &str, version: Option<&str>) -> Result<ExitCode> {
         eprintln!("{each}: {} -> {version}", declared.version);
     }
     write_if_changed(&repository().join(MANIFEST), json::render(&value).as_bytes())?;
-    ensure_with(false, true)?;
+    ensure(false)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -572,7 +566,7 @@ fn pin(name: &str, file: &str, path: &Path) -> Result<ExitCode> {
     entry.0.clone_from(&declared.version);
     entry.1.insert(file.to_owned(), pinned);
     write_if_changed(&repository().join(LOCK), render_lock(&lock).as_bytes())?;
-    ensure_with(false, true)?;
+    ensure(false)?;
     Ok(ExitCode::SUCCESS)
 }
 
