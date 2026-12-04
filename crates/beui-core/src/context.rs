@@ -386,7 +386,7 @@ impl Context {
         self.inner.animating.set(false);
         self.inner.simulation.mouse_viewport.set(None);
         self.inner.paint.shown.set(None);
-        let keyboard = self.keyboard_rect();
+        let keyboard = self.software_keyboard().rect();
         let (events, wake, toggled) =
             match self.inner.simulation.input_simulation.borrow_mut().as_mut() {
                 Some(simulation) => {
@@ -397,7 +397,7 @@ impl Context {
                 None => (events, None, false),
             };
         if toggled {
-            self.toggle_keyboard();
+            self.software_keyboard().toggle();
         }
         if let Some(delay) = wake {
             self.request_repaint_after(delay);
@@ -976,22 +976,6 @@ impl Context {
         self.request_repaint();
     }
 
-    pub fn enable_keyboard(&self) {
-        self.inner.keyboard.borrow_mut().enable();
-    }
-
-    pub fn keyboard_enabled(&self) -> bool {
-        self.inner.keyboard.borrow().enabled()
-    }
-
-    pub fn keyboard_attached(&self) -> bool {
-        self.inner.keyboard.borrow().attached()
-    }
-
-    pub fn set_keyboard_attached(&self, attached: bool) {
-        self.inner.keyboard.borrow_mut().set_attached(attached);
-    }
-
     pub fn touchscreen_attached(&self) -> bool {
         self.inner.touchscreen.get()
     }
@@ -1000,37 +984,14 @@ impl Context {
         self.inner.touchscreen.set(attached);
     }
 
-    pub fn keyboard_share(&self) -> f32 {
-        self.inner.keyboard.borrow().share()
-    }
-
-    pub fn set_keyboard_share(&self, share: f32) {
-        if self.inner.keyboard.borrow_mut().set_share(share) {
-            self.request_repaint();
-        }
-    }
-
-    pub fn toggle_keyboard(&self) {
-        self.inner.keyboard.borrow_mut().toggle();
-        self.request_repaint();
-    }
-
-    pub fn close_keyboard(&self) {
-        self.inner.keyboard.borrow_mut().close();
-        self.request_repaint();
-    }
-
-    pub fn keyboard_rect(&self) -> Option<Rect> {
-        self.inner.keyboard.borrow().rect()
-    }
-
     pub(crate) fn keyboard_trimmed(&self, window: WindowId, rect: Rect) -> Rect {
         self.inner.keyboard.borrow().trimmed(window, rect)
     }
 
-    pub fn type_events(&self, events: impl IntoIterator<Item = beui_types::Input>) {
-        self.inner.keyboard.borrow_mut().type_events(events);
-        self.request_repaint();
+    /// The software keyboard the context shows: whether it is enabled and attached, its share
+    /// of the window and where it is, and what it types.
+    pub fn software_keyboard(&self) -> SoftwareKeyboard<'_> {
+        SoftwareKeyboard { context: self }
     }
 
     pub(crate) fn keyboard<R>(
@@ -1503,5 +1464,57 @@ pub fn scale_shape(shape: &mut Shape, scale: f32) {
             *rotation = rotation.scaled(scale);
             *clip = clip.scaled(scale);
         }
+    }
+}
+
+/// The software keyboard a context shows (`Context::software_keyboard`).
+pub struct SoftwareKeyboard<'a> {
+    context: &'a Context,
+}
+
+impl SoftwareKeyboard<'_> {
+    pub fn enable(&self) {
+        self.context.inner.keyboard.borrow_mut().enable();
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.context.inner.keyboard.borrow().enabled()
+    }
+
+    pub fn attached(&self) -> bool {
+        self.context.inner.keyboard.borrow().attached()
+    }
+
+    pub fn set_attached(&self, attached: bool) {
+        self.context.inner.keyboard.borrow_mut().set_attached(attached);
+    }
+
+    pub fn share(&self) -> f32 {
+        self.context.inner.keyboard.borrow().share()
+    }
+
+    pub fn set_share(&self, share: f32) {
+        if self.context.inner.keyboard.borrow_mut().set_share(share) {
+            self.context.request_repaint();
+        }
+    }
+
+    pub fn toggle(&self) {
+        self.context.inner.keyboard.borrow_mut().toggle();
+        self.context.request_repaint();
+    }
+
+    pub fn close(&self) {
+        self.context.inner.keyboard.borrow_mut().close();
+        self.context.request_repaint();
+    }
+
+    pub fn rect(&self) -> Option<Rect> {
+        self.context.inner.keyboard.borrow().rect()
+    }
+
+    pub fn type_events(&self, events: impl IntoIterator<Item = beui_types::Input>) {
+        self.context.inner.keyboard.borrow_mut().type_events(events);
+        self.context.request_repaint();
     }
 }

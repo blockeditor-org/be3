@@ -240,11 +240,11 @@ It is three pieces:
   does it for every document.
 - `beui_core::software_keyboard`: whether it shows and where.
 
-**Where it shows.** A context shows it only after `Context::enable_keyboard`,
+**Where it shows.** A context shows it only after `Context::software_keyboard().enable()`,
 which the runner calls unless `Platform::shows_keyboard` says the platform has
 its own (Android, the web, an app's host). It is a document of its own, shown
 after the program. Normally `Document::show` takes its height
-(`Context::set_keyboard_share`) off the bottom of the window the focused field
+(`Context::software_keyboard().set_share`) off the bottom of the window the focused field
 is in, lays that window's content out above it, and paints the keyboard there
 (`Context::draw_into`). Where windows open (`Context::opens_windows`, as in
 space) it takes nothing off the screen and shows in a `Window` with

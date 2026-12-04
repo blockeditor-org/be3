@@ -22,8 +22,8 @@ fn the_on_screen_keyboard_opens_along_the_foot_of_its_fields_window() {
         }
     });
     let mut test = DocumentTest::hosting_windows(document, WIDE);
-    test.context().enable_keyboard();
-    test.context().set_keyboard_attached(false);
+    test.context().software_keyboard().enable();
+    test.context().software_keyboard().set_attached(false);
     test.frame(Vec::new());
     test.frame(Vec::new());
     let at = test.rect_of("field").center();
@@ -43,7 +43,7 @@ fn the_on_screen_keyboard_opens_along_the_foot_of_its_fields_window() {
     test.frame(Vec::new());
     let keyboard = test
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("tapping the field opens the keyboard");
     assert_eq!(
         keyboard.bottom(),

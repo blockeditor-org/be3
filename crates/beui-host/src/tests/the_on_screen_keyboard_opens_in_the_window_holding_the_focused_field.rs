@@ -24,8 +24,8 @@ fn the_on_screen_keyboard_opens_in_the_window_holding_the_focused_field() {
         }
     });
     let mut harness = Harness::hosting_windows(document, WIDE_VIEWPORT);
-    harness.context().enable_keyboard();
-    harness.context().set_keyboard_attached(false);
+    harness.context().software_keyboard().enable();
+    harness.context().software_keyboard().set_attached(false);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
 
@@ -36,7 +36,7 @@ fn the_on_screen_keyboard_opens_in_the_window_holding_the_focused_field() {
     harness.frame(Vec::new());
     let keyboard = harness
         .context()
-        .keyboard_rect()
+        .software_keyboard().rect()
         .expect("tapping the field opens the keyboard");
     assert_eq!(
         keyboard.bottom(),
