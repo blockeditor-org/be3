@@ -1098,7 +1098,7 @@ impl Compositor {
 
     fn show_painted(&mut self, context: &Context) {
         let open = self.server.state.windows();
-        let unpainted: Vec<_> = match context.seen() {
+        let unpainted: Vec<_> = match context.pacing().seen() {
             true => Vec::new(),
             false => open.iter().copied().filter(|id| self.shown(*id)).collect(),
         };
@@ -1252,8 +1252,8 @@ impl Compositor {
             context.request_repaint();
         }
         let awaits = (self.server.state.presentation).awaits_frame(|id| self.shown(id));
-        if !context.seen() && awaits {
-            context.request_repaint_after(context.refresh_interval().unwrap_or(UNSEEN_REFRESH));
+        if !context.pacing().seen() && awaits {
+            context.request_repaint_after(context.pacing().refresh_interval().unwrap_or(UNSEEN_REFRESH));
         }
         if let Some(watch) = &self.watch {
             watch.resume();

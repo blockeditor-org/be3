@@ -546,7 +546,7 @@ impl Runner {
             self.native = scale;
         }
         if let Some(interval) = self.reports.take_refresh() {
-            self.context.set_refresh_interval(Some(interval));
+            self.context.pacing().set_refresh_interval(Some(interval));
         }
         if let Some(attached) = self.reports.take_keyboard() {
             self.platform_keyboard = Some(attached);
@@ -589,9 +589,9 @@ impl Runner {
         self.context.set_pixels_per_point(pixels_per_point);
         let scale = self.context.pixels_per_point();
         rendering.set_vsync(paced.is_none());
-        self.context.set_next_present(paced.or_else(|| {
+        self.context.pacing().set_next_present(paced.or_else(|| {
             self.context
-                .refresh_interval()
+                .pacing().refresh_interval()
                 .map(|interval| started + interval)
         }));
         let mut now = match paced {
@@ -680,7 +680,7 @@ impl Runner {
         let events = next_batch(&mut self.events);
         let seen = (!self.occluded && visible.is_some())
             || self.layers.iter().any(|layer| layer.wants_sight());
-        self.context.set_seen(seen);
+        self.context.pacing().set_seen(seen);
         self.context.accessibility().set_viewport(screen);
         let program = &mut self.program;
         let mut output = self.context.run_with(events, view.now, |context| {
@@ -801,7 +801,7 @@ impl Runner {
                 false
             }
         };
-        self.context.note_prepared(std::time::Instant::now());
+        self.context.pacing().note_prepared(std::time::Instant::now());
         let mut frame = Frame {
             pending,
             deferred: !self.events.is_empty()

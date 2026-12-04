@@ -507,9 +507,9 @@ impl RootShell {
         let origin = *self.origin.get_or_insert_with(Instant::now);
         let since = |at: Instant| at.saturating_duration_since(origin);
         self.clock.begin_frame(
-            context.next_present().map(since),
-            context.refresh_interval(),
-            context.last_prepared().map(since),
+            context.pacing().next_present().map(since),
+            context.pacing().refresh_interval(),
+            context.pacing().last_prepared().map(since),
         );
         self.pass += 1;
         if self.painting

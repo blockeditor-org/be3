@@ -61,6 +61,7 @@ struct Inner {
 }
 
 pub use crate::context_accessibility::ContextAccessibility;
+pub use crate::pacing::Pacing;
 pub use crate::platform_requests::ContextRequests;
 pub use crate::simulation::{InputSimulation, Simulation};
 
@@ -191,36 +192,10 @@ impl Context {
         }
     }
 
-    pub fn set_seen(&self, seen: bool) {
-        self.inner.pacing.seen.set(seen);
-    }
-
-    pub fn seen(&self) -> bool {
-        self.inner.pacing.seen.get()
-    }
-
-    pub fn set_refresh_interval(&self, interval: Option<Duration>) {
-        self.inner.pacing.refresh_interval.set(interval);
-    }
-
-    pub fn refresh_interval(&self) -> Option<Duration> {
-        self.inner.pacing.refresh_interval.get()
-    }
-
-    pub fn set_next_present(&self, at: Option<Instant>) {
-        self.inner.pacing.next_present.set(at);
-    }
-
-    pub fn next_present(&self) -> Option<Instant> {
-        self.inner.pacing.next_present.get()
-    }
-
-    pub fn note_prepared(&self, at: Instant) {
-        self.inner.pacing.prepared.set(Some(at));
-    }
-
-    pub fn last_prepared(&self) -> Option<Instant> {
-        self.inner.pacing.prepared.get()
+    /// How the context's frames are paced: whether its window is seen, the display's refresh
+    /// interval, and when the next present and the last prepared frame are.
+    pub fn pacing(&self) -> &Pacing {
+        &self.inner.pacing
     }
 
     pub fn publish_actions(&self, group: ActionGroup) {

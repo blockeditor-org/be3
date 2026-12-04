@@ -218,7 +218,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
     let mut frame = Frame {
         now: Some(context.now()),
         wall: Some(beui::reactive::wall_clock()),
-        seen: context.seen(),
+        seen: context.pacing().seen(),
         clock_stopped: context.clock_stopped(),
         presents_late: context.presents_late(),
         held: context.held(),
