@@ -471,7 +471,7 @@ impl TextNode {
         let ctx = painter.ctx();
         let key = (
             ctx.pixels_per_point(),
-            ctx.font_generation(),
+            ctx.fonts_generation(),
             self.line_height,
         );
         if galleys.key != Some(key) {
@@ -512,7 +512,7 @@ impl TextNode {
             },
             line_height: self.line_height,
             scale: ctx.pixels_per_point(),
-            generation: ctx.font_generation(),
+            generation: ctx.fonts_generation(),
         };
         let mut previous = self.shaped.borrow_mut().take();
         if let Some(shaped) = &previous

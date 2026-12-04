@@ -1094,6 +1094,8 @@ impl Context {
         self.inner.preferences.get().resolve()
     }
 
+    /// The motion of the preferences the platform gives every document; a view reads its own
+    /// document's, `Document::motion`, which a document's own layers may change.
     pub fn motion(&self) -> beui_types::Motion {
         self.preferences().motion
     }
@@ -1478,6 +1480,8 @@ impl Context {
         matched
     }
 
+    /// The pixels per point that apply now, as the platform and what draws read them; views
+    /// read the ones their document was shown at, `Document::pixels_per_point`.
     pub fn pixels_per_point(&self) -> f32 {
         self.inner.scale.applied()
     }
@@ -1510,6 +1514,8 @@ impl Context {
         self.inner.simulation.screen_simulation.get()
     }
 
+    /// The simulated screen's scale the inspector set; views read the one their document is
+    /// shown at, `Document::screen_scale`.
     pub fn screen_scale(&self) -> f32 {
         self.inner.simulation.screen_scale.get()
     }
@@ -1617,10 +1623,6 @@ impl Context {
     }
 
     pub(crate) fn fonts_generation(&self) -> u64 {
-        self.inner.fonts.borrow_mut().generation()
-    }
-
-    pub(crate) fn font_generation(&self) -> u64 {
         self.inner.fonts.borrow_mut().generation()
     }
 
