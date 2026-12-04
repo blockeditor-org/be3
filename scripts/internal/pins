@@ -38,15 +38,14 @@ cargo_size_aarch64_pc_windows_msvc='16125527'
 # binary, which is also its name at https://be3-ci.b-cdn.net/bootstrap/<sha256>.
 # CI uploads and pins a new release when the binaries built from the checkout
 # are not these (guides/bootstrap.md).
-bootstrap_sha256_x86_64_unknown_linux_gnu='9401e41174a049330286cb44e0a0d0e656d20e8bc384320883232936ec43d4b2'
-bootstrap_sha256_aarch64_unknown_linux_gnu='4ef02f7b21f7eea8a83ad5a8c9bf1bbbc58bbe6872ad027368783ce5f6cc5271'
-bootstrap_sha256_x86_64_apple_darwin='9b8c3ea61c595a723c9572b14a2e15e6335e8a40b14c2fd5f525c3384f5e7793'
-bootstrap_sha256_aarch64_apple_darwin='71f73610b4c5dab211cfc47fe4780407e351327fe39b4491894020f0f30aa14b'
-bootstrap_sha256_x86_64_pc_windows_msvc='7f996fa1847c52378b111f21bb4c704af1a78be665cce8466d4c3a1741e9c17a'
-bootstrap_sha256_aarch64_pc_windows_msvc='a59c4683dc94baca6b150aad42eca57a5e582e91ab3bdf63478d47c723b24a4a'
+bootstrap_sha256_x86_64_unknown_linux_gnu='33ffde02794bf6c095bf09dfb792b896419415162135c35dd146e0cb95543667'
+bootstrap_sha256_aarch64_unknown_linux_gnu='15522a5e5f7411702e1940bb247bea41a34dc01ea890eb4b310f6f10d86b0f1f'
+bootstrap_sha256_x86_64_apple_darwin='49e1b7a924119f0cbb6c9c5bd3d6a5211de78bf389d976675839b6be4f2e2d18'
+bootstrap_sha256_aarch64_apple_darwin='b73dc1deff3920c42d80ae296f633e81d564f5f057c1a7934a266e626c1ccc0e'
+bootstrap_sha256_x86_64_pc_windows_msvc='b94b0c5218449a1a053072bb0022cb719ba96d697ddeb28da6ce15d10d600971'
+bootstrap_sha256_aarch64_pc_windows_msvc='ee7b917b4a4b7e6bbf5532a50c194355efa663cc13b7750ae59ce01493bf0cdf'
 
 # bootstrap_from='cargo', added by hand to a change that needs the checkout's
 # own bootstrap, has every script build crates/be-tool-bootstrap with cargo and
 # run that, as BE3_BOOTSTRAP=cargo does (guides/bootstrap.md). CI removes the
 # line in the commit that pins the release built from that change.
-bootstrap_from='cargo'
