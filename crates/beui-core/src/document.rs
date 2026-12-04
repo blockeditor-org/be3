@@ -794,8 +794,10 @@ impl Document {
         &self.input
     }
 
-    /// The motion the document's preferences ask for now. Views read it here; a platform
-    /// reads the motion of the preferences it gives every document on `Context::motion`.
+    /// The motion the document's preferences ask for now: the common read, as a component that
+    /// starts an animation reads it, so it stays on `Document`; following it as it changes is
+    /// `preference_state().watch_motion()`. A platform reads the motion of the preferences it
+    /// gives every document on `Context::motion`.
     pub fn motion(&self) -> beui_types::Motion {
         self.preferences.motion()
     }

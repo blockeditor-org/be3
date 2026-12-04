@@ -55,7 +55,7 @@ back instead of a frozen screen.
 
 After the display settings' "Turn off screens after", `Windows::idle()` turns true and be-host
 hands it to `DisplayControl::set_blanked`, which turns the CRTCs off. The compositor counts idle
-time on the frame clock from frames that carried input (`Document::input_frames`), held back by a
+time on the frame clock from frames that carried input (`Document::input().frames()`), held back by a
 shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way.
 
 The input that wakes the screens reaches nothing: the platform's `WakeGate` (`wake.rs`) drops it,

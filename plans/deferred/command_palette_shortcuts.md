@@ -14,7 +14,7 @@ focused instance leaves a key unhandled. Two ways:
    keys, and it changes the "one input path" in guides/beui_keyboard.md.
 2. **Extend intercepted keys to ancestors.** An instance's intercepting actions
    already name chords the host offers it ahead of whatever is focused
-   (`Document::intercepted_keys`, `Input::InterceptedKey`), but be-host takes
+   (`Document::input().intercepted_keys()`, `Input::InterceptedKey`), but be-host takes
    them only from the shell's frame. Taking them from every ancestor of the
    focused instance needs no round trip, at the cost that an ancestor's
    intercepted chord always wins over the focused app.

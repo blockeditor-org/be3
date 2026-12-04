@@ -383,7 +383,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   question while display settings wait to be kept (`host.displays`), with
   times on the root's clock. What the root
   copies it puts on the window's clipboard (`Context::copy`), and each paste it
-  asks for it reads there (`Context::read_clipboard`) and hands back with the
+  asks for it reads there (`Context::requests().read_clipboard`) and hands back with the
   next frame. `drive
   paint` asks the root for its paintings and places each where its layer
   shows it.

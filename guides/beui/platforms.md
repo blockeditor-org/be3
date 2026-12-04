@@ -172,8 +172,8 @@ are in `be-lib-ui-types/src/clipboard.rs`; standard ones keep their MIME type
 carries a clip translates them without decoding it: be-host-runtime does for an
 instance in a checkout on every path a clip crosses (a copy, a render on
 request, a drag, a paste into a screen). `reactive::copy(Clip)` or
-`Context::copy` writes; `Context::watch_copies` hears every copy, and
-`Context::read_clipboard` reads a format for the program itself;
+`Context::requests().copy` writes; `requests().watch_copies` hears every copy, and
+`requests().read_clipboard` reads a format for the program itself;
 be-host-wayland bridges the Wayland clipboard with these two.
 
 A platform keeps the clip it last copied (`HeldClip`) and answers pastes from it
@@ -246,7 +246,7 @@ Ctrl+V unanswered gets no paste on the web.
 `reactive::share(Clip)` hands a clip to the platform's share sheet, and
 `reactive::use_share_sheet()` says whether there is one: show a Share control
 only while it is true. The native core keeps the clip until the end of the frame
-(`Document::share`, `Context::share`, `FrameOutput::shared`), when the runner
+(`Document::share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
 calls `PlatformServices::share`, where `has_share_sheet`, read each frame, says
 there is a sheet. Call it from the press: the web shares only within a user
 gesture, which the end of the press's frame still is. The web

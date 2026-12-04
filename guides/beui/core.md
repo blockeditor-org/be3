@@ -376,6 +376,12 @@ each a crate-private field of `Document`:
 `focused_node`, ...) stay the one way in; put new state of such a concern in
 its struct, not on `Document`.
 
+Views read a document's input on `Document::input()` (focus, keyboard, touch,
+modifiers, intercepted keys), follow its preferences as they change on
+`Document::preference_state()`, and read its frames' measurements on
+`Document::performance()`; a platform answers the program's clipboard, share
+sheet and file dialogs on `Context::requests()`.
+
 What is `Document`'s own is split by file into child modules of `document`,
 each an `impl Document`: `document/frame.rs` (a frame's phases,
 `show_content`), `document/layout_loop.rs` (laying out until settled),
