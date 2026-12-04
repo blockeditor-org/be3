@@ -155,7 +155,7 @@ pub fn type_events(events: Vec<beui_types::Input>) {
 pub fn request_typed_paste() {
     with_document(|document| {
         if let Some(context) = document.context() {
-            context.request_typed_paste();
+            context.requests().request_typed_paste();
         }
     });
 }

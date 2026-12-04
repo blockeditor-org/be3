@@ -611,7 +611,7 @@ impl Document {
         let share_sheet = self
             .viewport
             .as_ref()
-            .is_some_and(|(ctx, _, _)| ctx.has_share_sheet());
+            .is_some_and(|(ctx, _, _)| ctx.requests().has_share_sheet());
         self.share_sheet.set(share_sheet);
         let size = self
             .viewport

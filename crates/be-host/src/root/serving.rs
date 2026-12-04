@@ -1618,12 +1618,12 @@ pub(super) fn clipboard(
             .collect();
         // A copy none of whose items can be read leaves the clipboard as it was.
         if !items.is_empty() {
-            context.copy(Clip::items(items));
+            context.requests().copy(Clip::items(items));
         }
     }
     for (id, formats) in root.take_pastes() {
         let pasted = Rc::clone(pasted);
-        context.read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
+        context.requests().read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
     }
 }
 

@@ -11,7 +11,7 @@ fn a_lazy_representation_renders_only_when_the_host_asks() {
         Windowed::empty().hooked(move |context| {
             if copy.take().is_some() {
                 let counted = counted.clone();
-                context.copy(beui_core::clipboard::Clip::text("plain").with_lazy(
+                context.requests().copy(beui_core::clipboard::Clip::text("plain").with_lazy(
                     "image/png",
                     move |answer| {
                         *counted.borrow_mut() += 1;

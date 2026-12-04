@@ -2973,9 +2973,9 @@ impl Program for Seeing {
         if let Some((request, kinds)) = self.1.borrow_mut().take() {
             context.accept_pastes(&kinds);
             match request {
-                crate::native::PasteRequest::Asked => context.request_paste(),
-                crate::native::PasteRequest::Shortcut { plain } => context.paste_shortcut(plain),
-                crate::native::PasteRequest::Typed => context.request_typed_paste(),
+                crate::native::PasteRequest::Asked => context.requests().request_paste(),
+                crate::native::PasteRequest::Shortcut { plain } => context.requests().paste_shortcut(plain),
+                crate::native::PasteRequest::Typed => context.requests().request_typed_paste(),
             }
         }
     }

@@ -50,24 +50,24 @@ impl Requests {
     /// Hands the frame's clipboard, share and paste requests to `ctx`.
     pub(crate) fn send_clipboard(&mut self, ctx: &Context) {
         if let Some(clip) = self.copied.take() {
-            ctx.copy(clip);
+            ctx.requests().copy(clip);
         }
         if let Some(clip) = self.shared.take() {
-            ctx.share(clip);
+            ctx.requests().share(clip);
         }
         if std::mem::take(&mut self.paste) {
-            ctx.request_paste();
+            ctx.requests().request_paste();
         }
     }
 
     /// Opens the file dialogs asked for since the last frame.
     pub(crate) fn send_file_dialogs(&mut self, ctx: &Context) {
         for (filter, picked) in std::mem::take(&mut self.unsent_picks) {
-            let id = ctx.pick_file(filter);
+            let id = ctx.requests().pick_file(filter);
             self.waiting_picks.push((id, picked));
         }
         for (file, saved) in std::mem::take(&mut self.unsent_saves) {
-            let id = ctx.save_file(file);
+            let id = ctx.requests().save_file(file);
             self.waiting_saves.push((id, saved));
         }
     }
@@ -77,13 +77,13 @@ impl Requests {
     pub(crate) fn answered_file_dialogs(&mut self, ctx: &Context) -> Vec<Box<dyn FnOnce()>> {
         let mut delivered: Vec<Box<dyn FnOnce()>> = Vec::new();
         for (id, picked) in std::mem::take(&mut self.waiting_picks) {
-            match ctx.take_file_pick(id) {
+            match ctx.requests().take_file_pick(id) {
                 Some(pick) => delivered.push(Box::new(move || picked(pick))),
                 None => self.waiting_picks.push((id, picked)),
             }
         }
         for (id, saved) in std::mem::take(&mut self.waiting_saves) {
-            match ctx.take_file_save(id) {
+            match ctx.requests().take_file_save(id) {
                 Some(save) => delivered.push(Box::new(move || saved(save))),
                 None => self.waiting_saves.push((id, saved)),
             }

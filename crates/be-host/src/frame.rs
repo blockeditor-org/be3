@@ -164,7 +164,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
         let mut waiting = waiting.borrow_mut();
         waiting
             .picks
-            .retain_mut(|(id, slot)| match context.take_file_pick(*id) {
+            .retain_mut(|(id, slot)| match context.requests().take_file_pick(*id) {
                 Some(pick) => {
                     picked.extend(slot.take().map(|deliver| (deliver, pick)));
                     false
@@ -172,7 +172,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
                 None => true,
             });
         for (id, deliver) in std::mem::take(&mut waiting.saves) {
-            match context.take_file_save(id) {
+            match context.requests().take_file_save(id) {
                 Some(save) => saved.push((deliver, save)),
                 None => waiting.saves.push((id, deliver)),
             }
@@ -246,11 +246,11 @@ pub(crate) fn open_file_dialogs(
     picks: Vec<(be_sdk_api::FileFilter, host::PickSlot)>,
 ) {
     for (filter, slot) in picks {
-        let id = context.pick_file(filter);
+        let id = context.requests().pick_file(filter);
         WAITING.with(|waiting| waiting.borrow_mut().picks.push((id, slot)));
     }
     for (file, deliver) in host::take_unsent_saves() {
-        let id = context.save_file(file);
+        let id = context.requests().save_file(file);
         WAITING.with(|waiting| waiting.borrow_mut().saves.push((id, deliver)));
     }
 }
@@ -261,7 +261,7 @@ pub(crate) fn end(context: &beui::native::Context) {
         context.set_fullscreen(fullscreen);
     }
     if let Some(copied) = output.copied {
-        context.copy(app_clip(copied));
+        context.requests().copy(app_clip(copied));
     }
     open_file_dialogs(context, output.file_picks);
     // An editor's ask for a paste is read for its view with the keyboard, in the formats that
@@ -275,7 +275,7 @@ pub(crate) fn end(context: &beui::native::Context) {
         if formats.is_empty() {
             continue;
         }
-        context.read_clipboard(formats, move |item| {
+        context.requests().read_clipboard(formats, move |item| {
             if let Some(item) = item {
                 WAITING.with(|waiting| waiting.borrow_mut().pasted.push((ask, screen, item)));
             }

@@ -185,7 +185,7 @@ impl beui::native::Program for Shell {
         self.compositor.before(context, rect);
         self.document.show(context, rect);
         if let Some(clip) = self.copy.take() {
-            context.copy(clip);
+            context.requests().copy(clip);
         }
         self.compositor.after(context, &mut self.document);
     }
