@@ -160,7 +160,7 @@ impl<'a> Accessibility<'a> {
     }
 
     /// Whether assistive technology asks for the tree, as set with
-    /// `Context::set_accessibility_requested`.
+    /// `Context::accessibility().set_requested`.
     pub fn requested(&self) -> bool {
         self.context.inner.accessibility.requested()
     }
@@ -327,6 +327,8 @@ pub struct Windows<'a> {
 impl<'a> Windows<'a> {
     /// Sets the layer space a host gives `window` (its area and how it maps to the host's), asking
     /// for a frame when it changes.
+    /// It lets `window`'s escaping overlays out of its rectangle; in the app protocol it is the
+    /// view's anchor space.
     pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
         let mut spaces = self.context.inner.windows.layer_spaces.borrow_mut();
         let held = spaces.get(&window).copied();

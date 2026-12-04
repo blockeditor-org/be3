@@ -59,14 +59,14 @@ reactive (decisions/beui_native_tree_is_reactive.md); this is about size and wha
    (`component_records.rs`).
 7. Done: `Context`'s input and screen simulation are `Simulation` (`simulation.rs`).
 8. Done: `Context`'s clipboard, share sheet, paste and file dialog services are
-   `ContextRequests` (`platform_requests.rs`).
+   `RequestsState` (`platform_requests.rs`), reached through the `Requests` handle.
 9. Done: `Context`'s windows (the main one's state and requests, the others it knows and shows,
-   layer spaces, escaped layers, window requests) are `ContextWindows` (`context_windows.rs`).
+   layer spaces, escaped layers, window requests) are `WindowsState` (`context_windows.rs`), reached through the `Windows` handle.
 10. Done: `Context`'s drive queries, holds and actions are `DriveState` (`context_drive.rs`); its
-    accessibility fragments, actions and kept dump are `ContextAccessibility`
-    (`context_accessibility.rs`).
+    accessibility fragments, actions and kept dump are `AccessibilityState`
+    (`context_accessibility.rs`), reached through the `Accessibility` handle.
 11. Done: what `Context` does with its windows' state (each window's requests, reports, the
-    known windows, the shown ones, escaped layers' targets and dismissals) is `ContextWindows`'
+    known windows, the shown ones, escaped layers' targets and dismissals) is `WindowsState`'
     methods.
 12. Done: the paint verifier and the change and damage flashes are `beui-devtools`'
     `PaintVerifier` and `Flashes`, reached through `beui_core::paint_tools`' hooks

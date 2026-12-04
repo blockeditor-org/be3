@@ -699,8 +699,6 @@ impl Context {
         self.inner.windows.keyboard_in_a_window.get()
     }
 
-    /// Lets `window`'s escaping overlays out of its rectangle (`beui_types::LayerSpace`).
-    /// In the app protocol this is the view's anchor space.
     /// The windows the context knows and shows, as its host and platform configure and report
     /// them: which windows it may open and whether it shows the main one, the layer spaces of
     /// the host's layers, and each window's size, placement and origin.

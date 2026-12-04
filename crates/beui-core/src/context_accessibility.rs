@@ -54,7 +54,7 @@ impl AccessibilityState {
     }
 
     /// Whether assistive technology asks for the tree, as set with
-    /// `Context::set_accessibility_requested`.
+    /// `Context::accessibility().set_requested`.
     pub(crate) fn requested(&self) -> bool {
         self.requested.get()
     }
