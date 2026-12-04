@@ -130,7 +130,7 @@ impl State {
             simulated_pixels_per_point: Cell::new(ctx.simulated_pixels_per_point()),
             screen_simulation: Cell::new(ctx.screen_simulation()),
             screen_reader: Cell::new(false),
-            accessibility: Cell::new(ctx.accessibility_active()),
+            accessibility: Cell::new(ctx.accessibility().active()),
             blur: Cell::new(0.0),
             contrast_reduction: Cell::new(0.0),
             color_vision: Cell::new(ColorVision::Typical),
@@ -705,7 +705,7 @@ impl Inspector {
         if let Some(layer) = self.state().requested_developer.take() {
             ctx.set_preference_layer(PreferenceSource::Developer, layer);
         }
-        ctx.set_accessibility_active(self.state().accessibility.get());
+        ctx.accessibility().set_active(self.state().accessibility.get());
         // A new target gets flashes of its own; the old target's stop recording, as the
         // inspector can no longer reach that document to take them back.
         if self.flashed.replace(Some(target.accessibility_id)) != Some(target.accessibility_id) {

@@ -22,10 +22,10 @@ fn a_document_is_published_at_most_once_a_frame() {
     let context = Context::new(NoText);
     let fragment = || Fragment::new(Vec::new(), AccessNodeId(3 << DOCUMENT_SHIFT), None);
     for _ in 0..2 {
-        context.run(|context| context.publish_accessibility(3, fragment()));
+        context.run(|context| context.accessibility().publish(3, fragment()));
     }
     context.run(|context| {
-        context.publish_accessibility(3, fragment());
-        context.publish_accessibility(3, fragment());
+        context.accessibility().publish(3, fragment());
+        context.accessibility().publish(3, fragment());
     });
 }

@@ -280,7 +280,7 @@ fn publish_tree(
     // ids, as be-host hands an app's to the app (`input.act`); one on a node the graft no longer
     // holds is dropped.
     let acts = context
-        .take_accessibility_actions(document)
+        .accessibility().take_actions(document)
         .into_iter()
         .filter_map(|mut request| {
             request.target_node = graft.app_node(request.target_node)?;
@@ -298,9 +298,9 @@ fn publish_tree(
             scale: 1.0,
         },
         true,
-        !context.accessibility_known(document),
+        !context.accessibility().known(document),
     );
-    context.publish_accessibility(
+    context.accessibility().publish(
         document,
         beui::native::accessibility::Fragment::new(grafted.nodes, grafted.root, grafted.focus),
     );
@@ -530,8 +530,8 @@ impl RootShell {
         // As be-host describes its own apps' screens (be-host-runtime's `describe`): a driver
         // or a screen reader asks for the tree. A frame follows the one that starts it, which
         // the root answers with its whole tree once its surfaces and apps described theirs.
-        let describing = context.accessibility_active()
-            && (context.automated() || context.accessibility_requested());
+        let describing = context.accessibility().active()
+            && (context.automated() || context.accessibility().requested());
         if describing && !self.describing {
             context.request_repaint();
         }

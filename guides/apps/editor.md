@@ -309,7 +309,7 @@ a host that leaves a pane out of its tree for a frame (a dock bar hidden while i
 is carried) grafts it whole when it comes back: be-sdk-root's
 `Embedding::describe` remembers which surfaces each window's tree held. A
 document is one fragment of the window's tree, published once a frame
-(`Context::publish_accessibility`).
+(`Context::accessibility().publish`).
 
 An app's tree cannot crash or hang its host. `Graft::update` checks each update
 against the tree it holds and refuses one AccessKit's consumer would panic on, as

@@ -30,8 +30,8 @@ struct Region {
 }
 
 pub fn describe(context: &beui::native::Context) {
-    let on = context.accessibility_active()
-        && (context.automated() || context.accessibility_requested());
+    let on = context.accessibility().active()
+        && (context.automated() || context.accessibility().requested());
     let was = DESCRIBING.with(|describing| describing.replace(on));
     if !on {
         return;
@@ -90,11 +90,11 @@ pub fn describe(context: &beui::native::Context) {
             let document = described.tree.document();
             let screen = described.screen;
             if inert {
-                context.take_accessibility_actions(document);
+                context.accessibility().take_actions(document);
                 continue;
             }
             let requests: Vec<_> = context
-                .take_accessibility_actions(document)
+                .accessibility().take_actions(document)
                 .into_iter()
                 .filter_map(|mut request| {
                     request.target_node = described.tree.app_node(request.target_node)?;
@@ -109,7 +109,7 @@ pub fn describe(context: &beui::native::Context) {
                     scale: zoom,
                 },
                 described.focused,
-                !context.accessibility_known(document),
+                !context.accessibility().known(document),
             );
             let fragment = Fragment::new(nodes, root, focus);
             let actions = ActionGroup {
@@ -175,7 +175,7 @@ pub fn describe(context: &beui::native::Context) {
         }
     }
     for region in regions {
-        context.publish_accessibility(region.document, region.fragment);
+        context.accessibility().publish(region.document, region.fragment);
         context.publish_actions(region.actions);
     }
 }
