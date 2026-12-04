@@ -3122,6 +3122,7 @@ name = "be-tool-verify"
 version = "0.1.0"
 dependencies = [
  "be-lib-build-record",
+ "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
  "be-lib-paint-accept",

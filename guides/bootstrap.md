@@ -116,17 +116,17 @@ writing. Otherwise it runs rust-toolchain.toml's cargo, downloaded once into
 `target/tools/` and the bootstrap itself as its `RUSTC`, answering only `-vV`,
 which is all cargo asks when resolving. Each crate new to Cargo.lock is
 downloaded from crates.io, checked against Cargo.lock's checksum and pinned with
-its size, and the hash is written last; it is kept in `target/tools/deps/` for
-the dependencies' step, which uploads it to our CDN. `crates/be-lib-crate-pins` reads and
+its size, then uploaded to our CDN before the downloads name it
+(guides/dependencies.md), and the hash is written last. `crates/be-lib-crate-pins` reads and
 writes the `downloads` for it, and the members index (buck/cargo/members.bzl)
 that the bootstrap checks against the crates under crates/ before buck2 runs.
 
 `bootstrap buckify [--check]` (crates/be-tool-bootstrap/src/buckify.rs,
 `./scripts/buckify`) runs the lock step, then `buck/cargo/buckify.bxl`, which
-generates the crates' facts and builds crates/be-tool-verify for this machine in
-one buck2 command, then that be-tool-verify's `buckify`, which writes them into
-the checkout as `./scripts/verify` does. When the bxl fails it runs it once more
-with crates/be-tool-buck built by cargo inside the action (guides/buck2.md). Moving
+generates the crates' facts in one buck2 command, then writes them into the
+checkout as `./scripts/verify` does (`be_lib_crate_pins::generated`). When the
+bxl fails it runs it once more with crates/be-tool-buck built by cargo inside
+the action (guides/buck2.md). Moving
 rust-toolchain.toml's channel is `./scripts/deps update rust VERSION`, which moves
 it and every Rust component together.
 

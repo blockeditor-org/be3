@@ -4,9 +4,12 @@
 //! after bringing Cargo.lock up to date ([`render`]), and buckify's action
 //! (crates/be-tool-cargo-offline) vendors what it pins for cargo. Also the
 //! members index buckify writes ([`MEMBERS_PATH`]), which the bootstrap checks
-//! against the crates on disk.
+//! against the crates on disk, and writing what buckify generated into the
+//! checkout ([`generated`]).
 
 use std::collections::BTreeMap;
+
+pub mod generated;
 
 /// The downloads table, which only the lock step writes.
 pub const DOWNLOADS_PATH: &str = "third-party/rust/downloads.bzl";

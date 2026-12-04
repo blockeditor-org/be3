@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 be-lib-build-record = { path = "../be-lib-build-record" }
+be-lib-crate-pins = { path = "../be-lib-crate-pins" }
 be-lib-deps = { path = "../be-lib-deps" }
 serde_json.workspace = true
 be-lib-git = { path = "../be-lib-git" }
