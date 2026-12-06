@@ -17,6 +17,9 @@ plans/unified_serialization.md (step 5, the protocols as `#[interface]` traits) 
 plans/host_as_platform_adapter.md (grants, `be3:root`) change the same code; whichever lands
 second adapts to the other.
 
+Docking across apps (the `Dock*` types, `ChildContent::DockTab`, `ViewPlacement::Dock`) is out of
+scope: it needs design work of its own.
+
 ## 1. One handle per editor
 
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
@@ -108,7 +111,7 @@ settings, picker, rename, export and host each appear in both. Export alone has 
 dropping the `Editor`).
 
 Change: a child places an opening: `ChildContent` is an `OpeningKind`, or one of what is not an
-editor (a web view, a program window, a dock tab's body, if section 8 keeps one). Every dialog
+editor (a web view, a program window, a dock tab's body). Every dialog
 of the host's (share, export, rename, pick, create) is a child opened as that kind, placed where
 the editor wants it, so there is one way to ask for each. Closing is the placer dropping the
 child, or the editor asking its placer to drop it with one message; the host's own dialogs
@@ -125,9 +128,16 @@ desktop app or debugging tools.
 
 Change: the core is what an ordinary editor needs (a checklist, a canvas, a browser). Everything
 else is a grant (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md) that an app's
-manifest asks for and its spawner hands it, refused otherwise. Being the window manager is one of
-these grants (section 8): placing and drawing other apps' views, outside the area the app was
-placed in. Within the core, block operations are grouped by what they act on (a block, files, the
+manifest asks for and its spawner hands it, refused otherwise.
+
+Showing anything outside the rectangle the app was placed in is one of these grants: its
+anchored views (context menus, popups, tooltips, sheets) and the windows it opens. Without it,
+an app's anchored views are kept inside its own placed rectangle, as `AnchorSpace.bounds`
+already allows ("the app's own box for a confined one"); with it, they may reach as far as its
+placer's bounds let them. Today every app gets the wider bounds: be-host never confines one
+(`bounds_within` in `crates/be-host/src/compositor/anchored.rs` is always called unconfined).
+
+Within the core, block operations are grouped by what they act on (a block, files, the
 clipboard), not spread over `blocks.act` (`BlockCommand`, 20 variants), about 30 `host_services`
 functions and `ShellMessage`.
 
@@ -150,66 +160,10 @@ Done when an app that names no grant can reach only the core, and each grant is 
 Done when a frame is one call from the host, a layout commit and a present commit, and each fact
 about a screen is said once.
 
-## 8. Window-manager integration as a few plain ideas
-
-What every app gets for free: its tabs, tool bars and panels are the system's. A web browser's
-tabs can be popped out by the user and docked anywhere, beside another app's, and integrate with
-the rest of the system; a right-click menu or popup can reach beyond the area the app was placed
-in. What it must not need: a dock tree of its own, or any idea of how the window manager arranges
-things.
-
-Today the protocol carries about 60 `Dock*` types: each docked instance declares a whole tree
-(splits, panes, groups, windows, bars) with `DockTabPath`s through its children, the host splices
-each declaration into its placer's, and the outermost instance holds the state and draws every
-tab bar (`ChildContent::DockTab`, `ChildPlacement.docks`, `ScreenRequest.docked`,
-`ViewPlacement::Dock`, `LayoutCommit.docks`, `DockWatch`). An app thereby describes the
-arrangement, which is the window manager's business.
-
-Change: an app describes its views, not where they go.
-
-- **Views with roles.** An app declares the views it has, each with a role and what the window
-  manager shows for it: a *document* view (a browser's tab, an editor's main view: a title, an
-  icon, an unread count, whether it closes, its menu as section 4's actions), a *bar* for one of
-  its other views (a tool bar or status bar: the edges it prefers, its size along the edge), a
-  *panel* that belongs with one of its views (an inspector, a sidebar: a preferred side), or an
-  *anchored* view (section below). An app's initial arrangement is only hints of this kind
-  ("beside view 3, on the left"); the user's arrangement, and keeping it, belong to the window
-  manager.
-- **The window manager places them.** It hands each view a screen at whatever place and size it
-  chose, as any placement does (decisions/views_with_exactly_one_placer.md); the app lays the
-  view out at that size and never learns whether it is a tab, split, floated or popped out into
-  a window of its own. The user dragging a tab elsewhere is invisible to the app.
-- **Few events back.** The window manager tells the app only what the app must act on: the
-  user closed a view, or brought one to the front; the app may ask the same of the window
-  manager (open, close, bring forward a view).
-- **Nesting needs nothing extra.** A child's declared views reach the window manager through
-  whoever placed the child, so a browser placed inside a workspace offers its tabs to the same
-  window manager the workspace's own tabs are in, with no paths through children in the protocol.
-  A placer that wants a child's views kept inside its own area places them itself (an ordinary
-  child placement) rather than passing them on.
-- **Anchored views escape their area.** A menu, popup, tooltip or sheet is a view anchored to
-  a rect or an edge of one of the app's views, with the sides it prefers to open on; the window
-  manager may move or flip it to fit and draws it above everything, wherever that is, in the
-  frame that opens it. Anchored views exist today (`ViewPlacement::Anchored`, `AnchorSpace`);
-  what changes is that their bounds are the window manager's to decide, not a property every
-  request restates.
-- **Being the window manager is a grant** (section 6): the app holding it receives the other
-  apps' declared views, places them, draws their tabs and bars, and keeps the arrangement. The
-  window manager speaks the same view vocabulary to the apps under it, so a window manager
-  written with beui, with another framework, or by the host natively, are interchangeable.
-
-The dock (`beui-dock`, `beui-dock-state`) remains how beui's window manager arranges what it is
-handed, and how a single beui program arranges its own views; none of its types are in the app
-protocol.
-
-Done when the core protocol has no dock tree, splits, panes, groups or tab paths; a browser app
-whose tabs the user pops out and docks beside another app's needs nothing but declared document
-views; and the window manager is a grant whose interface is in terms of those declared views.
-
 ## When this is done
 
-- guides/apps/ (editor.md, host_services.md, children.md, runtime.md) and guides/beui/docking.md
-  describe the new protocol, and decisions/ records each change that replaces a decision there.
+- guides/apps/ (editor.md, host_services.md, children.md, runtime.md) describe the new protocol, and decisions/
+  records each change that replaces a decision there.
 - Every app in `crates/be-app-*`, be-sdk, be-sdk-beui and the hosts (be-sdk-app-host, be-host,
   the root) speak only the new protocol, with nothing kept for the old.
 - A decision record replaces this plan, with the protocol's interfaces, resources, methods and
