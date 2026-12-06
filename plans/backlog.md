@@ -440,3 +440,80 @@ update (`TreeUpdate::tree` set, which be-host sends when it resets accessibility
 consumer's state may have been left mid-change. A test makes the consumer panic in a callback
 and sees the host keep running, the callback answer the error, and the tree answer again after
 a whole update. Kept small enough to carry across AccessKit upgrades, or offered upstream.
+
+## 55. Flaky tests seen while landing #1015
+
+- **A keystroke into a text, about 1 run in 20.** be-host-tests'
+  `a_keystroke_into_a_text_settles_in_five_frames_or_fewer` failed about 5% of full verifies,
+  three times in the last week of #1015, and passes alone. Done: the frames it waits on
+  counted from a failing run's output, the cause fixed at its source, and 100 runs under
+  `stress` pass.
+- **panic_guard's contained panic.** be-host-base's `panic_guard` keeps the last panic in one
+  process-wide `LAST_PANIC`, and its test reads it with `take()`. Another test in the crate that
+  panics on purpose (`#[should_panic]`, e.g. be-host-stack's
+  `the_stack_publishes_only_the_watches_listed_as_its_own`) can fill or empty it in parallel.
+  Done: the test peeks at a panic it caused itself (a per-thread slot, or the message it
+  raised), so no other test's panic reaches it.
+- **be-sdk's waiting poll on wasm.** `a_waiting_poll_settles_a_map_made_after_one_that_failed`
+  failed once in a full verify on wasm ("a waiting poll settles every map pending") and passes
+  alone. Done: the map left pending found and fixed, with the test passing 400 runs on wasm.
+- **An idle text stepping the root.** `an_idle_text_steps_the_root_once_a_frame` failed under
+  verify load; it passed 50 of 50 on its own. Done: a failing run's frames compared with an
+  idle one's, the extra pass found and fixed, and 100 runs under `stress` pass.
+
+## 56. Replicas and keys
+
+- **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
+  itself offline for a while after its connection is back. Done: the flag follows the
+  connection's state as it changes, with a test that reconnects and sees it online in the
+  same settle.
+- **A diverged replica's journaled edits after it closes.** Decided: keep them, give them again,
+  and make them a conflict where they no longer apply. Today a replica that has diverged (or
+  whose seal cannot merge) keeps its journaled, unsealed edits only in the device journal when
+  it closes, and reopening online passes them over because the server has a journal. Done: on
+  close they go somewhere durable (the device journal or a kept submission); reopening offers
+  them again even online; edits that no longer apply become a conflict record
+  (guides/blocks/version_control.md), with a be-block-type-host test that makes a replica
+  really diverge.
+- **An administrator's new phrase and a member's write.** A member's write that races an
+  administrator setting a new phrase can be sealed under the key being replaced. Done: the race
+  shown by a test and closed, or shown harmless with the reason written in guides/blocks/keys.md.
+
+## 57. Server and test API
+
+- **A mailbox target for a client's own letters.** A client that sends a letter on its own (not
+  answering one) has no mailbox target of its own to send to. Done: a target for it in the
+  server's mailbox API, used by the callers that work around it today.
+- **`Editor::until_taken`.** Tests that wait for a dragged or carried item to be taken poll the
+  editor by hand. Done: a be-sdk-test helper that waits on the take as an explicit signal, used
+  by those tests.
+
+## 58. Dependencies and tools
+
+- **The bootstrap pin's leftovers.** `scripts/internal/pins` keeps a comment above
+  `bootstrap_from='cargo'` that CI's bootstrap pin does not remove with the line, and still
+  mentions the lfs.pfg.pw mirror and the old buck2 and cargo pins only old bootstrap releases
+  read. Done: the comment goes with the line (or reads as documentation of an optional line),
+  and the stale lines go once the new bootstrap is pinned.
+- **The direct-download lint is easy to miss.** `direct_downloads` (crates/be-tool-bootstrap,
+  `deps.rs`) scans only `BUCK` and `*.bzl` under buck/, crates/ and third-party/, and only a
+  call on one line. Done: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and
+  matches a rule named on one line and called on the next.
+- **A key in a cloud session.** `be_lib_prompt::Saved::require` fails in a cloud session where
+  the proxy injects the real key. Done: its message says to set the variable to any value
+  there (`BE3_DEPS_STORAGE_KEY=proxy-injected`), as guides/dependencies.md does.
+- **`~/.config/be3`'s permissions.** `save_private` writes its files 0600 but makes the
+  directory with default permissions. Done: the directory is made 0700.
+- **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
+  upload, a 404, or another error. Done: those paths tested against a fake storage zone.
+- **be-host's Android library.** A builder saw `//crates/be-host`'s `android_arm64` cdylib fail
+  to find `be_wasm_root_api`; verify does not build it. Done: `./scripts/buck build
+  //crates/be-host:android` builds, and if it does not, fixed.
+
+## 59. Audits
+
+- **Crypto for simplicity and security.** Read the block stack's cryptography (be-block-keys,
+  sealing, signed access, escrow, pairing) for anything that could be simpler or is unsafe:
+  parallel ways to do one thing, hand-rolled constructions where a standard one fits, keys used
+  for two purposes, missing domain separation. Done: findings fixed or written as backlog
+  items, and guides/blocks/keys.md current.
