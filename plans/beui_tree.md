@@ -23,19 +23,18 @@ rendered on a server), each through `Show`, `ForEach`, `Keyed` and `KeepAlive`, 
 
 ## Done means
 
-- **A smaller type layer.** Four counts are left (`CountOne`, `CountZeroOrOne`, `CountMany`, and
-  `CountNone` for no fallback at all) and twelve `Or` cases; a missing `Show` fallback and
-  `fallback=()` count as `CountZeroOrOne`, which `CountZero` duplicated. What is left to decide:
-  - Whether `CountNone` goes. It is the identity a `Dynamic` or `Keyed` without a fallback needs;
-    dropping it means the fallback traits map the body's count (`type Count<B>`), which in turn
-    needs each count to carry its three joins as associated types: nine either way, so only worth
-    it if it reads better in error messages.
+- **A smaller type layer: two counts.** Four counts are left today (`CountOne`,
+  `CountZeroOrOne`, `CountMany`, and `CountNone` for no fallback at all) with twelve `Or` cases.
+  Decided (by the user): only `CountOne` and `CountMany` remain, and zero or zero-or-one
+  children count as many. A missing `Show` fallback, `fallback=()`, and a `Dynamic` or `Keyed`
+  without a fallback are then `CountMany`, and the `Or` cases shrink to the joins of two counts.
+  Compiler messages may get marginally worse; that is accepted.
   - `macro_support`: the `By*`, `*Takes`, `ReadProp` and `HandsAValue` markers (18) are named by
     no macro and no crate outside beui-tree. Each still marks one `IntoPropValue`/`Takes` impl, so
     coherence needs them; they are re-exported only so compiler messages name them short. Keep
     them unless a message is shown to read as well without.
   - The error messages stay as good as they are.
-- **Open: beui-types and beui-tree.** beui-types depends on beui-tree (and through it
+- **beui-types and beui-tree.** beui-types depends on beui-tree (and through it
   beui-reactive), so every crate built on beui-types compiles both: the platforms, the renderer,
   the font crate, `beui-core`, `beui-runner` and the host crates that use beui's input values.
   What it uses:
@@ -62,6 +61,6 @@ rendered on a server), each through `Show`, `ForEach`, `Keyed` and `KeepAlive`, 
      orphan rule prefers, and beui-tree stays ignorant of beui. Only the reactive *value*
      goes: `WindowSpec::on_report` moves out of the plain spec (to what opens the window).
 
-  Recommended: 4, and narrow this item to "beui-types holds no reactive values". Revisit 1, as a
-  reactive-free `beui-values` crate beui-tree depends on, only if building the engine crates
-  without beui-reactive becomes worth a cost of its own.
+  Decided: 4 (the user left it to the agents' judgement), and this item narrows to "beui-types
+  holds no reactive values". Revisit 1, as a reactive-free `beui-values` crate beui-tree depends
+  on, only if building the engine crates without beui-reactive becomes worth a cost of its own.
