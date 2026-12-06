@@ -130,12 +130,15 @@ Change: the core is what an ordinary editor needs (a checklist, a canvas, a brow
 else is a grant (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md) that an app's
 manifest asks for and its spawner hands it, refused otherwise.
 
-Showing anything outside the rectangle the app was placed in is one of these grants: its
-anchored views (context menus, popups, tooltips, sheets) and the windows it opens. Without it,
-an app's anchored views are kept inside its own placed rectangle, as `AnchorSpace.bounds`
-already allows ("the app's own box for a confined one"); with it, they may reach as far as its
-placer's bounds let them. Today every app gets the wider bounds: be-host never confines one
-(`bounds_within` in `crates/be-host/src/compositor/anchored.rs` is always called unconfined).
+Showing anything outside the rectangle the app was placed in is one of these grants: making
+anchored views (context menus, popups, tooltips, sheets) and opening windows. An app without it
+cannot make either at all: the host refuses the screen it opens for an anchored view and its
+window requests, and the app draws whatever it shows (its own menus included) inside its placed
+rectangle, on its own surfaces. With the grant, anchored views and windows work as they do
+today. The confined bounds `AnchorSpace.bounds` describes ("the app's own box for a confined
+one", `bounds_within` in `crates/be-host/src/compositor/anchored.rs`, which nothing calls
+confined) then has no use and goes: an app either may escape its rectangle or makes nothing that
+could.
 
 Within the core, block operations are grouped by what they act on (a block, files, the
 clipboard), not spread over `blocks.act` (`BlockCommand`, 20 variants), about 30 `host_services`
