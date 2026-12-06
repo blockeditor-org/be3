@@ -120,8 +120,7 @@ The root offers `env(safe-area-inset-*)` and the keyboard's inset the same way.
   scroll takes them, so its content scrolls under translucent system bars on Android and stays
   clear of them at rest.
 - `guides/beui/core.md` describes insets with layout. `guides/beui/components.md`'s scrolling
-  rule is replaced by a pointer to them. Whether AGENTS.md's design principle on scroll padding
-  still needs stating is a question for the user, since agents may not edit that list.
+  rule is replaced by a pointer to them. AGENTS.md no longer states a scroll padding principle.
 
 ## Steps
 

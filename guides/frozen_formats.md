@@ -39,6 +39,10 @@ only by adding to it:
   is chosen or bytes are sealed. A new scheme needs a way to tell its data
   from the old, and the old stays readable.
 
+Only builds of main write data that must outlive them. Two branches that each add a field to a
+frozen type can give it the same id, so data a preview deployment or a dev server writes from
+another branch may be misread later; it is thrown away, never kept.
+
 ## The tests
 
 Each kind of test below exists with zero instances:

@@ -283,15 +283,29 @@ became permanent at the first freeze is done, the rest is below.
    Then a handshake that negotiates versions in place of the build-id check, and
    guides/frozen_formats.md and AGENTS.md's principle updated.
 
-## Open questions
+## Decided
 
-- Ids of a frozen type can collide across branches: two that each add a field take the same
-  id. Harmless while only builds of main write data that outlives them; a preview deployment or
-  dev server that keeps data written by another branch would read it wrongly.
-- The lockfile and frozen records key types by name, since the derive cannot know its type's
-  module path (`module_path!` expands after it, and a source file does not show the inline
-  modules around it), so two `Schema` types of one name in a crate are refused by
-  be-tool-fix-rust-source (`schema_locks.rs`), even in modules of one file; descriptors key by
-  path.
-- Small ids cost a byte of key each past id 1 (ids 2 to 127 take two); unfrozen types keep
-  retired ids, so their ids only grow. Compression recovers most of it.
+- **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
+  each add a field take the same id. Only builds of main write data that outlives them; a
+  preview deployment or dev server that keeps data written by another branch may read it
+  wrongly, and that data is thrown away. guides/frozen_formats.md says so.
+- **Unfrozen types keep retired ids**, so their ids only grow (decided: expected).
+
+## Still to do
+
+- **Types keyed by module path.** The lockfile and frozen records key types by name, since the
+  derive cannot know its type's module path (`module_path!` expands after it, and a source file
+  does not show the inline modules around it), so two `Schema` types of one name in a crate are
+  refused by be-tool-fix-rust-source (`schema_locks.rs`), even in modules of one file;
+  descriptors key by path. The user prefers the module path: be-tool-fix-rust-source reads
+  whole files, so it can work the path out from the file's place in the crate and the inline
+  `mod`s around the type (a `#[path]` attribute aside). Done: the lockfile and frozen records
+  key by module path, with a test of two same-named types in one crate. If that proves hard or
+  makes the tool slow, keying by name is accepted and this item is dropped.
+- **One-byte keys for small ids.** A key is a varint of `id << 6 | flags | wire`: the varint's
+  first byte carries 7 bits, and the two flags and the 4-bit wire type take 6 of them, so only
+  ids 0 and 1 fit in one byte and every other field's key takes two (ids up to 255). Protobuf
+  keeps 3 bits for the wire type, so ids 1 to 15 take one byte. Done: the key layout reworked
+  so the common small ids take one byte (fewer bits for flags that are rarely set, such as an
+  escape form for `no_copy` and `critical`, or fewer wire types), with its size measured on the
+  stored and wire forms before and after.
