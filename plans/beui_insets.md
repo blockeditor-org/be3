@@ -1,22 +1,24 @@
 # beui insets: padding a child may reach into
 
-Depends on: none. `Frame` and `List` already go through `Backend` with props structs, so the new
-props land on both cores at once.
+Depends on: none at the plan level; see each step. `Frame` and `List` already go through
+`Backend` with props structs, so the new props land on both cores at once.
 
 A container's padding becomes insets it offers its children. A child that doesn't take them is
-placed inside them, exactly as padding places it today. A child wrapped in `TakesInsets` fills
-the rectangle the insets were cut from, on the sides it names, and is told how much it reached
-into, so it can keep its own content clear. The child itself knows nothing of it:
+placed inside them, exactly as padding places it today. A `Frame` with `takes_insets` fills the
+rectangle the insets were cut from, on the sides it names, and is told how much it reached
+into, so it can keep its own content clear. What it holds knows nothing of it:
 
 ```rust
 <Frame padding=…>                       // offers its padding as insets
   <Text>"some content"</Text>
   <Heading>"heading"</Heading>
-  <TakesInsets sides=Sides::HORIZONTAL><Image /></TakesInsets>   // flush with both edges
+  <Frame takes_insets=Sides::HORIZONTAL><Image /></Frame>   // flush with both edges
   <Text>"more content"</Text>
 </Frame>
 ```
 
+Taking insets is a `Frame` prop, not a pass-through node of its own
+(decisions/beui_base_layer_kept_small.md): it is one more concern of `Frame`'s single-child box.
 The syntax is a sketch; what the plan fixes is the model below.
 
 ## Why
@@ -32,9 +34,8 @@ today, in beui and in CSS. Both make the wrong party know the number:
   `Bleed::DIALOG.top(false)`, and `Bleed::dialog(titled, footed)`. Its users:
   - styled's Dialog body, Tree and TileGrid;
   - the desktop's Wi-Fi popover and popup;
-  - the workspace's rename dialog;
-  - the block picker;
-  - the shell's pick list;
+  - the workspace's rename dialog and block picker;
+  - be-sdk-shell's pick list;
   - a beui-demo sample.
 
   The child repeats its container's number, and the two drift apart when either changes.
@@ -44,8 +45,8 @@ today, in beui and in CSS. Both make the wrong party know the number:
 The rule in guides/beui/components.md ("padding goes inside a scroll… a scroll that is part of
 a padded surface takes `bleed` instead") exists because agents kept getting this wrong. So does
 the beui-demo test `tabbing_through_every_page_shows_each_focus_ring_whole`, whose message points
-at `bleed`. With insets, `<Card><TakesInsets><Scroll>…` gives `scroll(padding(content))` without
-anyone writing it.
+at `bleed`. With insets, a `Scroll` in a card that takes its insets gives
+`scroll(padding(content))` without anyone writing it.
 
 The same model covers the window's own insets. The runner hands the program only the safe rect
 (`beui_core::program::safe_rect`, `beui-runner/src/lib.rs`), and the soft keyboard's inset
@@ -72,8 +73,8 @@ them.
 - **Surfaces stop them.** A `Frame` with a fill, a border, a radius or a clip offers its own padding
   but passes on nothing from outside it. Bleeding past a card's background would look wrong, and
   the card's clip would cut it anyway.
-- **Taking.** `TakesInsets` names the sides it takes (`Sides::HORIZONTAL`, `Sides::ALL`, top only,
-  ...). On those sides its child is laid out over the inset rectangle. The amount taken is
+- **Taking.** A `Frame`'s `takes_insets` names the sides it takes (`Sides::HORIZONTAL`, `Sides::ALL`, top only,
+  ...). On those sides the frame is laid out over the inset rectangle. The amount taken is
   readable inside it (`use_insets()`, a memo of `Sides`), and is the only number anything below
   learns.
 - **What takes them, and what it does with them:**
@@ -97,14 +98,14 @@ beui knows each child's position, so the HTML core sets insets itself rather tha
 CSS selectors:
 - an offering container exposes its insets as custom properties and pads nothing;
 - each child that doesn't take them gets margins from those properties, chosen by its position;
-- a `TakesInsets` gets none on the sides it takes, and its child reads the amounts as properties,
+- a frame that takes them gets none on the sides it takes, and what it holds reads the amounts as properties,
   which a scroll turns into its own `padding` (inside the scroll container, as CSS has it).
 
 The root offers `env(safe-area-inset-*)` and the keyboard's inset the same way.
 
 ## Done means
 
-- `TakesInsets` and `use_insets()` exist on both cores, with paintings of the cases:
+- `Frame`'s `takes_insets` and `use_insets()` exist on both cores, with paintings of the cases:
   - a middle image taking the horizontal insets;
   - a first image taking the top as well;
   - a nested padded section whose image reaches the outer edge;
@@ -113,25 +114,34 @@ The root offers `env(safe-area-inset-*)` and the keyboard's inset the same way.
   - a highlighted row with aligned text.
 
   Each is a beui-demo sample too.
-- `bleed` is gone from `unstyled::Scroll`, and `Bleed` from styled. Dialog, Tree, TileGrid and
-  the five app sites take insets instead. The focus-ring test passes, with its message updated.
-- The root offers the safe area and the keyboard's inset as insets instead of shrinking the
+- `bleed` is gone from `unstyled::Scroll`, and `Bleed` from styled. Dialog, the tree and tile
+  faces (the collection faces once plans/beui_collections.md lands) and the app sites (the
+  desktop's Wi-Fi popover and popup, the workspace's picker and rename dialog, be-sdk-shell's
+  pick list, beui-demo) take insets instead. The focus-ring test
+  `tabbing_through_every_page_shows_each_focus_ring_whole` passes, with the message it fails
+  with (`beui-platform-headless/src/testing.rs`) pointing at insets.
+- The root offers each window's safe area and keyboard inset as insets instead of shrinking the
   program to the safe rect. A page that doesn't take them looks as it does today. A styled page
   scroll takes them, so its content scrolls under translucent system bars on Android and stays
   clear of them at rest.
 - `guides/beui/core.md` describes insets with layout. `guides/beui/components.md`'s scrolling
-  rule is replaced by a pointer to them. AGENTS.md no longer states a scroll padding principle.
+  rule ("padding goes inside a scroll… takes `bleed` instead") is replaced by a pointer to them.
 
 ## Steps
 
-1. **The model in the native core.** `Frame` offers its padding, and `List`, `Grid` and `Layers`
-   pass insets on by position. `TakesInsets` and `use_insets()` exist, with the paintings. No
-   user yet.
+1. **The model in the native core.** `Frame` offers its padding and takes `takes_insets`;
+   `List`, `Grid` and `Layers` pass insets on by position; `use_insets()` exists, with the
+   paintings. No user yet. Touches beui-view's contract, beui-core.
 2. **The HTML core.** The same, with shared beui-tests scripts checking both cores lay the cases
-   out alike.
+   out alike. Touches beui-view's HTML half, beui-core-html, beui-tests. Depends on: step 1.
 3. **Scrolls.** Styled `Scroll` takes the insets of the surface it is in. `bleed` and `Bleed` go,
-   and every site moves.
+   and every site moves. Touches `beui-components-unstyled/src/scroll.rs`, styled's scroll and
+   dialog, the app sites. Depends on: step 1; plans/beui_unstyled_parts.md step 1 (Scroll as
+   parts), which rewrites the same `scroll.rs` and lands first.
 4. **Rows.** Menu rows, list rows and tree rows take horizontal insets for their highlights,
-   replacing any padding they repeat from their panel.
-5. **The window's insets.** The root offers the safe area and the keyboard's inset; page scrolls
-   take them.
+   replacing any padding they repeat from their panel. Depends on: step 3.
+5. **The window's insets.** The root offers each window's safe area and the keyboard's inset as
+   insets; page scrolls take them. Both providers do: beui-runner (`safe_rect` in
+   `beui-runner/src/lib.rs` goes), and the window interface the host serves the root guest
+   (plans/host_as_platform_adapter.md), whose window reports carry the safe area and keyboard
+   inset for the root to offer. Depends on: step 3.

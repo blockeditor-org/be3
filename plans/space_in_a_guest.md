@@ -86,8 +86,8 @@ tested headless through the simulator and a fake XR session on Linux.
    window (`FrameRequest::window`), and the root opens, sizes and closes OS windows with
    `WindowRequests` and hears `WindowReports`, as the layer list already names windows. Done: a
    root test opens a second window, draws a layer list into it and closes it, natively.
-   Depends on: plans/beui_platforms_stand_alone.md, steps 1 and 2 (the window vocabulary in the
-   API crate, and the platform turned around), so the root's window interface is that contract.
+   Depends on: plans/beui_platforms_stand_alone.md, steps 1 to 6 (the window vocabulary in the
+   API crate, and the platforms turned around), so the root's window interface is that contract.
    Crates: be-wasm-root-api, be-wasm-root-host, be-sdk-root, be-host.
 2. **Offscreen windows.** The root may open a window the host composites into a texture (only
    when it has damage) and hands back by handle on the host's device, rather than onto a screen.
@@ -113,7 +113,7 @@ tested headless through the simulator and a fake XR session on Linux.
    swapchains and composition layers, without its `Layer`) feeds them to the Space guest and
    submits the layers it describes, compositing a composition layer's panel straight into its
    swapchain image. Done: a test with a fake XR session drives a controller press onto a panel.
-   Depends on: step 3, and plans/beui_platforms_stand_alone.md's Layers step (XR's controllers
+   Depends on: step 3, and plans/beui_platforms_stand_alone.md, step 8 (XR's controllers
    join the input vocabulary), which this may do. Crates: be-lib-ui-types, beui-layer-xr (or its
    successor in the host), the Space guest.
 6. **Late latching.** The host's pose buffers, the held submit, laser beams drawn from the

@@ -1,8 +1,8 @@
 # beui collections: one model, interchangeable arrangements
 
-Depends on: none. It is written as parts (decisions/beui_unstyled_is_styled_by_composing_parts.md)
-and takes over plans/beui_unstyled_parts.md's item on public navigation models for trees and
-list boxes.
+Depends on: none at the plan level; see each step. It is written as parts
+(decisions/beui_unstyled_is_styled_by_composing_parts.md) and replaces the trees, tile grids and
+list boxes plans/beui_unstyled_parts.md leaves out.
 
 The files pane switches between a tree and small or large icons (`Display` in
 `crates/be-app-file-tree/src/root/arrange.rs`), as a file manager switches between list and icon
@@ -44,7 +44,8 @@ arrow keys inside.
 ```rust
 <Collection keys item selected editing pastes menu on_select on_open on_rename on_drop …>
   <CollectionTree ancestors on_expand>{|row| …}</CollectionTree>     // or
-  <CollectionGrid>{|tile| …}</CollectionGrid>
+  <CollectionGrid>{|tile| …}</CollectionGrid>                        // or
+  <CollectionList>{|row| …}</CollectionList>
 </Collection>
 ```
 
@@ -54,12 +55,16 @@ arrow keys inside.
   - rename, with its field, as `Tree` does today;
   - pastes and row menus;
   - typeahead and opening;
+  - scrolling to and revealing the focused item (wired in styled's tree face today);
   - the drag source and landing, with one drop type, `Into(key)` or `Among { parent, after }`.
     A grid always fills its container as the parent.
 - **An arrangement part owns layout and arrow keys only:**
   - `CollectionTree`: depth, expansion, ancestors, reveal, arrow keys in a column with left and
     right to collapse and expand;
-  - `CollectionGrid`: tiles in rows, arrow keys in two dimensions.
+  - `CollectionGrid`: tiles in rows, arrow keys in two dimensions;
+  - `CollectionList`: a flat column, arrow keys up and down. It is the one selection model for
+    flat lists: styled's selectable `ItemList` (plans/beui_styled_semantic.md step 5) is a
+    `Collection` in this arrangement, and `unstyled::ListRow` and its roving list go.
 - **An item part hands its face one handle:** selected, focused, editing, drop target, carried.
   A row face and a tile face draw from the same handle.
 - **Switching arrangement swaps only the part.** Selection, a rename in progress and the drag
@@ -67,24 +72,46 @@ arrow keys inside.
 
 ## Done means
 
-- `unstyled::Tree` and `unstyled::TileGrid` are gone; `Collection`, `CollectionTree`,
-  `CollectionGrid` and the item part replace them. Styled has a tree face and an icon face, with
-  tile sizes from tokens, and beui-demo has a page switching one collection between both, with
-  paintings.
+- `unstyled::Tree`, `unstyled::TileGrid` and `unstyled::ListRow` are gone; `Collection`, its
+  arrangements and the item part replace them. Styled has a tree face, an icon face with tile
+  sizes from tokens, and a row face, and beui-demo has a page switching one collection between
+  tree and icons, with paintings.
 - The files pane uses one `Collection` with its display choosing the arrangement. Its `Landing`
-  adapter and its own rename field are deleted, and typeahead works in the icon views.
-- Multiple selection works in both arrangements: shift and control (command) clicks, shift with
+  adapter (`be-app-file-tree/src/root/ui.rs`) and its own rename field (`icons.rs`) are deleted,
+  and typeahead works in the icon views.
+- Multiple selection works in every arrangement: shift and control (command) clicks, shift with
   the arrows, and dragging several items.
 - The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
   (guides/blocks/host.md, "Thumbnails") build on the icon face.
+- `guides/beui/components.md` describes collections in place of trees and tile grids.
+
+## Steps
+
+1. **The root and `CollectionTree`.** `Collection` with keys, items, single selection, rename
+   (its field built from the text input parts), pastes, row menus (from the menu parts),
+   typeahead, opening, reveal, and the one drop type; `CollectionTree` and the item part. Styled's
+   `Tree` becomes the tree face over them, and every `unstyled::Tree` user moves (the files
+   pane, the workspace's picker, the inspector, the dock host, beui-demo, beui-tests).
+   `unstyled::Tree` is deleted. Touches beui-components-unstyled, beui-components-styled and
+   those users. Depends on: plans/beui_unstyled_parts.md steps 2 (menus) and 4 (text input).
+2. **`CollectionGrid` and the files pane.** The grid arrangement and styled's icon face, tile
+   sizes from tokens; `TileGrid` is deleted. The files pane switches arrangement on one
+   `Collection`, deleting `Landing`, its rename field and `Shape`'s pixel consts. The demo page
+   switching arrangements, with paintings. Depends on: step 1.
+3. **`CollectionList`.** The flat arrangement and a row face; `unstyled::ListRow` users move to
+   it. Styled's `ItemList` is built on it in plans/beui_styled_semantic.md step 5. Depends on:
+   step 1.
+4. **Multiple selection** in the root, for every arrangement: shift and control clicks, shift
+   with the arrows, dragging several items, and the files pane acting on all of them. Depends
+   on: steps 2 and 3.
 
 ## Later
 
-- **A column view** (Finder's columns): a third arrangement over the same root, showing one grid
+- **A column view** (Finder's columns): another arrangement over the same root, showing one grid
   per level of a key's ancestors.
-- **Other collection components.** Menus with submenus, the treemap, tables, list boxes and the
-  search list's grid of results each have their own items and keys today: `MenuNode`,
+- **Other collection components.** Menus with submenus, the treemap, tables and the search list's
+  grid of results each have their own items and keys today: `MenuNode`,
   `TreemapItem`, `Table`'s roles with no navigation, `SearchList`'s `columns`. They move onto the
-  same root, each as an arrangement, once tree and grid have shown it works. The treemap is the
+  same root, each as an arrangement, once tree, grid and list have shown it works. The treemap is the
   same hierarchical data as the tree, sized; tables add columns; menus add actions with
   shortcuts. Those are extras on items, not other models.

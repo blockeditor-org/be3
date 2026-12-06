@@ -3,64 +3,45 @@
 Depends on: none.
 
 beui-tree is `view!`, `#[component]`, props, child slots and control flow, built on beui-reactive
-and knowing nothing of documents. A new tree is cheap today: the mock DOM in
-`crates/beui-tree/src/tests.rs` is about 80 lines (an element, a `SlotHost` and `child_type!`), and
-`Show`, `Dynamic`, `Match`, `Keyed`, `ForEach`, `Loading` and `Errored` work over it. The goal is
-that any tree written with these tags (the HTML core's DOM, beui's retained nodes, rich text spans,
-a chat message's action rows, a 3D scene, a game's own GUI) gets the same basics and is as easy
-to write.
+and knowing nothing of documents. Any tree written with these tags (the HTML core's DOM, beui's
+retained nodes, rich text spans, action rows as values, a 3D scene, a game's own GUI) gets the
+same basics; `guides/beui/core.md` walks through building one, and beui-tree's tests build four.
+What is left makes the type layer smaller and keeps reactive values out of beui-types.
 
-The macros already name whichever of `beui`, `beui-documents`, `beui-view`, `beui-html` and
-`beui-tree` the calling crate depends on (`resolve_tree` in beui-macros), so no crate needs an
-`extern crate … as beui` alias. `KeepAlive` and the body of `Kept` are beui-tree's
-(`beui_tree::keep`); each tree's `Kept` passes `keep::kept` a holder that shows a child it does
-not own (beui's `Portal`, the mock DOM's `portal` element). That replaced the "detached run" this
-plan first named: a takeover would put the child in two slots for a moment, which the DOM and the
-retained tree's parents cannot hold, while a holder only changes what it points at. beui-tree's
-tests build four trees (the mock DOM, action rows as values, an id-based scene graph, markup
-rendered on a server), each through `Show`, `ForEach`, `Keyed` and `KeepAlive`, and
-`guides/beui/core.md` walks through building one.
+## Decided
 
-## Done means
+- **Two child counts.** Four are left today (`CountOne`, `CountZeroOrOne`, `CountMany`, and
+  `CountNone` for no fallback at all, in `beui-tree/src/children.rs`), with twelve `Or` cases.
+  Only `CountOne` and `CountMany` remain: zero or zero-or-one children count as many. A missing
+  `Show` fallback, `fallback=()`, and a `Dynamic` or `Keyed` without a fallback are then
+  `CountMany`, and the `Or` cases shrink to the joins of two counts. Compiler messages may get
+  marginally worse; that is accepted, but no worse than that.
+- **The `macro_support` markers stay.** The `By*`, `*Takes`, `ReadProp` and `HandsAValue`
+  markers each mark one `IntoPropValue`/`Takes` impl, so coherence needs them; they are
+  re-exported only so compiler messages name them short.
+- **beui-types keeps depending on beui-tree, but holds no reactive values.** beui-types'
+  values say how they become props (`IntoProp` impls, `one_child_slot!(NodeId)`, `NodeRef`,
+  `Placed<P>`, `Children`, `Takes`), which is the direction the orphan rule prefers, and
+  beui-tree stays ignorant of beui. Rejected: beui-tree depending on beui-types (every tree
+  would pay for beui's values), newtypes per prop value in beui-view (a second form of each
+  value), and moving `NodeId`, `NodeRef` and `Placed` (they are `beui-core`'s and the app
+  runtime's identity, and the plain values' impls would stay anyway). Revisit a reactive-free
+  `beui-values` crate that beui-tree depends on only if building the engine crates without
+  beui-reactive becomes worth a cost of its own.
 
-- **A smaller type layer: two counts.** Four counts are left today (`CountOne`,
-  `CountZeroOrOne`, `CountMany`, and `CountNone` for no fallback at all) with twelve `Or` cases.
-  Decided (by the user): only `CountOne` and `CountMany` remain, and zero or zero-or-one
-  children count as many. A missing `Show` fallback, `fallback=()`, and a `Dynamic` or `Keyed`
-  without a fallback are then `CountMany`, and the `Or` cases shrink to the joins of two counts.
-  Compiler messages may get marginally worse; that is accepted.
-  - `macro_support`: the `By*`, `*Takes`, `ReadProp` and `HandsAValue` markers (18) are named by
-    no macro and no crate outside beui-tree. Each still marks one `IntoPropValue`/`Takes` impl, so
-    coherence needs them; they are re-exported only so compiler messages name them short. Keep
-    them unless a message is shown to read as well without.
-  - The error messages stay as good as they are.
-- **beui-types and beui-tree.** beui-types depends on beui-tree (and through it
-  beui-reactive), so every crate built on beui-types compiles both: the platforms, the renderer,
-  the font crate, `beui-core`, `beui-runner` and the host crates that use beui's input values.
-  What it uses:
-  - `IntoProp` impls for its values (`input.rs`, `region.rs`, `text.rs`, `layout.rs`,
-    `color/reference.rs`, `layer.rs`'s `OverlayAnchor` from a `NodeRef`) and `Counted` for
-    `Phrase`;
-  - slot impls that make its node vocabulary fit `view!`: `one_child_slot!(NodeId)` and
-    `NodeRef` in `node.rs`, `Placed<P>`, `Children` and `Takes` in `tree.rs`;
-  - a reactive value it holds: `WindowSpec::on_report`, a `Callback` (`window.rs`);
-  - `RootScope` in `drag/spec`'s tests only.
+## Steps
 
-  The orphan rule allows an impl of beui-tree's traits for beui-types' types only in one of
-  those two crates, so "beui-types holds no reactive types" is one of:
-  1. **beui-tree depends on beui-types** (or on a reactive-free part split out of it), and the
-     impls move into beui-tree. The engine crates then build without beui-reactive, but the
-     crate meant to know nothing of documents learns beui's values and node ids, and every
-     other tree pays for them.
-  2. **Newtypes** in beui-view for each value a prop takes. Every prop of a beui value would take
-     the wrapper, a second form of each value for callers to choose between.
-  3. **Move `NodeId`, `NodeRef` and `Placed`** into beui-tree or a crate between. `NodeId` is
-     `beui-core`'s and the app runtime's identity too, and the plain values' `IntoProp` impls
-     (colours, layout, text) would still have to stay, so this only moves part of it.
-  4. **Keep the direction**: values say how they become props, which is the direction the
-     orphan rule prefers, and beui-tree stays ignorant of beui. Only the reactive *value*
-     goes: `WindowSpec::on_report` moves out of the plain spec (to what opens the window).
-
-  Decided: 4 (the user left it to the agents' judgement), and this item narrows to "beui-types
-  holds no reactive values". Revisit 1, as a reactive-free `beui-values` crate beui-tree depends
-  on, only if building the engine crates without beui-reactive becomes worth a cost of its own.
+1. **Collapse the counts.** Remove `CountZeroOrOne` and `CountNone`; what produced them
+   produces `CountMany`, and the `Or` impls are the joins of `CountOne` and `CountMany`. Check
+   the messages for a wrong child count in a `Show`, `Dynamic` and a one-child slot before and
+   after, and put the before and after in the PR. Touches beui-tree and beui-macros, and any
+   crate naming the removed counts (`grep -rn "CountZeroOrOne\|CountNone" crates`). Done: two
+   counts are left and every crate builds.
+2. **`on_report` out of `WindowSpec`.** `WindowSpec::on_report` (`beui-types/src/window.rs`),
+   a `Callback`, is the one reactive value beui-types holds. It moves to what opens the window:
+   the overlay's window props in beui-view's contract next to the spec, read by beui-core's
+   `window/hosted.rs` where it calls it today. `unstyled::Window`'s `on_report` prop is
+   unchanged for its callers. Touches beui-types, beui-view, beui-core,
+   beui-components-unstyled and the direct `WindowSpec` users (`grep -rn "on_report" crates`).
+   Done: nothing in beui-types names `Callback`, `Signal`, `Memo` or a scope outside `IntoProp`
+   impls and tests.

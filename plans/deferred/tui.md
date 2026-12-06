@@ -1,7 +1,7 @@
 # A terminal beui
 
 Depends on: plans/beui_unstyled_parts.md
-(unstyled takes no look), and plans/beui_core_split.md's single rich layout API (TextArea lays
+(unstyled takes no look), and plans/beui_core_split.md's single rich layout API (done: `beui-text-layout`) (TextArea lays
 text out through the core).
 
 Set aside: nobody plans to ship it. It is the test of whether unstyled is clean: a terminal beui
