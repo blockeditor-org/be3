@@ -17,8 +17,8 @@ plans/unified_serialization.md (step 5, the protocols as `#[interface]` traits) 
 plans/host_as_platform_adapter.md (grants, `be3:root`) change the same code; whichever lands
 second adapts to the other.
 
-Docking across apps (the `Dock*` types, `ChildContent::DockTab`, `ViewPlacement::Dock`) is out of
-scope: it needs design work of its own.
+Docking across apps (the `Dock*` types, `ChildContent::DockTab`, `ViewPlacement::Dock`) is
+plans/a_shared_layout_tree.md, not this plan.
 
 ## 1. One handle per editor
 
@@ -132,13 +132,14 @@ manifest asks for and its spawner hands it, refused otherwise.
 
 Showing anything outside the rectangle the app was placed in is one of these grants: making
 anchored views (context menus, popups, tooltips, sheets) and opening windows. An app without it
-cannot make either at all: the host refuses the screen it opens for an anchored view and its
-window requests, and the app draws whatever it shows (its own menus included) inside its placed
-rectangle, on its own surfaces. With the grant, anchored views and windows work as they do
-today. The confined bounds `AnchorSpace.bounds` describes ("the app's own box for a confined
-one", `bounds_within` in `crates/be-host/src/compositor/anchored.rs`, which nothing calls
-confined) then has no use and goes: an app either may escape its rectangle or makes nothing that
-could.
+cannot make either itself: the host refuses the screen it opens for an anchored view and its
+window requests. It is spawned under a layout service of its own instead
+(plans/a_shared_layout_tree.md, The layout service), which holds no such grant either and
+draws the app's popups and windows inside the app's rectangle, so the app is confined by what
+serves it rather than by the host clipping it. The confined bounds `AnchorSpace.bounds` describes
+("the app's own box for a confined one", `bounds_within` in
+`crates/be-host/src/compositor/anchored.rs`, which nothing calls confined) then has no use and
+goes: whatever makes an anchored view may escape its rectangle.
 
 Within the core, block operations are grouped by what they act on (a block, files, the
 clipboard), not spread over `blocks.act` (`BlockCommand`, 20 variants), about 30 `host_services`
