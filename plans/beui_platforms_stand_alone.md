@@ -1,6 +1,6 @@
 # beui's platforms as a window library
 
-Depends on: none.
+Depends on: none at the plan level; see each step.
 
 beui's platforms become a cross-platform way to open windows and get every event, like SDL or
 GLFW, knowing nothing of beui. beui's runner becomes one program built on them; be-host's
@@ -57,14 +57,16 @@ needed: "the host keeps the platform adapters… but no widgets, text or fonts".
 - **Small leaks.**
   - `RunOptions` carries saved preferences, the accessibility dump and Vulkan device
     extensions.
-  - The environment variables are `BEUI_PLATFORM` and `BEUI_LAYERS`.
   - Android's activity is `com.be3.beui.BeuiActivity`.
 - **DRM and headless aren't platforms in this sense:** plans/beui_platform_drm_split.md, and
-  step 5.
+  step 7.
 
 ## The shape
 
-- **`beui-platform-api`** (or `be-lib-ui-types` itself, if it stays small):
+- **`be-lib-window-system`**, the API crate. Its name says what it is (a window system's
+  contract, as SDL or GLFW offer one) without naming beui, and is not confusable with
+  `be-sdk-beui-platform-api` (the app SDK's beui platform) or with `be-lib-ui-types` (the
+  serde vocabulary it re-exports or absorbs). It holds:
   - the event, request and report vocabulary;
   - an `App` trait the platform calls:
     - every event, with its window, its own timestamp, physical coordinates and the scale, and
@@ -86,32 +88,61 @@ needed: "the host keeps the platform adapters… but no widgets, text or fonts".
 - **One contract for every provider of windows.** The contract has the shape of the window
   interface the host serves the root guest, so that native platforms, the host serving guests,
   and Space serving the compositor (plans/space_in_a_guest.md) provide one interface.
-- **Virtual platforms.** Space and XR implement the contract on top of another platform and a
-  renderer, and drive is an event source. None is a layer inside beui's runner.
+- **Virtual platforms.** XR implements the contract on top of another platform and a renderer,
+  and drive is an event source; neither is a layer inside beui's runner. Space becomes one
+  under plans/space_in_a_guest.md, which moves it; until then it stays a runner layer.
 
 ## Done means
 
-- No platform crate depends on beui-core, beui-runner or beui-types. Every data type above lives
-  in the API crate, and beui-core uses it from there.
-- An example in the API crate opens a window and prints every event with winit, and runs the
-  same on the web and Android. It draws nothing with beui.
-- `guides/beui/platforms.md` describes the contract, and `guides/beui/programs.md` beui's runner
-  on it.
+- No platform crate (winit, web, Android, and the dummy platform split from headless) depends on
+  beui-core, beui-runner or beui-types. Every data type above lives in `be-lib-window-system`,
+  and beui-core uses it from there.
+- XR and drive are not runner layers. Space is the one layer left in beui's runner, for
+  plans/space_in_a_guest.md to move.
+- An example in the API crate opens a window and prints every event with winit, and builds for
+  the web and Android. It draws nothing with beui.
+- `guides/beui/platforms.md` describes the contract, `guides/beui/programs.md` beui's runner on
+  it, and `guides/apps/runtime.md` what changed for the host.
+
+Code for Windows, macOS and Android is compile-checked and reviewed, never run on its platform;
+behaviour is tested on Linux (winit under X11 or Wayland, the web build, headless).
 
 ## Steps
 
-1. **The API crate.** Move the data types out of beui-core into it. Platforms switch their
-   imports; behaviour is unchanged.
-2. **Turn it around.** Add the `App` trait and `PlatformHandle`, and make `beui-runner` an `App`.
-   `Platform::run` takes an `App` instead of a `Launch`. Normalization moves into the runner's
-   intake; events carry their own timestamps. be-host's `--root` path takes events as an `App`
-   rather than through beui's `Program::input` hook (step 4f1 of the host plan).
-3. **Windows pacing.** Revert the `WM_PAINT` hold (`presents.rs`, `REDRAW_WAIT`) and measure input
-   latency with a 1000 Hz mouse again; keep only what the measurement supports.
-4. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
-   windows) and beui's test harness on top (document, paintings, drive).
-5. **Layers.** XR's controllers join the input vocabulary. The space layer stays as it is until
-   plans/space_in_a_guest.md moves it.
-6. **Guides.** `guides/beui/platforms.md`, `guides/beui/programs.md`, `guides/apps/runtime.md`.
+1. **The API crate.** Create `be-lib-window-system` and move the data types out of beui-core
+   into it (`Clip`, `PasteAnswer`, `PasteRequest`, the file picker's and saver's requests and
+   answers, `WindowState`, `WindowReports`, `Resize`, `Appearance`, `Lifecycle`, `SafeArea`,
+   `Setup`, `Waker`, the touch cursor images). Platforms switch their imports; behaviour is
+   unchanged.
+2. **The `App` trait and `PlatformHandle`, beside `Launch`.** Define both in the API crate, and
+   make `beui-runner` implement `App`, with `Launch` building that `App` so every platform keeps
+   working unchanged. Depends on: step 1.
+3. **winit runs an `App`.** `beui-platform-winit`'s `Platform::run` takes an `App` instead of a
+   `Launch` and drops its dependencies on `beui-runner`, `beui-core` and `beui-types`; its pacing and the
+   touchpad and wheel modules stay in it. Windows code (including `presents.rs`'s `WM_PAINT`
+   hold) moves as is. Depends on: step 2.
+4. **Web and Android run an `App`.** The same for `beui-platform-web` (with `beui-web-input`)
+   and `beui-platform-android`, compile-checked for Android. Depends on: step 2.
+5. **Events carry their own timestamps.** Each event the platform hands carries its time,
+   physical coordinates and scale, and the wheel tagged as lines or pixels; `Incoming::Time` goes,
+   and unit conversion and `SCROLL_LINE`/`SCROLL_PAGE` happen in the runner's intake. Depends on:
+   steps 3 and 4.
+6. **be-host's root takes events as an `App`.** be-host's `--root` path receives the platform's
+   events as an `App` rather than through beui's `Program::input` hook. `Launch` is deleted.
+   Depends on: step 5.
+7. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
+   windows) that runs an `App`, and beui's test harness on top (document, paintings, drive).
+   Depends on: step 2.
+8. **XR and drive off the runner's layers.** XR's controllers (`beui_runner::Controller`) join
+   the input vocabulary, XR becomes a virtual platform over another, and drive an event source.
+   The space layer stays as it is. Behaviour is tested with the Space simulator and drive on
+   Linux; XR on a headset is not tested. Depends on: step 6.
+9. **Small leaks.** `RunOptions` stops carrying saved preferences, the accessibility dump and
+   Vulkan device extensions (they go to what needs them), and Android's activity
+   (`com.be3.beui.BeuiActivity`) is named for the window system, not beui. `BEUI_PLATFORM` and
+   `BEUI_LAYERS` stay: they choose how beui's runner starts.
+   Depends on: step 6.
+10. **Guides.** `guides/beui/platforms.md`, `guides/beui/programs.md`, `guides/apps/runtime.md`.
+    Depends on: steps 6 to 9.
 
 Gamepads are not in the vocabulary; add them when a program needs them.

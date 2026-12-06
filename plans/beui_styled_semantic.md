@@ -1,7 +1,6 @@
 # beui styled: an API of intent
 
-Depends on: none for steps 1 to 3. Steps 4 to 8 build styled components on unstyled parts and
-come after the matching steps of plans/beui_unstyled_parts.md.
+Depends on: none at the plan level; see each step.
 
 Implements decisions/beui_styled_api_is_semantic.md and the `beui::canvas` half of
 decisions/beui_outside_crates_use_only_the_styled_layer.md.
@@ -33,7 +32,10 @@ radius, border, translate, rotate, opacity):
 - 11 button kinds: `MenuButton`, `SplitButton` and `Popover` each repeat the button's `variant`,
   `size`, `glyph` and `icon_only`;
 - 8 row kinds: `RowFace`, `ListRow`, `ActionRow`, `SettingsRow`, `SettingsLink`, `TreeRowFace`,
-  `MenuRows`, `TableRow`;
+  `MenuRows`, `TableRow`. Two roles stay apart
+  (decisions/an_action_row_and_a_list_row_stay_two_components.md): an action row does something
+  (a button shaped as a row), a list row is an item selected in a list or collection. The rest
+  are repeats within one of those roles, or faces;
 - 5 toolbars: `ToolPill`, `ActionBar`, `FormatBar`, be-sdk-beui's `Toolbar` and the dock's bar
   surface;
 - 5 single choices: `RadioGroup`, `SegmentedControl`, `Tabs`, `Select`, `Collapsing`.
@@ -57,9 +59,15 @@ radius, border, translate, rotate, opacity):
   - `Page` (title, padding, width cap, scrolling) and `Section`;
   - `Form` and `Field` (label, description, error), placing the label beside or above by size
     class;
-  - `ItemList` (`grouped`, selection) and `Item` (label, detail, glyph, an accessory: chevron,
-    check, switch, value; a role; `on_activate`), replacing `ListRow`, `ActionRow`,
-    `SettingsRow`, `SettingsLink` and the hand-built grouped lists;
+  - for the list-row role, `ItemList` and `Item` (label, detail, glyph, an accessory: check,
+    value; `on_activate`), replacing `ListRow`. A selectable `ItemList` is a `Collection` in its
+    `CollectionList` arrangement (plans/beui_collections.md): one selection model, with the
+    styled list as its face;
+  - for the action-row role, one `ActionRow` (label, detail, glyph, an accessory: chevron,
+    value, switch; a role such as destructive; `on_click`), absorbing `SettingsLink` (a
+    whole-row button with a chevron and a modified mark) if that fits the code;
+  - grouped action rows as a `Section` with a grouped look, replacing the 16 hand-built
+    bordered `Frame`s;
   - `EmptyState` (title, message, action, a loading form).
 - One `Button` with a `role` (primary, normal, destructive, cancel, matching `ActionRole`) and an
   optional `menu` or `popover`, replacing `ButtonVariant`, `ButtonSize`, `MenuButton`,
@@ -67,8 +75,9 @@ radius, border, translate, rotate, opacity):
   toolbar is plain. Density comes from `provide_density`.
 - One `Toolbar` of actions with a placement (top, floating, docked), replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
-- One `Choice` with a style (auto, tabs, segments, radios, menu; auto folds into a menu when
-  there is no room).
+- One `Choice` with a style (tabs, segments, radios, menu). No style changes into another with
+  the width (decisions/beui_tabs_do_not_collapse.md): `Collapsing` and `FirstFit` are gone, tabs
+  that don't fit scroll along their row, and segments ellipsize their labels.
 - No public prop takes `f32`, `Pos2`, `Rect`, `Color`, `Easing` or `Spring`:
   - dialogs are small, medium or large;
   - sheets take detents;
@@ -90,13 +99,35 @@ radius, border, translate, rotate, opacity):
    - `beui::canvas` exists and styled stops re-exporting the primitives.
    - Outside crates move to `beui::canvas` or to styled components; each one that cannot is a
      missing component, noted in the PR.
-2. **Faces private.** Delete `ButtonVariant::fill` from the API.
-3. **The public API test,** with an allow list that the later steps empty.
-4. **`Page`, `Section`, `Form` and `Field`.** Move every app.
-5. **`ItemList` and `Item`.** Move every app; delete the row kinds.
-6. **One `Button`, one `Toolbar`, one `Choice`.**
-7. **Semantic sizes, anchors and detents.** Relationship spacing and intent-only colour roles.
-8. **`EmptyState`,** and moving be-app-settings onto the settings components.
+2. **Faces private.** `RowFace`, `TreeRowFace` and `ButtonVariant::fill` leave the
+   public API.
+3. **The public API test,** with an allow list that the later steps empty. Depends on: step 2.
+4. **`Page`, `Section`, `Form` and `Field`.** Move every app, including be-app-settings'
+   `SettingsSection` and the controls of `SettingsRow`, which are a `Field` in a `Form` if
+   that fits the code (otherwise `SettingsRow` stays, and the PR says why).
+5. **Rows by role.** `ItemList` and `Item` on `CollectionList`, and the action row with its
+   accessories and grouped `Section`s. Move every app; delete `ListRow`, `SettingsLink` (if
+   merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
+   step 4; plans/beui_collections.md step 3.
+6. **No collapsing tabs.** Delete `Collapsing` (`beui-components-styled/src/choice.rs`) and
+   `unstyled::FirstFit` (nothing else uses it) with its beui-demo sample and its host tests;
+   `Tabs` scroll along their row when they don't fit, keeping the chosen tab in view, and
+   `SegmentedControl` ellipsizes. Replace the host test
+   `tabs_collapse_into_a_select_when_their_container_is_narrow` with one showing narrow tabs
+   scroll, and accept the paintings. Touches beui-components-styled, beui-components-unstyled,
+   beui-demo, beui-host's tests.
+7. **One `Button`, one `Toolbar`, one `Choice`.** `Choice` takes a style (tabs, segments,
+   radios, menu); `Tabs`, `SegmentedControl` and `RadioGroup` become its styles. Depends on:
+   step 6; plans/beui_unstyled_parts.md steps 2 (menus and the roving `Toolbar`) and 5
+   (`Select` and `Choice` as parts).
+8. **Semantic sizes, anchors and detents.** Relationship spacing and intent-only colour roles;
+   be-app-map's `SELECTION_COLOR` and `TextStyle::PARAGRAPH` with them.
+   Depends on: plans/beui_unstyled_parts.md steps 2 and 3 (anchored popups, dialogs and sheets
+   as parts).
+9. **`EmptyState`,** and moving be-app-settings onto the settings components left. Depends on:
+   steps 4 and 5.
+10. **Guides.** `guides/beui/components.md`'s styled sections and `guides/adding_an_app.md`
+    describe the API of intent. Depends on: steps 1 to 9.
 
 ## Open
 

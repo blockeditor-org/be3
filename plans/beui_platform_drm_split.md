@@ -1,19 +1,21 @@
-# beui-platform-drm in two halves
+# beui-platform-drm without beui
 
-Depends on: plans/beui_platforms_stand_alone.md, step 2 (the platform contract turned around).
+Depends on: none at the plan level; see each step.
 
-`beui-platform-drm` (6.5k lines) is the login session's display and input. It depends on
-`beui-host` and the beui facade for:
-- wgpu and Vulkan setup;
-- reading textures back;
-- drawing beui's cursors (`beui_core::drawn_cursor`, Lucide glyphs through beui's painter).
-
-It also composites outputs, which it hosts as placed windows.
+`beui-platform-drm` (about 9k lines, 6k without tests) is the login session's display and
+input. It depends on `beui`, `beui-core`, `beui-host` and `beui-runner` for:
+- wgpu and Vulkan setup and device loss (`open_gpu` in `runner.rs`, `beui_host::native::Lost`
+  and `Resources` in `gpu.rs`);
+- reading textures back (`screenshot.rs`);
+- drawing beui's cursors (`cursors.rs`: `beui_core::drawn_cursor`'s icons, rendered with beui's
+  renderer at the displays' scale);
+- compositing outputs, which it hosts as placed windows, with beui's renderer (`outputs.rs`,
+  `screen.rs`).
 
 ## Done means
 
-- **A neutral half, a platform under plans/beui_platforms_stand_alone.md's contract, with no
-  beui.** It covers:
+- **A platform under plans/beui_platforms_stand_alone.md's contract, with no beui.** It
+  depends on `be-lib-window-system` and its OS bindings only, and covers:
   - KMS: connectors, modes, planes, page flips, swapchains and pacing;
   - outputs as windows;
   - rotation;
@@ -22,14 +24,48 @@ It also composites outputs, which it hosts as placed windows.
   - VT switching and the seat;
   - power and screens turning off;
   - recovering from device loss.
-- **Cursors are images.** The neutral half shows a cursor image it is given, on a cursor plane or
-  composited. The pictures of beui's icons are rasterized when beui is built, or handed over by
-  the program, so the platform needs no fonts (decisions/our_own_cursors_where_we_draw_them.md).
+- **Cursors are images the program hands over.** The platform shows a cursor image and hotspot
+  it is given, on a cursor plane or composited, as it already shows a client's cursor
+  (`Look::Client` in `outputs.rs`). The program rasterizes `drawn_cursor`'s icons at the scale
+  it draws at and hands them over, so the cursor keeps beui's look at every scale
+  (decisions/our_own_cursors_where_we_draw_them.md) and the platform needs no fonts. Nothing is
+  rasterized when beui is built.
 - **The GPU device comes from the program's renderer side.** It is the device `be-host` creates
   (through OpenXR when a headset is on), handed to the platform for scanout, not opened by the
   platform through `beui-host`.
-- **What composites outputs is the program's.** Today that is beui's runner; under
-  plans/host_as_platform_adapter.md it is the host's layer-list pass.
+- **The host composites outputs.** Each output is a window to the program, and what is drawn in
+  it is the host's layer-list pass (plans/host_as_platform_adapter.md, "The layer list": a wgpu
+  pass in the host draws the layers), drawing into the output's swapchain image. The platform
+  composites nothing but the cursor.
 - Screenshots and the display tests keep passing.
 - `guides/beui/platforms.md` (Displays under beui-platform-drm) and
   `guides/desktop/login_session.md` describe the split.
+
+Everything here is tested on Linux: the display tests run without a display, and nothing needs
+real hardware.
+
+## Steps
+
+1. **Cursors handed over.** The contract's cursor request carries an image and hotspot
+   (`PlatformHandle`), beside the `CursorIcon` platforms with system cursors take. beui's runner
+   rasterizes `drawn_cursor`'s icons at the output's scale and hands them over when the icon or
+   the scale changes; `cursors.rs` keeps only showing images, through the path `Look::Client`
+   uses. The cursor tests (`every_cursor_shows_on_light_and_dark` and the rest) move to the
+   runner or test the handed image. Touches beui-platform-drm, beui-runner,
+   `be-lib-window-system`. Depends on: plans/beui_platforms_stand_alone.md step 2.
+2. **The device from the program.** The platform takes the wgpu device, queue and loss signal
+   from the program's renderer side instead of opening them (`open_gpu`); its scanout
+   resources and readback stop using `beui_host::native`. Touches beui-platform-drm,
+   beui-host, be-host.
+3. **Outputs composited by the host's layer-list pass.** The platform hands each output's
+   swapchain image to the program as the window's surface, and be-host's layer-list pass draws
+   that window's layers into it, with the rotation and e-paper damage the platform reports;
+   `outputs.rs` and `screen.rs` stop drawing placed windows with beui's renderer. Depends on:
+   plans/host_as_platform_adapter.md step 3 (the layer list natively; check its native pass
+   draws every window be-host shows before starting), and step 2.
+4. **The platform runs an `App`.** `Platform::run` takes an `App`; input, outputs, pacing, VT
+   switching and power report through the contract, and the crate drops `beui`, `beui-core`,
+   `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 to 3;
+   plans/beui_platforms_stand_alone.md step 2.
+5. **Guides.** `guides/beui/platforms.md` and `guides/desktop/login_session.md`. Depends on:
+   step 4.
