@@ -61,30 +61,40 @@ and every other frame goes to the spawner, which steps it (plans/host_as_platfor
 - The mechanism exists already for net, timers and the type modules' sandbox. A grant of another
   kind is another `Interface`, not another protocol.
 
-## Required: granting and revoking while an instance runs
+## Required: an instance holds the union of its editors' grants, changed while it runs
 
 Grants are given at spawn today, and a host-served grant can only change its own state after
 that (the shell flag is set this way). That is not enough. A permission the person approves
-while an app runs, such as the camera, has to reach the app's editor then, and go again when
-the person withdraws it, with nothing restarted. Gating an interface granted at spawn until the
-person approves would be a second path beside grants. So the sandbox API grants and revokes an
-interface on a running instance, scoped to an editor, as the root opens, approves or withdraws
-it, and revoking ends what the grant holds open (its watches, its pending calls) with an error.
-Grants at spawn stay, for what an instance needs from its start. The editor as a grant, below,
-builds on this.
+while an app runs, such as the camera, has to reach the app then, and go again when the person
+withdraws it, with nothing restarted. Gating an interface granted at spawn until the person
+approves would be a second path beside grants. So the sandbox API grants and revokes an
+interface on a running instance, and revoking ends what the grant holds open (its watches, its
+pending calls) with an error. Grants at spawn stay, for what an instance needs from its start.
+
+- **The union of its open editors' needs.** Each way an editor is opened (as the session's
+  editor, in a tab, as a preview, as the shell, headless) needs its own set of grants. An
+  instance holds the union of the sets of the editors it has open, limited to what the root
+  holds and the person approved for the app. The root keeps it current: opening an editor adds
+  what its set brings, and closing one revokes what no editor still open needs. An app open only
+  as a preview holds only a preview's grants.
+- **The person approves an app, not an editor.** A permission prompt names the app, and an
+  approval applies to every instance of it while it stands.
+- **The instance is the security boundary.** Its editors share its code and memory, so while an
+  app is open both as an editor and as a preview, the preview can use the editor's grants
+  through the app's own code. That is accepted while apps are trusted. Where it is not, the root
+  opens previews in an instance of their own (one per app, shared by its previews) and the
+  grant mechanism stays as it is; separate instances cost a second copy of the app and of the
+  content a preview shows.
+- **Not per editor.** Checking each call's editor against grants of its own would add
+  bookkeeping to the sandbox, the host and every grant's server without guaranteeing anything,
+  since the app chooses which editor a call comes from.
 
 ## Under study: the editor as a grant
 
 Not built. The app protocol itself could be granted: an editor's frames, its rendering and its
-input, handed to an app by whoever embeds one of its editors.
+input, handed to an app by the root, which embeds every editor. It is a question of what kind of
+editor something is, not of permissions, which the union above settles.
 
-- It needs grants per editor, given and revoked on an editor's op while the instance runs, not
-  only per instance at spawn. That would also fix the shell flag being per instance: the shell's
-  grants would be its editor's alone.
-  It would also restore refusing a revision preview's editor the published calls, which a grant
-  per instance gives every editor of a granted instance, and keep the shell's watches and calls
-  to the session's own editor, where the shell's instance now gives them to every editor it
-  serves (the dialogs the session's editor runs in its app, any editor the host opens there).
 - A headless editor (an artifact's exporter, a hosted block's component) would be an editor
   without the surface grant.
 - The root is what embeds every editor. An app that shows a child block's editor asks the root

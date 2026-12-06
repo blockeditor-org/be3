@@ -3916,17 +3916,20 @@ Each step lands on its own.
        - 5g5, the web, below. The platform's grants refuse on the web (`NO_GRANTS_YET`) and the
          web offers no `be3:desktop` interface, so 5g4i asks nothing of it yet.
        - 5g6, the switch, below.
-       - Granting and revoking while an instance runs, per editor
+       - Granting and revoking while an instance runs
          (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Required"): the
-         sandbox API, the host's check of each call's editor against its grants, and revoking
-         ending the grant's watches and pending calls, with tests. A permission the person
-         approves and withdraws while an app runs needs it.
+         sandbox API grants and revokes an interface on a running instance; the root keeps each
+         instance at the union of its open editors' grant sets (session editor, tab, preview,
+         shell, headless), limited to what the person approved for the app; revoking ends the
+         grant's watches and pending calls; with tests. A permission the person approves and
+         withdraws while an app runs needs it. It also narrows what 5g4i2 and 5g4i3 record as
+         known regressions: an app open only as a preview no longer holds the published calls,
+         and the shell's grants go once no shell editor is open. While an app is open both ways,
+         its preview shares the editor's grants, which is accepted (the instance is the boundary).
        - A design note on the editor as a grant
          (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Under study"), before
-         anything more is built on it: grants per editor would restore what 5g4i2 and 5g4i3 record as known
-         regressions (a revision preview's editor making published calls, and every editor of the
-         shell's instance holding the shell's watches and calls), and bring back claiming an
-         app's direct calls (5g4j).
+         anything more is built on it, including whether claiming an app's direct calls (5g4j)
+         comes back with it.
        Left open from 5g4: the tests 5g4g and 5g4j list as missing end to end under `--root`, an
        app's workers granted nothing (5g4i2), and the root's check of the instance a service
        call names (5g4j).
