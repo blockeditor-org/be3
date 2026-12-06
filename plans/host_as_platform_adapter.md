@@ -2373,7 +2373,12 @@ Each step lands on its own.
              with 4g7g2a, the invite's QR code and Invite member inside Members with 4g7g2b.
          - 4g7g2. The root becomes the default (4g7g2d), and be-host's `src/ui` and
            `src/compositor` go once the web runs the root too (4g7g2c) and the host tests that
-           drive be-host's own UI have counterparts under the root. Surveyed: the host tests
+           drive be-host's own UI have counterparts under the root. Space does not hold this
+           up (decided by the user): when `src/ui` goes, be-host stops offering Space
+           (`BEUI_LAYERS=space`, the headset) and its three Space host tests go, and Space keeps
+           working in beui-demo until plans/space_in_a_guest.md brings it back to be-host. The
+           guides that run Space on be-host (guides/common_commands.md, guides/running/drive.md,
+           guides/beui/space.md) say so. Surveyed: the host tests
            that drive `src/ui` or the compositor's palette by its test ids (`host.*`,
            `account.*`, `sessions.*`) and have no counterpart under the root, each to run under
            the root. A counterpart's paintings need not match be-host's: small visual

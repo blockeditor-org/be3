@@ -309,3 +309,9 @@ became permanent at the first freeze is done, the rest is below.
   so the common small ids take one byte (fewer bits for flags that are rarely set, such as an
   escape form for `no_copy` and `critical`, or fewer wire types), with its size measured on the
   stored and wire forms before and after.
+  Considered and set aside: fields by position, no id on the wire (`[25, 50, nothing, 30]`).
+  Each value still needs its wire type so a reader can skip what it does not know, so a slot
+  costs a byte either way. A field left out (canonical encoding leaves out defaults) would cost
+  a byte as a hole instead of nothing, and so would every retired id of an unfrozen type,
+  forever. Ids stay in `schema.lock` regardless, since members reorder freely. With small ids
+  in one byte, keys cost the same as positions for a full record and less for a sparse one.
