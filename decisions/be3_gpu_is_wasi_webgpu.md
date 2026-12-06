@@ -55,8 +55,8 @@ ABI, natively and in the browser, with no component runtime and nothing wrapping
   commit by its hash keeps that churn out until we choose to take it.
 - The build fetches it from raw.githubusercontent.com, so a fresh build needs that host (as
   it needs others for toolchains), and the file is not in the repository to grep: an agent
-  reads it by building its buck target (plans/be3_gpu_is_wasi_webgpu.md, "Reading the
-  pinned WIT").
+  reads it by building its buck target (plans/be3_gpu_is_wasi_webgpu.md, "Taking a
+  later wasi:webgpu").
 - It uses WASI 0.3's `async` funcs, `future` and `stream`, whose canonical ABI needs
   built-ins (waitable sets, subtasks, streams, futures, `task.return`) that a component runtime
   provides and V8 does not: both hosts implement them (plan step 1b). Until they do, async
