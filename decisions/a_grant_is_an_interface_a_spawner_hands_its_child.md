@@ -61,6 +61,18 @@ and every other frame goes to the spawner, which steps it (plans/host_as_platfor
 - The mechanism exists already for net, timers and the type modules' sandbox. A grant of another
   kind is another `Interface`, not another protocol.
 
+## Required: granting and revoking while an instance runs
+
+Grants are given at spawn today, and a host-served grant can only change its own state after
+that (the shell flag is set this way). That is not enough. A permission the person approves
+while an app runs, such as the camera, has to reach the app's editor then, and go again when
+the person withdraws it, with nothing restarted. Gating an interface granted at spawn until the
+person approves would be a second path beside grants. So the sandbox API grants and revokes an
+interface on a running instance, scoped to an editor, as the root opens, approves or withdraws
+it, and revoking ends what the grant holds open (its watches, its pending calls) with an error.
+Grants at spawn stay, for what an instance needs from its start. The editor as a grant, below,
+builds on this.
+
 ## Under study: the editor as a grant
 
 Not built. The app protocol itself could be granted: an editor's frames, its rendering and its
