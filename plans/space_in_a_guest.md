@@ -9,6 +9,12 @@ clips and opacity.
 
 ## What Space is today
 
+be-host stops offering Space when its own UI goes (plans/host_as_platform_adapter.md, 4g7g2):
+Space never ran over the root, and it stays in beui-demo meanwhile. This plan brings it back to
+be-host. Running today's Space layer over be-host's root in the meantime was considered and set
+aside: done well, it leans on the window contract plans/beui_platforms_stand_alone.md builds, so
+it is this plan's work rather than a stopgap.
+
 `beui-layer-space` and `beui-layer-xr`, about 11k lines. Space is a `beui_runner::Layer` between
 the platform and the program, with `WindowHosting::Any`. It depends on beui-components-styled,
 beui-keyboard, beui-font-skrifa, beui-renderer-wgpu and beui-host.

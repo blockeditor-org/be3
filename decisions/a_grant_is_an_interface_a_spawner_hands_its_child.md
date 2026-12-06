@@ -75,8 +75,10 @@ input, handed to an app by whoever embeds one of its editors.
   serves (the dialogs the session's editor runs in its app, any editor the host opens there).
 - A headless editor (an artifact's exporter, a hosted block's component) would be an editor
   without the surface grant.
-- A parent editor embedding a child block's editor would hand it a narrowed surface grant: its
-  region and the input that falls in it.
+- The root is what embeds every editor. An app that shows a child block's editor asks the root
+  to place one there, and the root opens it, hands it its surface (its region, its frames and
+  the input that falls in it) and any other grants, and takes them back when it closes. No
+  app hands another app's editor anything directly.
 - What it would change: who serves the editor-facing calls (the embedder, by delegation) and when
   they are granted. What it would not change: textures stay on the GPU and are named by handle,
   and the protocol stays independent of any GUI framework.
