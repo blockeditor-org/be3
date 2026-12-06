@@ -7,7 +7,30 @@ fetched, never copied into the repository), beside a small `be3:gpu/host` interf
 surfaces and shared images (guides/app_libraries.md, "The gpu"). What is left; each step lands
 on its own.
 
-## 1. Guests bind with wit-bindgen; hosts answer the canonical ABI
+## Taking a later wasi:webgpu
+
+Not a step: what any step that moves the pin does. When upstream moves (a new release candidate
+or a release), change the `http_file`'s URL to the new commit and its `sha256` and `size_bytes`
+to the new file's, regenerate, and fix the host and guest; record the version in
+decisions/be3_gpu_is_wasi_webgpu.md. Rust that names the interface's module takes it from
+`be_wasm_gpu_abi::embed::webgpu::MODULE`; what cannot names the version itself, and changes with
+it:
+
+- the WIT that imports or uses it: be-wasm-gpu-abi's `wit/world.wit` and `wit/host.wit`;
+- the generator's `local` list in be-wasm-gpu-abi's `src/lib.rs`, until step 1 replaces it;
+- the raw apps, which are wat: be-wasm-host's `src/tests/standalone.wat` and
+  be-wasm-root-host's `src/tests/painter.wat`.
+
+The file is not in the repository. To read it, build its target and open the path buck2
+prints (guides/app_libraries.md, "The gpu", says the same):
+
+```sh
+./scripts/buck build //crates/be-wasm-gpu-abi:webgpu.wit --show-output
+```
+
+## Steps
+
+### 1. Guests bind with wit-bindgen; hosts answer the canonical ABI
 
 An app's wasi:webgpu calls are the component model's canonical ABI, so an app built against
 wasi:webgpu by anyone's tools is the core module of a component, and runs on our hosts
@@ -15,8 +38,9 @@ unwrapped: natively, its imports are V8 functions (fast-API calls where the flat
 allows); in a browser worker, JS functions in the instance's import object, as the shim's are
 now. No component runtime runs: the hosts lift and lower as the spec says.
 
-Today apps reach wasi:webgpu through be-wasm-ops-bindgen's local generator (`src/local.rs`),
-as tickets and one poll; the host behind it stays, and 1a and 1b replace how its calls arrive.
+Today apps reach wasi:webgpu through be-wasm-ops-bindgen's local generator (be-wasm-gpu-abi's
+`generate!` with `local`), as tickets and one poll; the host behind it stays, and 1a and 1b
+replace how its calls arrive.
 
 - **1a. Synchronous calls.** Guests: upstream `wit-bindgen`, at a pinned version, over the
   pinned webgpu.wit and `be3:gpu/host`. Hosts: lifting and lowering generated from the same
@@ -27,8 +51,9 @@ as tickets and one poll; the host behind it stays, and 1a and 1b replace how its
   handles in a table per resource type with their `[resource-drop]` imports, and returned lists
   and strings written through the guest's `cabi_realloc`. Per-draw calls (`draw`,
   `set-vertex-buffer`, `set-pipeline`, `set-bind-group`) stay flat wasm values with no
-  encoding. Test with a guest built by wit-bindgen that passes every shape the WIT uses, run
-  natively and on the web.
+  encoding. Done when a guest built by wit-bindgen that passes every shape the WIT uses runs
+  natively and on the web (headless Chromium), and the wat apps import the new names. Touches
+  be-wasm-gpu-abi, be-wasm-gpu-guest, be-wasm-gpu-host, be-wasm-host and the web shim.
 - **1b. Async.** WASI 0.3's async funcs, `future` and `stream`, as the canonical ABI lowers
   them: async imports answering subtasks, and the built-ins a guest imports for them (waitable
   sets, `subtask.drop`, `stream.*` and `future.*`, `task.return`, `context.get`/`set`),
@@ -38,48 +63,23 @@ as tickets and one poll; the host behind it stays, and 1a and 1b replace how its
   `be_wasm_ops::guest`'s executor, both driven by the guest's step; the host wakes the app when
   anything settles, as it does for frames. Until 1b lands, the async calls keep the ticket
   lowering, the one way an app's gpu calls differ from a component's, and be3:gpu/host's
-  surfaces and the sync calls do not wait on it.
+  surfaces and the sync calls do not wait on it. Done when no wasi:webgpu call is lowered as a
+  ticket. Depends on: 1a.
 
-## 2. Taking a later wasi:webgpu
+### 2. Asynchronous pipelines in the browser
 
-When upstream moves (a new release candidate or a release), change the `http_file`'s URL to
-the new commit and its `sha256` and `size_bytes` to the new file's, regenerate, and fix the
-host and guest; record the version in decisions/be3_gpu_is_wasi_webgpu.md. Rust that names
-the interface's module takes it from `be_wasm_gpu_abi::embed::webgpu::MODULE`; what cannot
-names the version itself, and changes with it:
-
-- the WIT that imports or uses it: be-wasm-gpu-abi's `wit/world.wit` and `wit/host.wit`, and
-  be-sdk-api's `wit/app.wit`;
-- the generator's lists, which are literals: `local` in be-wasm-gpu-abi's `src/lib.rs`, and
-  `uses` and `local` in be-sdk-api's `src/lib.rs`;
-- the raw apps, which are wat: be-wasm-host's `src/tests/standalone.wat` and
-  be-wasm-root-host's `src/tests/painter.wat`.
-
-## 3. Asynchronous pipelines in the browser
-
-Natively the host makes `create-*-pipeline-async`'s pipelines on threads of the app's own
-(be-wasm-gpu-host `webgpu/pipelines.rs`). The shim still makes them at once. Making them
-through the browser's `createRenderPipelineAsync` and `createComputePipelineAsync` waits on
-wgpu: its webgpu backend gives the browser's objects only for devices, queues, buffers,
-textures and views (`as_webgpu`), so the shim can reach neither the shader module and layout a
-pipeline is made from nor make a `wgpu::RenderPipeline` from the browser's. Take it once wgpu
-can do both.
-
-## Reading the pinned WIT
-
-The file is not in the repository. To read it, build its target and open the path buck2
-prints:
-
-```sh
-./scripts/buck build //crates/be-wasm-gpu-abi:webgpu.wit --show-output
-```
-
-guides/app_libraries.md ("The gpu") says the same.
+Blocked upstream, on wgpu. Natively the host makes `create-*-pipeline-async`'s pipelines on
+threads of the app's own (be-wasm-gpu-host's `webgpu/pipelines.rs`); in a browser the shim
+makes them at once. Making them through the browser's `createRenderPipelineAsync` and
+`createComputePipelineAsync` needs wgpu's webgpu backend to give the browser's objects for
+shader modules and pipeline layouts and to make a `wgpu::RenderPipeline` from the browser's; it
+does neither today (`as_webgpu` covers only devices, queues, buffers, textures and views). Take
+it once wgpu can do both.
 
 ## Not in wasi:webgpu, and deferred
 
-External textures and `copyExternalImageToTexture` (plans/deferred/app_libraries.md, "External
-textures"): when they come, they go in `be3:gpu/host`.
+External textures and `copyExternalImageToTexture` (plans/deferred/app_external_textures.md):
+when they come, they go in `be3:gpu/host`.
 
 Wide-gamut and HDR displays: no display the host draws on shows display-p3 or extended range
 yet, so be-wasm-gpu-host's `looks.rs` clips such a canvas to sRGB. When one does, its
