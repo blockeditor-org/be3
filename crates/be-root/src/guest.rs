@@ -516,6 +516,12 @@ impl Root {
         self.palette_resize(whole, raster);
     }
 
+    /// Whether its own surfaces draw, so the apps it spawns draw too (`BeuiRoot::draws`): until
+    /// its surfaces are made at its first frame, as though they do.
+    fn draws(&self) -> bool {
+        self.beui.borrow().as_ref().is_none_or(BeuiRoot::draws)
+    }
+
     /// Draws its own surfaces in the person's preferences as the host resolves them: each draws
     /// again once they change.
     fn prefer(&self, preferences: be_lib_ui_types::Preferences) {
@@ -538,7 +544,9 @@ impl Root {
         let fonts = host::fonts()
             .await
             .map_err(|error| format!("the host gave no fonts: {error:?}"))?;
-        let beui = BeuiRoot::new(&fonts, time, wall_clock)?;
+        // A host that cannot answer is taken to draw.
+        let draws = host::draws().await.unwrap_or(true);
+        let beui = BeuiRoot::new(&fonts, draws, time, wall_clock)?;
         // A host that cannot answer it delivers no paste of its own, so its documents ask, and
         // the root asks for the apps' screens.
         let delivers = host::paste_shortcut().await.unwrap_or(false);

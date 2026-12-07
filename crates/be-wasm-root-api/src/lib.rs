@@ -422,6 +422,14 @@ pub mod host {
         /// ask `paste` for it, or it would paste twice. The same every call: a
         /// root asks once.
         async fn paste_shortcut() -> bool;
+        /// Whether the host draws: false for one with no GPU (be-host under
+        /// `BEUI_RENDERER=none`, as its tests run), which gives the root and the
+        /// apps it spawns no device, so a `be3:gpu` call stops them, and shows
+        /// only what they paint (`paintings`). A root that hears false draws
+        /// nothing of its own and spawns its apps not to draw (the app
+        /// protocol's `surface-spec.render`). The same every call: a root asks
+        /// once.
+        async fn draws() -> bool;
         /// The host's memory over time, once it differs from the generation
         /// `seen`, as `statistics` answers; the host measures it only while the
         /// root watches the statistics, and turning the watch off answers a call

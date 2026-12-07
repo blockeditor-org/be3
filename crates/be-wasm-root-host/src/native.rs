@@ -94,27 +94,39 @@ impl Bell {
 
 impl Root {
     /// Starts `app`, the root guest, loaded on the calling thread, whose staged apps it spawns
-    /// by id are found by `apps` and draw on the host's `device`. A root that draws surfaces of
-    /// its own is loaded on a host given that device too (`Host::with_display`).
+    /// by id are found by `apps` and draw on the host's device, its `display`. A root that draws
+    /// surfaces of its own is loaded on a host given that device too (`Host::with_display`).
+    /// With no display, as under a host that draws nothing (`BEUI_RENDERER=none`), the apps it
+    /// spawns are told they have no device, as the root is, and draw nothing: what they and the
+    /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`).
     pub fn start(
         mut app: App,
         apps: Loader,
-        device: wgpu::Device,
-        queue: wgpu::Queue,
+        display: Option<(wgpu::Device, wgpu::Queue)>,
     ) -> Result<Self, String> {
         let bell = Arc::new(Bell::default());
         let ringer = Arc::clone(&bell);
         app.on_wake(move || ringer.ring());
         let ringer = Arc::clone(&bell);
-        let sandbox =
-            Server::new(Arc::new(move || ringer.ring()), apps).with_display(device, queue);
+        let draws = display.is_some();
+        let sandbox = Server::new(Arc::new(move || ringer.ring()), apps);
+        let sandbox = match display {
+            Some((device, queue)) => sandbox.with_display(device, queue),
+            None => sandbox,
+        };
         app.start()?;
         Ok(Self {
-            core: Core::new(app, sandbox)?,
+            core: Core::new(app, sandbox, draws)?,
             bell,
             own: BTreeMap::new(),
             waited: Duration::ZERO,
         })
+    }
+
+    /// Whether the root and its apps draw: whether it was started with a display
+    /// (`host.draws`).
+    pub fn draws(&self) -> bool {
+        self.core.draws
     }
 
     /// With the host's clock stopped, waits until every app the root spawned finished its steps,

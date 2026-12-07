@@ -33,11 +33,15 @@ use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 /// everything else it shows.
 pub(super) const SESSION_SCREEN: ScreenId = ScreenId(1);
 
-/// The surface the session's editor's app, and those of the children it places, draw to.
-const SESSION_SURFACE: SurfaceSpec = SurfaceSpec {
-    format: SurfaceFormat::Rgba8Unorm,
-    render: true,
-};
+/// The surface the session's editor's app, and those of the children it places, draw to: drawn
+/// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
+/// device has none for its apps either, and shows only what they paint.
+fn session_surface(draws: bool) -> SurfaceSpec {
+    SurfaceSpec {
+        format: SurfaceFormat::Rgba8Unorm,
+        render: draws,
+    }
+}
 
 /// The editor of the block the session shows, as far as it got.
 pub(super) struct Session {
@@ -275,7 +279,7 @@ impl Root {
     fn spawning(&self) -> Spawning {
         let waker = self.waker.clone();
         Spawning {
-            surface: SESSION_SURFACE,
+            surface: session_surface(self.draws()),
             fonts: self.fonts.borrow().clone().unwrap_or_default(),
             wake: Rc::new(move || waker.wake()),
         }
@@ -294,7 +298,7 @@ impl Root {
                 },
                 // Asked with windows once the host says it shows them (`settle_session`).
                 screens: Box::new(move |editor| vec![screen(editor, window.get(), false)]),
-                surface: SESSION_SURFACE,
+                surface: session_surface(self.draws()),
                 fonts: self.fonts.borrow().clone().unwrap_or_default(),
             },
             time,

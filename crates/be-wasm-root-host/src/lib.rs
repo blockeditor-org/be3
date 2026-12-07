@@ -152,6 +152,8 @@ struct Core<G> {
     next_paste: u64,
     /// Whether the host delivers the paste shortcut as a paste itself (`host.paste-shortcut`).
     paste_shortcut: bool,
+    /// Whether the host draws: whether the root and its apps have a display (`host.draws`).
+    draws: bool,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
     watching_statistics: bool,
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
@@ -448,8 +450,9 @@ impl EditorReply {
 }
 
 impl<G: Inline> Core<G> {
-    /// Takes over `guest`, the root, which has started, and what it sent while it started.
-    fn new(guest: G, sandbox: Server) -> Result<Self, String> {
+    /// Takes over `guest`, the root, which has started, and what it sent while it started; the
+    /// root and its apps draw if `draws`, as they have a display.
+    fn new(guest: G, sandbox: Server, draws: bool) -> Result<Self, String> {
         let mut core = Self {
             guest,
             connection: Connection::new(Side::Host),
@@ -485,6 +488,7 @@ impl<G: Inline> Core<G> {
             pasting: Vec::new(),
             next_paste: 0,
             paste_shortcut: false,
+            draws,
             watching_statistics: false,
             statistics: HostStatistics {
                 generation: 1,
@@ -2036,6 +2040,9 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::PasteShortcut { reply } => {
                 reply.send(&mut self.connection, &self.paste_shortcut);
+            }
+            host::embed::Call::Draws { reply } => {
+                reply.send(&mut self.connection, &self.draws);
             }
             host::embed::Call::Paste { formats, reply } => {
                 let id = self.next_paste;

@@ -1,6 +1,7 @@
 //! A surface of the root's own, which it draws on the host's device as an app draws its screens
 //! (`be3:gpu/host`'s `surface`), and names in its layer list as `Surface::Root`.
 
+use std::cell::{Ref, RefCell};
 use std::mem::ManuallyDrop;
 
 use be_lib_geometry::{Pos2, Rect, pos2, vec2};
@@ -14,20 +15,48 @@ use be_wasm_gpu_abi::webgpu::webgpu as web;
 /// embeds with as many as it likes, each with an id of its own.
 ///
 /// The host serves it only to a root loaded with its device (be-wasm-host's
-/// `Host::with_display`); in any other a gpu call stops the root.
+/// `Host::with_display`); in any other a gpu call stops the root. So it reaches the device only
+/// once it is drawn (`acquire`, `fill`), and one never drawn, as under a host that does not draw
+/// (`host.draws`), makes no gpu call at all.
 pub struct OwnSurface {
     id: u32,
     size: (u32, u32),
-    surface: gpu::GpuCanvasContext,
+    /// The host's surface and the size it was last configured to, once it is drawn.
+    surface: RefCell<Option<(gpu::GpuCanvasContext, (u32, u32))>>,
 }
 
 impl OwnSurface {
     /// The surface `id`, `size` pixels, in RGBA with 8 bits a channel holding sRGB-encoded
     /// values, as an app's screens are. Nothing shows until it is drawn and presented.
     pub fn new(id: u32, size: (u32, u32)) -> Self {
-        let surface = host::surface(id);
-        configure(&surface, size);
-        Self { id, size, surface }
+        Self {
+            id,
+            size,
+            surface: RefCell::new(None),
+        }
+    }
+
+    /// The host's surface, configured to its size: made the first time it is drawn, and
+    /// configured again the first time after a resize.
+    fn surface(&self) -> Ref<'_, gpu::GpuCanvasContext> {
+        let mut held = self.surface.borrow_mut();
+        match &mut *held {
+            Some((surface, configured)) => {
+                if *configured != self.size {
+                    configure(surface, self.size);
+                    *configured = self.size;
+                }
+            }
+            None => {
+                let surface = host::surface(self.id);
+                configure(&surface, self.size);
+                *held = Some((surface, self.size));
+            }
+        }
+        drop(held);
+        Ref::map(self.surface.borrow(), |held| {
+            &held.as_ref().expect("the surface was made just now").0
+        })
     }
 
     /// Its id, which `Surface::Root` names.
@@ -40,19 +69,17 @@ impl OwnSurface {
         self.size
     }
 
-    /// Makes it `size` pixels. What it showed stays until it is presented again.
+    /// Makes it `size` pixels, which the host hears as it is next drawn. What it showed stays
+    /// until it is presented again.
     pub fn resize(&mut self, size: (u32, u32)) {
-        if size != self.size {
-            self.size = size;
-            configure(&self.surface, size);
-        }
+        self.size = size;
     }
 
     /// The texture to draw its next frame into, whole, since it may hold an older frame:
     /// `present` shows it. It holds the surface's `size` at its top left and may be larger, so a
     /// renderer whose attachments must match its target renders at the texture's own size.
     pub fn acquire(&self) -> Result<gpu::GpuTexture, String> {
-        let texture = self.surface.get_current_texture();
+        let texture = self.surface().get_current_texture();
         match texture.width() {
             0 => Err(format!("root surface {} has no texture", self.id)),
             _ => Ok(texture),
@@ -62,7 +89,7 @@ impl OwnSurface {
     /// How many presents ago the texture `acquire` gives was last presented, 0 for one never
     /// presented: what it holds of the frames since tells a renderer what to draw again.
     pub fn age(&self) -> u32 {
-        host::age(&self.surface)
+        host::age(&self.surface())
     }
 
     /// Shows what was drawn into the texture `acquire` gave. `changed` is what of the surface
@@ -80,7 +107,7 @@ impl OwnSurface {
                 })
                 .collect::<Vec<_>>()
         });
-        host::present(&self.surface, &changed);
+        host::present(&self.surface(), &changed);
     }
 
     /// Fills the whole surface with `rgba`, sRGB-encoded as an app's screens hold their pixels,

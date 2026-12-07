@@ -253,7 +253,6 @@ impl Root {
         Self::begin(apps, false, |wake| PageGuest::start(module, wake)).await
     }
 
-    /// Starts the root `guest` starts, waking it with the wake it is handed.
     /// Starts the root `guest` starts, waking it with the wake it is handed; the staged apps it
     /// spawns draw if `display` (`Server::with_display`).
     async fn begin<Started: std::future::Future<Output = Result<PageGuest, String>>>(
@@ -269,7 +268,7 @@ impl Root {
             true => sandbox.with_display(),
             false => sandbox,
         };
-        let core = Core::new(guest, sandbox)?;
+        let core = Core::new(guest, sandbox, display)?;
         let after = web_sys::MessageChannel::new().map_err(|error| {
             format!(
                 "the root's page has no MessageChannel: {}",

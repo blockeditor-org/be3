@@ -5,6 +5,10 @@
 //!
 //! `BeuiRoot` is what every surface of one root shares: the device `be3:gpu` gives it, the
 //! fonts its host gave (`be3:root`'s `host.fonts`) and the frame clock its host hands each frame.
+//! A host that does not draw (`be3:root`'s `host.draws`; be-host under `BEUI_RENDERER=none`)
+//! gives no device: its documents run with no renderer, so they paint (`BeuiSurface::painting`)
+//! but never draw or present, and the root spawns its apps not to draw either
+//! (`BeuiRoot::draws`).
 //! `BeuiSurface` is one document on one surface, one window of a beui program of its own: it
 //! hears what the root's router lands on the surface (be-sdk-root's `Embedding::input` and
 //! `drew`), in its points, and draws when it heard something, was woken (an async memo's wake),
@@ -47,7 +51,7 @@ use beui_core::painting::{Painting, Punches};
 use beui_core::program::{Program, SafeArea, Setup, Waker};
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
-use beui_runner::renderer::{Loaded, Renderer};
+use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Launch, PlatformServices, RunOptions, Runner};
 use beui_types::geometry::Region;
 use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
@@ -57,10 +61,8 @@ use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
 pub struct BeuiRoot(Rc<Shared>);
 
 struct Shared {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    /// Set once the host reports the device lost.
-    lost: beui_renderer_wgpu::Lost,
+    /// The device `be3:gpu` gave, none when the host has none.
+    gpu: Option<Gpu>,
     fonts: FontLibrary,
     /// The instant the frame clock's zero is at, so beui's clock reads the host's frame time.
     epoch: Instant,
@@ -73,10 +75,15 @@ struct Shared {
 }
 
 impl BeuiRoot {
-    /// The device `be3:gpu` gives the root, and the fonts its host gave (`host.fonts`'s
-    /// answer: be-sdk-api's `Fonts`, encoded), at the frame clock's `time` and the host's
-    /// `wall_clock`, as `frame-request` carries them.
-    pub fn new(fonts: &[u8], time: Duration, wall_clock: Duration) -> Result<Self, String> {
+    /// The device `be3:gpu` gives the root if its host `draws` (`host.draws`'s answer), and the
+    /// fonts its host gave (`host.fonts`'s answer: be-sdk-api's `Fonts`, encoded), at the frame
+    /// clock's `time` and the host's `wall_clock`, as `frame-request` carries them.
+    pub fn new(
+        fonts: &[u8],
+        draws: bool,
+        time: Duration,
+        wall_clock: Duration,
+    ) -> Result<Self, String> {
         let fonts: Fonts = be_wasm_ops::decode(fonts).ok_or("the host's fonts cannot be read")?;
 
         // TODO: a character none of these has is drawn as nothing: the host has no call yet that
@@ -86,24 +93,39 @@ impl BeuiRoot {
             let data = FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index);
             (face.role, data)
         })));
-        let (device, queue) = be_wasm_gpu_guest::request_device(&wgpu::DeviceDescriptor {
-            label: Some("root device"),
-            required_limits: be_wasm_gpu_guest::limits(),
-            ..Default::default()
-        })?;
+        // A host that does not draw has no device: asking it for one would stop the root.
+        let gpu = match draws {
+            true => {
+                let (device, queue) = be_wasm_gpu_guest::request_device(&wgpu::DeviceDescriptor {
+                    label: Some("root device"),
+                    required_limits: be_wasm_gpu_guest::limits(),
+                    ..Default::default()
+                })?;
+                Some(Gpu {
+                    lost: beui_renderer_wgpu::Lost::watch(&device),
+                    device,
+                    queue,
+                })
+            }
+            false => None,
+        };
         // Real time once, for where the frame clock's zero lies; beui reads only the host's
         // times after.
         let real = Instant::now();
         Ok(Self(Rc::new(Shared {
-            lost: beui_renderer_wgpu::Lost::watch(&device),
-            device,
-            queue,
+            gpu,
             fonts,
             epoch: real.checked_sub(time).unwrap_or(real),
             clock: Cell::new((time, wall_clock)),
             paste_shortcut: Cell::new(false),
             preferences: Cell::new(Preferences::default()),
         })))
+    }
+
+    /// Whether its surfaces draw: whether the host draws (`host.draws`). A root spawns its apps
+    /// to draw (`SurfaceSpec::render`) only when it does, since they have a device only then.
+    pub fn draws(&self) -> bool {
+        self.0.gpu.is_some()
     }
 
     /// Whether the host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
@@ -138,6 +160,15 @@ impl BeuiRoot {
         context.set_clock(now);
         beui_core::timer::pin_wall_clock(Some((now, wall_clock)));
     }
+}
+
+/// The device the root's surfaces are drawn on.
+#[derive(Clone)]
+struct Gpu {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    /// Set once the host reports the device lost.
+    lost: beui_renderer_wgpu::Lost,
 }
 
 /// A beui document drawn on one of the root's own surfaces.
@@ -275,18 +306,23 @@ impl BeuiSurface {
         let waking = Arc::clone(&woken);
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let waker = Arc::clone(&wake);
+        let renderer: Box<dyn Renderer> = match &root.0.gpu {
+            Some(gpu) => Box::new(OwnRenderer {
+                gpu: gpu.clone(),
+                drawn: Rc::clone(&drawn),
+                renderer: None,
+                pending: None,
+                stale: true,
+                history: std::collections::VecDeque::new(),
+                look: None,
+            }),
+            // It paints, and draws nothing: the surface never presents.
+            None => Box::new(NoRenderer::new(width, height)),
+        };
         runner
             .start(
                 Loaded {
-                    renderer: Box::new(OwnRenderer {
-                        root: root.clone(),
-                        drawn: Rc::clone(&drawn),
-                        renderer: None,
-                        pending: None,
-                        stale: true,
-                        history: std::collections::VecDeque::new(),
-                        look: None,
-                    }),
+                    renderer,
                     fonts: None,
                 },
                 Setup::new(Waker::new(move || {
@@ -538,7 +574,7 @@ impl BeuiSurface {
 /// Draws the document's window into the surface: beui's wgpu renderer on the root's device, as
 /// be-sdk-beui-platform draws an app's screens.
 struct OwnRenderer {
-    root: BeuiRoot,
+    gpu: Gpu,
     drawn: Rc<Drawn>,
     renderer: Option<beui_renderer_wgpu::Renderer>,
     /// The output the next present draws.
@@ -584,12 +620,11 @@ impl OwnRenderer {
         scale: f32,
         background: Color32,
     ) -> Result<(), String> {
-        let Shared {
+        let Gpu {
             device,
             queue,
             lost,
-            ..
-        } = &*self.root.0;
+        } = &self.gpu;
         let surface = self.drawn.surface.borrow();
         let (width, height) = surface.size();
         let texture = be_wasm_gpu_guest::texture(surface.acquire()?)?;
