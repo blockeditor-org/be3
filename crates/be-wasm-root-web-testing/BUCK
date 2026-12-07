@@ -5,7 +5,7 @@ load("@root//buck/wasm:defs.bzl", "wasi_program_module", "web_library")
 
 cargo_package()
 
-# The page be-wasm-root-host's web half runs 4a's root on in Chromium
+# The page be-wasm-root-host's web half runs the pure root on in Chromium
 # (src/lib.rs), and serves a guest the sandbox for modules from bytes.
 web_library(
     role = "program",

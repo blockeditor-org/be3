@@ -49,7 +49,7 @@ pub const WORKER_MEMORY_LIMIT: u64 = 1 << 30;
 pub const WORKERS: usize = 16;
 
 /// Why an app may not grant its workers capabilities: those are the root guest's to give
-/// (plans/host_as_platform_adapter.md, step 5a).
+/// (plans/host_as_platform_adapter.md, The sandbox API).
 pub const APPS_GRANT_NOTHING: &str = "an app may not grant its workers capabilities";
 
 /// The most pixels along a side of a picture offered from pixels (`Sandbox::offer_pixels`): a
@@ -92,8 +92,7 @@ pub type Platform = Arc<
 pub type TypeModules = Arc<dyn Fn(&str) -> Result<Staged, String> + Send + Sync>;
 
 /// Why an instance granted the sandbox spawns anything but type modules and compiles nothing:
-/// the block stack starts its types and no more, until a plan gives it a reason
-/// (plans/host_as_platform_adapter.md, 5d2b).
+/// the block stack starts its types and no more, until a plan gives it a reason.
 pub const TYPE_MODULES_ONLY: &str = "an instance granted the sandbox spawns only type modules";
 
 /// Serves one guest the sandbox. Every module it compiled stays compiled, and every instance it
@@ -484,7 +483,7 @@ impl Server {
     /// Serves the app with the id `app`: it may spawn the modules its own app stages, which
     /// `apps` is asked for only with its id (the host's loader answers only its workers), and
     /// modules it compiled from bytes, which talk to it in whatever protocol the two agree on
-    /// (plans/host_as_platform_adapter.md, 5d4); each with a memory of at most
+    /// (crates/be-wasm-guest-asking); each with a memory of at most
     /// `WORKER_MEMORY_LIMIT`, at most `WORKERS` at once, and granted nothing. An empty app id
     /// names its own.
     pub fn for_app(wake: Wake, app: String, apps: Loader) -> Self {

@@ -1,5 +1,5 @@
 //! The editors the block stack's instance opens in apps the root spawned (`be3:stack`'s editor
-//! calls, plans/host_as_platform_adapter.md, 5e2d): one `Forwarded` for each of the root's
+//! calls): one `Forwarded` for each of the root's
 //! instances, which serves what each app's editors ask through the root as be-host serves the
 //! root's (be-host's `root/serving.rs`), with what the instance reaches of a host
 //! (`InstanceHost`).

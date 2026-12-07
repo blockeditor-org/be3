@@ -5,7 +5,7 @@
 //! choosing one gives that view the keyboard back and runs it (`app.run-action`). An editor
 //! asking for quick open (`PaletteMode::Blocks`, the workspace's Ctrl+P) gets it as a palette of
 //! blocks, which the host finds for what is typed (`host.find-blocks`) and opens the one chosen
-//! as that editor asked to (`host.open-block`) (plans/host_as_platform_adapter.md, 4g7d1).
+//! as that editor asked to (`host.open-block`).
 
 use be_lib_ui_types::KeyChord;
 use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId};

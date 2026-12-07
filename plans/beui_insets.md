@@ -143,5 +143,5 @@ The root offers `env(safe-area-inset-*)` and the keyboard's inset the same way.
 5. **The window's insets.** The root offers each window's safe area and the keyboard's inset as
    insets; page scrolls take them. Both providers do: beui-runner (`safe_rect` in
    `beui-runner/src/lib.rs` goes), and the window interface the host serves the root guest
-   (plans/host_as_platform_adapter.md), whose window reports carry the safe area and keyboard
+   (plans/host_as_platform_adapter.md, step 23), whose window reports carry the safe area and keyboard
    inset for the root to offer. Depends on: step 3.

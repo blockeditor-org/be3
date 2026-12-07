@@ -6,7 +6,7 @@ fn be_root_in_place_of_the_hosts_ui_keeps_a_window_dragged_onto_the_bar_clear_of
     // passes over it while held, and once released is kept with its grip clear of the bar, on
     // the work area the desktop's view keeps (`frame-report.work-area`), as be-host's desktop
     // keeps one. be-host draws the bars above a carried window, which this does not check:
-    // under the root the window passes over them (plans/host_as_platform_adapter.md, 4g7e2c).
+    // under the root the window passes over them (plans/host_as_platform_adapter.md, step 19).
     let mut host = HostTest::start(Options {
         desktop: true,
         ..Options::default()

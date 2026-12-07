@@ -161,7 +161,7 @@ taking the frame that follows the view is asked for its place mapped from the vi
 placer laid it out against to that one (`PlaceAsk::shown_placement`), its view (its whole
 place, never clipped, so its world stays put however little of it shows) and its frame's
 content alike. The view reaches it through the root's host and the content in its screen
-request, which can arrive a frame apart (plans/host_as_platform_adapter.md, 4g7g2e).
+request, which can arrive a frame apart.
 A card needs none of that: a pan only moves its rectangle, so the host moves
 its last texture.
 

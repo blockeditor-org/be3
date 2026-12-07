@@ -1,7 +1,6 @@
 # A web instance's capabilities are served in its worker
 
-On the web, a sandbox instance granted `be3:capabilities` (plans/host_as_platform_adapter.md,
-step 5b) has its calls answered in its own worker, as natively they are on its own thread: a
+On the web, a sandbox instance granted `be3:capabilities` has its calls answered in its own worker, as natively they are on its own thread: a
 small capabilities host, be-wasm-capabilities-shim, a wasm-bindgen module as the gpu shim is,
 which be-wasm-guest-host's `guest.js` loads beside a granted instance. Its frame routing is
 native `Capable`'s, shared rather than copied. It splits what the guest sends into the calls it answers and the frames for
@@ -23,7 +22,7 @@ be-wasm-guest-host's `WebGuest`, which starts the instance's worker, starts the 
 beside it and ends it with it.
 
 Two live instances granted the same name each have a files worker, so the second finds a file
-the first holds busy (`EBUSY`), where natively both reach the one directory (plans/backlog.md).
+the first holds busy (`EBUSY`), where natively both reach the one directory (plans/backlog.md, §47).
 Files asynchronous to the guest, as `net` and `timers` are, are plans/deferred/async_guest_files.md.
 
 ## Why
@@ -34,8 +33,8 @@ Files asynchronous to the guest, as `net` and `timers` are, are plans/deferred/a
 - Files must be served off the page anyway: OPFS's synchronous access handles, which SQLite's
   synchronous calls need, exist only in workers, and the files worker answering beside the
   instance is the one be-host's own files use, so there is one file system on the web.
-- A socket's message wakes the instance without waiting on its spawner or the page, as 5a's
-  "never through the spawner's steps" asks.
+- A socket's message wakes the instance without waiting on its spawner or the page, as native
+  capabilities' "never through the spawner's steps" asks.
 
 ## Rejected
 

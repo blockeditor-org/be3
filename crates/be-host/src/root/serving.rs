@@ -152,8 +152,8 @@ pub(super) fn statistic_row(row: be_host_base::performance::PerformanceRow) -> S
     }
 }
 
-/// Serves the root the editors of the blocks it shows (plans/host_as_platform_adapter.md,
-/// 4g7b1): names the app that edits each block it asks of (`host.editor-of`), opens the
+/// Serves the root the editors of the blocks it shows
+/// (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md): names the app that edits each block it asks of (`host.editor-of`), opens the
 /// editor in the app it spawned for it (`host.open-editor`) with be-host-runtime's
 /// `Forwarded`, one for each of the root's instances, and serves what each app's editors ask
 /// through the root (`host.forward`, `host.forwarded`) as be-host serves its own apps. An

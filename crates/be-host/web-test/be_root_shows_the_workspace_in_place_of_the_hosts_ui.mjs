@@ -5,7 +5,7 @@
 // apps it embeds (the workspace's files among them), which their workers draw. drive's `paint`
 // reads the frame as the root and its apps painted it, placed where its layers show them. Then,
 // with nothing left to do, the page under the root runs no frames: the host asks the root for
-// none while nothing wants one (plans/host_as_platform_adapter.md, 4g7g2c4b).
+// none while nothing wants one.
 //
 // The idle part keeps the program's clock running and waits in real time on purpose, as the
 // shown-again script's does: with the clock stopped, each step a `pause` takes is itself a frame.

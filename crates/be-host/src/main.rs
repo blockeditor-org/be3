@@ -598,7 +598,7 @@ struct HostCore {
     /// The host's own state: the apps in use and the input and display settings (`host.sqlite3`).
     host_state: HostStateStore,
     /// The block stack as the person deals with it: their accounts, organizations, keys and
-    /// what they share (plans/host_as_platform_adapter.md, 5f).
+    /// what they share (be-host-core).
     stack: StackState,
     /// Where the web's host worker tells of a change to the host's files it could not keep.
     #[cfg(target_arch = "wasm32")]
@@ -1195,7 +1195,7 @@ impl HostCore {
     #[cfg(target_os = "linux")]
     fn run_screen_lock(&mut self) {
         let Some(lock) = &mut self.screen_lock else {
-            // Without its lock (under the root, until 4g7g) the session still ends as it was
+            // Without its lock the session still ends as it was
             // asked to: its programs' windows closed first (`close_requested`).
             self.power
                 .frame(&mut login_session::Live::of(self.login_session.as_ref()));

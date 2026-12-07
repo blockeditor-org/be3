@@ -7,7 +7,7 @@ use super::*;
 fn a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up() {
     // be-host's own UI until a view handed the keyboard before its held app opened a window for
     // it passes it on once the window opens: under the root the text's pane keeps it
-    // (plans/host_as_platform_adapter.md, the keyboard group's Left).
+    // (plans/host_as_platform_adapter.md, step 14).
     let mut host = HostTest::start(Options {
         own_ui: true,
         ..Options::default()

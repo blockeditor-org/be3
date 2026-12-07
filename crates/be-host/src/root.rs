@@ -1,5 +1,5 @@
 //! be-host with a root guest in place of its own UI (natively be-root, or `--root=APP`;
-//! plans/host_as_platform_adapter.md, step 4e5c): the staged app `APP`'s entry point runs as the
+//! plans/host_as_platform_adapter.md, The root guest): the staged app `APP`'s entry point runs as the
 //! root (be-wasm-root-host's `Root`) on the window's device, loaded and linked against the app
 //! libraries as an app is (decisions/a_root_links_beui_as_an_app_does.md), with the fonts be-host
 //! bundles (`be3:root`'s `host.fonts`). Each host frame hands it the
@@ -13,35 +13,34 @@
 //! painted (`be3:root`'s `paintings`) where its layer list shows them: its own, and the screens
 //! of the apps it embeds, which it asks them for.
 //!
-//! This is the path step 4g turns on and makes the default, so it runs on be-host's real
+//! This is be-host's default path natively, so it runs on be-host's real
 //! startup path and window, through beui's runner; only what the window shows comes from the
 //! root. The root takes the window's input as the platform delivered it, before beui makes
-//! events of it (`Program::input`; step 4f1): beui's document hears none of it, so keys the root
+//! events of it (`Program::input`): beui's document hears none of it, so keys the root
 //! does not route reach nothing in be-host. What the root asks of the window, its input method's
 //! area, cursor shape, pointer lock and every sample of the pointer's moves, are the window's
 //! requests (`frame-done`); each input it is handed carries the frame clock's time it was
 //! sampled at, when the platform said.
 //!
 //! The host's own notices (be-host-base's `notices`: what of its own failed, or why it refused
-//! something) reach the root through `be3:root`'s `host.notices`, which shows them as toasts
-//! (plans/host_as_platform_adapter.md, step 4g3), each with its report and link, which the
-//! root copies and opens with its own host; dismissing one (`dismiss-notice`) be-host does as
-//! its own toasts' dismissal.
+//! something) reach the root through `be3:root`'s `host.notices`, which shows them as toasts,
+//! each with its report and link, which the root copies and opens with its own host;
+//! dismissing one (`dismiss-notice`) be-host does as its own toasts' dismissal.
 //!
 //! Its documents' clipboard is the window's: what the root copies (`host.copy`) be-host puts on
 //! it, and a paste it asks for (`host.paste`) be-host reads from it and answers with a later
 //! frame. The platform's input method shows where the root says its focused field is, and what
-//! it types reaches the root as input (plans/host_as_platform_adapter.md, step 4g4).
+//! it types reaches the root as input.
 //!
 //! While the root watches the host's statistics (`host.watch-statistics`), for its debug
 //! panels, be-host measures its memory and hands the root its performance and memory rows
-//! (`host.statistics`) as they change (plans/host_as_platform_adapter.md, step 4g5).
+//! (`host.statistics`) as they change.
 //!
 //! It runs the host's core (`HostCore`), as be-host's own UI does: its data directory and the
 //! lock that keeps a second be-host off it, the block stack, accounts and session, and the dev
-//! workspace (`--dev-workspace`), each stepped every frame before the root's (step 4g7b2). The
+//! workspace (`--dev-workspace`), each stepped every frame before the root's. The
 //! core opens no editor of its own here: the root embeds them. It runs what the host keeps of the
-//! platform as be-host's own UI does (step 4g7g; `platform`): the input devices and displays,
+//! platform as be-host's own UI does (`platform`): the input devices and displays,
 //! the login session (`BEUI_PLATFORM=drm`), and under it or `--desktop` the screen lock with its
 //! password check and power actions, which the root shows (`host.lock`); the displays' keep
 //! changes (`host.displays`); and under `--desktop` the desktop's OS services (notifications,
@@ -50,7 +49,7 @@
 //! The root is the app: one that fails to start or stops closes the window, and be-host exits
 //! saying why, as it would on a panic.
 //!
-//! On the web (`?root=APP`; plans/host_as_platform_adapter.md, 4g7g2c4) the root runs on the
+//! On the web (`?root=APP`) the root runs on the
 //! page (be-wasm-root-host's web `Root`): linked through app.js as an app is, it draws its own
 //! surfaces on the page's gpu shim, and each app it spawns draws in a worker of its own. The page
 //! shows each layer of its frame in a canvas of its own in `#layers`, above the host's canvas,

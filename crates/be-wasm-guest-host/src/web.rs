@@ -14,8 +14,7 @@ use crate::{Channel, Event, Presented, Produced, Received, StepTime, Wake};
 const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
 
 /// What a staged app's worker answers at its end beside its frames (`be3:capabilities`), with
-/// the capabilities shim that `guest.js` loads for it (plans/host_as_platform_adapter.md, step
-/// 5b).
+/// the capabilities shim that `guest.js` loads for it.
 #[derive(Clone, Debug, Default)]
 pub struct Grants {
     /// The browser's WebSockets and `fetch`, from its worker.

@@ -1,5 +1,5 @@
 //! The native transport as the network a host serves the sandbox instances it grants `net`
-//! (be3:capabilities, plans/host_as_platform_adapter.md step 5a): the same WebSockets, through
+//! (be3:capabilities): the same WebSockets, through
 //! `HTTPS_PROXY` and trusting `tls_config`'s roots, and the same requests, as this crate's own
 //! connections make, to whatever URL and with whatever headers the instance gives
 //! (decisions/plugins_are_trusted_for_now.md). Each runs on one runtime of the process's.

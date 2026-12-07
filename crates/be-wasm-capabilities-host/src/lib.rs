@@ -1,5 +1,5 @@
 //! Answering what an instance its spawner granted `be3:capabilities` calls
-//! (plans/host_as_platform_adapter.md, steps 5a and 5b), wherever its end of its channel is: on
+//! (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md), wherever its end of its channel is: on
 //! its thread natively (be-wasm-host's `Capable`), in its worker on the web
 //! (be-wasm-capabilities-shim). `Serving` splits what the guest sends into its capability calls,
 //! which it answers, and the frames for its spawner, and takes in what the calls answer from

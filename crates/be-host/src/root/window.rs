@@ -44,7 +44,7 @@ impl Surfaces {
         let document = beui_host::native::build(|| {
             // Under `--desktop` the platform's desktop host runs here as under be-host's own UI
             // (the Wayland compositor on Linux), so programs run and their windows reach the
-            // desktop app (plans/host_as_platform_adapter.md, 4g7e3a).
+            // desktop app.
             if desktop {
                 Host::create();
                 // Its windows reach the desktop app the root shows.

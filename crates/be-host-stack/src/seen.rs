@@ -1530,8 +1530,7 @@ thread_local! {
     static HERE: RefCell<Option<Here>> = const { RefCell::new(None) };
 }
 
-/// In a guest the worker and the reader share one thread (plans/host_as_platform_adapter.md,
-/// 5d2), so the worker's mark (`HERE`) is held by its tasks rather than the thread: each task
+/// In a guest the worker and the reader share one thread (`guest.rs`), so the worker's mark (`HERE`) is held by its tasks rather than the thread: each task
 /// spawned (`guest::spawn_local`) polls inside the scope it was spawned in, which it shares with
 /// every task the worker spawns, and the mark is in `HERE` only while one of them is polled.
 #[cfg(any(be_guest, test))]

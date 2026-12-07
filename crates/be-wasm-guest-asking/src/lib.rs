@@ -1,5 +1,5 @@
 //! A pure guest that speaks an interface of its own and its spawner's, which no host knows
-//! (plans/host_as_platform_adapter.md, 5d4): its spawner, an app that compiled it from bytes,
+//! (guides/apps/runtime.md, The sandbox): its spawner, an app that compiled it from bytes,
 //! asks it `GREET` with a name, as be-wasm-ops frames; it asks its spawner `NAME_OF` that name
 //! back, and answers `GREETING` and the full name its spawner gave, or `UNANSWERED` and why
 //! not. The host passes the frames between them without reading them.

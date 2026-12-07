@@ -112,7 +112,7 @@ pub struct Wire {
 
 /// The frames a root's wire leaves to its host: those of the editors its host opened over a
 /// relayed wire (`Wire::relayed`), whose ops carry `RELAYED_BIT`, and of every op the app started
-/// under one of them (plans/host_as_platform_adapter.md, 4g7b1).
+/// under one of them (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
 #[derive(Default)]
 struct Forwarding {
     /// Whether the host relayed the app anything yet: until it has, the app has no editor of its

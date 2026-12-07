@@ -1,6 +1,6 @@
-# A root's embedded editors are served by its host until step 5
+# A root's embedded editors are served by its host until the root reaches the stack's instance
 
-Until step 5 moves the block stack into the root, the host opens and serves the editors of the
+Until the root reaches the block stack's own instance, the host opens and serves the editors of the
 apps a root guest embeds. The root runs each app: its hello, pacing, screens, input and presents.
 The host serves what the app asks under those editors: block calls, host services, the network,
 debug and the published interfaces. The root asks its host for a block's editor
@@ -15,8 +15,8 @@ The host's end is be-host-blocks' `Forwarded`: a relayed `Wire` and a `Serving`,
 app's manifest's rules, as a `Runtime` serves an app of its own. Its connection starts ops with
 be-wasm-ops' `RELAYED_BIT`, so they never meet the root's own ops on the same app. The root
 therefore routes by op id alone (be-sdk-app-host's `Wire::take_forwarded` and
-`Wire::relay_forwarded`). Step 5 deletes the host's end (plans/host_as_platform_adapter.md,
-4g7b1).
+`Wire::relay_forwarded`). The switch and `Reach::Host`'s removal delete the host's end
+(plans/host_as_platform_adapter.md, steps 4 and 8).
 
 ## Why
 
@@ -34,12 +34,12 @@ therefore routes by op id alone (be-sdk-app-host's `Wire::take_forwarded` and
 
 ## Rejected
 
-- **Pulling step 5 forward** (the block stack as an instance the root spawns, so the root serves
-  its apps itself): the stack's move is the largest step left, with its own memory, workers and
-  smaller updates. Doing it first would hold up the root's views (4g7b to 4g7g) behind it.
-- **Editors without content until step 5** (the root embeds apps but refuses their block calls):
-  nothing the root shows would be usable, and the host tests that compare the root with
-  be-host's own UI could not run until step 5.
+- **Moving the block stack first** (the block stack as an instance the root spawns, so the root
+  serves its apps itself): the stack's move was the largest step left, with its own memory,
+  workers and smaller updates. Doing it first would have held up the root's views behind it.
+- **Editors without content until the stack moved** (the root embeds apps but refuses their block
+  calls): nothing the root shows would be usable, and the host tests that compare the root with
+  be-host's own UI could not run until then.
 - **Forwarding decoded calls (`Heard`) or a call per interface**: either puts the app
   protocol's types, or a list of its interfaces, into be3:root, which every change to the app
   protocol would have to follow.

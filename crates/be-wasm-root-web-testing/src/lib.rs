@@ -1,7 +1,7 @@
 //! The web's half of the root entry and of the sandbox in Chromium
-//! (plans/host_as_platform_adapter.md, step 4d): the page be-wasm-root-host's `web` runs a root
+//! (plans/host_as_platform_adapter.md, The sandbox API): the page be-wasm-root-host's `web` runs a root
 //! on. `run`, which web/index.html calls with the group its page test names (web/linked.txt,
-//! web/rest.txt), runs 4a's root (be-wasm-root-testing) inline on the
+//! web/rest.txt), runs the pure root (be-wasm-root-testing) inline on the
 //! page from `requestAnimationFrame`, as its native tests run it, with its child, the echo
 //! guest as a staged app, in a web worker; and serves a guest on the page the sandbox
 //! (be-wasm-sandbox-host's `Server`), which compiles the pure echo guest from bytes and talks to

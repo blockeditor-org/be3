@@ -1,5 +1,4 @@
-//! The transport in a guest (the block stack's instance, plans/host_as_platform_adapter.md step
-//! 5c): the `net` capability its spawner granted it (be3:capabilities), which its host answers
+//! The transport in a guest (the block stack's instance): the `net` capability its spawner granted it (be3:capabilities), which its host answers
 //! natively with this crate's own native transport (`net::Native`) and in the browser with its
 //! WebSocket and `fetch`. What it spawns runs on the guest's executor.
 

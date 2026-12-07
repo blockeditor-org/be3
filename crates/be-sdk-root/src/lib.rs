@@ -12,7 +12,8 @@
 //! - `OwnSurface` is a surface of the root's own, which it draws on the host's device as an app
 //!   draws its screens and names in its layer list as `Surface::Root`, below, between or above
 //!   the screens it embeds.
-//! - `Embedded::spawn_block` embeds a block's editor its host opens and serves until step 5
+//! - `Embedded::spawn_block` embeds a block's editor its host opens and serves until the root
+//!   reaches the stack's instance
 //!   (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md): `be3:root`'s
 //!   `host.editor-of` names the app, `host.open-editor` opens the editor, and everything the app
 //!   sends under it the root forwards (`host.forward`) and relays what the host answers

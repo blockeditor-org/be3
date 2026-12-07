@@ -114,8 +114,7 @@ fn open(url: &str) -> Result<(), Unopened> {
     })
 }
 
-/// A guest opens no link itself: its spawner will be asked to (plans/host_as_platform_adapter.md,
-/// 5f).
+/// A guest opens no link itself: its spawner will be asked to.
 #[cfg(be_guest)]
 fn open(_: &str) -> Result<(), Unopened> {
     Err(Unopened::Failed(

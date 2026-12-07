@@ -59,7 +59,7 @@ fn be_root_in_place_of_the_hosts_ui_quick_opens_a_text_by_a_word_inside_it() {
     );
     // It opens at the hit, which its editor is told once open (`editor-event.reveal`); under
     // be-host's UI the word quick open found shows selected, under the root not yet
-    // (plans/host_as_platform_adapter.md, 4g7g2).
+    // (plans/host_as_platform_adapter.md, step 17).
     host.snapshot("be_root_quick_open_opens_a_text_at_the_word_it_found");
     host.close();
 }

@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 
 # The block stack as the person deals with it, apart from how a host shows it: their accounts,
-# organizations, keys and what they share (plans/host_as_platform_adapter.md, 5f). No beui of
+# organizations, keys and what they share. No beui of
 # its own, so the block stack's instance links it as be-host does; built as the instance's wasm
 # it has no wgpu or V8 either, which natively come with be-host-stack (through be-wasm-host).
 [dependencies]

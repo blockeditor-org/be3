@@ -485,6 +485,9 @@ Each step lands on its own.
       screens, so it lags while held over a bar.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
     - The intercepts of a window's editor (`hosts-windows`) are not taken, as be-host takes them.
+    - A window opened (a session the desktop's Apps panel opens) takes no keyboard, where be-host
+      gives it the keyboard: `be_root_in_place_of_the_hosts_ui_lists_the_desktops_window_keys_in_its_palette`
+      presses into it first.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
@@ -526,8 +529,15 @@ Each step lands on its own.
     a window per display, floats dock tabs out and lets popups escape their window, and opens
     offscreen windows the host composites into a texture. With them, a lock layer per window or
     display, each its size; a floating window kept within the work area of the display it is on,
-    not the view it opened from; and intercepted chords per window. Touches be-wasm-root-api,
-    be-wasm-root-host, be-sdk-root, be-root, be-host's `src/root*`.
+    not the view it opened from; and intercepted chords per window. be3:root's frame names
+    windows by id rather than the host's one window (`FrameRequest::window`). An offscreen
+    window's texture is composited only when it has damage and handed back by handle on the
+    host's device. Done: a root test opens a second window, draws a layer list into it and
+    closes it, natively; and one opens an offscreen window, draws an app's surface into it and
+    reads the texture back. Depends on plans/beui_platforms_stand_alone.md, steps 1 to 6 (the
+    window vocabulary in the API crate, and the platforms turned around), so the root's window
+    interface is that contract. Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
+    be-root, be-host's `src/root*`.
 
 24. **What the root's own documents and frames still miss.**
     - A `BeuiSurface` draws each frame of its document whole (`Repaint::Region` of the surface), not

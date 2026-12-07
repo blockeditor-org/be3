@@ -253,7 +253,7 @@ pub fn hand_tags(tags: impl IntoIterator<Item = (String, [u8; 32])>) {
 }
 
 /// A guest's staged type module, which starts through the sandbox its spawner granted it
-/// (plans/host_as_platform_adapter.md, 5d2b), under the tag its host handed in (`hand_tags`).
+/// (be-block-type-host's `modules::sandboxed`), under the tag its host handed in (`hand_tags`).
 #[cfg(all(not(test), be_guest))]
 async fn staged(name: &str, _module: &str) -> Source {
     let tag = TAGS

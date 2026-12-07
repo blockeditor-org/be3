@@ -1,9 +1,9 @@
 # The real root is its own crate, not the testing root
 
 The root be-host runs in place of its own UI, and then by default, is a guest
-crate of its own, `crates/be-root` (plans/host_as_platform_adapter.md, 4g7a).
+crate of its own, `crates/be-root`.
 be-sdk-root-testing stays the fixture be-wasm-root-host's and be-host's tests
-run. What 4g6 built in the testing root to prove each area of `be3:root`
+run. What was first built in the testing root to prove each area of `be3:root`
 moves into the real root rather than being copied, and the testing root keeps
 only what its own tests check.
 
@@ -25,6 +25,6 @@ only what its own tests check.
 - **Growing the testing root into the real root in place:** less moving, but
   its test-only keys, sizes and fixtures would ship, or be fenced off behind
   flags that are two roots in one crate.
-- **Copying the 4g6 areas into a new crate and keeping them in the testing
+- **Copying those areas into a new crate and keeping them in the testing
   root too:** two copies of each area to keep in step, which is what moving
   them avoids.

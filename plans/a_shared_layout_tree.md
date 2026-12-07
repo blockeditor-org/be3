@@ -1,8 +1,8 @@
 # Layout as one shared tree
 
 Depends on: plans/a_smaller_app_protocol.md, steps 2 (state the editor publishes), 4 (actions)
-and 5 (grants); plans/host_as_platform_adapter.md, the switch (5g6) and the root becoming the
-default with be-host's own UI deleted (4g7), so the dock is changed in the root and
+and 5 (grants); plans/host_as_platform_adapter.md, steps 8 (the switch, with `Reach::Host`
+removed) and 16 (be-host's own UI deleted), so the dock is changed in the root and
 be-sdk-app-host alone.
 
 Every app gets the system's tabs, tool bars, panels, windows and popups, through one API that
@@ -59,7 +59,7 @@ to the tab it belongs to.
 ## The window manager and owners
 
 The window manager is the root guest (be-root, on be-sdk-root), which places desktop windows and
-every app's views once plans/host_as_platform_adapter.md's 4g7 lands (be-sdk-window-stack), on
+every app's views (be-sdk-window-stack), on
 beui's dock (`beui-dock`, `beui-dock-state`) driven by the trees apps publish. No app runs a dock
 of its own for this.
 

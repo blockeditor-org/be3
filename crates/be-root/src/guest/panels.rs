@@ -1,6 +1,6 @@
 //! The host panels the root's apps place (`ChildContent::Host`, be-sdk-shell's host panel
 //! tabs and a menu button's popover): be-host draws its own, and the root draws them itself, as
-//! surfaces of its own the size of each place (plans/host_as_platform_adapter.md, 4g7b3m). Its
+//! surfaces of its own the size of each place. Its
 //! menu opens every one of them the way be-host's does, asking the session's editor to show it
 //! (`host.show-panel`).
 

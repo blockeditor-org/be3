@@ -1,5 +1,5 @@
 //! The block stack's instance, which a root spawns with its grants and talks `be3:stack` to
-//! (plans/host_as_platform_adapter.md, 5d3c): a staged app whose manifest says `"stack": true`
+//! (plans/host_as_platform_adapter.md, The block stack): a staged app whose manifest says `"stack": true`
 //! (crates/be-host-stack-instance), granted a directory of its own (`STACK_FILES`), timers, the
 //! network and the sandbox, for its type modules. The root speaks to it as the host of its
 //! calls: a connection of its own over the instance's frames.
@@ -443,7 +443,7 @@ pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, String>>>>;
 
 /// Where the root reaches the block stack: its host, which serves the stack's calls on
 /// `be3:root` until the root spawns the stack itself, or the stack's instance the root spawned.
-/// Two ways only until the root always spawns it (plans/host_as_platform_adapter.md, 5g6),
+/// Two ways only until the root always spawns it (plans/host_as_platform_adapter.md, step 8),
 /// which takes the host's way away. Each call starts as it is made, so calls go out in the
 /// order they are made whichever way they go.
 #[derive(Clone, Default)]
@@ -621,7 +621,7 @@ impl Reach {
     /// `seen`, to which the root adds its host's program editors.
     pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => hosted(host::block_types(seen)),
             Self::Instance(stack) => stack.ask(|connection| stack::block_types(connection, seen)),
         }
@@ -660,7 +660,7 @@ impl Reach {
         image: u64,
     ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => hosted(host::thumbnail(placer, block, image)),
             Self::Instance(stack) => {
                 let read = stack.ask(|connection| stack::thumbnail(connection, block));
@@ -681,7 +681,7 @@ impl Reach {
         image: u64,
     ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => hosted(host::keep_thumbnail(
                 keep.placer,
                 keep.instance,
@@ -741,7 +741,7 @@ impl Reach {
         blocks: Vec<be_wasm_ops::ids::BlockId>,
     ) -> Answer<Vec<Option<String>>> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => hosted(host::block_names(blocks)),
             Self::Instance(stack) => stack.ask(|connection| stack::block_names(connection, blocks)),
         }
@@ -824,10 +824,10 @@ impl Reach {
 
     /// The editors the stack wants run with no view, once they differ from the generation
     /// `seen`: none through the host, which runs its host components itself until the root
-    /// always reaches the instance (plans/host_as_platform_adapter.md, 5g6).
+    /// always reaches the instance (plans/host_as_platform_adapter.md, step 8).
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => answered_by_the_host(),
             Self::Instance(stack) => stack.ask(|connection| stack::headless(connection, seen)),
         }
@@ -836,7 +836,7 @@ impl Reach {
     /// Opens the headless editor `key` in the app the root spawned as `instance`.
     pub fn open_headless(&self, instance: u64, key: u64) -> Answer<Result<OpenedEditor, String>> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => {
                 Box::pin(async { Ok(Err("the host runs no headless editors".to_owned())) })
             }
@@ -849,7 +849,7 @@ impl Reach {
     /// Tells the stack the headless editor `key` failed, for `why`.
     pub fn headless_failed(&self, key: u64, why: String) -> Answer<()> {
         match self {
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             Self::Host => Box::pin(async { Ok(()) }),
             Self::Instance(stack) => {
                 stack.ask(|connection| stack::headless_failed(connection, key, why))

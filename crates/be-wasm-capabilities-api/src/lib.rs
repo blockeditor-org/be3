@@ -1,13 +1,12 @@
-//! The capabilities a spawner grants a sandbox instance (plans/host_as_platform_adapter.md, step
-//! 5a), defined in Rust (`#[interface]`, plans/unified_serialization.md step 4): a guest calls
+//! The capabilities a spawner grants a sandbox instance (plans/host_as_platform_adapter.md, The
+//! sandbox API), defined in Rust (`#[interface]`, plans/unified_serialization.md, Design): a guest calls
 //! them through `net::guest` and `timers::guest`, and its host answers from `net::embed::Call` and
 //! `timers::embed::Call` (be_wasm_host::sandbox natively), at the instance's own end of its
 //! channel. Files and randomness are WASI's, a preopened directory and `random_get`.
 
 pub use be_wasm_ops as ops;
 
-/// The network an instance its spawner granted `net` reaches (plans/host_as_platform_adapter.md,
-/// step 5a). The host answers it at the instance's own end of its channel, never through its
+/// The network an instance its spawner granted `net` reaches. The host answers it at the instance's own end of its channel, never through its
 /// spawner. Natively any header may be sent (a proxy's credential among them); the browser sends
 /// only those a page may.
 #[be_wasm_ops::interface(package = "be3:capabilities")]

@@ -1,6 +1,6 @@
 //! What the block stack's instance reaches of a host for the editors it serves
 //! (`InstanceHost`), and how it acts on what they raise (`act`), as be-host acts on what a
-//! root's editors raise (plans/host_as_platform_adapter.md, 5g4d).
+//! root's editors raise.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -80,7 +80,7 @@ pub trait RaisedTargets {
 /// edit the block; leaving it is asked of the person, and so is closing an editor that asks
 /// to close itself, by what places it; the transfers of blocks between containers are queued
 /// for the stack to run. Closing the session or another's editor waits for the root to hear it
-/// (plans/host_as_platform_adapter.md, 5g4d2).
+/// (plans/host_as_platform_adapter.md, step 4).
 pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl RaisedTargets) {
     let app = from.map(|(instance, _)| instance);
     match event {
@@ -133,7 +133,7 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             }
             // An editor closing itself is asked about by what places it; closing the session,
             // or another's editor, waits for the root to hear it (plans/host_as_platform_adapter.md,
-            // 5g4d2).
+            // step 4).
             BlockCommand::CloseEditor => {
                 if let Some(editor) = from
                     && targets.block_of(editor) == Some(block)
@@ -175,7 +175,7 @@ pub fn first_that<T>(
 
 /// What the stack's instance reaches of a host for the editors it serves: the focus they set,
 /// and what only the platform does (a file picked or saved, a link opened, a copy), which it
-/// asks of its root (`Services`, plans/host_as_platform_adapter.md, 5g4h2).
+/// asks of its root (`Services`).
 #[derive(Default)]
 pub struct InstanceHost {
     focus: RefCell<Focus>,

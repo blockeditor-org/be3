@@ -60,9 +60,8 @@ real hardware.
 3. **Outputs composited by the host's layer-list pass.** The platform hands each output's
    swapchain image to the program as the window's surface, and be-host's layer-list pass draws
    that window's layers into it, with the rotation and e-paper damage the platform reports;
-   `outputs.rs` and `screen.rs` stop drawing placed windows with beui's renderer. Depends on:
-   plans/host_as_platform_adapter.md step 3 (the layer list natively; check its native pass
-   draws every window be-host shows before starting), and step 2.
+   `outputs.rs` and `screen.rs` stop drawing placed windows with beui's renderer. Depends on: step 2;
+   check the host's native layer-list pass draws every window be-host shows before starting.
 4. **The platform runs an `App`.** `Platform::run` takes an `App`; input, outputs, pacing, VT
    switching and power report through the contract, and the crate drops `beui`, `beui-core`,
    `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 to 3;

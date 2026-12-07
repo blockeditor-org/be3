@@ -40,7 +40,7 @@ const FILE_TREE: &str = "#file-tree.filter";
 /// (crates/be-host/src/root.rs).
 const ROOT_SHOWN: &str = "#root";
 /// be-host's own UI in place of the root, until it goes (plans/host_as_platform_adapter.md,
-/// 4g7g2d).
+/// step 16).
 const OWN_UI: &str = "--own-ui";
 
 /// be-host started headless with the dev workspace open, driven as `drive` drives it, for a test
@@ -86,7 +86,7 @@ pub struct Options {
     /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
     pub space: bool,
     /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
-    /// is still to come (plans/host_as_platform_adapter.md, 4g7g2d). It paints without a GPU
+    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14). It paints without a GPU
     /// (`BEUI_RENDERER=none`), and apps then draw nothing on the GPU either, unless `space`
     /// or `previews`.
     pub own_ui: bool,

@@ -1,4 +1,5 @@
-//! The host's end of an app a root guest embeds (plans/host_as_platform_adapter.md, 4g7b1): the
+//! The host's end of an app a root guest embeds
+//! (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md): the
 //! editors the host opens in it and serves as it serves an app of its own, over frames the root
 //! forwards (`be3:root`'s `host.forward`) and relays back (`host.forwarded`) unread. The root
 //! runs the app itself (its hello, pacing, screens, input and presents); this end hears only what
@@ -559,8 +560,7 @@ impl ServedWatching {
 impl<H: ServingHost + Default> Forwarded<H> {
     /// Fails a web view an editor opens, as be-host does, and answers what an editor tells the
     /// shell around it, and refuses what else it asks: the root's
-    /// views take none of it yet (plans/host_as_platform_adapter.md, 4g7b3f and 4g7c to 4g7e),
-    /// so what is told is dropped. Where its children take the keyboard rides on their
+    /// views take none of it yet, so what is told is dropped. Where its children take the keyboard rides on their
     /// placements (`keyboard-ask`), which the root reads itself.
     fn shell(&mut self, call: ShellCall) {
         // A web view fails as under be-host: its editor hears so (`drive_web_views`).

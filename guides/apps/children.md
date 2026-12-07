@@ -44,7 +44,7 @@ the rule going forward (below).
 
 ## Under a root
 
-Under the root (plans/host_as_platform_adapter.md, 4g7b3) the root shows an
+Under the root the root shows an
 embedded editor's children, not be-host's compositor. be-sdk-root's `Children`
 reads each view's placements from the app's layout commits
 (`Embedded::placed`). It settles them as a frame starts, and again once the
@@ -144,7 +144,7 @@ routes what those editors raise themselves: a block one opens, a share, export o
 history dialog (shown in the session's editor), undo, redo, leaving, artifacts,
 an editor closing itself, and moving, deleting, placing or restoring blocks
 (be-host-blocks' `transfers`, as be-host runs them). Closing the session or another's
-editor waits for the root to hear it (plans/host_as_platform_adapter.md, 5g4d2). The
+editor waits for the root to hear it (plans/host_as_platform_adapter.md, step 4). The
 root tells
 every app it embeds the catalog, which names block types and draws their
 icons: the stack's (`block-types`, through its host or its instance; the apps
@@ -237,7 +237,7 @@ the shell (the session's editor) alone, as be-host's own shell hears it; a `clos
 one the root relays to its host (`tell-shell`), which closes the window. What
 any editor it embeds copies (`shell-message.copy`) it relays the same way, and
 the host puts it on the clipboard as it does an app's of its own. Web
-views (4g7b3g) are not there yet: a child of another kind the placer hears is
+views are not there yet (no host has a web view backend): a child of another kind the placer hears is
 unavailable.
 
 ## Drawing order

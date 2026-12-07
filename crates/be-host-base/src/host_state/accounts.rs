@@ -1,5 +1,5 @@
 //! The device's accounts, kept apart from the host's own state: `accounts.sqlite3`, which the
-//! block stack keeps (plans/host_as_platform_adapter.md, 5f). It holds the saved accounts and
+//! block stack keeps. It holds the saved accounts and
 //! which one is open, each account's last organization and identity secret, this device's id
 //! among its account's devices, and the push receiver's state. The stack reads it from a copy
 //! it holds (`AccountsHeld`), and each change (`AccountWrite`) goes to the copy at once and to
@@ -29,10 +29,10 @@ pub enum HandOver {
 }
 
 /// Hands the device's accounts, kept in `data` (`ACCOUNTS_FILE`), to the stack's directory
-/// `stack`, which keeps them from then on (plans/host_as_platform_adapter.md, 5g): the
-/// database's log is checkpointed into it and it leaves WAL mode, so the file alone holds every
-/// account, and then that one file is renamed into `stack`, on the same file system, and any
-/// log or shared memory left at the old name deleted. Run while the host holds the data
+/// `stack`, which keeps them from then on (plans/host_as_platform_adapter.md, step 1, deletes
+/// it): the database's log is checkpointed into it and it leaves WAL mode, so the file alone
+/// holds every account, and then that one file is renamed into `stack`, on the same file
+/// system, and any log or shared memory left at the old name deleted. Run while the host holds the data
 /// directory's lock, before the stack's instance starts. A move a crash cut short is finished
 /// the same way (checkpointing again changes nothing), and stray logs at the old name with no
 /// database there are deleted. A `stack` that holds accounts already keeps them, and a database

@@ -118,7 +118,8 @@ fn prop_setter(prop: &Prop, method: Ident) -> Setter {
 /// `ChildUnitClosure` for `|| { .. }`, `ChildWith` for `|value| <Tag />`), and the slot type's
 /// trait for it and that trait's method. The setter asks the slot type (`prop_target`) for that
 /// trait itself, so a failure's notes name the slot type and its trait, and no hop between: but
-/// an `Option` slot's `TakesOptionalBlock` and an exact slot's `Exact` wrapper (backlog §21).
+/// an `Option` slot's `TakesOptionalBlock` and an exact slot's `Exact` wrapper
+/// (plans/deferred/backlog.md, Component macro).
 const CHILD_SHAPES: [(&str, &str, &str, &str); 4] = [
     ("__children_block", "ChildBlock", "TakesBlock", "take_block"),
     (

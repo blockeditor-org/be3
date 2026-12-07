@@ -1,4 +1,4 @@
-//! The host's crates running in a guest (plans/host_as_platform_adapter.md, step 5d), for their
+//! The host's crates running in a guest, for their
 //! tests. It serves `be3:stack` as the stack's instance does (be-host-stack's
 //! `instance::Stack`), its core from a fake one where its granted directory holds `fake-core`,
 //! which hands over each secret asked for on its next step, asks to open

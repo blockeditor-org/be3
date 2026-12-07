@@ -15,8 +15,8 @@ pub trait Decode<T> {
 
 pub enum Plain {}
 
-/// A value in be-wasm-schema's format (plans/unified_serialization.md, step 4), carried as its
-/// bytes inside the frame, which is postcard until step 5 moves the frames too.
+/// A value in be-wasm-schema's format (plans/unified_serialization.md), carried as its bytes
+/// inside the frame, which is postcard until that plan's step 7 moves the frames too.
 pub enum Schema {}
 
 impl<T: be_wasm_schema::Encode> Encode<T> for Schema {

@@ -2,7 +2,7 @@ use super::*;
 
 /// A surface the app's layout stops naming is released through `Surfaces::place`, which drops it
 /// at the host as the app's own drop would: the host then holds no texture for it, so a sandbox
-/// instance lets go of what it presented there too (plans/host_as_platform_adapter.md, 4e2).
+/// instance lets go of what it presented there too.
 #[test]
 fn a_surface_that_leaves_the_layout_is_let_go_at_the_host() {
     let mut rig = Rig::new(Some(space()));

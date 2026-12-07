@@ -1,7 +1,7 @@
 # The app protocol
 
 The host and an app speak the `be3:app` protocol, its world `editor-app`, defined in Rust in
-this crate (`#[interface]` modules, plans/unified_serialization.md step 4) and carried by
+this crate (`#[interface]` modules, plans/unified_serialization.md, Design) and carried by
 be-wasm-ops in be-wasm-schema's format; `editor_app` gathers the world's calls (`Call`) and serves
 its exports (`executor`). Its names below are the protocol's own, in kebab case, as the
 description of the protocols for other languages gives them; in Rust they are snake or camel

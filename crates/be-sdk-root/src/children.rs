@@ -1,5 +1,5 @@
 //! The children the editors of an app a root embeds place (guides/apps/children.md), as the root
-//! shows them (plans/host_as_platform_adapter.md, 4g7b3): each block child placed to run its
+//! shows them: each block child placed to run its
 //! editor is that block's editor, which the root's host opens and serves
 //! (`Embedded::open_editor`), asked for a screen the size of its place and composited there:
 //! under its placer's layer, which leaves the hole it cut for it, or over it for a child placed
@@ -11,7 +11,7 @@
 //! shows, each asked for screens of its own (`main_screen`, `preview_screen_of`), and closed in
 //! it once its place lets go of it (`Embedded::close_editor`). Each place has a live editor of its
 //! own: a block placed in several places gets one in each, as two editor views of one open block
-//! each get their own (plans/host_as_platform_adapter.md, 4g7b3i).
+//! each get their own.
 //!
 //! The host tells each placer how its children are as its own children's statuses
 //! (`be3:root`'s `host.show-children`): available once an editor shows the child, with what its
@@ -53,7 +53,7 @@
 //! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
 //! room, and a view's occluders give their presses to the placer.
 //!
-//! Left for later (plans/host_as_platform_adapter.md, 4g7b3e to 4g7b3g): an ask acted on only
+//! Left for later (plans/host_as_platform_adapter.md, step 17): an ask acted on only
 //! while no popover or keyboard-taking layer of the editor's is open (the editor's own popovers
 //! are in its screen, so the root does not see them), the press that promotes a child replayed in
 //! it, and every other kind of child (web views, host panels, program windows, creations and

@@ -36,7 +36,7 @@ guest it is single-threaded, so it can start no threads.
   The pure root be-wasm-root-host's own tests run (be-wasm-root-testing) stays one: it draws no
   UI, and `Root` runs either.
 - **A root that draws with raw `be3:gpu` calls and no UI framework**: every area of the host's
-  UI that moves into the root (plans/host_as_platform_adapter.md, 4g3 onward) is beui code today.
+  UI that moved into the root was beui code already.
 - **beui in be3:root**: the protocol stays framework-independent (AGENTS.md); beui is only what
   this root links. `be3:root` gained only what any framework needs: the host's fonts
   (`host.fonts`) and, for the host's tests, what the root's own surfaces painted (`paintings`,

@@ -1,7 +1,7 @@
 # The block stack instance serves its editors; the root relays their frames to it
 
 Once the block stack is an instance the root guest spawns (plans/host_as_platform_adapter.md,
-step 5), that instance runs the whole of what the host runs of the stack today: the worker, the
+The block stack), that instance runs the whole of what the host runs of the stack today: the worker, the
 reader over its `Seen`, the core (accounts, keys and organizations: `host-view`'s `stack`) and the block serving
 of be-host-blocks' `Forwarded` and `Serving`, with every per-app rule. It exports
 `be3:stack`, which takes over, with the same shapes, every block-stack call `be3:root`'s `host`
@@ -43,7 +43,7 @@ root's own calls and the editors' frames. `Seen` never crosses.
 - **`BlockStore` in the root over asynchronous messages to the stack.** Every editor call
   becomes a round trip that is decoded twice, and the trait's synchronous answers would have to
   become futures throughout be-sdk-app-host for no gain over relaying the frames.
-- **The core in the root** (4g6 called the `core`/`ask-core` pair interim, to go once the core
+- **The core in the root** (the plan once called the `core`/`ask-core` pair interim, to go once the core
   is "the root's own"). The core is accounts, keys and organizations, all held by the stack's
   `Peer`. Putting it in the root would split one state across two instances. The pair stays,
   moved to `be3:stack`.

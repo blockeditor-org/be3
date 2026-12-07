@@ -1,4 +1,4 @@
-//! beui on a root guest's own surfaces (plans/host_as_platform_adapter.md, step 4g2): a beui
+//! beui on a root guest's own surfaces (plans/host_as_platform_adapter.md, The root guest): a beui
 //! document, run by beui's runner as any beui program is, drawn with beui's wgpu renderer over
 //! `be3:gpu` into one of be-sdk-root's `OwnSurface`s, which the root names in its layer list as
 //! `Surface::Root`. The pixels never leave the host's device.
@@ -10,15 +10,14 @@
 //! `drew`), in its points, and draws when it heard something, was woken (an async memo's wake),
 //! or asked for a frame by now (an animation, a repaint after a delay, a timer).
 //!
-//! A document that shows only overlays over a clear window, as the root's toasts do
-//! (plans/host_as_platform_adapter.md, step 4g3), is hit only where they are: its layer takes
-//! `BeuiSurface::overlay_area`, the rects its overlays take the pointer in, as its hit area,
-//! and what lies under it takes the rest.
+//! A document that shows only overlays over a clear window, as the root's toasts do,
+//! is hit only where they are: its layer takes `BeuiSurface::overlay_area`, the rects its
+//! overlays take the pointer in, as its hit area, and what lies under it takes the rest.
 //!
 //! A document's window has the host's clipboard (`be3:root`'s `host.copy` and `host.paste`), and
 //! its focused field's input method area (`BeuiSurface::ime`) is the one the root hands its host,
 //! which shows the platform's input method there and delivers what it types as input, which the
-//! root's router lands on the focused surface (plans/host_as_platform_adapter.md, step 4g4).
+//! root's router lands on the focused surface.
 //!
 //! A root links it as an app links be-sdk-beui: against the app libraries, whose beui library
 //! holds beui, its runner, its renderer and its fonts
@@ -82,7 +81,7 @@ impl BeuiRoot {
 
         // TODO: a character none of these has is drawn as nothing: the host has no call yet that
         // answers a fallback face for it from the system's fonts, as an app's
-        // `MissingCharacters` would be (plans/host_as_platform_adapter.md, 4g2's leftovers).
+        // `MissingCharacters` would be (plans/host_as_platform_adapter.md, step 21).
         let fonts = FontLibrary::new(FontSources::of_faces(fonts.faces.into_iter().map(|face| {
             let data = FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index);
             (face.role, data)

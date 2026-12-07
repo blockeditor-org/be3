@@ -1,5 +1,4 @@
-//! A guest that uses the capabilities its spawner grants it (be3:capabilities,
-//! plans/host_as_platform_adapter.md step 5a), for be-wasm-sandbox-host's tests. Its spawner
+//! A guest that uses the capabilities its spawner grants it (be3:capabilities), for be-wasm-sandbox-host's tests. Its spawner
 //! sends it commands as frames of their own (`RUN` and a command's words), which no be-wasm-ops
 //! frame begins with; it runs each as a task and sends back one report frame for it, `failed` and
 //! why if it failed. Every other frame is its executor's, which carries its capability calls; the

@@ -22,7 +22,7 @@ use uuid::Uuid;
 use crate::serving::EditorBlock;
 
 /// What runs host components for `Hosts`: be-host's runtime, or the root the stack's instance
-/// asks (plans/host_as_platform_adapter.md, 5g4e).
+/// asks.
 pub trait HostRunner {
     /// The blocks editors are open on here, and the host components that run.
     fn editing_and_hosting(&self) -> (Vec<EditorBlock>, Vec<EditorInstanceId>);

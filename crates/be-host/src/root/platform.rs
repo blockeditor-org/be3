@@ -1,5 +1,5 @@
 //! What the host keeps of the platform that the root shows (plans/host_as_platform_adapter.md,
-//! 4g7g), each answering the capability `be3:root` gives it: the session's screen lock with its
+//! What the host keeps), each answering the capability `be3:root` gives it: the session's screen lock with its
 //! password check and power actions (`host.lock`), and the displays' keep changes
 //! (`host.displays`). The lock is the login session's (`login_session::ScreenLock`, PAM), which
 //! The root starts as be-host's own UI does: in a login session and under `--desktop`. Its

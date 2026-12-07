@@ -274,8 +274,8 @@ pub struct AppManifest {
     /// which `be-host --root=APP` runs in place of its own UI: a module with no editors, block
     /// types or host components of its own, staged as an app is so it spawns the apps it embeds.
     pub root: bool,
-    /// Whether the app is the block stack's instance (plans/host_as_platform_adapter.md, step
-    /// 5d3), which a root is to spawn with a directory, timers, the network and the sandbox
+    /// Whether the app is the block stack's instance (plans/host_as_platform_adapter.md, The
+    /// block stack), which a root is to spawn with a directory, timers, the network and the sandbox
     /// granted (be-sdk-root's `stack::Stack`; nothing checks the flag before granting, as all
     /// plugins are trusted for now): a module with no editors, block types or host components
     /// of its own, as a root has none.
