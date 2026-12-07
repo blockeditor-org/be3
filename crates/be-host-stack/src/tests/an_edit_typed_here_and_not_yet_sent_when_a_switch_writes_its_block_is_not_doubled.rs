@@ -61,7 +61,7 @@ fn an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_dou
     // meets it on the server and merges it in, once.
     harness.relay().hold_requests(true);
     type_text(versioned.note, 0, "Oh\n");
-    flush();
+    flush_while_silent();
     go.send(()).expect("the switch waits");
     harness.relay().hold_requests(false);
 

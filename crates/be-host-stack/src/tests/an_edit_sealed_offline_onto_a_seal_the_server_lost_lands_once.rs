@@ -17,7 +17,7 @@ fn an_edit_sealed_offline_onto_a_seal_the_server_lost_lands_once() {
     wait_until("owes a seal for the edit", |shared| shared.owing > 0);
     // What the seal sends the server is lost: the journal's move onto it and its publish.
     harness.relay().stall();
-    flush();
+    flush_while_silent();
 
     harness.relay().offline(true);
     wait_until("noticed the server was gone", |shared| !shared.connected);

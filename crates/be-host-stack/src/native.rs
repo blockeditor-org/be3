@@ -12,6 +12,12 @@ use super::worker::{Inbox, Shared, Start, serve};
 
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// What a test shortens `FLUSH_TIMEOUT` to while it flushes, or stops, with the server silent
+/// (`tests::flushes_give_up_sooner`): such a flush seals at once, but its answer waits on the
+/// server, so it would wait out the whole limit.
+#[cfg(test)]
+pub(super) static FLUSH_LIMIT: Mutex<Option<Duration>> = Mutex::new(None);
+
 pub(super) struct Running(Option<JoinHandle<()>>);
 
 fn stopping() -> std::sync::MutexGuard<'static, Vec<JoinHandle<()>>> {
@@ -83,5 +89,12 @@ pub(super) fn spawn_local(task: impl Future<Output = ()> + 'static) {
 pub(super) fn first() {}
 
 pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
-    crate::wait_for_answer(&sealed, FLUSH_TIMEOUT)
+    #[cfg(test)]
+    let limit = FLUSH_LIMIT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .unwrap_or(FLUSH_TIMEOUT);
+    #[cfg(not(test))]
+    let limit = FLUSH_TIMEOUT;
+    crate::wait_for_answer(&sealed, limit)
 }

@@ -354,6 +354,15 @@ host test 12.5 CPU s to about 9.8), and `:web-dist` and the HTML core are thorou
 `-Zno-codegen` metadata compiles were 670 s across every configuration, each repeating the
 frontend of the rlib compile beside it.
 
+A `run_apart` part (guides/buck2.md, Tests) costs its test, not its process: in December 2026
+be-host-stack's 290 parts spent 213 execution seconds, of which the launcher, the harness's start
+(about 10 ms) and the worker's setup of each action (about 0.01 s, inputs hardlinked) were
+almost nothing; 30 of its tests run one process each and all in one process cost the same CPU
+here. The rest was 120 CPU s of the tests' own work (in debug: the stack's `seen` handover's
+postcard round trips, SQLite) and about 90 s of waiting, most of it in a few tests that waited
+out a real-time limit: grouping parts into fewer processes would save nothing there.
+`flushes_give_up_sooner` in be-host-stack's tests took 29 s of that waiting off seven of them.
+
 ### What a commit reruns
 
 Over the 300 commits to November 15, 2026, 244 edit a crate's library, and such a commit reruns
@@ -372,7 +381,10 @@ embedded server.
 ### Rules
 
 - **Wait for a signal, never for time** (guides/testing_a_gui.md). A sleep costs no CPU but a
-  timeout that fails costs a whole run again.
+  timeout that fails costs a whole run again. A test waiting idle still holds one of the build
+  server's slots, so a test that waits out a real-time limit on purpose shortens it: be-host-stack's
+  tests flush, or stop the stack, with the server silent under `flushes_give_up_sooner`, since
+  such a flush seals at once and then waits on an answer the server will not give.
 - **Make only as much data as the test needs.** A test that crosses a batch or chunk boundary
   lowers the constant under `cfg(test)` rather than making hundreds of objects to cross the
   production one (`CONTENTS_BLOCKS` in be-block-client), and a quota test inserts rows rather
