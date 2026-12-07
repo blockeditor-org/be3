@@ -13,6 +13,11 @@
 //! painted (`be3:root`'s `paintings`) where its layer list shows them: its own, and the screens
 //! of the apps it embeds, which it asks them for.
 //!
+//! A window with no GPU renderer (`BEUI_RENDERER=none`, as host tests run) has no device to
+//! give: the root hears that its host does not draw (`host.draws`), it and the apps it spawns
+//! are given none and draw nothing, and each layer is shown by its painting alone, which is
+//! all `drive paint` reads (`window`'s `Shown::Painted`).
+//!
 //! This is be-host's default path natively, so it runs on be-host's real
 //! startup path and window, through beui's runner; only what the window shows comes from the
 //! root. The root takes the window's input as the platform delivered it, before beui makes

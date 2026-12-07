@@ -48,8 +48,8 @@ driven without code of its own:
   `space`, `xr`, `drive`. Each `drive` is a tap of one session under the layer above it.
 - `BEUI_HEADLESS_WINDOW=WxH[@SCALE]` (1100x720) and `BEUI_HEADLESS_SCREEN=WxH`, headless only.
 - `BEUI_RENDERER=none`: headless with no GPU. Frames are laid out and painted but not drawn, so
-  `drive paint` works and `drive shot` does not; be-host's apps then draw nothing on the GPU
-  either.
+  `drive paint` works and `drive shot` does not; be-host's root and apps then get no device and
+  draw nothing either (`be3:root`'s `host.draws`), and only paint.
 - `BEUI_DRIVE_SOCKET=PATH`: the socket drive answers on, required with `drive` in
   `BEUI_LAYERS`. It works in a window too.
 
