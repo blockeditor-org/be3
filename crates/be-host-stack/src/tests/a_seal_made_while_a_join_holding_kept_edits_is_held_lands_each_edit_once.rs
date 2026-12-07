@@ -100,7 +100,7 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     );
     // The flush sends the seal if it still waits, so the server's head moves past the journal
     // its answer holds before the join goes on.
-    flush();
+    flush_while_silent();
     wait_until("the server took the seal", |shared| {
         shared
             .peer
