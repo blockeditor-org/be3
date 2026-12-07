@@ -21,6 +21,8 @@ fn be_root_in_place_of_the_hosts_ui_closes_a_programs_window_from_its_tab() {
     // its host (the root's `tell-shell`). The window is named by its title in its tab and chip.
     let mut host = HostTest::start(Options {
         desktop: true,
+        // A program window's picture is a texture.
+        gpu: true,
         ..Options::default()
     });
     host.open_test_window("Test window");

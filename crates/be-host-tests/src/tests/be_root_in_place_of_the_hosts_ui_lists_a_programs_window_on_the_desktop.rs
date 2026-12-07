@@ -9,6 +9,8 @@ fn be_root_in_place_of_the_hosts_ui_lists_a_programs_window_on_the_desktop() {
     // child's status.
     let mut host = HostTest::start(Options {
         desktop: true,
+        // A program window's picture is a texture.
+        gpu: true,
         ..Options::default()
     });
     host.open_test_window("Test window");

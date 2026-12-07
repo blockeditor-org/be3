@@ -9,6 +9,8 @@ fn be_root_in_place_of_the_hosts_ui_hands_a_programs_window_its_input() {
     // id, which names its chip.
     let mut host = HostTest::start(Options {
         desktop: true,
+        // A program window's picture is a texture.
+        gpu: true,
         ..Options::default()
     });
     host.open_test_window("Test window");
