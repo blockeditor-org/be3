@@ -487,11 +487,19 @@ strip = "debuginfo"
 # names it by its SHA-256, and unoptimised those are most of what saving or
 # opening a file costs: eight megabytes took three and a half seconds to save
 # and two and a half to open in a debug build. Optimising the cipher, the hash
-# and be-block-store, which instantiates both, brings that to a third of a second.
+# and the crates that instantiate them, be-block-keys (the seal and its derived
+# nonce) and be-block-store (the hash), brings that to a third of a second. A
+# generic function is compiled at the level of the crate that instantiates it,
+# so a crate that newly seals or hashes on a hot path belongs here too.
 # The websocket they travel over masks every byte a client sends, which is the
 # same kind of loop.
 
 [profile.dev.package.aead]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.be-block-keys]
 opt-level = 2
 debug-assertions = false
 overflow-checks = false
