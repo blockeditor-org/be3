@@ -6,7 +6,11 @@ fn be_root_in_place_of_the_hosts_ui_shows_a_presentations_slides_as_previews() {
     // slide as a preview, which the root shows as the slide canvas's preview view in its place, and
     // the Files and the tab name the presentation by its type, from the host's catalog the root
     // tells its apps.
-    let mut host = HostTest::start(Options::default());
+    let mut host = HostTest::start(Options {
+        // Its slides are previews, which are textures.
+        gpu: true,
+        ..Options::default()
+    });
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");
     host.wait("#picker.slides");

@@ -97,10 +97,11 @@ but made the host test cost 16.7 CPU s, a third more, so the workspace's wasm le
 
 ### 6. Host tests: fewer starts, cheaper starts
 
-The 211 host tests used 2,580 CPU s (median 11.7). A test that only starts, shows the Files and
-closes uses 5.4, so starting and stopping is about 1,140 s of it; with be-root as the default UI
-(December 2026) most tests draw through lavapipe, about a tenth of a test's CPU. In November
-there were 127 host tests at a median 2.5 CPU s. Choices, for the user:
+The 211 host tests used 2,580 CPU s (median 11.7) while they drew through lavapipe under
+be-root; painting without a GPU (guides/testing_a_gui.md, 6) took them to 1,780 (median 8.3),
+and a test that only starts, shows the Files and closes from 6.4 to 4.0, so starting and
+stopping is still about 850 s. In November there were 127 host tests at a median 2.5 CPU s.
+Choices, for the user:
 
 - Merge tests that share a setup into scenarios (guides/performance.md, Rules already asks
   this of new checks).

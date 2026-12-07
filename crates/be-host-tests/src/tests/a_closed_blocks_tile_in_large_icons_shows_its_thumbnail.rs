@@ -15,7 +15,11 @@ fn canvases(host: &mut HostTest) -> usize {
 /// as a picture in place of its icon, after a restart too.
 #[test]
 fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
-    let mut host = HostTest::start(Options::default());
+    let mut host = HostTest::start(Options {
+        // A thumbnail is a texture.
+        gpu: true,
+        ..Options::default()
+    });
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     let stage = host.place("#infinite-canvas.canvas");
