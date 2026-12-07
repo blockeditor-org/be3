@@ -103,7 +103,11 @@ examples.
    when each is built and tested in be-wasm-interface-test. Worlds are not this step
    (plans/a_smaller_app_protocol.md step 5).
 5. **The last protocols moved** from WIT and be-wasm-ops-bindgen to `#[interface]`, carried in
-   the format in place of postcard, with method ids from the lockfile:
+   the format in place of postcard, with method ids from the lockfile. The stack's types are used
+   directly, so the bindgen options `with`, `encodings`, `lenient` and `inline` go from these
+   crates' `generate!` calls (be-block-protocol's, be-wasm-sandbox-api's), and with them
+   `be_wasm_ops::wire`'s byte encodings (`Bytes`, `FallibleBytes` and what only they use) once
+   be-wasm-gpu-abi's `encodings:` no longer names them:
    - 5a. The server protocol (be-block-protocol's `wit/`, today `schema: true` so the block-type
      protocol takes its types), with decisions/server_protocol_is_unversioned.md rewritten.
    - 5b. `be3:sandbox` (be-wasm-sandbox-api), and be-wasm-sandbox-host on it.
@@ -111,9 +115,10 @@ examples.
      until 5a: `Session`, `Summary`, `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`,
      `ListingEntry`, `LogEntry`, the journal rows and `Unsure`. Depends on: 5a.
 
-   Done when no crate but be-wasm-gpu-abi (plans/be3_gpu_is_wasi_webgpu.md step 1) and
-   be-wasm-ops-bindgen's own tests uses be-wasm-ops-bindgen, which
-   plans/a_component_model_boundary.md step 2 then deletes.
+   Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (plans/be3_gpu_is_wasi_webgpu.md
+   step 1), by its own tests, and by the tests of its glue, which stay as they are:
+   be-wasm-ops-local-test and be-wasm-ops' `#[cfg(test)]` `generate!` on `test-wit` (`src/lib.rs`).
+   plans/a_component_model_boundary.md step 2 then deletes the generator with those two.
 6. **Opening the protocols' enums.** Every converted enum is `#[schema(closed)]` for now, as
    WIT's were; this opens them (a `#[schema(unknown)] Other(UnknownVariant)` case), since hosts,
    apps, type modules and servers ship separately, and handles `Other` wherever one is matched:
@@ -125,9 +130,8 @@ examples.
    enums.
    Depends on: plans/a_smaller_app_protocol.md and plans/a_shared_layout_tree.md, which shrink
    these enums first and rewrite be-sdk-api as this does (never in parallel with them); and
-   plans/host_as_platform_adapter.md's steps 8 (the switch, with `Reach::Host` removed) and 16
-   (be-host's own UI deleted), so
-   fewer hosts match them.
+   plans/host_as_platform_adapter.md's steps 4 to 6 (the switch, natively and on the web), 8
+   (`Reach::Host` removed) and 16 (be-host's own UI deleted), so fewer hosts match them.
 7. **The rest.** bincode (tabletop) and the remaining postcard, ops frames among them, with
    decisions/app_libraries_are_coarse.md rewritten (be-wasm-schema in place of postcard and
    serde in the base library). Depends on: step 5.
@@ -136,8 +140,8 @@ examples.
    which of these matter. The host never decodes in place from memory a guest can write while
    it reads. The write through the guest's `cabi_realloc` is
    plans/a_component_model_boundary.md step 1's: build it once, there.
-   Depends on: plans/host_as_platform_adapter.md, step 8 (the root reaching the block stack's
-   instance alone), which redraws the hops ops take; plans/a_component_model_boundary.md, step 1.
+   Depends on: plans/host_as_platform_adapter.md, steps 4 to 6 (the block stack an instance the
+   root spawns, natively and on the web), which redraw the hops ops take; plans/a_component_model_boundary.md, step 1.
 9. **Secrets zeroed everywhere they travel.** Not zeroed yet: the bytes a caller encoded its
    arguments into before handing them over; a frame once sent, and the buffers of transports
    that are not into a guest's memory (a socket's, the sandbox's); the keys of a map, which

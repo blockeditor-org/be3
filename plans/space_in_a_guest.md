@@ -50,10 +50,11 @@ use it.
   is not planned. The simulator (Space in one ordinary window, with a mouse for a head) runs the
   same guest.
 - **Pixels.** For each window the compositor opens, Space opens an offscreen window of the
-  host's and answers the compositor with that window's id, so the ids the compositor uses are the
-  host's own. The compositor returns its layer list for that window to the host, as for any
-  window, since the host ran its frame. The host composites the list into the panel's texture,
-  only when it has damage, and hands Space the texture by handle on the host's device. A panel
+  host's (plans/host_as_platform_adapter.md step 23 builds them: the host composites an offscreen
+  window's layer list into its texture and hands it back by handle) and answers the compositor
+  with that window's id, so the ids the compositor uses are the host's own. The compositor
+  returns its layer list for that window to the host, as for any window, since the host ran its
+  frame, and Space draws the panel from the texture the host hands it. A panel
   the headset shows as a composition layer is composited straight into that layer's swapchain
   image, so nothing is drawn twice. Space draws the other panels into the eye buffer from their
   textures, with mipmaps, so distant text does not shimmer. Only the host composites app
@@ -89,7 +90,7 @@ tested headless through the simulator and a fake XR session on Linux.
    places each of the compositor's windows as a panel from its offscreen window, and routes
    input with the router over a ray test. `render.rs` draws on be3:gpu: list what it uses
    (mipmap generation, MSAA, multiview) and make each available through wasi:webgpu or replace
-   it. Done: be-host runs Space over be-root in the simulator again (`BEUI_LAYERS=space` or its
+   it. Done when: be-host runs Space over be-root in the simulator again (`BEUI_LAYERS=space` or its
    successor), with host tests in place of the Space host tests removed with be-host's own UI,
    and guides/beui/space.md says how. Depends on: plans/host_as_platform_adapter.md step 23,
    and plans/be3_gpu_is_wasi_webgpu.md step 1 (guests bind wasi:webgpu through wit-bindgen,
@@ -97,18 +98,18 @@ tested headless through the simulator and a fake XR session on Linux.
    crate, be-host, be-wasm-root-host.
 2. **Chrome as beui UI.** Bars, buttons, titles, notices and cursor labels become styled
    components on Space's own offscreen windows, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
-   painted shapes and own `Context` go. Done: paintings of the chrome under two themes, from
+   painted shapes and own `Context` go. Done when: paintings of the chrome under two themes, from
    the simulator. Depends on: step 1.
 3. **Controllers in the shared vocabulary.** Controller poses and buttons join
    `be-lib-ui-types`' input, and the host's OpenXR part (beui-layer-xr's frame loop, poses,
    swapchains and composition layers, without its `Layer`) feeds them to the Space guest and
    submits the layers it describes, compositing a composition layer's panel straight into its
-   swapchain image. Done: a test with a fake XR session drives a controller press onto a panel.
+   swapchain image. Done when: a test with a fake XR session drives a controller press onto a panel.
    Depends on: step 1, and plans/beui_platforms_stand_alone.md, step 8 (XR's controllers
    join the input vocabulary), which this may do. Crates: be-lib-ui-types, beui-layer-xr (or its
    successor in the host), the Space guest.
 4. **Late latching.** The host's pose buffers, the held submit, laser beams drawn from the
-   latched pose and the compute pass that meets them with panels. Done: a test with a fake XR
+   latched pose and the compute pass that meets them with panels. Done when: a test with a fake XR
    session moves a pose between Space's frame and the submit and shows the beam drawn at the
    new pose. Also measured in the simulator and recorded here: the time from the frame's start to
    the final submit with the compositor and a text editor open, against a 90 Hz frame.

@@ -31,7 +31,7 @@ machines that build this lack.
 
 
 1. Android on a device. Written without an emulator to run it (no KVM where it
-   was built), so only its compiling is checked. Done: on the emulator, with a
+   was built), so only its compiling is checked. Done when: on the emulator, with a
    test distributor app (ntfy, with the server's `--push-host`) and the app
    closed:
    - turning notifications on asks for the permission and registers an

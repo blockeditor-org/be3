@@ -14,7 +14,7 @@ Fixed items are removed as they land.
   blocks in a shown folder reads O(N²) in all, bounded only by the relists coalescing while
   one is under way. Measured on debug builds, a re-read of 1000 children took about 17 ms,
   of which `Refs::listed` was 1.4 ms: the answer, not applying it, is the cost. Parked until
-  measured to hurt (an import of thousands of files into a shown folder, say). Done: the folder is
+  measured to hurt (an import of thousands of files into a shown folder, say). Done when: the folder is
   brought up to date from what changed (the tree pages the graph already follows, or the
   block's own summary) rather than listed whole, with a test bounding the listings read per
   block made.
@@ -32,7 +32,7 @@ Fixed items are removed as they land.
 
 The desktop app's picker (be-app-desktop's root/picker.rs, offered on a host that picks which
 windows show, as the Windows host's `--desktop` does) has no test that its rows are reachable
-by keyboard and what they announce. Done: a be-app-desktop test, with a pickable list published
+by keyboard and what they announce. Done when: a be-app-desktop test, with a pickable list published
 as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
 announces in its accessibility tree.
 
@@ -42,7 +42,7 @@ A page delivers Ctrl+V as a paste of its own (`host.paste-shortcut`, be-sdk-root
 `set_paste_shortcut`), and the root's router sends the app with the keyboard both the chord and
 that paste. A window that takes the clipboard's keys itself (`window-requests.clipboard-keys`, a
 terminal's) is meant to get only the chord, as `Embedded::paste_shortcut` already does where the
-root reads the paste, but the page's own paste reaches it too. Done: the root (be-sdk-root's
+root reads the paste, but the page's own paste reaches it too. Done when: the root (be-sdk-root's
 `forward`, or the page through be-host's `RootShell`) sends such a window the chord alone, and a
 page test of a terminal's Ctrl+V sees one paste.
 
@@ -52,7 +52,7 @@ On the web, each instance granted files has a files.js worker of its own, holdin
 handle on every file it opened (be-host's `web/files.js`), so a second live instance granted the
 same name finds a file the first still holds busy (`EBUSY`), where natively both reach the one
 directory (decisions/a_web_instances_capabilities_are_served_in_its_worker.md). Parked until
-something grants one name twice at once; nothing does yet. Done: one files worker serves every instance
+something grants one name twice at once; nothing does yet. Done when: one files worker serves every instance
 granted a name (or the handles are let go between calls), with a page test of two live instances
 writing and reading the same file.
 
@@ -61,17 +61,17 @@ writing and reading the same file.
 Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
 natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities-shim):
 - **A fetch cannot be cancelled.** An instance that drops a `fetch` it waits on leaves the request
-  running to its end, natively and in the browser. Done: `host::Net::fetch` hands back a cancel handle,
+  running to its end, natively and in the browser. Done when: `host::Net::fetch` hands back a cancel handle,
   which the browser's shim answers with an `AbortController` and natively drops the request's
   task, and a test drops a fetch to a server that never answers and sees the server's connection
   close.
 - **Nothing bounds what waits.** A socket's sends queued before it opens, and the messages it
   heard before the instance asked, grow without bound, and a request whose server never answers
-  waits forever. Done: a bound on each queue (a send past it fails; a socket that hears past it
+  waits forever. Done when: a bound on each queue (a send past it fails; a socket that hears past it
   ends), a timeout on a response, and tests of each.
 - **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
   for its origin (the gateway's credential among them), which is fine while plugins are trusted
-  (decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done:
+  (decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
   the credential granted to an instance only for the hosts it may reach.
 
 ## 49. A build that downloads only what it is asked for
@@ -80,7 +80,7 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
 gigabytes unless the caller passes `-M none` (guides/buck2.md). `materializations =
 deferred_skip_final_artifacts` in `.buckconfig` was tried and taken out: it also kept what BXL
 scripts ensure off the disk, so verify's autofixes and paintings and buckify's generated facts were
-never written. Done: the bootstrap passes `-M none` to `build` unless the command names `-M`,
+never written. Done when: the bootstrap passes `-M none` to `build` unless the command names `-M`,
 `--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
 --update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
 
@@ -118,7 +118,7 @@ runner's frame) first describes it as changes only, so its first tree lacks ever
 not change that frame; such a view should describe nothing until a frame that starts from the
 whole tree, and likewise an anchored view whose layer is new to it.
 
-Done: `Graft::update` refuses a child never defined and a node neither in the tree nor anyone's
+Done when: `Graft::update` refuses a child never defined and a node neither in the tree nor anyone's
 child as it refuses the rest (`InvalidTree`), the repair and its words in editor.md go, and every
 host test passes with the graft that strict.
 
@@ -132,10 +132,10 @@ caller, `replace_gpu`. Under be-host's old UI, an in-place restart of the triang
 stopped left its editor marked as waiting ("the app be3.triangle has an editor waiting for a
 block's content") though the triangle reads no content; nothing shows whether `Run::restart`
 still does.
-1. Done: a host test (crates/be-host-tests) stops the session's app, starts it again from the
+1. Done when: a host test (crates/be-host-tests) stops the session's app, starts it again from the
    root (Reload on its notice, or keeping the session in the picker), and sees it describe itself
    again and settle.
-2. Done: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
+2. Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
    editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
 
 ## 53. Whole-state edits splice each changed region
@@ -144,34 +144,34 @@ still does.
 wanted first differ to where they last differ (be-block-model's `diff.rs`, `splice`), so an
 edit that changes two words far apart in a long text replaces everything between them: undo
 sees one large change, and a concurrent edit that deletes anything in between refuses the whole
-edit. Done: one splice per region that differs (the regions a diff of the two gives), with a
+edit. Done when: one splice per region that differs (the regions a diff of the two gives), with a
 test that two changes far apart leave the text between them untouched.
 
 ## 56. Replicas and keys
 
 - **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
-  itself offline for a while after its connection is back. Done: the flag follows the
+  itself offline for a while after its connection is back. Done when: the flag follows the
   connection's state as it changes, with a test that reconnects and sees it online in the
   same settle.
 - **A diverged replica's journaled edits after it closes.** Decided: keep them, give them again,
   and make them a conflict where they no longer apply. Today a replica that has diverged (or
   whose seal cannot merge) keeps its journaled, unsealed edits only in the device journal when
-  it closes, and reopening online passes them over because the server has a journal. Done: on
+  it closes, and reopening online passes them over because the server has a journal. Done when: on
   close they go somewhere durable (the device journal or a kept submission); reopening offers
   them again even online; edits that no longer apply become a conflict record
   (guides/blocks/version_control.md), with a be-block-type-host test that makes a replica
   really diverge.
 - **An administrator's new phrase and a member's write.** A member's write that races an
-  administrator setting a new phrase can be sealed under the key being replaced. Done: the race
+  administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
   shown by a test and closed, or shown harmless with the reason written in guides/blocks/keys.md.
 
 ## 57. Server and test API
 
 - **A mailbox target for a client's own letters.** A client that sends a letter on its own (not
-  answering one) has no mailbox target of its own to send to. Done: a target for it in the
+  answering one) has no mailbox target of its own to send to. Done when: a target for it in the
   server's mailbox API, used by the callers that work around it today.
 - **Waiting for a take.** Tests that wait for a dragged or carried item to be taken poll the
-  editor by hand. Done: a `BeuiTest` helper in be-sdk-test that waits on the take as an explicit
+  editor by hand. Done when: a `BeuiTest` helper in be-sdk-test that waits on the take as an explicit
   signal, used by those tests.
 
 ## 58. Dependencies and tools
@@ -180,21 +180,21 @@ test that two changes far apart leave the text between them untouched.
   `cargo_version` and the cargo sizes, and mentions the lfs.pfg.pw mirror, though
   crates/be-tool-bootstrap now reads buck2 and cargo from third-party/dependencies.json
   (`deps::version`, `deps::locked`) and scripts/internal/bootstrap.sh reads only the bootstrap's
-  own lines and `bootstrap_from`. Done: those lines and their comments go, once the pinned
+  own lines and `bootstrap_from`. Done when: those lines and their comments go, once the pinned
   bootstrap release is one that does not read them.
 - **The direct-download lint is easy to miss.** `direct_downloads` (crates/be-tool-bootstrap,
   `deps.rs`) scans only `BUCK` and `*.bzl` under buck/, crates/ and third-party/, and only a
-  call on one line. Done: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and
+  call on one line. Done when: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and
   matches a rule named on one line and called on the next.
 - **A key in a cloud session.** `be_lib_prompt::Saved::require` fails in a cloud session where
-  the proxy injects the real key. Done: its message says to set the variable to any value
+  the proxy injects the real key. Done when: its message says to set the variable to any value
   there (`BE3_DEPS_STORAGE_KEY=proxy-injected`), as guides/dependencies.md does.
 - **`~/.config/be3`'s permissions.** `save_private` writes its files 0600 but makes the
-  directory with default permissions. Done: the directory is made 0700.
+  directory with default permissions. Done when: the directory is made 0700.
 - **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
-  upload, a 404, or another error. Done: those paths tested against a fake storage zone.
+  upload, a 404, or another error. Done when: those paths tested against a fake storage zone.
 - **be-host's Android library.** A builder saw `//crates/be-host`'s `android_arm64` cdylib fail
-  to find `be_wasm_root_api`; verify does not build it. Done: `./scripts/buck build
+  to find `be_wasm_root_api`; verify does not build it. Done when: `./scripts/buck build
   //crates/be-host:android` builds, and if it does not, fixed.
 
 ## 59. Audits
@@ -202,5 +202,5 @@ test that two changes far apart leave the text between them untouched.
 - **Crypto for simplicity and security.** Read the block stack's cryptography (be-block-keys,
   sealing, signed access, escrow, pairing) for anything that could be simpler or is unsafe:
   parallel ways to do one thing, hand-rolled constructions where a standard one fits, keys used
-  for two purposes, missing domain separation. Done: findings fixed or written as backlog
+  for two purposes, missing domain separation. Done when: findings fixed or written as backlog
   items, and guides/blocks/keys.md current.

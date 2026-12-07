@@ -16,9 +16,10 @@ The tools to freeze a format stay, with nothing using them, so freezing later
 is a matter of adding data, not building machinery. Their replacement, one
 encoding whose ids a checked-in `schema.lock` holds and whose types are each
 `#[schema(frozen)]` or `#[schema(unfrozen)]`, a frozen one checked by a test
-against its descriptor and golden bytes recorded in `schema.frozen`, is a
-prototype in `crates/be-wasm-schema` that nothing uses yet
-(plans/unified_serialization.md).
+against its descriptor and golden bytes recorded in `schema.frozen`, is
+`crates/be-wasm-schema`. The protocols converted to `#[interface]` and some
+saved data use it already, every type unfrozen; what moves onto it next is
+plans/unified_serialization.md.
 
 ## Freezing a format later
 

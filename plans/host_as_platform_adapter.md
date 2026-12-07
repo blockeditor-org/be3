@@ -66,7 +66,7 @@ What be-host keeps once `src/ui` and `src/compositor` are gone:
 - The platform adapters: winit, DRM, Android and the web page, with window state, input
   normalization, the clipboard, IME and file drags. Today they are beui's runner
   (`beui_host_window::run_program`, with `RootShell` as the program, handing the platform's raw
-  input to the root through beui's `Program::input`); step 31 leaves them carrying no beui.
+  input to the root through beui's `Program::input`); step 31a leaves them carrying no beui.
 - Compositing the layer list the root answers each frame (The layer list, below): natively a
   wgpu pass that draws each layer's texture as a quad (`beui::native::compose`, in
   `src/root/window.rs`, redrawing only the area that changed), on the web a canvas per layer in
@@ -94,7 +94,7 @@ What be-host keeps once `src/ui` and `src/compositor` are gone:
 - Later, OpenXR (step 30).
 
 Until the switch (steps 4 and 6) it also keeps `HostCore`'s block stack, `Forwarded`,
-`src/root/block_stack.rs` and `src/root/serving.rs`; step 31 removes what is left of them.
+`src/root/block_stack.rs` and `src/root/serving.rs`; step 31b removes what is left of them.
 
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the
@@ -235,36 +235,35 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 Each step lands on its own.
 
 1. **Delete the accounts hand-over.** No data is migrated, so be-host's accounts are never handed
-   to the stack's instance. Delete be-host-base's `host_state::hand_over_accounts`, `HandOver`,
-   `remove_logs` and their tests in `host_state/tests`
+   to the stack's instance. Delete `HandOver`, `hand_over_accounts` and `remove_logs` where
+   be-host-base defines them, in `src/host_state/accounts.rs`, with the doc comments there that
+   promise the hand-over, their re-export in `src/host_state.rs`, and their tests in
+   `host_state/tests`
    (`a_hand_over_a_crash_cut_short_is_finished`, `a_stack_directory_holding_accounts_keeps_them`,
-   `the_accounts_move_into_the_stacks_directory_with_what_their_log_held`), and the doc comments
-   in `host_state/accounts.rs` that promise it. Touches be-host-base.
+   `the_accounts_move_into_the_stacks_directory_with_what_their_log_held`). Touches be-host-base.
 
 2. **Granted instances' timers on the frame clock.** `be3:capabilities`' `timers.sleep-until`
    fires on the monotonic clock (be-wasm-host's `capabilities.rs`), so drive's stopped and hurried
    clock do not reach a granted instance, and the host tests under the switch would race real time.
-   Done: the host hands the sandbox its frame clock, a sleep fires when the frame clock reaches it,
+   Done when: the host hands the sandbox its frame clock, a sleep fires when the frame clock reaches it,
    and a test with be-wasm-capabilities-testing sleeps on a stopped clock that only advancing it
    wakes. On the web the shim's `setTimeout` follows the page's frame clock alike, best-effort.
    Touches be-wasm-host, be-wasm-sandbox-host, be-wasm-capabilities-shim.
 
 3. **be-host grants its root the network, files and type modules.** `src/root/window.rs` gives the
-   root's `Capabilities` only `platform`. Done: natively it also gives `net` (be-block-client's
+   root's `Capabilities` only `platform`. Done when: natively it also gives `net` (be-block-client's
    `net::Native`), `files` (a directory under the data directory, the stack's own) and
    `type_modules` (the staged apps' type modules), and a host test has be-sdk-root-testing's root
    spawn the stack's instance in be-host and add a local account through it. Touches be-host's
    `src/root/window.rs`.
 
-4. **The switch, natively.** Depends on steps 1, 2 and 3. be-root spawns the stack's instance at
-   start when its host can grant it (natively), calls `reach_instance`, and again for an instance
-   spawned in place of one that stopped; on a host that cannot (the web until step 6) it stays on
-   `Reach::Host`. be-host natively under the root runs a host of the platform's parts alone (its
-   state and the host-applied settings, displays, the lock and power, input devices, the desktop's
-   services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
-   `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,
-   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16. What the switch needs
-   beside that:
+4. **The switch, natively.** In two parts: 4a lands what the switch needs piece by piece, 4b
+   switches at once.
+
+   4a. **What the switch needs, before it.** Depends on step 3. Each of these lands on its own,
+   served by the stack's instance and by the root on `Reach::Host` alike, and tested with
+   be-sdk-root-testing's root spawning the instance in be-host as step 3's test does; one that
+   cannot be served on `Reach::Host` moves to 4b.
    - drive's `synced`, `offline` and `busy` (the stack's reasons and its transfers under way,
      `Transfers::busy`) reach the instance through a `be3:root` export the root answers.
    - The root tells the host whether the session's editor shows, which says whether the desktop's
@@ -284,21 +283,32 @@ Each step lands on its own.
      the root's `settings-writes`, which relays them to the instance.
    - The instance tells the root of an editor that broke the app protocol, and the root stops its
      app, as be-host does today.
-   - End-to-end host tests the instance had none of: a transfer an editor asks for (moving a block
-     in the files pane), and an editor picking a file through the root (`be3:stack`'s `services`).
-     The root checks that the instance a service call names runs the app it says (be-host's
+   - The root checks that the instance a service call names runs the app it says (be-host's
      `root::file_dialogs` takes only the app from it today).
 
-   Done: the host tests under the root pass, the instance's data in its own directory;
+   Touches be-root, be-sdk-root, be-host-stack, be-host-core, be-wasm-root-api, be-wasm-stack-api,
+   be-host's `src/root*`.
+
+   4b. **The switch.** Depends on steps 1, 2 and 4a. be-root spawns the stack's instance at start
+   when its host can grant it (natively), calls `reach_instance`, and again for an instance
+   spawned in place of one that stopped; on a host that cannot (the web until step 6) it stays on
+   `Reach::Host`. be-host natively under the root runs a host of the platform's parts alone (its
+   state and the host-applied settings, displays, the lock and power, input devices, the desktop's
+   services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
+   `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,
+   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16. Add the end-to-end host
+   tests the instance had none of: a transfer an editor asks for (moving a block in the files
+   pane), and an editor picking a file through the root (`be3:stack`'s `services`).
+
+   Done when: the host tests under the root pass, the instance's data in its own directory;
    guides/apps/runtime.md and guides/blocks/workspaces.md say where the accounts live. Touches
-   be-host (`src/root*`, `main.rs`), be-root, be-sdk-root, be-host-stack, be-host-core,
-   be-wasm-root-api, be-wasm-stack-api.
+   be-host (`src/root*`, `main.rs`), be-root, be-sdk-root, be-host-stack, be-host-core.
 
 5. **The stack's instance on the web.** Depends on step 4. `?root=` spawns the instance in a
    worker with its grants: the network, timers and files on OPFS already work (guides/running/web.md),
    and the web sandbox grants type modules too (it refuses every grant but those three today,
    `NO_GRANTS_YET`). The instance's directory is its own in the origin's storage; the host's
-   worker keeps no accounts for it. Done: a web host test script has be-sdk-root-testing's root
+   worker keeps no accounts for it. Done when: a web host test script has be-sdk-root-testing's root
    spawn it and add a local account. Touches be-wasm-sandbox-host's `web.rs`, be-host's
    `src/root/page.rs`.
 
@@ -307,11 +317,11 @@ Each step lands on its own.
    serves only `?root=none`). On the web a page opens only within a press, so the root drops the
    stack's sign-in pages there and the person presses Open browser. The root relays the host's
    push subscription and the pushes it receives to the instance's `push-key`, `register-push`,
-   `unregister-push` and `open-push`, and hands the notification each answers to the host. Done:
+   `unregister-push` and `open-push`, and hands the notification each answers to the host. Done when:
    the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `main.rs`), be-root.
 
 7. **Android runs the root.** be-host's `android_main` (`src/main.rs`) runs the own UI's `Shell`,
-   and `android-assets` in `crates/be-host/BUCK` stages no roots. Done: `android_main` runs
+   and `android-assets` in `crates/be-host/BUCK` stages no roots. Done when: `android_main` runs
    `RootShell` with be-root, `android-assets` stages `roots`, `MainActivity` keeps the splash
    screen until the root's first frame (`setKeepOnScreenCondition`), and
    `./scripts/buck build //crates/be-host:android` builds. Compile-checked and reviewed, not tested
@@ -332,9 +342,15 @@ Each step lands on its own.
 
 9. **Smaller updates.** Depends on step 4. Within the instance the reader reads the worker's
    `Seen` on its own thread, so the postcard handover and its diff (`seen::publish`, `Handover`)
-   go for the guest; only native be-host's own stack keeps them until step 31. Across to the root,
+   go for the guest; only native be-host's own stack keeps them until step 31b. Across to the root,
    `core-view` is built only when the stack or an area changed and is split into a watch per area,
-   as `saving` is, so a keystroke sends no account or session. Done: the bytes crossing per
+   as `saving` is, so a keystroke sends no account or session. The same holds for everything that
+   crosses between the root and the instance, editors' frames included, not only `core-view`: an
+   update sends whole what is not a persistent map, and a map's changed entry whole (an open
+   block's `Content` on each of its edits, the outbox and the owing lists on each change, an
+   editor's queued frames), so send content as its edit (the block's own operations or a byte
+   delta), or keep a value's `Arc` identity across updates so one not replaced is never sent
+   again. Done when: the bytes crossing per
    keystroke in a large text block are measured and do not grow with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
@@ -351,7 +367,7 @@ Each step lands on its own.
 11. **A GPU device lost under the root.** `RootShell::renderer_replaced` stops the root, whose
     children drew on the lost device, so a lost device ends be-host natively, the whole login
     session included, where the own UI moves to the new device (`be_host_runtime::replace_gpu`).
-    Done: the root and its instances restart on the new device (or move to it), and a test on Linux
+    Done when: the root and its instances restart on the new device (or move to it), and a test on Linux
     destroys the device (as be-wasm-gpu-host's tests do) and sees the session go on. Touches
     be-host's `src/root.rs`, be-wasm-root-host, be-wasm-sandbox-host.
 
@@ -433,38 +449,54 @@ Each step lands on its own.
     decisions/host_startup_overlaps_app_loading.md (with step 25). Touches be-host, be-host-tests,
     be-root, be-sdk-shell.
 
-17. **Children under the root.** be-sdk-root's `children.rs` and `embedded.rs`, be-host-blocks'
-    `forwarded.rs`:
-    - A block's revision error (`be_host_stack::revisions::error`) reaches its placer's status only
-      when the root shows its children again, not as the revision changes.
-    - An editor's keyboard ask is acted on even while a popover or keyboard-taking layer of the
-      editor's is open, since they are inside its screen and the root sees none.
-    - A layer's rotation is not in its accessibility graft's placing, which only translates and
-      scales; the hole a turned child takes presses from is its place's upright bounds; an occluder
-      over a child placed above its placer hides it from presses but not from sight.
-    - Creation dialogs: their height (be-host's `CREATION_DIALOG_HEIGHT`, `view_size`) and an
-      Export dialog's are not in the child's status; dismissing one (`dismiss-child`,
-      `dismiss_creations`) is not relayed; no test makes a block through one (an image's import).
-      A dialog no app runs is worded as a block's.
-    - Files dropped from outside: a `FileDrag` names no window, so a drop on a window other than the
-      main one does not land; the files are read whole on the frame's thread and copied through the
-      root's memory with no cap; a drop on a tab's body is placed by the main view's scale (be-sdk's
-      `editor_state`), as a block dragged there is.
-    - A placed child's `keep-fitted` and `fit` reach no camera (`Camera::hear_placed`); a presenting
-      editor's own menus and popovers are never drawn.
-    - The children the root places get no backdrop of their own (be-host fills each child's laid box
-      with its backdrop); only the session's view does.
-    - Quick open's text opened at a hit shows no selection, though its editor is told where
-      (`editor-event.reveal`).
-    - Tab between surfaces: under the root, Tab in a surface of the root's own (its menu, a host
-      panel) wraps within that document; handing it on at a document's ends needs beui to say when
-      Tab would wrap.
-    - An editor first laid out undocked and later moved into a dock tab's body keeps its undocked
-      frame (be-sdk-beui's `DockedTabs::key`), under the own UI too; a dock whose host withdraws it
-      for good keeps its tabs' windows until its editor goes.
-    - An accessibility action's data is handed on as it came, so what it names in the tree's terms
-      is not mapped to the node's own (`SetTextSelection`'s node ids, `ScrollToPoint`,
-      `SetScrollOffset`).
+17. **Children under the root.** In three parts, each an agent session of its own.
+
+   17a. **Placing children, and input to them.** be-sdk-root's `children.rs`:
+   - A block's revision error (`be_host_stack::revisions::error`) reaches its placer's status only
+     when the root shows its children again, not as the revision changes.
+   - An editor's keyboard ask is acted on even while a popover or keyboard-taking layer of the
+     editor's is open, since they are inside its screen and the root sees none.
+   - A layer's rotation is not in its accessibility graft's placing, which only translates and
+     scales; the hole a turned child takes presses from is its place's upright bounds; an occluder
+     over a child placed above its placer hides it from presses but not from sight.
+   - The children the root places get no backdrop of their own (be-host fills each child's laid box
+     with its backdrop); only the session's view does.
+   - Quick open's text opened at a hit shows no selection, though its editor is told where
+     (`editor-event.reveal`).
+   - Tab between surfaces: under the root, Tab in a surface of the root's own (its menu, a host
+     panel) wraps within that document; handing it on at a document's ends needs beui to say when
+     Tab would wrap.
+   - An accessibility action's data is handed on as it came, so what it names in the tree's terms
+     is not mapped to the node's own (`SetTextSelection`'s node ids, `ScrollToPoint`,
+     `SetScrollOffset`).
+
+   17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
+   be-host-blocks' `forwarded.rs`:
+   - Creation dialogs: their height (be-host's `CREATION_DIALOG_HEIGHT`, `view_size`) and an
+     Export dialog's are not in the child's status; dismissing one (`dismiss-child`,
+     `dismiss_creations`) is not relayed; no test makes a block through one (an image's import).
+     A dialog no app runs is worded as a block's.
+   - Files dropped from outside: a `FileDrag` names no window, so a drop on a window other than the
+     main one does not land; the files are read whole on the frame's thread and copied through the
+     root's memory with no cap; a drop on a tab's body is placed by the main view's scale (be-sdk's
+     `editor_state`), as a block dragged there is.
+   - A placed child's `keep-fitted` and `fit` reach no camera (`Camera::hear_placed`); a presenting
+     editor's own menus and popovers are never drawn.
+   - An editor first laid out undocked and later moved into a dock tab's body keeps its undocked
+     frame (be-sdk-beui's `DockedTabs::key`), under the own UI too; a dock whose host withdraws it
+     for good keeps its tabs' windows until its editor goes.
+
+   17c. **The apps the children share, and their tests.** be-sdk-root's `children.rs` (`Pool`)
+   and be-root's `guest/session.rs`:
+   - The app showing the session's block (`Embedded::spawn_block`) is not the pool's, so its
+     children of the same staged app run in another instance of it.
+   - The editors' lifetimes (one of two places going, the last going, an app failing) have no test
+     with a fake app, which be-sdk-root has none of yet; its children tests drive `reconcile`
+     alone.
+   - A pick through a child's menu that its placer shows (`child-menu-pick`,
+     `Children::pick_child_menu`) has no test under the root, and no editor found shows one: a pan
+     and zoom editor, a text and a checklist on a canvas each leave the canvas's tab menu as it was
+     when they take the keyboard.
 
 18. **Anchored views under the root.** be-sdk-root's `lib.rs` and be-sdk-app-host's `anchored.rs`:
     `blocks-owner` (a modal anchored view keeping input from its owner) is not honoured; a view that
@@ -502,7 +534,11 @@ Each step lands on its own.
       `close`: repaints, a paste, the pointer grab, full screen, file picks and unsent saves are
       dropped, and a pick's slot dropped leaves the app's pick unanswered
       (be-host-blocks' `serving/services.rs`).
-    - Add a test of a program window that minimized itself coming back from its chip.
+    - A program window's tab sits at about (186,186) under the root
+     (`be_root_lists_a_programs_window_on_the_desktop`) but sat at (154,154) under the own UI
+     (`the_host_lists_a_programs_window_on_the_desktop`): not yet looked into. Find whether the
+     root's placement is right on its own terms, not by matching the own UI, which step 16 deletes.
+   - Add a test of a program window that minimized itself coming back from its chip.
 
 21. **What `be3:root` lacks for text and the clipboard.** be-wasm-root-api, be-wasm-root-host,
     be-sdk-root, be-sdk-beui-root, be-host's `src/root.rs`:
@@ -532,7 +568,7 @@ Each step lands on its own.
     not the view it opened from; and intercepted chords per window. be3:root's frame names
     windows by id rather than the host's one window (`FrameRequest::window`). An offscreen
     window's texture is composited only when it has damage and handed back by handle on the
-    host's device. Done: a root test opens a second window, draws a layer list into it and
+    host's device. Done when: a root test opens a second window, draws a layer list into it and
     closes it, natively; and one opens an offscreen window, draws an app's surface into it and
     reads the texture back. Depends on plans/beui_platforms_stand_alone.md, steps 1 to 6 (the
     window vocabulary in the API crate, and the platforms turned around), so the root's window
@@ -563,7 +599,7 @@ Each step lands on its own.
     forwards comes back with it. It would restore what grants per instance lost: a revision
     preview's editor in a granted instance makes published calls be-host's runtimes refuse it, and
     every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
-    shell flag). Done: the decision records what was decided, and later steps are added here.
+    shell flag). Done when: the decision records what was decided, and later steps are added here.
 
 27. **Granting and revoking while an instance runs.**
     (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Required"). The sandbox API
@@ -578,33 +614,41 @@ Each step lands on its own.
 28. **Apps the root embeds play sound.** An app of be-host's own plays audio
     (`shell-message.play-audio`, be-host-runtime's `audio.rs`); under the root the shell message is
     dropped (`Forwarded::shell`). The root relays an editor's PlayAudio to its host, as it relays a
-    copy, and the host plays it with be-host-audio. Done: a host test under the root plays a sound
+    copy, and the host plays it with be-host-audio. Done when: a host test under the root plays a sound
     the host hears asked for. Touches be-sdk-root, be-wasm-root-api, be-host-blocks, be-host.
 
 29. **Sound as PCM, decoded in guests.** Depends on step 28. `be3:capabilities` gains sound output
     as PCM streams, granted as the network is; decoding (rodio and symphonia in be-host-audio) moves
     into a guest library apps link, and the PlayAudio relay of step 28 goes. Natively over cpal, on
-    the web over Web Audio from the worker. Done: an app plays a sound through the capability in a
+    the web over Web Audio from the worker. Done when: an app plays a sound through the capability in a
     test on Linux; be-host-audio keeps only output.
 
-30. **Space as a guest, offscreen windows, and the host's OpenXR part, with late latching.**
+30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on plans/be3_gpu_is_wasi_webgpu.md, plans/beui_platforms_stand_alone.md and step 23.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and
     drives the compositor, which, like every app, knows nothing of VR. The host's part is OpenXR
-    (beui-layer-xr without its beui `Layer` wrapper) and compositing panels into textures and
-    swapchain images, with the latest poses latched into the root's GPU work. The detail is
+    (beui-layer-xr without its beui `Layer` wrapper) and compositing a composition layer's panel
+    straight into its swapchain image (other panels are step 23's offscreen windows), with the latest poses latched into the root's GPU work. The detail is
     plans/space_in_a_guest.md.
 
-31. **Strip the host.** Depends on steps 8, 16 and 29, plans/beui_platforms_stand_alone.md and
-    plans/beui_platform_drm_split.md, which leave the platform adapters carrying no beui. be-host
-    drops beui's widgets, text and fonts, and links no beui at all. The block stack leaves be-host:
-    be-host-stack's native thread, tokio runtime, rustls, tungstenite and ureq path, its browser
-    path (`web.rs`, `be-worker.js`, `be_worker_run`, `host_files.rs`'s keeper, which the stack's own
-    files replace), be-host-runtime's `Forwarded` and block serving with be-host's own apps, and
-    `HostCore`'s core part. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
-    native transport. Rewrite decisions/beui_facade_excludes_the_engine.md (the app runtime uses
-    beui-host's engine), decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint
-    natively) and decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites
-    Space's panels). Update guides/apps/runtime.md, guides/desktop.md, guides/running/web.md,
-    guides/running/drive.md, guides/beui/space.md, guides/pan_and_zoom.md and
-    guides/testing_a_gui.md.
+31. **Strip the host.** In three parts.
+
+   31a. **be-host links no beui.** Depends on steps 16 and 29, plans/beui_platforms_stand_alone.md
+   and plans/beui_platform_drm_split.md, which leave the platform adapters carrying no beui.
+   be-host drops beui's widgets, text and fonts, and links no beui at all. Touches be-host and the
+   be-host-* crates that still link beui.
+
+   31b. **The block stack leaves be-host.** Depends on steps 8 and 16. Delete be-host-stack's
+   native thread, tokio runtime, rustls, tungstenite and ureq path, its browser path (`web.rs`,
+   `be-worker.js`, `be_worker_run`, `host_files.rs`'s keeper, which the stack's own files
+   replace), be-host-runtime's `Forwarded` and block serving with be-host's own apps, and
+   `HostCore`'s core part. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
+   native transport.
+
+   31c. **The decisions and guides.** Depends on steps 31a and 31b. Rewrite
+   decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
+   decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint natively) and
+   decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's panels).
+   Update guides/apps/runtime.md, guides/desktop.md, guides/running/web.md,
+   guides/running/drive.md, guides/beui/space.md, guides/pan_and_zoom.md and
+   guides/testing_a_gui.md.

@@ -1,8 +1,8 @@
 # Layout as one shared tree
 
 Depends on: plans/a_smaller_app_protocol.md, steps 2 (state the editor publishes), 4 (actions)
-and 5 (grants); plans/host_as_platform_adapter.md, steps 8 (the switch, with `Reach::Host`
-removed) and 16 (be-host's own UI deleted), so the dock is changed in the root and
+and 5 (grants); plans/host_as_platform_adapter.md, steps 4 to 6 (the switch, natively and on the
+web), 8 (`Reach::Host` removed) and 16 (be-host's own UI deleted), so the dock is changed in the root and
 be-sdk-app-host alone.
 
 Every app gets the system's tabs, tool bars, panels, windows and popups, through one API that

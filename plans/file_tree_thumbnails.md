@@ -15,11 +15,11 @@ pickers' previews regress there.
 
 1. **Pass a picture between workers.** The page offers the placer's worker an `ImageBitmap` of
    a surface (as be-host's own web runtime offers previews) for `offer_surface`, and one made
-   from pixels for `offer_pixels`; the placer's gpu imports it by its image id. Done: a web host
+   from pixels for `offer_pixels`; the placer's gpu imports it by its image id. Done when: a web host
    test under the root shows a preview drawn from another app's surface. Crates:
    be-wasm-root-host, be-wasm-gpu-shim, be-host-runtime (`web.rs`, `web/worker.rs`).
 2. **Read one back.** `read_surface` reads the painted part of a surface back as RGBA from its
-   worker, for `keep-thumbnail`. Done: a web host test under the root keeps a thumbnail. Depends
+   worker, for `keep-thumbnail`. Done when: a web host test under the root keeps a thumbnail. Depends
    on: step 1.
 3. **Turn it on.** `Root::passes_pictures` answers true on the web, and the native thumbnail host
    test has a web counterpart (`web-test/`). Depends on: step 2.

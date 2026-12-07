@@ -23,6 +23,6 @@ verification and reset link, so real delivery waits.
 4. guides/hosting.md: how an operator configures delivery, and that the log no
    longer holds codes once it is on.
 
-Done: a test where the sending delivery talks to a fake SMTP server (or
+Done when: a test where the sending delivery talks to a fake SMTP server (or
 provider endpoint) and the message arrives with its headers; the hosted server
 sends a real sign-in mail.

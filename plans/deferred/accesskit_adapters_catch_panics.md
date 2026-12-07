@@ -23,7 +23,7 @@ unwinding out of their `extern "system"`/`extern "C"` functions aborts the proce
    answers nothing more until the next whole update (`TreeUpdate::tree` set, which beui's
    platform sends when it resets accessibility), since the consumer's state may have been left
    mid-change. Kept small enough to carry across AccessKit upgrades, or offered upstream.
-   Done: a test on Linux
+   Done when: a test on Linux
    (`accesskit_unix`) makes the consumer panic in a callback and sees the host keep running, the
    callback answer the error, and the tree answer again after a whole update; the Windows, macOS
    and Android adapters get the same wrapping, compile-checked and reviewed only.

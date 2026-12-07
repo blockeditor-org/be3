@@ -18,7 +18,7 @@ the reader what.
 ## Shape
 
 Serve only the entries a path shows whole, with inclusion proofs against the
-head, so a path is the entries naming the reader and O(log n) hashes. Done: a
+head, so a path is the entries naming the reader and O(log n) hashes. Done when: a
 reader below Edit of a log of 100,000 entries is served the entries naming it
 and O(log n) hashes, and every test of `holds`, `current_at` and `outdates` on
 paths passes.

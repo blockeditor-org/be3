@@ -1,7 +1,7 @@
 # A smaller app protocol
 
-Depends on: plans/host_as_platform_adapter.md, steps 8 (the switch, with `Reach::Host` removed)
-and 16 (be-host's own UI deleted), so each change below is made in be-sdk-app-host and the root
+Depends on: plans/host_as_platform_adapter.md, steps 4 to 6 (the switch, natively and on the
+web), 8 (`Reach::Host` removed) and 16 (be-host's own UI deleted), so each change below is made in be-sdk-app-host and the root
 alone, not also in be-host's compositor.
 
 The protocol wasm apps speak (`crates/be-sdk-api`, the `be3:app`, `be3:desktop` and `be3:debug`

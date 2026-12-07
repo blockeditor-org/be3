@@ -1,6 +1,7 @@
 //! One encoding for everything be3 saves or sends, defined once, by the Rust type.
 //!
-//! A prototype: nothing uses it yet (plans/unified_serialization.md says what would).
+//! The protocols converted to `#[interface]` and some saved data use it already; no type is
+//! frozen yet, and plans/unified_serialization.md says what moves onto it next.
 //!
 //! `#[derive(Schema)]` on a struct or enum implements `Encode` and `Decode`. Every type says
 //! whether it is `#[schema(frozen)]` (no breaking changes: older builds must keep reading what
