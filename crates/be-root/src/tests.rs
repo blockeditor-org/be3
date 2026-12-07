@@ -139,8 +139,7 @@ fn embedding() -> Root {
         Box::new(|app_id: &str, module: &str| {
             Err(format!("{app_id} stages no module named {module:?}"))
         }),
-        device,
-        queue,
+        Some((device, queue)),
     )
     .expect("the root starts")
     .with_fonts(fonts())

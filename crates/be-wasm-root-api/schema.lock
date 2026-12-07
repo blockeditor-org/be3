@@ -431,6 +431,7 @@ interface host
   52 pick_file
   53 save_file
   54 set_shell
+  55 draws
 
 interface input
   1 deliver

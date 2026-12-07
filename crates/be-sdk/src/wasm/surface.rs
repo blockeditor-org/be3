@@ -171,13 +171,18 @@ impl Surfaces {
         let animating = ran.animating;
         let input_waiting = ran.input_waiting;
         let mut presented = None;
-        if let Some((gpu, format)) = &self.gpu
-            && !ran.painting.is_empty()
-        {
+        // Unrendered (`SurfaceSpec::render` false), a frame is painted and not drawn: it is
+        // still presented, with no damage, so the host knows what each screen shows and which
+        // still load, and shows their paintings.
+        if !ran.painting.is_empty() {
             let painted = ran.painting.clone();
-            let damage =
-                self.panes
-                    .paint(&gpu.device, &gpu.queue, *format, screens, ran.painting)?;
+            let damage = match &self.gpu {
+                Some((gpu, format)) => {
+                    self.panes
+                        .paint(&gpu.device, &gpu.queue, *format, screens, ran.painting)?
+                }
+                None => Vec::new(),
+            };
             for placement in &painted {
                 self.fresh.remove(&placement.surface);
             }

@@ -329,7 +329,8 @@ impl Root {
         let fonts = host::fonts()
             .await
             .map_err(|error| format!("the host gave no fonts: {error:?}"))?;
-        let beui = BeuiRoot::new(&fonts, time, wall_clock)?;
+        // It filled its own surface on the device just now, so its host draws.
+        let beui = BeuiRoot::new(&fonts, true, time, wall_clock)?;
         // A host that cannot answer it delivers no paste of its own, so its documents ask, and
         // the root asks for the apps' screens.
         let delivers = host::paste_shortcut().await.unwrap_or(false);
