@@ -1,4 +1,5 @@
 load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+load("@root//buck/wasm:defs.bzl", "TEST_V8_FLAGS")
 load(":apps.bzl", "host_test_apps")
 
 cargo_package()
@@ -225,6 +226,7 @@ cargo_test(
     paints = True,
     run_apart = True,
     run_env = {
+        "BE3_V8_FLAGS": TEST_V8_FLAGS,
         "BE_BUNDLE": "$(location :host-with-all)",
         "BE_HOST": "$(location //crates/be-host:bin)",
         "HOST_LIBRARIES": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",

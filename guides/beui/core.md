@@ -663,4 +663,7 @@ on `linux_x86_64_html`: `./scripts/test //crates/beui-view:html-test` for
 primitives, `//crates/beui:html-test` for components, and
 `//crates/be-server-portal-ui:test` for the portal's pages; build the page's
 style from `stylesheet("/")` so text uses the bundled fonts. They show layout,
-colour and text, not what needs browser layout (marks, carets).
+colour and text, not what needs browser layout (marks, carets). These and the
+Chromium tests are thorough tests, which `./scripts/verify` leaves out: run
+`./scripts/verify --thorough` after a change to the HTML core
+(guides/buck2.md, What verify builds).

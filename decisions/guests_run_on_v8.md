@@ -42,9 +42,12 @@ a V8 we build (third-party/v8/BUCK).
   Trimming: each library keeps only the exports the staged apps import (plus `__` names and the
   host's entry points), since V8 makes a wrapper for every export as it instantiates, and the
   libraries export about 130,000 names. The code cache keeps V8's TurboFan code on the device
-  (crates/be-wasm-host/src/cache.rs), and the host tests read one their build makes by running
-  each host; it saves the start little because V8 serializes only TurboFan code, and most of a
-  start runs code that never reached it.
+  (crates/be-wasm-host/src/cache.rs); it saves the start little because V8 serializes only
+  TurboFan code, and most of a start runs code that never reached it. The host tests read one
+  their build made by running each host for 25 s until December 2026, when it was measured to
+  save them nothing (a host test used 12.3 to 12.7 CPU s with it and 12.7 without) while
+  costing 26 runs of 25 s on every change; tests now run on Liftoff alone (`BE3_V8_FLAGS`),
+  which took that test to 9.6 to 10.0 CPU s.
 - The app host has no fuel and no canonical NaNs; a guest that must be deterministic stays on
   wasmi (plans/host_as_platform_adapter.md).
 - `--wasm-unsafe-fast-api-wrapper`, which the fast imports need (crates/be-wasm-host/src/engine.rs

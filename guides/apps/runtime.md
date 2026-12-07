@@ -31,9 +31,8 @@ compiled once per process and shared between isolates as a
 `v8::CompiledWasmModule`. Libraries are trimmed as they load to the exports
 the staged apps import (`keep_exports`), since V8 wraps every export of an
 instance. What TurboFan optimised is kept in a code cache
-(`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`, or
-`BE3_CODE_CACHE` (read-only with `BE3_CODE_CACHE_READ_ONLY`, as the host
-tests read one their build made, crates/be-host-tests/apps.bzl). Each guest is
+(`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`; tests
+run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is
 single-threaded (decisions/guests_are_single_threaded.md) and has an isolate of
 its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 

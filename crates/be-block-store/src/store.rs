@@ -127,8 +127,13 @@ struct Unsynced {
 }
 
 impl FileStore {
+    /// A store whose `sync` makes what it wrote durable, unless `BE3_NO_FSYNC` is set, as
+    /// crates/be-tool-run-test sets it for every test: a test's files die with it, and on the
+    /// build server a `syncfs` flushes the writes of every action running beside it.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, StoreError> {
-        Self::opened(root.into(), Some(Arc::default()))
+        static SYNCS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let syncs = *SYNCS.get_or_init(|| std::env::var_os("BE3_NO_FSYNC").is_none());
+        Self::opened(root.into(), syncs.then(Arc::default))
     }
 
     /// A store for copies kept elsewhere too, such as be-server's cache in front of a bucket:

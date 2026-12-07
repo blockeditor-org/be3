@@ -241,7 +241,7 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # :test-graph-tests-<file> for src/graph/tests/<file>.rs. apart_env adds to
 # run_env for the files it names, as crates/be-host-tests names each test's own
 # app.
-def cargo_test(name = "test", extra_deps = [], env = {}, paints = False, run_apart = False, run_env = {}, apart_env = {}, resources = [], foreign_resources = {}, **kwargs):
+def cargo_test(name = "test", extra_deps = [], env = {}, paints = False, run_apart = False, run_env = {}, apart_env = {}, resources = [], foreign_resources = {}, labels = [], **kwargs):
     crate = _crate()
     library = crate["library"]
     _compatible(crate, kwargs)
@@ -265,6 +265,7 @@ def cargo_test(name = "test", extra_deps = [], env = {}, paints = False, run_apa
     )
     test = dict(
         harness = ":" + name + "-harness",
+        labels = labels,
         test_type = "rust",
         **{key: kwargs[key] for key in ["default_target_platform", "target_compatible_with", "visibility"] if key in kwargs},
     )

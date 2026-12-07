@@ -1,7 +1,7 @@
 # Dev builds compile apps at opt-level 0
 
-Outside a release build, apps compile at opt-level 0 and the workspace crates under them,
-for wasm, at 1 (`OPT_LEVELS` in `buck/platforms/profile.bzl`); only third-party crates get the app
+Outside a release build, apps, their test modules and type modules' own crates compile at
+opt-level 0 and the workspace crates under them, for wasm, at 1 (`OPT_LEVELS` in `buck/platforms/profile.bzl`); only third-party crates get the app
 profile's 2, which their cache hides. Test modules are precompiled with Cranelift's
 optimizations off (`--quick`).
 
@@ -14,6 +14,10 @@ change.
 
 - Compiling apps at the app profile's opt-level 2 in dev builds: that was a third of the CPU
   a change to `be-lib-geometry` cost `./scripts/verify`.
+- Test modules and type modules at 1 (until December 2026): five times the compile of 0, for
+  tests that took the same CPU (be-app-database's test module 149 CPU s against 29).
+- The workspace crates under the apps at 0: about four times cheaper to compile, but the host
+  tests that run them took a third more CPU, as much as the compiles saved.
 
 ## Since
 

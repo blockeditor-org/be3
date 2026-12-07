@@ -208,7 +208,9 @@ can overlap running at once (decisions/host_startup_overlaps_app_loading.md):
   (`warm_apps`, `be_host_runtime::warm`): a warmed app loads and links on its own thread and
   waits for the device only when it first reaches the GPU. V8 compiles each module as it
   loads (Liftoff, then TurboFan on hot code), with no code cache on disk; a library is compiled
-  once per process and shared by every app that links it.
+  once per process and shared by every app that links it. Tests run on Liftoff alone
+  (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in buck/wasm/defs.bzl): a host test lives a few
+  seconds, and TurboFan's background compiles were a fifth of its CPU.
 - An app with no editors open is stopped after `IDLE_TIMEOUT` (30 s, `Host::stop_idle`).
 - The content of an editor's references (up to four) is prefetched once its block's node is
   known. The be worker joins queued `Open`s concurrently, but awaits listings between commands,
@@ -279,6 +281,26 @@ faster by more threads is no cheaper there, and one that waits idle costs little
   unstable-options --report-time`.
 - **A cached test** keeps its output, `run-test` line included, so `./scripts/test //crates/x:test`
   reads what each of a crate's test targets cost without running them again.
+- **A whole verify.** `target/verify-events.json-lines` is buck2's event log of the last verify:
+  each `SpanEnd` with `ActionExecution` data names the action (its `key`'s owner and
+  configuration, its `name`'s category), whether it was cached, and `execution_time_us`; summed
+  by category and configuration, that says where the work went. `target/build-record.json`
+  holds the critical path, each step with its queue time: when queue time is most of it, the
+  worker's slots were full and the wall time follows the total work.
+- **One rustc action.** A compile's CPU is not in the log, and `aquery` prints placeholder paths
+  for a rustc action. To run one here:
+  1. Append `compile_error!("measure");` to the crate's root source.
+  2. Build the target with `--materialize-failed-inputs`, so the failed action's inputs are in
+     `buck-out`.
+  3. Take its digest from the build's output (`Remote action digest`) or from `./scripts/buck
+     log what-ran --format json`.
+  4. Read the Action, then its Command, from the CAS at `cas_address` in
+     target/build-server.buckconfig (the relay on 127.0.0.1 behind an HTTPS proxy), with the
+     Remote Execution API's `BatchReadBlobs` (Python's grpcio and the protos are enough): its
+     arguments and environment.
+  5. Restore the source and run the command from the repository's root with that environment,
+     `BUCK_SCRATCH_PATH` an empty directory and the args file's paths absolute, around the
+     `/proc/stat` count above. Change a flag in the args file to measure it.
 
 ### What it cost in November 2026
 
@@ -306,6 +328,31 @@ was never the cost.
 
 Since then the web host tests draw a smaller page (a quarter less) and are thorough tests, which
 verify leaves out (guides/buck2.md, What verify builds); the C under host builds is optimised.
+
+### What it cost in December 2026
+
+A one-line public addition to be-wasm-schema (beneath 156 Linux and 151 `wasi_guest` crates)
+took verify 14 min 40 s on an idle build server: 2,919 actions, 10,170 execution seconds. Of the
+875 s critical path (the metadata chain from be-wasm-schema up through beui and the dock to
+be-host's link, then the slowest host test), 600 s were queue time, so the wall time follows the
+total work, about `execution seconds / 16`. By kind of work:
+
+| Work | Execution s |
+|---|---|
+| rustc for `wasi_guest`: 32 app test modules 1,393; 64 `:wasm` (apps 487, type modules 341); 191 libraries 916 | 3,140 |
+| Painting tests: 211 host tests 2,588 (median 11.7 CPU s); app tests 309 | 3,010 |
+| rustc for Linux: 122 test harnesses 659, rlibs 468, metadata 256, check pass 127 | 1,550 |
+| be-host's `:web-dist` | 680 |
+| The host tests' code-cache genrules, 26 at 25 s | 656 |
+| Other tests: be-block-client 132, be-host-stack's parts 290 | 630 |
+| beui's HTML core (`wasi_html` 286, `linux_x86_64_html` 143) | 430 |
+
+Since then app test modules and type modules compile at opt-level 0 on wasm (149 CPU s to 29
+for be-app-database's test module, 38.6 to 7.3 for be-type-logic-grid's `:wasm`), the code
+cache and its genrules are gone (they saved the tests nothing), tests run on Liftoff alone (a
+host test 12.5 CPU s to about 9.8), and `:web-dist` and the HTML core are thorough. Pipelining's
+`-Zno-codegen` metadata compiles were 670 s across every configuration, each repeating the
+frontend of the rlib compile beside it.
 
 ### What a commit reruns
 

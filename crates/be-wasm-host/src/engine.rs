@@ -57,7 +57,8 @@ pub(crate) fn memories_stay_put() -> bool {
 /// Starts V8 once for the process. `--wasm-unsafe-fast-api-wrapper` lets a wasm import call a
 /// fast-API function directly, which is how every gpu and transport call reaches the host without
 /// JavaScript in between (gpu.rs). With `BE3_PERF_MAP` set, V8 writes the perf map that names the
-/// guests' compiled functions for `perf` (guides/performance.md).
+/// guests' compiled functions for `perf` (guides/performance.md). `BE3_V8_FLAGS` adds flags of
+/// its own, which the tests use.
 pub(crate) fn initialize() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
@@ -74,7 +75,16 @@ pub(crate) fn initialize() {
              --wasm-max-table-size={TABLE_ENTRIES}"
         );
         if std::env::var_os("BE3_PERF_MAP").is_some() {
-            flags.push_str(" --perf-basic-prof");
+            // The perf map goes to /tmp/perf-PID.map. --perf-basic-prof also turns on V8's log,
+            // which would otherwise be an isolate-*.log in the working directory per isolate.
+            flags.push_str(" --perf-basic-prof --no-logfile-per-isolate --logfile=/dev/null");
+        }
+        // Flags a test adds: the tests run on Liftoff alone (`--liftoff-only`), since in a
+        // process that lives a few seconds TurboFan's background optimising was a fifth of a
+        // host test's CPU and paid for nothing (guides/performance.md).
+        if let Some(extra) = std::env::var_os("BE3_V8_FLAGS") {
+            flags.push(' ');
+            flags.push_str(&extra.to_string_lossy());
         }
         v8::V8::set_flags_from_string(&flags);
         let _ = FLAGS.set(flags);

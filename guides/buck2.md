@@ -207,7 +207,8 @@ A `-sys` crate's pkg-config is answered from the sysroot by the `_PKG_CONFIG` fi
 Every test is one rule, `be_test` (buck/dev/test.bzl): a harness (`:test-harness`, the test
 binary, or a wasm module, a fuzz target, a browser script), its arguments and environment, run
 through crates/be-tool-run-test, which gives it a short `TMPDIR` of its own, its
-`LD_LIBRARY_PATH`, a time limit (`TEST_TIME_LIMIT`) and the outputs below, stops what the test
+`LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` then waits for no disk, and does not
+flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (guides/performance.md, Keeping verify cheap). Its
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless a worker ran it and
@@ -295,7 +296,7 @@ toolchains cells, and the root's `:interfaces` (an `interfaces_fix`), which rewr
 `interfaces.lock`, the ids of every `#[interface]`, from every crate's Rust files, since a
 package's own `:fix` sees only its crate; `tests`, the `[run]` of every `_be_test` that does not paint and the check
 pass; `app-tests`, those that paint, with each one's `[again]`; `thorough`, the thorough tests
-(below), which the other two leave out, and `tests` builds be-host's `:web-dist` in their place;
+(below), which the other two leave out, and be-host's `:web-dist`;
 `previews` and `bootstrap`, what `./scripts/ci` asks for; and always the crates' rules and
 Cargo.lock (`//:cargo-plan`) and the sysroot's lockfile generated anew, and
 crates/be-tool-verify. It finds each by kind, so a new package, test or crate needs no list.
@@ -312,8 +313,11 @@ buck2 still exits non-zero.
 build server however it is written, and a change most verifies make reruns it, so
 `./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, one buck2
 command as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
-too after a change to what they cover; `./scripts/test` runs one by name as any other. A
-thorough test may not paint (verify's paintings part would find its paintings unused). They are:
+too after a change to what they cover; `./scripts/test` runs one by name as any other, and
+`./scripts/test --update` accepts its paintings. The Deploy workflow runs it before it deploys.
+A thorough test may paint: the `thorough` part compares its paintings, and when `app-tests` runs
+without it, verify names each accepted one as `kept` so crates/be-tool-verify does not delete it
+as unused. They are:
 
 - every `web_host_test` (buck/program/drive.bzl): `//crates/be-host:web-host-test`,
   `//crates/be-host:push-web-host-test`, `//crates/be-host:own-memory-web-host-test`,
@@ -322,9 +326,14 @@ thorough test may not paint (verify's paintings part would find its paintings un
   whole web page with every app in Chromium, drawn on
   SwiftShader. In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
   when every test reran, and depends on be-host and every app (guides/performance.md, Keeping
-  verify cheap). They were the only per-change build of the web bundle, so the `tests` part
-  builds `//crates/be-host:web-dist` (the bundle without its apps: be-host for wasi, the gpu
-  shim, wasm-bindgen and the page) to keep catching a change that breaks its compile or link.
+  verify cheap). The `thorough` part also builds `//crates/be-host:web-dist` (the bundle
+  without its apps: be-host for wasi, the gpu shim, wasm-bindgen and the page), which recompiles
+  be-host and the crates under it for `wasi`: about 680 CPU seconds after an edit beneath them
+  in December 2026.
+- the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
+  (`linux_x86_64_html`), and the browser tests `//crates/beui-demo:web-html-test` and
+  `//crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component
+  layers and the dock again: about 430 CPU seconds after an edit beneath them.
 
 The check pass is rustc's `[check]` over the first-party `rust_library` and `rust_binary`
 targets on `linux_x86_64` that nothing else verify builds compiles, found in the configured

@@ -65,6 +65,12 @@ jobs:
 
       - uses: $/.github/actions/buck2
 
+      # What ./scripts/verify leaves out (guides/buck2.md, What verify builds): the web
+      # bundle, the web host tests and the HTML core's. Before the keys are installed, so
+      # no test runs beside them.
+      - name: Run the thorough tests
+        run: ./scripts/verify --thorough
+
       # ssh and scp reach the VPS as root (BE3_DEPLOY_HOST's default) with the
       # CI deploy key, a key used for nothing else, whose public half is the
       # "CI deploy key" entry in servers/common.nix; they check the host
