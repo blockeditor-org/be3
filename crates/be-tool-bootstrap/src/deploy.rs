@@ -78,7 +78,9 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     let arguments = std::fs::read_to_string(arguments.trim_end_matches('\r'))
         .map_err(|error| format!("could not read {arguments}: {error}"))?;
     let mut arguments = arguments.lines();
-    let program = arguments.next().ok_or("deploy: the deploy command is empty")?;
+    let program = arguments
+        .next()
+        .ok_or("deploy: the deploy command is empty")?;
     let status = std::process::Command::new(repository().join(program))
         .args(arguments)
         .arg("--repository")

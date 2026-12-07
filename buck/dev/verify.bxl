@@ -187,8 +187,8 @@ def _impl(ctx: bxl.Context):
 
 main = bxl_main(
     cli_args = {
-        "host": cli_args.string(),
         "deploy": cli_args.option(cli_args.string()),
+        "host": cli_args.string(),
         "part": cli_args.list(cli_args.string(), default = []),
     },
     impl = _impl,
