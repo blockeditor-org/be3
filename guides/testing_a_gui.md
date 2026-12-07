@@ -324,17 +324,24 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   the apps have answered the one before (they work on threads of their own), so an animation
   that spans a pause ends under load as it does idle. A closing dialog or alert animates out,
   so `gone` after closing one needs a `pause` past its exit first. `HostTest`'s doc comments cover cropping, and
-  `Options` covers the desktop, previews, space and rendering.
+  `Options` covers the desktop, space, the own UI and the GPU.
 - To make an app slow to answer, `host.run(&["hold", APP_ID])` (such as `be3.text`) has be-host
   hear nothing the app sends, counting it settled, until `host.run(&["hold", "off"])` hands it
   all over in order: what the host does meanwhile (giving a view the keyboard before the app
   has caught up with it, say) happens as it does when an app falls behind
   (`a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`).
-- Every host test runs be-root, as be-host does natively, drawn through lavapipe, unless it asks
-  for be-host's own UI (`Options::own_ui`, `HostTest::own_ui_device`), which a test whose root
-  counterpart is still to come does until `src/ui` goes (plans/host_as_platform_adapter.md,
-  step 16). `HostTest::signed_out()` starts it with no workspace, on its onboarding, and
-  `HostTest::root(APP)` with another root guest (`--root=APP`), with no workspace. A snapshot
+- Every host test runs be-root, as be-host does natively, unless it asks for be-host's own UI
+  (`Options::own_ui`, `HostTest::own_ui_device`), which a test whose root counterpart is still
+  to come does until `src/ui` goes (plans/host_as_platform_adapter.md, step 16). It paints
+  without a GPU (`BEUI_RENDERER=none`): be-host tells the root it does not draw
+  (`be3:root`'s `host.draws`), the root and its apps get no device and draw nothing, each app
+  still presents what it painted, and each layer shows only its painting. That is all a
+  snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
+  pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
+  textures) asks for lavapipe with `Options::gpu`; space, `HostTest::signed_out()` and
+  `HostTest::root` always have it. `HostTest::signed_out()` starts it with no workspace, on its
+  onboarding, and `HostTest::root(APP)` with another root guest (`--root=APP`), with no
+  workspace. A snapshot
   paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs

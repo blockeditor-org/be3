@@ -363,7 +363,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   waiting on an app; drive's `frames` counts the passes), so an app's call is answered in the frame it asked and draws each
   `Surface::Screen` of its list from the texture `Root::surface` resolves, and
   each `Surface::Root` from `Root::own_surface`, as `compose::quad` places it,
-  with the window's plain background where the root draws nothing; what the
+  with the window's plain background where the root draws nothing. A window
+  with no GPU renderer (`BEUI_RENDERER=none`, as host tests run) has no
+  device to give: be-host tells the root it does not draw (`host.draws`), the
+  root and every app it spawns (`surface-spec.render` false) get none, and
+  each layer is shown by its painting alone. An app told not to render still
+  presents each frame it painted, with no damage, so its host knows what each
+  screen shows and which still load; what the
   frame asks of the window is beui's window requests (`set_ime_area`,
   `set_cursor_icon`, `set_pointer_locked`, `want_every_sample`), set after the
   document it shows the frame in, whose own the root's replace. The host keeps
