@@ -338,7 +338,9 @@ embedded server.
   test's server, Caddy, Chromium and sign-in about 30 CPU s. Put a new check into an existing
   scenario when it needs the same setup.
 - **Optimise what a test runs a lot, not the test.** Hot dependencies are compiled optimised in
-  dev builds (`[profile.dev.package]` in Cargo.toml: the ciphers, Argon2), and so is
+  dev builds (`[profile.dev.package]` in Cargo.toml: the ciphers, Argon2). A generic function
+  is compiled at the level of the crate that instantiates it, so list that crate too: with
+  be-block-keys, which instantiates the seal's cipher, at 0, decrypting ran at 3 MB/s. So is
   the C a third-party build script compiles, at its crate's own level (`_build_script_opt` in
   buck/cargo/third_party.bzl): SQLite at `-O0` made every server and host query slower.
 - **Compiles are the larger cost.** Before making a dependency of every app heavier, count it

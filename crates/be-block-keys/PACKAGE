@@ -265,6 +265,10 @@ write_package_value("be3.cargo", {
             "test_features": [],
         },
     },
-    "profile_flags": [],
+    "profile_flags": [
+        "-Copt-level=2",
+        "-Cdebug-assertions=off",
+        "-Coverflow-checks=off",
+    ],
     "version": "0.1.0",
 })
