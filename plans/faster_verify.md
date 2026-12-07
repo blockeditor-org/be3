@@ -27,13 +27,6 @@ there were 127 host tests at a median 2.5 CPU s. Choices, for the user:
   validating modules 8%, decoding and instantiating 10%, all for the same libraries in every
   test.
 
-### 7. be-block-client's slowest test
-
-`contents_read_together_match_what_each_block_saved` takes 36 of the crate's 163 CPU s for 19
-small texts and one 8 MB image. Most of its profile is ChaCha20 decryption, far more than the
-bytes it saves, and `syncfs` on every object a `FileStore` writes. Find what decrypts the same
-data again; it is probably a cost the product pays too.
-
 ### 8. Type crates compiled twice for wasm
 
 Each `be-type-*` crate compiles once as a library for the apps and again as `:wasm` with its
