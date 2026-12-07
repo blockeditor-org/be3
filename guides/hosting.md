@@ -290,7 +290,8 @@ are the only gate on who deploys and from where. `./scripts/deploy` still runs f
 checkout with the keys, but nothing needs it to.
 
 `./scripts/deploy` (be-tool-local's `deploy`) builds be-server, `be` and be-host for every
-platform in release in one buck2 command, then:
+platform in release in one buck2 command, which also runs the thorough tests (`./scripts/verify
+--thorough`, guides/buck2.md); if any fails it deploys nothing. Then it:
 
 1. uploads `be` for Linux x86_64 and arm64 to the Bunny storage zone under `data/BUILD/` and
    reads each back to check its hash; every download's `build-info.json` (the APK's too) names each `be`'s URL and SHA-256

@@ -8,7 +8,7 @@ copies) and does not run clippy; each can still be checked by hand
 (.github/workflows/broad.yml, buck/dev/broad.bxl), a workflow that runs only when dispatched
 by hand: on no push or pull request, so it costs a change nothing. The web bundle
 (`//crates/be-host:web-dist`) and the HTML core's tests are built by `./scripts/verify
---thorough` (guides/buck2.md, What verify builds), which the Deploy workflow runs first: in
+--thorough` (guides/buck2.md, What verify builds), which `./scripts/deploy` runs first: in
 December 2026 they were 1,110 of the 10,170 CPU seconds a verify took after an edit to
 be-wasm-schema, so a change that breaks only the web's compile is found there or by the broad
 check.
