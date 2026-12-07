@@ -24,7 +24,7 @@ fn a_stopped_clocks_frame_waits_for_no_command_held_for_the_server() {
 
     harness.relay().stall();
     type_text(versioned.note, 5, " there");
-    flush();
+    flush_while_silent();
     version(
         versioned.checkout,
         VersionCommand::Finish {

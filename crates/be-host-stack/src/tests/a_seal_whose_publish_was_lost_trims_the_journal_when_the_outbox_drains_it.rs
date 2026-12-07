@@ -17,7 +17,7 @@ fn a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it() {
 
     // The server goes silent before the seal's publish reaches it.
     harness.relay().stall();
-    flush();
+    flush_while_silent();
 
     // Its publish is lost with the connection, and it waits in the outbox.
     harness.relay().offline(true);

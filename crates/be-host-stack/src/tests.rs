@@ -385,10 +385,22 @@ impl<C: LiveEdit> Drop for Editor<C> {
 /// The stack's harness (`crate::testing::Harness`) on a server of the test's own, with what
 /// this crate's tests add: a relay the stack may reach the server through, and the server.
 pub struct Harness {
-    // Dropped first: the stack stops before its network and its server go.
+    // Dropped first: a relay goes offline before the stack stops, so stopping's flush is not
+    // left waiting out its time limit (`FLUSH_TIMEOUT`) behind a request the test left stalled
+    // or held there.
+    relay: Option<Relayed>,
+    // Then the stack stops, before its server goes.
     harness: crate::testing::Harness,
-    relay: Option<std::sync::Arc<be_block_fault_relay::Relay>>,
     server: be_host_server::testing::Server,
+}
+
+/// The harness's relay, which goes offline when the harness is dropped.
+struct Relayed(std::sync::Arc<be_block_fault_relay::Relay>);
+
+impl Drop for Relayed {
+    fn drop(&mut self) {
+        self.0.offline(true);
+    }
 }
 
 impl std::ops::Deref for Harness {
@@ -439,7 +451,7 @@ impl Harness {
         let relay = server.relay();
         Self {
             harness: harness.reached_at(format!("http://{}", relay.address())),
-            relay: Some(relay),
+            relay: Some(Relayed(relay)),
             server,
         }
     }
@@ -467,9 +479,11 @@ impl Harness {
     }
 
     fn relay(&self) -> &be_block_fault_relay::Relay {
-        self.relay
+        &self
+            .relay
             .as_ref()
             .expect("the harness was started with a relay")
+            .0
     }
 
     fn open_until_it_joins(&self, block: Uuid, content_type: Uuid) {
@@ -720,6 +734,34 @@ fn counted(shared: &Shared, block: Uuid) -> Option<i64> {
         .then(|| CounterContent::decode(held.bytes()).ok())
         .flatten()
         .map(|counter| counter.root().value())
+}
+
+/// While held, a flush gives up waiting for the worker's answer after a second rather than
+/// `FLUSH_TIMEOUT`: for a flush, or a stop, the test makes while the server is silent (stalled,
+/// or its requests held), which seals what is owed at once and then waits on an answer the
+/// server will not give.
+#[must_use]
+fn flushes_give_up_sooner() -> FlushesGiveUpSooner {
+    *crate::platform::FLUSH_LIMIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Duration::from_secs(1));
+    FlushesGiveUpSooner
+}
+
+/// A flush made while the server is silent, which gives up sooner (`flushes_give_up_sooner`).
+fn flush_while_silent() -> usize {
+    let _sooner = flushes_give_up_sooner();
+    flush()
+}
+
+struct FlushesGiveUpSooner;
+
+impl Drop for FlushesGiveUpSooner {
+    fn drop(&mut self) {
+        *crate::platform::FLUSH_LIMIT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
 }
 
 #[track_caller]
