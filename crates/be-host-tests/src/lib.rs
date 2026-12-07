@@ -76,7 +76,9 @@ pub struct HostTest {
 }
 
 /// How [`HostTest::start`] starts the host. The default is be-root (be-host's default) on the
-/// dev workspace, drawn through lavapipe, since the root's apps draw on the window's device.
+/// dev workspace, painted without a GPU (`BEUI_RENDERER=none`): the root and its apps are given
+/// no device, so they draw nothing and only paint, which is all a snapshot compares. Ask for
+/// [`Options::gpu`] where a test needs what is drawn.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// The desktop (`--desktop`) rather than the Files pane.
@@ -86,13 +88,13 @@ pub struct Options {
     /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
     pub space: bool,
     /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
-    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14). It paints without a GPU
-    /// (`BEUI_RENDERER=none`), and apps then draw nothing on the GPU either, unless `space`
-    /// or `previews`.
+    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
     pub own_ui: bool,
-    /// A GPU renderer (lavapipe) under be-host's own UI, which block previews need since they
-    /// are textures. The root always has one.
-    pub previews: bool,
+    /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
+    /// reads the window's pixels ([`HostTest::shot`]) or shows what only exists drawn, such as
+    /// block previews and thumbnails, which are textures. It costs a test about a tenth more
+    /// CPU.
+    pub gpu: bool,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account and its own network to the
@@ -110,7 +112,7 @@ impl HostTest {
             false => FILES,
         };
         let own_ui = options.own_ui || options.space;
-        let render = !own_ui || options.space || options.previews;
+        let render = options.space || options.gpu;
         let mut start = Self::program(options.space, render);
         start.arguments = std::iter::once("--dev-workspace")
             .chain(options.desktop.then_some("--desktop"))
@@ -120,8 +122,8 @@ impl HostTest {
         Self::begin(start, ready, options.space, None)
     }
 
-    /// Starts the host with no workspace, on no account: be-root shows its onboarding. Look at
-    /// it as [`HostTest::root`] says.
+    /// Starts the host with no workspace, on no account: be-root shows its onboarding, drawn
+    /// through lavapipe. Look at it as [`HostTest::root`] says.
     pub fn signed_out() -> Self {
         Self::begin(Self::program(false, true), ROOT_SHOWN, false, None)
     }
@@ -137,7 +139,7 @@ impl HostTest {
     }
 
     /// Starts a device of `account` on its test [`Server`], in a data directory of its own,
-    /// under the root, and opens its My files as `start` does: the account's first device,
+    /// under the root, painted without a GPU as [`Options`]' default is, and opens its My files as `start` does: the account's first device,
     /// which sets its key. Start its other devices with [`HostTest::another_device`], which
     /// unlocks them with that key.
     pub fn device(account: &Account) -> Self {
@@ -256,7 +258,7 @@ impl HostTest {
                 .chain(own_ui.then(|| OWN_UI.to_owned()))
                 .collect(),
             environment: vec![("BE_DEV_TOKEN".to_owned(), token)],
-            ..Self::program(false, !own_ui)
+            ..Self::program(false, false)
         };
         Self::begin(
             start,
@@ -507,7 +509,7 @@ impl HostTest {
 
     /// What the window shows, as the GPU drew it (`drive shot`): its width and height in
     /// pixels and its RGBA, row by row. Only a host drawing through lavapipe has one
-    /// (the root, [`Options::previews`]).
+    /// ([`Options::gpu`], [`HostTest::root`], [`HostTest::signed_out`]).
     pub fn shot(&mut self) -> (u32, u32, Vec<u8>) {
         let words = ["shot"];
         self.steps.push(line(&words));

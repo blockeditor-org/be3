@@ -118,7 +118,7 @@ fn start(module: &[u8]) -> Root {
                 .load_bytes(module)
         })
         .expect("the root loads");
-    Root::start(app, Box::new(staged), device, queue).expect("the root starts")
+    Root::start(app, Box::new(staged), Some((device, queue))).expect("the root starts")
 }
 
 /// The embedding root, linked against the base and beui libraries and loaded as be-host loads
@@ -137,7 +137,7 @@ fn embedding() -> Root {
             })
         })
         .expect("the root loads, linked against its libraries");
-    Root::start(app, Box::new(staged), device, queue)
+    Root::start(app, Box::new(staged), Some((device, queue)))
         .expect("the root starts")
         .with_fonts(fonts())
 }

@@ -20,6 +20,9 @@ use beui::reactive::*;
 use beui::styled::*;
 
 use super::SHOWN;
+
+/// What the root is told when it asks for a device the window has none of.
+const NO_DEVICE: &str = "the window has no GPU renderer (BEUI_RENDERER=none)";
 use super::serving::fonts;
 
 /// What the window shows of the root's frames: the surfaces of the last, drawn into the document
@@ -106,11 +109,17 @@ impl Surfaces {
             .flat_map(|window| window.layers)
             .filter(|layer| layer.shown)
         {
+            // Under a host that does not draw, a surface holds no texture: its layer shows only
+            // its painting.
+            let painted = |texture: Option<&PresentedTexture>| match texture {
+                Some(texture) => Some(Shown::Texture(texture.clone())),
+                None => (!root.draws()).then_some(Shown::Painted),
+            };
             let shown = match layer.surface {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
-                    root.surface(instance, surface).cloned().map(Shown::Texture)
+                    painted(root.surface(instance, surface))
                 }
-                Surface::Root(surface) => root.own_surface(surface).cloned().map(Shown::Texture),
+                Surface::Root(surface) => painted(root.own_surface(surface)),
                 // A program window the root placed, which the desktop host configures to its
                 // layer's size (its pixels are the window's logical pixels) and draws once it
                 // drew something (`DesktopHost::picture`).
@@ -221,26 +230,26 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 
 /// Starts `app`'s entry point as the root on the window's device, which it and its staged apps,
 /// found as be-host finds every app's, draw on, waking the host whenever it has something to
-/// step for.
+/// step for. A window with no GPU renderer (`BEUI_RENDERER=none`) has no device to give: the root
+/// and its apps are told they have none, draw nothing and show nothing, and still paint what
+/// drive's `paint` asks of them.
 ///
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
 /// instances it spawns to the grants it is given.
 pub(super) fn start(app: &str, setup: &beui::native::Setup, root: u64) -> Result<Root, String> {
-    let gpu = setup
+    let display = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
-        .ok_or("the window has no GPU renderer, and the root's apps draw on its device")?;
+        .map(|gpu| (gpu.device.clone(), gpu.queue.clone()));
     let manifest = super::root_manifest(app)?;
     // Loaded as an app is, linked against the libraries it names, which every app on this
     // device shares one compile of; but stepped inline on the window's thread, never on a
     // thread of its own.
-    let host = be_wasm_host::Host::new(gpu.device.clone(), gpu.queue.clone())?;
+    let host = match display.clone() {
+        Some((device, queue)) => be_wasm_host::Host::new(device, queue)?,
+        None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
+    };
     let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
-    let root = Root::start(
-        module,
-        Box::new(be_host_runtime::staged_app),
-        gpu.device.clone(),
-        gpu.queue.clone(),
-    )?
+    let root = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
     .with_fonts(fonts())
     .with_capabilities(be_wasm_root_host::Capabilities {
         platform: Some(platform(root)),
@@ -272,6 +281,8 @@ fn platform(root: u64) -> be_wasm_root_host::Platform {
 enum Shown {
     Texture(PresentedTexture),
     Window(WindowPicture),
+    /// A surface of a root whose host does not draw (`Root::draws`), which only paints.
+    Painted,
 }
 
 impl Shown {
@@ -298,6 +309,8 @@ impl Shown {
                 }
             }
             (Self::Window(picture), Self::Window(was)) if picture.same(was) => Change::Nothing,
+            // Drawn nowhere: what it paints is read afresh as it is painted.
+            (Self::Painted, Self::Painted) => Change::Nothing,
             _ => Change::Whole,
         }
     }
@@ -486,6 +499,7 @@ impl Draw for ShownLayers {
                         bound.push((pipelines.bind(&surface.texture), quad));
                     }
                 }
+                Shown::Painted => {}
             }
         }
         self.quads.prepare(
