@@ -24,7 +24,7 @@ could show only "New message" there, on the web (sw.js) and on Android.
 Set aside: both need new build infrastructure (Maven and AAR dependencies in
 the buck Android build). UnifiedPush works without them.
 
-1. AAR and Maven dependencies in the buck Android build. Done: an APK builds
+1. AAR and Maven dependencies in the buck Android build. Done when: an APK builds
    with one AAR dependency and runs on the emulator.
 2. FCM on Android. Done unattended: the APK builds with the FCM client, which
    registers only through UnifiedPush without a client config. FCM stays off

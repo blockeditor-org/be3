@@ -35,7 +35,7 @@ What is left makes the type layer smaller and keeps reactive values out of beui-
    produces `CountMany`, and the `Or` impls are the joins of `CountOne` and `CountMany`. Check
    the messages for a wrong child count in a `Show`, `Dynamic` and a one-child slot before and
    after, and put the before and after in the PR. Touches beui-tree and beui-macros, and any
-   crate naming the removed counts (`grep -rn "CountZeroOrOne\|CountNone" crates`). Done: two
+   crate naming the removed counts (`grep -rn "CountZeroOrOne\|CountNone" crates`). Done when: two
    counts are left and every crate builds.
 2. **`on_report` out of `WindowSpec`.** `WindowSpec::on_report` (`beui-types/src/window.rs`),
    a `Callback`, is the one reactive value beui-types holds. It moves to what opens the window:
@@ -43,5 +43,5 @@ What is left makes the type layer smaller and keeps reactive values out of beui-
    `window/hosted.rs` where it calls it today. `unstyled::Window`'s `on_report` prop is
    unchanged for its callers. Touches beui-types, beui-view, beui-core,
    beui-components-unstyled and the direct `WindowSpec` users (`grep -rn "on_report" crates`).
-   Done: nothing in beui-types names `Callback`, `Signal`, `Memo` or a scope outside `IntoProp`
+   Done when: nothing in beui-types names `Callback`, `Signal`, `Memo` or a scope outside `IntoProp`
    impls and tests.

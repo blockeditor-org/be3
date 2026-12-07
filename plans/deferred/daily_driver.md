@@ -42,7 +42,7 @@ The host is offline-first (guides/blocks/host.md, Disconnects, offline and stopp
 - `peer.attach` after a reconnect, opening a block never seen before and
   merging a block a drain found diverged hold the worker's loop while the
   server is silent (`be-host-stack/src/worker.rs`); commands that need only the
-  server already run in a lane. Done: each runs in a task of its own, as
+  server already run in a lane. Done when: each runs in a task of its own, as
   listings already do (`worker::Tasks`).
 - `be_host_stack::retry_now` runs on `Lifecycle::NetworkChanged`, but only the
   web and Android send it. Send it from desktop network-change events too.

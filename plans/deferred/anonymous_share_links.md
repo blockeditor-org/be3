@@ -18,5 +18,5 @@ Open questions before building it:
 - What happens to the account when its device is lost, since nobody saved its
   phrase: it ends with its last grant, or it can be claimed later.
 
-Done: a test where an anonymous opener edits through a link that allows it,
+Done when: a test where an anonymous opener edits through a link that allows it,
 and the organization policy that refuses anonymous openers is enforced.

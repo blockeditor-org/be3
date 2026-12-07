@@ -49,7 +49,7 @@ hears what the target did with it, and the app's own board plays no part.
    as today, and each app view it is over feeds it to that app's board as a carry arriving from
    outside, as an `Into` region. The app answers accepted and the chosen rect; the root glides
    the item there on release and puts it back home on Escape or a refusal. A carry started by a
-   second pointer names that pointer. Done: a host test drags a block from the files pane onto a
+   second pointer names that pointer. Done when: a host test drags a block from the files pane onto a
    canvas and sees the canvas's own preview while over it, and one where Escape puts it back;
    guides/apps/host_services.md and guides/beui/components.md describe the carry. Depends on:
    plans/host_as_platform_adapter.md, step 16, which deletes be-host's `src/ui` and
@@ -61,14 +61,14 @@ hears what the target did with it, and the app's own board plays no part.
    tile grid's `drag_over` likewise. `Reorder` stays, on the primitives and `Parting`
    (decisions/beui_reorder_stays_over_drop_sites.md). The PR reports the lines each site had
    before and has after: a drag that ends up longer is a sign the spec language is missing
-   something, so fix the language, not the site. Done: the file tree's drag tests pass on the
+   something, so fix the language, not the site. Done when: the file tree's drag tests pass on the
    board, and a block from another app drops into a folder through it. Depends on: step 1.
    Crates: beui-components-unstyled, beui-components-styled, be-app-file-tree.
 3. **Between blocks.** An item dragged into another block of a type that takes it (canvas to
    canvas, list to list) moves on a plain drop and copies with a modifier; without write access
    to the source it copies. The source holds a tentative removal; on drop the target writes the
    insert first and the source then commits its removal, so a crash between the two leaves a
-   copy, never nothing (decisions/beui_a_move_between_drop_sites_is_the_apps.md). Done: a host
+   copy, never nothing (decisions/beui_a_move_between_drop_sites_is_the_apps.md). Done when: a host
    test moves a shape from one canvas to another and copies one with the modifier. Depends on:
    step 1. Crates: be-app-infinite-canvas, be-sdk-beui.
 

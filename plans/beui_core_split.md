@@ -26,12 +26,12 @@ There is no line-count target.
    `run_clock`, `clock_stopped`, `set_clock`, `advance_clock`, `frame_time`), the preferences
    (`preferences`, `motion`, `preference_layers`, `preference_layer`, `set_preference_layer`)
    and the touchscreen (`touchscreen_attached`, `set_touchscreen_attached`) become handles like
-   `ctx.windows()`, and every caller moves. Done: those methods are gone from `Context`.
+   `ctx.windows()`, and every caller moves. Done when: those methods are gone from `Context`.
    Touches beui-core and every crate calling them (platforms, runner, layers, be-host, tests).
 2. **Context's remaining forwards.** Go through `Context`'s public methods (`set_fullscreen`,
    `close_window`, `raise_window`, `request_window`, `set_cursor_icon`, pointer lock,
    `set_ime_area`, scale and zoom, repaint requests, ...). Each that belongs to a concern with a
-   handle moves to it; each kept has a reason. Done: `Context` is the frame loop (`run`,
+   handle moves to it; each kept has a reason. Done when: `Context` is the frame loop (`run`,
    `run_with`, the paint recording helpers) plus the kept, justified forwards. Depends on:
    step 1.
 3. **Document's input and window forwards.** Focus and key listening (`focus_ancestry`,
@@ -42,7 +42,7 @@ There is no line-count target.
    (`copy`, `share`, `request_paste`, `pick_file`, `save_file`), test ids, component records,
    preferences and colours (`preferences`, `motion`, `color_scheme`, `resolve_color`,
    `set_color_definitions`, `set_preference_layer`) are reached through their structs'
-   accessors, or kept with a reason. Done: every public method left in `document.rs` and its
+   accessors, or kept with a reason. Done when: every public method left in `document.rs` and its
    `impl Document` files is the tree, layout, paint, damage, or a justified forward.
 5. **Guide.** `guides/beui/core.md`'s description of the split says concerns are reached
    through their handles and accessors, not through `Document`'s and `Context`'s methods.

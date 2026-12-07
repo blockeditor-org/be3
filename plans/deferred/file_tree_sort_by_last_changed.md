@@ -13,4 +13,4 @@ its subtree) and the files offer "Recently changed" beside "Newest first".
 - The time is the server's, as a log entry's arrival is, so no author can choose it.
 - A change in a block the account cannot read still moves it: decide whether that leaks
   anything a row does not already show.
-- Done: the sort, and a test that a block changed moves to the top.
+- Done when: the sort, and a test that a block changed moves to the top.

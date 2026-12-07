@@ -27,7 +27,7 @@ counting test in the app.
    as a rename among the sections, Shared, offers, pins, tags and backrefs does, which are read
    with their names too. Make the build one memo per shown container (a section, an expanded
    folder, Unfiled, Recently Deleted, System), each reading that container's ids, sort and pins
-   and producing its row keys, with the pane's rows the containers' keys in order. Done: a rename
+   and producing its row keys, with the pane's rows the containers' keys in order. Done when: a rename
    in a folder sorted by name derives only that container's keys and that row
    (`renaming_one_row_of_many_derives_only_that_row` extended to a sorted folder and to a
    section). Crates: be-app-file-tree.

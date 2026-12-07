@@ -9,16 +9,16 @@ using it would. Each item says what "done" looks like.
 ## Keys and accounts
 
 - **Keys in the OS keystore.** The account's identity secret and the session
-  token sit in plaintext in `accounts.sqlite3` (`AccountStore`). Done:
+  token sit in plaintext in `accounts.sqlite3` (`AccountStore`). Done when:
   Keychain, Android Keystore, libsecret or DPAPI, and non-extractable
   WebCrypto keys in IndexedDB on web.
 - **Pairing names the device by its OS only** ("linux", from
-  `std::env::consts::OS` in `be-host-stack/src/keys.rs`). Done: a device name.
+  `std::env::consts::OS` in `be-host-stack/src/keys.rs`). Done when: a device name.
 
 ## Server
 
 - App tokens (sessions of kind `app`) never expire; only browser sessions
-  do. Done: an expiry with sliding renewal.
+  do. Done when: an expiry with sliding renewal.
 - A health endpoint and a config file in place of flags.
 
 ## Web offline

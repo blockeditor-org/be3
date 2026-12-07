@@ -48,12 +48,12 @@ a restart keeping view state.
    every `TabletToolAxis` and `TabletToolProximity` (`place_pointer` in `runner.rs`, for pen
    input too while gated); hovering is not held input, so each move is a four-grey update of the
    cursor's area, and the pen's lift redraws it again after the settle. A pen moves no drawn
-   pointer (the pen is the pointer), on e-paper at least; a mouse still does. Done: a test in
+   pointer (the pen is the pointer), on e-paper at least; a mouse still does. Done when: a test in
    beui-platform-drm shows a pen's axis and proximity events leave the drawn pointer where it was.
    Crates: beui-platform-drm.
 2. **The canvas's pen draws by default on an e-paper tablet.** The canvas starts on the Select
    tool (`Tool::Select` in be-app-infinite-canvas's `state.rs`), so a first pen stroke draws a
-   selection box. On an E-paper tablet's profile a pen draws from the start. Done: a test
+   selection box. On an E-paper tablet's profile a pen draws from the start. Done when: a test
    with the E-paper tablet's settings strokes with a pen and gets ink. Crates:
    be-app-infinite-canvas.
 3. **A headless PineNote.** The headless platform reports no keyboard
@@ -62,7 +62,7 @@ a restart keeping view state.
    keyboard button does nothing. Add a headless option that reports no keyboard and a
    touchscreen, as the PineNote does, and one that makes the device class an E-paper tablet (be-host
    reads it from `display::epaper()`, `device_class` in `main.rs`), so `:dev` and tests start as
-   the PineNote's session does without setting the profile by hand. Done: a host test opens the
+   the PineNote's session does without setting the profile by hand. Done when: a host test opens the
    on-screen keyboard from a tapped field and types on it; guides/running/drive.md and
    guides/pinenote.md name the options. Crates: beui-platform-headless, be-host.
 4. **Looks on e-paper.** Each with a painting under the E-paper theme:
@@ -97,5 +97,5 @@ a restart keeping view state.
    listed reader program's `.desktop` entry takes saying no app edits it; the text editor's scroll
    position lost across a restart; importing or switching to Files focusing Filter files (which
    brings up the on-screen keyboard); a new session opening as a window smaller than the screen;
-   and half the pen's samples inked a frame late (the canvas app's round trip). Done: this plan
+   and half the pen's samples inked a frame late (the canvas app's round trip). Done when: this plan
    lists the fixes as steps.

@@ -21,5 +21,5 @@ Apple as a preset of the generic OIDC provider (guides/blocks/server.md, "Accoun
   `authoritative_email` means it, for the address it gives.
 - **Name**: Apple sends the name only on first sign-in, so store it then.
 
-Done: a test against a fake Apple endpoint where the form POST callback
+Done when: a test against a fake Apple endpoint where the form POST callback
 completes without the cookie, and a second sign-in keeps the stored name.

@@ -36,7 +36,7 @@ load when first read, through the `read-part` path a `Loads::FirstPart` type
 already uses. Saving hands an unloaded part back as `Reused`, which keeps its
 node's own references (`Part::Node { references }`,
 `be-block-model/src/parts.rs`), so such a document drops only the unloaded
-parts' references from `references_in`. Done: a document with a lazy list opens
+parts' references from `references_in`. Done when: a document with a lazy list opens
 without reading that list's parts, and saving it reuses them with their
 references. Until this lands, documents merge as whole bytes (`merge3`), not by parts
 (guides/type_modules.md, "Merging by parts").
@@ -92,7 +92,7 @@ Set aside by the owner.
 
 ## Local accounts
 
-- **A server for a local account.** Done: a local account can be given a
+- **A server for a local account.** Done when: a local account can be given a
   server, sending everything it holds there as a push to a new remote, and goes
   on as that server's account.
 
@@ -123,7 +123,7 @@ Set aside by the owner.
   `TakesOptionalBlock` (`a_frame_takes_one_child`), and the `Exact<P>` or
   `ExactWithin<P>` wrapper of a slot whose type comes from what is passed
   (`a_loading_hands_its_content_no_value`), both in compile_fail/beui and pinned
-  there with `//~ NOTE`. Done: those notes name only the declared prop type and the
+  there with `//~ NOTE`. Done when: those notes name only the declared prop type and the
   slot's own trait, or are suppressed, shown by the pins; left until rustc can hide
   a blanket impl's note while keeping the leaf trait's `on_unimplemented` headline.
 

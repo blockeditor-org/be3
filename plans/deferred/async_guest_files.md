@@ -52,6 +52,6 @@ alone.
   so it does not meet the goal; it is what the web could do in the instance's worker instead of
   the files worker if the copying ever costs too much.
 
-Done: the stack's storage reaches its files only through awaitable calls on both platforms, the
+Done when: the stack's storage reaches its files only through awaitable calls on both platforms, the
 files grant is a `be3:capabilities` interface with no WASI file calls behind it, and the web's
 files.js window for guests is gone.
