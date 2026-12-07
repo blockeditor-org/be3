@@ -124,5 +124,17 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
         presented.serial, commit.serial,
         "the present names the layout it painted"
     );
-    assert_eq!(presented.presented, None, "nothing was presented");
+    let presented = presented
+        .presented
+        .expect("an unrendered frame is still presented, so the host knows what it shows");
+    assert!(presented.damage.is_empty(), "nothing was drawn");
+    assert_eq!(
+        presented
+            .painted
+            .iter()
+            .map(|placement| placement.screen)
+            .collect::<Vec<_>>(),
+        [ScreenId(1)],
+        "the present names the screen it painted"
+    );
 }
