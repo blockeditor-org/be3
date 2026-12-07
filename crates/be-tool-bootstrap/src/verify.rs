@@ -45,6 +45,21 @@ pub fn ci(arguments: Vec<String>) -> Result<ExitCode> {
 }
 
 fn run(arguments: Vec<String>) -> Result<ExitCode> {
+    match prepare(arguments, &[], None)? {
+        Ok((command, _)) => buck::exec(command),
+        Err(code) => Ok(code),
+    }
+}
+
+/// Runs verify's buck2 command, and gives the crates/be-tool-verify command that reads what it
+/// built with the manifest it printed, or what to exit with when be-tool-verify did not build.
+/// `config` is more `-c` settings for the command, and `deploy` a deploy target it builds too
+/// (./scripts/deploy).
+pub(crate) fn prepare(
+    arguments: Vec<String>,
+    config: &[String],
+    deploy: Option<&str>,
+) -> Result<std::result::Result<(Command, String), ExitCode>> {
     let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
     let (mut lint, mut tests, mut app_tests) = (has("--lint"), has("--tests"), has("--app-tests"));
     let verbose = has("--verbose") || in_ci();
@@ -97,9 +112,16 @@ fn run(arguments: Vec<String>) -> Result<ExitCode> {
         .position(|argument| argument == "--previews")
         .and_then(|at| arguments.get(at + 1));
     let again = base.map(|base| changed_paintings(base)).unwrap_or_default();
+    let mut bxl = bxl_arguments(host, &parts, &events, &again);
+    for setting in config.iter().rev() {
+        bxl.splice(1..1, ["-c".to_owned(), setting.clone()]);
+    }
+    if let Some(target) = deploy {
+        bxl.extend(["--deploy".to_owned(), target.to_owned()]);
+    }
     let (status, output) = buck::retrying(
         &buck2,
-        &bxl_arguments(host, &parts, &events, &again),
+        &bxl,
         false,
         true,
         (!verbose).then_some(log.as_path()),
@@ -129,7 +151,7 @@ fn run(arguments: Vec<String>) -> Result<ExitCode> {
     let Some(verify) = verify.filter(|path| std::path::Path::new(path).exists()) else {
         println!();
         println!("Verification failed: crates/be-tool-verify did not build.");
-        return Ok(ExitCode::FAILURE);
+        return Ok(Err(ExitCode::FAILURE));
     };
     let mut command = Command::new(verify);
     command
@@ -137,7 +159,7 @@ fn run(arguments: Vec<String>) -> Result<ExitCode> {
         .arg(&manifest)
         .args(&passed)
         .current_dir(repository());
-    buck::exec(command)
+    Ok(Ok((command, written)))
 }
 
 /// The accepted paintings a pull request changed since `base`, the files under

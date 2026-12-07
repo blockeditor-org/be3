@@ -314,7 +314,8 @@ build server however it is written, and a change most verifies make reruns it, s
 `./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, one buck2
 command as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
 too after a change to what they cover; `./scripts/test` runs one by name as any other, and
-`./scripts/test --update` accepts its paintings. The Deploy workflow runs it before it deploys.
+`./scripts/test --update` accepts its paintings. `./scripts/deploy` runs them in the same buck2
+command as its release builds (`--deploy` in buck/dev/verify.bxl) and deploys only if they pass.
 A thorough test may paint: the `thorough` part compares its paintings, and when `app-tests` runs
 without it, verify names each accepted one as `kept` so crates/be-tool-verify does not delete it
 as unused. They are:

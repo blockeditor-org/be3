@@ -24,11 +24,14 @@ load("@root//buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
 # - bootstrap: crates/be-tool-bootstrap's binaries scripts/internal/pins does
 #   not name (//scripts/internal:bootstrap-unpinned[publish]).
 #
+# --deploy TARGET (./scripts/deploy, with --part thorough) also builds that deploy
+# target in release and prints "deploy<TAB>path" for its arguments (_deploy).
+#
 # Each test is configured as a command naming it alone would configure it, on
 # its own default platform, so the HTML core's tests build on
 # linux_x86_64_html; the tools run here are built for --host, a platform in
 # buck/platforms, and the rest for linux_x86_64. The script declares no action
-# of its own: an action declared in BXL has its output under a path keyed by
+# of its own but --deploy's small file of arguments: an action declared in BXL has its output under a path keyed by
 # the script's arguments, so two runs with different flags, or a `buck2
 # build` of the same target, would not share it. It only analyses targets and
 # ensures what they already build.
@@ -44,6 +47,8 @@ load("@root//buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
 # fix or a painting only where the checkout still holds what it was made from.
 
 _LINUX = "root//buck/platforms:linux_x86_64"
+
+_RELEASE = "root//buck/constraints:release"
 
 _PARTS = ["lint", "tests", "app-tests", "thorough", "previews", "bootstrap"]
 
@@ -122,6 +127,17 @@ def _kept(ctx: bxl.Context, thorough) -> list:
                 kept.append(("kept\t" + target.label.package, painting))
     return kept
 
+# What ./scripts/deploy runs once the thorough tests pass, built in this same command so that
+# its release builds share the build server with them: the deploy target (crates/be-tool-local)
+# for the host in release, whose inputs are ensured here, and a file of its arguments, one a
+# line, paths relative to the repository's root.
+def _deploy(ctx: bxl.Context, target: str, host: str) -> Artifact:
+    configured = ctx.configured_targets(target, modifiers = [_RELEASE], target_platform = host)
+    args = ctx.analysis(configured).providers()[RunInfo].args
+    ctx.output.ensure_multiple(args)
+    written, _ = ctx.bxl_actions().actions.write("deploy-arguments", args, allow_args = True)
+    return written
+
 def _impl(ctx: bxl.Context):
     args = ctx.cli_args
     for part in args.part:
@@ -162,6 +178,8 @@ def _impl(ctx: bxl.Context):
     if "bootstrap" in args.part:
         unpinned = ctx.analysis(ctx.configured_targets("root//scripts/internal:bootstrap-unpinned", target_platform = _LINUX)).providers()
         read.append(("bootstrap", unpinned[DefaultInfo].sub_targets["publish"][DefaultInfo].default_outputs[0]))
+    if args.deploy:
+        read.append(("deploy", _deploy(ctx, args.deploy, host)))
     paths = ctx.output.ensure_multiple([artifact for _, artifact in read])
     ctx.output.ensure_multiple(built)
     for (kind, _), path in zip(read, paths):
@@ -170,6 +188,7 @@ def _impl(ctx: bxl.Context):
 main = bxl_main(
     cli_args = {
         "host": cli_args.string(),
+        "deploy": cli_args.option(cli_args.string()),
         "part": cli_args.list(cli_args.string(), default = []),
     },
     impl = _impl,
