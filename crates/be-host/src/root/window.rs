@@ -250,11 +250,11 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup, root: u64) -> Result
     };
     let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
     let root = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
-    .with_fonts(fonts())
-    .with_capabilities(be_wasm_root_host::Capabilities {
-        platform: Some(platform(root)),
-        ..Default::default()
-    });
+        .with_fonts(fonts())
+        .with_capabilities(be_wasm_root_host::Capabilities {
+            platform: Some(platform(root)),
+            ..Default::default()
+        });
     let waker = setup.waker.clone();
     root.on_wake(move || waker.wake());
     Ok(root)

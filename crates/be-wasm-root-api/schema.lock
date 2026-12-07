@@ -126,6 +126,8 @@ struct HostDockArgs
   2 editor
   3 updates
 
+struct HostDrawsArgs
+
 struct HostEditorOfArgs
   1 shown
 
