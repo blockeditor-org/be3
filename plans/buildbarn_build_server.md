@@ -57,12 +57,18 @@ Speed, from the cache and from the queue:
   used. Every action result is kept while its outputs are, and a result whose outputs are gone answers
   NOT_FOUND, as bb-storage's completeness checking does.
 - **A blob answered present stays a while.** A blob `FindMissingBlobs` reported present, or an `Execute`'s
-  input, is not evicted for ten minutes, so the `Execute` that follows finds it.
-- **buck2's daemon may still remember an evicted blob.** It keeps `FindMissingBlobs`'s answers for 12 hours.
-  That stays as it is: the relay forgets and `./scripts/buck` kills the daemon and runs again (guides/build_server.md,
-  When a build keeps failing), and without a relay a person runs `./scripts/buck kill`. The disk is finite and
-  our outputs are large, so the time that costs is accepted; the server does not run a dropped output's action
-  again to make it.
+  input, is not evicted for ten minutes, so the `Execute` that follows finds it. The next bullet's window
+  replaces this lease once it lands.
+- **What the server vouched for stays until buck2 stops believing it.** buck2 trusts a blob is on the server
+  for a while after being told so, and sends an `Execute` naming it without asking again. The pinned release
+  (2026-09-15) treats an action result's outputs as present for `cas_ttl_secs` (3 hours by default) and keeps
+  `FindMissingBlobs`'s answers for 12 hours, a constant in its gRPC client; buck2's main branch ties that cache
+  to `cas_ttl_secs` too, which `[buck2_re_client]` sets. So the server does not evict a blob it vouched for
+  within that window: answered present by `FindMissingBlobs`, named by a result `GetActionResult` or `Execute`
+  returned, read, or an `Execute`'s input. Then no client has to kill its daemon because of eviction. The
+  window is 12 hours until buck2 moves past the release that fixes it, then `cas_ttl_secs`, set to an hour.
+  When the disk is full of vouched blobs, the server evicts them anyway, oldest first, and counts it; the
+  daemon kill (guides/build_server.md, When a build keeps failing) is what recovers that.
 - **It survives a restart.** The index (blobs, slots and their versions, last use, results) is SQLite beside
   the blobs, and access times are written in batches. A crash loses at most the last batch's access times.
 
@@ -113,9 +119,28 @@ Speed, from the cache and from the queue:
    Linux and Windows action share one; where they do, add what tells them apart to the slot. Done when: the
    metrics show bytes per tier; and after a week of agents' verifies, a Windows build of be-host and a deploy
    run their third-party actions from cache (the build records' `cached` count). Depends on: step 2.
-4. **The decision.** decisions/build_server_is_buildbarn_with_our_storage.md: what was chosen and why, and what
+4. **Keep what was vouched for.** The index records when each blob was last vouched for, and eviction skips
+   blobs inside the window (about 150 lines, with tests that an evicting store never drops a blob named in a
+   result it returned within the window). When buck2 is next moved, if the release has the cache tied to
+   `cas_ttl_secs`, the bootstrap writes `cas_ttl_secs = 3600` beside the server's addresses and the window
+   becomes an hour. The metrics show the bytes held only by the window and the vouched blobs evicted because
+   the disk was full. Done when: a week of normal use evicts no vouched blob, and `forgot` lines in
+   `target/re-relay.log` come only from a full disk. Depends on: step 2.
+5. **Run a dropped output's action again, only if step 4 is not enough.** That is, if the window holds more than
+   the disk can spare, or dropping intermediates whose consumers' outputs are kept (v8's object files) is
+   wanted. The server records the action that produced each output, keeps every result's Action, Command and
+   Directory blobs, and when an `Execute`'s input, a read, or a result it is about to return names a dropped
+   blob, it runs the producer again through the scheduler first, recursively, in the asking build's invocation
+   and at its priority. A producer whose output comes out with a different digest cannot stand in, so the
+   server drops the results that named it and the client recovers as it does today; the metrics count these.
+   About 1,250 lines (lineage 200, checking input trees with a cache per Directory 250, running producers and
+   joining runs already under way 350, the hooks in Execute, reads and the action cache 200, eviction of
+   blobs that can be made again 150, digests that differ 100) and about 800 of tests against a fake scheduler
+   whose actions are deterministic. Depends on: step 4.
+6. **The decision.** decisions/build_server_is_buildbarn_with_our_storage.md: what was chosen and why, and what
    was rejected: NativeLink (no fairness, LRU order lost at restart, half the disk); bb-storage's own eviction
    (oldest block first, blind to whether an output was replaced); a server wholly our own (the scheduler,
    worker and sandbox gain nothing from being ours); a separate cache pool for Windows and release builds
-   (buck2's instance name is per daemon, and the replaced-first policy makes it unnecessary); and running a
-   dropped output's action again on the server (the daemon kill is cheaper). Depends on: step 3.
+   (buck2's instance name is per daemon, and the replaced-first policy makes it unnecessary); and, if step 5
+   was not needed, running a dropped output's action again on the server (the window does the same for
+   less). Depends on: step 4.
