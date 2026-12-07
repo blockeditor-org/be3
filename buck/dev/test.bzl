@@ -21,7 +21,8 @@ _AGAIN = [path for path in read_root_config("be3", "again", "").split(",") if pa
 # The label of a thorough test: one that stays costly however it is written, which
 # ./scripts/verify leaves out and ./scripts/verify --thorough runs alone
 # (buck/dev/verify.bxl; guides/buck2.md, What verify builds, names each and why).
-# A thorough test may not paint, since verify's own part would then find its paintings unused.
+# A thorough test that paints compares its paintings in the thorough part, and the
+# app-tests part keeps them when it runs alone.
 THOROUGH = "thorough"
 
 # What a test runs, for ./scripts/verify and ./scripts/test --update

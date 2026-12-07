@@ -20,6 +20,7 @@ struct Options {
     lint: bool,
     tests: bool,
     app_tests: bool,
+    thorough: bool,
     previews: Option<(String, PathBuf)>,
     bootstrap: Option<PathBuf>,
     event_log: Option<PathBuf>,
@@ -108,6 +109,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
         lint: false,
         tests: false,
         app_tests: false,
+        thorough: false,
         previews: None,
         bootstrap: None,
         event_log: None,
@@ -120,8 +122,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
             "--lint" => options.lint = true,
             "--tests" => options.tests = true,
             "--app-tests" => options.app_tests = true,
-            // The thorough tests are built and run by buck2 alone: nothing to read here.
-            "--thorough" => {}
+            "--thorough" => options.thorough = true,
             "--bootstrap" => options.bootstrap = Some(value()?.into()),
             "--event-log" => options.event_log = Some(value()?.into()),
             "--previews" => {
@@ -146,10 +147,12 @@ impl Run {
             self.fixes();
         }
         self.bootstrap();
-        if self.options.app_tests {
+        if self.options.app_tests || self.options.thorough {
             self.paintings();
-            self.unpainted();
             self.flakes();
+        }
+        if self.options.app_tests {
+            self.unpainted();
         }
         if self.options.previews.is_some() {
             self.local_tools();
@@ -202,6 +205,17 @@ impl Run {
             .iter()
             .filter(|(each, _, _, _)| each == kind)
             .count()
+    }
+
+    /// The accepted paintings the manifest names as `kind`, as `package/snapshots/NAME`.
+    fn expected_paths(&self, kind: &str) -> Vec<PathBuf> {
+        self.built
+            .iter()
+            .filter(|(each, _, _, _)| each == kind)
+            .filter_map(|(_, package, path, _)| {
+                Some(package.join("snapshots").join(path.file_name()?))
+            })
+            .collect()
     }
 
     fn executable_bits(&mut self) {
@@ -351,6 +365,7 @@ impl Run {
             (options.lint, "lint"),
             (options.tests, "tests"),
             (options.app_tests, "app-tests"),
+            (options.thorough, "thorough"),
             (options.previews.is_some(), "previews"),
             (options.bootstrap.is_some(), "bootstrap"),
         ]
@@ -565,9 +580,17 @@ impl Run {
             }
             self.failed |= self.options.check;
         }
-        if expected == 0 || directories.len() != expected || self.options.build_failed {
+        // Only a run of every test that paints can tell which paintings none of them compared:
+        // the app tests' part, with the thorough tests' accepted paintings named as kept when
+        // they did not run.
+        if !self.options.app_tests
+            || expected == 0
+            || directories.len() != expected
+            || self.options.build_failed
+        {
             return;
         }
+        let kept = self.expected_paths("kept");
         let used: BTreeSet<PathBuf> = directories
             .iter()
             .flat_map(|(package, directory)| {
@@ -577,6 +600,7 @@ impl Run {
                         Some(package.join("snapshots").join(painting.file_name()?))
                     })
             })
+            .chain(kept)
             .collect();
         let unused: Vec<PathBuf> = accepted_paintings(Path::new("crates"))
             .into_iter()

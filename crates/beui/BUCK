@@ -1,4 +1,5 @@
 load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+load("@root//buck/dev:test.bzl", "THOROUGH")
 
 cargo_package()
 
@@ -9,5 +10,6 @@ cargo_library()
 cargo_test(
     name = "html-test",
     default_target_platform = "root//buck/platforms:linux_x86_64_html",
+    labels = [THOROUGH],
     paints = True,
 )

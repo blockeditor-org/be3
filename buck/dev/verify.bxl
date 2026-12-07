@@ -13,13 +13,13 @@ load("@root//buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
 #   toolchains cells (package_fix, buck/dev/verify.bzl), and the root's
 #   interfaces.lock (interfaces_fix);
 # - tests: every test that does not paint (_be_test, buck/dev/test.bzl), run
-#   as its [run] action, the check pass (_checks), and be-host's :web-dist,
-#   which only the thorough tests would build otherwise;
+#   as its [run] action, and the check pass (_checks);
 # - app-tests: every test that paints, the same way, and the report of each
 #   one's second run when a painting it made changed (_again in
 #   buck/dev/test.bzl);
 # - thorough: every thorough test (THOROUGH in buck/dev/test.bzl), which tests and
-#   app-tests leave out;
+#   app-tests leave out, and the paintings of those that paint, which app-tests
+#   alone names as kept;
 # - previews: the paint preview renderer and the paint review site;
 # - bootstrap: crates/be-tool-bootstrap's binaries scripts/internal/pins does
 #   not name (//scripts/internal:bootstrap-unpinned[publish]).
@@ -35,7 +35,8 @@ load("@root//buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
 #
 # It prints what crates/be-tool-verify reads, a "kind<TAB>path" line each, or
 # for a test's paintings "paintings<TAB>package<TAB>path", the package holding
-# the snapshots/ they belong in, and "flaky<TAB>package<TAB>path" for the
+# the snapshots/ they belong in, "kept<TAB>package<TAB>path" for an accepted
+# painting of a thorough test left out, and "flaky<TAB>package<TAB>path" for the
 # report of its second run. Those are worked out before anything builds,
 # so with --keep-going the list is whole even when some fail, and buck2 still
 # exits non-zero; crates/be-tool-verify reads what did build. An action that
@@ -109,6 +110,18 @@ def _runs(ctx: bxl.Context, tests) -> (list, list):
                 plain.append(run)
     return plain, paintings
 
+# The accepted paintings of the thorough tests that paint, as "kept", for a run
+# that leaves those tests out: crates/be-tool-verify deletes an accepted painting
+# that no test compared, and these were compared by no test of this run.
+def _kept(ctx: bxl.Context, thorough) -> list:
+    kept = []
+    for target in thorough:
+        info = ctx.analysis(target).providers()[TestRunInfo]
+        for part in [info] + info.parts.values():
+            for painting in part.paintings:
+                kept.append(("kept\t" + target.label.package, painting))
+    return kept
+
 def _impl(ctx: bxl.Context):
     args = ctx.cli_args
     for part in args.part:
@@ -131,17 +144,15 @@ def _impl(ctx: bxl.Context):
         if not thorough:
             fail("--part thorough found no test labelled {}".format(THOROUGH))
         plain, paintings = _runs(ctx, thorough)
-        if paintings:
-            fail("a thorough test may not paint: {}".format(", ".join([package.removeprefix("paintings\t") for package, _ in paintings])))
         built.extend(plain)
+        read.extend(paintings)
+    elif "app-tests" in args.part:
+        read.extend(_kept(ctx, thorough))
     if "tests" in args.part or "app-tests" in args.part:
         plain, paintings = _runs(ctx, tests)
         if "tests" in args.part:
             built.extend(plain)
             built.extend(_checks(ctx, tests))
-            # The web bundle without its apps: the thorough web host tests are what else builds it,
-            # so this keeps a change that breaks its compile or link from passing verify.
-            built.append(_output(ctx, "root//crates/be-host:web-dist"))
         if "app-tests" in args.part:
             read.extend(paintings)
     if "previews" in args.part:

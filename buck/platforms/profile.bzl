@@ -61,7 +61,9 @@ def dev_only(flags):
 # - member, every workspace crate: on wasm outside a release build, 1 rather
 #   than the app profile's 2. A change under beui recompiles each of them for
 #   the apps, and at 2 that took a third of the CPU ./scripts/verify spent on a
-#   change to geometry, for modules no slower to test. In a
+#   change to geometry, for modules no slower to test. At 0 they compiled about
+#   four times faster, but a host test, which runs them, took a third more CPU
+#   (12.5 s to 16.7), which cost as much as it saved (December 2026). In a
 #   release build on wasm32-unknown-unknown, which is only the browser's gpu
 #   shim (whose heavy part is third-party), `s`. Every guest, the type modules,
 #   games and input remaps too, is built for wasm32-wasip1 in one plan
@@ -82,7 +84,10 @@ def dev_only(flags):
 #   server 30 ms away, took a third longer by wall time (3.5 s to 4.6 s, the
 #   medians of three runs each), and half again at z. The type module's own CPU
 #   in a perf profile of the whole bench was a twentieth to a fifth more (two
-#   runs each, which disagreed), so the wall time is partly noise. Apps and their libraries (WASI)
+#   runs each, which disagreed), so the wall time is partly noise. Outside a
+#   release build it is 0 on wasm: be-type-logic-grid's :wasm took 38.6 CPU s to
+#   compile at 1 and 7.3 at 0, and a host test cost the same with every type
+#   module at 0 (December 2026). Apps and their libraries (WASI)
 #   keep 3: at s their frames were a fifth to a third slower, and at z the
 #   canvas's slowest frame took four times as long, for apps two fifths smaller.
 # - app, an app's own crate (app_module in buck/wasm/defs.bzl): 0 outside a
@@ -91,21 +96,21 @@ def dev_only(flags):
 #   longest part of ./scripts/verify: thirty apps took 1,130 seconds of
 #   compiling at 2 and 270 at 0. The modules are about two and a half times the
 #   size, and the app tests ran no slower.
-# - app_test, a crate's tests compiled to wasm (app_tests): 1 on wasm, 0 in a
-#   release build. A change to beui recompiles about thirty test crates at
-#   once. The modules are linked against the app libraries, so a module is
-#   only its crate and tests: checklist's compiles in about 13 CPU s. At 2 LLVM
-#   took twice as long, for a module a little smaller; 1 took the same rustc
-#   time as 0 and its module took 15% less to compile to machine code,
-#   measured when the modules still held their dependencies.
+# - app_test, a crate's tests compiled to wasm (app_tests): 0. A change to
+#   beui recompiles about thirty test crates at once, and since the modules
+#   are linked against the app libraries, a module is only its crate and its
+#   tests, mostly beui's generics instantiated anew: at 1, be-app-database's
+#   took 149 CPU s to compile and at 0 29, and the tests of database,
+#   infinite-canvas, desktop and beui-demo took the same CPU at either level
+#   (December 2026).
 # - fuzz, a fuzz target and the library under it (cargo_fuzz): optimised, as
 #   cargo-fuzz builds one.
 OPT_LEVELS = {
     "app": (None, 0, None, None),
-    "app_test": (None, 1, 0, 0),
+    "app_test": (None, 0, 0, 0),
     "fuzz": (3, 3, 3, 3),
     "member": (None, 1, None, "s"),
-    "pure_guest": (None, None, "s", None),
+    "pure_guest": (None, 0, "s", None),
     "toolchain": (0, 2, 3, 3),
 }
 

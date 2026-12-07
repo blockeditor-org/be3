@@ -129,7 +129,10 @@ pub fn run(options: &Options) -> Result<i32, String> {
     let mut command = Command::new(&options.command[0]);
     command
         .args(&options.command[1..])
-        .env("TMPDIR", &temporary.0);
+        .env("TMPDIR", &temporary.0)
+        // What a test writes dies with it, so nothing waits for the disk
+        // (be_block_store::FileStore::open).
+        .env("BE3_NO_FSYNC", "1");
     if let Some(library_path) = &options.library_path {
         command.env("LD_LIBRARY_PATH", library_path);
     }

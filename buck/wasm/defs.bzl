@@ -297,6 +297,12 @@ DEFAULT_LIBRARIES = [BASE_LIBRARY, "root//crates/be-sdk-library-beui:module"]
 # it uses, and libtest, above DEFAULT_LIBRARIES (app_tests).
 TEST_LIBRARY = "root//crates/be-sdk-library-test:module"
 
+# What a test that runs guests on V8 gives it (BE3_V8_FLAGS, crates/be-wasm-host/src/engine.rs):
+# Liftoff alone. A test's process lives a few seconds, in which TurboFan optimising hot code in
+# the background was about a fifth of a host test's CPU and paid for nothing (December 2026:
+# 12.5 CPU s to 9.8).
+TEST_V8_FLAGS = "--liftoff-only"
+
 # The test harness every app test is compiled against in place of the
 # toolchain's, which is not position-independent (third-party/libtest).
 _LIBTEST = "root//third-party/libtest:test"
@@ -492,6 +498,7 @@ def app_tests(exports = [], env = {}, extra_deps = [], libraries = None):
     be_test(
         name = "test",
         env = {
+            "BE3_V8_FLAGS": TEST_V8_FLAGS,
             "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
             "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
         },

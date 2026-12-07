@@ -1,6 +1,7 @@
 load("@root//buck/cargo:defs.bzl", "cargo_binary", "cargo_package", "cargo_test")
 load("@root//buck/program:drive.bzl", "headless", "web_drive_test")
 load("@root//buck/wasm:defs.bzl", "web_library", "web_program")
+load("@root//buck/dev:test.bzl", "THOROUGH")
 
 cargo_package()
 
@@ -56,5 +57,6 @@ web_drive_test(
     name = "web-test",
     bundle = ":web",
     checks = True,
+    labels = [THOROUGH],
     scripts = glob(["src/drive/*.drive"]),
 )

@@ -518,7 +518,8 @@ it `measure`s in a `Text` (`wait 'Inner 50x20 at 140,50'`). To cross a timeout, 
   screen that relies on synchronous measurement fails.
 - In a browser, `./scripts/test //crates/beui-tests:web-test [NAME]` serves the screens built
   for `wasi_html` and runs every script in Chromium through Playwright (buck/program/web-test.mjs,
-  `web_drive_test` in buck/program/drive.bzl); verify runs it as `:web-test[run]`. Reading
+  `web_drive_test` in buck/program/drive.bzl); it is a thorough test, so `./scripts/verify
+  --thorough` runs it, as `:web-test[run]`. Reading
   commands go to beui-core-html's `automate`; input is real Playwright input aimed where
   `find TARGET reveal` says, so the browser's own focus, key and IME paths run. It also runs the page's
   `checks()` (src/web/live.rs). It runs on a worker, like any test, with Node, Playwright and

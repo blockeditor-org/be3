@@ -1,5 +1,6 @@
 load("@root//buck/cargo:defs.bzl", "cargo_package", "cargo_test")
 load("@root//buck/wasm:defs.bzl", "web_library", "web_program")
+load("@root//buck/dev:test.bzl", "THOROUGH")
 
 cargo_package()
 
@@ -15,6 +16,7 @@ web_library(
 # `./scripts/test //crates/be-server-portal-ui:test`.
 cargo_test(
     default_target_platform = "root//buck/platforms:linux_x86_64_html",
+    labels = [THOROUGH],
     paints = True,
     target_compatible_with = ["root//buck/constraints:html"],
 )

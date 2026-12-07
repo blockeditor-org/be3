@@ -59,9 +59,9 @@ _web_drive_test = rule(
     impl = _web_drive_test_impl,
 )
 
-def web_drive_test(name, bundle, scripts, checks = False):
+def web_drive_test(name, bundle, scripts, checks = False, labels = []):
     _web_drive_test(name = name + "-harness", bundle = bundle, checks = checks, scripts = scripts)
-    be_test(name = name, env = _BROWSER_ENV, harness = ":" + name + "-harness")
+    be_test(name = name, env = _BROWSER_ENV, harness = ":" + name + "-harness", labels = labels)
 
 # A page that checks itself in Chromium: files are staged into one directory
 # (the name each is served as, to its source, which may be a directory such as

@@ -28,7 +28,6 @@ const PERSIST_AT_EXIT: Duration = Duration::from_secs(5);
 
 struct Cache {
     directory: PathBuf,
-    writes: bool,
     /// Each module compiled since the process started that something still holds, with its
     /// entry's path and the size of what was last written there.
     modules: Mutex<Vec<(Module, PathBuf, usize)>>,
@@ -42,13 +41,11 @@ struct Cache {
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
 
-/// Keeps optimised code under `directory`, a directory of the device's own, apart from any data,
-/// or with `writes` false only reads what is there (a test's, made by its build). Set once,
-/// before any module is compiled.
-pub fn cache_code_in(directory: PathBuf, writes: bool) {
+/// Keeps optimised code under `directory`, a directory of the device's own, apart from any data.
+/// Set once, before any module is compiled.
+pub fn cache_code_in(directory: PathBuf) {
     let _ = CACHE.set(Cache {
         directory,
-        writes,
         modules: Mutex::new(Vec::new()),
         compiling: Mutex::new(()),
         asked: Mutex::new((0, 0)),
@@ -94,7 +91,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// Writes what V8 has optimised since the last write, for every module this process compiled,
 /// on the cache's thread, waiting at most `PERSIST_AT_EXIT` for it.
 pub fn persist() {
-    let Some(cache) = CACHE.get().filter(|cache| cache.writes) else {
+    let Some(cache) = CACHE.get() else {
         return;
     };
     let mut asked = lock(&cache.asked);
@@ -253,9 +250,7 @@ pub(crate) fn compiled(path: &Path) -> Option<Module> {
 /// `found` is the size of the entry V8 took, which a write must outgrow, or 0 when it took none.
 pub(crate) fn remember(module: &Arc<Compiled>, path: PathBuf, found: usize) {
     if let Some(cache) = CACHE.get() {
-        if cache.writes {
-            start_writing(cache);
-        }
+        start_writing(cache);
         lock(&cache.modules).push((Arc::clone(module), path, found));
     }
 }
