@@ -387,8 +387,8 @@ embedded server.
 - **Optimise what a test runs a lot, not the test.** Hot dependencies are compiled optimised in
   dev builds (`[profile.dev.package]` in Cargo.toml: the ciphers, Argon2). A generic function
   is compiled at the level of the crate that instantiates it, so list that crate too: with
-  be-block-keys, which instantiates the seal's cipher, at 0, decrypting ran at 3 MB/s. So is
-  the C a third-party build script compiles, at its crate's own level (`_build_script_opt` in
+  be-block-keys, which instantiates the seal's cipher, at 0, decrypting ran at 3 MB/s. The C a
+  third-party build script compiles is optimised too, at its crate's own level (`_build_script_opt` in
   buck/cargo/third_party.bzl): SQLite at `-O0` made every server and host query slower.
 - **Compiles are the larger cost.** Before making a dependency of every app heavier, count it
   thirty times, once for each app and app test module that compiles it, unless it lives in a
