@@ -1,5 +1,5 @@
 //! A type module a guest starts through the sandbox its spawner granted it
-//! (plans/host_as_platform_adapter.md, 5d2b): the block stack's instance, whose type modules are
+//! (plans/host_as_platform_adapter.md, The block stack): the block stack's instance, whose type modules are
 //! instances of their own, which its host answers at the stack's end of its channel.
 //!
 //! The sandbox is asynchronous and a `Channel` is not, so the channel keeps what the instance

@@ -1,4 +1,4 @@
-//! `#[interface]`: a protocol defined in Rust (plans/unified_serialization.md, step 4), taking
+//! `#[interface]`: a protocol defined in Rust (plans/unified_serialization.md, Design), taking
 //! over from be-wasm-ops-bindgen for our own protocols.
 //!
 //! On a module, it reads the module's traits as the interface's functions: a plain trait's

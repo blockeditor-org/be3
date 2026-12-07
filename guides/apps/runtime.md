@@ -116,7 +116,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `Surface::Screen { instance, surface }`, `instance` being the op of its
   `instance` resource, and `Root::surface` answers the texture for it, which
   never leaves the GPU. The root's `Server` may also grant a staged app's
-  instance capabilities (`grant`s in its `config`; plans/host_as_platform_adapter.md, 5a),
+  instance capabilities (`grant`s in its `config`),
   which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root; an app's server refuses
   every grant (`APPS_GRANT_NOTHING`) and a module from bytes is granted nothing
   (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
@@ -166,7 +166,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   workspace opens, `stop`, which answers once what open blocks held is kept, the `saving`
   watch, and `core`, `ask-core` and `make-secret`). It answers those three from be-host-core's
   `StackState`, as be-host answers a root from its own, over the accounts in its own
-  `/data/accounts.sqlite3`, apart from be-host's until 5g hands those over. From `start` until
+  `/data/accounts.sqlite3`, apart from be-host's, which are never handed over: after the switch
+  (plans/host_as_platform_adapter.md, step 4) be-host keeps none. From `start` until
   `stop` it runs the block stack itself for the account and organization the person has open
   (`InstanceCore::run`, as be-host's frame does), so the account's token and identity never
   leave it; a letter posted between its steps wakes it (`instance::Stack::executor`). It reaches that state through be-host-stack's
@@ -317,9 +318,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   person types into a command (an account's gateway token, a pasted
   invitation, contact or share link) is a `password`,
   zeroed once decoded as `host.unlock`'s is: the bindings' `secret` option
-  covers every type holding one, which derives `Debug` alone
-  (plans/host_as_platform_adapter.md, 4g6, has how the rest of be-host's core
-  reaches the root). Keep changes is the platform's: `host.displays` is
+  covers every type holding one, which derives `Debug` alone. Keep changes is the platform's: `host.displays` is
   a watch of whether the host asks to keep display settings that just changed
   (the round and `revert-at`, the frame clock's time the host reverts them
   unless kept, answered or not; `Root::show_displays`), and
@@ -352,7 +351,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   presented again. be-host runs a root in place
   of its own UI (`crates/be-host/src/root.rs`), natively be-root unless
   `--root=APP` names another or `--own-ui` asks for its own UI, which goes
-  with `src/ui` (plans/host_as_platform_adapter.md, 4g7g2d): the staged
+  with `src/ui` (plans/host_as_platform_adapter.md, step 16): the staged
   app, whose manifest says `"root": true`, is loaded as an app is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
@@ -473,7 +472,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   against none. A screen that went still hears what ends a press. When the
   last `Embedded` of an app goes (`Embedding::remove`), its instance stops.
   `Embedded::spawn_block` embeds a block's editor that the root's host opens and serves
-  until step 5 (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
+  until it reaches the stack's instance
+  (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
   be-sdk-root makes these calls, and `saving`, `ask-core` and `make-secret`, through
   `stack::reach()`: the host's, or the stack's instance the root spawned once it says so
   (`reach_through`), whose `be3:stack` calls are the same:

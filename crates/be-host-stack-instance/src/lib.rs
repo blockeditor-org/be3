@@ -1,4 +1,4 @@
-//! The block stack's instance (plans/host_as_platform_adapter.md, step 5d3): a standalone
+//! The block stack's instance (plans/host_as_platform_adapter.md, The block stack): a standalone
 //! module, linked with wasi-libc whole as SQLite needs, that serves `be3:stack`
 //! (crates/be-wasm-stack-api) from be-host-stack's `instance::Stack`, its editors through
 //! be-host-blocks' `StackEditors`, its core through be-host-core's `InstanceCore` and the settings

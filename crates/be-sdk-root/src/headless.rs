@@ -6,7 +6,7 @@
 //! refused, or it stopped) is let go of and told to the stack (`headless-failed`), which stops
 //! wanting it; it is not spawned again while the stack still lists it. A root that reaches the
 //! stack through its host runs none: the host runs its own until the root always reaches the
-//! instance (plans/host_as_platform_adapter.md, 5g6).
+//! instance (plans/host_as_platform_adapter.md, step 8).
 
 use std::{
     cell::{Cell, RefCell},

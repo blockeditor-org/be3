@@ -36,7 +36,7 @@ cargo_binary()
 
 # The roots every host but Android's stages beside its apps: be-root, which
 # be-host runs natively unless `--own-ui` says otherwise, and the web page
-# runs with `?root=` (plans/host_as_platform_adapter.md, 4g7g2d).
+# runs with `?root=`.
 roots = ["crates/be-root"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run
@@ -347,7 +347,7 @@ web_host_test(
 )
 
 # be-root in place of the host's own UI on the page (`?root=be3.root`): its canvas and its
-# apps' screens show the workspace (plans/host_as_platform_adapter.md, 4g7g2c4).
+# apps' screens show the workspace.
 web_host_test(
     name = "root-web-host-test",
     bundle = ":web",

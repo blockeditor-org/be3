@@ -2,7 +2,7 @@
 //! (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md).
 //! A root guest built on be-sdk-root, which be-wasm-root-host's tests and the host test
 //! `a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds` run
-//! (plans/host_as_platform_adapter.md, steps 4e5b and 4g2). On its first frame it asks its host
+//! (plans/host_as_platform_adapter.md, The root guest). On its first frame it asks its host
 //! for its fonts, spawns the triangle as a staged app (`APP`) and opens its editor with one
 //! screen (`SCREEN`), painted at `RASTER` pixels per point; each frame it asks the app for a
 //! frame when one is due, races that against the frame's deadline, and shows its own surface with
@@ -42,7 +42,7 @@
 //! and what lands on its own surface beside the strip nothing does.
 //!
 //! The triangle needs no block content (its `connect` reads nothing), so the root serves it no
-//! block store: that waits for step 5.
+//! block store.
 //!
 //! Only the guest (`guest`, wasm32 alone) needs more than the constants below, which the tests
 //! that run it read natively.

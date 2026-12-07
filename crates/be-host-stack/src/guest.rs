@@ -1,4 +1,4 @@
-//! The worker in a guest (plans/host_as_platform_adapter.md, step 5d2): the block stack's
+//! The worker in a guest: the block stack's
 //! instance runs its loop on the guest's executor, beside the reader, with its objects in the
 //! directory its spawner granted it.
 
@@ -84,7 +84,7 @@ pub(super) fn spawn_local(task: impl Future<Output = ()> + 'static) {
 pub(super) fn first() {}
 
 /// A guest waits on nothing: what is sealed is sealed as its worker takes the stop, and what is
-/// not when its host drops the instance is lost (plans/host_as_platform_adapter.md, 5d2a).
+/// not when its host drops the instance is lost.
 pub(super) fn await_flush(_: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
     None
 }

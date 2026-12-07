@@ -9,7 +9,7 @@ what it cannot carry (a header HTTP cannot hold fails the request), but it guard
 hostile guest.
 
 What a guest may reach at all is still decided by its grants (`be3:sandbox`'s `grant`s and the
-host's `Server::with_capabilities`, plans/host_as_platform_adapter.md, 5a): a capability not
+host's `Server::with_capabilities`): a capability not
 granted is refused. Grants are the extension point for untrusted plugins later.
 
 ## Why
@@ -25,5 +25,5 @@ granted is refused. Grants are the extension point for untrusted plugins later.
 ## Rejected
 
 - **Sanitizing guest requests now** (header skip lists, request-line checks, plain URLs only
-  to this machine), which the first review of step 5a asked for: a defence against a hostile
+  to this machine), which the first review of the native capabilities asked for: a defence against a hostile
   guest the product does not run.

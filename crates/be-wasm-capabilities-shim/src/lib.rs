@@ -1,5 +1,5 @@
-//! The browser's half of `be3:capabilities` (plans/host_as_platform_adapter.md, step 5b;
-//! decisions/a_web_instances_capabilities_are_served_in_its_worker.md): what a granted instance's
+//! The browser's half of `be3:capabilities`
+//! (decisions/a_web_instances_capabilities_are_served_in_its_worker.md): what a granted instance's
 //! worker answers its capability calls with, in the worker itself, as natively they are answered
 //! on its thread. be-wasm-guest-host's `guest.js` hands it every frame the guest sends (`route`),
 //! keeps the ones it gives back for the page, and steps the guest with what its calls answered

@@ -1,5 +1,4 @@
-//! What a spawner grants a sandbox instance beside its frames (plans/host_as_platform_adapter.md,
-//! step 5a): `be3:capabilities` (crates/be-wasm-capabilities-api), answered at the instance's own
+//! What a spawner grants a sandbox instance beside its frames: `be3:capabilities` (crates/be-wasm-capabilities-api), answered at the instance's own
 //! end of its channel, on its thread, never through the spawner. `Capable` wraps the guest a
 //! thread runs: of what the guest sends, the frames of its capability calls go to a host
 //! connection of its own and the rest on to the spawner; what those calls answer arrives from

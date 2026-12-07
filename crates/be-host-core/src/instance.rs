@@ -124,7 +124,7 @@ impl InstanceCore {
         for event in std::mem::take(&mut self.stack.events) {
             match event {
                 // Signed out with no push registration to turn off: the instance has none
-                // until it receives pushes itself (plans/host_as_platform_adapter.md, 5i).
+                // until it receives pushes itself (plans/host_as_platform_adapter.md, step 10).
                 StackEvent::SignedOut {
                     url,
                     token,
@@ -147,7 +147,7 @@ impl InstanceCore {
                     be_host_stack::unread::forget();
                 }
                 // Natively a local account's storage is kept: the web's asking to keep it is
-                // its root's (plans/host_as_platform_adapter.md, 5g5).
+                // its root's (plans/host_as_platform_adapter.md, step 6).
                 StackEvent::LocalAccountAdded => {}
             }
         }

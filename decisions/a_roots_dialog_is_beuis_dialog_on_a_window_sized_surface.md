@@ -3,8 +3,7 @@
 be-root shows each of its dialogs as be-host's own UI does, beui's `DialogFrame` around a
 `DialogBody`, on a surface of its own the size of the window, over its other layers: the card
 over beui's scrim, or a sheet in a narrow window, which Escape and a press on the scrim dismiss
-through `DialogFrame`'s `on_dismiss`. Its layer takes every press and the focus
-(plans/host_as_platform_adapter.md, 4g7a2).
+through `DialogFrame`'s `on_dismiss`. Its layer takes every press and the focus.
 
 ## Why
 
@@ -18,7 +17,7 @@ through `DialogFrame`'s `on_dismiss`. Its layer takes every press and the focus
 
 ## Rejected
 
-- **A scrim layer and a dialog layer of fixed size** (step 4g4's design, which
+- **A scrim layer and a dialog layer of fixed size** (the first design, which
   be-sdk-root-testing keeps as a fixture of the layer list's `captures` and placers): a card of
   a fixed size cannot fit be-host's dialogs, which differ in width and grow with their rows,
   and the look and the sheet would be copies of beui's.

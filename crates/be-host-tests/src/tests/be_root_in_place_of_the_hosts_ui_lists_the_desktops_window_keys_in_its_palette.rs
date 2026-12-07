@@ -17,7 +17,7 @@ fn be_root_in_place_of_the_hosts_ui_lists_the_desktops_window_keys_in_its_palett
     host.wait("#workspace.files");
     host.run(&["settle"]);
     // Under be-host the window opened takes the keyboard; under the root it takes none yet
-    // (plans/host_as_platform_adapter.md, 4g7g2), so a press gives it to the session's files.
+    // (plans/host_as_platform_adapter.md, step 19), so a press gives it to the session's files.
     host.click("#file-tree.filter");
     host.run(&["settle"]);
     host.key("ctrl+shift+p");

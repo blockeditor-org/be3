@@ -1,7 +1,7 @@
 # A smaller app protocol
 
-Depends on: plans/host_as_platform_adapter.md, the switch (5g6) and the root becoming the default
-with be-host's own UI deleted (4g7), so each change below is made in be-sdk-app-host and the root
+Depends on: plans/host_as_platform_adapter.md, steps 8 (the switch, with `Reach::Host` removed)
+and 16 (be-host's own UI deleted), so each change below is made in be-sdk-app-host and the root
 alone, not also in be-host's compositor.
 
 The protocol wasm apps speak (`crates/be-sdk-api`, the `be3:app`, `be3:desktop` and `be3:debug`
@@ -16,7 +16,7 @@ The protocol stays framework-independent: everything below must be implementable
 is not beui (egui, or a hand-written one), and nothing in it names a beui idea.
 
 The protocol is already Rust `#[interface]` traits (be-sdk-api's `src/lib.rs`, on
-be-wasm-interface); what the macro cannot express yet is plans/unified_serialization.md, step 5.
+be-wasm-interface); what the macro cannot express yet is plans/unified_serialization.md, step 4.
 
 Docking across apps (the `Dock*` types, `ChildContent::DockTab`, `ViewPlacement::Dock`) is
 plans/a_shared_layout_tree.md, not this plan.

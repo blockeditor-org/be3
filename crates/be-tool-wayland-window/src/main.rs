@@ -1,4 +1,4 @@
-//! A program window for be-host's host tests (plans/host_as_platform_adapter.md, 4g7e3): a
+//! A program window for be-host's host tests: a
 //! Wayland client that opens one xdg toplevel titled as its first argument, filled with one color
 //! at whatever size the compositor configures it to (320 by 240 when it lets the window choose),
 //! and runs until the compositor closes it or the connection ends. It reads the compositor from

@@ -1,5 +1,5 @@
-//! The root be-host runs in place of its own UI (plans/host_as_platform_adapter.md, 4g7a;
-//! decisions/the_real_root_is_its_own_crate_not_the_testing_root.md), built on be-sdk-root and
+//! The root be-host runs in place of its own UI
+//! (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md), built on be-sdk-root and
 //! drawn with beui through be-sdk-beui-root, worded and laid out as be-host's own UI and filling
 //! the window `frame-request` tells it of. It shows what `be3:root` carries of the host:
 //! - its notices as toasts (`TOAST_LAYER`), with the slow save's toast while changes stay unsaved
@@ -24,7 +24,7 @@
 //! - the session's view (core-view's `showing`): its block's editor, which its host opens and
 //!   serves, filling the window under everything else, with a notice over it
 //!   (`SESSION_NOTICE_LAYER`) while its app loads or after it stopped; one that stopped once it
-//!   ran asks for the session picker. Its children come with 4g7b3.
+//!   ran asks for the session picker. Its children are be-sdk-root's (`children`).
 //!
 //! Only the guest (`guest`, wasm32 alone) needs more than the constants below, which the tests
 //! that run it read natively.

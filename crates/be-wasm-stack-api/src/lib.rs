@@ -1,5 +1,5 @@
-//! The block stack's API (plans/host_as_platform_adapter.md, step 5d3), defined in Rust
-//! (`#[interface]`, plans/unified_serialization.md step 4). The stack's instance
+//! The block stack's API (plans/host_as_platform_adapter.md, The block stack), defined in Rust
+//! (`#[interface]`, plans/unified_serialization.md, Design). The stack's instance
 //! (crates/be-host-stack-instance) exports `stack`, which its spawner, the root guest, calls through
 //! `stack::embed`; `be3:root` uses its `types`: saving, the core's view and commands and the
 //! secrets it makes, and the editors it opens.
@@ -11,7 +11,7 @@ pub use be_wasm_ops as ops;
 
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
-/// (plans/host_as_platform_adapter.md, 5g).
+/// (plans/host_as_platform_adapter.md, step 8).
 pub mod types {
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
@@ -1335,7 +1335,7 @@ pub mod types {
 }
 
 /// The block stack as an instance of its own, which the root guest spawns and talks to
-/// (plans/host_as_platform_adapter.md, step 5): it keeps the person's blocks in the directory
+/// (plans/host_as_platform_adapter.md, The block stack): it keeps the person's blocks in the directory
 /// its spawner granted it (`/data`), syncs them with their server and runs their type modules
 /// through the sandbox it was granted.
 #[be_wasm_ops::interface(package = "be3:stack", export)]
@@ -1412,7 +1412,7 @@ pub mod stack {
 
     // The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
     // the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
-    // 5e2).
+    // step 8).
 
     pub trait Stack {
         /// Starts the stack for `config`: from then on it runs the block stack for the account
@@ -1502,7 +1502,7 @@ pub mod stack {
         /// shows it, as the stack routes an editor's own.
         async fn open_block(opener: Option<OpenedIn>, block: OpenableBlock);
         /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
-        /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, 5g): read
+        /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, step 8): read
         /// as they change, and the writes on their way to a layer whose block changed let go of.
         /// The blocks are not otherwise checked: one whose content is not of `kind`'s type is
         /// never read, so it is sent nothing, and `held-settings` stays unread.

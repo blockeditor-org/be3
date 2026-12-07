@@ -1,4 +1,4 @@
-//! The host's block stack as a root guest shows it (plans/host_as_platform_adapter.md, 4g7b2):
+//! The host's block stack as a root guest shows it:
 //! `be3:root`'s `host-view`, the stack's state as it words it (`StackState::core_view`) with the
 //! host's own parts beside it; the root's `ask-core` commands, which the stack's state does
 //! (`StackState::core_command`), and its `ask-host` commands, done as be-host's own UI sends them
@@ -6,8 +6,8 @@
 //! then let go of on the host's side, since the root holds it while it shows it. The layer
 //! blocks of the settings the host applies itself it names to the root (`settings-blocks`), and
 //! applies what the root hands it of them (`apply-settings`); until the root reaches the stack
-//! through its instance (5g6) the host holds them itself, so it hands the root no writes
-//! (`settings-writes`).
+//! through its instance (plans/host_as_platform_adapter.md, step 4) the host holds them itself,
+//! so it hands the root no writes (`settings-writes`).
 
 use be_wasm_root_api::{
     AboutHost, CoreCommand, CoreFailure, CoreSecret, DiscardReason, HostCommand, HostView,

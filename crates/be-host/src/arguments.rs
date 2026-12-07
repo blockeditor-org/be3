@@ -11,7 +11,7 @@ pub(crate) struct Arguments {
     /// The staged app whose entry point runs as the root guest (crates/be-host/src/root.rs):
     /// be-root (`BE_ROOT`) unless `--root=APP` names another, or none under `--own-ui`, which
     /// runs be-host's own UI (`src/ui`) until it goes (plans/host_as_platform_adapter.md,
-    /// 4g7g2d).
+    /// step 16).
     pub(crate) root: Option<String>,
 }
 

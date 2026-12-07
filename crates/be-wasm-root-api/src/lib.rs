@@ -1,5 +1,5 @@
 //! The root guest's entry (plans/host_as_platform_adapter.md, The root guest), defined in Rust
-//! (`#[interface]`, plans/unified_serialization.md step 4). The root exports `frames`, whose `frame`
+//! (`#[interface]`, plans/unified_serialization.md, Design). The root exports `frames`, whose `frame`
 //! the host calls inline on its frame thread and steps until it answers (crates/be-wasm-root-host
 //! natively), `input`, whose `deliver` hands it the window's input to route to its surfaces, and
 //! `paintings`, what its own surfaces painted, for the host's tests; it imports `host`'s
@@ -208,7 +208,7 @@ pub mod host {
         /// The blocks this device keeps hosting with no editor open, oldest
         /// first. A root that reaches the stack through its instance reads
         /// `core-view.hosting` instead.
-        // 5g6: remove
+        // plans/host_as_platform_adapter.md, step 8: remove
         pub hosting: Vec<HostedBlock>,
         /// What the host is, as its About says it.
         pub about: AboutHost,
@@ -235,7 +235,7 @@ pub mod host {
         /// Stop hosting a block this device keeps hosting with no editor open.
         /// A root that reaches the stack through its instance asks it instead
         /// (`core-command.stop-hosting`).
-        // 5g6: remove
+        // plans/host_as_platform_adapter.md, step 8: remove
         StopHosting(BlockId),
         /// Start the block stack again after it failed.
         Restart,
@@ -520,7 +520,7 @@ pub mod host {
         /// Which layer blocks hold each kind of the settings the host applies
         /// itself, as the host names them from its own settings until the
         /// stack keeps the sessions and profiles that name them
-        /// (plans/host_as_platform_adapter.md, 5g), once they differ from the
+        /// (plans/host_as_platform_adapter.md, step 8), once they differ from the
         /// generation `seen`, as `notices` answers. A root that reaches the
         /// stack through its instance holds them there (`be3:stack`'s
         /// `hold-settings`).
@@ -561,7 +561,7 @@ pub mod host {
         /// generation `seen`, as `notices` answers: at once for any other
         /// generation, such as 0. A root that reaches the stack through its
         /// instance asks it instead (`be3:stack`'s `block-types`), until the
-        /// root always does (plans/host_as_platform_adapter.md, 5g6).
+        /// root always does (plans/host_as_platform_adapter.md, step 8).
         async fn block_types(seen: u64) -> BlockCatalog;
         /// The editors of the programs the host lists, once they differ from
         /// the generation `seen`, as `notices` answers: the root adds them to
@@ -799,7 +799,7 @@ pub mod frames {
         /// The host's one window as it is drawn this frame, which the root
         /// lays its surfaces out in. One window is the case until the
         /// compositor's own windows come (plans/host_as_platform_adapter.md,
-        /// 4g7e), when this becomes a list of each window's size by its id, as
+        /// step 23), when this becomes a list of each window's size by its id, as
         /// the layer list names windows, so a root can lay out each window's
         /// layers, its lock screen among them.
         pub window: WindowSize,

@@ -160,7 +160,7 @@ pub(super) fn HostMenu(
     let hosting = create_memo(move || {
         core.with(|view| {
             let instance = view.stack.hosting.iter().map(|kept| (kept.clone(), true));
-            // 5g6: remove
+            // plans/host_as_platform_adapter.md, step 8: remove
             let host = view.hosting.iter().map(|kept| (kept.clone(), false));
             instance.chain(host).collect::<Vec<(HostedBlock, bool)>>()
         })

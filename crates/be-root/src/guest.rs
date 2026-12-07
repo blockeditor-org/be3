@@ -666,7 +666,7 @@ impl Root {
     /// reached the same way, the watches of the one before ending.
     #[expect(
         dead_code,
-        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, 5g6"
+        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, step 4"
     )]
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
         be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
@@ -1754,7 +1754,7 @@ fn ask_core(command: CoreCommand) {
 
 /// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its host
 /// as sign-in pages, while the root reaches the stack through it. On the web the root reaches
-/// no instance yet (plans/host_as_platform_adapter.md, 5g5), where a page opens only within a
+/// no instance yet (plans/host_as_platform_adapter.md, steps 5 and 6), where a page opens only within a
 /// press.
 async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
     let instance = be_sdk_root::stack::Reach::Instance(stack.clone());

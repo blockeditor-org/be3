@@ -72,7 +72,7 @@ interface sandbox {
     }
 
     /// What an instance may do beside its frames, answered by the host at the instance's own
-    /// end of its channel (`be3:capabilities`, plans/host_as_platform_adapter.md, step 5a). Only
+    /// end of its channel (`be3:capabilities`). Only
     /// the root guest may grant them, and only to a staged app's module, which has WASI; an
     /// instance spawned with a grant this guest may not give does not start, and says why from
     /// `next`.

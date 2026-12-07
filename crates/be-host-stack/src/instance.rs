@@ -1,4 +1,4 @@
-//! The block stack's instance (plans/host_as_platform_adapter.md, step 5d3): `be3:stack` served
+//! The block stack's instance (plans/host_as_platform_adapter.md, The block stack): `be3:stack` served
 //! from a guest the root spawns, its stack's objects in the directory its spawner granted it
 //! (`/data`) and its type modules spawned through the sandbox it was granted. The editors it opens
 //! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, and

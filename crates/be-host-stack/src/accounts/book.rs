@@ -1,4 +1,4 @@
-//! The accounts this device keeps and adding one (plans/host_as_platform_adapter.md, 5d3b):
+//! The accounts this device keeps and adding one:
 //! what be-host's core and the block stack's instance share, the saved accounts read from and
 //! kept in the device's `AccountStore`. Switching to an account, and what that starts, is the
 //! keeper's caller's.

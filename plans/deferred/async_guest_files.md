@@ -1,6 +1,6 @@
 # Files asynchronous to the guest
 
-Depends on: plans/host_as_platform_adapter.md step 5b3.
+Depends on: none.
 
 Set aside until the user picks it up.
 
@@ -9,13 +9,13 @@ Set aside until the user picks it up.
 A guest's file I/O as awaitable `be3:capabilities` calls on native and the web, as `net` and
 `timers` are, so no guest thread ever blocks on storage: on the web, no files.js worker beside a
 granted instance, no window its calls are copied through, and no `Atomics.wait`
-(decisions/a_web_instances_capabilities_are_served_in_its_worker.md, where 5b3 serves them as
-WASI instead).
+(decisions/a_web_instances_capabilities_are_served_in_its_worker.md, where the files worker serves
+them as WASI instead).
 
 ## Who uses files
 
 Only the block stack's instance takes the files grant (be-sdk-root's `stack.rs`, `STACK_FILES`),
-and 5g leaves it the only one: its refs database (be-block-client's `refs/sqlite.rs`,
+and it stays the only one: its refs database (be-block-client's `refs/sqlite.rs`,
 `be-refs.sqlite3`), its accounts (`accounts.sqlite3`, opened by be-host-base's
 `host_state/accounts.rs`) and its object store (be-block-store's `FileStore`). No app is granted
 files.
@@ -50,7 +50,7 @@ alone.
   handles are opened asynchronously once, at start, and every call after is synchronous on
   them. That makes SQLite's calls synchronous without a helper worker, but still synchronous,
   so it does not meet the goal; it is what the web could do in the instance's worker instead of
-  5b3's files worker if the copying ever costs too much.
+  the files worker if the copying ever costs too much.
 
 Done: the stack's storage reaches its files only through awaitable calls on both platforms, the
 files grant is a `be3:capabilities` interface with no WASI file calls behind it, and the web's

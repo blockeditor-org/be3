@@ -200,7 +200,7 @@ pub struct Config {
 }
 
 /// Why an instance on the web may not be granted the sandbox yet: plans/host_as_platform_adapter.md
-/// leaves it to a later step.
+/// grants it type modules in step 5.
 pub const NO_GRANTS_YET: &str =
     "instances on the web may be granted only the network, timers and files yet";
 

@@ -6,8 +6,7 @@ whoever serves it. That is either the spawner itself, or whoever the spawner hol
 and ultimately the host. The child cannot tell which. be-wasm-capabilities-host's `Serving`
 already routes a child's frames this way: a call whose method a granted part accepts
 (`Interface::accepts`) is answered at the child's end, on its thread, never through the spawner,
-and every other frame goes to the spawner, which steps it (plans/host_as_platform_adapter.md,
-5g4i and 5g4j).
+and every other frame goes to the spawner, which steps it.
 
 - **A spawner grants only what it holds**, and the host checks it. The root holds what the host
   lets it grant (be-wasm-sandbox-host's `Capabilities`). Any other spawner holds what its own
@@ -54,8 +53,8 @@ and every other frame goes to the spawner, which steps it (plans/host_as_platfor
 
 - One path for every editor, whoever spawned it and whichever instance its block stack runs in.
   A platform value reaches an app from the host that has it, not through the root and the
-  stack's instance (5g4h1's relay), and a service a guest can give is given by that guest, not
-  queued for it by the instance (5g4h2's `service-requests`).
+  stack's instance (as a relay once built did), and a service a guest can give is given by that
+  guest, not queued for it by the instance (as `service-requests` once was).
 - The host trusts its own check of the app's manifest, not a guest's word, for what the platform
   exposes. Identity costs nothing when it is the channel.
 - The mechanism exists already for net, timers and the type modules' sandbox. A grant of another
@@ -107,8 +106,8 @@ editor something is, not of permissions, which the union above settles.
 
 ## Rejected
 
-- **Relaying through the stack's instance and the root** (5g4h1's `published-calls`,
-  `published-watching` and the published values, 5g4h2's `service-requests`): every platform
+- **Relaying through the stack's instance and the root** (the `published-calls`,
+  `published-watching` and published values once built, and `service-requests`): every platform
   value and call crosses two extra processes, which each bound, account and forget it, and the
   host takes the stack's word for which app asked.
 - **A broker that reads calls' arguments** to decide what to forward: routing reads only a frame's

@@ -32,7 +32,8 @@ places is a `Surface::Host` layer of the root's, which `RootShell` configures to
 and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). What the
 root's router delivers to a window's layer comes back with the root's frame (`frame-done.host-input`)
 and reaches the compositor as the window's view would catch it (`DesktopHost::deliver`). The root
-shows no app windows yet (plans/host_as_platform_adapter.md, 4g7e).
+floats the app windows the desktop opens (be-sdk-root's `floating.rs`; what it still lacks is
+plans/host_as_platform_adapter.md, step 19).
 
 To run it headless: `./scripts/buck run //crates/be-host:dev -- --desktop`, then drive it
 (guides/running/drive.md). The host test `the_desktop_shell_opens_and_closes_cleanly`

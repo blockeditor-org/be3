@@ -80,7 +80,7 @@ a restart keeping view state.
      text editor's first and last visible lines to grey, which reads as ghosting: the E-paper
      theme fades no edges. The text editor's input was also 12 px taller than its pane and ran
      under the formatting bar: check it under the root.
-5. **Measure under the root.** Depends on: plans/host_as_platform_adapter.md, the step that
+5. **Measure under the root.** Depends on: plans/host_as_platform_adapter.md, step 16, which
    deletes be-host's `src/ui` and `src/compositor`. Run the method above over every gesture
    listed, and write what fails the targets into this plan as steps, one per cause, each with its
    gesture, what `drive epaper` reported and the crates it likely touches. Before the switch, the

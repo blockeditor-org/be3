@@ -144,7 +144,7 @@ the stack holds to the host's `apply-settings`, which layers and applies it
 (`SettingsSync::apply_held`), for each instance it reaches; and the host's
 writes (`settings-writes`) to `write-settings` of whichever instance it reaches
 then (`stack::relay_settings_writes`). be-host hands no writes until it stops holding the settings
-itself (plans/host_as_platform_adapter.md, 5g6).
+itself (plans/host_as_platform_adapter.md, step 4).
 
 - `sync_local_settings` hands the input settings to the login session's seat
   (`beui_platform_drm::InputControl`) and nested Wayland clients, and the

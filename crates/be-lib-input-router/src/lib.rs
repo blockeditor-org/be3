@@ -48,7 +48,7 @@ pub trait HitTest {
     /// Whether a press at `at` pans the camera there rather than pressing anything: it goes to
     /// no surface, even one the pointer holds. beui answers it for a middle press over a gesture
     /// area; the layer list's test will answer it from its layers' gesture areas
-    /// (plans/host_as_platform_adapter.md, step 4f).
+    /// (plans/host_as_platform_adapter.md, Input).
     fn pans(&self, _at: Pos2) -> bool {
         false
     }

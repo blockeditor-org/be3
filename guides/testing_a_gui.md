@@ -333,7 +333,7 @@ app in it. A test fails unless the host exits cleanly at `close()`.
 - Every host test runs be-root, as be-host does natively, drawn through lavapipe, unless it asks
   for be-host's own UI (`Options::own_ui`, `HostTest::own_ui_device`), which a test whose root
   counterpart is still to come does until `src/ui` goes (plans/host_as_platform_adapter.md,
-  4g7g2d). `HostTest::signed_out()` starts it with no workspace, on its onboarding, and
+  step 16). `HostTest::signed_out()` starts it with no workspace, on its onboarding, and
   `HostTest::root(APP)` with another root guest (`--root=APP`), with no workspace. A snapshot
   paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with

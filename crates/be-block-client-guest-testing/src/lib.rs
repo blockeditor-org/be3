@@ -1,4 +1,4 @@
-//! be-block-client in a guest (plans/host_as_platform_adapter.md, step 5c): a staged app whose
+//! be-block-client in a guest: a staged app whose
 //! peer reaches the server only through the capabilities its spawner granted it, the network
 //! and timers, and keeps its refs database in the directory granted it (`/data`). Its spawner
 //! sends it an `Ask` as a frame beginning with `ASK`, which no be-wasm-ops frame begins with, and

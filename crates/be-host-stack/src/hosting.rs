@@ -233,7 +233,7 @@ fn stop_hosting(held: &mut Shared, block: Uuid) -> bool {
 }
 
 /// A host component starts on `block`: it claims the session's lease (guides/blocks/hosted.md,
-/// step 4d2), so this device hosts it, and hears every member already admitted. That it hosts
+/// Who hosts), so this device hosts it, and hears every member already admitted. That it hosts
 /// comes as every change of host does, on the session's events (`heard`), in order with a
 /// claim another device makes after it; the answer only records the claim. Refused (it left
 /// the session, or may no longer edit), nothing changes.

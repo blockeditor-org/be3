@@ -10,7 +10,7 @@ fn be_root_in_place_of_the_hosts_ui_hands_a_childs_keys_to_it() {
     // keyboard: the keys typed then reach its filter field, not the workspace around it. What
     // the workspace hears of it (`child-focused`) and an editor's own ask (`keyboard-ask`) are
     // covered by be-sdk-root's `children::tests`: under the root, the workspace asks only for
-    // the children of its dock's tabs, whose bodies the root does not show yet (4g7b3c).
+    // the children of its dock's tabs.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
     host.click(FILTER);

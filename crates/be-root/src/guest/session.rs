@@ -1,4 +1,4 @@
-//! The session's view (plans/host_as_platform_adapter.md, 4g7b2): the editor of the block the
+//! The session's view: the editor of the block the
 //! session shows (core-view's `showing`), which the root's host opens and serves
 //! (`Embedded::spawn_block`), filling the window under the root's own UI. While its app loads,
 //! or once it stopped or could not start, a notice shows over it in be-host's own words

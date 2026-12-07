@@ -59,7 +59,7 @@ source ~/.cache/be3/dev/env
 
 # be-host in a window: natively it runs be-root, the root guest, in place of its own UI
 # (`--root=APP` runs another staged app whose manifest says "root": true; `--own-ui` runs
-# be-host's own UI until it goes, plans/host_as_platform_adapter.md, 4g7g2d); with
+# be-host's own UI until it goes, plans/host_as_platform_adapter.md, step 16); with
 # --dev-workspace the root shows the dev workspace's session
 ./scripts/buck run //crates/be-host:native -- --dev-workspace
 
