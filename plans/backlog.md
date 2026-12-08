@@ -243,6 +243,11 @@ Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be
   `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
   its package, so two packages' same-named interfaces both match. Done when: both refused or
   keyed by package, as the macro does.
+- The test that every relayed method is in the shared table (be-host-base's list) finds bindgen
+  worlds by a hard-coded list of package prefixes (`be3:sandbox/`, `be3:capabilities/net#`,
+  `be3:capabilities/timers#`), so a new bindgen world relayed on a channel would default to
+  awaited unnoticed, and a standing method of it would hold be-host busy as "method 0x…". Done
+  when: the test lists every bindgen world whose WIT is not `local` from the worlds themselves.
 
 ## 62. The frame clock under granted instances
 
