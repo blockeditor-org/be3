@@ -204,3 +204,21 @@ test that two changes far apart leave the text between them untouched.
   parallel ways to do one thing, hand-rolled constructions where a standard one fits, keys used
   for two purposes, missing domain separation. Done when: findings fixed or written as backlog
   items, and guides/blocks/keys.md current.
+
+## 60. Flaky host tests
+
+Each fails a whole `./scripts/verify` when it flakes.
+
+- **`a_keystroke_into_a_text_settles_in_five_frames_or_fewer`** (crates/be-host-tests). Under
+  load a keystroke sometimes takes 6 or 7 frames to settle where the limit is 5 (verify saw
+  [4, 6, 4] in December 2026; under `stress` at 4 at a time, 2 to 10 runs in 100). The test's
+  own comment records the second wave that lands late (the text editor's next message to its
+  replica, the title's rename, then workspace-ui and file-tree drawing again) and the fixes
+  already ruled out. Done when: whatever that wave waits on is waited on by `step on`, and the
+  test passes 200 stressed runs.
+- **`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`**
+  (crates/be-host-tests). Fails "the root be3.root owes a painting" in about 2 of 12 runs
+  under `stress --apart --parallel 4` (guides/testing_a_gui.md)
+  (December 2026, before and after the root's animation-frame fix). Lead: under `step on`, the
+  root's `paintings` answer waits for a root step that sometimes never comes. Done when: the
+  missing step is found and fixed, and the test passes 100 stressed runs.
