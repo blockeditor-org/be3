@@ -142,6 +142,17 @@ impl Pacing {
         self.animating
     }
 
+    /// When an app that animates wants its next frame, as `ask` asks it (`asked_by`): at once
+    /// once the clock has moved past the frame it drew, else a display refresh after that frame.
+    /// With a driven host's clock stopped, the clock never moves past it, so an animation waits
+    /// for the clock rather than asking for frames at the same time again and again.
+    pub fn animation_frame(&self, now: Duration) -> Option<Duration> {
+        self.animating.then(|| match now > self.drawn_at {
+            true => now,
+            false => self.drawn_at + UNKNOWN_REFRESH,
+        })
+    }
+
     /// The frames asked of the app and the frames it answered: input sent while the first was
     /// `n` has been drawn once the second exceeds `n`.
     pub fn answered(&self) -> (u64, u64) {
