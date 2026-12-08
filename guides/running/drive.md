@@ -274,8 +274,9 @@ again. With the clock stopped:
 
 - a menu or sheet that closes stays in the tree until its animation ends, so `wait not` after
   closing it needs a `pause` first;
-- anything else timed (an app's frame timeout, a type module grouping edits into an undo step)
-  waits for `pause` too.
+- anything else timed (an app's frame timeout, a type module grouping edits into an undo step,
+  the sleeps of the instances the root granted timers, such as the block stack's) waits for
+  `pause` too.
 
 `drive present late` has be-host take in what each app presents only at the next frame's
 poll, rather than as it settles the frame the app laid out in: a frame is then drawn between

@@ -19,6 +19,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+use crate::Clock;
 use crate::engine::Defined;
 use crate::gpu::throw;
 use crate::state::{View, state_of};
@@ -138,31 +139,29 @@ pub(crate) struct Wasi {
     next: Mutex<u32>,
     /// A pure guest's answers, which are all it gets.
     pure: Option<Pure>,
+    /// The clock its monotonic clock reads: its host's frame clock for an instance granted
+    /// timers (clock.rs), the monotonic clock otherwise.
+    clock: Option<Clock>,
 }
 
 impl Wasi {
-    /// An app's: standard error inherited, and nothing else.
-    pub(crate) fn app() -> Arc<Self> {
-        Arc::new(Self {
+    /// An app's: standard error inherited, its monotonic clock read from `clock` if given, and
+    /// `files` preopened to it as `/data` if given: an instance its spawner granted timers and
+    /// files (capabilities.rs). Like a test run's, its directory confines `..` but not symbolic
+    /// links, which suits only guests as trusted as the host (plans/host_as_platform_adapter.md:
+    /// every guest is).
+    pub(crate) fn app(files: Option<PathBuf>, clock: Option<Clock>) -> Arc<Self> {
+        let mut wasi = Self {
             stderr: Output::Inherited,
+            clock,
             ..Self::default()
-        })
-    }
-
-    /// An app's with `directory` preopened to it as `/data`: an instance its spawner granted
-    /// files (capabilities.rs). Like a test run's, it confines `..` but not symbolic links, which
-    /// suits only guests as trusted as the host (plans/host_as_platform_adapter.md: every guest
-    /// is).
-    pub(crate) fn app_with_files(directory: PathBuf) -> Arc<Self> {
-        let mut open = HashMap::new();
-        open.insert(3, Open::Directory(directory));
-        Arc::new(Self {
-            stderr: Output::Inherited,
-            preopened: vec![(3, "/data".to_owned())],
-            open: Mutex::new(open),
-            next: Mutex::new(4),
-            ..Self::default()
-        })
+        };
+        if let Some(directory) = files {
+            wasi.open = Mutex::new(HashMap::from([(3, Open::Directory(directory))]));
+            wasi.preopened = vec![(3, "/data".to_owned())];
+            wasi.next = Mutex::new(4);
+        }
+        Arc::new(wasi)
     }
 
     /// A pure guest's: be-wasm-pure-wasi's answers, its randomness drawn from `seed`, each line
@@ -212,6 +211,7 @@ impl Wasi {
             preopened,
             open: Mutex::new(open),
             pure: None,
+            clock: None,
         }))
     }
 
@@ -811,16 +811,22 @@ fn environ_get(call: &Call) -> Answer {
     listed(call, &call.wasi.environment)
 }
 
-/// The monotonic clock in nanoseconds, from when the process first asked.
-pub(crate) fn monotonic() -> u64 {
+/// When the monotonic clock starts: when the process first asked.
+pub(crate) fn origin() -> Instant {
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
-    ORIGIN.get_or_init(Instant::now).elapsed().as_nanos() as u64
+    *ORIGIN.get_or_init(Instant::now)
 }
 
-fn now(clock: u32) -> u64 {
+/// The monotonic clock in nanoseconds, from `origin`.
+pub(crate) fn monotonic() -> u64 {
+    origin().elapsed().as_nanos() as u64
+}
+
+/// What `clock` reads to the guest `wasi` answers, in nanoseconds.
+fn now(wasi: &Wasi, clock: u32) -> u64 {
     match clock {
         REALTIME => nanoseconds(Ok(SystemTime::now())),
-        _ => monotonic(),
+        _ => wasi.clock.as_ref().map_or_else(monotonic, Clock::now),
     }
 }
 
@@ -829,7 +835,7 @@ fn clock_time_get(call: &Call) -> Answer {
     if clock > 3 {
         return Ok(EINVAL);
     }
-    call.write_u64(call.u32(2), now(clock))?;
+    call.write_u64(call.u32(2), now(call.wasi, clock))?;
     Ok(SUCCESS)
 }
 
@@ -871,7 +877,7 @@ fn poll_oneoff(call: &Call) -> Answer {
         ]);
         let wait = match flags & ABSOLUTE {
             0 => timeout,
-            _ => timeout.saturating_sub(now(clock)),
+            _ => timeout.saturating_sub(now(call.wasi, clock)),
         };
         soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
     }

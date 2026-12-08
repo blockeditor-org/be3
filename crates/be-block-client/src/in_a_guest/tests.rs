@@ -40,7 +40,7 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
             display: None,
             grants: Grants {
                 net: Some(Arc::new(crate::net::Native)),
-                timers: true,
+                timers: Some(be_wasm_host::Clock::default()),
                 files: Some(directory),
                 ..Grants::default()
             },

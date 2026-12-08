@@ -31,6 +31,13 @@ use web::{Compiling, Instance, Module, ModuleId, Source};
 #[cfg(target_arch = "wasm32")]
 pub use web::{NO_GRANTS_YET, Staged};
 
+/// The host's frame clock, which the sleeps of the instances granted timers fire on and their
+/// monotonic clock reads (`Server::hold_clock`).
+#[cfg(not(target_arch = "wasm32"))]
+use be_wasm_host::Clock;
+#[cfg(target_arch = "wasm32")]
+use web::Clock;
+
 /// Answers a value once it is known: a reply held until then.
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
 
@@ -116,6 +123,8 @@ pub struct Server {
     display: bool,
     /// What the guest may grant the instances it spawns: nothing unless the host says.
     capabilities: Capabilities,
+    /// The clock the instances it grants timers sleep on (`hold_clock`).
+    clock: Clock,
     /// Whether it serves an instance the root granted the sandbox, which spawns only type
     /// modules (`for_type_modules`).
     type_modules_only: bool,
@@ -171,6 +180,7 @@ impl Server {
             #[cfg(target_arch = "wasm32")]
             display: false,
             capabilities: Capabilities::default(),
+            clock: Clock::default(),
             type_modules_only: false,
         }
     }
@@ -192,6 +202,30 @@ impl Server {
     /// an app's server refuses every grant.
     pub fn set_capabilities(&mut self, capabilities: Capabilities) {
         self.capabilities = capabilities;
+    }
+
+    /// Holds the clock the instances it grants timers sleep on and read as their monotonic one at
+    /// `at`, the host's frame clock while it is stopped (drive's `clock stop`), so their sleeps
+    /// fire only as the host moves it; `None`, while the host's clock runs, lets it follow the
+    /// monotonic clock. On the web each instance's worker follows it as it hears of it.
+    pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.clock.hold(at);
+        #[cfg(target_arch = "wasm32")]
+        if self.clock.hold(at) {
+            for served in self.instances.values() {
+                if let Ok(instance) = &served.instance {
+                    instance.hold_clock(&self.clock);
+                }
+            }
+        }
+    }
+
+    /// When each sleep of the instances it granted timers falls due on its clock, soonest first:
+    /// while the host holds it, those only the host moving it fires.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
+        self.clock.pending()
     }
 
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
@@ -570,7 +604,7 @@ impl Server {
         for grant in asked {
             match grant {
                 api::Grant::Net => grants.net = Some(self.net()?),
-                api::Grant::Timers => grants.timers = true,
+                api::Grant::Timers => grants.timers = Some(self.clock.clone()),
                 api::Grant::Sandbox => grants.interfaces.push(self.sandbox_grant()?),
                 api::Grant::Files(name) => grants.files = Some(self.files(&name)?),
                 api::Grant::Extension(extension) => {

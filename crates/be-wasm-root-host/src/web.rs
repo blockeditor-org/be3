@@ -375,6 +375,13 @@ impl Root {
         *self.shared.woken.borrow_mut() = Some(Rc::new(wake));
     }
 
+    /// Holds the clock the instances the root granted timers sleep on at `at`, the page's frame
+    /// clock while it is stopped, or lets it follow the monotonic clock; each worker follows it
+    /// as it hears of it (`Server::hold_clock`).
+    pub fn hold_clock(&self, at: Option<std::time::Instant>) {
+        self.shared.core.borrow_mut().sandbox.hold_clock(at);
+    }
+
     /// How long past a frame's deadline the root itself may take, `STEP_TIMEOUT` unless set.
     pub fn with_patience(self, patience: Duration) -> Self {
         self.shared.core.borrow_mut().patience = patience;

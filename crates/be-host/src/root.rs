@@ -509,6 +509,9 @@ impl RootShell {
         let Some(root) = &mut self.root else {
             return;
         };
+        // The frame clock, which the instances the root granted timers sleep on: held where it
+        // stands while drive's clock is stopped, so their sleeps fire only as it moves.
+        root.hold_clock(context.clock_stopped().then(|| context.now()));
         let origin = *self.origin.get_or_insert_with(Instant::now);
         let since = |at: Instant| at.saturating_duration_since(origin);
         self.clock.begin_frame(
