@@ -138,6 +138,11 @@ pub(crate) fn another_root_pass(
 /// (crates/be-root/manifest.json).
 pub(crate) const BE_ROOT: &str = "be3.root";
 
+/// The directory under be-host's data directory that holds the directories the root grants the
+/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them.
+#[cfg(not(target_arch = "wasm32"))]
+const GRANTED_FILES: &str = "granted";
+
 /// Whether the staged apps hold `app` as a root (`root_manifest`): a bundle that stages none
 /// shows the host's own UI in place of the default.
 #[cfg(target_arch = "wasm32")]
@@ -797,7 +802,12 @@ impl beui::native::Program for RootShell {
         }
         self.core.start_platform(setup);
         #[cfg(not(target_arch = "wasm32"))]
-        match window::start(&self.app, setup, self.roots_started + 1) {
+        match window::start(
+            &self.app,
+            setup,
+            self.roots_started + 1,
+            self.core.data_dir.join(GRANTED_FILES),
+        ) {
             Ok(root) => {
                 self.root = Some(root);
                 self.roots_started += 1;

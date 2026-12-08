@@ -186,6 +186,16 @@ pub fn staged_app(app_id: &str, module: &str) -> Result<Staged, String> {
     staged_worker(app_id, module)
 }
 
+/// The type module of the staged app with the id `app_id`, which the block stack's instance
+/// spawns through the sandbox its root grants it.
+pub fn staged_type_module(app_id: &str) -> Result<Staged, String> {
+    let manifest = manifest(app_id)?;
+    let module = manifest
+        .type_module()
+        .ok_or_else(|| format!("{app_id} stages no type module"))?;
+    Ok(staged(module.to_owned()))
+}
+
 /// One of the workers of the staged app with the id `app_id`, as `staged_app` finds it: what the
 /// sandbox an app is served finds, since an app starts only its workers, never itself.
 pub fn staged_worker(app_id: &str, module: &str) -> Result<Staged, String> {

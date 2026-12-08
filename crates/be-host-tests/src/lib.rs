@@ -676,6 +676,17 @@ impl HostTest {
         painted.unwrap_or_else(|error| self.fail(&error))
     }
 
+    /// The file `name` in be-host's data directory (its `XDG_DATA_HOME`'s directory for the
+    /// program), which a test reads what the host kept from.
+    pub fn data_file(&self, name: &str) -> Option<std::path::PathBuf> {
+        let data = self.driven().data_dir();
+        std::fs::read_dir(&data)
+            .ok()?
+            .filter_map(Result::ok)
+            .map(|program| program.path().join(name))
+            .find(|path| path.exists())
+    }
+
     fn driven(&self) -> &Driven {
         self.host.as_ref().expect("the host is still open")
     }

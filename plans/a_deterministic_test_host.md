@@ -231,7 +231,8 @@ test (Rust, in process)
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
-   through it, as plans/host_as_platform_adapter.md step 3's test does in be-host. Touches be-host,
+   through it, as be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`
+   does in be-host. Touches be-host,
    the new crates, be-sdk-root-testing.
 
 10. **be-root under the test host.**
