@@ -33,9 +33,6 @@ use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 /// everything else it shows.
 pub(super) const SESSION_SCREEN: ScreenId = ScreenId(1);
 
-/// The surface the session's editor's app, and those of the children it places, draw to: drawn
-/// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
-/// device has none for its apps either, and shows only what they paint.
 /// Tells the host the instance the session's editor runs in, or that none does: it alone holds
 /// the shell's published watches and calls, and the desktop's programs own their windows' input
 /// only while it shows (`host.set-shell`).
@@ -45,6 +42,9 @@ fn name_shell(shell: Option<u64>) {
     });
 }
 
+/// The surface the session's editor's app, and those of the children it places, draw to: drawn
+/// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
+/// device has none for its apps either, and shows only what they paint.
 fn session_surface(draws: bool) -> SurfaceSpec {
     SurfaceSpec {
         format: SurfaceFormat::Rgba8Unorm,

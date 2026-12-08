@@ -627,13 +627,10 @@ struct HostCore {
     /// Whether a root guest shows the host in place of its own UI (`--root=APP`): the host
     /// opens no editor of the session's own, which the root embeds (root.rs).
     under_root: bool,
-    /// Whether the root reaches the block stack through its instance, which holds the settings
-    /// the host applies itself: its writes to them then go to the root
-    /// (`settings_for_root`) rather than to its own stack.
-    settings_through_root: bool,
-    /// The host's writes to the settings it applies itself, for the root to relay to the stack's
-    /// instance (`host.settings-writes`), until the root's shell takes them.
-    settings_for_root: Vec<(be_wasm_root_api::SettingsKind, Vec<be_wasm_root_api::SettingsWrite>)>,
+    /// The host's writes to the display settings it applies itself under a root, until the
+    /// root's shell takes them at its next frame (`take_display_writes`) and sends them to the
+    /// stack the root reaches.
+    display_writes: Vec<DisplayWrites>,
     /// Whether the organization's blocks are open under a root but the stack does not list the
     /// session's block yet: the host is busy until it does, so the root shows it.
     #[cfg(not(target_os = "android"))]
@@ -739,6 +736,12 @@ thread_local! {
 fn desk() -> host::Desk<HostCore> {
     DESK.with(|desk| *desk)
 }
+
+/// Writes to the display settings, each to a layer.
+type DisplayWrites = Vec<(
+    be_block_content::SettingsLayer,
+    be_host_core::held_settings::LayerWrite<DisplaySettings>,
+)>;
 
 #[derive(Clone)]
 enum PendingDestructiveAction {
@@ -967,8 +970,7 @@ impl HostCore {
             login_session_mode: false,
             desktop: false,
             under_root: false,
-            settings_through_root: false,
-            settings_for_root: Vec::new(),
+            display_writes: Vec::new(),
             #[cfg(not(target_os = "android"))]
             root_session_pending: false,
             #[cfg(not(target_os = "android"))]
@@ -2309,22 +2311,31 @@ impl HostCore {
         self.display_round = None;
     }
 
-    /// Writes `writes` to the display settings: through the root to the stack's instance while
-    /// it reaches one (`settings_through_root`), which holds them and has the host apply what it
-    /// holds (`apply-settings`); else to the host's own stack, applying them at once.
-    fn write_display(
-        &mut self,
-        writes: Vec<(
-            be_block_content::SettingsLayer,
-            be_host_core::held_settings::LayerWrite<DisplaySettings>,
-        )>,
-    ) {
-        match self.settings_through_root {
-            true => self.settings_for_root.push((
-                be_wasm_root_api::SettingsKind::Display,
-                be_host_core::held_settings::encode_writes(writes),
-            )),
+    /// Writes `writes` to the display settings: under a root, at its shell's next frame, to the
+    /// stack the root reaches (`drain_display_writes`); else to the host's own stack, applying
+    /// them at once.
+    fn write_display(&mut self, writes: DisplayWrites) {
+        match self.under_root {
+            true => {
+                self.display_writes.push(writes);
+                host::request_repaint();
+            }
             false => self.display.commit(&self.host_state, writes),
+        }
+    }
+
+    /// Sends the writes to the display settings queued under a root (`write_display`): to
+    /// `instance` while the root reaches the stack's instance, which holds them and has the host
+    /// apply what it holds (`apply-settings`), else to the host's own stack, applied at once.
+    fn drain_display_writes(
+        &mut self,
+        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_root_api::SettingsWrite>)>,
+    ) {
+        for writes in std::mem::take(&mut self.display_writes) {
+            match instance.as_deref_mut() {
+                Some(instance) => instance(be_host_core::held_settings::encode_writes(writes)),
+                None => self.display.commit(&self.host_state, writes),
+            }
         }
     }
 

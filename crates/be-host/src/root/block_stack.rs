@@ -5,9 +5,10 @@
 //! (`UiCommand`); and its `make-secret` requests, answered once the stack made the secret and
 //! then let go of on the host's side, since the root holds it while it shows it. The layer
 //! blocks of the settings the host applies itself it names to the root (`settings-blocks`), and
-//! applies what the root hands it of them (`apply-settings`); until the root reaches the stack
-//! through its instance (plans/host_as_platform_adapter.md, step 4) the host holds them itself,
-//! so it hands the root no writes (`settings-writes`).
+//! applies what the root hands it of them (`apply-settings`). Its own writes to them (keeping or
+//! reverting displays, the theme) go to the stack the root reaches at the root's shell's next
+//! frame: to the root (`settings-writes`) while it reaches the stack's instance, which holds
+//! them, else to its own stack (`HostCore::drain_display_writes`).
 
 use be_wasm_root_api::{
     AboutHost, CoreCommand, CoreFailure, CoreSecret, DiscardReason, HostCommand, HostView,

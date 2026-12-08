@@ -458,6 +458,8 @@ impl RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        // What the host wrote of its settings for the root goes to its own stack.
+        self.core.drain_display_writes(None);
         // No instance of the stopped root holds the shell any more.
         be_host_blocks::platform_grant::clear_shell();
         self.shell_named_by = None;
@@ -529,6 +531,8 @@ impl RootShell {
             }
         }
         let Some(root) = &mut self.root else {
+            // No root to send the host's writes to its settings through: its own stack takes them.
+            self.core.drain_display_writes(None);
             return;
         };
         // The frame clock, which the instances the root granted timers sleep on: held where it
@@ -536,12 +540,15 @@ impl RootShell {
         root.hold_clock(context.clock_stopped().then(|| context.now()));
         // The host's writes to the settings it applies itself go to the stack the root reaches:
         // its instance's through the root (`settings-writes`), else the host's own.
-        self.core.settings_through_root = self
+        let reaches_instance = self
             .in_step
             .as_ref()
             .is_some_and(|in_step| in_step.instance.is_some());
-        for (kind, writes) in std::mem::take(&mut self.core.settings_for_root) {
-            root.write_settings(kind, writes);
+        match reaches_instance {
+            true => self.core.drain_display_writes(Some(&mut |writes| {
+                root.write_settings(be_wasm_root_api::SettingsKind::Display, writes)
+            })),
+            false => self.core.drain_display_writes(None),
         }
         // What drive waits on of the block stack: the host watches which stack the root reaches
         // and its instance's state, asking again once the root answers a change (`served`).
