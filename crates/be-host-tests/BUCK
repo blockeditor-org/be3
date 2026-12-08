@@ -216,13 +216,16 @@ APPS = {
 
 cargo_library()
 
+APART_ENV, GROUPS = host_test_apps(APPS)
+
 # To reproduce a flake that shows only under load, run
 # `./scripts/buck run //crates/be-tool-local:bin -- stress NAME`
 # (crates/be-tool-local/src/stress.rs, guides/testing_a_gui.md, 6): it builds
 # :test[command], or with --apart each :test-<file>[command] (buck/dev/test.bzl),
 # and runs that command many times at once, with the environment below.
 cargo_test(
-    apart_env = host_test_apps(APPS),
+    apart_env = APART_ENV,
+    groups = GROUPS,
     paints = True,
     run_apart = True,
     run_env = {

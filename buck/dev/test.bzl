@@ -34,7 +34,8 @@ THOROUGH = "thorough"
 # test that `paints` writes what it paints into MADE_PAINTINGS, and `compare`
 # compares that with `paintings`, the accepted ones. `parts` is a run_apart test's tests, one be_test a test
 # file, by its part's name; such a test has no [run] of its own, and `runs` is
-# each part's [run], where any other test's is its own. `flakes` is, the same
+# each part's [run], or each group's when it has groups (cargo_test in
+# buck/cargo/defs.bzl), where any other test's is its own. `flakes` is, the same
 # way, each painting test's report of a second run (_again). `libtest` is a part's
 # test, the full name it runs with --exact, and empty for any other test.
 TestRunInfo = provider(
@@ -236,8 +237,10 @@ def _be_test_impl(ctx: AnalysisContext) -> list[Provider]:
     )
     sub_targets = {}
     if ctx.attrs.parts:
-        runs = [part[DefaultInfo].sub_targets["run"][DefaultInfo].default_outputs[0] for part in ctx.attrs.parts.values()]
-        flakes = [flake for part in ctx.attrs.parts.values() for flake in part[TestRunInfo].flakes]
+        # Run as its groups when it has them, else as its parts.
+        ran = (ctx.attrs.groups or ctx.attrs.parts).values()
+        runs = [part[DefaultInfo].sub_targets["run"][DefaultInfo].default_outputs[0] for part in ran]
+        flakes = [flake for part in ran for flake in part[TestRunInfo].flakes]
     else:
         run, flakes = _run(ctx, TestRunInfo(flakes = [], runs = [], **fields))
         sub_targets["run"] = [DefaultInfo(default_output = run)]
@@ -252,9 +255,10 @@ def _be_test_impl(ctx: AnalysisContext) -> list[Provider]:
         DefaultInfo(default_outputs = ctx.attrs.harness[DefaultInfo].default_outputs, sub_targets = sub_targets),
     ]
     if ctx.attrs.parts:
-        # buck2 test runs a run_apart test as its parts, which be_test names in
-        # its tests attribute, each as a test of its own, side by side: all
-        # of them in one process outlast buck2 test's time limit.
+        # buck2 test runs a run_apart test as its groups or else its parts,
+        # which be_test names in its tests attribute, each as a test of its
+        # own, side by side: all of them in one process outlast buck2 test's
+        # time limit.
         return providers
     remote = not (ctx.attrs.local or LOCAL_BUILD)
     return providers + inject_test_run_info(
@@ -294,6 +298,7 @@ _be_test = rule(
     attrs = {
         "args": attrs.list(attrs.arg(), default = []),
         "env": attrs.dict(default = {}, key = attrs.string(), value = attrs.arg()),
+        "groups": attrs.dict(default = {}, key = attrs.string(), value = attrs.dep(providers = [TestRunInfo])),
         "harness": attrs.dep(providers = [RunInfo]),
         "labels": attrs.list(attrs.string(), default = []),
         "libtest": attrs.string(default = ""),
@@ -316,4 +321,4 @@ _be_test = rule(
 # A test with parts is no test of its own under buck2 test, which runs its
 # parts instead (the tests attribute, which buck2 test follows).
 def be_test(name, part_of = None, **kwargs):
-    _be_test(name = name, tests = list(kwargs.get("parts", {}).values()), **kwargs)
+    _be_test(name = name, tests = list((kwargs.get("groups") or kwargs.get("parts", {})).values()), **kwargs)

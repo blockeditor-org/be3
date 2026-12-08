@@ -119,21 +119,8 @@ impl Launch {
             }
             None => PathBuf::from(self.program()),
         };
-        let data = dir.join("data");
-        if self.fresh && data.exists() {
-            fs::remove_dir_all(&data)
-                .map_err(|error| format!("could not delete {}: {error}", data.display()))?;
-        }
+        self.clear(dir)?;
         let socket = dir.join("drive.sock");
-        let length = socket.as_os_str().len();
-        if length > SOCKET_PATH {
-            return Err(format!(
-                "{} is {length} bytes, longer than the {SOCKET_PATH} a Unix socket's path may be; \
-                 set BE_DRIVE_DIR to a shorter directory",
-                socket.display()
-            ));
-        }
-        let _ = fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket)
             .map_err(|error| format!("could not listen on {}: {error}", socket.display()))?;
         fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))
@@ -142,34 +129,14 @@ impl Launch {
         let mut command = Command::new(&program);
         command
             .args(&self.arguments)
-            .env(environment::PLATFORM, "headless")
-            .env(
-                environment::HEADLESS_WINDOW,
-                self.size
-                    .as_deref()
-                    .unwrap_or(environment::HEADLESS_WINDOW_SIZE),
-            )
-            .env(
-                environment::HEADLESS_SCREEN,
-                self.screen.as_deref().unwrap_or(SCREEN),
-            )
-            .env(
-                environment::LAYERS,
-                layers(std::env::var(environment::LAYERS).ok(), self.space),
-            )
-            .env(environment::DRIVE_SOCKET, &socket)
             .env(environment::DRIVE_LISTENER, listening.to_string())
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
-            // No audio server, whatever the machine has: be-host shows a volume control in
-            // the desktop's status bar when it reaches one, so paintings would depend on
-            // where they were made.
-            .env(
-                "PULSE_SERVER",
-                format!("unix:{}", dir.join("no-audio").display()),
-            )
             .stdin(Stdio::null())
             .process_group(0);
+        for (name, value) in self.environment(dir) {
+            command.env(name, value);
+        }
         // unsafe(ffi)
         unsafe {
             command.pre_exec(move || match libc::fcntl(listening, libc::F_SETFD, 0) {
@@ -184,24 +151,9 @@ impl Launch {
                 .stdout(file.try_clone().map_err(|error| error.to_string())?)
                 .stderr(file);
         }
-        if self.unrendered {
-            command.env(environment::RENDERER, "none");
-        }
-        if self.pin_clock {
-            command
-                .env(environment::HEADLESS_CLOCK, "pinned")
-                .env("TZ", "UTC");
-        }
-        if let Some(latency) = &self.latency {
-            command.env("BE_LATENCY", latency);
-        }
         if let Some(libraries) = &self.libraries {
             command.env("LD_LIBRARY_PATH", libraries);
         }
-        if self.data {
-            command.env("XDG_DATA_HOME", &data);
-        }
-        command.envs(self.environment.iter().map(|(name, value)| (name, value)));
         let see = log.map_or_else(String::new, |log| format!("; see {}", log.display()));
         let spawned = command.spawn();
         drop(listener);
@@ -218,6 +170,78 @@ impl Launch {
             });
         }
         Ok(child)
+    }
+
+    /// Deletes the data under `dir` when `fresh`, and the drive socket a run before left.
+    fn clear(&self, dir: &Path) -> Result<(), String> {
+        let data = dir.join("data");
+        if self.fresh && data.exists() {
+            fs::remove_dir_all(&data)
+                .map_err(|error| format!("could not delete {}: {error}", data.display()))?;
+        }
+        let socket = dir.join("drive.sock");
+        let length = socket.as_os_str().len();
+        if length > SOCKET_PATH {
+            return Err(format!(
+                "{} is {length} bytes, longer than the {SOCKET_PATH} a Unix socket's path may be; \
+                 set BE_DRIVE_DIR to a shorter directory",
+                socket.display()
+            ));
+        }
+        let _ = fs::remove_file(&socket);
+        Ok(())
+    }
+
+    /// The program's environment beyond the launcher's, but for its drive listener and its
+    /// libraries, which a process of its own takes as it starts and a shared host's session
+    /// does not ([`crate::shared`]). Its data and drive socket are under `dir`.
+    fn environment(&self, dir: &Path) -> Vec<(String, String)> {
+        let mut environment = vec![
+            (environment::PLATFORM.to_owned(), "headless".to_owned()),
+            (
+                environment::HEADLESS_WINDOW.to_owned(),
+                self.size
+                    .clone()
+                    .unwrap_or_else(|| environment::HEADLESS_WINDOW_SIZE.to_owned()),
+            ),
+            (
+                environment::HEADLESS_SCREEN.to_owned(),
+                self.screen.clone().unwrap_or_else(|| SCREEN.to_owned()),
+            ),
+            (
+                environment::LAYERS.to_owned(),
+                layers(std::env::var(environment::LAYERS).ok(), self.space),
+            ),
+            (
+                environment::DRIVE_SOCKET.to_owned(),
+                dir.join("drive.sock").display().to_string(),
+            ),
+            // No audio server, whatever the machine has: be-host shows a volume control in
+            // the desktop's status bar when it reaches one, so paintings would depend on
+            // where they were made.
+            (
+                "PULSE_SERVER".to_owned(),
+                format!("unix:{}", dir.join("no-audio").display()),
+            ),
+        ];
+        if self.unrendered {
+            environment.push((environment::RENDERER.to_owned(), "none".to_owned()));
+        }
+        if self.pin_clock {
+            environment.push((environment::HEADLESS_CLOCK.to_owned(), "pinned".to_owned()));
+            environment.push(("TZ".to_owned(), "UTC".to_owned()));
+        }
+        if let Some(latency) = &self.latency {
+            environment.push(("BE_LATENCY".to_owned(), latency.clone()));
+        }
+        if self.data {
+            environment.push((
+                "XDG_DATA_HOME".to_owned(),
+                dir.join("data").display().to_string(),
+            ));
+        }
+        environment.extend(self.environment.iter().cloned());
+        environment
     }
 }
 
@@ -273,6 +297,38 @@ pub(crate) fn start(
     dir: &Path,
     log: &Path,
 ) -> Result<Child, String> {
+    launch(start, fresh).start(dir, Some(log))
+}
+
+/// Starts `start` as [`start`] does, as a session of a shared host ([`crate::shared`]).
+pub(crate) fn session(
+    start: &crate::driven::Start,
+    fresh: bool,
+    dir: &Path,
+    log: &Path,
+) -> Result<crate::shared::Session, String> {
+    let launch = launch(start, fresh);
+    launch.clear(dir)?;
+    let session = crate::shared::Session::start(
+        launch.program(),
+        launch.libraries.as_deref(),
+        &launch.arguments,
+        &launch.environment(dir),
+        log,
+    )?;
+    let socket = dir.join("drive.sock");
+    if let Err(error) = request(&socket, &["settle".to_owned()], STARTUP) {
+        let see = format!("; see {}", log.display());
+        session.kill();
+        return Err(match error {
+            Unanswered::Closed => format!("{} ended before it answered{see}", launch.name()),
+            Unanswered::Failed(error) => format!("{error}{see}"),
+        });
+    }
+    Ok(session)
+}
+
+fn launch(start: &crate::driven::Start, fresh: bool) -> Launch {
     Launch {
         program: Some(start.program.clone()),
         data: true,
@@ -286,7 +342,6 @@ pub(crate) fn start(
         environment: start.environment.clone(),
         ..Launch::default()
     }
-    .start(dir, Some(log))
 }
 
 pub(crate) fn wait_for_exit(child: Child, timeout: Duration) -> Result<(), String> {
