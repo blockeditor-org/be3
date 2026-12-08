@@ -915,6 +915,7 @@ impl Embedding {
             input: input::Input::PointerMoved(local),
             time: None,
             modifiers: input::Modifiers::default(),
+            over: None,
         };
         self.follow_files(window, &[delivery]);
     }
@@ -1468,7 +1469,7 @@ impl Embedding {
             };
             if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
                 let shortcut = pastes(&delivery);
-                app.input(surface, delivery.input, delivery.time);
+                app.input(surface, delivery.input, delivery.time, delivery.over);
                 // The app hears the key, and, unless the root's host delivers the paste shortcut
                 // itself (`host.paste-shortcut`, a page's browser), the paste it asks for.
                 if let Some(plain) = shortcut.filter(|_| !self.paste_shortcut) {

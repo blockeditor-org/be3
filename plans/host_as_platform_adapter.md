@@ -329,14 +329,14 @@ Each step lands on its own.
     destroys the device (as be-wasm-gpu-host's tests do) and sees the session go on. Touches
     be-host's `src/root.rs`, be-wasm-root-host, be-wasm-sandbox-host.
 
-13. **Own-UI host tests to the root: the desktop's windows.** Fix in be-sdk-root's `floating.rs`
-    and `children.rs`:
-    - Super+drag on a window's content does not move it:
-      `a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen`.
-    - A docked tab dragged out to a window never shows as one, a frame waiting on the stopped clock:
-      `a_window_over_a_tab_docked_on_the_desktop_draws_above_it`.
-    - A session's tab's editors menu lacks the canvas's own actions:
-      `a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions`.
+13. **Own-UI host tests to the root: a session's tabs on the desktop.**
+    `a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions` still runs
+    `Options::own_ui`. Under the root, a canvas opened from a desktop session's Files (Enter on its
+    row) shows as a desktop window of its own (`#desktop.windows.block.3`) over the session's,
+    rather than only as a tab of the session's editors pane, so a press on that pane's menu button
+    lands on the canvas's window and the menu lists none of the canvas's actions. Find where the
+    joined docks (be-sdk-root's `children.rs`, be-sdk-app-host's `Docks`) place a new tab of a
+    dock nested in a window the root floats, fix it there and move the test.
 
 14. **Own-UI host tests to the root: the rest.** Some may need step 4 first.
     - `keep_hosting_outlives_the_editor_until_stop` and the hunt counterpart's hosting laptop

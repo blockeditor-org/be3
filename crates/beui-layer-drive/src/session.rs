@@ -83,7 +83,8 @@ Reading the program:
                             without scrolling
   comps [--internals]       component tree, optionally including component internals
   hit TARGET                what a press at TARGET would reach: the Interactives along its path,
-                            the components that made them and what each handles
+                            the components that made them and what each handles; under a root,
+                            the root's layer it lands on and each that placed it
   actions [all]             the actions the command palette would list (all: every one)
   act ID [PANE]             run the action ID as the command palette would, in PANE's app when given
   a11y TARGET               the node a screen reader would act on, and the actions it offers
@@ -1639,10 +1640,11 @@ impl Session {
                 Ok(Started::Phase(Phase::Components))
             }
             "hit" => {
-                frame
-                    .context
-                    .drive()
-                    .request_hit(program_point(argument(0)?)?);
+                let at = program_point(argument(0)?)?;
+                if let Some(hit) = frame.program.hit(at) {
+                    return Ok(Started::Done(Reply::Text(hit)));
+                }
+                frame.context.drive().request_hit(at);
                 Ok(Started::Phase(Phase::Hitting))
             }
             "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),

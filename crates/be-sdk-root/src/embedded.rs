@@ -285,6 +285,9 @@ struct State {
     /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
     /// as its last layout's frame report said (`frame-report.floating`).
     floats: HashMap<ScreenId, Vec<Rect>>,
+    /// Where each screen takes a press while modifiers are held, ahead of the children it
+    /// places, in its points, as its last layout's frame report said (`frame-report.claims`).
+    claims: HashMap<ScreenId, Vec<be_sdk_api::PressClaim>>,
     /// The view each screen's editor was handed when it last laid the screen out, in its points
     /// (`frame-report.laid-view`).
     laid_views: HashMap<ScreenId, (Rect, f32)>,
@@ -729,6 +732,7 @@ impl Embedded {
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
+            claims: HashMap::default(),
             laid_views: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
@@ -1588,8 +1592,10 @@ impl Embedded {
     /// frame. While the screen is not shown, only what ends a press and where the keyboard is
     /// still reach it, so the app holds nothing pressed, and a screen the router gave the
     /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
-    /// shows another text's screen), has it.
-    pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>) {
+    /// shows another text's screen), has it. `over` is another of its surfaces the pointer is
+    /// over while a press made on `surface` holds it, whose pixels `input`'s position is in:
+    /// the screen showing it is named as the input's `over`, in whose points it is then.
+    pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>, over: Option<u32>) {
         let mut state = self.state.borrow_mut();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
         // runs: every key, press and move is dropped, never held for when it runs
@@ -1645,11 +1651,12 @@ impl Embedded {
             .get(&placement.screen)
             .is_some_and(|window| window.every_sample);
         let mut batch = InputBatch::new(placement.screen, every_sample);
+        let over = over.and_then(|over| state.surfaces.get(&over));
         batch.push(TimedInput {
-            input: input.scaled(1.0 / raster(placement)),
+            input: input.scaled(1.0 / raster(over.unwrap_or(placement))),
             // The app's clock is the root's frame clock, in microseconds.
             time_micros: time.map(|nanos| nanos / 1000),
-            over: None,
+            over: over.map(|over| over.screen),
         });
         let send = state
             .run
@@ -1842,8 +1849,25 @@ impl State {
     /// app last painted of it.
     fn layer(&self, instance: u64, screen: ScreenId, origin: Pos2) -> Option<Layer> {
         let placement = shown_from(&self.run, &self.painted, screen)?;
-        let points = 1.0 / raster(placement);
+        let pixels = raster(placement);
+        let points = 1.0 / pixels;
         let size = (placement.width, placement.height);
+        let claims = self
+            .claims
+            .get(&screen)
+            .into_iter()
+            .flatten()
+            .map(|claim| {
+                let rect = claim.rect;
+                (
+                    claim.modifiers,
+                    Rect::from_min_max(
+                        pos2(rect.min.x * pixels, rect.min.y * pixels),
+                        pos2(rect.max.x * pixels, rect.max.y * pixels),
+                    ),
+                )
+            })
+            .collect();
         Some(Layer {
             id: screen_layer(instance, screen),
             surface: Surface::Screen {
@@ -1856,7 +1880,10 @@ impl State {
             corner_radius: 0.0,
             opacity: 1.0,
             shown: true,
-            input: LayerInput::default(),
+            input: LayerInput {
+                claims,
+                ..LayerInput::default()
+            },
         })
     }
 
@@ -2160,6 +2187,7 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
+                self.claims.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
@@ -2229,6 +2257,15 @@ impl State {
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
+                    self.claims.insert(
+                        report.screen,
+                        report
+                            .claims
+                            .iter()
+                            .filter(|claim| claim.modifiers.any())
+                            .copied()
+                            .collect(),
+                    );
                     match report.laid_view {
                         Some(view) => self
                             .laid_views

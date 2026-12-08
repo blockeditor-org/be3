@@ -642,7 +642,10 @@ fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequ
             ),
         }),
         fit: false,
-        origin: None,
+        // A session that hosts windows is told where its view is among them, as be-host tells
+        // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
+        // what a window drags out of it to where it lands (a tab docked on the desktop).
+        origin: windows.then_some(ViewPos2::ZERO),
         view_frame: None,
     }
 }

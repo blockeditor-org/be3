@@ -14,6 +14,7 @@ fn a_new_press_abandons_a_hand_off_still_waiting() {
         input: button(pos2(60.0, 20.0), true),
         time: None,
         modifiers: Modifiers::NONE,
+        over: None,
     };
     assert!(
         handoff.hold(pressed, |_| Some(&card)).is_some(),
