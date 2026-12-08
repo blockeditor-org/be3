@@ -35,13 +35,55 @@ pub struct Start {
 /// them, so `paint` works and `shot` does not, and neither does anything that is a texture
 /// (space's 3D view, block previews).
 pub struct Driven {
-    child: Option<Child>,
+    child: Option<Running>,
     dir: PathBuf,
     socket: PathBuf,
     log: PathBuf,
     timeout: Duration,
     start: Start,
     starts: u32,
+}
+
+/// The program as it runs: a process of its own, or a session of a shared host
+/// ([`crate::shared`]).
+enum Running {
+    Own(Child),
+    Session(crate::shared::Session),
+}
+
+impl Running {
+    fn start(start: &Start, fresh: bool, dir: &Path, log: &Path) -> Result<Self, String> {
+        match crate::shared::enabled() {
+            true => launch::session(start, fresh, dir, log).map(Self::Session),
+            false => launch::start(start, fresh, dir, log).map(Self::Own),
+        }
+    }
+
+    fn kill(self) {
+        match self {
+            Self::Own(mut child) => {
+                launch::kill(child.id());
+                let _ = child.wait();
+            }
+            Self::Session(session) => session.kill(),
+        }
+    }
+
+    /// Waits for it to end, failing unless it ends cleanly.
+    fn wait_for_exit(self, timeout: Duration) -> Result<(), String> {
+        match self {
+            Self::Own(child) => launch::wait_for_exit(child, timeout),
+            Self::Session(session) => session.end(timeout),
+        }
+    }
+
+    /// Waits for it to end, however it ends.
+    fn wait_for_end(self, timeout: Duration) -> Result<(), String> {
+        match self {
+            Self::Own(child) => launch::wait_for_end(child, timeout).map(|_| ()),
+            Self::Session(session) => session.ended(timeout).map(|_| ()),
+        }
+    }
 }
 
 impl Driven {
@@ -65,7 +107,7 @@ impl Driven {
             starts: 1,
         };
         driven.log = driven.log_path();
-        driven.child = Some(launch::start(
+        driven.child = Some(Running::start(
             &driven.start,
             true,
             &driven.dir,
@@ -110,7 +152,7 @@ impl Driven {
         self.close_child()?;
         self.starts += 1;
         self.log = self.log_path();
-        self.child = Some(launch::start(&self.start, false, &self.dir, &self.log)?);
+        self.child = Some(Running::start(&self.start, false, &self.dir, &self.log)?);
         Ok(())
     }
 
@@ -146,7 +188,8 @@ impl Driven {
         let Some(child) = self.child.take() else {
             return Err("the program is not running".to_owned());
         };
-        launch::wait_for_end(child, CLOSING)
+        child
+            .wait_for_end(CLOSING)
             .map_err(|error| format!("{error}\n\n{}", self.log_report()))?;
         Ok(std::fs::read_to_string(&self.log).unwrap_or_default())
     }
@@ -157,14 +200,14 @@ impl Driven {
         };
         let closed = match request(&self.socket, &["close".to_owned()], self.timeout) {
             Ok(Reply::Text(text)) if !text.starts_with(CLOSED) => {
-                launch::kill(child.id());
+                child.kill();
                 Err(format!(
                     "the program stayed open when asked to close (to ask about unsaved changes?), and changed:\n{text}"
                 ))
             }
-            Ok(_) | Err(Unanswered::Closed) => launch::wait_for_exit(child, CLOSING),
+            Ok(_) | Err(Unanswered::Closed) => child.wait_for_exit(CLOSING),
             Err(Unanswered::Failed(error)) => {
-                launch::kill(child.id());
+                child.kill();
                 Err(error)
             }
         };
@@ -256,9 +299,8 @@ const KEEP_LOGS: &str = "BE_DRIVE_KEEP_LOGS";
 
 impl Drop for Driven {
     fn drop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            launch::kill(child.id());
-            let _ = child.wait();
+        if let Some(child) = self.child.take() {
+            child.kill();
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }

@@ -241,8 +241,16 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # :test-graph-tests-<file> for src/graph/tests/<file>.rs. apart_env adds to
 # run_env for the files it names, as crates/be-host-tests names each test's own
 # app.
+#
+# groups, by name, are files a run_apart test runs together, each group in one
+# process, one test after another (--test-threads=1), as :test-<group> with its
+# env added to run_env: crates/be-host-tests runs the tests that stage the same
+# apps against one be-host (guides/testing_a_gui.md, 6, Shared starts). Each
+# file still has its :test-<file>, which runs it alone, and which ./scripts/test
+# NAME runs; :test, which ./scripts/verify and buck2 test run, is then its
+# groups, and every file must be in one.
 def cargo_test(
-    name = "test", extra_deps = [], env = {}, paints = False, run_apart = False, run_env = {}, apart_env = {}, resources = [], foreign_resources = {}, labels = [], **kwargs
+    name = "test", extra_deps = [], env = {}, paints = False, run_apart = False, run_env = {}, apart_env = {}, groups = {}, resources = [], foreign_resources = {}, labels = [], **kwargs
 ):
     crate = _crate()
     library = crate["library"]
@@ -295,7 +303,25 @@ def cargo_test(
                 **test,
             )
             parts[part] = ":{}-{}".format(name, part)
-    be_test(name = name, env = run_env, parts = parts, **test)
+    together = {}
+    if groups:
+        grouped = {part: group for group, entry in groups.items() for part in entry["parts"]}
+        for part in parts:
+            if part not in grouped:
+                fail("{} is in no group".format(part))
+        for group, entry in groups.items():
+            for part in entry["parts"]:
+                if part not in parts:
+                    fail("group {} names {}, which is not a file under src/tests/".format(group, part))
+            be_test(
+                name = "{}-{}".format(name, group),
+                args = ["--exact", "--test-threads=1"] + [tests[part] for part in entry["parts"]],
+                env = run_env | entry["env"],
+                part_of = ":" + name,
+                **test
+            )
+            together[group] = ":{}-{}".format(name, group)
+    be_test(name = name, env = run_env, parts = parts, groups = together, **test)
 
 # One of the crate's [[bin]] targets: :bin, or, in a crate with several, the
 # binary's own name.

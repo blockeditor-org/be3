@@ -41,6 +41,9 @@ struct Cache {
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
 
+/// Done once the cache's thread has started, which it does with the first module remembered.
+static WRITING: std::sync::Once = std::sync::Once::new();
+
 /// Keeps optimised code under `directory`, a directory of the device's own, apart from any data.
 /// Set once, before any module is compiled.
 pub fn cache_code_in(directory: PathBuf) {
@@ -58,8 +61,7 @@ pub fn cache_code_in(directory: PathBuf) {
 /// allocates as it starts, and a thread only has the rights of the thread that made it, so one
 /// made before V8 started (perhaps the one exiting) faults on the first read of its code.
 fn start_writing(cache: &'static Cache) {
-    static STARTED: std::sync::Once = std::sync::Once::new();
-    STARTED.call_once(|| {
+    WRITING.call_once(|| {
         prune(&cache.directory, &cache.directory.join(version()));
         std::thread::Builder::new()
             .name("wasm code cache".to_owned())
@@ -91,7 +93,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// Writes what V8 has optimised since the last write, for every module this process compiled,
 /// on the cache's thread, waiting at most `PERSIST_AT_EXIT` for it.
 pub fn persist() {
-    let Some(cache) = CACHE.get() else {
+    // With no thread, nothing was remembered, and there is nothing to write.
+    let (Some(cache), true) = (CACHE.get(), WRITING.is_completed()) else {
         return;
     };
     let mut asked = lock(&cache.asked);

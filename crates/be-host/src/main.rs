@@ -22,6 +22,8 @@ mod memory;
 mod pressed_notifications;
 #[cfg(not(target_os = "android"))]
 mod root;
+#[cfg(target_os = "linux")]
+mod sessions;
 mod stack_views;
 mod surfaces;
 mod ui;
@@ -123,6 +125,10 @@ fn take_dev_token() -> Option<String> {
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
+    #[cfg(target_os = "linux")]
+    if let Ok(path) = std::env::var(sessions::SESSIONS) {
+        return sessions::serve(&path).await;
+    }
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let platform = std::env::var(beui_host::native::environment::PLATFORM).ok();
     let arguments = arguments::parse(&arguments, platform.as_deref(), arguments::LINUX)?;
@@ -141,31 +147,39 @@ async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     if arguments.drm {
         let console = login_session::start_log();
-        let ran = run_host(arguments, dev_token).await;
+        let ran = run_host(arguments, dev_token, true).await;
         if let (Err(error), Some(mut console)) = (&ran, console) {
             use std::io::Write;
             let _ = writeln!(console, "be-host: the login session ended: {error}");
         }
         return ran;
     }
-    run_host(arguments, dev_token).await
+    run_host(arguments, dev_token, true).await
 }
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+/// Runs be-host until its window closes. `claim` makes it the one be-host on its data, handing
+/// over to one already running there; a session (`sessions`) runs on data of its own, unclaimed.
 async fn run_host(
     arguments: arguments::Arguments,
     dev_token: Option<String>,
+    claim: bool,
 ) -> Result<(), Box<dyn Error>> {
     panic_guard::install();
     let data_dir = storage_dir().ok_or("the application-data directory is unavailable")?;
     std::fs::create_dir_all(&data_dir)
         .map_err(|error| format!("could not make {}: {error}", data_dir.display()))?;
-    let instance = match instance::claim(&data_dir)? {
-        instance::Claim::First(instance) => instance,
-        instance::Claim::Running(running) => return hand_over(&running, &arguments),
+    let instance = match claim {
+        true => match instance::claim(&data_dir)? {
+            instance::Claim::First(instance) => Some(instance),
+            instance::Claim::Running(running) => return hand_over(&running, &arguments),
+        },
+        false => None,
     };
     let mut core = HostCore::new(Some(data_dir)).map_err(|error| error.to_string())?;
-    core.hear_handoffs(instance);
+    if let Some(instance) = instance {
+        core.hear_handoffs(instance);
+    }
     if let Some(app) = arguments.root {
         core.under_root = true;
         if arguments.dev_workspace {

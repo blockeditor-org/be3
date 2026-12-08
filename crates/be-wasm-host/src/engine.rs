@@ -492,7 +492,40 @@ pub(crate) struct Compiled {
 pub(crate) type Module = Arc<Compiled>;
 
 pub(crate) fn compile(scope: &mut v8::PinScope<'_, '_>, bytes: &[u8]) -> Result<Module, String> {
-    compile_with_cache(scope, bytes, crate::cache::entry(bytes))
+    let Some(kept) = KEPT.get() else {
+        return compile_with_cache(scope, bytes, crate::cache::entry(bytes));
+    };
+    let lock = || kept.lock().unwrap_or_else(|held| held.into_inner());
+    let found = |kept: &[(Vec<u8>, Module)]| {
+        kept.iter()
+            .find(|(held, _)| held.as_slice() == bytes)
+            .map(|(_, module)| Arc::clone(module))
+    };
+    if let Some(module) = found(&lock()) {
+        return Ok(module);
+    }
+    // Compiled apart from the lock, so apps starting together compile together; two compiles of
+    // the same bytes at once keep the first. What is kept needs no code cache.
+    let module = compile_with_cache(scope, bytes, None)?;
+    let mut kept = lock();
+    if let Some(module) = found(&kept) {
+        return Ok(module);
+    }
+    kept.push((bytes.to_vec(), Arc::clone(&module)));
+    Ok(module)
+}
+
+/// Every module `compile` compiled, with its bytes, once [`keep_compiled`] is called: a
+/// process keeps few, and comparing bytes is cheaper than hashing them.
+static KEPT: OnceLock<std::sync::Mutex<Vec<(Vec<u8>, Module)>>> = OnceLock::new();
+
+/// Keeps every module compiled from here on for the life of the process, with the code V8
+/// compiled for it as it ran, and hands it to each later compile of the same bytes: for a
+/// process that starts the same apps again and again, as be-host running the host tests'
+/// sessions does (crates/be-host/src/sessions.rs), in place of the code cache. Otherwise an
+/// app's module goes once nothing runs it, and its next start compiles it again.
+pub fn keep_compiled() {
+    let _ = KEPT.set(std::sync::Mutex::default());
 }
 
 /// Compiles `bytes` past the code cache: nothing is read from it or written to it, and the module
