@@ -679,6 +679,14 @@ impl Root {
         // through the host, which writes them itself, it hands none.
         let guest = self.clone();
         be_sdk_root::stack::relay_lifecycle();
+        // The session's editor closing itself closes the host, as the root's own Close does,
+        // and an editor the shell or a placer closed goes from its place.
+        let closes = self.clone();
+        let lets_go = self.clone();
+        be_sdk_root::stack::relay_closing(
+            move || closes.ask_close(),
+            move |instance, editor| lets_go.let_go_of_editor(instance, editor),
+        );
         be_sdk_root::stack::relay_settings_writes(move |why| {
             guest.toast_failure("Settings were not saved", &why)
         });

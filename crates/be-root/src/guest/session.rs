@@ -502,6 +502,20 @@ impl Root {
         }
     }
 
+    /// Lets go of the place showing the editor `editor` of the app it runs as `instance`, as the
+    /// stack asked (`be_sdk_root::stack::relay_closing`): among the children the session's
+    /// editor places, any number of levels deep.
+    pub(super) fn let_go_of_editor(&self, instance: u64, editor: u64) {
+        let mut embedding = self.embedding.borrow_mut();
+        let let_go = self.with_children(|children| {
+            children.let_go_of(instance, EditorInstanceId(editor), &mut embedding)
+        });
+        drop(embedding);
+        if let_go == Some(true) {
+            self.waker.wake();
+        }
+    }
+
     /// Does `act` with the children the session's editor places, while it runs.
     fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {

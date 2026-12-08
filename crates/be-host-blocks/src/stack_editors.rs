@@ -35,6 +35,10 @@ pub struct StackEditors {
     /// The editor placing each editor it opened that a placer shows (`show_children`), by the
     /// root's instance and the editor.
     placers: HashMap<(u64, u64), (u64, u64)>,
+    /// How many times the session's editor closed itself (`Closing::session_closes`).
+    session_closes: u64,
+    /// The editors the shell or a placer closed, until the root closed them (`close_editor`).
+    closing: Vec<(u64, u64)>,
     /// What each editor it opened accepts of what editors ask the shell (its manifest's
     /// `accepts`), by the root's instance and the editor: a block to show, a dialog.
     accepts: HashMap<(u64, u64), Vec<be_sdk_manifest::ShellRequest>>,
@@ -497,6 +501,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             forwarded.close(EditorInstanceId(editor));
         }
         self.services.closed(EditorInstanceId(editor));
+        self.closing.retain(|key| *key != (instance, editor));
         if let Some(block) = self.opened.remove(&(instance, editor)) {
             self.reveals.closed(block);
             // What its editor simulated it at goes with the last that shows it, as be-host's
@@ -613,6 +618,21 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn headless_failed(&mut self, key: u64, why: String) {
         eprintln!("be-host-stack: the host component {key} failed: {why}");
         self.headless.failed(key);
+    }
+
+    fn closing(&self) -> be_wasm_stack_api::Closing {
+        be_wasm_stack_api::Closing {
+            generation: 0,
+            session_closes: self.session_closes,
+            editors: self
+                .closing
+                .iter()
+                .map(|(instance, editor)| be_wasm_stack_api::OpenedIn {
+                    instance: *instance,
+                    editor: *editor,
+                })
+                .collect(),
+        }
     }
 
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
@@ -932,6 +952,31 @@ impl RaisedTargets for Acting<'_> {
         let mut transfers = std::mem::take(&mut self.editors.transfers);
         transfers.queue(self, block, command);
         self.editors.transfers = transfers;
+    }
+
+    fn is_shell(&self, editor: (u64, u64)) -> bool {
+        self.editors.shell(self.showing) == Some(editor)
+    }
+
+    fn close_session(&mut self) {
+        self.editors.session_closes += 1;
+    }
+
+    fn close_placed(&mut self, from: (u64, u64), block: Uuid) -> bool {
+        let editors = &mut *self.editors;
+        let shell = editors.shell(self.showing);
+        let closed = editors.opened.iter().find_map(|(key, shown)| {
+            (*shown == block
+                && (Some(from) == shell || editors.placers.get(key) == Some(&from)))
+            .then_some(*key)
+        });
+        let Some(closed) = closed else {
+            return false;
+        };
+        if !editors.closing.contains(&closed) {
+            editors.closing.push(closed);
+        }
+        true
     }
 
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {

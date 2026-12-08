@@ -17,6 +17,7 @@ pub mod host {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::BlockCatalog;
+    use be_wasm_stack_api::types::Closing;
     use be_wasm_stack_api::types::CoreCommand;
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
@@ -659,6 +660,12 @@ pub mod host {
         /// the app (the app protocol's `close`), which keeps running its other
         /// editors. The root calls it once no place shows the editor.
         async fn close_editor(instance: u64, editor: u64);
+        /// What the editors the host opened asked to close (`Closing`), once it
+        /// differs from the generation `seen`, which a root that reaches the
+        /// stack through its host does (until step 8), as the stack's instance's
+        /// `closing` answers.
+        #[standing]
+        async fn closing(seen: u64) -> Closing;
         /// Lets go of the picture offered to the root's `placer` instance as
         /// `image` (a kept thumbnail `thumbnail` or `keep-thumbnail` answered)
         /// that no preview shows: the host withdraws it from that app.
@@ -1010,7 +1017,8 @@ pub fn executor<
 
 /// Defined by the stack's instance, which says them (`be3:stack`).
 pub use be_wasm_stack_api::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
+    ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation, InvitationRow,
     InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,

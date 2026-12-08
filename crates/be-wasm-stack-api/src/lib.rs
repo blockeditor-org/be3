@@ -1280,6 +1280,25 @@ pub mod types {
         pub editor: u64,
     }
 
+    /// What the editors the stack serves asked to close (the app protocol's
+    /// `close-editor`), which the root does: the session's editor closing
+    /// itself closes the host as the root's own Close does, and an editor the
+    /// shell or its placer closed goes from the place showing it.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Closing {
+        /// Which change of it this is, which the next `closing` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// How many times the session's editor closed itself: the root closes
+        /// the host each time it counts one more.
+        pub session_closes: u64,
+        /// The editors the shell or a placer closed, which the root lets go of
+        /// the places of; each goes from here once the root closed it
+        /// (`close-editor`).
+        pub editors: Vec<OpenedIn>,
+    }
+
     /// A child an editor the host opened placed (the app protocol's
     /// `child-placement`, which the root reads), as the root shows it.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1381,6 +1400,7 @@ pub mod types {
 #[be_wasm_ops::interface(package = "be3:stack", export)]
 pub mod stack {
     use super::types::BlockCatalog;
+    use super::types::Closing;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
     use super::types::CoreView;
@@ -1611,6 +1631,10 @@ pub mod stack {
         /// the app (the app protocol's `close`), which keeps running its other
         /// editors. The root calls it once no place shows the editor.
         async fn close_editor(instance: u64, editor: u64);
+        /// What the editors it serves asked to close (`Closing`), once it differs
+        /// from the generation `seen`: at once for any other generation, such as 0.
+        #[standing]
+        async fn closing(seen: u64) -> Closing;
         /// Lets go of every editor the stack opened in the root's `instance`, which stopped or which
         /// the root let go of: the stack stops serving them and drops what it held for them (their
         /// replicas and the blocks it listed for them). The root calls it once the instance is gone.
@@ -1709,7 +1733,7 @@ pub mod services {
 
 pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
     HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,

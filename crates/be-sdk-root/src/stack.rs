@@ -21,7 +21,7 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep, OpenedEditor,
+    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep, OpenedEditor,
     RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
     ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
     stack::embed as stack,
@@ -822,6 +822,15 @@ impl Reach {
         }
     }
 
+    /// What the editors the stack serves asked to close (`Closing`), once it differs from the
+    /// generation `seen`.
+    pub fn closing(&self, seen: u64) -> Answer<Closing> {
+        match self {
+            Self::Host => hosted(host::closing(seen)),
+            Self::Instance(stack) => stack.ask(|connection| stack::closing(connection, seen)),
+        }
+    }
+
     pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
         match self {
             Self::Host => hosted(host::close_editor(instance, editor)),
@@ -1164,4 +1173,46 @@ async fn relay_in_step() {
             }
         }
     }
+}
+
+/// Does what the editors of the stack the root reaches asked to close (`Reach::closing`), for
+/// the root's life: `session` each time the session's editor closed itself, which closes the
+/// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
+/// whose place the root lets go of. It starts afresh as the root reaches another stack, whose
+/// count of the session's closes starts where it is.
+pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
+    be_wasm_ops::guest::spawn(async move {
+        loop {
+            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.epoch));
+            let changed = move || until_in_step(move |relay| relay.epoch != epoch);
+            let mut seen = 0;
+            let mut session_closes = None;
+            loop {
+                let mut asked = reach.closing(seen);
+                let mut moved = Box::pin(changed());
+                let said = poll_fn(|context| {
+                    if moved.as_mut().poll(context).is_ready() {
+                        return Poll::Ready(None);
+                    }
+                    asked.as_mut().poll(context).map(Some)
+                })
+                .await;
+                let Some(Ok(closing)) = said else {
+                    // Gone or replaced: the next reach is heard afresh.
+                    if matches!(said, Some(Err(_))) {
+                        changed().await;
+                    }
+                    break;
+                };
+                seen = closing.generation;
+                if session_closes.is_some_and(|before| closing.session_closes > before) {
+                    session();
+                }
+                session_closes = Some(closing.session_closes);
+                for editor in closing.editors {
+                    let_go(editor.instance, editor.editor);
+                }
+            }
+        }
+    });
 }

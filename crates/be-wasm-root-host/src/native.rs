@@ -287,6 +287,14 @@ impl Root {
         }
     }
 
+    /// Shows the root what the editors the host opened asked to close (`host.closing`), in
+    /// place of what it showed. If the root waits on it and it changed, it is stepped for it.
+    pub fn show_closing(&mut self, shown: be_wasm_root_api::Closing) {
+        if self.core.show_closing(shown) {
+            self.bell.ring();
+        }
+    }
+
     /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.

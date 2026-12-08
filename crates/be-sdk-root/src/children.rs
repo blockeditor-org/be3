@@ -2707,6 +2707,52 @@ impl Children {
         sweep_apps(embedding);
     }
 
+    /// Lets go of the place showing the editor `editor` in the app the root runs as `instance`,
+    /// any number of levels deep, as the stack asked (`stack::relay_closing`: the shell or its
+    /// placer closed it): its editor closes, and its app once it runs no editor. Answers whether
+    /// one did.
+    pub fn let_go_of(
+        &mut self,
+        instance: u64,
+        editor: EditorInstanceId,
+        embedding: &mut Embedding,
+    ) -> bool {
+        let mut docks = std::mem::take(&mut self.docks);
+        let found = self.let_go_in(instance, editor, embedding, Some(&mut docks));
+        self.docks = docks;
+        if found {
+            sweep_apps(embedding);
+        }
+        found
+    }
+
+    fn let_go_in(
+        &mut self,
+        instance: u64,
+        editor: EditorInstanceId,
+        embedding: &mut Embedding,
+        mut docks: Option<&mut Docks>,
+    ) -> bool {
+        let shows = |child: &Child| {
+            child
+                .editor
+                .hosted()
+                .is_some_and(|(app, opened)| app.instance() == instance && opened == editor)
+        };
+        if let Some(at) = self.shown.iter().position(shows) {
+            let child = self.shown.remove(at);
+            release(&child, embedding, docks);
+            return true;
+        }
+        self.shown.iter().any(|child| {
+            child
+                .editor
+                .nested
+                .borrow_mut()
+                .let_go_in(instance, editor, embedding, docks.as_deref_mut())
+        })
+    }
+
     /// `release`, forgetting the docks of every editor let go of, when `docks` holds them.
     fn release_in(&mut self, embedding: &mut Embedding, mut docks: Option<&mut Docks>) {
         for child in std::mem::take(&mut self.shown) {

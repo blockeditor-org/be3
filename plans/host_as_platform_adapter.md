@@ -227,7 +227,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 - **The clock:** the host owns the frame clock and hands it to every guest. drive's stopped
   clock, its pinned wall clock and `STOPPED_CLOCK_FRAME_BUDGET` apply to all guests alike,
   granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
-  reaches the stack's instance with step 4a's `synced` and `busy`. With a headset, the clock is `xrWaitFrame`'s
+  reaches the stack's instance as `Lifecycle::Hurried` and `Unhurried`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
 - **Sound** is PCM output from the host, decoded in guests (steps 28 and 29); hardware video
   decoding into textures, if it comes, stays in the host.
@@ -240,23 +240,9 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-4. **The switch, natively.** In two parts: 4a lands what the switch needs piece by piece, 4b
-   switches at once.
+4. **The switch, natively.**
 
-   4a. **What the switch needs, before it.** Each of these lands on its own,
-   served by the stack's instance and by the root on `Reach::Host` alike, and tested with
-   be-sdk-root-testing's root spawning the instance in be-host as be-host-tests'
-   `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it` does; one that
-   cannot be served on `Reach::Host` moves to 4b.
-   - An editor closing: the instance tells the root on a `be3:stack` watch, `closing(seen)`. The
-     session's editor closing itself closes as the root's own Close does (or logs out in a login
-     session); the shell or a placer closing another's editor (`may_close`) names it, and the root
-     lets go of the place showing it.
-
-   Touches be-root, be-sdk-root, be-host-stack, be-host-core, be-wasm-root-api, be-wasm-stack-api,
-   be-host's `src/root*`.
-
-   4b. **The switch.** Depends on steps 1, 2 and 4a. be-root spawns the stack's instance at start
+   4b. **The switch.** be-root spawns the stack's instance at start
    when its host can grant it (natively), calls `reach_instance`, and again for an instance
    spawned in place of one that stopped; on a host that cannot (the web until step 6) it stays on
    `Reach::Host`. be-host natively under the root runs a host of the platform's parts alone (its
