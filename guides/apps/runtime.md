@@ -116,7 +116,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `instance` resource, and `Root::surface` answers the texture for it, which
   never leaves the GPU. The root's `Server` may also grant a staged app's
   instance capabilities (`grant`s in its `config`),
-  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root; an app's server refuses
+  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, the staged apps' type modules and directories under `granted` in its data directory, `src/root/window.rs`); an app's server refuses
   every grant (`APPS_GRANT_NOTHING`) and a module from bytes is granted nothing
   (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
   host's (made if need be) as `/data` (`Host::with_files`); `net` and `timers` are

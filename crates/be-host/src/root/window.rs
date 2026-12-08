@@ -235,8 +235,15 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// drive's `paint` asks of them.
 ///
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
-/// instances it spawns to the grants it is given.
-pub(super) fn start(app: &str, setup: &beui::native::Setup, root: u64) -> Result<Root, String> {
+/// instances it spawns to the grants it is given. It may grant them the network, timers on the
+/// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
+/// such as the block stack's instance's own (plans/host_as_platform_adapter.md, The block stack).
+pub(super) fn start(
+    app: &str,
+    setup: &beui::native::Setup,
+    root: u64,
+    granted: std::path::PathBuf,
+) -> Result<Root, String> {
     let display = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
         .map(|gpu| (gpu.device.clone(), gpu.queue.clone()));
@@ -252,8 +259,10 @@ pub(super) fn start(app: &str, setup: &beui::native::Setup, root: u64) -> Result
     let root = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
         .with_fonts(fonts())
         .with_capabilities(be_wasm_root_host::Capabilities {
+            net: Some(Arc::new(be_block_client::net::Native)),
+            files: Some(granted),
+            type_modules: Some(Arc::new(be_host_runtime::staged_type_module)),
             platform: Some(platform(root)),
-            ..Default::default()
         });
     let waker = setup.waker.clone();
     root.on_wake(move || waker.wake());

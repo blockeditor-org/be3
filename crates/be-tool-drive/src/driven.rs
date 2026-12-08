@@ -173,6 +173,11 @@ impl Driven {
         Ok(())
     }
 
+    /// Where the program keeps its data (`XDG_DATA_HOME`), which a test may read.
+    pub fn data_dir(&self) -> PathBuf {
+        self.dir.join("data")
+    }
+
     pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = timeout;
     }

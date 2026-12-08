@@ -50,8 +50,9 @@ Where it stands:
   core and its editors through `be3:root` (`Reach::Host` in be-sdk-root's `stack.rs`;
   decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md). The stack's
   instance (`crates/be-host-stack-instance`, `be3:stack`) answers everything the root needs, and
-  be-sdk-root-testing's root runs it (`Reach::Instance`), but no host lets be-root spawn it yet
-  (steps 3 to 8).
+  be-sdk-root-testing's root runs it (`Reach::Instance`), also in be-host natively, which grants
+  its root the network, timers, files and type modules (`src/root/window.rs`; be-host-tests'
+  `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`), but be-root does not yet (steps 4 to 8).
 
 ## What the host keeps, and what moved into the root
 
@@ -239,19 +240,13 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-3. **be-host grants its root the network, files and type modules.** `src/root/window.rs` gives the
-   root's `Capabilities` only `platform`. Done when: natively it also gives `net` (be-block-client's
-   `net::Native`), `files` (a directory under the data directory, the stack's own) and
-   `type_modules` (the staged apps' type modules), and a host test has be-sdk-root-testing's root
-   spawn the stack's instance in be-host and add a local account through it. Touches be-host's
-   `src/root/window.rs`.
-
 4. **The switch, natively.** In two parts: 4a lands what the switch needs piece by piece, 4b
    switches at once.
 
-   4a. **What the switch needs, before it.** Depends on step 3. Each of these lands on its own,
+   4a. **What the switch needs, before it.** Each of these lands on its own,
    served by the stack's instance and by the root on `Reach::Host` alike, and tested with
-   be-sdk-root-testing's root spawning the instance in be-host as step 3's test does; one that
+   be-sdk-root-testing's root spawning the instance in be-host as be-host-tests'
+   `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it` does; one that
    cannot be served on `Reach::Host` moves to 4b.
    - drive's `synced`, `offline` and `busy` (the stack's reasons and its transfers under way,
      `Transfers::busy`) reach the instance through a `be3:root` export the root answers.
@@ -314,7 +309,7 @@ Each step lands on its own.
    `RootShell` with be-root, `android-assets` stages `roots`, `MainActivity` keeps the splash
    screen until the root's first frame (`setKeepOnScreenCondition`), and
    `./scripts/buck build //crates/be-host:android` builds. Compile-checked and reviewed, not tested
-   on a device. Android gets the root's grants as the other native hosts do (step 3), so after
+   on a device. Android gets the root's grants as the other native hosts do (`src/root/window.rs`), so after
    step 4 it reaches the stack's instance too. Touches be-host (`main.rs`, `BUCK`,
    `android/java`).
 
