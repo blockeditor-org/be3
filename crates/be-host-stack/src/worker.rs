@@ -5902,6 +5902,7 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     // Marked before the requests go: a creation or move the server takes while they are out is
     // laid over their answers, which may be from before it took it.
     let since = peer.sent_since();
+    keep_listed(peer, shared, &wanted, since).await;
     let answers = futures_util::future::join_all(wanted.iter().map(|listing| async move {
         match listing.served() {
             Some(served) => peer.listing(served).await,
@@ -5947,31 +5948,82 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
         if let Err(error) = peer.learn(&summaries).await {
             record(shared, error);
         }
-        // As the outbox stands now, and as this device has what the server took since the
-        // request went: a creation or move kept since, whose block is no longer pending in the
-        // graph, is in it, and one taken since is where this device has it (no await from here
-        // on).
-        let summaries = match listing.served() {
-            Some(served) => peer.with_outbox(served, summaries, since),
-            None => summaries,
-        };
-        // A block the server refused to make left the files (`Graph::forget` when it was set
-        // aside), though its summary still answers from this device (`Peer::summary`), as do
-        // the blocks made in it. One whose edits were set aside for lost access is still on the
-        // server, and stays listed.
-        let nodes = summaries
-            .iter()
-            .filter(|summary| {
-                summary.access.can_know_exists() && peer.refusal(summary.id).is_none()
-            })
-            .map(|summary| node_of(peer, summary))
-            .collect();
+        let nodes = listed_nodes(peer, listing, summaries, since);
         shared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .graph
             .listed(listing, nodes, sequence);
     }
+}
+
+/// Answers each of `wanted` the server has yet to answer for the first time with what this
+/// device kept of it, as it is answered offline, before its request goes: what the device keeps
+/// shows whether or not the server answers, and a connection that went silent, which is
+/// noticed only once it is declared lost, holds none of it up.
+async fn keep_listed(
+    peer: &Arc<Peer<Store>>,
+    shared: &Arc<Mutex<Shared>>,
+    wanted: &[Listing],
+    since: be_block_client::SentSince,
+) {
+    let unanswered: Vec<Listing> = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        wanted
+            .iter()
+            .copied()
+            .filter(|listing| held.graph.unanswered(*listing))
+            .collect()
+    };
+    for listing in unanswered {
+        let kept = match listing {
+            Listing::Block(block) => peer
+                .kept_summary(block)
+                .map(|summary| (summary.changed, vec![summary])),
+            _ => match listing.served() {
+                Some(served) => peer
+                    .kept_listing(served)
+                    .await
+                    .map(|listed| (listed.sequence, listed.blocks)),
+                None => None,
+            },
+        };
+        let Some((sequence, summaries)) = kept else {
+            continue;
+        };
+        let nodes = listed_nodes(peer, listing, summaries, since);
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .graph
+            .kept(listing, nodes, sequence);
+    }
+}
+
+/// The nodes `listing` holds of `summaries`, which answered it.
+fn listed_nodes(
+    peer: &Arc<Peer<Store>>,
+    listing: Listing,
+    summaries: Vec<BlockSummary>,
+    since: be_block_client::SentSince,
+) -> Vec<Node> {
+    // As the outbox stands now, and as this device has what the server took since the
+    // request went: a creation or move kept since, whose block is no longer pending in the
+    // graph, is in it, and one taken since is where this device has it (no await from here
+    // on).
+    let summaries = match listing.served() {
+        Some(served) => peer.with_outbox(served, summaries, since),
+        None => summaries,
+    };
+    // A block the server refused to make left the files (`Graph::forget` when it was set
+    // aside), though its summary still answers from this device (`Peer::summary`), as do
+    // the blocks made in it. One whose edits were set aside for lost access is still on the
+    // server, and stays listed.
+    summaries
+        .iter()
+        .filter(|summary| summary.access.can_know_exists() && peer.refusal(summary.id).is_none())
+        .map(|summary| node_of(peer, summary))
+        .collect()
 }
 
 /// Whether a listing whose request failed is asked for again at once, rather than failed. Only

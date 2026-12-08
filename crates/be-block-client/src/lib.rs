@@ -30,7 +30,7 @@ pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntr
 pub use peer::{
     BlockRead, Drained, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,
     NewContent, Notification, OpenedNotification, Peer, PeerConfig, PendingRotation, Reconciled,
-    Resolver, Saved, Sealed, SealsJournal, UPDATE_ATTEMPTS, Write, by_app,
+    Resolver, Saved, Sealed, SealsJournal, SentSince, UPDATE_ATTEMPTS, Write, by_app,
 };
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptChange, KeptEdit, KeptLogHead, KeptSubmission, ListedBlock,

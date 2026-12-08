@@ -3901,22 +3901,33 @@ impl<S: ObjectStore> Peer<S> {
                 let _ = self.refs.listed(listing, &blocks, sequence);
                 Ok(Listed { sequence, blocks })
             }
-            Err(error) if error.is_unreachable() => {
-                // What a block references, from the content this device kept of it.
-                if let Listing::References(block) = listing
-                    && let Some(mut blocks) = self.references_here(block).await
-                {
-                    blocks.sort_by_key(|summary| summary.id);
-                    blocks.dedup_by_key(|summary| summary.id);
-                    return Ok(here(blocks));
-                }
-                match self.refs.cached_listing(listing) {
-                    Some(blocks) => Ok(here(blocks)),
-                    None => Err(error),
-                }
-            }
+            Err(error) if error.is_unreachable() => self.kept_listing(listing).await.ok_or(error),
             Err(error) => Err(error),
         }
+    }
+
+    /// What this device kept of `listing`, as `listing` answers it offline: what a block
+    /// references from the content it kept of it, else the listing as it last fetched it, as
+    /// summaries now place its blocks. None for a listing it never fetched.
+    pub async fn kept_listing(&self, listing: Listing) -> Option<Listed> {
+        let blocks = match listing {
+            Listing::References(block) => self.references_here(block).await.map(|mut blocks| {
+                blocks.sort_by_key(|summary| summary.id);
+                blocks.dedup_by_key(|summary| summary.id);
+                blocks
+            }),
+            _ => None,
+        };
+        let blocks = blocks.or_else(|| self.refs.cached_listing(listing))?;
+        Some(Listed {
+            sequence: self.refs.newest_sequence(),
+            blocks,
+        })
+    }
+
+    /// What this device kept of `block`'s summary, as `summary` answers it offline.
+    pub fn kept_summary(&self, block: Uuid) -> Option<BlockSummary> {
+        self.refs.summary(block)
     }
 
     /// The server's answer to `listing`, every page of it (in the order of block ids, each
