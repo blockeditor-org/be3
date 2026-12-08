@@ -1,112 +1,154 @@
 # Running parallel subagents
 
-How a coordinating agent splits a large task across subagents. Run each subagent as its own
-cloud session: each has its own VM, so they don't compete for memory, disk, the buck2 daemon or
-the headless be-host.
+How a coordinating agent splits a large task across subagents. A user's prompt may set
+different numbers or rules for a run; where it does, it wins over this guide.
 
-## Starting sessions
+## Roles
 
-- `create_session` with `source_url` (the repository) and `source_revision` (the integration
-  branch) starts a session on that branch, in the same environment. Omit `permission_mode`: the child
-  inherits the coordinator's, and a mode more permissive than the coordinator's is refused.
-- Run at most 5 builders and 2 reviewers at a time; start the next only after one finishes.
-  More rarely helps, since verify is the bottleneck, and each idle one still costs a turn on
-  its whole context whenever it is woken.
-- Start a fresh session for each new task rather than handing a finished one its next. A
-  long session pays for its whole context on every turn, and summarizing it loses detail; a
-  fresh one starts from its prompt alone. The cost is what the old session had learned about
-  the code, so the prompt carries what the task needs: the files, what was found or ruled
-  out, the decisions already made, and the branch to start from. Keep a session only for
-  follow-ups on its own branch (review fixes, CI failures, conflicts), and send a delta
-  review to the reviewer of the head before it.
-- A child can't read the coordinator's scratchpad, so each prompt carries the whole protocol:
-  its branch, what to check, how to finish and what to report. Keep the shared part word for
-  word the same in every prompt and put the task after it.
-- Name the coordinator's session id (`get_session` with no id) so the child reports with
-  `send_message`; ask for the report in its final reply too.
-- A read-only reviewer must be told that `send_message` is allowed: "do not edit, commit or push" alone
-  made one skip it. Tell it to load the tool first (`ToolSearch` with `select:mcp__claude-code-remote__send_message`)
-  and to send the whole verdict as its last step. If a report never arrives, read the child's final
-  reply with `list_events` (`kinds: ["result"]`) instead of waiting.
-- A child that starts a background `./scripts/verify` ends its turn to wait, so `list_sessions` shows it
-  `IDLE` with a result like "Verify is running in the background". It is still working (its
-  `status_bucket` stays `WORKING`) and wakes when the command exits. Tell if it is done by the bucket
-  (`COMPLETED`) or its latest `result`, not by `IDLE`. Ask each child to `send_message` the coordinator
-  its final report only when it is truly finished, and never a progress note.
-- One session and one distinct branch (`<prefix>/<task>`) per task. A child pushes only its
-  branch and opens no pull request.
-- Tell running children with `send_message` when something lands that they build on or must
-  rebase over. `list_events` with `kinds: ["assistant", "result"]` reads a child's transcript.
+- **Coordinator**: one session. It picks the work, writes the task messages, sends branches
+  to review, runs `./scripts/verify` and lands work on the integration branch. It builds
+  nothing else itself.
+- **Builders**: a pool of cloud sessions, 3 by default, each on its own VM, so they don't
+  compete for memory, disk, the buck2 daemon or the headless be-host. A builder does one task
+  at a time and gets its next task when it reports the last one.
+- **Reviewers**: subagents on the coordinator's VM (the Agent tool), one per branch. They read
+  code and run no builds, so they don't count against the builder limit.
 
-## Saving tokens
+The limit on builders is what the build server can take; agents that don't build can run
+in larger numbers.
 
-Every turn re-reads a session's whole context, and a session idle for over an hour has lost
-its prompt cache, so waking it re-reads that context uncached. So:
+## The integration branch
 
-- Archive a builder once its branch lands, and a reviewer once its verdict is in. A reviewer
-  reviews one branch in a fresh session; only a delta review of the same branch goes back to it.
-- Send a session nothing it doesn't need to act on: no thanks, no "stand by", no progress
-  replies. Fold the go-ahead, review fixes and next task into one message. Don't wake a
-  session idle for over an hour unless the work is its own branch; give new work to a fresh
-  session instead.
-- Use a cheaper model (`model: "sonnet"`) or lower `effort` on `create_session` for mechanical
-  work: rebasing, rerunning verify, stress-running a flake, reviewing a docs-only change. Keep
-  the default for design and real bug work.
-- Review only code. Docs-only commits, and commits that only apply a reviewer's own
-  suggestions or must-fixes, land without review. A small branch gets a self-review against
-  the prompt's checklist in the builder's final report instead of a reviewer.
-- The coordinator keeps its running state (open branches, queue, session ids) in a file, and
-  reads that rather than old transcripts.
+- The user names the integration branch (`dev`, say). It stays linear and clean, since it is
+  rebase-merged into `main`; one pull request stays open from it into `main`.
+- Only the coordinator moves and pushes it, and only with work that passed review and a
+  `./scripts/verify`.
+- The coordinator keeps its running state in a file in its scratchpad: the pool's session
+  ids, each one's task and branch, the queue, branches in review, and changes of plan waiting
+  for a builder to finish. It reads that file rather than old transcripts.
 
+## Builders
 
-- Only the coordinator moves and pushes the integration branch.
-- A child finishes by running the targeted tests for its change (`./scripts/test`), pushing and
-  reporting; it doesn't run `./scripts/verify`. A child whose verdict is to leave its work out
-  pushes it anyway, for review.
-- Land in batches: the coordinator cherry-picks every reviewed branch onto the integration tip
-  in its own worktree and runs one `./scripts/verify` in the background over them all. If it
-  passes, commit verify's autofixes and push. If it fails, find which branches the failures
-  belong to (their crates, or verify again without them), push the rest and send only those
-  back. Children then don't rebase and re-verify after every landing.
-- To add a branch to a batch, cherry-pick it onto the tip; if it conflicts, ask the child to
-  rebase onto the tip and push again, then add it to the next batch.
-- Check `git status` after a batch's verify: verify accepts paintings and regenerates files, so
-  a pass that left changes isn't clean until they are committed.
+- Start one with `create_session`: `source_url` (the repository), `source_revision` (the
+  integration branch) and `outcome_branch` (its first task's branch). Without
+  `outcome_branch` the session's system prompt assigns it a generated `claude/...` branch and
+  forbids pushing anywhere else. Omit `permission_mode`: the child inherits the
+  coordinator's, and a more permissive one is refused.
+- The first message carries the protocol; keep it word for word the same for every builder
+  and put the task after it. A child can't read the coordinator's scratchpad, so it says:
+  - The coordinator's session id (`get_session` with no id). Report with `send_message`
+    (load it first: `ToolSearch` with `select:mcp__claude-code-remote__send_message`) and
+    repeat the report as the final reply. Send it only when the task is finished or blocked,
+    never a progress note.
+  - What AGENTS.md says that this overrides: don't run `./scripts/verify` and don't open a
+    pull request. Instead, apply formatting and run the tests relevant to the change with
+    `./scripts/test`.
+  - Each task: fetch the integration branch, make the task's branch from its tip, commit,
+    and push after every commit, not only at the end.
+  - The report: the branch, its commits, which tests ran and how they came out, anything
+    left undone, and anything noticed for the backlog.
+  - Remove the step the task finishes from its plan, in the same branch. Don't write other
+    plan items; put them in the report.
+  - The known flakes, and what to do about them (below).
+  - What to do when the build server fails (below).
+- Every task message stands alone: the task, the files, what is known or ruled out and the
+  decisions already made. A builder's earlier context helps but can't be relied on: after an
+  automatic compaction only a summary of it is left.
+- A builder owns its branch until it lands: review fixes and rebases over conflicts go back
+  to the builder that wrote it, even if it has started its next task.
+- Give a builder its next task in the message that answers its report (the review fixes, or
+  "landed; next: ..."), so it is never woken only to wait.
+- A builder that idles over an hour has lost its prompt cache, and waking it re-reads its
+  whole context uncached. When there is no work for it, archive it rather than park it.
+  Replace a builder (archive it, start a fresh one) once it has compacted more than once, or
+  when its next task is in an unrelated part of the code.
+- A builder that starts a long command in the background ends its turn to wait, so
+  `list_sessions` shows it `IDLE`. It is still working (its `status_bucket` stays `WORKING`)
+  and wakes when the command exits. Tell if it is done by its report, its bucket
+  (`COMPLETED`) or its latest `result` (`list_events` with `kinds: ["result"]`). If a report
+  never arrives, read that rather than waiting.
+
+## Changing course
+
+A message to a session that is mid-turn may wait until the turn ends, and for a builder
+that is the end of its task. So:
+
+- Don't message a builder that is still working. Write a change of plan for its task into
+  the state file, and send it with the answer to its report, as a review fix or its next
+  task.
+- Settle open design questions before handing out a task, or make the question the task.
+  Most changes of course come from a vague task message.
+- If a running task must stop (it builds on a decision just reversed, or duplicates another
+  task), call `interrupt_session`, archive the session, and start a fresh builder on its
+  branch, saying what the old one was doing. Only what it pushed survives: archiving drops its
+  VM.
+- Interrupt only for what can't wait for the turn to end, such as a build server outage or
+  a usage limit; `send_message` with `priority: "now"` interrupts the current turn.
+
+## Review
+
+- Every branch is reviewed before it lands, docs included. A reviewer gets the branch, the
+  task it was given and the integration tip, fetches the branch into its own worktree and
+  reads `git diff <tip>...<branch>`. It returns its verdict as its result: must-fix items,
+  and suggestions that don't block landing.
+- It reviews for correctness and for simplicity: could the same change be cleaner or more
+  general; does it leave the code conceptually simpler; could concepts be unified. A changed
+  API has all its callers migrated, with no old forms left beside the new, however much churn
+  that takes.
+- Must-fix items go back to the branch's builder, and the fixed branch to the same reviewer
+  for a review of the new commits only. Suggestions that don't block go into
+  `plans/backlog.md`.
+
+## Landing
+
+- Land in batches. The coordinator cherry-picks every reviewed branch onto the integration
+  tip in its own worktree, and runs one `./scripts/verify` over them all, in the background
+  with a 45-minute timeout: a cold verify can run longer than ten minutes with no output.
+  Only one verify runs at a time.
+- If it passes, commit verify's autofixes and push. Check `git status` first: verify accepts
+  paintings and regenerates files, so a pass that left changes isn't clean until they are
+  committed.
+- If it fails, find which branches the failures belong to (their crates, or verify again
+  without them), land the rest and send those back to their builders.
+- After a `Cargo.toml` dependency change, the first verify regenerates the crates' facts and
+  `Cargo.lock` and fails; rerun it.
+- If a branch conflicts when cherry-picked, its builder rebases it onto the tip and pushes it
+  again, and it joins the next batch.
 - Move commits with rebase or cherry-pick. `git reset --soft` onto a moved integration branch
   commits the old tree over it and silently reverts others' work. Check that
-  `git diff <tip before> HEAD` touches only the agent's files.
-- The permission classifier may refuse a child's force push after a rebase; take its local
-  commit from its report and cherry-pick it.
+  `git diff <tip before> HEAD` touches only the batch's files.
+- The permission classifier may refuse a builder's force push after a rebase; take its
+  commits from its report and cherry-pick them.
 - When the user reverses a decision that already landed, `git revert` it separately, so the
   change and its revert can be dropped together when tidying history.
 
-## Verify and the build server
+## Flaky tests
 
-- A cold verify can run over ten minutes with no output. Tell children to run it in the
-  background with a 45-minute timeout; with less, they give up on an empty log.
-- After a `Cargo.toml` dependency change, the first verify regenerates the crates' facts and
-  `Cargo.lock` and fails; rerun it.
-- `./scripts/test` caches results, so rerunning a test proves nothing about flakiness; loop it
-  within one run, and say how a flake was counted.
-- Name a known flake in every prompt with what to do instead (push and say so if it is the only
-  failure outside the child's crates), or every child stalls on it. Give one agent the fix.
-- Build server outages ("service is currently unavailable", resets, dropped bootstrap
-  downloads): a child reruns once, then commits as `wip:`, pushes, reports and stops. The
-  coordinator reruns verify once itself; if that fails too, it pauses everyone and asks the user
-  how to continue.
-- When the usage limit is reached every session stops; message each to resume after it resets.
+- Every flake gets fixed. A batch may land with a failure that is a known or newly found
+  flake, but the fix goes into `plans/backlog.md` and the queue at once.
+- Name each known flake in every task message, with what to do about it: if it is the only
+  failure outside the builder's crates, report it and carry on. Otherwise every builder stalls
+  on it.
+- `./scripts/test` caches results, so running a test again proves nothing about a flake; loop
+  it within one run, and say how the flake was counted.
 
-## Subagents on one VM
+## The build server
 
-Worktrees on one VM work too but share its limits. Each agent makes its own worktree from the
-integration branch's tip (`git -C /home/user/be3 worktree add /home/user/wt/<task> -b
-<prefix>/<task> <integration-branch>`); the Agent tool's `isolation: "worktree"` has produced
-stale bases.
+- On an outage ("service is currently unavailable", resets, dropped bootstrap downloads) a
+  builder reruns once, then commits as `wip:`, pushes, reports and stops.
+- The coordinator reruns a failed verify once; if that fails too, it stops starting work and
+  asks the user how to continue.
+- When the usage limit is reached every session stops; message each to resume after it
+  resets.
 
-- Memory: the VM has 15G and each worktree's buck2 daemon about 1.5G; run at most five, and have
-  each run `./scripts/buck kill` when done.
+## The coordinator's VM
+
+The coordinator's verify worktree and the reviewers' worktrees share one VM.
+
+- Make each from the integration tip (`git -C /home/user/be3 worktree add /home/user/wt/<name>
+  <branch>`); the Agent tool's `isolation: "worktree"` has produced stale bases.
+- Memory: the VM has 15G and a worktree's buck2 daemon takes about 1.5G. Run
+  `./scripts/buck kill` in a worktree once its verify is done.
 - Disk: a `buck-out` can reach 11G; delete it after `./scripts/buck kill` (the build server
   caches everything).
-- `pkill -x buck2` or `pkill -x be-host` kills every agent's process, not just the caller's.
-- Give each agent driving be-host its own `BE_DRIVE_DIR` (`/tmp/be3-<task>`) and its own log
-  directory, or they overwrite each other's.
+- `pkill -x buck2` or `pkill -x be-host` kills every worktree's process, not only the caller's.
