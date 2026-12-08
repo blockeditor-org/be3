@@ -360,23 +360,6 @@ Each step lands on its own.
     destroys the device (as be-wasm-gpu-host's tests do) and sees the session go on. Touches
     be-host's `src/root.rs`, be-wasm-root-host, be-wasm-sandbox-host.
 
-12. **Own-UI host tests to the root: the canvas and its children.** Each still runs
-    `Options::own_ui`; fix each gap at its source in be-sdk-root (`children.rs`, `camera.rs`,
-    `handoff.rs`) and move the test to the root:
-    - A drag that starts outside an inner canvas that took the frame does not give the frame back
-      (a click does): `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`.
-    - The game, entered again by a click after Escape, does not take the frame back, or a click
-      away does not hand the canvas its bars back:
-      `a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back`. The canvas's
-      selection bar also shows under a pan-and-zoom editor that took its frame, which be-host hides.
-    - A zoomed-out checklist's context menu is full size but stays within its card:
-      `a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size`.
-    - Adding a block from the picker's location page: the card is not yet at the menu's size in
-      the frame that goes back:
-      `going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame`.
-    - A popup a joined demo tab places does not open:
-      `a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab`.
-
 13. **Own-UI host tests to the root: the desktop's windows.** Fix in be-sdk-root's `floating.rs`
     and `children.rs`:
     - Super+drag on a window's content does not move it:
@@ -420,7 +403,7 @@ Each step lands on its own.
     Touches be-host (`BUCK`, `src/root/page.rs`, `web-test/`), be-root, be-wasm-root-host's
     `web.rs`.
 
-16. **Delete be-host's own UI.** Depends on steps 7, 12, 13, 14 and 15. Delete `src/ui`,
+16. **Delete be-host's own UI.** Depends on steps 7, 13, 14 and 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
     `HostTest::own_ui_device`, the own UI's twin tests and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,

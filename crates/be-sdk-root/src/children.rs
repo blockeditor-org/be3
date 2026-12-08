@@ -1113,6 +1113,19 @@ impl Child {
         }
     }
 
+    /// Whether its placer hears it is active, as be-host's status says: it takes the input
+    /// (`takes_input`), and placed active, it still has the frame it took over, so the placer of
+    /// one that gave the frame back (Escape, or the framework's exit) hears it let go.
+    fn active(
+        &self,
+        revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
+        frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
+    ) -> bool {
+        self.takes_input(revoked)
+            && !(self.placement.mode == ChildMode::Active
+                && frame_revoked.contains(&(self.placer, self.view, self.child)))
+    }
+
     /// Whether it takes the input where it is placed: placed to, and not taken back (`revoked`).
     fn takes_input(&self, revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>) -> bool {
         takes_input(self.placement.mode) && !revoked.contains(&(self.placer, self.view, self.child))
@@ -1160,6 +1173,9 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[[u8; 16]]) -> Recon
             Some(shown) => {
                 child.editor = shown.editor;
                 child.took = shown.took;
+                // Its editor's app runs still: the screens asked of its placer before the next
+                // `tell_all` withdraw the chrome of the frame it takes (`shows_frame`).
+                child.up = shown.up;
                 let relabelled = (matches!(&*child.editor.showing.borrow(), Showing::Label)
                     || thumbnails::pictured(&child.editor))
                     && !child.previewed();
@@ -1832,7 +1848,7 @@ impl Children {
                         instance: app.instance(),
                         editor: editor.0,
                     }),
-                    active: child.takes_input(&self.revoked),
+                    active: child.active(&self.revoked, &self.frame_revoked),
                     error: match &*child.editor.showing.borrow() {
                         Showing::Failed(why) => Some(why.clone()),
                         Showing::Opening | Showing::Label | Showing::Shown { .. } => None,
@@ -2900,7 +2916,7 @@ impl Children {
     }
 
     /// The layers showing `screen` of the app these are the children of, with its children:
-    /// those placed below it, then `layer`, the placer's own, hit everywhere but where a child
+    /// those placed below it, then `layer`, the placer's own, hit where it was but where a child
     /// that takes input shows, then those placed above it and the child taking its frame over.
     /// Each child is clipped to what its placement shows of it within what shows of its placer,
     /// and shows its own children the same way. The bodies of joined docks the placer places
@@ -3175,7 +3191,7 @@ impl Children {
             };
             owner.nested.borrow().layers(&request, body, into);
         }
-        layer.input.hit = placer_hit(layer.size, holes);
+        layer.input.hit = placer_hit(std::mem::take(&mut layer.input.hit), layer.size, holes);
         layers.extend(below);
         layers.push(layer);
         layers.extend(over);
@@ -3227,20 +3243,32 @@ fn hole(placement: &ChildPlacement, pixels: f32, clip: Rect) -> Rect {
     .intersect(clip)
 }
 
-/// Where a placer's layer `size` pixels big is hit, with `holes` (in its pixels) where children
-/// that take input are, each with the occluders placed after its child, which hide it: as
-/// be-host-runtime's holes say, everywhere but where some hole is and none of its own occluders
-/// are.
-fn placer_hit(size: (u32, u32), holes: Vec<(Rect, Vec<Rect>)>) -> Area {
+/// Where a placer's layer `size` pixels big, hit where `hit` says as its own placer shows it, is
+/// hit with `holes` (in its pixels) where children that take input are, each with the occluders
+/// placed after its child, which hide it: as be-host-runtime's holes say, where `hit` is but
+/// where some hole is and none of its own occluders are. A child taking its placer's frame
+/// keeps leaving where its placer's world shows to its placer (`framing_hit`).
+fn placer_hit(hit: Area, size: (u32, u32), holes: Vec<(Rect, Vec<Rect>)>) -> Area {
     if holes.is_empty() {
-        return Area::Whole;
+        return hit;
     }
-    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
+    let hit = match hit {
+        Area::Whole => vec![Rect::from_min_max(
+            pos2(0.0, 0.0),
+            pos2(size.0 as f32, size.1 as f32),
+        )],
+        Area::Region(rects) => rects,
+        Area::Nowhere => return Area::Nowhere,
+    };
     let cut: Vec<Rect> = holes
         .into_iter()
         .flat_map(|(hole, occluders)| hole.subtract(&occluders))
         .collect();
-    Area::Region(whole.subtract(&cut))
+    Area::Region(
+        hit.into_iter()
+            .flat_map(|rect| rect.subtract(&cut))
+            .collect(),
+    )
 }
 
 /// The occluders of `placements` that hide its child `index`: those placed after it, as
