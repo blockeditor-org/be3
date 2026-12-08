@@ -5,6 +5,14 @@
 # tokens are in /var/lib/nl-secrets/caddy.env, default.nix). Without either, /gate, a page that sets the cookie, is all
 # there is.
 
+{
+	servers {
+		# Caddy drops every request header whose name has a dot, unless it is named here. buck2's RequestMetadata, whose
+		# tool_invocation_id the scheduler shares the worker out by (buildbarn.nix), is one.
+		expected_dot_headers build.bazel.remote.execution.v2.requestmetadata-bin
+	}
+}
+
 {$NL_HOST} {
 	@authorized header Authorization "Bearer {env.NL_TUNNEL_TOKEN}"
 	handle @authorized {
