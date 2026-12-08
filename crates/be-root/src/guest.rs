@@ -26,7 +26,7 @@ use be_wasm_root_api::{
     MemberRole, MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
     PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
     ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
-    WindowSize, frames, host::guest as host, input, paintings,
+    WindowSize, frames, host::guest as host, input, paintings, stack_state,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -2262,6 +2262,13 @@ impl Root {
             });
         });
         trees
+    }
+}
+
+impl stack_state::exports::Guest for Root {
+    /// What drive waits on of the block stack the root reaches (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, hurried: bool, seen: u64) -> LocalFuture<be_wasm_root_api::InStep> {
+        be_sdk_root::stack::in_step(hurried, seen)
     }
 }
 

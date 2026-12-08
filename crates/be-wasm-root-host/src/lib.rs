@@ -30,7 +30,7 @@ pub use be_wasm_password::Password;
 use be_wasm_root_api::{
     BlockCatalog, FoundApp, FrameDone, FrameRequest, Notice, ShownNotices, frames, host,
     host::HostStatistics, host::LockState, host::PowerAction, host::ProgramEditors,
-    host::StatisticRow, input, paintings,
+    host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -126,6 +126,15 @@ struct Core<G> {
     painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
+    /// What drive waits on of the host's own block stack, which `host.in-step` answers: what
+    /// the host showed last (`show_in_step`), its generation counting each change.
+    host_in_step: be_wasm_root_api::InStep,
+    /// The root's `host.in-step` calls waiting for it to change from what they saw.
+    host_in_step_watchers: Vec<Reply<be_wasm_root_api::InStep, be_wasm_ops::wire::Schema>>,
+    /// The root's `stack-state.in-step` the host asked and has no answer to yet.
+    in_step: Option<Ticket<be_wasm_root_api::InStep, be_wasm_ops::wire::Schema>>,
+    /// What the root answered it, until the host takes it.
+    in_step_answered: Option<be_wasm_root_api::InStep>,
     /// The host's catalog, which `host.block-types` answers: the generation counts each change.
     block_types: BlockCatalog,
     /// The root's `host.block-types` calls waiting for the catalog to change from the one it saw.
@@ -465,6 +474,13 @@ impl<G: Inline> Core<G> {
             fonts: Vec::new(),
             painting: None,
             painted: None,
+            host_in_step: be_wasm_root_api::InStep {
+                generation: 1,
+                ..be_wasm_root_api::InStep::default()
+            },
+            host_in_step_watchers: Vec::new(),
+            in_step: None,
+            in_step_answered: None,
             block_types: BlockCatalog {
                 generation: 1,
                 catalog: Vec::new(),
@@ -652,6 +668,52 @@ impl<G: Inline> Core<G> {
     /// What the root answered `ask_paintings` with, once it did.
     fn take_paintings(&mut self) -> Option<Vec<u8>> {
         self.painted.take()
+    }
+
+    /// Shows the root what drive waits on of the host's own block stack (`host.in-step`), in
+    /// place of what it showed: `shown`'s generation is the host's own counting. Answers whether
+    /// a root's call waited for it.
+    fn show_in_step(&mut self, shown: be_wasm_root_api::InStep) -> bool {
+        let generation = self.host_in_step.generation;
+        if (be_wasm_root_api::InStep {
+            generation,
+            ..shown.clone()
+        }) == self.host_in_step
+        {
+            return false;
+        }
+        self.host_in_step = be_wasm_root_api::InStep {
+            generation: generation + 1,
+            ..shown
+        };
+        let watching = std::mem::take(&mut self.host_in_step_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.host_in_step);
+        }
+        answered
+    }
+
+    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// once it differs from the generation `seen`, unless it was asked and has not answered yet;
+    /// `take_in_step` takes the answer. A root that stopped says why.
+    fn ask_in_step(&mut self, hurried: bool, seen: u64) -> Result<(), String> {
+        if let Some(failure) = &self.failure {
+            return Err(failure.clone());
+        }
+        if self.in_step.is_none() {
+            self.in_step = Some(stack_state::embed::in_step(
+                &mut self.connection,
+                hurried,
+                seen,
+            ));
+        }
+        Ok(())
+    }
+
+    /// What the root answered `ask_in_step` with, once it did.
+    fn take_in_step(&mut self) -> Option<be_wasm_root_api::InStep> {
+        self.in_step_answered.take()
     }
 
     /// Hands the root the host's catalog, `catalog`, `debug_templates` and `apps` as
@@ -1583,6 +1645,14 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
+                        .host_in_step_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.host_in_step_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
                         .saving_watchers
                         .iter()
                         .position(|reply| reply.op() == op)
@@ -1622,6 +1692,25 @@ impl<G: Inline> Core<G> {
                 }
                 Incoming::Completed { op, outcome } if self.drawing_op() == Some(op) => {
                     self.drawn = Some(outcome);
+                }
+                Incoming::Completed { op, outcome }
+                    if self.in_step.is_some_and(|ticket| ticket.op() == op) =>
+                {
+                    if let Some(ticket) = self.in_step.take() {
+                        self.in_step_answered =
+                            Some(ticket.decode(outcome).unwrap_or_else(|error| {
+                                be_wasm_root_api::InStep {
+                                    generation: 0,
+                                    busy: vec![format!(
+                                        "the root did not say whether the block stack is busy: {error:?}"
+                                    )],
+                                    unsynced: vec![format!(
+                                        "the root did not say whether the block stack is in step: {error:?}"
+                                    )],
+                                    connected: false,
+                                }
+                            }));
+                    }
                 }
                 Incoming::Completed { op, outcome }
                     if self.painting.is_some_and(|ticket| ticket.op() == op) =>
@@ -1765,6 +1854,12 @@ impl<G: Inline> Core<G> {
                 reply,
             } => self.ask_file(instance, FileAskKind::Save(file), reply),
             // One call waits at a time, as `settings-writes`.
+            host::embed::Call::InStep { seen, reply } => {
+                match seen == self.host_in_step.generation {
+                    true => self.host_in_step_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.host_in_step),
+                }
+            }
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),

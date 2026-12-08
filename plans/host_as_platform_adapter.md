@@ -248,8 +248,6 @@ Each step lands on its own.
    be-sdk-root-testing's root spawning the instance in be-host as be-host-tests'
    `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it` does; one that
    cannot be served on `Reach::Host` moves to 4b.
-   - drive's `synced`, `offline` and `busy` (the stack's reasons and its transfers under way,
-     `Transfers::busy`) reach the instance through a `be3:root` export the root answers.
    - The root tells the host whether the session's editor shows, which says whether the desktop's
      programs own their windows' input (`desktop_host::configure`'s `owned`, read today from the
      host's `StackState::showing`).

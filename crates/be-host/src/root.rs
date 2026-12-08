@@ -249,6 +249,10 @@ struct RootShell {
     /// Whether the last frame was hurried (`Drive::hurried`), as be-host's own UI keeps it:
     /// the block stack seals what its blocks owe at once, and `busy` waits for that.
     hurried: bool,
+    /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
+    /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or the host's own
+    /// relayed back. None until it first answers.
+    in_step: Option<be_wasm_root_api::InStep>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -384,6 +388,7 @@ impl RootShell {
             platform: platform::Platform::default(),
             active: false,
             hurried: false,
+            in_step: None,
         }
     }
 
@@ -517,6 +522,22 @@ impl RootShell {
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
         root.hold_clock(context.clock_stopped().then(|| context.now()));
+        // What drive waits on of the block stack: the host shows the root its own stack's, which
+        // a root reaching the stack through its host answers with, and watches the root's
+        // answer for the stack it reaches, asking again once it answers a change.
+        if let Some(answer) = root.take_in_step() {
+            self.in_step = Some(answer);
+        }
+        root.show_in_step(be_wasm_root_api::InStep {
+            generation: 0,
+            busy: self.core.busy(self.hurried),
+            unsynced: self.core.out_of_step(),
+            connected: be_host_stack::status().connected,
+        });
+        let seen = self.in_step.as_ref().map_or(0, |in_step| in_step.generation);
+        if let Err(why) = root.ask_in_step(self.hurried, seen) {
+            return self.stopped(&why);
+        }
         let origin = *self.origin.get_or_insert_with(Instant::now);
         let since = |at: Instant| at.saturating_duration_since(origin);
         self.clock.begin_frame(
@@ -980,9 +1001,22 @@ impl beui::native::Program for RootShell {
     /// it asked for, which drive tells apart itself. A painting drive asked for is owed until
     /// the root answers it.
     fn busy(&self) -> Vec<String> {
-        let mut busy = match self.core.error.is_some() {
-            true => Vec::new(),
-            false => self.core.busy(self.hurried),
+        // The block stack's reasons are those of the stack the root reaches, which it said last;
+        // the host's own (its sign-ins, its transfers) stay its own until the switch.
+        let mut busy = match (&self.in_step, self.core.error.is_some()) {
+            (_, true) => Vec::new(),
+            (Some(in_step), false) => {
+                let mut busy = self.core.own_busy();
+                busy.extend(in_step.busy.iter().filter(|why| !busy.contains(why)).cloned().collect::<Vec<_>>());
+                busy
+            }
+            (None, false) => {
+                let mut busy = self.core.busy(self.hurried);
+                if self.root.is_some() {
+                    busy.push("the root has yet to say whether the block stack is busy".to_owned());
+                }
+                busy
+            }
         };
         busy.extend(be_host_runtime::busy());
         busy.extend(Host::busy());
@@ -1019,8 +1053,12 @@ impl beui::native::Program for RootShell {
         busy
     }
 
+    /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
     fn out_of_step(&self) -> Option<Vec<String>> {
-        Some(self.core.out_of_step())
+        Some(match (&self.in_step, &self.core.error) {
+            (Some(in_step), None) => in_step.unsynced.clone(),
+            _ => self.core.out_of_step(),
+        })
     }
 
     fn running(&self) -> Option<Vec<String>> {
@@ -1028,7 +1066,10 @@ impl beui::native::Program for RootShell {
     }
 
     fn connected(&self) -> Option<bool> {
-        Some(be_host_stack::status().connected)
+        Some(match &self.in_step {
+            Some(in_step) => in_step.connected,
+            None => be_host_stack::status().connected,
+        })
     }
 
     fn in_step_due(&self) -> Option<Instant> {

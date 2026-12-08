@@ -217,6 +217,13 @@ block store's loop, so the commands queued behind it keep the host busy until it
 the connection is declared lost; the busy reason names the step the loop is in. It is never
 busy on its error screen.
 
+Under a root, the block store's reasons for `busy`, `synced` and `offline`, with its transfers
+under way, are those of the block stack the root reaches: be-host asks the root each frame
+(`be3:root`'s `stack-state.in-step`) and waits on what it said last, the stack's instance's
+(`be3:stack`'s `in-step`) once the root reaches the stack through one, else be-host's own, which
+it shows the root to answer with (`host.in-step`). Until the root first answers, be-host is busy
+saying so.
+
 `drive synced` waits for more: settled, and `Program::out_of_step` gives no reason. be-host gives
 one while its block store is not connected, has edits waiting to be sent, reads a listing again, or
 has yet to ask for what changed since it connected (what it asks for arrives by push after); it
