@@ -146,6 +146,7 @@ fn run(
     let platform = std::env::var(environment::PLATFORM).ok();
     let arguments =
         crate::arguments::parse(&asked.arguments, platform.as_deref(), crate::arguments::LINUX)?;
+    forget_last_session();
     // On a thread of its own, so what a session keeps per thread (the host's runtime, its
     // desk, beui's reactive graph) starts afresh, as in a process of its own. The main
     // thread's stack size, which a deep tree or a guest's calls may need.
@@ -166,3 +167,13 @@ fn run(
 
 /// A session thread's stack: the main thread's usual 8 MiB.
 const SESSION_STACK: usize = 8 << 20;
+
+/// Lets go of what the session before left in the process's own state, which a process of its
+/// own starts without: its notices, whether it ran as a desktop, the blocks it cut. The rest of
+/// that state is set again as a host starts (the block stack's, `be_host_stack::start`), keyed
+/// by thread (a session runs on a thread of its own), or the same for every session.
+fn forget_last_session() {
+    be_host_base::notices::clear();
+    be_host_runtime::run_as_desktop(false);
+    be_host_blocks::cuts::record([]);
+}

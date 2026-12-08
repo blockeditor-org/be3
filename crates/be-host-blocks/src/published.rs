@@ -21,8 +21,10 @@ const PROGRAM_WINDOWS: [&str; 2] = ["windows", "programs"];
 
 static DESKTOP: AtomicBool = AtomicBool::new(false);
 
-pub fn run_as_desktop() {
-    DESKTOP.store(true, Ordering::Relaxed);
+/// Whether the host runs as a desktop, which it says as it starts: each host started in the
+/// same process (be-host's sessions) says it again.
+pub fn run_as_desktop(desktop: bool) {
+    DESKTOP.store(desktop, Ordering::Relaxed);
 }
 
 /// Whether this host offers a be3:desktop interface (`Wire::offering`): which it offers depends
