@@ -85,7 +85,7 @@ pub async fn serve(listening: &str) -> Result<(), Box<dyn Error>> {
                 continue;
             }
         };
-        let ended = run(&asked, &mut set, &mut stream).await;
+        let ended = run(&asked, &mut set, &mut stream);
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();
         let _ = match ended {
@@ -96,7 +96,7 @@ pub async fn serve(listening: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-async fn run(
+fn run(
     asked: &Asked,
     set: &mut Vec<String>,
     stream: &mut UnixStream,
@@ -146,5 +146,23 @@ async fn run(
     let platform = std::env::var(environment::PLATFORM).ok();
     let arguments =
         crate::arguments::parse(&asked.arguments, platform.as_deref(), crate::arguments::LINUX)?;
-    crate::run_host(arguments, dev_token, false).await
+    // On a thread of its own, so what a session keeps per thread (the host's runtime, its
+    // desk, beui's reactive graph) starts afresh, as in a process of its own. The main
+    // thread's stack size, which a deep tree or a guest's calls may need.
+    std::thread::Builder::new()
+        .name("be_host".to_owned())
+        .stack_size(SESSION_STACK)
+        .spawn(move || {
+            beui_host_window::block_on(crate::run_host(arguments, dev_token, false))
+                .map_err(|error| error.to_string())
+        })?
+        .join()
+        .map_err(|_| "the session panicked")??;
+    // A process ends with its stack's worker, which keeps what it held as it stops; a session
+    // ends once it has, so the next one, here or in another process, finds it kept.
+    be_host_stack::stop_and_wait();
+    Ok(())
 }
+
+/// A session thread's stack: the main thread's usual 8 MiB.
+const SESSION_STACK: usize = 8 << 20;
