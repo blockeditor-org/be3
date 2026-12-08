@@ -192,6 +192,10 @@ struct Core<G> {
     saving: be_wasm_root_api::SavingState,
     /// The root's `host.saving` calls waiting for it to change from what they saw.
     saving_watchers: Vec<Reply<be_wasm_root_api::SavingState, be_wasm_ops::wire::Schema>>,
+    /// How many times the host was asked to close, which `host.close-asked` answers.
+    close_asked: u64,
+    /// The root's `host.close-asked` calls waiting for it to change from what they saw.
+    close_watchers: Vec<Reply<u64, be_wasm_ops::wire::Schema>>,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
@@ -533,9 +537,12 @@ impl<G: Inline> Core<G> {
                 unsaved: false,
                 saves: 0,
                 unsent: 0,
+                losing: 0,
                 sync: be_wasm_root_api::SyncState::Saved,
             },
             saving_watchers: Vec::new(),
+            close_asked: 0,
+            close_watchers: Vec::new(),
             displays: be_wasm_root_api::DisplayState {
                 generation: 1,
                 asking: None,
@@ -860,6 +867,19 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.lock);
+        }
+        answered
+    }
+
+    /// Tells the root the host was asked to close (`host.close-asked`), which it answers by
+    /// asking the person about unsaved changes and closing it. Answers whether a root's call
+    /// waited for it.
+    fn ask_close(&mut self) -> bool {
+        self.close_asked += 1;
+        let watching = std::mem::take(&mut self.close_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.close_asked);
         }
         answered
     }
@@ -1640,6 +1660,14 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
+                        .close_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.close_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
                         .saving_watchers
                         .iter()
                         .position(|reply| reply.op() == op)
@@ -1849,6 +1877,10 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
+            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
+                true => self.close_watchers.push(reply),
+                false => reply.send(&mut self.connection, &self.close_asked),
+            },
             host::embed::Call::Saving { seen, reply } => match seen == self.saving.generation {
                 true => self.saving_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.saving),

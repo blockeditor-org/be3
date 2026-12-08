@@ -236,7 +236,10 @@ fn a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_onc
     show_core(&mut root, {
         let base = agents();
         HostView {
-            discarding: Some(be_wasm_root_api::DiscardReason::Close),
+            stack: CoreView {
+                switch_discards: true,
+                ..base.stack
+            },
             ..base
         }
     });

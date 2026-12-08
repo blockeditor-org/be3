@@ -97,6 +97,8 @@ pub(super) fn HostMenu(
     core: Signal<HostView>,
     saving: Signal<SavingState>,
     want: Callback<Asking>,
+    /// Closes the host, asking the person about unsaved changes first (`Root::ask_close`).
+    close: Callback<()>,
     /// Shows one of the host's panels, as be-host's menu does: in the session's editor, which
     /// places it, and the root draws it there.
     panel: Callback<HostPanel>,
@@ -269,7 +271,7 @@ pub(super) fn HostMenu(
             @test_id={"host.menu.switch-organization".to_owned()}
             label="Switch organization"
             glyph=ICON_ARROW_LEFT_RIGHT
-            on_click={move || host_command(HostCommand::SwitchOrganization)}
+            on_click={move || command(CoreCommand::SwitchOrganization)}
         />
         <MenuItem
             @test_id={"host.menu.recovery-phrase".to_owned()}
@@ -296,7 +298,10 @@ pub(super) fn HostMenu(
                 @test_id={"host.menu.close".to_owned()}
                 label="Close be-host"
                 glyph=ICON_POWER
-                on_click={move || host_command(HostCommand::Close)}
+                on_click={move || {
+                    close.call(());
+                    done.call(());
+                }}
             />
         </Show>
         <ForEach value={HostPanel::ALL.to_vec()}>|shown: HostPanel|

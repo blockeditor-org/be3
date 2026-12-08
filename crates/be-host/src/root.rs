@@ -1150,8 +1150,22 @@ impl beui::native::Program for RootShell {
         own
     }
 
+    /// The root asks the person about the changes not saved yet to the stack it reaches, and
+    /// closes the host once they answer (`host.close-asked`, `host-command.close`); with no root
+    /// running, the host closes as its own UI would.
     fn close_requested(&mut self) -> bool {
-        self.core.close_requested()
+        let Some(root) = self.root.as_mut() else {
+            return self.core.close_requested();
+        };
+        if !self.core.power_allows_close() {
+            return false;
+        }
+        if self.core.allow_close {
+            return true;
+        }
+        root.ask_close();
+        self.core.stay_open();
+        false
     }
 
     /// The host's own stack hears it, and the root, which tells the stack's instance it reaches.

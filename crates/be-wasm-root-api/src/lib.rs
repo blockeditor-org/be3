@@ -156,26 +156,13 @@ pub mod host {
     // The block stack as the person deals with it, as the stack's instance says it
     // (`be3:stack`), which defines it.
 
-    /// What discarding the changes not saved to this device yet would be for,
-    /// which the host asks the person to confirm before it does it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DiscardReason {
-        /// Switching organizations.
-        SwitchOrganization,
-        /// Closing the host.
-        Close,
-    }
-
     /// The block stack failed and cannot go on as it is.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CoreFailure {
-        /// What failed, in words.
+        /// What failed, in words. What deleting this device's copy of the
+        /// blocks loses is `saving.losing`.
         pub message: String,
-        /// How many changes are not saved, which deleting this device's copy
-        /// of the blocks loses.
-        pub unsaved: u32,
     }
 
     /// What the host is, as its About says it.
@@ -202,9 +189,6 @@ pub mod host {
         /// The host's failure, while it has failed: the root shows it in
         /// place of what the stack waits for.
         pub failure: Option<CoreFailure>,
-        /// What discarding unsaved changes would be for, while the host asks
-        /// the person to confirm it.
-        pub discarding: Option<DiscardReason>,
         /// The blocks this device keeps hosting with no editor open, oldest
         /// first. A root that reaches the stack through its instance reads
         /// `core-view.hosting` instead.
@@ -225,13 +209,6 @@ pub mod host {
         /// Switch the host's theme to the next of following the system's, light and
         /// dark, on this device.
         CycleTheme,
-        /// Choose another organization, which the host may first ask to
-        /// discard unsaved changes for (`discarding`).
-        SwitchOrganization,
-        /// Discard the unsaved changes, and do what `discarding` named.
-        ConfirmDiscard,
-        /// Keep the unsaved changes, and do nothing.
-        CancelDiscard,
         /// Stop hosting a block this device keeps hosting with no editor open.
         /// A root that reaches the stack through its instance asks it instead
         /// (`core-command.stop-hosting`).
@@ -244,8 +221,9 @@ pub mod host {
         DeleteClientDatabase,
         /// Quit, after it failed.
         Exit,
-        /// Close the host, as its menu's Close be-host does: it asks about
-        /// changes not saved yet first, as it does when its window closes.
+        /// Close the host now: the root asked the person first about the
+        /// changes not saved yet (`saving`), as it does when its host asks to
+        /// close (`close-asked`).
         Close,
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
@@ -484,6 +462,13 @@ pub mod host {
         /// generation, such as 0.
         #[standing]
         async fn saving(seen: u64) -> SavingState;
+        /// How many times the host was asked to close (its window's close, a
+        /// login session's log out), once it differs from `seen`: the root
+        /// asks the person to discard the changes not saved yet, if any
+        /// (`saving`), and closes it (`host-command.close`), as be-host's own
+        /// UI does. Never 0 once asked.
+        #[standing]
+        async fn close_asked(seen: u64) -> u64;
         /// Whether the host asks the person to keep display settings, once it
         /// differs from the generation `seen`, as `notices` answers: at once for
         /// any other generation, such as 0.
@@ -1048,7 +1033,7 @@ pub use be_wasm_stack_api::{
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
+    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostSettingsBlocks, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
     LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
     ThumbnailAnswer, ViewRect,

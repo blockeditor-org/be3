@@ -2,8 +2,9 @@ use crate::{DIALOG_LAYER, DIALOG_SURFACE};
 use be_lib_geometry::pos2;
 use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{
-    BrowserSignIn, CoreCommand, CoreSecret, CoreView, DiscardReason, HostCommand, HostView,
-    InvitationRow, InvitationState, InvitationsArea, Reauthenticating, SecretCommand, SigningIn,
+    BrowserSignIn, CoreCommand, CoreSecret, CoreView, HostCommand, HostView, InvitationRow,
+    InvitationState, InvitationsArea, Reauthenticating, SavingState, SecretCommand, SigningIn,
+    SyncState,
 };
 
 use super::*;
@@ -61,10 +62,27 @@ fn dialog_painting(root: &mut Root, time: &mut u64) -> beui_paint_format::Painti
         .expect("the root paints its dialog")
 }
 
-fn discarding(reason: Option<DiscardReason>) -> HostView {
+/// The host, its stack waiting for the person to discard unsaved changes before switching
+/// organizations, or not.
+fn switch_discards(waits: bool) -> HostView {
     HostView {
-        discarding: reason,
+        stack: CoreView {
+            switch_discards: waits,
+            ..CoreView::default()
+        },
         ..HostView::default()
+    }
+}
+
+/// Whether the changes are saved, as the host shows it.
+fn saving(unsaved: bool, generation: u64) -> SavingState {
+    SavingState {
+        generation,
+        unsaved,
+        saves: 0,
+        unsent: 0,
+        losing: 0,
+        sync: SyncState::Saved,
     }
 }
 
@@ -130,11 +148,9 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     let mut time = 1;
     step(&mut root, time);
 
-    // The host asks before discarding unsaved changes: Keep, or Escape, keeps them.
-    show_core(
-        &mut root,
-        discarding(Some(DiscardReason::SwitchOrganization)),
-    );
+    // The stack waits for the person to discard unsaved changes before switching
+    // organizations: Escape keeps them.
+    show_core(&mut root, switch_discards(true));
     beui_paint_snapshot::assert_painting(
         "a_root_asks_before_its_host_discards_unsaved_changes",
         dialog_painting(&mut root, &mut time),
@@ -143,37 +159,49 @@ fn a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Asked::Host(HostCommand::CancelDiscard)]
+            [Asked::Core(CoreCommand::CancelDiscard)]
         ),
         "Escape keeps the changes: {commands:?}"
     );
-    show_core(&mut root, discarding(None));
+    show_core(&mut root, switch_discards(false));
     assert!(
         !shows_dialog(&mut root, &mut time),
         "answered, the question goes"
     );
 
-    // Confirmed, they are discarded, and the question going asks nothing more.
-    show_core(&mut root, discarding(Some(DiscardReason::Close)));
+    // Asked to close while changes are not saved, the root asks itself: confirmed, it closes
+    // the host, and the question goes asking nothing more.
+    root.show_saving(saving(true, 1));
+    root.ask_close();
     let _ = settle(&mut root, &mut time);
+    assert!(
+        shows_dialog(&mut root, &mut time),
+        "the root asks before it closes"
+    );
     let _ = press(&mut root, &mut time, Key::Tab);
     let commands = press(&mut root, &mut time, Key::Enter);
     assert!(
-        matches!(
-            commands.as_slice(),
-            [Asked::Host(HostCommand::ConfirmDiscard)]
-        ),
-        "Discard and close discards them: {commands:?}"
+        matches!(commands.as_slice(), [Asked::Host(HostCommand::Close)]),
+        "Discard and close closes the host: {commands:?}"
     );
-    show_core(&mut root, discarding(None));
     let commands = settle(&mut root, &mut time);
     assert!(commands.is_empty(), "{commands:?}");
     assert!(!shows_dialog(&mut root, &mut time));
 
-    // Withdrawn unanswered, it goes answering nothing.
-    show_core(&mut root, discarding(Some(DiscardReason::Close)));
+    // With every change saved, asked to close, it closes at once.
+    root.show_saving(saving(false, 2));
+    root.ask_close();
+    let commands = settle(&mut root, &mut time);
+    assert!(
+        matches!(commands.as_slice(), [Asked::Host(HostCommand::Close)]),
+        "with nothing to discard it closes the host: {commands:?}"
+    );
+    assert!(!shows_dialog(&mut root, &mut time));
+
+    // Withdrawn unanswered, the stack's question goes answering nothing.
+    show_core(&mut root, switch_discards(true));
     let _ = settle(&mut root, &mut time);
-    show_core(&mut root, discarding(None));
+    show_core(&mut root, switch_discards(false));
     let commands = settle(&mut root, &mut time);
     assert!(
         commands.is_empty(),

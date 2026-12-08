@@ -694,7 +694,9 @@ struct HostCore {
     unsent_open: bool,
     discarding_unsent: Option<Uuid>,
     programs: be_host_desktop::programs::Programs,
-    pending_destructive_action: Option<PendingDestructiveAction>,
+    /// Whether closing waits for the person to discard the changes not saved to this device yet,
+    /// as be-host's own UI asks (`close_requested`); a root asks itself.
+    close_discards: bool,
     /// Blocks opened at a place, which their editors are told once open (`reveal_opened`).
     reveals: be_host_blocks::reveals::Reveals,
     allow_close: bool,
@@ -745,7 +747,8 @@ type DisplayWrites = Vec<(
     be_host_core::held_settings::LayerWrite<DisplaySettings>,
 )>;
 
-#[derive(Clone)]
+/// What discarding the changes not saved to this device yet would be for, which be-host's own
+/// UI asks the person to confirm.
 enum PendingDestructiveAction {
     ChooseOrganization,
     Close,
@@ -1015,7 +1018,7 @@ impl HostCore {
             unsent_open: false,
             discarding_unsent: None,
             programs: be_host_desktop::programs::Programs::default(),
-            pending_destructive_action: None,
+            close_discards: false,
             reveals: be_host_blocks::reveals::Reveals::default(),
             allow_close: false,
             data_dir: PathBuf::new(),
@@ -1474,11 +1477,13 @@ impl HostCore {
         self.about_open = false;
         self.unsent_open = false;
         self.discarding_unsent = None;
-        self.pending_destructive_action = None;
+        self.close_discards = false;
         self.allow_close = false;
     }
 
-    fn close_requested(&mut self) -> bool {
+    /// Whether the window may close as far as the login session's power says (a log out asked
+    /// of it goes on first), once the person no longer needs asking (`allow_close`).
+    fn power_allows_close(&mut self) -> bool {
         #[cfg(target_os = "linux")]
         if !self.allow_close
             && !self
@@ -1488,28 +1493,46 @@ impl HostCore {
             host::request_repaint();
             return false;
         }
+        true
+    }
+
+    /// Holds the session open while the person is asked about changes not saved yet.
+    fn stay_open(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.power.stay();
+        host::request_repaint();
+    }
+
+    /// Whether be-host's own UI closes now, else asks the person to discard the changes not
+    /// saved yet (`close_discards`). Under a root, the root asks (`RootShell::close_requested`).
+    fn close_requested(&mut self) -> bool {
+        if !self.power_allows_close() {
+            return false;
+        }
         if be_host_stack::flush() == 0 || self.allow_close {
             return true;
         }
-        #[cfg(target_os = "linux")]
-        self.power.stay();
-        self.pending_destructive_action = Some(PendingDestructiveAction::Close);
-        host::request_repaint();
+        self.stay_open();
+        self.close_discards = true;
         false
     }
 
+    /// What discarding unsaved changes would be for, while be-host's own UI asks the person.
+    fn pending_discard(&self) -> Option<PendingDestructiveAction> {
+        match (self.close_discards, self.stack.switch_discards) {
+            (true, _) => Some(PendingDestructiveAction::Close),
+            (false, true) => Some(PendingDestructiveAction::ChooseOrganization),
+            (false, false) => None,
+        }
+    }
+
     fn discard(&mut self, context: &beui::native::Context) {
-        let Some(action) = self.pending_destructive_action.take() else {
-            return;
-        };
-        match action {
-            PendingDestructiveAction::ChooseOrganization => {
-                self.stack.scheduled_organization_list = true;
-            }
-            PendingDestructiveAction::Close => {
-                self.allow_close = true;
-                context.close_window();
-            }
+        if std::mem::take(&mut self.close_discards) {
+            self.allow_close = true;
+            context.close_window();
+        } else {
+            self.stack
+                .core_command(be_wasm_root_api::CoreCommand::ConfirmDiscard);
         }
     }
 
@@ -2645,14 +2668,7 @@ impl HostCore {
                     self.open_page(&page);
                 }
             }
-            UiCommand::SwitchOrganization => {
-                if be_host_stack::flush() == 0 {
-                    self.stack.scheduled_organization_list = true;
-                } else {
-                    self.pending_destructive_action =
-                        Some(PendingDestructiveAction::ChooseOrganization);
-                }
-            }
+            UiCommand::SwitchOrganization => self.stack.switch_organization(),
             UiCommand::About(open) => self.about_open = open,
             UiCommand::Unsent(open) => {
                 self.unsent_open = open;
@@ -2696,7 +2712,11 @@ impl HostCore {
             UiCommand::LockScreen | UiCommand::Unlock(_) | UiCommand::LockPower(_) => {}
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
             UiCommand::Discard => self.discard(context),
-            UiCommand::CancelDiscard => self.pending_destructive_action = None,
+            UiCommand::CancelDiscard => {
+                self.close_discards = false;
+                self.stack
+                    .core_command(be_wasm_root_api::CoreCommand::CancelDiscard);
+            }
             UiCommand::Debug(command) => debug::command(command),
             UiCommand::ShowPanel(panel) => self.show_panel(panel),
             command @ (UiCommand::OpenAccount(_)
@@ -2986,7 +3006,7 @@ impl HostCore {
                     .collect(),
                 discarding: self.discarding_unsent,
             }),
-            discard: self.pending_destructive_action.as_ref().map(discard_view),
+            discard: self.pending_discard().as_ref().map(discard_view),
             leaving: self.stack.leaving.map(leaving_view),
             leave_busy: self.stack.leave_answers.is_some(),
             leave_refused: self.stack.leave_refused.clone().unwrap_or_default(),
