@@ -281,6 +281,10 @@ Each step lands on its own.
    `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16. Add the end-to-end host
    tests the instance had none of: a transfer an editor asks for (moving a block in the files
    pane), and an editor picking a file through the root (`be3:stack`'s `services`).
+   Under the root be-host reports none of the in-process stack's busy reasons
+   (`be_host_stack::busy`, `Seen::busy_with`, `Shared::starting`): the instance's steps and its
+   awaited ops say what it does (plans/a_deterministic_test_host.md, Settled, from the
+   executor), and the server requests it awaits are its block client's.
 
    Done when: the host tests under the root pass, the instance's data in its own directory;
    guides/apps/runtime.md and guides/blocks/workspaces.md say where the accounts live. Touches

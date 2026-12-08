@@ -179,10 +179,11 @@ impl<C: Channel> Worker<C> {
         }
     }
 
-    /// The awaited ops open on the channel (`be_wasm_ops::open`), by their methods' names, either
-    /// side's: each holds up settle until it is answered, whether the guest or its host owes
-    /// the answer. A frame that is not an op's (a worker's own messages) is no op.
-    pub fn awaited(&self) -> Vec<String> {
+    /// The awaited ops open on the channel (`be_wasm_ops::open`), each by the side that waits
+    /// (the host, or the guest: `Side::Guest`) and its method's name: each holds up settle until
+    /// it is answered, whichever side owes the answer. A frame that is not an op's (a worker's
+    /// own messages) is no op.
+    pub fn awaited(&self) -> Vec<(be_wasm_ops::Side, String)> {
         self.ops.awaited_names()
     }
 

@@ -23,7 +23,7 @@ fn copied_back(root: &mut Root) -> Option<String> {
 
 /// Has the triangle, which has the keyboard, ask for a paste with P: the root reads the
 /// clipboard for it, in the formats its window takes. Answers the read's id.
-fn ask_with_p(root: &mut Root, time: &mut u64) -> u64 {
+pub(super) fn ask_with_p(root: &mut Root, time: &mut u64) -> u64 {
     let read = (0..8)
         .find_map(|step_at| {
             if step_at == 0 {

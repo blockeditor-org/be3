@@ -964,8 +964,8 @@ impl Root {
 
     /// The awaited ops open between the root, its host and the instances it spawned
     /// (`Core::awaited`).
-    pub fn awaited(&self) -> Vec<String> {
-        self.shared.core.borrow().awaited()
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.shared.core.borrow().awaited(held)
     }
 
     /// Whether a frame is being drawn: the root waits for its children, or for its deadline.

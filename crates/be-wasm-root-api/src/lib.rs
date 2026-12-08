@@ -572,9 +572,13 @@ pub mod host {
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
         /// names in the dialog where the platform can: answered with the `FilePick`, once
         /// picked. An instance the host runs no app in is refused.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`) for an editor in the
         /// root's `instance`, as `pick-file` asks: answered with the `FileSave`.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
         /// The catalog of the host's own block stack, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other

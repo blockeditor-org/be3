@@ -91,11 +91,6 @@ be-lib-layers = { path = "../be-lib-layers" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
-be-sdk-type-api = { path = "../be-sdk-type-api" }
-be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
-be-wasm-ops = { path = "../be-wasm-ops" }
-be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 
 # Desktop only: Android has no embedded browser, and the browser sandbox has
