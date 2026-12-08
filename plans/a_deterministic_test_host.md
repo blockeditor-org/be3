@@ -56,7 +56,9 @@ send each other. Together they are the executor, and they record:
 
 Not every open op is work: a watch answers when something changes (`be3:stack`'s
 `saving(seen)`, `core(seen)`), a parent waits on its child's next frame (`instance.next`), a
-socket listens for pushes. Each method says which it is (`be_wasm_ops::OpKind`, in its
+socket listens for pushes, an app for its input and a type module for its clock, and a sleep
+(`be3:capabilities`' and a type module's `sleep_until`) waits for its time, which counts under
+Timers once due, not as an op. Each method says which it is (`be_wasm_ops::OpKind`, in its
 interface's `METHODS`): **awaited**, the default, counts until answered; **standing**
 (`#[standing]` on an `#[interface]` method, bindgen's `standing` option for `be3:sandbox`, and
 every resource's constructor and `*Watch`'s `next`) never holds up settle. The side relaying a

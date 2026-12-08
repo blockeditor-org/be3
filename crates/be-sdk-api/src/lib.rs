@@ -3464,6 +3464,7 @@ pub mod shell {
         /// The events since the last answer, in order. A title, address or
         /// failure right after one of its own kind replaces it, and at most
         /// 256 events wait: past that the oldest goes.
+        #[standing]
         async fn next_events(&self) -> Vec<WebViewEvent>;
     }
 
@@ -4000,6 +4001,7 @@ pub mod blocks {
         fn new(block: BlockId, content_type: ContentTypeId);
         /// Every frame the replica sends the editor, in order, no further
         /// ahead than the editor's credit allows.
+        #[standing]
         fn frames(&self) -> Stream<Vec<u8>>;
         /// A frame for the replica, in order with the editor's others. The
         /// host answers once it has taken the frame in; an editor sends no
@@ -4120,6 +4122,7 @@ pub mod blocks {
     pub trait ShowRequests {
         #[constructor]
         fn new();
+        #[standing]
         async fn next(&self) -> Vec<ShowRequest>;
     }
 
@@ -4196,6 +4199,7 @@ pub mod host {
     pub trait Input {
         #[constructor]
         fn new();
+        #[standing]
         async fn next(&self) -> Vec<InputBatch>;
     }
 

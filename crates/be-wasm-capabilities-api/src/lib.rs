@@ -85,6 +85,7 @@ pub mod timers {
     pub trait Timers {
         /// Answered once the host's monotonic clock, the one WASI's monotonic clock reads to the
         /// instance, reaches `at` nanoseconds: at once if it already has.
+        #[standing]
         async fn sleep_until(at: u64);
     }
 }

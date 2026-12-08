@@ -7,25 +7,36 @@ use std::sync::Arc;
 
 use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind};
 
-/// The kind of each method of the interfaces a host relays, from their `METHODS`. A method it
-/// does not list is awaited, as an `#[interface]`'s methods are unless marked.
+/// The methods of the interfaces a host relays, from their `METHODS`, by id: each op's kind,
+/// and its method's name for what reports it. A method it does not list is awaited, as an
+/// `#[interface]`'s methods are unless marked.
 #[derive(Clone, Debug, Default)]
-pub struct Kinds(HashMap<MethodId, OpKind>);
+pub struct Kinds(HashMap<MethodId, &'static Method>);
 
 impl Kinds {
-    /// The kinds of the methods of `interfaces`, each an interface's `METHODS`.
-    pub fn of<'a>(interfaces: impl IntoIterator<Item = &'a [Method]>) -> Self {
-        Self(
-            interfaces
-                .into_iter()
-                .flatten()
-                .map(|method| (method.id, method.op))
-                .collect(),
-        )
+    /// The methods of `interfaces`, each an interface's `METHODS`, whose ids are all apart.
+    pub fn of(interfaces: impl IntoIterator<Item = &'static [Method]>) -> Self {
+        let mut methods = HashMap::new();
+        for method in interfaces.into_iter().flatten() {
+            let other = methods.insert(method.id, method);
+            debug_assert!(
+                other.is_none(),
+                "{} and {} share the id {:#x}",
+                method.name,
+                other.map_or("", |other| other.name),
+                method.id
+            );
+        }
+        Self(methods)
     }
 
-    pub fn kind(&self, method: MethodId) -> OpKind {
-        self.0.get(&method).copied().unwrap_or(OpKind::Awaited)
+    /// The method `id` names, if it is of an interface listed.
+    pub fn method(&self, id: MethodId) -> Option<&'static Method> {
+        self.0.get(&id).copied()
+    }
+
+    pub fn kind(&self, id: MethodId) -> OpKind {
+        self.method(id).map_or(OpKind::Awaited, |method| method.op)
     }
 }
 
@@ -34,6 +45,8 @@ impl Kinds {
 pub struct Open {
     pub method: MethodId,
     pub kind: OpKind,
+    /// Its method, if it is of an interface the host listed (`Kinds::of`).
+    pub named: Option<&'static Method>,
 }
 
 /// The ops started on one channel between two instances, in either direction, and not yet
@@ -59,8 +72,13 @@ impl OpenOps {
     pub fn relayed(&mut self, frame: &[u8]) -> Result<(), FrameError> {
         match FrameHead::of_start(frame)? {
             FrameHead::Start { op, method, .. } => {
-                let kind = self.kinds.kind(method);
-                self.open.entry(op).or_insert(Open { method, kind });
+                let named = self.kinds.method(method);
+                let kind = named.map_or(OpKind::Awaited, |named| named.op);
+                self.open.entry(op).or_insert(Open {
+                    method,
+                    kind,
+                    named,
+                });
             }
             FrameHead::Complete { op } => {
                 self.open.remove(&op);

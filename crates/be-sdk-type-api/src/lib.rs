@@ -573,9 +573,11 @@ pub mod host {
         /// The frame clock in milliseconds. The module starts it once; the host
         /// yields the time whenever it moved, ahead of any other frame. The module
         /// never reads a clock of its own, so a test moves time by yielding.
+        #[standing]
         fn clock() -> Stream<u64>;
         /// Resolves once the clock reached `at`, after the host yielded that time.
         /// The module cancels it when it wants to wake at another time.
+        #[standing]
         async fn sleep_until(at: u64);
         /// The soonest clock time at which a timer of the module's own keeps a
         /// block in step with the server (a seal after a quiet spell, a journal
@@ -1197,3 +1199,6 @@ fn take_part<'a>(
         WrittenPart::Reused(part) => Some(be_block_store::Part::Reused(*part)),
     }
 }
+
+#[cfg(test)]
+mod tests;
