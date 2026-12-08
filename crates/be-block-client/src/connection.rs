@@ -58,7 +58,7 @@ thread_local! {
 /// rather than awaited (`Connection::awaited_requests`): work that keeps a device in step
 /// (sending the outbox, reading again what it shows already) and that a driver waits for with
 /// `synced`, not `settle`. A request is counted by the poll that starts it, so what `future`
-/// spawns is counted as its own task says.
+/// spawns is counted as its own task says (a spawner may carry the flag over, `is_out_of_step`).
 pub fn out_of_step<F: Future>(future: F) -> OutOfStep<F> {
     OutOfStep(Box::pin(future))
 }
@@ -69,11 +69,32 @@ impl<F: Future> Future for OutOfStep<F> {
     type Output = F::Output;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
-        let was = OUT_OF_STEP.replace(true);
-        let polled = self.0.as_mut().poll(context);
-        OUT_OF_STEP.set(was);
-        polled
+        let _entered = OutOfStepScope::enter();
+        self.0.as_mut().poll(context)
     }
+}
+
+/// Counts the requests started on this thread as out of step (`out_of_step`) until it is
+/// dropped, which restores what was counted before, a panic unwinding through it too. Hold it
+/// only across code that does not await: another task polled on the thread meanwhile would be
+/// counted with it.
+pub struct OutOfStepScope(bool);
+
+impl OutOfStepScope {
+    pub fn enter() -> Self {
+        Self(OUT_OF_STEP.replace(true))
+    }
+}
+
+impl Drop for OutOfStepScope {
+    fn drop(&mut self) {
+        OUT_OF_STEP.set(self.0);
+    }
+}
+
+/// Whether requests started now on this thread count as out of step (`out_of_step`).
+pub fn is_out_of_step() -> bool {
+    OUT_OF_STEP.get()
 }
 
 pub async fn ask<T>(

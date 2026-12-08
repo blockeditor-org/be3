@@ -170,7 +170,7 @@ test (Rust, in process)
    Settled, from the executor, lists, and `Program::busy` reports it, each reason naming the
    instance, the op or the timer. Delete each hand-written reason it covers (be-host-runtime's
    `Runtime::busy`; be-host's `own_busy` but `session_ending`; the stack's while it runs as an
-   instance). Done when: the host tests pass, and a test that holds an op open between two of
+   instance, `Shared::starting` among them, which counts the stack's tasks until they first run). Done when: the host tests pass, and a test that holds an op open between two of
    be-wasm-root-testing's instances sees the host busy naming it. Touches those crates, be-host,
    guides/running/drive.md (what busy means).
 
