@@ -334,6 +334,7 @@ impl Camera {
             },
             time: None,
             modifiers: Modifiers::NONE,
+            over: None,
         })
     }
 
@@ -868,6 +869,7 @@ impl Cameras {
                         },
                         time: None,
                         modifiers: Modifiers::NONE,
+                        over: None,
                     })
                 })
                 .collect();
