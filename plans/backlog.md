@@ -284,3 +284,21 @@ Left from plans/host_as_platform_adapter.md's step 4a (be-sdk-root's `stack.rs`,
 - `in_step_due` moves a stopped clock to the earliest of every granted sleep
   (`Root::pending_sleeps`), editors' timers included, not only the stack's in-step work. Done when:
   the stack's instance names its own next due work, and `synced` steps only to that.
+
+## 65. The server requests the block client awaits
+
+Left from plans/a_deterministic_test_host.md's step on the client's requests (be-block-client,
+be-host-stack):
+- A connection is declared lost on real time (`ANSWER_WAIT` + `PONG_WAIT`, about 25 s), so
+  `a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost` waits
+  that long each run. Done when: the client's clock in be-host follows the frame clock, and the
+  test moves it past the wait with drive.
+- `Connection::join` asks for a session on the `net::Peer` below the counting `Caller`, so
+  `settle` does not wait for a hosted block's join. Done when: it is counted, or
+  guides/blocks/client.md says why not.
+- Reads after some pushes are still counted though they read whole things again (`MailboxChanged`
+  to `account_notices` and `contacts`, `MutesChanged` to `mutes`, `Roots` to `owner_offers`,
+  `KeysChanged` to `relearn_locked`): harmless while the server answers, but each holds `settle`
+  until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
+- `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
+  awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
