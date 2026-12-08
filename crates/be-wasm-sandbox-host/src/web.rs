@@ -248,7 +248,9 @@ fn milliseconds(at: std::time::Instant) -> f64 {
     let now = Reflect::get(&js_sys::global(), &"performance".into())
         .ok()
         .and_then(|performance| {
-            let origin = Reflect::get(&performance, &"timeOrigin".into()).ok()?.as_f64()?;
+            let origin = Reflect::get(&performance, &"timeOrigin".into())
+                .ok()?
+                .as_f64()?;
             let now = Reflect::get(&performance, &"now".into())
                 .ok()?
                 .dyn_into::<js_sys::Function>()
@@ -435,6 +437,11 @@ impl Instance {
             return Some("frames wait for it to start");
         }
         self.worker.unsettled()
+    }
+
+    /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
+    pub fn awaited(&self) -> Vec<String> {
+        self.worker.awaited()
     }
 
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.

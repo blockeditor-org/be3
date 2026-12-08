@@ -603,6 +603,12 @@ impl Root {
         self.core.take_app_steps()
     }
 
+    /// The awaited ops open between the root, its host and the instances it spawned
+    /// (`Core::awaited`).
+    pub fn awaited(&self) -> Vec<String> {
+        self.core.awaited()
+    }
+
     /// Why the apps the root spawned have something in flight, if they do
     /// (`Core::apps_unsettled`).
     pub fn apps_unsettled(&self) -> Option<&'static str> {

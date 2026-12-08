@@ -99,6 +99,7 @@ fn storage_dir() -> Option<PathBuf> {
 
 beui_host_window::main! {
     async fn main() -> Result<(), Box<dyn Error>> {
+        install_op_kinds();
         #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
         return run(take_dev_token()).await;
         #[cfg(target_os = "android")]
@@ -106,6 +107,27 @@ beui_host_window::main! {
         #[cfg(target_arch = "wasm32")]
         return run_web().await;
     }
+}
+
+/// Tells every op relayed between the host, the root and the instances they run apart by its
+/// method, as awaited or standing (`be_wasm_ops::open`): the methods of every interface they
+/// speak.
+fn install_op_kinds() {
+    let mut interfaces = be_sdk_api::editor_app::interfaces();
+    interfaces.extend([
+        be_sdk_type_api::host::METHODS,
+        be_sdk_type_api::replicas::METHODS,
+        be_wasm_stack_api::stack::METHODS,
+        be_wasm_stack_api::services::METHODS,
+        be_wasm_root_api::host::METHODS,
+        be_wasm_root_api::input::METHODS,
+        be_wasm_root_api::frames::METHODS,
+        be_wasm_root_api::paintings::METHODS,
+        be_wasm_capabilities_api::net::METHODS,
+        be_wasm_capabilities_api::timers::METHODS,
+        be_wasm_sandbox_api::embed::METHODS,
+    ]);
+    be_wasm_ops::open::Kinds::of(interfaces).install();
 }
 
 /// Takes the dev workspace's token out of the environment, so the programs and terminals
@@ -353,6 +375,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: beui_host_window::AndroidApp) {
+    install_op_kinds();
     let assets = android.clone();
     be_host_stack::discovery::use_assets(move |path| {
         use std::io::Read;

@@ -202,6 +202,10 @@ struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
+    /// Where the frame clock is held while drive's clock is stopped (`Root::hold_clock`): a
+    /// granted instance's sleep counts as work once it is due by it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    clock_held: Option<Instant>,
     /// What the editors it serves for the root watch of its own stack's published interfaces.
     served_watching: be_host_blocks::forwarded::ServedWatching,
     /// How many roots it started, which names the one it runs now.
@@ -353,6 +357,7 @@ impl RootShell {
             origin: None,
             next: None,
             owes: Vec::new(),
+            clock_held: None,
             clock: FrameClock::default(),
             pass: 0,
             stopped,
@@ -511,7 +516,8 @@ impl RootShell {
         };
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
-        root.hold_clock(context.clock_stopped().then(|| context.now()));
+        self.clock_held = context.clock_stopped().then(|| context.now());
+        root.hold_clock(self.clock_held);
         let origin = *self.origin.get_or_insert_with(Instant::now);
         let since = |at: Instant| at.saturating_duration_since(origin);
         self.clock.begin_frame(
@@ -979,8 +985,27 @@ impl beui::native::Program for RootShell {
         if self.core.root_session_pending {
             busy.push("the session's block is not listed yet".to_owned());
         }
-        if let Some(why) = self.root.as_ref().and_then(Root::apps_unsettled) {
-            busy.push(format!("the root's apps are not settled: {why}"));
+        if let Some(root) = &self.root {
+            if let Some(why) = root.apps_unsettled() {
+                busy.push(format!("the root's apps are not settled: {why}"));
+            }
+            busy.extend(root.awaited());
+            // A sleep counts once it is due on the frame clock: until then it is a timer, which
+            // only time passing ends. On the page each worker keeps its own.
+            #[cfg(not(target_arch = "wasm32"))]
+            let now = self.clock_held.unwrap_or_else(Instant::now);
+            #[cfg(not(target_arch = "wasm32"))]
+            let due = root
+                .pending_sleeps()
+                .into_iter()
+                .filter(|at| *at <= now)
+                .count();
+            #[cfg(not(target_arch = "wasm32"))]
+            if due > 0 {
+                busy.push(format!(
+                    "{due} sleep(s) of the root's instances are due on the frame clock"
+                ));
+            }
         }
         #[cfg(target_arch = "wasm32")]
         if let Some(why) = self.surfaces.busy(self.root.as_ref()) {

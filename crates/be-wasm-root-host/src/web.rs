@@ -950,6 +950,12 @@ impl Root {
         self.shared.core.borrow().apps_unsettled()
     }
 
+    /// The awaited ops open between the root, its host and the instances it spawned
+    /// (`Core::awaited`).
+    pub fn awaited(&self) -> Vec<String> {
+        self.shared.core.borrow().awaited()
+    }
+
     /// Whether a frame is being drawn: the root waits for its children, or for its deadline.
     pub fn drawing(&self) -> bool {
         self.shared.core.borrow().drawing()
