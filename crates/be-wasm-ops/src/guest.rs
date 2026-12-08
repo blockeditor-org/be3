@@ -92,6 +92,14 @@ impl ReadyQueue {
         }
     }
 
+    fn is_empty(&self) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .order
+            .is_empty()
+    }
+
     fn pop(&self) -> Option<u64> {
         let mut ready = self
             .0
@@ -230,6 +238,17 @@ impl Executor {
     /// (`enter`) that sends frames calls it, so a step takes them.
     pub fn set_waker(&self, wake: impl Fn() + 'static) {
         *self.inner.wake.borrow_mut() = Some(Box::new(wake));
+    }
+
+    /// Asks the guest's host for a step (`set_waker`) when a task was woken since the last
+    /// `step` or `enter` settled: woken by work done outside both (a channel sent on between
+    /// steps), it would otherwise wait for whatever next asks for a step.
+    pub fn ask_for_woken(&self) {
+        if !self.inner.ready.is_empty()
+            && let Some(wake) = &*self.inner.wake.borrow()
+        {
+            wake();
+        }
     }
 
     /// Runs `run` with this executor current and settles what it started. Frames the work sent
