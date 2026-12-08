@@ -14,10 +14,6 @@ use crate::sight::Sight;
 pub(crate) struct Placements {
     held: NodeMap<Placing>,
     children: NodeMap<Vec<NodeId>>,
-    /// The parent that placed each node last: a node a portal placed under another parent
-    /// since (in another of the document's windows) is that one's, and its old parent's layout
-    /// no longer drops it (`dropped_children`).
-    parents: NodeMap<NodeId>,
     /// The nodes placed so far in this layout, in order: a node's children are those placed
     /// after its base (`base`).
     placing: Vec<NodeId>,
@@ -60,7 +56,6 @@ impl Placements {
     /// Forgets `id`'s placement, answering the children it placed.
     pub(crate) fn drop(&mut self, id: NodeId) -> Vec<NodeId> {
         self.held.remove(&id);
-        self.parents.remove(&id);
         self.children.remove(&id).unwrap_or_default()
     }
 
@@ -94,13 +89,9 @@ impl Placements {
     }
 
     /// Takes the children `id` placed since `base` as the ones it places now, answering those
-    /// it placed before and no longer does, but for one another parent placed since.
+    /// it placed before and no longer does.
     pub(crate) fn dropped_children(&mut self, id: NodeId, base: usize) -> Vec<NodeId> {
-        for child in &self.placing[base..] {
-            self.parents.insert(*child, id);
-        }
         let placed = &self.placing[base..];
-        let parents = &self.parents;
         let dropped: Vec<NodeId> = match self.children.get(&id) {
             Some(held) if held.as_slice() == placed => return Vec::new(),
             Some(held) => {
@@ -108,7 +99,6 @@ impl Placements {
                 held.iter()
                     .copied()
                     .filter(|child| !kept.contains(child))
-                    .filter(|child| parents.get(child).is_none_or(|parent| *parent == id))
                     .collect()
             }
             None => Vec::new(),
@@ -118,6 +108,3 @@ impl Placements {
         dropped
     }
 }
-
-#[cfg(test)]
-mod tests;
