@@ -1611,15 +1611,36 @@ pub(crate) mod scope {
             }) {
                 return self.task.as_mut().poll(context);
             }
-            let swap = || {
-                HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *cell.borrow_mut()))
-            };
+            let _entered = Entered::enter(cell);
+            self.task.as_mut().poll(context)
+        }
+    }
+
+    /// The scope `cell` holds, swapped into `HERE` and marked `POLLED` until dropped, which puts
+    /// back what was there before, a panic unwinding through the poll too.
+    struct Entered {
+        cell: Rc<RefCell<Option<Here>>>,
+        outer: Option<Rc<RefCell<Option<Here>>>>,
+    }
+
+    impl Entered {
+        fn enter(cell: Rc<RefCell<Option<Here>>>) -> Self {
             let outer = POLLED.with_borrow_mut(|polled| polled.replace(Rc::clone(&cell)));
-            swap();
-            let polled = self.task.as_mut().poll(context);
-            swap();
+            let entered = Self { cell, outer };
+            entered.swap();
+            entered
+        }
+
+        fn swap(&self) {
+            HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *self.cell.borrow_mut()));
+        }
+    }
+
+    impl Drop for Entered {
+        fn drop(&mut self) {
+            self.swap();
+            let outer = self.outer.take();
             POLLED.with_borrow_mut(|polled| *polled = outer);
-            polled
         }
     }
 
@@ -1736,6 +1757,8 @@ fn schedule() {
             .is_some_and(|here| !std::mem::replace(&mut here.scheduled, true))
     });
     if spawn {
+        // Not through the worker's `Tasks` (`Shared::starting`): it publishes, asking the
+        // server nothing.
         crate::platform::spawn_local(async {
             HERE.with(|here| {
                 if let Some(here) = here.borrow_mut().as_mut() {

@@ -1296,6 +1296,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         .set_all(reads);
     let _worker = crate::seen::Worker::enter(&shared, &handover);
     let closing = Arc::clone(&shared);
+    // Not one of `Tasks`': it only waits for the stack to stop, and asks the server nothing.
     platform::spawn_local(async move {
         let _ = stopped.await;
         let connection = closing
@@ -1937,7 +1938,10 @@ impl Session<'_> {
                             |block| in_session(replicas, block),
                         );
                         crate::joining::heard(peer, shared, &self.tasks.0, event.as_ref());
-                        heard(peer, shared, &self.tasks.0, event).await;
+                        // What a push asks to read again is out of step, not busy: what it
+                        // changes shows once read, which a driver waits for with `wait`.
+                        be_block_client::out_of_step(heard(peer, shared, &self.tasks.0, event))
+                            .await;
                         if keyed {
                             self.unlock(peer, shared).await;
                             self.tasks.0.drain_missed(peer, shared);
@@ -2397,15 +2401,20 @@ impl Session<'_> {
         self.changed.notify_all();
         crate::changes::wake();
         self.drained_at = self.config.clock.now();
-        self.tasks.0.sync(peer, shared);
-        want_open(shared, &self.wanted.blocks());
-        relist(shared);
-        spawn_listings(peer, shared, &self.tasks.0);
-        self.tasks.0.contacts(peer, shared);
-        self.tasks.0.mutes(peer, shared);
-        self.tasks.0.owner_offers(peer, shared);
-        self.tasks.0.account_notices(peer, shared);
-        self.tasks.0.storage(peer, shared);
+        {
+            // Catching up on a new connection is out of step (`arriving`): what it reads again
+            // keeps showing what it held meanwhile.
+            let _out_of_step = be_block_client::OutOfStepScope::enter();
+            self.tasks.0.sync(peer, shared);
+            want_open(shared, &self.wanted.blocks());
+            relist(shared);
+            spawn_listings(peer, shared, &self.tasks.0);
+            self.tasks.0.contacts(peer, shared);
+            self.tasks.0.mutes(peer, shared);
+            self.tasks.0.owner_offers(peer, shared);
+            self.tasks.0.account_notices(peer, shared);
+            self.tasks.0.storage(peer, shared);
+        }
         self.rejoin = true;
         self.in_arrive = true;
         self.settle_outbox().await;
@@ -2424,6 +2433,7 @@ impl Session<'_> {
         self.replicas.follow_logs((peer, shared));
         // Redactions pushed while this device was away are told again, so search and open
         // replicas drop what they took (`Peer::catch_up_redactions`).
+        let catching_up = be_block_client::OutOfStepScope::enter();
         let caught_up = Arc::clone(peer);
         self.tasks
             .0
@@ -2434,6 +2444,7 @@ impl Session<'_> {
         self.tasks.0.spawn(async move {
             let _ = trading.trade_account_heads().await;
         });
+        drop(catching_up);
         self.versions.reconnected();
         shared
             .lock()
@@ -3312,10 +3323,10 @@ impl Ran<'_> {
                 crate::changes::wake();
                 false
             }
-            // Not a task of the worker's: its end changes nothing the worker keeps.
+            // Its end changes nothing else the worker keeps.
             Command::SetMute { block, mode, reply } => {
                 let (peer, shared) = (Arc::clone(self.peer), Arc::clone(self.shared));
-                platform::spawn_local(async move {
+                self.tasks.spawn(async move {
                     let set = peer.set_mute(block, mode).await;
                     if set.is_ok() {
                         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3338,7 +3349,7 @@ impl Ran<'_> {
             }
             Command::Push(command) => {
                 let peer = Arc::clone(self.peer);
-                platform::spawn_local(async move {
+                self.tasks.spawn(async move {
                     match command {
                         PushCommand::Key(reply) => {
                             reply.send(peer.push_key().await.map_err(|error| error.to_string()))
@@ -5463,6 +5474,23 @@ pub(super) struct Tasks {
     storage: std::rc::Rc<std::cell::RefCell<Option<tokio::sync::oneshot::Sender<()>>>>,
 }
 
+/// A spawned task counted in `Shared::starting` until it first runs, or is dropped unrun (its
+/// session ended).
+struct Starting(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Starting {
+    fn begin(starting: &Arc<std::sync::atomic::AtomicUsize>) -> Self {
+        starting.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self(Arc::clone(starting))
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
 pub(crate) const STORAGE_FAILED: &str =
     "The server stopped saying how much storage this account uses.";
 
@@ -5701,18 +5729,21 @@ impl Tasks {
         });
     }
 
+    /// Runs `task` beside the worker's loop. A task spawned while requests count as out of step
+    /// (`be_block_client::is_out_of_step`: answering a push, reconnecting, a refresh) is out of
+    /// step as a whole. It counts in `Shared::starting` until it first runs or is dropped unrun.
     pub(super) fn spawn(&self, task: impl Future<Output = ()> + 'static) {
         let finished = self.finished.clone();
-        let starting = Arc::clone(&self.starting);
-        starting.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        let mut starting = Some(starting);
-        let mut task = Box::pin(task);
+        let mut starting = Some(Starting::begin(&self.starting));
+        let mut task: std::pin::Pin<Box<dyn Future<Output = ()>>> =
+            match be_block_client::is_out_of_step() {
+                true => Box::pin(be_block_client::out_of_step(task)),
+                false => Box::pin(task),
+            };
         platform::spawn_local(async move {
             std::future::poll_fn(|context| {
                 let polled = task.as_mut().poll(context);
-                if let Some(starting) = starting.take() {
-                    starting.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-                }
+                starting.take();
                 polled
             })
             .await;
@@ -5720,8 +5751,10 @@ impl Tasks {
         });
     }
 
+    /// Reads `block` again: out of step, as it keeps showing what it held meanwhile.
     fn refresh(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
+        let _out_of_step = be_block_client::OutOfStepScope::enter();
         self.spawn(async move { refresh(&peer, &shared, block).await });
     }
 
