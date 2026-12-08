@@ -17,6 +17,44 @@ pub trait Kind: Root + Clone + Default + PartialEq + Layered {}
 
 impl<R: Root + Clone + Default + PartialEq + Layered> Kind for R {}
 
+/// Writes as `be3:stack`'s `write-settings` carries them: each layer's base and wanted settings
+/// as a document's encoding.
+pub fn encode_writes<R: Kind>(
+    writes: Vec<(SettingsLayer, LayerWrite<R>)>,
+) -> Vec<be_wasm_stack_api::SettingsWrite> {
+    writes
+        .into_iter()
+        .map(|(layer, write)| be_wasm_stack_api::SettingsWrite {
+            layer: match layer {
+                SettingsLayer::EveryDevice => be_wasm_stack_api::SettingsLayer::EveryDevice,
+                SettingsLayer::ThisDevice => be_wasm_stack_api::SettingsLayer::ThisDevice,
+            },
+            base: Document::new(&write.base).encode(),
+            wanted: Document::new(&write.wanted).encode(),
+        })
+        .collect()
+}
+
+/// The writes `encode_writes` made, or why not: one whose settings are not `R`'s.
+pub fn decode_writes<R: Kind>(
+    writes: Vec<be_wasm_stack_api::SettingsWrite>,
+) -> Result<Vec<(SettingsLayer, LayerWrite<R>)>, String> {
+    let decoded = |bytes: &[u8]| Some(Document::<R>::decode(bytes).ok()?.root());
+    writes
+        .into_iter()
+        .map(|write| {
+            let layer = match write.layer {
+                be_wasm_stack_api::SettingsLayer::EveryDevice => SettingsLayer::EveryDevice,
+                be_wasm_stack_api::SettingsLayer::ThisDevice => SettingsLayer::ThisDevice,
+            };
+            let base = decoded(&write.base)?;
+            let wanted = decoded(&write.wanted)?;
+            Some((layer, LayerWrite { base, wanted }))
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| format!("a write's settings are not {} settings", R::NAME))
+}
+
 /// Where the layers' blocks are read and written: the host's block stack (`Stack`), or a
 /// test's blocks.
 pub trait LayerBlocks {

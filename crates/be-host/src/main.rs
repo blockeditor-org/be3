@@ -627,6 +627,13 @@ struct HostCore {
     /// Whether a root guest shows the host in place of its own UI (`--root=APP`): the host
     /// opens no editor of the session's own, which the root embeds (root.rs).
     under_root: bool,
+    /// Whether the root reaches the block stack through its instance, which holds the settings
+    /// the host applies itself: its writes to them then go to the root
+    /// (`settings_for_root`) rather than to its own stack.
+    settings_through_root: bool,
+    /// The host's writes to the settings it applies itself, for the root to relay to the stack's
+    /// instance (`host.settings-writes`), until the root's shell takes them.
+    settings_for_root: Vec<(be_wasm_root_api::SettingsKind, Vec<be_wasm_root_api::SettingsWrite>)>,
     /// Whether the organization's blocks are open under a root but the stack does not list the
     /// session's block yet: the host is busy until it does, so the root shows it.
     #[cfg(not(target_os = "android"))]
@@ -960,6 +967,8 @@ impl HostCore {
             login_session_mode: false,
             desktop: false,
             under_root: false,
+            settings_through_root: false,
+            settings_for_root: Vec::new(),
             #[cfg(not(target_os = "android"))]
             root_session_pending: false,
             #[cfg(not(target_os = "android"))]
@@ -2253,7 +2262,7 @@ impl HostCore {
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
             let edits = display::revert(&self.host_state, self.display.landing());
-            self.display.commit(&self.host_state, edits);
+            self.write_display(edits);
             prompt = display::prompt(now);
         }
         self.display_round = match prompt {
@@ -2282,7 +2291,7 @@ impl HostCore {
             Some(_) => None,
         };
         let write = landing.write(layer, |own| setting.set(own, next));
-        self.display.commit(&self.host_state, vec![write]);
+        self.write_display(vec![write]);
     }
 
     fn answer_display(&mut self, round: u64, keep: bool) {
@@ -2296,8 +2305,27 @@ impl HostCore {
             true => display::keep(&self.host_state, self.display.landing()),
             false => display::revert(&self.host_state, self.display.landing()),
         };
-        self.display.commit(&self.host_state, edits);
+        self.write_display(edits);
         self.display_round = None;
+    }
+
+    /// Writes `writes` to the display settings: through the root to the stack's instance while
+    /// it reaches one (`settings_through_root`), which holds them and has the host apply what it
+    /// holds (`apply-settings`); else to the host's own stack, applying them at once.
+    fn write_display(
+        &mut self,
+        writes: Vec<(
+            be_block_content::SettingsLayer,
+            be_host_core::held_settings::LayerWrite<DisplaySettings>,
+        )>,
+    ) {
+        match self.settings_through_root {
+            true => self.settings_for_root.push((
+                be_wasm_root_api::SettingsKind::Display,
+                be_host_core::held_settings::encode_writes(writes),
+            )),
+            false => self.display.commit(&self.host_state, writes),
+        }
     }
 
     fn crashed(&mut self, report: String) {
