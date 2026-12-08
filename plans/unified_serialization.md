@@ -115,10 +115,11 @@ examples.
      until 5a: `Session`, `Summary`, `Key`, `Wrap`, `Outbox`, `Unsent`, `Listing`,
      `ListingEntry`, `LogEntry`, the journal rows and `Unsure`. Depends on: 5a.
 
-   Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (plans/be3_gpu_is_wasi_webgpu.md
-   step 1), by its own tests, and by the tests of its glue, which stay as they are:
-   be-wasm-ops-local-test and be-wasm-ops' `#[cfg(test)]` `generate!` on `test-wit` (`src/lib.rs`).
-   plans/a_component_model_boundary.md step 2 then deletes the generator with those two.
+   Done when be-wasm-ops-bindgen is used only by be-wasm-gpu-abi (its async calls' ticket
+   lowering, plans/deferred/wasi_webgpu_async.md), by its own tests, and by the tests of its
+   glue, which stay as they are: be-wasm-ops-local-test and be-wasm-ops' `#[cfg(test)]`
+   `generate!` on `test-wit` (`src/lib.rs`). plans/deferred/wasi_webgpu_async.md step 2 then
+   deletes the generator with those two.
 6. **Opening the protocols' enums.** Every converted enum is `#[schema(closed)]` for now, as
    WIT's were; this opens them (a `#[schema(unknown)] Other(UnknownVariant)` case), since hosts,
    apps, type modules and servers ship separately, and handles `Other` wherever one is matched:
@@ -152,20 +153,7 @@ examples.
    be-host-core's `secrets.rs` (and be-host's `ui/dialogs.rs` until it is deleted) makes a
    secret from before it is one: the recovery words it joins, the `format!("Bearer {}")` of a
    new agent, and its `created.bundle`.
-10. **Types keyed by module path.** The lockfile and frozen records key types by name, since
-    the derive cannot know its type's module path, so two `Schema` types of one name in a crate
-    are refused (be-wasm-schema-lock); descriptors key by path. The user prefers the path:
-    be-tool-fix-rust-source reads whole files, so it can work it out from the file's place in
-    the crate and the inline `mod`s around the type (a `#[path]` attribute aside). Done when the
-    lockfile and frozen records key by module path, with a test of two same-named types in one
-    crate. If that proves hard or makes the tool slow, keying by name is accepted and this step
-    is dropped.
-11. **One-byte keys for small ids.** A key is a varint of `id << 6 | flags | wire`, so only ids 0
-    and 1 fit in one byte (protobuf's fit 1 to 15). Done when the key layout is reworked so the
-    common small ids take one byte (fewer bits for flags that are rarely set, such as an escape
-    form for `no_copy` and `critical`, or fewer wire types), with its size measured on the
-    stored and wire forms before and after.
-12. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
+10. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
     - the outer message every top-level value (a stored document's root, a protocol message) is
       a field of, so a root can migrate as a field does, and which changes every top-level
       encoding;
@@ -178,6 +166,18 @@ examples.
     - checking each recorded descriptor of a frozen type, not only the first and the last, since
       data written by a version in between is checked against a later build only as far as the
       rules are transitive, which nothing proves;
+    - types keyed by module path: the lockfile and frozen records key types by name, since the
+      derive cannot know its type's module path, so two `Schema` types of one name in a crate
+      are refused (be-wasm-schema-lock); descriptors key by path. The user prefers the path:
+      be-tool-fix-rust-source reads whole files, so it can work it out from the file's place in
+      the crate and the inline `mod`s around the type (a `#[path]` attribute aside), with a test
+      of two same-named types in one crate. If that proves hard or makes the tool slow, keying
+      by name is accepted;
+    - one-byte keys for small ids: a key is a varint of `id << 6 | flags | wire`, so only ids 0
+      and 1 fit in one byte (protobuf's fit 1 to 15). Rework the layout so the common small ids
+      take one byte (fewer bits for flags that are rarely set, such as an escape form for
+      `no_copy` and `critical`, or fewer wire types), measured on the stored and wire forms
+      before and after, beside the fixed-width numbers above;
     - migrations: a breaking change to a frozen type, made with code on the member,
       `#[schema(migrate(from = PersonV1, with = person_from_v1))]`. The lockfile retires the old
       id, keeping its type, and gives the new type a new, must-understand id; a frozen retype is

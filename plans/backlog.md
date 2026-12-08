@@ -199,11 +199,13 @@ test that two changes far apart leave the text between them untouched.
 
 ## 59. Audits
 
-- **Crypto for simplicity and security.** Read the block stack's cryptography (be-block-keys,
-  sealing, signed access, escrow, pairing) for anything that could be simpler or is unsafe:
-  parallel ways to do one thing, hand-rolled constructions where a standard one fits, keys used
-  for two purposes, missing domain separation. Done when: findings fixed or written as backlog
-  items, and guides/blocks/keys.md current.
+- **Crypto as small and simple as it can be.** None of the block stack's cryptography
+  (be-block-keys, sealing, signed access, escrow, pairing) has been reviewed yet; it is made as
+  small and simple as it can be before it is frozen and properly reviewed, so this is ordinary
+  simplification work. Look for parallel ways to do one thing, hand-rolled constructions where a
+  standard one fits, keys used for two purposes and missing domain separation, and fix what is
+  unsafe along the way. Done when: findings fixed or written as backlog items, and
+  guides/blocks/keys.md current.
 
 ## 60. Flaky host tests
 

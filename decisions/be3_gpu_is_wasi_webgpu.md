@@ -59,9 +59,10 @@ ABI, natively and in the browser, with no component runtime and nothing wrapping
   later wasi:webgpu").
 - It uses WASI 0.3's `async` funcs, `future` and `stream`, whose canonical ABI needs
   built-ins (waitable sets, subtasks, streams, futures, `task.return`) that a component runtime
-  provides and V8 does not: both hosts implement them (plan step 1b). Until they do, async
-  calls keep a ticket lowering of our own, so until then an app's binary runs only on our
-  hosts.
+  provides and V8 does not: both hosts are to implement them
+  (plans/deferred/wasi_webgpu_async.md, set aside until that ABI stops changing). Until they
+  do, async calls keep a ticket lowering of our own, so until then an app's binary runs only on
+  our hosts.
 - Lifting and lowering by the canonical ABI is ours to write and keep to the spec, natively
   and in the shim's JS.
 - It has no `copyExternalImageToTexture` or external textures. Both stay deferred

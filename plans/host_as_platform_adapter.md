@@ -15,6 +15,9 @@ Why:
   (guides/app_libraries.md), which already runs on every platform. Afterwards only the wasm copy
   is left.
 - A small native host is less code to port and check per platform.
+- A feature is built once against the host's contract rather than once per platform: be-host is
+  the operating system and be-root the app, compiled once and the same everywhere, so the app
+  holds no platform-gated code and no feature has a second implementation for one platform.
 
 This plan adds no security boundary. Every guest is trusted, as every app is today
 (decisions/plugins_are_trusted_for_now.md), and the host keeps only the per-app rules it already
@@ -66,7 +69,8 @@ What be-host keeps once `src/ui` and `src/compositor` are gone:
 - The platform adapters: winit, DRM, Android and the web page, with window state, input
   normalization, the clipboard, IME and file drags. Today they are beui's runner
   (`beui_host_window::run_program`, with `RootShell` as the program, handing the platform's raw
-  input to the root through beui's `Program::input`); step 31a leaves them carrying no beui.
+  input to the root through beui's `Program::input`); plans/beui_platforms_stand_alone.md leaves
+  them carrying no beui.
 - Compositing the layer list the root answers each frame (The layer list, below): natively a
   wgpu pass that draws each layer's texture as a quad (`beui::native::compose`, in
   `src/root/window.rs`, redrawing only the area that changed), on the web a canvas per layer in
@@ -633,10 +637,14 @@ Each step lands on its own.
 
 31. **Strip the host.** In three parts.
 
-   31a. **be-host links no beui.** Depends on steps 16 and 29, plans/beui_platforms_stand_alone.md
-   and plans/beui_platform_drm_split.md, which leave the platform adapters carrying no beui.
-   be-host drops beui's widgets, text and fonts, and links no beui at all. Touches be-host and the
-   be-host-* crates that still link beui.
+   31a. **What beui be-host still links.** Depends on steps 16 and 30,
+   plans/beui_platforms_stand_alone.md and plans/beui_platform_drm_split.md, which leave the
+   platform adapters carrying no beui and Space in a guest. Dropping beui from be-host is not a
+   goal of its own, and no work is done only for it: what beui be-host no longer uses after
+   those plans goes from its dependencies, and what it still uses (its compositing pass, say)
+   stays. A rule in buck/cargo/layers.bzl (guides/repository.md) keeps
+   `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
+   UI is built in the host again. Touches be-host and the be-host-* crates.
 
    31b. **The block stack leaves be-host.** Depends on steps 8 and 16. Delete be-host-stack's
    native thread, tokio runtime, rustls, tungstenite and ureq path, its browser path (`web.rs`,

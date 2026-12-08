@@ -71,24 +71,33 @@ radius, border, translate, rotate, opacity):
   - `EmptyState` (title, message, action, a loading form).
 - One `Button` with a `role` (primary, normal, destructive, cancel, matching `ActionRole`) and an
   optional `menu` or `popover`, replacing `ButtonVariant`, `ButtonSize`, `MenuButton`,
-  `SplitButton` and the button half of `Popover`. Quietness comes from context: a button in a
-  toolbar is plain. Density comes from `provide_density`.
+  `SplitButton` and the button half of `Popover`. Its look follows its role, not where it is
+  placed. Density comes from `provide_density`.
 - One `Toolbar` of actions with a placement (top, floating, docked), replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
-- One `Choice` with a style (tabs, segments, radios, menu). No style changes into another with
-  the width (decisions/beui_tabs_do_not_collapse.md): `Collapsing` and `FirstFit` are gone, tabs
-  that don't fit scroll along their row, and segments ellipsize their labels.
-- No public prop takes `f32`, `Pos2`, `Rect`, `Color`, `Easing` or `Spring`:
-  - dialogs are small, medium or large;
+- `Tabs`, `SegmentedControl` and `RadioGroup` stay components of their own, on shared parts
+  (plans/beui_unstyled_parts.md step 5). None changes into another with the width
+  (decisions/beui_tabs_do_not_collapse.md): `Collapsing` and `FirstFit` are gone, tabs that
+  don't fit scroll along their row, and segments ellipsize their labels.
+- Semantic forms replace the geometry where a concept has one:
+  - dialogs are small, medium or large, and the exported pixel consts (`DIALOG_WIDTH`,
+    `PICKER_WIDTH`, `SHEET_STOPS`, ...) go;
   - sheets take detents;
-  - popovers, tooltips and selects are anchored to a node;
-  - a search list fills or takes a `Size`.
+  - popovers, tooltips, selects and context menus are anchored to a node or open at the pointer
+    that opened them, with no coordinates; a popover on a spot in a canvas takes a point in that
+    canvas's coordinates;
+  - a search list fills or takes a `Size`;
+  - interaction state is never a prop (`RowFace`'s `hovered`, Button's `capture_presses` and
+    `press_focus`).
+
+  Props whose number is the honest value stay as they are.
 - Spacing names a relationship: related, group, section. Every `Space`-taking public prop takes
   it.
 - `ColorRole` is intent only, plus `Custom` for content colours. The state shades, and faces such
   as `RowFace`, `ButtonFace`, `TreeRowFace` and `ButtonVariant::fill`, are private.
 - A test in beui-components-styled walks the public API (rustdoc JSON, or a list each module
-  registers) and fails on a forbidden type outside `beui::canvas`.
+  registers) and fails on what this plan removed from it: the faces, the state shades and the
+  primitives' re-exports.
 - be-app-map's `SELECTION_COLOR` uses `Accent`; `TextStyle::PARAGRAPH` is renamed for what it is.
 - `guides/beui/components.md`'s styled sections and `guides/adding_an_app.md` describe the API of
   intent.
@@ -101,7 +110,8 @@ radius, border, translate, rotate, opacity):
      missing component, noted in the PR.
 2. **Faces private.** `RowFace`, `TreeRowFace` and `ButtonVariant::fill` leave the
    public API.
-3. **The public API test,** with an allow list that the later steps empty. Depends on: step 2.
+3. **The public API test,** for the faces and the primitives' re-exports, extended to the
+   state shades by step 8. Depends on: steps 1 and 2.
 4. **`Page`, `Section`, `Form` and `Field`.** Move every app, including be-app-settings'
    `SettingsSection` and the controls of `SettingsRow`, which are a `Field` in a `Form` if
    that fits the code (otherwise `SettingsRow` stays, and the PR says why).
@@ -116,12 +126,15 @@ radius, border, translate, rotate, opacity):
    `tabs_collapse_into_a_select_when_their_container_is_narrow` with one showing narrow tabs
    scroll, and accept the paintings. Touches beui-components-styled, beui-components-unstyled,
    beui-demo, beui-host's tests.
-7. **One `Button`, one `Toolbar`, one `Choice`.** `Choice` takes a style (tabs, segments,
-   radios, menu); `Tabs`, `SegmentedControl` and `RadioGroup` become its styles. Depends on:
-   step 6; plans/beui_unstyled_parts.md steps 2 (menus and the roving `Toolbar`) and 5
-   (`Select` and `Choice` as parts).
-8. **Semantic sizes, anchors and detents.** Relationship spacing and intent-only colour roles;
-   be-app-map's `SELECTION_COLOR` and `TextStyle::PARAGRAPH` with them.
+7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
+   and the toolbar with a placement; every app moves. `Tabs`, `SegmentedControl` and
+   `RadioGroup` stay, rebuilt on the shared parts of plans/beui_unstyled_parts.md step 5.
+   Depends on: step 6; plans/beui_unstyled_parts.md steps 2 (menus and the roving `Toolbar`)
+   and 5 (`Select` and `Choice` as parts).
+8. **Semantic sizes, anchors and detents.** Dialog sizes, detents, anchoring to a node, at the
+   pointer or at a canvas point; relationship spacing and intent-only colour roles, with the
+   state shades added to step 3's test; be-app-map's `SELECTION_COLOR` and
+   `TextStyle::PARAGRAPH` with them.
    Depends on: plans/beui_unstyled_parts.md steps 2 and 3 (anchored popups, dialogs and sheets
    as parts).
 9. **`EmptyState`,** and moving be-app-settings onto the settings components left. Depends on:
@@ -129,9 +142,8 @@ radius, border, translate, rotate, opacity):
 10. **Guides.** `guides/beui/components.md`'s styled sections and `guides/adding_an_app.md`
     describe the API of intent. Depends on: steps 1 to 9.
 
-## Open
+## Kept
 
-- Whether apps keep `Frame` and `List` in styled at all once `Page`, `Section`, `Form` and
-  `ItemList` exist, or reach them only through `beui::canvas`. Lists would keep their props
-  (decisions/beui_list_props_over_row_column_aliases.md) with relationship spacing, and no
-  fills, radii or borders; the counts after step 5 should decide.
+- `Frame` and `List` stay in styled for layout `Page`, `Section`, `Form` and `ItemList` do not
+  cover. Lists keep their props (decisions/beui_list_props_over_row_column_aliases.md), with
+  relationship spacing once step 8 lands.

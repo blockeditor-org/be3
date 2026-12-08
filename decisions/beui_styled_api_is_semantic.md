@@ -6,22 +6,28 @@ the API.
 
 - Components and props state intent: a page, a section, a form field with its label, a list of
   items with an accessory, an empty state, a toolbar of actions, one choice among several, a
-  button's role (primary, normal, destructive, cancel). The styled layer decides padding, widths,
-  how a choice is shown when there is no room, and how quiet a button is in a toolbar.
-- No public prop takes pixels, points, rectangles, colours, easings or springs. Sizes are
-  semantic (a dialog is small, medium or large; a sheet has detents); spacing names a
-  relationship (related, group, section) a terminal could turn into cells; a popover is anchored
-  to a node, not a rectangle.
+  button's role (primary, normal, destructive, cancel). The styled layer decides padding, widths
+  and how a choice is shown when there is no room. A button's look follows its role, which the
+  app states, not where it is placed.
+- Where a concept has a semantic form, the prop takes it rather than geometry: a dialog is small,
+  medium or large; a sheet has detents; spacing names a relationship (related, group, section) a
+  terminal could turn into cells; a popover, tooltip or select is anchored to a node or opens at
+  the pointer that opened it, with no coordinates. A point is right where the place is itself a
+  point: a popover on a spot in a canvas takes it in that canvas's coordinates.
 - Colour roles are intent (background, surface, control, text, muted, accent, danger, warning,
   success, border) plus `Custom` for content colours. Hover and pressed shades are inside faces,
   which are private.
 - Interaction state (hovered, pressed) is never a prop: a terminal or a touch screen has none.
-- One way per concept: one button (with an optional menu or popover), one row, one toolbar, one
-  choice.
+- One way per concept: one button (with an optional menu or popover), one row per role, one
+  toolbar. Tabs, segments and radios stay components of their own, built on shared parts: they
+  differ in role and keyboard behaviour (tabs switch panels, radios set a form's value).
+- `Frame` and `List` stay in styled for layout the semantic components do not cover; lists
+  keep their props (decisions/beui_list_props_over_row_column_aliases.md) with relationship
+  spacing.
 - Custom-drawn content is the explicit exception: `beui::canvas`
   (decisions/beui_outside_crates_use_only_the_styled_layer.md).
-- A test walks styled's public props and fails on a raw geometric or colour type outside
-  `beui::canvas`, so the bar is checked, not aspired to.
+- A test walks styled's public API and fails on what the plan removed from it (the faces, the
+  state shades, the primitives' re-exports), so those do not come back.
 
 `plans/beui_styled_semantic.md` carries this out.
 
@@ -36,6 +42,13 @@ fix dialog widths in pixels, which is what the audit behind the plan found.
 
 - Tokens alone (decisions/beui_styled_components_take_design_tokens.md, which stays true inside styled; `Space::Md`, `Size::Custom`, `ColorRole::AccentHover`): they make pixels
   symbolic, but they still describe geometry and states, not intent.
+- No public prop taking any number, point, rectangle or colour, checked by a test. A point
+  is the honest prop for a popover on a spot in a canvas, and a blanket ban pushes such cases
+  into workarounds; the semantic forms above cover the cases that have one.
+- A button's quietness from its context (plain in a toolbar): an implicit look surprises; the
+  role says it.
+- One `Choice` whose style is tabs, segments, radios or a menu: they share parts, not a
+  component, since their roles differ.
 - Named aliases for list arrangements (`Row`, `Column`): see
   decisions/beui_list_props_over_row_column_aliases.md. Lists keep their props; what changes is
   that spacing names a relationship.
