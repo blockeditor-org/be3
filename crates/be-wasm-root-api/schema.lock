@@ -352,6 +352,13 @@ struct ProgramEditors
   1 generation
   2 editors
 
+struct StackInStep
+  1 generation
+  2 instance
+
+struct StackStateInStepArgs
+  1 seen
+
 struct StatisticRow
   1 heading
   2 name
@@ -442,3 +449,6 @@ interface input
 
 interface paintings
   1 paintings
+
+interface stack_state
+  1 in_step

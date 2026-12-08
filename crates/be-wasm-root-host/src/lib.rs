@@ -1651,11 +1651,8 @@ impl<G: Inline> Core<G> {
                     if self.in_step.is_some_and(|ticket| ticket.op() == op) =>
                 {
                     if let Some(ticket) = self.in_step.take() {
-                        self.in_step_answered = Some(
-                            ticket
-                                .decode(outcome)
-                                .map_err(|error| format!("{error:?}")),
-                        );
+                        self.in_step_answered =
+                            Some(ticket.decode(outcome).map_err(|error| format!("{error:?}")));
                     }
                 }
                 Incoming::Completed { op, outcome }

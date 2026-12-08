@@ -1027,8 +1027,8 @@ pub fn executor<
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, InvitationRow,
-    InStep, InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
+    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
     MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
     OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
     PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
@@ -1038,10 +1038,10 @@ pub use be_wasm_stack_api::{
     SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
-pub use stack_state::StackInStep;
 pub use host::{
     AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
     HostSettingsBlocks, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
     LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
     ThumbnailAnswer, ViewRect,
 };
+pub use stack_state::StackInStep;

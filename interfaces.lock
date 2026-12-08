@@ -37,3 +37,4 @@ interfaces
   32 be3:block-type/host
   33 be3:block-type/replicas
   34 be3:stack/services
+  35 be3:root/stack_state

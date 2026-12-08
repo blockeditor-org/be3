@@ -481,7 +481,9 @@ pub fn reach_through(reach: Reach) {
     if HURRIED.get() {
         let reached = self::reach();
         be_wasm_ops::guest::spawn(async move {
-            let _ = reached.lifecycle(be_wasm_stack_api::Lifecycle::Hurried).await;
+            let _ = reached
+                .lifecycle(be_wasm_stack_api::Lifecycle::Hurried)
+                .await;
         });
     }
     if let Reach::Instance(before) = before

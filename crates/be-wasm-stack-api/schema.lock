@@ -204,6 +204,12 @@ struct HostedBlock
   2 name
   3 now
 
+struct InStep
+  1 generation
+  2 busy
+  3 unsynced
+  4 connected
+
 struct Invitation
   1 organization
   2 inviter
@@ -249,6 +255,7 @@ enum Lifecycle
   1 Background
   2 Foreground
   3 Hurried
+  4 Unhurried
 
 enum MemberRole
   1 Administrator
@@ -565,6 +572,9 @@ struct StackHoldSettingsArgs
   1 kind
   2 blocks
 
+struct StackInStepArgs
+  1 seen
+
 struct StackKeepThumbnailArgs
   1 block
   2 app
@@ -743,3 +753,4 @@ interface stack
   41 retired published_watching
   42 retired service_requests
   43 retired answer_service
+  44 in_step

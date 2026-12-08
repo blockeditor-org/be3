@@ -529,7 +529,10 @@ impl RootShell {
         root.hold_clock(context.clock_stopped().then(|| context.now()));
         // What drive waits on of the block stack: the host watches which stack the root reaches
         // and its instance's state, asking again once the root answers a change (`served`).
-        let seen = self.in_step.as_ref().map_or(0, |in_step| in_step.generation);
+        let seen = self
+            .in_step
+            .as_ref()
+            .map_or(0, |in_step| in_step.generation);
         if let Err(why) = root.ask_in_step(seen) {
             return self.stopped(&why);
         }
