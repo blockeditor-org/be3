@@ -70,6 +70,7 @@ extern crate self as be_wasm_schema;
 mod describe;
 pub mod frozen;
 mod impls;
+pub mod interface;
 mod kept;
 mod walk;
 mod wire;

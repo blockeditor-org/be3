@@ -15,4 +15,5 @@ be_wasm_ops_bindgen::generate!({
     },
     encodings: {"hash": ::be_wasm_ops::wire::Bytes, "module-id": ::be_wasm_ops::wire::Bytes},
     copy: ["hash", "module-id"],
+    standing: ["sandbox#[method]instance.next"],
 });

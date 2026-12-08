@@ -38,6 +38,9 @@ struct ShelfCoverArgs
 struct ShelfPagesArgs
   1 title
 
+struct ShelfRestockedArgs
+  1 seen
+
 struct ShelfShelveArgs
   1 op
   2 started
@@ -59,3 +62,4 @@ interface shelf
   5 book.read
   6 shelve
   7 book.open_lock
+  8 restocked

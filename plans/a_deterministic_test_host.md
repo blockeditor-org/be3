@@ -56,10 +56,12 @@ send each other. Together they are the executor, and they record:
 
 Not every open op is work: a watch answers when something changes (`be3:stack`'s
 `saving(seen)`, `core(seen)`), a parent waits on its child's next frame (`instance.next`), a
-socket listens for pushes. Each method of an `#[interface]` says which it is: **awaited**, the
-default, counts until answered; **standing** (an attribute on the method, as `#[secret]` is on an
-argument) never holds up settle. The kind is in the interface's schema, so the side relaying a
-frame looks it up by package and method.
+socket listens for pushes. Each method says which it is (`be_wasm_ops::OpKind`, in its
+interface's `METHODS`): **awaited**, the default, counts until answered; **standing**
+(`#[standing]` on an `#[interface]` method, bindgen's `standing` option for `be3:sandbox`, and
+every resource's constructor and `*Watch`'s `next`) never holds up settle. The side relaying a
+frame reads the open ops with `be_wasm_ops::open::OpenOps`, one per channel, fed every frame
+either way, which looks each op's kind up by its method id.
 
 Settled is then: no step to run or running, no awaited op open, no timer due, no completion held,
 and a frame asking for no other. drive's rules stay: a guest that keeps waking itself (an
@@ -154,15 +156,7 @@ test (Rust, in process)
 
 ## Steps
 
-1. **Awaited and standing ops.** be-wasm-interface takes an attribute on a method marking it
-   standing, and the interface's schema carries it, so a host relaying a frame finds the kind of
-   the op it starts. Mark the watches (the `seen`-taking methods of `be3:stack` and `be3:root`,
-   `instance.next`, sockets' events). Done when: a test relays frames
-   between two instances and reads which ops are open and which of them are awaited. Touches
-   be-wasm-interface, be-wasm-ops, be-wasm-schema, the `*-api` crates.
-
 2. **Settled, from the executor, in be-host.**
-   Depends on: step 1.
    be-wasm-guest-host, be-wasm-sandbox-host, be-host-runtime and be-wasm-root-host record what
    Settled, from the executor, lists, and `Program::busy` reports it, each reason naming the
    instance, the op or the timer (a granted instance's sleep once due on the frame clock:
