@@ -3,6 +3,15 @@ use std::sync::Mutex;
 static LAST_PANIC: Mutex<Option<String>> = Mutex::new(None);
 static PREVIOUS_PANIC: Mutex<Option<String>> = Mutex::new(None);
 
+/// Held by each of this crate's tests that panics outside `be_wasm_panic::contain` on purpose:
+/// once a test has `install`ed the hook, which stays for the whole test binary, such a panic
+/// replaces the report another test is about to `take`.
+#[cfg(test)]
+pub(crate) fn loose_panics_in_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    lock(&TURN)
+}
+
 #[cfg(any(not(target_arch = "wasm32"), be_guest))]
 static REPORT_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 

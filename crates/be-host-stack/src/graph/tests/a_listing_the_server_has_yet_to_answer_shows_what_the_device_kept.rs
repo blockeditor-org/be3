@@ -21,9 +21,16 @@ fn a_listing_the_server_has_yet_to_answer_shows_what_the_device_kept() {
     assert!(graph.get(folder).is_some(), "what the device kept is held");
     assert!(graph.ready(Query::Block(folder)), "and answers for it");
     assert!(!graph.unanswered(listing), "taken once");
-    assert!(!graph.loading(), "nothing waits on the server for what shows it");
+    assert!(
+        !graph.loading(),
+        "nothing waits on the server for what shows it"
+    );
     assert!(graph.refreshing(), "the server's answer is still awaited");
-    assert_eq!(graph.take_wanted(), Vec::new(), "its request is still under way");
+    assert_eq!(
+        graph.take_wanted(),
+        Vec::new(),
+        "its request is still under way"
+    );
 
     let children = Listing::Children(BlockParent::Block(folder));
     let child = |id| Node {

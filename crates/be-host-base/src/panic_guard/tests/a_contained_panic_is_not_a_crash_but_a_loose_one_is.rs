@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn a_contained_panic_is_not_a_crash_but_a_loose_one_is() {
+    let _turn = loose_panics_in_turn();
     install();
 
     let contained = be_wasm_panic::contain(|| -> u32 { panic!("a contained editor bug") });
