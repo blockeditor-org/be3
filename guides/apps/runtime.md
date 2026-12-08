@@ -758,7 +758,10 @@ an app sends after the frame it asked of it was answered (its answers relayed th
 the work it goes on with) until its next frame starts, which takes it in first (be-sdk-root's
 `Deferred`): under `drive step on` the host settles every app between frames, so that lands in
 the same frame however soon the app's thread sent it. Everything is held, an answer to the
-root's own asking too (the app's paintings, which drive's `paint` waits a frame for).
+root's own asking too (the app's paintings, which drive's `paint` waits a frame for). Only an
+app whose child shows is asked for frames, so one the root let go of (`Embedding::remove`, its
+child closed) would hold them for good: it answers `paintings` with nothing, even while the
+root waits for it, as one that stopped does.
 
 A view its app has not reported a frame of yet (a dock tab's body, mounted
 again each time its tab is shown) is filled with the backdrop its instance
