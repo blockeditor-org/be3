@@ -26,16 +26,8 @@ fn typing_shows_while_the_server_is_silent_and_stopping_does_not_wait_on_it() {
         |shared| shared.undurable == 0,
     );
 
-    let sooner = flushes_give_up_sooner();
-    let (stopped, stopping) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        stop_and_wait();
-        let _ = stopped.send(());
-    });
-    stopping
-        .recv_timeout(crate::WAIT_LIMIT)
-        .expect("stopping returned without waiting on the silent server");
-    drop(sooner);
+    // Stopping returns once its flush gives up on the silent server.
+    wait_out(stop_and_wait);
 
     harness.connect();
     open(block, CounterContent::CONTENT_TYPE);

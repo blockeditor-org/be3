@@ -385,9 +385,9 @@ impl<C: LiveEdit> Drop for Editor<C> {
 /// The stack's harness (`crate::testing::Harness`) on a server of the test's own, with what
 /// this crate's tests add: a relay the stack may reach the server through, and the server.
 pub struct Harness {
-    // Dropped first: a relay goes offline before the stack stops, so stopping's flush is not
-    // left waiting out its time limit (`FLUSH_TIMEOUT`) behind a request the test left stalled
-    // or held there.
+    // Dropped first: a relay goes offline before the stack stops, so stopping's flush does not
+    // wait for its time limit (`FLUSH_TIMEOUT`) behind a request the test left stalled or held
+    // there.
     relay: Option<Relayed>,
     // Then the stack stops, before its server goes.
     harness: crate::testing::Harness,
@@ -736,32 +736,35 @@ fn counted(shared: &Shared, block: Uuid) -> Option<i64> {
         .map(|counter| counter.root().value())
 }
 
-/// While held, a flush gives up waiting for the worker's answer after a second rather than
-/// `FLUSH_TIMEOUT`: for a flush, or a stop, the test makes while the server is silent (stalled,
-/// or its requests held), which seals what is owed at once and then waits on an answer the
-/// server will not give.
-#[must_use]
-fn flushes_give_up_sooner() -> FlushesGiveUpSooner {
-    *crate::platform::FLUSH_LIMIT
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Duration::from_secs(1));
-    FlushesGiveUpSooner
-}
-
-/// A flush made while the server is silent, which gives up sooner (`flushes_give_up_sooner`).
-fn flush_while_silent() -> usize {
-    let _sooner = flushes_give_up_sooner();
-    flush()
-}
-
-struct FlushesGiveUpSooner;
-
-impl Drop for FlushesGiveUpSooner {
-    fn drop(&mut self) {
-        *crate::platform::FLUSH_LIMIT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+/// Runs `wait` (a flush, or a stop, made while the server is silent: stalled, or its requests
+/// held) on a thread of its own, and once it waits on the worker's answer moves the stack's
+/// clock past the moment that wait gives up (`FLUSH_TIMEOUT`), which a silent server never
+/// answers before: what a real clock would reach, without waiting for it. The stack runs on a
+/// manual or driven clock.
+#[track_caller]
+fn wait_out<T: Send + 'static>(wait: impl FnOnce() -> T + Send + 'static) -> T {
+    let clock = with_stack(|stack| stack.clock.clone()).expect("the stack is running");
+    assert!(!clock.is_real(), "only a test's clock can be moved on");
+    let ended = with_shared(|shared| shared.answer_waits_ended).expect("the stack is running");
+    let waiting = std::thread::spawn(wait);
+    let until = crate::wait_until("waiting on the worker's answer, or done", |shared| {
+        match shared.answer_waits.iter().max() {
+            Some(until) => Some(Some(*until)),
+            None => (shared.answer_waits_ended > ended).then_some(None),
+        }
+    });
+    if let Some(until) = until
+        && until > clock.now()
+    {
+        clock.advance(until - clock.now());
     }
+    waiting.join().expect("the wait ran")
+}
+
+/// A flush made while the server is silent (`wait_out`).
+#[track_caller]
+fn flush_while_silent() -> usize {
+    wait_out(flush)
 }
 
 #[track_caller]
