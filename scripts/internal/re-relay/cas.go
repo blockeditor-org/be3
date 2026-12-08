@@ -15,7 +15,7 @@ package main
 // uploads what it was told is missing (it failed, or did not need it) holds the others back for at most pendingFor.
 //
 // A FindMissingBlobs the relay answers itself does not reach the server, so does not keep the blob from its eviction;
-// but its cache is 450 GB (servers/build/buildbarn.nix), far more than goes through it in presentFor, and an action
+// but its cache is 450 GB (re-storage's --max-gb, servers/build/default.nix), far more than goes through it in presentFor, and an action
 // that reads a blob keeps it anyway.
 //
 // When the server lost a blob sooner (it evicted it, or its disk was wiped), the cache would go on answering that it
@@ -66,6 +66,8 @@ type casCache struct {
 	logf    func(format string, args ...any) // re-relay's log
 	present map[blobKey]time.Time            // until when the server is taken to hold it
 	pending map[blobKey]*upload
+	// Told of what is forgotten, as forget's keys: results.go's answers that name it go too.
+	onForget func(keys ...blobKey)
 }
 
 // A blob some caller was told is missing: done is closed when its upload ends, either way, and nobody waits for it
@@ -105,6 +107,9 @@ func (c *casCache) markPresent(keys ...blobKey) {
 // The server said it lacks these: whoever asks about them next asks the server. With no keys, it lacks something it
 // did not name, and everything is forgotten.
 func (c *casCache) forget(why string, keys ...blobKey) {
+	if c.onForget != nil {
+		defer c.onForget(keys...)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(keys) == 0 {

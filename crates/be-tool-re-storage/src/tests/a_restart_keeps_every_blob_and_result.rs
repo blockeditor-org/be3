@@ -12,6 +12,9 @@ async fn a_restart_keeps_every_blob_and_result() {
             .put_result(action, &result_with(output))
             .await
             .expect("stored");
+        // Given to a client later than it was stored.
+        clock.set(5000);
+        store.get_result(&action).await.expect("held");
         store.flush();
         (action, output)
     };
@@ -20,6 +23,12 @@ async fn a_restart_keeps_every_blob_and_result() {
         let store = open(dir.path(), &clock, 1 << 30, 0);
         put(&store, b"written late").await
     };
+    // When a client was last given it, which keeps it preloaded for the window, is kept too.
+    clock.set(5050);
+    assert_eq!(
+        open(dir.path(), &clock, 1 << 30, 100).preloaded(),
+        vec![action]
+    );
     let store = open(dir.path(), &clock, 1 << 30, 0);
     assert_eq!(
         store.read(&output).await.as_deref(),

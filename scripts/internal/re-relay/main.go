@@ -62,15 +62,16 @@ func main() {
 	logPath := flags.String("log", "", "where a relay ensure starts writes its errors")
 	connections := flags.Int("connections", 128, "at most this many connections to the upstream at once")
 	tunnel := flags.Bool("tunnel", false, "send every call over HTTP/2 through a tunnel to the upstream's tunnel-server")
+	preload := flags.Bool("preload", false, "preload the server's action results as it starts (results.go), with BE3_RELAY_AUTHORIZATION as the Authorization header")
 	flags.Parse(os.Args[2:])
 	if *upstream == "" {
 		fail("-upstream is required")
 	}
 	switch os.Args[1] {
 	case "serve":
-		serve(*listen, *upstream, *version, *connections, *tunnel)
+		serve(*listen, *upstream, *version, *connections, *tunnel, *preload)
 	case "ensure":
-		ensure(*listen, *upstream, *version, *logPath, *connections, *tunnel)
+		ensure(*listen, *upstream, *version, *logPath, *connections, *tunnel, *preload)
 	case "tunnel-server":
 		serveTunnel(*listen, *upstream)
 	case "tunnel-probe":
@@ -85,7 +86,7 @@ func fail(format string, args ...any) {
 	os.Exit(1)
 }
 
-func ensure(listen, upstream, version, logPath string, connections int, tunnel bool) {
+func ensure(listen, upstream, version, logPath string, connections int, tunnel, preload bool) {
 	local := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 5 * time.Second}
 	base := "http://" + listen + controlPath
 	resp, err := local.Get(base)
@@ -108,7 +109,8 @@ func ensure(listen, upstream, version, logPath string, connections int, tunnel b
 		fail("%v", err)
 	}
 	command := exec.Command(self, "serve", "-listen", listen, "-upstream", upstream,
-		"-version", version, "-connections", strconv.Itoa(connections), "-tunnel="+strconv.FormatBool(tunnel))
+		"-version", version, "-connections", strconv.Itoa(connections), "-tunnel="+strconv.FormatBool(tunnel),
+		"-preload="+strconv.FormatBool(preload))
 	detach(command)
 	if logPath != "" {
 		log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
@@ -130,9 +132,13 @@ func ensure(listen, upstream, version, logPath string, connections int, tunnel b
 	}
 }
 
-func serve(listen, upstream, version string, connections int, tunnel bool) {
-	// The Authorization header buck2 sends, which a tunnel's own requests carry too.
+func serve(listen, upstream, version string, connections int, tunnel, preload bool) {
+	// The Authorization header buck2 sends, which a tunnel's own requests carry too, and so do the relay's own calls;
+	// until buck2's first call, the one the bootstrap gave it, if any.
 	authorization := new(atomic.Pointer[string])
+	if given := os.Getenv("BE3_RELAY_AUTHORIZATION"); given != "" {
+		authorization.Store(&given)
+	}
 	var transport http.RoundTripper
 	scheme := "https"
 	plain := &http.Transport{
@@ -169,13 +175,35 @@ func serve(listen, upstream, version string, connections int, tunnel bool) {
 		}()
 	})
 	cache := newCASCache()
+	results := newActionResults(cache)
+	cache.onForget = results.forgetNaming
+	// A call of the relay's own, such as a preload: the server's answer, or why there was none.
+	own := func(ctx context.Context, path string, header http.Header, body []byte) (*http.Response, string) {
+		out, err := http.NewRequestWithContext(ctx, http.MethodPost, scheme+"://"+upstream+path, nil)
+		if err != nil {
+			return nil, err.Error()
+		}
+		out.Header.Set("Content-Type", "application/grpc")
+		out.Header.Set("Te", "trailers")
+		if a := authorization.Load(); a != nil {
+			out.Header.Set("Authorization", *a)
+		}
+		copyHeaders(out.Header, header)
+		return call(transport, scheme, upstream, out, body)
+	}
+	if preload {
+		results.maybePreload(own, authorization.Load() != nil)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if a := r.Header.Get("Authorization"); a != "" {
 			authorization.Store(&a)
 		}
+		if r.URL.Path == getResultPath {
+			results.maybePreload(own, authorization.Load() != nil)
+		}
 		start := time.Now()
-		relay(transport, scheme, upstream, cache, w, r)
-		timings.add(r.URL.Path, time.Since(start))
+		how := relay(transport, scheme, upstream, cache, results, w, r)
+		timings.add(r.URL.Path, how, time.Since(start))
 	})
 	go timings.report()
 
@@ -220,21 +248,34 @@ var resumable = map[string]bool{
 	"/build.bazel.remote.execution.v2.Execution/WaitExecution": true,
 }
 
-func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache, w http.ResponseWriter, r *http.Request) {
+// Makes, or answers, one of buck2's calls, and says how when results.go answered it.
+func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache, results *actionResults, w http.ResponseWriter, r *http.Request) string {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		grpcError(w, 14, "re-relay: reading the request: "+err.Error())
-		return
+		return ""
 	}
 	send := func(body []byte) (*http.Response, string) { return call(transport, scheme, upstream, r, body) }
+	// The same call to another path, with headers added.
+	sendTo := func(path string, header http.Header, body []byte) (*http.Response, string) {
+		out := r.Clone(r.Context())
+		out.URL.Path, out.URL.RawPath = path, ""
+		for key, values := range header {
+			out.Header[key] = values
+		}
+		return call(transport, scheme, upstream, out, body)
+	}
+	if how := results.handle(w, r, body, sendTo); how != "" {
+		return how
+	}
 	if cache.handle(w, r, body, send) {
-		return
+		return ""
 	}
 
 	resp, failure := call(transport, scheme, upstream, r, body)
 	if failure != "" {
 		grpcError(w, 14, "re-relay: "+failure)
-		return
+		return ""
 	}
 	defer func() { resp.Body.Close() }()
 
@@ -244,7 +285,7 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 	if resp.Header.Get("Grpc-Status") != "" {
 		watch.ended(resp.Header)
 		w.WriteHeader(resp.StatusCode)
-		return
+		return ""
 	}
 	w.WriteHeader(resp.StatusCode)
 
@@ -255,7 +296,7 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 		if message != nil {
 			watch.message(message)
 			if _, err := w.Write(message); err != nil {
-				return
+				return ""
 			}
 			flusher.Flush()
 		}
@@ -267,7 +308,7 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 		}
 		if !resumable[r.URL.Path] || resumed == resumes || r.Context().Err() != nil {
 			trailerError(w, "re-relay: "+readErr.Error())
-			return
+			return ""
 		}
 		resumed++
 		fmt.Fprintf(os.Stderr, "re-relay: %s %s broke off (%v), making it again (%d of %d)\n",
@@ -277,7 +318,7 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 		if failure != "" {
 			resp = &http.Response{Body: http.NoBody}
 			trailerError(w, "re-relay: "+failure)
-			return
+			return ""
 		}
 		if status := resp.Header.Get("Grpc-Status"); status != "" {
 			watch.ended(resp.Header)
@@ -286,7 +327,7 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 					w.Header().Set(http.TrailerPrefix+key, value)
 				}
 			}
-			return
+			return ""
 		}
 		answer = bufio.NewReaderSize(resp.Body, 64*1024)
 	}
@@ -299,6 +340,7 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 	if resp.Trailer.Get("Grpc-Status") == "" {
 		w.Header().Set(http.TrailerPrefix+"Grpc-Status", "0")
 	}
+	return ""
 }
 
 // A call made until it answers with gRPC, or why it never did.

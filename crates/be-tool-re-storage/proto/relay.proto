@@ -1,0 +1,36 @@
+// What only scripts/internal/re-relay calls, beside the remote execution API: answers that save it round trips over
+// a slow link (guides/build_server.md, Behind a proxy). buck2 never calls these; a server without them answers
+// UNIMPLEMENTED, and the relay makes the standard calls instead.
+syntax = "proto3";
+
+package be3.relay.v1;
+
+import "build/bazel/remote/execution/v2/remote_execution.proto";
+
+service Relay {
+  // GetActionResult's answer, with the blobs a client reads next on a hit: each output directory's Tree.
+  rpc GetActionResult(build.bazel.remote.execution.v2.GetActionResultRequest) returns (ResultWithBlobs);
+  // The current results clients were given within the window, each with its Trees, oldest first, which is about
+  // the order a build asks for them in. Their outputs count as used as they are sent.
+  rpc Preload(PreloadRequest) returns (stream PreloadResponse);
+}
+
+message ResultWithBlobs {
+  build.bazel.remote.execution.v2.Digest action_digest = 1;
+  build.bazel.remote.execution.v2.ActionResult result = 2;
+  repeated Blob blobs = 3;
+}
+
+message Blob {
+  build.bazel.remote.execution.v2.Digest digest = 1;
+  bytes data = 2;
+}
+
+message PreloadRequest {
+  // At most this many bytes of results and blobs; 0 is the server's own limit.
+  int64 max_bytes = 1;
+}
+
+message PreloadResponse {
+  repeated ResultWithBlobs results = 1;
+}

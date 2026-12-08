@@ -17,6 +17,7 @@ use crate::{
     store::{Clock, Config, Store},
 };
 
+mod a_relay_gets_results_with_their_trees_and_preloads_what_builds_asked_for;
 mod a_restart_keeps_every_blob_and_result;
 mod a_result_answers_until_an_output_is_evicted;
 mod a_result_naming_a_blob_not_held_is_refused;

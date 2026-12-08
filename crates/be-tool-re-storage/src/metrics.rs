@@ -30,6 +30,10 @@ pub struct Metrics {
     pub results_hit: AtomicU64,
     pub results_missed: AtomicU64,
     pub results_stored: AtomicU64,
+    /// Preloads a relay asked for, and the results and bytes they sent.
+    pub preloads: AtomicU64,
+    pub preloaded_results: AtomicU64,
+    pub preloaded_bytes: AtomicU64,
     /// Results dropped because an output was evicted.
     pub results_dropped: AtomicU64,
     pub evicted_blobs: [AtomicU64; 3],
@@ -102,6 +106,16 @@ impl Metrics {
                 ("{result=\"hit\"}", get(&self.results_hit)),
                 ("{result=\"miss\"}", get(&self.results_missed)),
                 ("{result=\"stored\"}", get(&self.results_stored)),
+            ],
+        );
+        counter(
+            &mut out,
+            "re_storage_preloads_total",
+            "Preloads relays asked for, the results they sent, and their bytes before compression.",
+            &[
+                ("{what=\"preloads\"}", get(&self.preloads)),
+                ("{what=\"results\"}", get(&self.preloaded_results)),
+                ("{what=\"bytes\"}", get(&self.preloaded_bytes)),
             ],
         );
         counter(

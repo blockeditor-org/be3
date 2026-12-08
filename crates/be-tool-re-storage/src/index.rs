@@ -68,6 +68,8 @@ impl Blob {
 pub struct Entry {
     pub slot: Slot,
     pub created: Time,
+    /// When a client was last given it, or it was stored.
+    pub served: Time,
     pub outputs: Vec<Key>,
     pub current: bool,
 }
@@ -196,6 +198,7 @@ impl Index {
             Entry {
                 slot,
                 created,
+                served: created,
                 outputs,
                 current: false,
             },
@@ -205,6 +208,25 @@ impl Index {
         versions.insert((created, action));
         self.settle(slot);
         Ok(())
+    }
+
+    /// Notes that a client was given the result of `action` at `now`.
+    pub fn served(&mut self, action: &Key, now: Time) {
+        if let Some(entry) = self.results.get_mut(action) {
+            entry.served = entry.served.max(now);
+        }
+    }
+
+    /// The current results a client was given since `since`, the oldest stored first: what a relay preloads.
+    pub fn preload(&self, since: Time) -> Vec<Key> {
+        let mut found: Vec<(Time, Key)> = self
+            .results
+            .iter()
+            .filter(|(_, entry)| entry.current && entry.served >= since)
+            .map(|(action, entry)| (entry.created, *action))
+            .collect();
+        found.sort();
+        found.into_iter().map(|(_, action)| action).collect()
     }
 
     /// Drops the result of `action`, keeping its outputs.

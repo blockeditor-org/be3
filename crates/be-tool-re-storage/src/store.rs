@@ -27,9 +27,12 @@ use crate::{
     index::{Index, Slot, TIERS, Time},
     key::Key,
     metrics::Metrics,
-    proto::re,
+    proto::{re, relay},
     slot,
 };
+
+/// The largest stdout or stderr that comes with a result for a relay.
+const PRINTED_BLOB: u64 = 64 << 10;
 
 pub struct Config {
     pub dir: PathBuf,
@@ -114,10 +117,11 @@ impl Store {
             }
         }
         let mut results: HashMap<Key, Time> = scan(&ac)?;
-        for (action, slot, created, outputs) in loaded.results {
+        for (action, slot, created, served, outputs) in loaded.results {
             if results.remove(&action).is_some()
                 && index.put_result(action, slot, created, outputs).is_ok()
             {
+                index.served(&action, served);
                 continue;
             }
             let _ = std::fs::remove_file(path_in(&ac, &action));
@@ -441,27 +445,90 @@ impl Store {
 
     /// An action's result, if it is held. Its outputs are marked used, since the client now believes them held.
     pub async fn get_result(&self, action: &Key) -> Option<re::ActionResult> {
-        let outputs = self
-            .index
-            .lock()
-            .expect("index")
-            .result(action)
-            .map(|entry| entry.outputs.clone());
-        let found = match outputs {
-            Some(outputs) if self.use_blobs(&outputs).is_empty() => {
-                match tokio::fs::read(path_in(&self.ac, action)).await {
-                    Ok(data) => re::ActionResult::decode(data.as_slice()).ok(),
-                    Err(_) => None,
-                }
-            }
-            _ => None,
-        };
+        let found = self.serve_result(action, true).await;
         if found.is_some() {
             Metrics::add(&self.metrics.results_hit, 1);
         } else {
             Metrics::add(&self.metrics.results_missed, 1);
         }
         found
+    }
+
+    /// The result of `action` if every output it names is held, marking them used: the client now believes them held.
+    /// `served` marks the result itself served, which a preload does not: what keeps a result preloaded is a build
+    /// asking for it.
+    async fn serve_result(&self, action: &Key, served: bool) -> Option<re::ActionResult> {
+        let outputs = self
+            .index
+            .lock()
+            .expect("index")
+            .result(action)
+            .map(|entry| entry.outputs.clone())?;
+        if !self.use_blobs(&outputs).is_empty() {
+            return None;
+        }
+        let data = tokio::fs::read(path_in(&self.ac, action)).await.ok()?;
+        let result = re::ActionResult::decode(data.as_slice()).ok()?;
+        if served {
+            self.mark_served(action);
+        }
+        Some(result)
+    }
+
+    /// Notes that a client was given the result of `action` now, which keeps it preloaded for the window.
+    fn mark_served(&self, action: &Key) {
+        let now = self.now();
+        self.index.lock().expect("index").served(action, now);
+        self.db.send(Op::Served(*action, now));
+    }
+
+    /// GetActionResult's answer for a relay, with the blobs a client reads next on a hit while they fit in `budget`
+    /// bytes, which it takes them from: the Trees of the result's output directories, and its stdout and stderr when
+    /// they are small (buck2 shows a cached action's warnings). None when there is no result. `served` as for
+    /// `serve_result`.
+    pub async fn result_with_blobs(
+        &self,
+        action: &Key,
+        served: bool,
+        budget: &mut u64,
+    ) -> Option<relay::ResultWithBlobs> {
+        let result = self.serve_result(action, served).await?;
+        let trees = result
+            .output_directories
+            .iter()
+            .filter_map(|directory| directory.tree_digest.as_ref());
+        let printed = [&result.stdout_digest, &result.stderr_digest]
+            .into_iter()
+            .flatten()
+            .filter(|digest| digest.size_bytes <= PRINTED_BLOB as i64);
+        let mut blobs = Vec::new();
+        for digest in trees.chain(printed) {
+            let Ok(key) = Key::from_digest(digest) else {
+                continue;
+            };
+            if key.size > *budget || key.is_empty_blob() {
+                continue;
+            }
+            if let Some(data) = self.read(&key).await {
+                *budget -= key.size;
+                blobs.push(relay::Blob {
+                    digest: Some(key.digest()),
+                    data,
+                });
+            }
+        }
+        Some(relay::ResultWithBlobs {
+            action_digest: Some(action.digest()),
+            result: Some(result),
+            blobs,
+        })
+    }
+
+    /// The actions whose results a relay preloads: the current ones a client was given within the window, the oldest
+    /// stored first.
+    pub fn preloaded(&self) -> Vec<Key> {
+        let since = self.now().saturating_sub(self.config.window);
+        self.index.lock().expect("index").preload(since)
     }
 
     /// Marks the outputs of a result an Execute returned used, since the client now believes them held.
@@ -485,6 +552,9 @@ impl Store {
                 .collect()
         });
         self.use_blobs(&outputs);
+        if let Some(action) = action {
+            self.mark_served(action);
+        }
     }
 
     /// The directories under `root`, breadth first.

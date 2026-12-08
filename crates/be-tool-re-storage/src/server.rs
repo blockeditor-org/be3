@@ -18,7 +18,7 @@ use crate::{
     proto::{
         build::bazel::semver::SemVer,
         google::{bytestream, longrunning, rpc},
-        re,
+        re, relay,
     },
     store::{Store, Upload},
 };
@@ -27,6 +27,12 @@ use crate::{
 pub const MAX_MESSAGE: usize = 64 << 20;
 /// The most of a blob one ByteStream ReadResponse carries.
 const READ_CHUNK: usize = 1 << 20;
+/// The most a preload sends, before compression, unless the relay asks for less.
+pub const MAX_PRELOAD: u64 = 256 << 20;
+/// The most of a result's Trees that come with a relay's GetActionResult.
+const RESULT_BLOBS: u64 = 1 << 20;
+/// About how much of a preload goes in one message.
+const PRELOAD_MESSAGE: u64 = 4 << 20;
 /// The header that carries buck2's RequestMetadata.
 const REQUEST_METADATA: &str = "build.bazel.remote.execution.v2.requestmetadata-bin";
 
@@ -56,6 +62,10 @@ pub async fn serve(
         partial: Arc::new(Mutex::new(HashMap::new())),
     };
     tonic::transport::Server::builder()
+        // A relay carries a whole build's calls on one connection, through its tunnel (scripts/internal/re-relay):
+        // hyper's default of 200 at once queued a cache-warm build's thousands of lookups behind each other, at a
+        // round trip each.
+        .max_concurrent_streams(4096)
         .initial_stream_window_size(8 << 20)
         .initial_connection_window_size(16 << 20)
         .add_service(
@@ -77,6 +87,14 @@ pub async fn serve(
             re::execution_server::ExecutionServer::new(services.clone())
                 .max_decoding_message_size(MAX_MESSAGE)
                 .max_encoding_message_size(MAX_MESSAGE),
+        )
+        // Compressed for a relay that accepts it: a preload is tens of megabytes of Trees and results.
+        .add_service(
+            relay::relay_server::RelayServer::new(services.clone())
+                .max_decoding_message_size(MAX_MESSAGE)
+                .max_encoding_message_size(MAX_MESSAGE)
+                .send_compressed(tonic::codec::CompressionEncoding::Gzip)
+                .accept_compressed(tonic::codec::CompressionEncoding::Gzip),
         )
         .add_service(
             bytestream::byte_stream_server::ByteStreamServer::new(services)
@@ -378,6 +396,77 @@ impl re::execution_server::Execution for Services {
             .await?
             .into_inner();
         Ok(Response::new(self.relay(operations)))
+    }
+}
+
+#[tonic::async_trait]
+impl relay::relay_server::Relay for Services {
+    async fn get_action_result(
+        &self,
+        request: Request<re::GetActionResultRequest>,
+    ) -> Answer<relay::ResultWithBlobs> {
+        let action = Key::from_option(request.get_ref().action_digest.as_ref())?;
+        let found = self
+            .store
+            .result_with_blobs(&action, true, &mut RESULT_BLOBS.clone())
+            .await;
+        let metrics = &self.store.metrics;
+        match found {
+            Some(answer) => {
+                Metrics::add(&metrics.results_hit, 1);
+                Ok(Response::new(answer))
+            }
+            None => {
+                Metrics::add(&metrics.results_missed, 1);
+                Err(Status::not_found("no result"))
+            }
+        }
+    }
+
+    type PreloadStream = Stream_<relay::PreloadResponse>;
+
+    async fn preload(
+        &self,
+        request: Request<relay::PreloadRequest>,
+    ) -> Answer<Self::PreloadStream> {
+        let mut left = match u64::try_from(request.get_ref().max_bytes) {
+            Ok(0) | Err(_) => MAX_PRELOAD,
+            Ok(asked) => asked.min(MAX_PRELOAD),
+        };
+        let store = self.store.clone();
+        let (sender, receiver) = mpsc::channel(2);
+        tokio::spawn(async move {
+            Metrics::add(&store.metrics.preloads, 1);
+            let mut message = relay::PreloadResponse::default();
+            let mut size = 0;
+            for action in store.preloaded() {
+                let Some(found) = store
+                    .result_with_blobs(&action, false, &mut RESULT_BLOBS.clone())
+                    .await
+                else {
+                    continue;
+                };
+                let length = found.encoded_len() as u64;
+                if length > left {
+                    break;
+                }
+                left -= length;
+                size += length;
+                message.results.push(found);
+                Metrics::add(&store.metrics.preloaded_results, 1);
+                Metrics::add(&store.metrics.preloaded_bytes, length);
+                if size >= PRELOAD_MESSAGE {
+                    size = 0;
+                    if sender.send(Ok(std::mem::take(&mut message))).await.is_err() {
+                        return;
+                    }
+                }
+            }
+            if !message.results.is_empty() {
+                let _ = sender.send(Ok(message)).await;
+            }
+        });
+        Ok(Response::new(Box::pin(ReceiverStream::new(receiver))))
     }
 }
 

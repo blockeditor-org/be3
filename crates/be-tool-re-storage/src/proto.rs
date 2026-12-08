@@ -3,7 +3,8 @@
 //! (bytestream.proto, longrunning/operations.proto, rpc/status.proto), with clients and servers
 //! and no transport. They are checked in so that building needs no protoc: to regenerate, run
 //! `tonic_prost_build::configure().build_transport(false).compile_protos(...)` on those two files
-//! and copy the outputs other than google.api's, which nothing here uses.
+//! and copy the outputs other than google.api's, which nothing here uses. `be3.relay.v1` is ours, from proto/relay.proto,
+//! generated the same way with `.extern_path(".build.bazel.remote.execution.v2", "crate::proto::re")`.
 #![allow(clippy::all, clippy::pedantic, missing_docs, rustdoc::all)]
 
 pub mod build {
@@ -21,6 +22,14 @@ pub mod build {
     }
 }
 
+pub mod be3 {
+    pub mod relay {
+        pub mod v1 {
+            include!("proto/be3.relay.v1.rs");
+        }
+    }
+}
+
 pub mod google {
     pub mod bytestream {
         include!("proto/google.bytestream.rs");
@@ -33,4 +42,5 @@ pub mod google {
     }
 }
 
+pub use be3::relay::v1 as relay;
 pub use build::bazel::remote::execution::v2 as re;

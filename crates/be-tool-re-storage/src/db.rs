@@ -31,14 +31,16 @@ pub enum Op {
         outputs: Vec<Key>,
     },
     ForgetResult(Key),
+    /// Marks a result given to a client: the last of these for a result in a batch is the one written.
+    Served(Key, Time),
     /// Answers once everything sent before it is written.
     Flush(mpsc::SyncSender<()>),
 }
 
 pub struct Loaded {
     pub blobs: Vec<(Key, Time)>,
-    /// Each result's action, slot, when it was stored and its outputs.
-    pub results: Vec<(Key, Slot, Time, Vec<Key>)>,
+    /// Each result's action, slot, when it was stored, when a client was last given it, and its outputs.
+    pub results: Vec<(Key, Slot, Time, Time, Vec<Key>)>,
 }
 
 #[derive(Clone)]
@@ -58,7 +60,7 @@ impl Db {
                  PRIMARY KEY (hash, size)) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS results (
                  hash BLOB NOT NULL, size INTEGER NOT NULL, slot BLOB NOT NULL, created INTEGER NOT NULL,
-                 outputs BLOB NOT NULL,
+                 served INTEGER NOT NULL, outputs BLOB NOT NULL,
                  PRIMARY KEY (hash, size)) WITHOUT ROWID;",
         )?;
         let blobs = connection
@@ -73,19 +75,22 @@ impl Db {
             })
             .collect::<rusqlite::Result<_>>()?;
         let results = connection
-            .prepare("SELECT hash, size, slot, created, outputs FROM results ORDER BY created")?
+            .prepare(
+                "SELECT hash, size, slot, created, served, outputs FROM results ORDER BY created",
+            )?
             .query_map([], |row| {
                 Ok((
                     key(row.get(0)?, row.get(1)?),
                     row.get::<_, Vec<u8>>(2)?,
                     row.get::<_, i64>(3)? as Time,
-                    unpack(&row.get::<_, Vec<u8>>(4)?),
+                    row.get::<_, i64>(4)? as Time,
+                    unpack(&row.get::<_, Vec<u8>>(5)?),
                 ))
             })?
             .filter_map(|row| match row {
-                Ok((Some(action), slot, created, Some(outputs))) => {
+                Ok((Some(action), slot, created, served, Some(outputs))) => {
                     let slot: Slot = slot.try_into().ok()?;
-                    Some(Ok((action, slot, created, outputs)))
+                    Some(Ok((action, slot, created, served, outputs)))
                 }
                 Ok(_) => None,
                 Err(error) => Some(Err(error)),
@@ -174,6 +179,7 @@ fn write(mut connection: Connection, receiver: Receiver<Op>) {
 fn commit(connection: &mut Connection, batch: Vec<Op>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let mut touched: HashMap<Key, Time> = HashMap::new();
+    let mut served: HashMap<Key, Time> = HashMap::new();
     let mut flushed = Vec::new();
     {
         let mut put_blob = transaction.prepare_cached(
@@ -183,7 +189,7 @@ fn commit(connection: &mut Connection, batch: Vec<Op>) -> rusqlite::Result<()> {
         let mut forget_blob =
             transaction.prepare_cached("DELETE FROM blobs WHERE hash = ?1 AND size = ?2")?;
         let mut put_result = transaction.prepare_cached(
-            "INSERT OR REPLACE INTO results (hash, size, slot, created, outputs) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT OR REPLACE INTO results (hash, size, slot, created, served, outputs) VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
         )?;
         let mut forget_result =
             transaction.prepare_cached("DELETE FROM results WHERE hash = ?1 AND size = ?2")?;
@@ -215,7 +221,12 @@ fn commit(connection: &mut Connection, batch: Vec<Op>) -> rusqlite::Result<()> {
                     ])?;
                 }
                 Op::ForgetResult(action) => {
+                    served.remove(&action);
                     forget_result.execute(params![&action.hash[..], action.size as i64])?;
+                }
+                Op::Served(action, at) => {
+                    let entry = served.entry(action).or_insert(at);
+                    *entry = (*entry).max(at);
                 }
                 Op::Flush(done) => flushed.push(done),
             }
@@ -225,6 +236,12 @@ fn commit(connection: &mut Connection, batch: Vec<Op>) -> rusqlite::Result<()> {
         )?;
         for (key, last_used) in touched {
             touch.execute(params![&key.hash[..], key.size as i64, last_used as i64])?;
+        }
+        let mut serve = transaction.prepare_cached(
+            "UPDATE results SET served = max(served, ?3) WHERE hash = ?1 AND size = ?2",
+        )?;
+        for (action, at) in served {
+            serve.execute(params![&action.hash[..], action.size as i64, at as i64])?;
         }
     }
     transaction.commit()?;

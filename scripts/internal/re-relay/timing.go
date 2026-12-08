@@ -18,7 +18,12 @@ type callTimings struct {
 	calls map[string][]time.Duration
 }
 
-func (t *callTimings) add(method string, took time.Duration) {
+// A call of `method` that took `took`; `how` says how the relay answered it itself (results.go), if it did.
+func (t *callTimings) add(method, how string, took time.Duration) {
+	method = path.Base(method)
+	if how != "" {
+		method += " (" + how + ")"
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if len(t.calls[method]) < 1_000_000 {
@@ -44,7 +49,7 @@ func (t *callTimings) report() {
 				return took[min(len(took)-1, int(fraction*float64(len(took))))].Round(time.Millisecond)
 			}
 			fmt.Fprintf(os.Stderr, "re-relay: %s calls %s: %d, median %v, 90th %v, max %v\n",
-				time.Now().Format(time.RFC3339), path.Base(method), len(took), at(0.5), at(0.9), took[len(took)-1].Round(time.Millisecond))
+				time.Now().Format(time.RFC3339), method, len(took), at(0.5), at(0.9), took[len(took)-1].Round(time.Millisecond))
 		}
 	}
 }

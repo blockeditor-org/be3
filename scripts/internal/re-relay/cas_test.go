@@ -293,7 +293,7 @@ func cacheHolding(keys ...blobKey) (*casCache, *[]string) {
 
 func through(cache *casCache, path string, body []byte, respond answering) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	relay(respond, "http", "server", cache, w, httptest.NewRequest("POST", path, bytes.NewReader(body)))
+	relay(respond, "http", "server", cache, newActionResults(cache), w, httptest.NewRequest("POST", path, bytes.NewReader(body)))
 	return w
 }
 

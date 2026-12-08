@@ -118,7 +118,9 @@ rebuilds nothing else:
   server holds and answers `FindMissingBlobs` about them itself, and holds back a caller asking
   about a blob another is uploading, so a slow link carries each blob once (`cas.go`). It forgets a blob
   when the server says it is missing (an `Execute` refused FAILED_PRECONDITION, a read NOT_FOUND);
-  buck2's daemon keeps its own 12-hour record, which only `./scripts/buck kill` clears.
+  buck2's daemon keeps its own 12-hour record, which only `./scripts/buck kill` clears. The storage relay
+  also preloads the server's recent action results and answers cache lookups itself (`results.go`,
+  guides/build_server.md).
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with
