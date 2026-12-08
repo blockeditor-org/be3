@@ -7,7 +7,7 @@ use be_sdk_api::PowerAction;
 /// detaching it, hears it.
 #[test]
 fn a_published_call_is_acknowledged_in_its_protocols_encoding() {
-    crate::run_as_desktop();
+    crate::run_as_desktop(true);
     let mut instances = placed();
     instances.set_shell(Some(INSTANCE));
     instances.next_screens(PASS);
