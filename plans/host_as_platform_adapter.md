@@ -51,7 +51,7 @@ Where it stands:
   decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md). The stack's
   instance (`crates/be-host-stack-instance`, `be3:stack`) answers everything the root needs, and
   be-sdk-root-testing's root runs it (`Reach::Instance`), but no host lets be-root spawn it yet
-  (steps 1 to 8).
+  (steps 3 to 8).
 
 ## What the host keeps, and what moved into the root
 
@@ -237,14 +237,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 ## Steps
 
 Each step lands on its own.
-
-1. **Delete the accounts hand-over.** No data is migrated, so be-host's accounts are never handed
-   to the stack's instance. Delete `HandOver`, `hand_over_accounts` and `remove_logs` where
-   be-host-base defines them, in `src/host_state/accounts.rs`, with the doc comments there that
-   promise the hand-over, their re-export in `src/host_state.rs`, and their tests in
-   `host_state/tests`
-   (`a_hand_over_a_crash_cut_short_is_finished`, `a_stack_directory_holding_accounts_keeps_them`,
-   `the_accounts_move_into_the_stacks_directory_with_what_their_log_held`). Touches be-host-base.
 
 2. **Granted instances' timers on the frame clock.** `be3:capabilities`' `timers.sleep-until`
    fires on the monotonic clock (be-wasm-host's `capabilities.rs`), so drive's stopped and hurried
