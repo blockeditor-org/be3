@@ -258,8 +258,6 @@ Each step lands on its own.
      session's editor closing itself closes as the root's own Close does (or logs out in a login
      session); the shell or a placer closing another's editor (`may_close`) names it, and the root
      lets go of the place showing it.
-   - The host's writes of the settings it applies (keeping or reverting displays, the theme) go to
-     the root's `settings-writes`, which relays them to the instance.
    - The instance tells the root of an editor that broke the app protocol, and the root stops its
      app, as be-host does today.
    - The root checks that the instance a service call names runs the app it says (be-host's

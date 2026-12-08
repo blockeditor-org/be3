@@ -7,7 +7,7 @@ use std::path::Path;
 
 use be_block::DisplaySettings;
 use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Layers, SettingsLayer};
+use be_block_content::{BlockContent, Layers};
 use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings};
@@ -15,7 +15,7 @@ use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
 use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsBlocks, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
-use crate::held_settings::{HeldSettings, Kind, LayerContents, LayerWrite};
+use crate::held_settings::{HeldSettings, Kind, LayerContents};
 use crate::secrets::Secrets;
 use crate::{StackEvent, StackState, workspaces};
 
@@ -299,24 +299,7 @@ impl<R> Default for Held<R> {
 impl<R: Kind> Held<R> {
     /// Writes `writes`, or none if any one's settings do not decode.
     fn write(&mut self, writes: Vec<SettingsWrite>) -> Result<(), String> {
-        let writes = writes
-            .into_iter()
-            .map(|write| {
-                let layer = match write.layer {
-                    be_wasm_stack_api::SettingsLayer::EveryDevice => SettingsLayer::EveryDevice,
-                    be_wasm_stack_api::SettingsLayer::ThisDevice => SettingsLayer::ThisDevice,
-                };
-                let base = decoded(&write.base)?;
-                let wanted = decoded(&write.wanted)?;
-                Some((layer, LayerWrite { base, wanted }))
-            })
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| {
-                format!(
-                    "a write's settings are not {} settings",
-                    <R as be_block_content::Layered>::NAME
-                )
-            })?;
+        let writes = crate::held_settings::decode_writes::<R>(writes)?;
         self.held.commit(writes, None);
         self.show();
         Ok(())
@@ -340,10 +323,6 @@ impl<R: Kind> Held<R> {
         });
         self.shown = read.cloned();
     }
-}
-
-fn decoded<R: Kind>(bytes: &[u8]) -> Option<R> {
-    Some(Document::<R>::decode(bytes).ok()?.root())
 }
 
 fn encoded<R: Kind>(settings: &R) -> Vec<u8> {

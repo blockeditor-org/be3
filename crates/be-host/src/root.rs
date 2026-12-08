@@ -544,6 +544,15 @@ impl RootShell {
         self.clock_held = context.clock_stopped().then(|| context.now());
         self.held = context.drive().held();
         root.hold_clock(self.clock_held);
+        // The host's writes to the settings it applies itself go to the stack the root reaches:
+        // its instance's through the root (`settings-writes`), else the host's own.
+        self.core.settings_through_root = self
+            .in_step
+            .as_ref()
+            .is_some_and(|in_step| in_step.instance.is_some());
+        for (kind, writes) in std::mem::take(&mut self.core.settings_for_root) {
+            root.write_settings(kind, writes);
+        }
         // What drive waits on of the block stack: the host watches which stack the root reaches
         // and its instance's state, asking again once the root answers a change (`served`).
         let seen = self
