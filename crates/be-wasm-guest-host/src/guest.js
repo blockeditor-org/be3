@@ -252,10 +252,20 @@ export function runtime(post) {
         capabilities = null;
     }
 
+    // Where the page holds the clock an instance granted timers sleeps on, in milliseconds, or
+    // null while it runs: be-host's wasi.js reads it as the guest's monotonic clock, and the
+    // shim times its sleeps on it (be-wasm-sandbox-host's `Clock`). Best-effort: a held clock
+    // reaches the worker a message later than the page's frame.
+    function holdClock(held) {
+        globalThis.be3HeldClock = held;
+        capabilities?.hold_clock();
+    }
+
     // The capabilities shim, staged beside the extension that links the guest, for an instance
     // its spawner granted any (`data.grants`).
     async function grant(data) {
         if (!data.grants) return;
+        if (data.grants.timers) holdClock(data.grants.heldClock ?? null);
         const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
         const shim = await import(url);
         await shim.default();
@@ -314,6 +324,8 @@ export function runtime(post) {
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
                     guest.exports.app_step();
                     report("stepped", performance.now() - started);
+                } else if (data.kind === "clock") {
+                    if (capabilities) holdClock(data.held);
                 } else if (data.kind === "shutdown") {
                     if (guest.exports !== null) guest.exports.app_shutdown();
                     self.close();

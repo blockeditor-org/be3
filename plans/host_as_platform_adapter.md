@@ -225,7 +225,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 - **The clock:** the host owns the frame clock and hands it to every guest. drive's stopped and
   hurried clock, its pinned wall clock and `STOPPED_CLOCK_FRAME_BUDGET` apply to all guests alike,
-  granted instances' timers included (step 2). With a headset, the clock is `xrWaitFrame`'s
+  granted instances' timers included (`Server::hold_clock`). With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
 - **Sound** is PCM output from the host, decoded in guests (steps 28 and 29); hardware video
   decoding into textures, if it comes, stays in the host.
@@ -237,14 +237,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 ## Steps
 
 Each step lands on its own.
-
-2. **Granted instances' timers on the frame clock.** `be3:capabilities`' `timers.sleep-until`
-   fires on the monotonic clock (be-wasm-host's `capabilities.rs`), so drive's stopped and hurried
-   clock do not reach a granted instance, and the host tests under the switch would race real time.
-   Done when: the host hands the sandbox its frame clock, a sleep fires when the frame clock reaches it,
-   and a test with be-wasm-capabilities-testing sleeps on a stopped clock that only advancing it
-   wakes. On the web the shim's `setTimeout` follows the page's frame clock alike, best-effort.
-   Touches be-wasm-host, be-wasm-sandbox-host, be-wasm-capabilities-shim.
 
 3. **be-host grants its root the network, files and type modules.** `src/root/window.rs` gives the
    root's `Capabilities` only `platform`. Done when: natively it also gives `net` (be-block-client's

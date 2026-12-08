@@ -273,6 +273,10 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
+    let host = match &grants.timers {
+        Some(clock) => host.with_clock(clock.clone()),
+        None => host,
+    };
     let granted = Granted::default();
     let interfaces = Arc::clone(&granted);
     let imports = host.imports();

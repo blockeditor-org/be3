@@ -155,6 +155,18 @@ impl Root {
         }
     }
 
+    /// Holds the clock the instances the root granted timers sleep on at `at`, the host's frame
+    /// clock while it is stopped, or lets it follow the monotonic clock (`Server::hold_clock`).
+    pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
+        self.core.sandbox.hold_clock(at);
+    }
+
+    /// When each sleep of the instances the root granted timers falls due, soonest first
+    /// (`Server::pending_sleeps`).
+    pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
+        self.core.sandbox.pending_sleeps()
+    }
+
     /// Lets the root grant the instances it spawns `capabilities` (the block stack's instance its
     /// directory, the network and the sandbox for its type modules): nothing unless set.
     pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {

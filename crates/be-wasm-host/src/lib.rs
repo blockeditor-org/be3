@@ -6,6 +6,7 @@
 
 mod cache;
 pub mod capabilities;
+mod clock;
 mod dylink;
 pub(crate) mod engine;
 mod gauge;
@@ -50,6 +51,7 @@ use wasi::Wasi;
 pub use be_wasm_dylink::library_file_name;
 pub use be_wasm_gpu_host::{Imports, copy_texture};
 pub use cache::{cache_code_in, persist};
+pub use clock::Clock;
 pub use engine::keep_compiled;
 pub use gauge::memories;
 pub use interrupt::Interrupter;
@@ -80,6 +82,8 @@ pub struct Host {
     name: Option<String>,
     /// A directory an app it loads gets preopened as `/data` (`with_files`).
     files: Option<PathBuf>,
+    /// The clock the monotonic clock of an app it loads reads (`with_clock`).
+    clock: Option<Clock>,
 }
 
 #[derive(Clone)]
@@ -144,6 +148,7 @@ impl Host {
             seed: [0; 32],
             name: None,
             files: None,
+            clock: None,
         })
     }
 
@@ -151,6 +156,14 @@ impl Host {
     /// granted files (`capabilities::Grants::files`). A pure guest gets none.
     pub fn with_files(mut self, directory: PathBuf) -> Self {
         self.files = Some(directory);
+        self
+    }
+
+    /// Has the apps this host loads read their monotonic clock from `clock`: an instance its
+    /// spawner granted timers, whose sleeps fire on it (`capabilities::Grants::timers`). A pure
+    /// guest reads its own.
+    pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.clock = Some(clock);
         self
     }
 
@@ -742,10 +755,7 @@ impl App {
                         .unwrap_or_else(|| "a pure guest".to_owned()),
                     host.seed,
                 ),
-                Flavor::App => match &host.files {
-                    Some(directory) => Wasi::app_with_files(directory.clone()),
-                    None => Wasi::app(),
-                },
+                Flavor::App => Wasi::app(host.files.clone(), host.clock.clone()),
             },
             initialize: true,
         };
