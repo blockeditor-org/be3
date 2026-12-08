@@ -439,6 +439,11 @@ impl Instance {
         self.worker.unsettled()
     }
 
+    /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
+    pub fn awaited(&self) -> Vec<String> {
+        self.worker.awaited()
+    }
+
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.
     pub fn send(&mut self, frames: Vec<Vec<u8>>) -> Result<(), String> {
         if let Some(failure) = &self.failure {

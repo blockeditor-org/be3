@@ -6451,6 +6451,13 @@ pub mod editor_app {
                 }
             }
 
+            /// The methods of every interface of the app protocol, the app's exports among them,
+            /// each an interface's `METHODS`: what a host relaying its frames tells ops apart by
+            /// (`ops::open::Kinds`).
+            pub fn interfaces() -> Vec<&'static [ops::Method]> {
+                vec![$($($module)::+::METHODS,)* crate::app::METHODS, crate::debug::paintings::METHODS]
+            }
+
             /// The latest-value watches of every interface.
             pub fn watches() -> impl Iterator<Item = &'static ops::Watching> {
                 std::iter::empty()$(.chain($($module)::+::WATCHES))*
