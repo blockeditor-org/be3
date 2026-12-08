@@ -2,26 +2,22 @@
 //! end of its channel, on its thread, never through the spawner. `Capable` wraps the guest a
 //! thread runs: of what the guest sends, the frames of its capability calls go to a host
 //! connection of its own and the rest on to the spawner; what those calls answer arrives from
-//! other threads (a socket's, a request's, the timer's) into its inbox, which asks the guest's
+//! other threads (a socket's, a request's, the clock's) into its inbox, which asks the guest's
 //! thread for a step of its own (`HostSteps`), so a socket's message wakes the instance at once.
 //!
 //! Files and randomness are WASI's: a granted directory is preopened as `/data`
 //! (`Wasi::app_with_files`), and a staged app's `random_get` already reads the OS.
 
 use std::{
-    collections::BinaryHeap,
     path::PathBuf,
-    sync::{
-        Arc, Condvar, LazyLock, Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
     Interface, MakeInterface, NOT_GRANTED, Net, Socket, SocketEvent, SocketEvents,
 };
+use crate::Clock;
 use be_wasm_guest_host::{
     Produced, Wake,
     thread::{HostSteps, Runnable},
@@ -32,8 +28,8 @@ use be_wasm_guest_host::{
 pub struct Grants {
     /// The network, as the host reaches it (`Net`).
     pub net: Option<Arc<dyn Net>>,
-    /// Sleeping on the host's monotonic clock.
-    pub timers: bool,
+    /// Sleeping on its host's frame clock, which its WASI monotonic clock reads too.
+    pub timers: Option<Clock>,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
     /// Interfaces beside `be3:capabilities` answered at its end as these are, each made on its
@@ -44,7 +40,7 @@ pub struct Grants {
 impl Grants {
     /// Whether it grants nothing.
     pub fn is_empty(&self) -> bool {
-        self.net.is_none() && !self.timers && self.files.is_none() && self.interfaces.is_empty()
+        self.net.is_none() && self.timers.is_none() && self.files.is_none() && self.interfaces.is_empty()
     }
 }
 
@@ -82,7 +78,7 @@ impl<R> Capable<R> {
                 net: grants.net,
                 timers: grants
                     .timers
-                    .then(|| Arc::new(timer::Thread) as Arc<dyn be_wasm_capabilities_host::Timers>),
+                    .map(|clock| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
                 interfaces: grants.interfaces,
             })
         });
@@ -155,145 +151,6 @@ impl<R: Runnable> Runnable for Capable<R> {
         self.serving = None;
         *self.granted.lock().unwrap_or_else(PoisonError::into_inner) = Interfaces::default();
         self.guest.stop();
-    }
-}
-
-/// One thread for every sleep in the process, firing each at its time on the monotonic clock
-/// WASI reads to guests.
-mod timer {
-    use super::*;
-
-    struct Due {
-        at: u64,
-        order: u64,
-        fire: Box<dyn FnOnce() + Send>,
-        canceled: Arc<AtomicBool>,
-    }
-
-    impl PartialEq for Due {
-        fn eq(&self, other: &Self) -> bool {
-            (self.at, self.order) == (other.at, other.order)
-        }
-    }
-
-    impl Eq for Due {}
-
-    impl PartialOrd for Due {
-        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-            Some(self.cmp(other))
-        }
-    }
-
-    impl Ord for Due {
-        // Soonest first in a max-heap.
-        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-            (other.at, other.order).cmp(&(self.at, self.order))
-        }
-    }
-
-    #[derive(Default)]
-    struct Timers {
-        due: BinaryHeap<Due>,
-        order: u64,
-        running: bool,
-        /// How many of `due` were canceled since it was last compacted (`cancel`).
-        canceled: usize,
-    }
-
-    static TIMERS: LazyLock<(Mutex<Timers>, Condvar)> = LazyLock::new(Default::default);
-
-    /// The one thread every sleep in the process fires on (`at`, `cancel`).
-    pub(super) struct Thread;
-
-    impl be_wasm_capabilities_host::Timers for Thread {
-        fn at(&self, at: u64, fire: Box<dyn FnOnce() + Send>) -> Arc<AtomicBool> {
-            self::at(at, fire)
-        }
-
-        fn cancel(&self, canceled: &Arc<AtomicBool>) {
-            self::cancel(canceled);
-        }
-    }
-
-    /// Calls `fire` once the monotonic clock reaches `at` nanoseconds, unless the flag it answers
-    /// is set first.
-    fn at(at: u64, fire: Box<dyn FnOnce() + Send>) -> Arc<AtomicBool> {
-        let canceled = Arc::new(AtomicBool::new(false));
-        let (timers, changed) = &*TIMERS;
-        let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
-        held.order += 1;
-        let order = held.order;
-        held.due.push(Due {
-            at,
-            order,
-            fire,
-            canceled: Arc::clone(&canceled),
-        });
-        if !held.running {
-            held.running = std::thread::Builder::new()
-                .name("wasm timers".to_owned())
-                .spawn(run)
-                .is_ok();
-        }
-        changed.notify_all();
-        canceled
-    }
-
-    /// Cancels the sleep `canceled` is the flag of: the timer lets go of it, and of what it holds
-    /// (its instance's inbox), at once, whether or not it is the soonest.
-    fn cancel(canceled: &AtomicBool) {
-        canceled.store(true, Ordering::Release);
-        let (timers, changed) = &*TIMERS;
-        let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
-        held.canceled += 1;
-        // Sorting the rest again costs more than one cancel saves, until they are most of it.
-        if held.canceled * 2 > held.due.len() {
-            held.due.retain(|due| !due.canceled.load(Ordering::Acquire));
-            held.canceled = 0;
-        }
-        changed.notify_all();
-    }
-
-    fn run() {
-        let (timers, changed) = &*TIMERS;
-        let mut held = timers.lock().unwrap_or_else(PoisonError::into_inner);
-        loop {
-            // A canceled sleep goes as soon as it is the soonest, not when it falls due.
-            while held
-                .due
-                .peek()
-                .is_some_and(|due| due.canceled.load(Ordering::Acquire))
-            {
-                held.due.pop();
-            }
-            let now = crate::wasi::monotonic();
-            let mut fired = Vec::new();
-            while held.due.peek().is_some_and(|due| due.at <= now) {
-                if let Some(due) = held.due.pop()
-                    && !due.canceled.load(Ordering::Acquire)
-                {
-                    fired.push(due.fire);
-                }
-            }
-            if !fired.is_empty() {
-                drop(held);
-                for fire in fired {
-                    fire();
-                }
-                held = timers.lock().unwrap_or_else(PoisonError::into_inner);
-                continue;
-            }
-            held = match held.due.peek() {
-                Some(due) => {
-                    let wait = Duration::from_nanos(due.at.saturating_sub(now));
-                    changed
-                        .wait_timeout(held, wait)
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .0
-                }
-                None => changed.wait(held).unwrap_or_else(PoisonError::into_inner),
-            };
-        }
     }
 }
 

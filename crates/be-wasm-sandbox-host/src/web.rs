@@ -210,15 +210,58 @@ pub const NO_GRANTS_YET: &str =
 #[derive(Default)]
 pub struct Grants {
     pub net: Option<()>,
-    pub timers: bool,
+    pub timers: Option<Clock>,
     pub files: Option<std::path::PathBuf>,
     pub interfaces: Vec<()>,
 }
 
 impl Grants {
     fn is_empty(&self) -> bool {
-        self.net.is_none() && !self.timers && self.files.is_none() && self.interfaces.is_empty()
+        self.net.is_none()
+            && self.timers.is_none()
+            && self.files.is_none()
+            && self.interfaces.is_empty()
     }
+}
+
+/// The page's frame clock as the instances granted timers follow it, best-effort: where the page
+/// holds it, in milliseconds on the clock the workers read as their monotonic one (be-host's
+/// `wasi.js`: the page's time origin plus `performance.now()`), which each worker hears of as it
+/// starts and as it changes (`Instance::hold_clock`).
+#[derive(Clone, Default)]
+pub struct Clock {
+    held: Option<f64>,
+}
+
+impl Clock {
+    /// Holds it at `at`, or lets it follow the monotonic clock: whether that changed it.
+    pub(crate) fn hold(&mut self, at: Option<std::time::Instant>) -> bool {
+        let held = at.map(milliseconds);
+        let changed = held != self.held;
+        self.held = held;
+        changed
+    }
+}
+
+/// `at` in milliseconds on the clock the workers read as their monotonic one.
+fn milliseconds(at: std::time::Instant) -> f64 {
+    let now = Reflect::get(&js_sys::global(), &"performance".into())
+        .ok()
+        .and_then(|performance| {
+            let origin = Reflect::get(&performance, &"timeOrigin".into()).ok()?.as_f64()?;
+            let now = Reflect::get(&performance, &"now".into())
+                .ok()?
+                .dyn_into::<js_sys::Function>()
+                .ok()?
+                .call0(&performance)
+                .ok()?
+                .as_f64()?;
+            Some(origin + now)
+        })
+        .unwrap_or(0.0);
+    let since = std::time::Instant::now().saturating_duration_since(at);
+    let ahead = at.saturating_duration_since(std::time::Instant::now());
+    now - since.as_secs_f64() * 1000.0 + ahead.as_secs_f64() * 1000.0
 }
 
 /// What an instance runs: a module compiled from bytes, its randomness drawn from `seed`, which
@@ -269,7 +312,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     // As natively, a module from bytes is granted nothing.
     let granted = (!config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
         net: net.is_some(),
-        timers: *timers,
+        timers: timers.is_some(),
+        held_clock: timers.as_ref().and_then(|clock| clock.held),
         files: files
             .as_ref()
             .map(|directory| directory.to_string_lossy().into_owned()),
@@ -346,6 +390,15 @@ impl Instance {
     /// costs only a fresh canvas when it is shown again.
     pub fn holds(&self, surface: u32) -> bool {
         self.failure.is_none() && self.held.borrow().contains(&surface)
+    }
+
+    /// Tells its worker where the page holds the clock it sleeps on now (`Clock`), which only a
+    /// worker granted timers follows.
+    pub fn hold_clock(&self, clock: &Clock) {
+        let message = be_wasm_guest_host::web::message("clock");
+        let held = clock.held.map_or(wasm_bindgen::JsValue::NULL, Into::into);
+        be_wasm_guest_host::web::set(&message, "held", &held);
+        self.worker.channel().post(&message, None);
     }
 
     /// Stops showing anything on the canvas `id` (`show`).

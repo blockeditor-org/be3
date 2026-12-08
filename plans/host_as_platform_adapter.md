@@ -51,7 +51,7 @@ Where it stands:
   decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md). The stack's
   instance (`crates/be-host-stack-instance`, `be3:stack`) answers everything the root needs, and
   be-sdk-root-testing's root runs it (`Reach::Instance`), but no host lets be-root spawn it yet
-  (steps 1 to 8).
+  (steps 3 to 8).
 
 ## What the host keeps, and what moved into the root
 
@@ -223,9 +223,10 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 ## Other moves
 
-- **The clock:** the host owns the frame clock and hands it to every guest. drive's stopped and
-  hurried clock, its pinned wall clock and `STOPPED_CLOCK_FRAME_BUDGET` apply to all guests alike,
-  granted instances' timers included (step 2). With a headset, the clock is `xrWaitFrame`'s
+- **The clock:** the host owns the frame clock and hands it to every guest. drive's stopped
+  clock, its pinned wall clock and `STOPPED_CLOCK_FRAME_BUDGET` apply to all guests alike,
+  granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
+  reaches the stack's instance with step 4a's `synced` and `busy`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
 - **Sound** is PCM output from the host, decoded in guests (steps 28 and 29); hardware video
   decoding into textures, if it comes, stays in the host.
@@ -237,22 +238,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 ## Steps
 
 Each step lands on its own.
-
-1. **Delete the accounts hand-over.** No data is migrated, so be-host's accounts are never handed
-   to the stack's instance. Delete `HandOver`, `hand_over_accounts` and `remove_logs` where
-   be-host-base defines them, in `src/host_state/accounts.rs`, with the doc comments there that
-   promise the hand-over, their re-export in `src/host_state.rs`, and their tests in
-   `host_state/tests`
-   (`a_hand_over_a_crash_cut_short_is_finished`, `a_stack_directory_holding_accounts_keeps_them`,
-   `the_accounts_move_into_the_stacks_directory_with_what_their_log_held`). Touches be-host-base.
-
-2. **Granted instances' timers on the frame clock.** `be3:capabilities`' `timers.sleep-until`
-   fires on the monotonic clock (be-wasm-host's `capabilities.rs`), so drive's stopped and hurried
-   clock do not reach a granted instance, and the host tests under the switch would race real time.
-   Done when: the host hands the sandbox its frame clock, a sleep fires when the frame clock reaches it,
-   and a test with be-wasm-capabilities-testing sleeps on a stopped clock that only advancing it
-   wakes. On the web the shim's `setTimeout` follows the page's frame clock alike, best-effort.
-   Touches be-wasm-host, be-wasm-sandbox-host, be-wasm-capabilities-shim.
 
 3. **be-host grants its root the network, files and type modules.** `src/root/window.rs` gives the
    root's `Capabilities` only `platform`. Done when: natively it also gives `net` (be-block-client's

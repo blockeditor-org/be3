@@ -129,7 +129,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   spawner started (an editor's call under its editor's op) is taken with no parent, since
   the host's connection never saw that op; only a socket's own calls keep theirs, the
   socket they name. Answers arrive from other threads (a socket's, a request's,
-  the one `wasm timers` thread firing sleeps on the monotonic clock WASI reads to guests)
+  the clock's thread firing sleeps)
   into its inbox, which asks the thread for one step of its own however many arrive before
   it runs (`HostSteps`); such a step
   reaches the spawner's `Worker` as `Event::Ran`, which counts as no step in flight. An instance granted
@@ -146,6 +146,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   thread: `Instance::unsettled` holds while one has work left (a type module mid-step), and
   `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
   as its own waits on `instance.settled`, answered once the instance has nothing left to do.
+  `timers` sleep on the server's `Clock` (be-wasm-host's `clock.rs`), the host's frame clock,
+  which the instance's WASI monotonic clock reads too: it follows the monotonic clock until the
+  host holds it (`Server::hold_clock`, be-wasm-root-host's `Root::hold_clock`), as be-host does
+  each frame while drive's clock is stopped, so a sleep fires only as the frame clock reaches it
+  (`Clock::hold` fires those it reached before it returns), and the host reads when each pending
+  sleep falls due (`Server::pending_sleeps`). On the web the page posts where it holds the clock
+  to each instance's worker (a `clock` message), whose `wasi.js` and shim follow it,
+  best-effort.
   `Capable` answers through be-wasm-capabilities-host's `Serving`, which the web shares: there
   a granted staged app's worker answers its own calls
   (decisions/a_web_instances_capabilities_are_served_in_its_worker.md).

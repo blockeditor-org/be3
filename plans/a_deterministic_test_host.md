@@ -159,10 +159,10 @@ test (Rust, in process)
 ## Steps
 
 2. **Settled, from the executor, in be-host.**
-   Depends on: plans/host_as_platform_adapter.md step 2 (granted timers on the frame clock).
    be-wasm-guest-host, be-wasm-sandbox-host, be-host-runtime and be-wasm-root-host record what
    Settled, from the executor, lists, and `Program::busy` reports it, each reason naming the
-   instance, the op or the timer. Delete each hand-written reason it covers (be-host-runtime's
+   instance, the op or the timer (a granted instance's sleep once due on the frame clock:
+   be-wasm-root-host's `Root::pending_sleeps`). Delete each hand-written reason it covers (be-host-runtime's
    `Runtime::busy`; be-host's `own_busy` but `session_ending`; the stack's while it runs as an
    instance). Done when: the host tests pass, and a test that holds an op open between two of
    be-wasm-root-testing's instances sees the host busy naming it. Touches those crates, be-host,
