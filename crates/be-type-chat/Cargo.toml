@@ -20,8 +20,5 @@ uuid = { workspace = true, features = ["default"] }
 be-block-store = { path = "../be-block-store" }
 pollster.workspace = true
 
-[features]
-module = []
-
 [lints]
 workspace = true

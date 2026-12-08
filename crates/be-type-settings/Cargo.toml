@@ -13,8 +13,5 @@ be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 uuid = { workspace = true, features = ["default"] }
 
-[features]
-module = []
-
 [lints]
 workspace = true

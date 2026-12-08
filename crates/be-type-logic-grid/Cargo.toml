@@ -16,8 +16,5 @@ logicgame = { path = "../logicgame" }
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default"] }
 
-[features]
-module = []
-
 [lints]
 workspace = true

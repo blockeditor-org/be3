@@ -12,6 +12,3 @@ impl Root for Scene3d {
 pub type Scene3dContent = Document<Scene3d>;
 
 be_sdk_type_guest::be_block_types![Scene3dContent];
-
-#[cfg(feature = "module")]
-be_sdk_type_guest::type_module!(BlockTypes);

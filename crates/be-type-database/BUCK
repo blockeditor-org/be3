@@ -5,6 +5,5 @@ cargo_package()
 
 # The database app's block types, the database, its schema and its view:
 # the content as a plain library, which the editors and tests depend on, and
-# :module, the type module the app runs it in (guides/type_modules.md), which
-# only the module feature exports.
+# :module, the type module the app runs it in (guides/type_modules.md).
 type_module(module = "database_types")

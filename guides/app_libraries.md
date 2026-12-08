@@ -207,7 +207,8 @@ guest, which links base and beui to draw with beui
 A type module (`:module`) builds only what its replica runs, with the type crates. It is built
 in the guests' plan, so a crate it shares with the apps is compiled once for both, with the
 apps' features: be-block-store with `vault`, be-block-commit and be-block-session with `store`.
-The linker drops what the replica never calls, so those cost no size and import nothing more:
+Outside a release build the type crate itself is one of them: `:module` links the library the
+apps use (guides/type_modules.md, The library). The linker drops what the replica never calls, so those cost no size and import nothing more:
 moving every pure guest from `wasm32-unknown-unknown` into the plan took the dev type modules
 about 1% smaller (November 2026: chat 4,283,048 to 4,220,554 bytes, checklist 3,802,354 to
 3,756,188, text 3,912,275 to 3,868,138), and the smallest guests grew by what wasip1's std

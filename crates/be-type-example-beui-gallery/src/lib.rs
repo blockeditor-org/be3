@@ -12,6 +12,3 @@ impl Root for BeuiDemo {
 pub type BeuiDemoContent = Document<BeuiDemo>;
 
 be_sdk_type_guest::be_block_types![BeuiDemoContent];
-
-#[cfg(feature = "module")]
-be_sdk_type_guest::type_module!(BlockTypes);

@@ -3,3 +3,7 @@ load("@root//buck/dev:verify.bzl", "package_fix")
 # The rules in defs.bzl need a package to live in; nothing is built here.
 
 package_fix()
+
+# The root of every type module's :wasm outside a release build (type_module
+# in defs.bzl): the type crate, named types, linked with its entry points.
+export_file(name = "type_module.rs")
