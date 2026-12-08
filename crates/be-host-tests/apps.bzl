@@ -79,6 +79,6 @@ def host_test_apps(apps):
         count = (len(grouped) + GROUP - 1) // GROUP
         for index in range(count):
             # Spread evenly, so the last group is not left with one or two.
-            parts = grouped[index * len(grouped) // count:(index + 1) * len(grouped) // count]
+            parts = grouped[index * len(grouped) // count : (index + 1) * len(grouped) // count]
             groups["shared-{}-{}".format(host.removeprefix("host-with-"), index + 1)] = {"env": env, "parts": parts}
     return apart_env, groups
