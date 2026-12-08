@@ -6,7 +6,7 @@ use be_sdk_api::VersionCommand;
 /// command went on, ends up in the block once.
 #[test]
 fn an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled() {
-    let harness = Harness::relayed();
+    let harness = Harness::relayed().on_driven_clock();
     harness.connect();
     let versioned = start_versioning("hello\n");
     show_version(

@@ -1080,8 +1080,9 @@ pub(crate) struct Handover {
     held_bytes: AtomicUsize,
     /// Natively, how many updates were put and whether the page closed the handover, for a
     /// thread that waits on an answer to wait on (`wait_past`). The web's page never waits.
+    /// Shared with what wakes such a thread as a manual clock moves on (`PutWaker`).
     #[cfg(not(target_arch = "wasm32"))]
-    put: (std::sync::Mutex<(u64, bool)>, std::sync::Condvar),
+    put: Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>,
     /// How many updates were put, and who awaits the next (`handed_past`): what takes the
     /// updates while no frame does (`taking_updates`).
     handed: std::sync::atomic::AtomicU64,
@@ -1112,6 +1113,19 @@ pub(crate) struct Handover {
     /// In the page's: the worker's end of the port went while the stack ran (`worker_gone`).
     #[cfg(all(target_arch = "wasm32", not(be_guest)))]
     gone: std::sync::atomic::AtomicBool,
+}
+
+/// Wakes a thread waiting on a handover (`Handover::wait_past`) as a manual clock moves on.
+#[cfg(not(target_arch = "wasm32"))]
+struct PutWaker(Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl std::task::Wake for PutWaker {
+    fn wake(self: Arc<Self>) {
+        let (count, put) = &*self.0;
+        drop(count.lock().unwrap_or_else(PoisonError::into_inner));
+        put.notify_all();
+    }
 }
 
 /// How many updates the handover holds before the worker gathers them into one (`Handover`).
@@ -1159,7 +1173,7 @@ impl Handover {
         self.woken.wake();
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let (count, put) = &self.put;
+            let (count, put) = &*self.put;
             count.lock().unwrap_or_else(PoisonError::into_inner).0 += 1;
             put.notify_all();
         }
@@ -1216,11 +1230,17 @@ impl Handover {
         self.put.0.lock().unwrap_or_else(PoisonError::into_inner).0
     }
 
-    /// Waits until more than `puts` updates were put, the handover is closed or `until` passes,
-    /// and answers whether one was put.
+    /// Waits until more than `puts` updates were put, the handover is closed or `until` passes
+    /// on its clock, and answers whether one was put. A manual clock's `until` passes only as
+    /// the clock is moved on, which wakes the wait.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn wait_past(&self, puts: u64, until: Option<std::time::Instant>) -> bool {
-        let (count, put) = &self.put;
+    pub(crate) fn wait_past(
+        &self,
+        puts: u64,
+        until: Option<(&be_block_client::Clock, std::time::Duration)>,
+    ) -> bool {
+        let (count, put) = &*self.put;
+        let waker = std::task::Waker::from(Arc::new(PutWaker(Arc::clone(&self.put))));
         let mut held = count.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             if held.0 > puts {
@@ -1231,14 +1251,24 @@ impl Handover {
             }
             held = match until {
                 None => put.wait(held).unwrap_or_else(PoisonError::into_inner),
-                Some(until) => {
-                    let left = until.saturating_duration_since(std::time::Instant::now());
+                Some((clock, at)) if clock.is_real() => {
+                    let left = at.saturating_sub(clock.now());
                     if left.is_zero() {
                         return false;
                     }
                     put.wait_timeout(held, left)
                         .unwrap_or_else(PoisonError::into_inner)
                         .0
+                }
+                Some((clock, at)) => {
+                    // The clock wakes `waker` as it is moved on, which takes `count`'s lock
+                    // before it notifies, so a move between this poll and the wait is not missed.
+                    let mut passed = std::pin::pin!(clock.sleep_until(at));
+                    let mut context = std::task::Context::from_waker(&waker);
+                    if passed.as_mut().poll(&mut context).is_ready() {
+                        return false;
+                    }
+                    put.wait(held).unwrap_or_else(PoisonError::into_inner)
                 }
             };
         }
@@ -1250,7 +1280,7 @@ impl Handover {
         self.woken.wake();
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let (count, put) = &self.put;
+            let (count, put) = &*self.put;
             count.lock().unwrap_or_else(PoisonError::into_inner).1 = true;
             put.notify_all();
         }

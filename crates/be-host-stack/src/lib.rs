@@ -400,6 +400,10 @@ struct Stack {
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     #[cfg_attr(be_guest, allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
+    /// Natively, the stack's clock (`Config::clock`), which a wait on the worker's answer
+    /// measures its patience on (`wait_for_answer`).
+    #[cfg(not(target_arch = "wasm32"))]
+    clock: be_block_client::Clock,
     running: platform::Running,
 }
 
@@ -688,27 +692,92 @@ mod telling {
     }
 }
 
-/// Natively, waits until `answer` has what a reply's callback sends it or `patience` passes,
-/// taking the worker's updates as they come, since the callback runs only as they are taken
-/// (`take_updates`). Only what must block on the worker, such as closing, waits like this: the
-/// web's page never does.
+/// Natively, waits until `answer` has what a reply's callback sends it or `patience` passes on
+/// the stack's clock (`Config::clock`), taking the worker's updates as they come, since the
+/// callback runs only as they are taken (`take_updates`). Only what must block on the worker,
+/// such as closing, waits like this: the web's page never does. On a manual clock the patience
+/// runs out only as a test moves the clock past it: while this waits, `Shared::answer_waits`
+/// holds the moment it gives up at.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn wait_for_answer<T>(
     answer: &std::sync::mpsc::Receiver<T>,
     patience: std::time::Duration,
 ) -> Option<T> {
-    let until = std::time::Instant::now() + patience;
-    let handover = with_stack(|stack| Arc::clone(&stack.handover));
+    let Some((handover, clock, shared, changed)) = with_stack(|stack| {
+        (
+            Arc::clone(&stack.handover),
+            stack.clock.clone(),
+            Arc::clone(&stack.shared),
+            Arc::clone(&stack.changed),
+        )
+    }) else {
+        take_updates();
+        return answer.try_recv().ok();
+    };
+    let until = clock.now() + patience;
+    let _waiting = AnswerWait::begin(shared, changed, until);
     loop {
-        let puts = handover.as_ref().map(|handover| handover.puts());
+        let puts = handover.puts();
         take_updates();
         if let Ok(answered) = answer.try_recv() {
             return Some(answered);
         }
-        match (&handover, puts) {
-            (Some(handover), Some(puts)) if handover.wait_past(puts, Some(until)) => {}
-            _ => return answer.try_recv().ok(),
+        if !handover.wait_past(puts, Some((&clock, until))) {
+            return answer.try_recv().ok();
         }
+    }
+}
+
+/// A wait on the worker's answer (`wait_for_answer`), noted in `Shared::answer_waits` while it
+/// lasts, for a test to move a manual clock past the moment it gives up at.
+#[cfg(not(target_arch = "wasm32"))]
+struct AnswerWait {
+    #[cfg(test)]
+    shared: Arc<Mutex<Shared>>,
+    #[cfg(test)]
+    changed: Arc<std::sync::Condvar>,
+    #[cfg(test)]
+    until: std::time::Duration,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl AnswerWait {
+    #[cfg_attr(not(test), allow(unused_variables))]
+    fn begin(
+        shared: Arc<Mutex<Shared>>,
+        changed: Arc<std::sync::Condvar>,
+        until: std::time::Duration,
+    ) -> Self {
+        #[cfg(test)]
+        {
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .answer_waits
+                .push(until);
+            changed.notify_all();
+            Self {
+                shared,
+                changed,
+                until,
+            }
+        }
+        #[cfg(not(test))]
+        Self {}
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+impl Drop for AnswerWait {
+    fn drop(&mut self) {
+        {
+            let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(at) = held.answer_waits.iter().position(|at| *at == self.until) {
+                held.answer_waits.remove(at);
+            }
+            held.answer_waits_ended += 1;
+        }
+        self.changed.notify_all();
     }
 }
 
@@ -778,6 +847,8 @@ pub fn start(config: Config) {
     let organization = config.organization;
     let local = config.is_local();
     let name = config.display_name.clone();
+    #[cfg(not(target_arch = "wasm32"))]
+    let clock = config.clock.clone();
     // A test that runs no frames has nothing to take the worker's updates in, so a thread takes
     // each as it lands, until a frame takes them (`take_updates_in_frame`): a test that runs
     // frames reads what they took, as the host does.
@@ -866,6 +937,8 @@ pub fn start(config: Config) {
         shared,
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         changed,
+        #[cfg(not(target_arch = "wasm32"))]
+        clock,
         running,
     });
     changes::everything();
@@ -2212,8 +2285,8 @@ pub fn take_updates_or_wait(what: &str, done: impl Fn() -> bool) {
     if take_any_updates() || done() {
         return;
     }
-    let until = std::time::Instant::now() + WAIT_LIMIT;
-    if !handover.wait_past(puts, Some(until)) {
+    let real = be_block_client::Clock::real();
+    if !handover.wait_past(puts, Some((&real, real.now() + WAIT_LIMIT))) {
         panic!(
             "the stack never handed over {what}\n  busy: {:?}\n  not in step with the server: {:?}",
             busy(false),

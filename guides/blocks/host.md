@@ -229,7 +229,12 @@ session submitted (`Replicas::ordering`), seals, and waits until every open
 block is kept: in the server's journal, this device's, or a local commit. It
 waits for the server no longer than `FLUSH_TIMEOUT`, so closing a host whose
 server stopped answering does not hang; what that server never ordered is
-still kept on the device (Opening again, below). `stop()` flushes first,
+still kept on the device (Opening again, below). The page measures that limit
+on the stack's clock (`Config::clock`, `wait_for_answer`), so on a test's
+manual or driven clock it passes only as the test moves the clock: a test that
+flushes or stops while its server is silent runs that on a thread of its own
+and moves the clock past the limit once the wait began (`tests::wait_out`,
+which reads the moment from `Shared::answer_waits`). `stop()` flushes first,
 so organization changes do too, because closing the connection would lose an
 edit on its way; `crash` does not. What a flush kept is sent as the outbox
 drains. Commands that seal the open blocks first (a version snapshot, the
