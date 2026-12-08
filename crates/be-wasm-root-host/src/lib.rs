@@ -1224,10 +1224,11 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.forwarded)
     }
 
-    /// Sends the app the root spawned as `instance` `frames`, through the root. Answers whether
-    /// the root waited for them.
-    fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>) -> bool {
-        if frames.is_empty() {
+    /// Sends the app the root spawned as `instance` `frames`, through the root, and `broke`,
+    /// why its editors broke the app protocol, for the root to stop it. Answers whether the root
+    /// waited for them.
+    fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>, broke: Option<String>) -> bool {
+        if frames.is_empty() && broke.is_none() {
             return false;
         }
         match self
@@ -1235,10 +1236,15 @@ impl<G: Inline> Core<G> {
             .iter_mut()
             .find(|relayed| relayed.instance == instance)
         {
-            Some(relayed) => relayed.frames.extend(frames),
-            None => self
-                .relaying
-                .push(be_wasm_root_api::RelayedFrames { instance, frames }),
+            Some(relayed) => {
+                relayed.frames.extend(frames);
+                relayed.broke = relayed.broke.take().or(broke);
+            }
+            None => self.relaying.push(be_wasm_root_api::RelayedFrames {
+                instance,
+                frames,
+                broke,
+            }),
         }
         let Some(reply) = self.relay_watcher.take() else {
             return false;

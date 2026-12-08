@@ -1248,6 +1248,10 @@ pub mod types {
     pub struct RelayedFrames {
         pub instance: u64,
         pub frames: Vec<Vec<u8>>,
+        /// Why the editors in the app broke the app protocol, after the frames: they are served
+        /// no more, and the root stops the app, as be-host stops an app of its own that breaks
+        /// it.
+        pub broke: Option<String>,
     }
 
     /// An editor the host opened in an app the root spawned.

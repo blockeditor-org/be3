@@ -540,7 +540,16 @@ impl Root {
     /// Sends the app the root spawned as `instance` `frames` through the root
     /// (`host.forwarded`). If the root waited for them, it is stepped for them.
     pub fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
-        if self.core.relay(instance, frames) {
+        if self.core.relay(instance, frames, None) {
+            self.bell.ring();
+        }
+    }
+
+    /// Tells the root that the editors in the app it spawned as `instance` broke the app
+    /// protocol, for `why` (`host.forwarded`'s `broke`): it stops the app. If the root waited for
+    /// what its host relays, it is stepped for it.
+    pub fn relay_broken(&mut self, instance: u64, why: String) {
+        if self.core.relay(instance, Vec::new(), Some(why)) {
             self.bell.ring();
         }
     }

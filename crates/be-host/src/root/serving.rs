@@ -246,9 +246,9 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         match forwarded.receive(frames) {
             Ok(frames) => root.relay(instance, frames),
             Err(why) => {
-                // Stopped toward the root too, which shows that it stopped.
+                // The root stops its app, as it does when the stack's instance serves it.
                 served.remove(&instance);
-                root.stop_instance(instance, &format!("it broke the app protocol: {why}"));
+                root.relay_broken(instance, why);
             }
         }
     }
