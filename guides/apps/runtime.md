@@ -169,7 +169,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (plans/host_as_platform_adapter.md, step 4) be-host keeps none. From `start` until
   `stop` it runs the block stack itself for the account and organization the person has open
   (`InstanceCore::run`, as be-host's frame does), so the account's token and identity never
-  leave it; a letter posted between its steps wakes it (`instance::Stack::executor`). It reaches that state through be-host-stack's
+  leave it; a letter posted between its steps wakes it (`instance::Stack::executor`), and a
+  command the step's counts sent the worker asks for the step that runs it
+  (`Executor::ask_for_woken`). It reaches that state through be-host-stack's
   `instance::Core`, since be-host-stack cannot link be-host-core, and
   crates/be-host-stack-instance hands it be-host-core's `instance::InstanceCore`. `be3:root`
   shares `be3:stack`'s `types`. The input remapper runs on

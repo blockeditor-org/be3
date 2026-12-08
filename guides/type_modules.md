@@ -69,7 +69,9 @@ whether to keep only the latest value or a bounded queue.
 
 `be_wasm_ops::guest` is the guest's single-threaded executor: a step takes the
 host's frames, runs every task they wake until none is ready, and returns
-the frames to send, so a step is deterministic. A call has happened once the
+the frames to send, so a step is deterministic. A task woken between steps (a channel
+sent on outside `step` and `enter`) only waits in the ready queue: what woke it calls
+`Executor::ask_for_woken`, which asks the host for the step that runs it. A call has happened once the
 generated function returns (it queued the `Start`); dropping its `Pending`
 only asks to cancel. `Pending` is `#[must_use]`: `.detach()` says nobody
 waits for the answer. An import that only informs the host returns nothing

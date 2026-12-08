@@ -394,6 +394,9 @@ impl Stack {
         while self.count(executor) {
             executor.step(Vec::new(), outbound)?;
         }
+        // What the counts sent the worker (the searches quick open asks for) woke its task,
+        // which runs at the step this asks for.
+        executor.ask_for_woken();
         Ok(())
     }
 
