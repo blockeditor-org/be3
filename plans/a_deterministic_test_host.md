@@ -161,7 +161,6 @@ test (Rust, in process)
 
 ## Steps
 
-
 4. **Rounds.**
    A scheduler, in a new crate (`be-sim`), that be-wasm-guest-host's `thread::spawn` steps under:
    each round it orders the step of every instance that has one, holds what they send, and
