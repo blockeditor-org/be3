@@ -57,9 +57,12 @@ def _output(ctx: bxl.Context, label: str, platform: str = _LINUX) -> Artifact:
     return providers[DefaultInfo].default_outputs[0]
 
 # Every test, configured for its own default platform, and the thorough ones
-# among them apart; one incompatible with that is left out.
+# among them apart; one incompatible with that is left out. A part or group of
+# a test (part_of) is left out too: its test runs it, as its groups when it has
+# them, and a part taken on its own would run a second time, alone.
 def _tests(ctx: bxl.Context) -> (list, list):
     tests = ctx.uquery().kind("^_be_test$", "root//...")
+    tests = tests - ctx.uquery().attrregexfilter("part_of", ".", tests)
     thorough = {str(target.label): True for target in ctx.uquery().attrfilter("labels", THOROUGH, tests)}
     every = ctx.configured_targets([str(target.label) for target in tests])
     return (
@@ -98,7 +101,7 @@ def _checks(ctx: bxl.Context, tests) -> list[Artifact]:
 
 # Each test's [run] output, by whether it paints, and each painting test's
 # report of its second run (TestRunInfo's flakes): a run_apart test's are its
-# parts', which are tests of their own too, so each is taken once.
+# groups' when it has them, else its parts', each taken once.
 def _runs(ctx: bxl.Context, tests) -> (list, list):
     plain, paintings, seen = [], [], {}
     for target in tests:

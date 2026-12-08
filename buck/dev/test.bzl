@@ -306,6 +306,7 @@ _be_test = rule(
         "manifest": attrs.option(attrs.source(), default = None),
         "paintings": attrs.list(attrs.source(), default = []),
         "paints": attrs.bool(default = False),
+        "part_of": attrs.string(default = ""),
         "parts": attrs.dict(default = {}, key = attrs.string(), value = attrs.dep(providers = [TestRunInfo])),
         "test_type": attrs.string(default = "custom"),
         "_compare": attrs.default_only(attrs.exec_dep(default = "root//crates/be-tool-paint-compare:bin", providers = [RunInfo])),
@@ -317,8 +318,9 @@ _be_test = rule(
 
 # A test, which ./scripts/verify runs ([tests] or [app-tests],
 # buck/dev/verify.bxl) wherever it is, on its default_target_platform if it
-# names one: a crate's :test, a part of one (part_of, its :test), or any other.
+# names one: a crate's :test or any other, but not a part or group of one
+# (part_of, its :test), which verify runs only as that test runs it.
 # A test with parts is no test of its own under buck2 test, which runs its
-# parts instead (the tests attribute, which buck2 test follows).
+# groups or parts instead (the tests attribute, which buck2 test follows).
 def be_test(name, part_of = None, **kwargs):
-    _be_test(name = name, tests = list((kwargs.get("groups") or kwargs.get("parts", {})).values()), **kwargs)
+    _be_test(name = name, part_of = part_of or "", tests = list((kwargs.get("groups") or kwargs.get("parts", {})).values()), **kwargs)
