@@ -1,6 +1,6 @@
 //! Routing each window's raw input over the layers the root drew last.
 
-use be_lib_input_router::{Drag, Routed, Router};
+use be_lib_input_router::{Drag, Pointer, Routed, Router};
 use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_ui_types::input::{Input, KeyChord, Modifiers, Timed};
 
@@ -300,12 +300,24 @@ impl Windows {
         let mut deliveries = Vec::new();
         for Timed { input, time } in events {
             let locked = routing.router.locked();
+            // The layers a press holds the pointer or the pen for as it came, its release among
+            // them: what they hear over another screen of their app says so (`over`).
+            let holding: Vec<LayerId> = [Pointer::Mouse, Pointer::Pen]
+                .into_iter()
+                .filter_map(|pointer| routing.router.held(pointer))
+                .collect();
             let routed = routing.router.route(&routing.layers, input);
             if locked.is_some() && routing.router.locked().is_none() {
                 routing.unlocked = locked;
             }
             let modifiers = routing.router.modifiers();
-            let (delivered, dragged) = delivered(&routing.layers, routed, time, modifiers);
+            let (mut delivered, dragged) = delivered(&routing.layers, routed, time, modifiers);
+            for delivery in delivered
+                .iter_mut()
+                .filter(|delivery| holding.contains(&delivery.target))
+            {
+                delivery.over = over(&routing.layers, delivery.target, &mut delivery.input);
+            }
             deliveries.extend(delivered);
             self.dragged.extend(dragged);
         }
@@ -384,16 +396,15 @@ fn delivered(
     let mut dragged = Vec::new();
     for routed in routed {
         match routed {
-            Routed::Input { target, mut input } => {
+            Routed::Input { target, input } => {
                 if let Some(layer) = layers.layer(target) {
-                    let over = over(layers, layer, &mut input);
                     deliveries.push(Delivery {
                         target,
                         surface: layer.surface,
                         input,
                         time,
                         modifiers,
-                        over,
+                        over: None,
                     });
                 }
             }
@@ -415,30 +426,35 @@ fn delivered(
 #[cfg(test)]
 mod tests;
 
-/// For `input` the router sent `layer`, a pointer's or a pen's with its position in `layer`'s
-/// pixels: another surface of the same app under that position, which a press made on `layer`
-/// still holds the pointer over, with `input`'s position moved into that surface's pixels.
-fn over(layers: &WindowLayers, layer: &Layer, input: &mut Input) -> Option<u32> {
-    use be_lib_input_router::HitTest;
+/// For `input`, a pointer's or a pen's the router sent `target` while a press made on it holds
+/// it, with its position in `target`'s pixels: another screen of the same app the position is
+/// over, the nearest among the layer under it and its placers (as be-host's desktop `aim` finds
+/// it), with `input`'s position moved into that screen's pixels. A tab dragged over another
+/// app's editor in one of its app's windows is over that window.
+fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<u32> {
+    let layer = layers.layer(target)?;
     let Surface::Screen { instance, surface } = layer.surface else {
         return None;
     };
     let at = match input {
-        Input::PointerMoved(at) | Input::PointerButton { pos: at, .. } | Input::Pen { pos: at, .. } => {
-            at
-        }
+        Input::PointerMoved(at)
+        | Input::PointerButton { pos: at, .. }
+        | Input::Pen { pos: at, .. } => at,
         _ => return None,
     };
     let window = layer.transform.apply(*at);
-    let under = layers.layer(layers.hit(window)?)?;
-    let Surface::Screen {
-        instance: other,
-        surface: shown,
-    } = under.surface
-    else {
-        return None;
-    };
-    if other != instance || shown == surface {
+    let (under, shown) =
+        layers
+            .placed_at(window)
+            .into_iter()
+            .find_map(|under| match under.surface {
+                Surface::Screen {
+                    instance: other,
+                    surface: shown,
+                } if other == instance => Some((under, shown)),
+                _ => None,
+            })?;
+    if shown == surface {
         return None;
     }
     *at = under.local(window)?;

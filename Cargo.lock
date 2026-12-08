@@ -1627,7 +1627,6 @@ dependencies = [
  "be-host-win32-capture",
  "be-lib-build-id",
  "be-lib-dmabuf",
- "be-lib-input-router",
  "be-lib-layers",
  "be-lib-qr",
  "be-lib-quoted-name",

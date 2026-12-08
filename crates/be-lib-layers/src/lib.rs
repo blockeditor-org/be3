@@ -301,6 +301,32 @@ pub struct WindowLayers {
 }
 
 impl WindowLayers {
+    /// The layer a pointer at `at`, in the window's points, lands on, then each layer that
+    /// placed it, innermost first: the topmost shown layer that takes `at`, or the placer of a
+    /// layer over it that captures presses (`HitTest::hit`). A placer met twice ends the walk.
+    pub fn placed_at(&self, at: Pos2) -> Vec<&Layer> {
+        let mut hit = None;
+        for layer in self.layers.iter().rev().filter(|layer| layer.shown) {
+            if layer.takes(at) {
+                hit = Some(layer.id);
+                break;
+            }
+            if layer.input.captures {
+                hit = layer.input.placer;
+                break;
+            }
+        }
+        let mut placed: Vec<&Layer> = Vec::new();
+        while let Some(layer) = hit.and_then(|id| self.layer(id)) {
+            if placed.iter().any(|held| held.id == layer.id) {
+                break;
+            }
+            placed.push(layer);
+            hit = layer.input.placer;
+        }
+        placed
+    }
+
     pub fn layer(&self, id: LayerId) -> Option<&Layer> {
         self.layers.iter().find(|layer| layer.id == id)
     }
@@ -382,18 +408,7 @@ impl HitTest for WindowLayers {
     type Target = LayerId;
 
     fn hit(&self, at: Pos2) -> Option<LayerId> {
-        for layer in self.layers.iter().rev() {
-            if !layer.shown {
-                continue;
-            }
-            if layer.takes(at) {
-                return Some(layer.id);
-            }
-            if layer.input.captures {
-                return layer.input.placer;
-            }
-        }
-        None
+        self.placed_at(at).first().map(|layer| layer.id)
     }
 
     fn local(&self, target: LayerId, at: Pos2) -> Option<Pos2> {

@@ -74,7 +74,9 @@ impl Floating {
                 bounds: self.bounds,
             }),
             fit: false,
-            // Where it is among its opener's windows, as be-host tells a window it floats.
+            // Where it is among its opener's windows, as be-host tells a window it floats: in the
+            // root's window's points, which are those of the session that opens windows, since
+            // be-root tells that session its view is at (0, 0) of the window (its `screen`).
             origin: Some(self.rect.min),
             view_frame: None,
         }
