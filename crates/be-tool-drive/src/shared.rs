@@ -38,6 +38,8 @@ struct Host {
     socket: PathBuf,
     program: String,
     libraries: Option<String>,
+    /// Which host it is, among those this process started.
+    number: u32,
 }
 
 static IDLE: Mutex<Vec<Host>> = Mutex::new(Vec::new());
@@ -49,11 +51,8 @@ fn idle() -> std::sync::MutexGuard<'static, Vec<Host>> {
 impl Host {
     fn spawn(program: &str, libraries: Option<&str>) -> Result<Self, String> {
         static SPAWNED: AtomicU32 = AtomicU32::new(0);
-        let dir = Path::new("/tmp").join(format!(
-            "be3-shared-{}-{}",
-            std::process::id(),
-            SPAWNED.fetch_add(1, Ordering::Relaxed)
-        ));
+        let number = SPAWNED.fetch_add(1, Ordering::Relaxed);
+        let dir = Path::new("/tmp").join(format!("be3-shared-{}-{number}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir)
             .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
@@ -94,6 +93,7 @@ impl Host {
             socket,
             program: program.to_owned(),
             libraries: libraries.map(str::to_owned),
+            number,
         })
     }
 
@@ -147,18 +147,23 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// Starts a session on an idle host of `program` with `libraries`, `before` when it is one
+    /// (the host a program restarting ran on), or on a new one.
     pub(crate) fn start(
         program: &str,
         libraries: Option<&str>,
+        before: Option<u32>,
         arguments: &[String],
         environment: &[(String, String)],
         log: &Path,
     ) -> Result<Self, String> {
         let reused = {
             let mut idle = idle();
+            let fits = |host: &Host| host.program == program && host.libraries.as_deref() == libraries;
             idle.iter()
-                .position(|host| host.program == program && host.libraries.as_deref() == libraries)
-                .map(|at| idle.swap_remove(at))
+                .position(|host| fits(host) && Some(host.number) == before)
+                .or_else(|| idle.iter().position(fits))
+                .map(|at| idle.remove(at))
         };
         // A host that has run sessions may have ended since its last; one of its own is tried
         // once before the start fails.
@@ -224,6 +229,11 @@ impl Session {
                 ))
             }
         }
+    }
+
+    /// Which host it runs on, for [`Session::start`]'s `before`.
+    pub(crate) fn host(&self) -> Option<u32> {
+        self.host.as_ref().map(|host| host.number)
     }
 
     /// Ends the session at once, with its host.

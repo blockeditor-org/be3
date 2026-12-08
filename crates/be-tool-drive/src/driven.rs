@@ -52,9 +52,15 @@ enum Running {
 }
 
 impl Running {
-    fn start(start: &Start, fresh: bool, dir: &Path, log: &Path) -> Result<Self, String> {
+    fn start(
+        start: &Start,
+        fresh: bool,
+        before: Option<u32>,
+        dir: &Path,
+        log: &Path,
+    ) -> Result<Self, String> {
         match crate::shared::enabled() {
-            true => launch::session(start, fresh, dir, log).map(Self::Session),
+            true => launch::session(start, fresh, before, dir, log).map(Self::Session),
             false => launch::start(start, fresh, dir, log).map(Self::Own),
         }
     }
@@ -110,6 +116,7 @@ impl Driven {
         driven.child = Some(Running::start(
             &driven.start,
             true,
+            None,
             &driven.dir,
             &driven.log,
         )?);
@@ -149,10 +156,20 @@ impl Driven {
     /// `restart` starts it with them too.
     pub fn restart_with(&mut self, arguments: Vec<String>) -> Result<(), String> {
         self.start.arguments = arguments;
+        let before = match &self.child {
+            Some(Running::Session(session)) => session.host(),
+            _ => None,
+        };
         self.close_child()?;
         self.starts += 1;
         self.log = self.log_path();
-        self.child = Some(Running::start(&self.start, false, &self.dir, &self.log)?);
+        self.child = Some(Running::start(
+            &self.start,
+            false,
+            before,
+            &self.dir,
+            &self.log,
+        )?);
         Ok(())
     }
 
