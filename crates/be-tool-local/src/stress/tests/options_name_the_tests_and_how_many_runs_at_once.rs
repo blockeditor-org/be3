@@ -14,6 +14,7 @@ fn options_name_the_tests_and_how_many_runs_at_once() {
             parallel: 8,
             limit: LIMIT,
             apart: false,
+            group: None,
             latency: None,
         })
     );
@@ -39,6 +40,14 @@ fn options_name_the_tests_and_how_many_runs_at_once() {
             .expect("--apart is known")
             .apart
     );
+    let grouped = super::options(arguments(&["--group", "shared-text-5"]), 8)
+        .expect("--group is known and names the run");
+    assert_eq!(
+        (grouped.group.as_deref(), grouped.name.as_str()),
+        (Some("shared-text-5"), "shared-text-5")
+    );
+    assert!(super::options(arguments(&["a", "--group", "shared-text-5"]), 8).is_err());
+    assert!(super::options(arguments(&["--group", "text"]), 8).is_err());
     assert_eq!(
         super::options(arguments(&["a", "--latency", "100"]), 8)
             .expect("--latency is known")

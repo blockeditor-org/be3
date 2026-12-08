@@ -467,7 +467,9 @@ Debugging:
   when it logged nothing). Every run uses `:test`, the host that has every app, unless
   `--apart`: then each test runs as its own `:test-NAME`, staging only the apps it names in
   `APPS`, as verify does, which changes the timing, so try both (with several tests matched,
-  N.log is N-I.log, I the test). `--latency` delays each read of what
+  N.log is N-I.log, I the test). `stress --group shared-APPS-N` (no NAME) runs a shared group
+  whole instead, its tests one after another against one be-host, as verify runs it (Shared
+  starts). `--latency` delays each read of what
   the server sends a device of a test's `Server` (`HostTest::device`, through its relay), as a
   build server busy with other tests does: a flake that shows there with the CPU idle (the
   run-test line says a few seconds of CPU in forty) is a slow server, not load, and shows here

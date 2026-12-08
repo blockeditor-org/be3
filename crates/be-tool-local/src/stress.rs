@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use std::{env, fs, thread};
 
-const USAGE: &str = "usage: be-tool-local stress NAME [--repeat N] [--parallel K] [--limit SECONDS] [--apart] [--latency MS]";
+const USAGE: &str = "usage: be-tool-local stress NAME [--repeat N] [--parallel K] [--limit SECONDS] [--apart] [--latency MS]\n       be-tool-local stress --group shared-APPS-N [--repeat N] [--parallel K] [--limit SECONDS] [--latency MS]";
 /// The host tests' package, whose `:test` runs every test against the host that has every app
 /// and whose `:test-FILE` runs one against the host that stages the apps it names
 /// (crates/be-host-tests/BUCK).
@@ -35,7 +35,9 @@ const OUTPUT: &str = "target/stress";
 /// compares them, by be-tool-paint-compare. Every run uses `:test`, the host that has every
 /// app, unless `--apart`: then each test runs as its own part, staging only the apps it names
 /// in `APPS` in crates/be-host-tests/BUCK, as `./scripts/test` and verify do, so a flake that
-/// needs the smaller host's timing shows too.
+/// needs the smaller host's timing shows too. `--group shared-APPS-N` runs the shared group
+/// `:test-shared-APPS-N` whole instead, its tests one after another against one be-host, as
+/// verify runs them, so a flake that needs what an earlier test in the group left shows too.
 pub fn main(arguments: Vec<String>) -> ExitCode {
     match run(arguments) {
         Ok(failed) => match failed {
@@ -57,6 +59,8 @@ struct Options {
     limit: Duration,
     /// Each test runs as its own part, against the host that stages the apps it names.
     apart: bool,
+    /// The shared group to run whole (`:test-GROUP`), in place of the tests NAME matches.
+    group: Option<String>,
     /// How long the server takes to answer a device of a test's `Server`, through its relay.
     latency: Option<Duration>,
 }
@@ -73,6 +77,7 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
     let mut parallel = parallel;
     let mut limit = LIMIT;
     let mut apart = false;
+    let mut group = None;
     let mut latency = None;
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
@@ -91,17 +96,32 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
                 latency = Some(Duration::from_millis(number("--latency")? as u64));
             }
             "--apart" => apart = true,
+            "--group" => {
+                group = Some(
+                    arguments
+                        .next()
+                        .filter(|group| group.starts_with("shared-"))
+                        .ok_or_else(|| format!("--group takes a group, shared-APPS-N\n{USAGE}"))?,
+                );
+            }
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}\n{USAGE}")),
             _ if name.is_some() => return Err(USAGE.to_owned()),
             _ => name = Some(argument),
         }
     }
+    let name = match (name, &group) {
+        (Some(_), Some(_)) => return Err(format!("--group takes no NAME\n{USAGE}")),
+        (Some(name), None) => name,
+        (None, Some(group)) => group.clone(),
+        (None, None) => return Err(USAGE.to_owned()),
+    };
     Ok(Options {
-        name: name.ok_or_else(|| USAGE.to_owned())?,
+        name,
         repeat,
         parallel,
         limit,
         apart,
+        group,
         latency,
     })
 }
@@ -115,7 +135,7 @@ struct Failure {
 fn run(arguments: Vec<String>) -> Result<usize, String> {
     let options = options(arguments, default_parallel())?;
     let tests = tests_named(&test_files(Path::new(SOURCES))?, &options.name);
-    if tests.is_empty() {
+    if tests.is_empty() && options.group.is_none() {
         return Err(format!(
             "No host test's name contains {}: stress runs only the host tests (the files in a tests/ directory under {SOURCES}), and matches NAME against each one's full name, such as tests::STEM::STEM.",
             options.name
@@ -354,12 +374,16 @@ impl Job {
     }
 }
 
-/// The `[command]` of `:test`, or with `--apart` of each test's `:test-STEM`, built in one
-/// buck2 invocation with everything they run.
+/// The `[command]` of `:test`, with `--apart` of each test's `:test-STEM`, or with `--group` of
+/// that group's `:test-GROUP`, built in one buck2 invocation with everything they run.
 fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
-    let targets: Vec<(Option<String>, String)> = match options.apart {
-        false => vec![(None, format!("{PACKAGE}:test[command]"))],
-        true => tests
+    let targets: Vec<(Option<String>, String)> = match (&options.group, options.apart) {
+        (Some(group), _) => vec![(
+            Some(group.clone()),
+            format!("{PACKAGE}:test-{group}[command]"),
+        )],
+        (None, false) => vec![(None, format!("{PACKAGE}:test[command]"))],
+        (None, true) => tests
             .iter()
             .map(|test| {
                 (
