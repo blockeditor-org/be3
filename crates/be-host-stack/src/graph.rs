@@ -198,6 +198,11 @@ struct Listed {
     /// The server answered it once: a fetch since reads it again (`Graph::refreshing`), while
     /// what it holds keeps showing.
     answered: bool,
+    /// Before the server first answers it, it holds what this device kept of it (`Graph::kept`),
+    /// which queries answer meanwhile, as they would offline: a server that stopped answering
+    /// without a word (noticed only once its connection is declared lost) holds up none of
+    /// what this device keeps.
+    kept: bool,
 }
 
 /// An entry point the mirror follows because some node it holds lies in its tree
@@ -686,6 +691,7 @@ impl Graph {
                     fetch: Fetch::Wanted,
                     again: false,
                     answered: false,
+                    kept: false,
                 },
             );
             changed = true;
@@ -785,18 +791,48 @@ impl Graph {
         found
     }
 
+    /// Whether `listing` is still to be answered at all, by the server or from what this device
+    /// kept: its first request is under way, and what it holds meanwhile is `kept`.
+    pub fn unanswered(&self, listing: Listing) -> bool {
+        self.listings
+            .get(&listing)
+            .is_some_and(|listed| !listed.answered && !listed.kept)
+    }
+
+    /// What this device kept of a listing the server has yet to answer for the first time, read
+    /// at `sequence`: it holds that until the server's answer (`listed`), and queries answer
+    /// from it meanwhile (`ready`), as they do offline, while the server's answer is awaited as
+    /// a listing read again is (`refreshing`).
+    pub fn kept(&mut self, listing: Listing, nodes: Vec<Node>, sequence: u64) {
+        if self.unanswered(listing) {
+            self.answer(listing, nodes, sequence, true);
+        }
+    }
+
     /// A listing's answer, read at the organization's `sequence`.
     pub fn listed(&mut self, listing: Listing, nodes: Vec<Node>, sequence: u64) {
         self.retry_reads();
+        self.answer(listing, nodes, sequence, false);
+    }
+
+    /// `listed`, or with `here` what this device kept of it before the server answered.
+    fn answer(&mut self, listing: Listing, nodes: Vec<Node>, sequence: u64, here: bool) {
         let Some(listed) = self.listings.get_mut(&listing) else {
             return;
         };
-        let stale = std::mem::take(&mut listed.again);
-        listed.answered = true;
-        listed.fetch = match stale {
-            true => Fetch::Wanted,
-            false => Fetch::Loaded,
+        let stale = match here {
+            true => false,
+            false => {
+                let stale = std::mem::take(&mut listed.again);
+                listed.answered = true;
+                listed.fetch = match stale {
+                    true => Fetch::Wanted,
+                    false => Fetch::Loaded,
+                };
+                stale
+            }
         };
+        listed.kept = here;
         // An answer to a request made before a change that asked for the listing again
         // cannot know of what that change added: what was listed stays until the answer
         // to the request after it, so a block made or moved here does not leave the
@@ -849,7 +885,7 @@ impl Graph {
                     .is_some_and(|node| member(listing, node, &known!(self)) == Some(true))
             })
             .collect();
-        if !unlisted.is_empty() {
+        if !unlisted.is_empty() && !here {
             self.unlisted_held.push(UnlistedHeld {
                 listing,
                 blocks: unlisted,
@@ -871,6 +907,8 @@ impl Graph {
         let Some(listed) = self.listings.get_mut(&listing) else {
             return;
         };
+        // The server's word: what this device kept of it no longer answers for it.
+        listed.kept = false;
         // Asked for again while it was under way: the change that asked may answer it now.
         listed.fetch = match std::mem::take(&mut listed.again) {
             true => Fetch::Wanted,
@@ -994,7 +1032,7 @@ impl Graph {
                 || self
                     .listings
                     .get(listing)
-                    .is_some_and(|listed| listed.fetch == Fetch::Loaded)
+                    .is_some_and(|listed| listed.fetch == Fetch::Loaded || listed.kept)
         })
     }
 
@@ -1027,20 +1065,25 @@ impl Graph {
             .any(|listed| matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching))
     }
 
-    /// Whether a listing the server never answered is being read: what shows it waits for it.
+    /// Whether a listing the server never answered, and of which this device kept nothing, is
+    /// being read: what shows it waits for it.
     pub fn loading(&self) -> bool {
         self.listings.values().any(|listed| {
-            !listed.answered && matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching)
+            !listed.answered
+                && !listed.kept
+                && matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching)
         })
     }
 
     /// Whether a listing the server answered before is being read again (once this device's
     /// creation or move reaches the server, on a new connection, or for a change the server
-    /// pushed): what it held keeps showing meanwhile, so this waits on the server alone, and a
+    /// pushed), or one it never answered is read while it holds what this device kept of it
+    /// (`kept`): what it holds keeps showing meanwhile, so this waits on the server alone, and a
     /// connection that silently stopped answering holds it until it is declared lost.
     pub fn refreshing(&self) -> bool {
         self.listings.values().any(|listed| {
-            listed.answered && matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching)
+            (listed.answered || listed.kept)
+                && matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching)
         })
     }
 
