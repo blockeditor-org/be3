@@ -216,10 +216,12 @@ def type_module(module, test = True):
         deps = ["root//crates/be-sdk-type-guest:be-sdk-type-guest"],
         edition = facts.edition,
         mapped_srcs = {"root//buck/wasm:type_module.rs": "type_module.rs"},
-        named_deps = {"types": select({
-            "DEFAULT": ":" + facts.name,
-            "root//buck/constraints:release": ":release-library",
-        })},
+        named_deps = {
+            "types": select({
+                "DEFAULT": ":" + facts.name,
+                "root//buck/constraints:release": ":release-library",
+            })
+        },
         preferred_linkage = "shared",
         rustc_flags = [RUSTC_THREADS] + SYMBOL_FLAGS + opt_flags("pure_guest"),
         target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"] + facts.compatible,
