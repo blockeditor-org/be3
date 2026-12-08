@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     pin::Pin,
     sync::{Arc, Mutex, PoisonError},
     task::{Context, Poll},
@@ -48,6 +48,33 @@ pub use be_block_protocol::{PING_INTERVAL, PONG_WAIT};
 pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, ClientError>> + Send>>;
+
+thread_local! {
+    /// Set while an `out_of_step` future is polled.
+    static OUT_OF_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `future`, the requests it starts on a `Connection` counted as out of step with the server
+/// rather than awaited (`Connection::awaited_requests`): work that keeps a device in step
+/// (sending the outbox, reading again what it shows already) and that a driver waits for with
+/// `synced`, not `settle`. A request is counted by the poll that starts it, so what `future`
+/// spawns is counted as its own task says.
+pub fn out_of_step<F: Future>(future: F) -> OutOfStep<F> {
+    OutOfStep(Box::pin(future))
+}
+
+pub struct OutOfStep<F>(Pin<Box<F>>);
+
+impl<F: Future> Future for OutOfStep<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+        let was = OUT_OF_STEP.replace(true);
+        let polled = self.0.as_mut().poll(context);
+        OUT_OF_STEP.set(was);
+        polled
+    }
+}
 
 pub async fn ask<T>(
     pending: impl Future<Output = Result<Result<T, be_block_protocol::Error>, be_wasm_ops::OpError>>,
@@ -243,6 +270,8 @@ impl Credentials {
 
 pub struct Connection {
     peer: Peer,
+    /// The requests started on it that count as awaited (`awaited`), by op, with their method.
+    awaited: Mutex<BTreeMap<OpId, MethodId>>,
     shut: mpsc::UnboundedSender<()>,
     pumps: mpsc::UnboundedSender<Pump>,
     events: broadcast::Sender<Event>,
@@ -264,11 +293,19 @@ pub struct Connection {
 
 impl Caller for Connection {
     fn start(&self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId {
-        self.peer.start(parent, method, args)
+        let op = self.peer.start(parent, method, args);
+        if !OUT_OF_STEP.get() {
+            self.awaited().insert(op, method);
+        }
+        op
     }
 
     fn poll_op(&self, op: OpId, context: &mut Context<'_>) -> Poll<Arrival> {
-        self.peer.poll_op(op, context)
+        let arrival = self.peer.poll_op(op, context);
+        if let Poll::Ready(Arrival::Done(_)) = &arrival {
+            self.awaited().remove(&op);
+        }
+        arrival
     }
 
     fn credit(&self, op: OpId, items: u32, bytes: u64) {
@@ -276,10 +313,12 @@ impl Caller for Connection {
     }
 
     fn cancel(&self, op: OpId) {
+        self.awaited().remove(&op);
         self.peer.cancel(op);
     }
 
     fn forget(&self, op: OpId) {
+        self.awaited().remove(&op);
         self.peer.forget(op);
     }
 
@@ -322,6 +361,7 @@ impl Connection {
         let (due, watched) = watch::channel(opened + PING_INTERVAL);
         let connection = Arc::new(Self {
             peer: peer.clone(),
+            awaited: Mutex::default(),
             shut,
             pumps,
             events,
@@ -363,6 +403,7 @@ impl Connection {
         let (_, due) = watch::channel(Duration::MAX);
         Arc::new(Self {
             peer,
+            awaited: Mutex::default(),
             shut,
             pumps,
             events,
@@ -379,6 +420,35 @@ impl Connection {
     /// The clock this connection keeps time by: monotonic, or a test's manual one.
     pub fn clock(&self) -> &Clock {
         &self.clock
+    }
+
+    fn awaited(&self) -> std::sync::MutexGuard<'_, BTreeMap<OpId, MethodId>> {
+        self.awaited.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The requests this connection sent the server that hold up settle, by their method's
+    /// name: each it has not had (and handed on) the answer to, started outside `out_of_step`,
+    /// until the connection closes, as it does once it is declared lost (`ANSWER_WAIT` and
+    /// `PONG_WAIT` after a request went unanswered), so a link that silently stopped answering
+    /// holds up settle no longer than that.
+    pub fn awaited_requests(&self) -> Vec<&'static str> {
+        if self.is_closed() {
+            return Vec::new();
+        }
+        self.awaited()
+            .values()
+            .map(|method| {
+                be_block_protocol::embed::METHODS
+                    .iter()
+                    .find(|known| known.id == *method)
+                    .map_or("an unnamed request", |known| {
+                        known
+                            .name
+                            .split_once('#')
+                            .map_or(known.name, |(_, local)| local)
+                    })
+            })
+            .collect()
     }
 
     fn registry(&self) -> std::sync::MutexGuard<'_, Registry> {

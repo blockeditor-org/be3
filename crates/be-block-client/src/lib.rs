@@ -20,7 +20,7 @@ pub mod transfer;
 mod transport;
 
 pub use clock::Clock;
-pub use connection::{Answer, Connection, Credentials, Event, ask};
+pub use connection::{Answer, Connection, Credentials, Event, ask, out_of_step};
 pub use contacts::Contact;
 pub use keys::{EscrowWarning, KeyBook};
 pub use peer::account_block::AccountRecords;

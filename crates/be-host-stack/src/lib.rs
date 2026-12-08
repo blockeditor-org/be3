@@ -2000,12 +2000,49 @@ fn edit(edits: Vec<Edit>) {
 /// spell, as for a person, which is a timer rather than work, and counts as out of step
 /// (`unsynced`) instead.
 pub fn busy(hurried: bool) -> Vec<String> {
-    with_stack(|stack| {
+    let Some((mut reasons, shared)) = with_stack(|stack| {
         let pending = stack.pending();
         let view = stack.view();
-        view.busy_with(hurried, pending, view.search_busy.as_deref())
-    })
-    .unwrap_or_default()
+        let reasons = view.busy_with(hurried, pending, view.search_busy.as_deref());
+        // On the web the worker's `Shared` is its own.
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
+        let shared = Some(Arc::clone(&stack.shared));
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
+        let shared: Option<Arc<Mutex<Shared>>> = None;
+        (reasons, shared)
+    }) else {
+        return Vec::new();
+    };
+    // The worker's `Shared` is locked apart from the stack, as everything else locks it.
+    if let Some(shared) = shared {
+        reasons.extend(awaited_requests(&shared));
+    }
+    reasons
+}
+
+/// The requests to the server the block client awaits answers to, each a reason to be busy
+/// until it is answered or its connection is declared lost (`Connection::awaited_requests`), and
+/// the worker's tasks that have yet to run and make theirs (`Shared::starting`).
+fn awaited_requests(shared: &Mutex<Shared>) -> Vec<String> {
+    let (connection, starting) = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        (
+            held.connection.clone(),
+            held.starting.load(Ordering::Acquire),
+        )
+    };
+    let mut reasons: Vec<String> = connection
+        .map(|connection| connection.awaited_requests())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|method| format!("the block store awaits the server's answer to {method}"))
+        .collect();
+    if starting > 0 {
+        reasons.push(format!(
+            "the block store has {starting} task(s) yet to start"
+        ));
+    }
+    reasons
 }
 
 /// Why the device is not in step with the server yet (`Shared::unsynced`): connected, nothing

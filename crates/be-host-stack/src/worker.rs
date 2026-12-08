@@ -973,6 +973,10 @@ pub struct Shared {
     #[cfg(test)]
     pub unlisted_logged: Vec<crate::graph::UnlistedHeld>,
     pub connection: Option<Arc<be_block_client::connection::Connection>>,
+    /// The worker's tasks spawned and not yet polled once (`Tasks::spawn`): until a task first
+    /// runs, the requests it makes are not yet the connection's to count
+    /// (`Connection::awaited_requests`).
+    pub starting: Arc<std::sync::atomic::AtomicUsize>,
     /// The workspace's peer, which knows what content this device holds.
     pub peer: Option<Arc<Peer<Store>>>,
     /// Whether `Seen::out_of_reach` was worked out offline, for every node: from then on only
@@ -1331,7 +1335,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         }
         forget_what_is_not_kept(&peer);
         resolve_through_graph(&peer, &shared);
-        let tasks = Tasks::new();
+        let tasks = Tasks::new(&shared);
         let served = Served::default();
         let mut session = Session {
             config: &config,
@@ -4333,9 +4337,10 @@ async fn apply(
                 .listing_revisions += 1;
             let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
             tasks.spawn(async move {
-                reply.send(super::revisions::Answered::Listed(
-                    super::revisions::list(&peer, block).await,
-                ));
+                // Counted as out of step (`listing_revisions`), not awaited.
+                let listed =
+                    be_block_client::out_of_step(super::revisions::list(&peer, block)).await;
+                reply.send(super::revisions::Answered::Listed(listed));
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -5448,6 +5453,8 @@ pub(crate) struct Reads {
 #[derive(Clone)]
 pub(super) struct Tasks {
     finished: tokio::sync::mpsc::UnboundedSender<()>,
+    /// `Shared::starting`.
+    starting: Arc<std::sync::atomic::AtomicUsize>,
     contacts: Arc<tokio::sync::Mutex<()>>,
     outbox: std::rc::Rc<std::cell::RefCell<Outbox>>,
     /// Counts the drains of the outbox that ended, for what waits on one (`sent`).
@@ -5481,13 +5488,20 @@ struct Outbox {
 }
 
 impl Tasks {
-    fn new() -> (Self, UnboundedReceiver<()>) {
+    fn new(shared: &Arc<Mutex<Shared>>) -> (Self, UnboundedReceiver<()>) {
         let (finished, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let starting = Arc::clone(
+            &shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .starting,
+        );
         let contacts = Arc::new(tokio::sync::Mutex::new(()));
         let outbox = Default::default();
         (
             Self {
                 finished,
+                starting,
                 contacts,
                 outbox,
                 drained: std::rc::Rc::new(tokio::sync::watch::Sender::new(0)),
@@ -5689,8 +5703,19 @@ impl Tasks {
 
     pub(super) fn spawn(&self, task: impl Future<Output = ()> + 'static) {
         let finished = self.finished.clone();
+        let starting = Arc::clone(&self.starting);
+        starting.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        let mut starting = Some(starting);
+        let mut task = Box::pin(task);
         platform::spawn_local(async move {
-            task.await;
+            std::future::poll_fn(|context| {
+                let polled = task.as_mut().poll(context);
+                if let Some(starting) = starting.take() {
+                    starting.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+                }
+                polled
+            })
+            .await;
             let _ = finished.send(());
         });
     }
@@ -5903,23 +5928,29 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     // laid over their answers, which may be from before it took it.
     let since = peer.sent_since();
     keep_listed(peer, shared, &wanted, since).await;
-    let answers = futures_util::future::join_all(wanted.iter().map(|listing| async move {
-        match listing.served() {
-            Some(served) => peer.listing(served).await,
-            // A block's own summary answers from the outbox and offline as `summary` does.
-            None => {
-                let Listing::Block(block) = *listing else {
-                    unreachable!("only a block's own summary is read apart")
-                };
-                peer.summary(block)
-                    .await
-                    .map(|summary| be_block_client::Listed {
-                        sequence: summary.changed,
-                        blocks: vec![summary],
-                    })
+    // Out of step rather than awaited: a listing the server never answered, of which this device
+    // kept nothing, keeps the host busy as the graph says (`Graph::loading`), from when it is
+    // wanted until its answer is laid in; one read again keeps showing what it held meanwhile
+    // (`Graph::refreshing`).
+    let answers = be_block_client::out_of_step(futures_util::future::join_all(wanted.iter().map(
+        |listing| async move {
+            match listing.served() {
+                Some(served) => peer.listing(served).await,
+                // A block's own summary answers from the outbox and offline as `summary` does.
+                None => {
+                    let Listing::Block(block) = *listing else {
+                        unreachable!("only a block's own summary is read apart")
+                    };
+                    peer.summary(block)
+                        .await
+                        .map(|summary| be_block_client::Listed {
+                            sequence: summary.changed,
+                            blocks: vec![summary],
+                        })
+                }
             }
-        }
-    }))
+        },
+    )))
     .await;
     for (listing, answer) in wanted.into_iter().zip(answers) {
         let (sequence, summaries) = match answer {
