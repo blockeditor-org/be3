@@ -71,7 +71,22 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   once a second how far the server got, so that each side can forget what the other has. Caddy passes
   `/__be3-tunnel/*` to re-relay's `tunnel-server` (`nl-tunnel.service`), which joins each tunnel to re-storage.
   `BE3_NL_TUNNEL=0` sends each call as its own request instead, to compare.
-- **Measuring the way.** Every 30 s the relay writes each gRPC method's count and times, and each tunnel's bytes and
+- **Behind a proxy, a cache hit costs no round trip.** buck2 asks GetActionResult for every action and, on a hit, reads
+  the result's Trees (and its stderr, to show warnings) with BatchReadBlobs: two round trips one after the other, and
+  it cannot ask about an action before it has its dependencies' results, so a cache-warm build's dependency chain
+  paid them in a row (40 hits, 21 s of a fresh checkout's verify at 160 ms a round trip). So re-storage has calls
+  only the relay makes (`crates/be-tool-re-storage/proto/relay.proto`, the relay's `results.go`): `Preload` streams
+  every current result a client was given within the window, each with its Trees and small stdout and stderr (about
+  17,000 results, 15 MB gzipped, in 3 s), which the storage relay asks for as it starts (`-preload`, with the token
+  the bootstrap passes it) or else at buck2's first lookup, and again after an hour; and `Relay/GetActionResult`
+  answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for an
+  hour; re-storage counts everything it sends as used, which keeps it for its window, and the relay forgets a
+  result with any blob the server says it lacks. A fresh checkout's cache-warm `./scripts/verify` at 160 ms took
+  47 s before and 21 s with them, its lookups answered in under a millisecond. A server without them answers
+  UNIMPLEMENTED and the relay makes the standard calls. re-storage takes 4,096 calls at once on a connection, since a
+  tunnel carries a whole build's on one (hyper's default of 200 queued them).
+- **Measuring the way.** Every 30 s the relay writes each gRPC method's count and times (a lookup it answered itself
+  as `(here)`, or `(relay call)`), each preload's results, bytes and time, and each tunnel's bytes and
   requests, to `target/re-relay.log`; the tunnel-server logs the most bytes that queued behind each GET
   (`journalctl -u nl-tunnel`). `re-relay tunnel-probe -upstream nl.be3.pfg.pw` (the token in `BE3_NL_TOKEN` unless a
   proxy adds it) times each way through the proxy: POSTs up, lines streamed 100 ms apart down, which arrive in bunches
@@ -118,7 +133,9 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   `.github/workflows/ci.yml`, and the newest cancels the rest: its merge group holds every entry ahead of it. The
   queue is set not to require every entry's checks to pass, so when it passes, the entries ahead merge with it.
 - **Speed**, measured when it was set up:
-  - `./scripts/verify` with everything cached: 56 s.
+  - `./scripts/verify` with everything cached: 23 s on Buildbarn, 56 s on NativeLink. From a fresh checkout behind a
+    proxy with 160 ms to the server (no daemon, no `buck-out`, new relays): 21 s, 47 s without preloading.
+  - A cold `./scripts/verify`: 18 minutes.
   - A one-file change to be-lib-geometry, one build alone: 192 s.
   - 8 such builds at once, each a different change, from 3 client VMs: all passed, in 918-1414 s. The CPU was
     86% busy (61% user, 25% system) with no steal, memory peaked at 11 GB, and 50 GB of the cache was in use. It is

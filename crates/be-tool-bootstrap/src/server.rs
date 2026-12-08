@@ -66,7 +66,7 @@ pub fn configure(buck2: &Path) -> Result<()> {
                 // that handles few requests a second (a cloud session's). BE3_NL_TUNNEL=0 sends each call as its own
                 // request instead.
                 let tunnel = std::env::var("BE3_NL_TUNNEL").as_deref() != Ok("0");
-                (address, storage) = relay::ensure(&engine, tunnel)?;
+                (address, storage) = relay::ensure(&engine, tunnel, &header)?;
                 tls = false;
             }
         }
@@ -331,19 +331,25 @@ pub mod relay {
 
     /// Starts, or finds running, two relays to `upstream`, one for buck2's executions and one for its storage, and
     /// returns their local addresses. `tunnel` sends every call through the upstream's tunnel (re-relay's `-tunnel`).
-    pub fn ensure(upstream: &str, tunnel: bool) -> Result<(String, String)> {
+    /// The storage relay preloads the server's action results as it starts (re-relay's results.go), with `header`
+    /// (`Authorization:Bearer TOKEN`, or empty where the proxy adds it), since buck2 sends its own only with its first
+    /// call.
+    pub fn ensure(upstream: &str, tunnel: bool, header: &str) -> Result<(String, String)> {
         let (relay, version) = build()?;
         let path = repository().to_string_lossy().into_owned();
         let port = 20000 + cksum(path.as_bytes()) % 2000 * 2;
         let engine_address = format!("127.0.0.1:{port}");
         let storage_address = format!("127.0.0.1:{}", port + 1);
         let log = repository().join(RELAY_LOG);
-        for listen in [&engine_address, &storage_address] {
+        let authorization = header.strip_prefix("Authorization:").unwrap_or_default();
+        for (listen, preload) in [(&engine_address, false), (&storage_address, true)] {
             let started = Command::new(&relay)
                 .args(["ensure", "-listen", listen, "-upstream", upstream])
                 .arg(format!("-tunnel={tunnel}"))
+                .arg(format!("-preload={preload}"))
+                .env("BE3_RELAY_AUTHORIZATION", authorization)
                 .arg("-version")
-                .arg(format!("{version}-{upstream}-{tunnel}"))
+                .arg(format!("{version}-{upstream}-{tunnel}-{preload}"))
                 .arg("-log")
                 .arg(&log)
                 .status()
