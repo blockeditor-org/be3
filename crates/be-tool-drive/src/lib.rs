@@ -1,6 +1,7 @@
 mod driven;
 mod epaper;
 mod launch;
+mod shared;
 #[cfg(test)]
 mod tests;
 

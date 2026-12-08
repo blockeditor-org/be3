@@ -33,15 +33,24 @@ def _package(app):
 def _short(app):
     return app.split("/")[-1] if app.startswith("//") else app
 
+# How many tests share one be-host process at most (guides/testing_a_gui.md, 6, Shared
+# starts). A group is one action, its tests one after another: more share more of a start,
+# but take longer and rerun together when one fails or makes a painting that changed.
+GROUP = 8
+
 # Defines the apps each test's host stages, one :host-with-<apps> for each
 # distinct set of apps and :host-with-all with every app, and gives each test
 # named in `apps` its host as apart_env for cargo_test, with the apps it stages
 # and every app's manifest, which HostTest names the missing app from when the
-# host shows a block no staged app edits.
+# host shows a block no staged app edits. It answers that and the groups for
+# cargo_test: the tests that stage the same apps, GROUP at most to a group, in
+# the order of their names, run against one be-host (BE3_DRIVE_SHARED,
+# crates/be-tool-drive/src/shared.rs) as :test-shared-<apps>-<n>.
 def host_test_apps(apps):
     every = [package.removeprefix("crates/be-app-") for package in app_packages()]
     hosts = {"host-with-all": every + ["//crates/be-root"]}
     apart_env = {}
+    hosted = {}
     tests = [path.removeprefix("src/tests/").removesuffix(".rs") for path in glob(["src/tests/*.rs"])]
     for test, wanted in apps.items():
         if test not in tests:
@@ -52,6 +61,7 @@ def host_test_apps(apps):
         extra = sorted({app: True for app in wanted if app not in BASE}.keys())
         name = "host-with-" + ("+".join([_short(app) for app in extra]) if extra else "base")
         hosts[name] = sorted(BASE + extra)
+        hosted[test] = name
         apart_env[test] = {
             "BE_BUNDLE": "$(location :{}):$(location :host-libraries)".format(name),
             "HOST_TEST_APPS": ",".join([_short(app) for app in hosts[name]]),
@@ -60,4 +70,15 @@ def host_test_apps(apps):
     for name, staged in hosts.items():
         _host_with(name, staged, "include" if name == "host-with-all" else "exclude")
     _host_with("host-libraries", every, "only")
-    return apart_env
+    by_host = {}
+    for test in sorted(tests):
+        by_host.setdefault(hosted.get(test, "host-with-all"), []).append(test)
+    groups = {}
+    for host, grouped in by_host.items():
+        env = apart_env.get(grouped[0], {}) | {"BE3_DRIVE_SHARED": "1"}
+        count = (len(grouped) + GROUP - 1) // GROUP
+        for index in range(count):
+            # Spread evenly, so the last group is not left with one or two.
+            parts = grouped[index * len(grouped) // count:(index + 1) * len(grouped) // count]
+            groups["shared-{}-{}".format(host.removeprefix("host-with-"), index + 1)] = {"env": env, "parts": parts}
+    return apart_env, groups

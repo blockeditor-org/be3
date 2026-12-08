@@ -101,6 +101,12 @@ pub fn cache_code_in(directory: std::path::PathBuf) {
     be_wasm_host::cache_code_in(directory);
 }
 
+/// Keeps every app's compiled module for the life of the process (be_wasm_host::keep_compiled).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn keep_compiled() {
+    be_wasm_host::keep_compiled();
+}
+
 pub const MAX_LIVE_CHILDREN: usize = 16;
 
 #[derive(Clone, Debug, PartialEq)]

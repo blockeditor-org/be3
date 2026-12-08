@@ -50,6 +50,7 @@ use wasi::Wasi;
 pub use be_wasm_dylink::library_file_name;
 pub use be_wasm_gpu_host::{Imports, copy_texture};
 pub use cache::{cache_code_in, persist};
+pub use engine::keep_compiled;
 pub use gauge::memories;
 pub use interrupt::Interrupter;
 pub use state::{Connect, State};
