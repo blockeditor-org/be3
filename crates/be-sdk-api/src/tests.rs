@@ -146,6 +146,7 @@ mod a_screen_readers_action_round_trips;
 mod a_show_request_already_waiting_moves_to_the_end;
 mod a_spliced_childs_group_is_titled_as_the_tab_it_took;
 mod a_watch_answers_its_next_with_the_latest_change;
+mod an_apps_event_streams_are_standing;
 mod an_artifact_settings_child_round_trips;
 mod an_intercepted_key_round_trips;
 mod anchored_views_and_their_children_round_trip;

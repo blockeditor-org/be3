@@ -11,7 +11,8 @@ fn kind(methods: &[Method], name: &str) -> OpKind {
 
 /// What a spawner keeps open on its instance and an instance on its socket for as long as they
 /// live (an instance and a socket, the instance's next frames, the socket's next message) is
-/// standing, so it never holds up settle, while the calls they answer as work are awaited.
+/// standing, so it never holds up settle, as is a sleep, while the calls they answer as work are
+/// awaited.
 #[test]
 fn the_watches_an_instance_and_its_spawner_keep_are_standing() {
     let sandbox = be_wasm_sandbox_api::embed::METHODS;
@@ -30,4 +31,7 @@ fn the_watches_an_instance_and_its_spawner_keep_are_standing() {
     for awaited in ["#fetch", "#socket.opened", "#socket.send"] {
         assert_eq!(kind(net, awaited), OpKind::Awaited, "{awaited}");
     }
+    // A sleep counts as a timer once it is due, not as an op.
+    let timers = be_wasm_capabilities_api::timers::METHODS;
+    assert_eq!(kind(timers, "#sleep_until"), OpKind::Standing);
 }

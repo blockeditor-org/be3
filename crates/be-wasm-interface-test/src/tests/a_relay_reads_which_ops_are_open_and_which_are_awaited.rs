@@ -7,7 +7,7 @@ use super::*;
 /// The methods of the ops `ops` holds open, and of those awaited, by name.
 fn named(ops: &OpenOps) -> (Vec<&'static str>, Vec<&'static str>) {
     let name = |(_, open): (u64, be_wasm_ops::open::Open)| {
-        shelf::method_name(open.method).unwrap_or("test#run")
+        open.named.expect("every op left open is of the shelf").name
     };
     let mut open: Vec<_> = ops.open().map(name).collect();
     let mut awaited: Vec<_> = ops.awaited().map(name).collect();
