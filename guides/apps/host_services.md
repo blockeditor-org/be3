@@ -361,7 +361,9 @@ which its root shows, and a paste its root reads for the editor's view as it
 does any. The rest it asks its root, which serves it the platform's services on
 the instance's own channel (`be3:stack`'s `services`, be-sdk-root's
 `Stack::serve`), a call each, answered when done and to that call alone, each
-naming the root's instance its editor runs in: a link opened as an app's
+naming the root's instance its editor runs in and the app the stack opened the
+editor in, which the root checks that instance runs (`embedded::runs`), refusing
+the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard once its editor
 rendered every representation it offered (`host.copy`), and a file picked or
 saved (`host.pick-file`, `host.save-file`). The instance asks it for what an

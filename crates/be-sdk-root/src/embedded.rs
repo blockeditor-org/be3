@@ -2784,6 +2784,14 @@ pub fn told_catalog() -> Option<(u64, Catalog)> {
     })
 }
 
+/// Whether the root runs the staged app `app` as `handle`, an app whose editors its host or
+/// the stack's instance serves (`relay_to`).
+pub(crate) fn runs(handle: u64, app: &str) -> bool {
+    RELAYS
+        .with_borrow(|relays| relays.get(&handle).and_then(Weak::upgrade))
+        .is_some_and(|state| state.borrow().app == app)
+}
+
 /// Relays the app `state` runs as `handle` what the root's host sends it, hearing the host
 /// from now on if nothing did yet.
 fn relay_to(handle: u64, state: &Rc<RefCell<State>>) {

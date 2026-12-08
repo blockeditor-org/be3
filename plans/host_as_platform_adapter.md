@@ -258,8 +258,6 @@ Each step lands on its own.
      session's editor closing itself closes as the root's own Close does (or logs out in a login
      session); the shell or a placer closing another's editor (`may_close`) names it, and the root
      lets go of the place showing it.
-   - The root checks that the instance a service call names runs the app it says (be-host's
-     `root::file_dialogs` takes only the app from it today).
 
    Touches be-root, be-sdk-root, be-host-stack, be-host-core, be-wasm-root-api, be-wasm-stack-api,
    be-host's `src/root*`.
