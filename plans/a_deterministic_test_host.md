@@ -70,9 +70,11 @@ What stays outside the executor:
 - **A real server.** be-host's network carries WebSocket messages, and only the block client
   pairs a request with its answer. The block client counts each request to the server as awaited
   until it is answered or the connection is declared lost (by its own timer, so a connection that
-  silently stops answering never holds up settle), and reports it to the executor as an open op of
-  its own. Reading a listing again and sending the outbox count as out of step, not busy, as now;
-  `synced` stays a question the stack answers. A push stays `wait TEXT`.
+  silently stops answering never holds up settle): `Connection::awaited_requests`, which the stack
+  reports as busy reasons today and step 2 reports to the executor as open ops of its own.
+  Requests started inside `be_block_client::out_of_step` (sending the outbox, reading listings and
+  revisions) count as out of step, not busy; `synced` stays a question the stack answers. A push
+  stays `wait TEXT`.
 - **Native work be-host still does itself** until plans/host_as_platform_adapter.md moves it into
   guests: the block stack until its step 4b, its own UI until step 16. Their lists stay until
   then. A native service the root calls is covered already: the root's op to it is open.
@@ -171,13 +173,6 @@ test (Rust, in process)
    instance). Done when: the host tests pass, and a test that holds an op open between two of
    be-wasm-root-testing's instances sees the host busy naming it. Touches those crates, be-host,
    guides/running/drive.md (what busy means).
-
-3. **The block client counts its server requests.** be-block-client counts each request it sent
-   the server and has had no answer to as awaited, until answered or the connection is declared
-   lost, and the stack reports those as its busy reasons, replacing what `Seen::busy_with` lists
-   about the server. Done when: a host test against a server held with `--latency` settles once
-   the answers came, and one whose connection silently drops settles once it is declared lost.
-   Touches be-block-client, be-host-stack.
 
 4. **Rounds.**
    Depends on: step 2.

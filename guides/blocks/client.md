@@ -62,6 +62,15 @@ rather than `Locked`, which means the keys answered and none opens
 (guides/blocks/keys.md). The worker alternates reading frames and writing commands and keeps
 reading while a write is under way, so neither side's flood starves the other.
 
+**Requests awaited.** `Connection::awaited_requests` names each request started through it
+(as `Caller`) that has had no answer handed on, until the connection closes, as it does once it
+decides the server is gone: be-host-stack reports them as busy reasons, so a driver's `settle`
+waits for the server's answers but never on a link gone silent past that
+(guides/running/drive.md, busy). Requests started while a `be_block_client::out_of_step` future
+is polled are not counted: keeping in step (`Peer::drain`, reading listings and revisions again)
+is what `synced` waits for. The `events` stream, pings and session sends go on the `net::Peer`
+below and are not counted either.
+
 Every deadline reads a `be_block_client::Clock` passed to
 `Connection::connect`: `Clock::real()` except in tests, which pass
 `Clock::manual()` and `advance` it. `Connection::due()` is the clock time the
