@@ -300,10 +300,13 @@ pub(crate) fn start(
     launch(start, fresh).start(dir, Some(log))
 }
 
-/// Starts `start` as [`start`] does, as a session of a shared host ([`crate::shared`]).
+/// Starts `start` as [`start`] does, as a session of a shared host ([`crate::shared`]): on the
+/// host `before` when it is idle, the one a restart ran on, so what the session before left is
+/// in the hands of the process that left it.
 pub(crate) fn session(
     start: &crate::driven::Start,
     fresh: bool,
+    before: Option<u32>,
     dir: &Path,
     log: &Path,
 ) -> Result<crate::shared::Session, String> {
@@ -312,6 +315,7 @@ pub(crate) fn session(
     let session = crate::shared::Session::start(
         launch.program(),
         launch.libraries.as_deref(),
+        before,
         &launch.arguments,
         &launch.environment(dir),
         log,
