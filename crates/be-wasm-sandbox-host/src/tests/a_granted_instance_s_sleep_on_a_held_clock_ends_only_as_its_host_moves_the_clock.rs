@@ -10,7 +10,8 @@ fn a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_cl
         files: Some(root.clone()),
         ..Capabilities::default()
     });
-    let start = std::time::Instant::now();
+    // An instant on the monotonic clock, read from nothing that moves.
+    let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
     pump.server.hold_clock(Some(start));
     let instance = pump.run(async {
         let instance = guest::sandbox::Instance::new(

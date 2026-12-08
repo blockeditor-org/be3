@@ -36,9 +36,12 @@ struct Shared {
 struct Timers {
     /// Where the host holds it, in nanoseconds on the monotonic clock (`monotonic`).
     held: Option<u64>,
-    /// The furthest it read, which it never reads behind: a clock held ahead of the monotonic
-    /// one stands there once let go until the monotonic clock passes it.
+    /// The furthest it read, which it never reads behind.
     read: u64,
+    /// How far ahead of the monotonic clock it runs once let go: as far as its host held it
+    /// ahead (drive's `pause` moves a stopped clock past real time), so it runs on from there
+    /// rather than standing still until the monotonic clock catches up. It never shrinks.
+    offset: u64,
     due: BinaryHeap<Due>,
     order: u64,
     /// Whether a thread fires its sleeps: one runs while any wait.
@@ -77,7 +80,10 @@ impl Ord for Due {
 
 impl Timers {
     fn now(&mut self) -> u64 {
-        let now = self.held.unwrap_or_else(crate::wasi::monotonic).max(self.read);
+        let now = self
+            .held
+            .unwrap_or_else(|| crate::wasi::monotonic() + self.offset)
+            .max(self.read);
         self.read = now;
         now
     }
@@ -114,6 +120,12 @@ impl Clock {
         if timers.held == held {
             return;
         }
+        if held.is_none() {
+            let read = timers.now();
+            timers.offset = timers
+                .offset
+                .max(read.saturating_sub(crate::wasi::monotonic()));
+        }
         timers.held = held;
         let fired = timers.take_due();
         drop(timers);
@@ -121,6 +133,11 @@ impl Clock {
         for fire in fired {
             fire();
         }
+    }
+
+    /// The instant the monotonic clock WASI reads to guests counts its nanoseconds from.
+    pub fn origin() -> Instant {
+        crate::wasi::origin()
     }
 
     /// Where it stands now, in nanoseconds on the monotonic clock WASI reads to guests.

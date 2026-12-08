@@ -223,9 +223,10 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 ## Other moves
 
-- **The clock:** the host owns the frame clock and hands it to every guest. drive's stopped and
-  hurried clock, its pinned wall clock and `STOPPED_CLOCK_FRAME_BUDGET` apply to all guests alike,
-  granted instances' timers included (`Server::hold_clock`). With a headset, the clock is `xrWaitFrame`'s
+- **The clock:** the host owns the frame clock and hands it to every guest. drive's stopped
+  clock, its pinned wall clock and `STOPPED_CLOCK_FRAME_BUDGET` apply to all guests alike,
+  granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
+  reaches the stack's instance with step 4a's `synced` and `busy`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
 - **Sound** is PCM output from the host, decoded in guests (steps 28 and 29); hardware video
   decoding into textures, if it comes, stays in the host.
