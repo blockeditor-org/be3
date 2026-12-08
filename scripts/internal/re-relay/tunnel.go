@@ -14,7 +14,7 @@
 // can forget what the other has.
 //
 // The server side (tunnel-server, behind Caddy, which checks the token) joins each session to one TCP connection to
-// NativeLink's cleartext HTTP/2 port.
+// bb-storage's cleartext HTTP/2 port.
 package main
 
 import (

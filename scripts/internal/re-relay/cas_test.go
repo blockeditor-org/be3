@@ -246,7 +246,7 @@ func TestHandleAnswersFindMissingBlobsOverGRPC(t *testing.T) {
 	}
 }
 
-// A google.rpc.Status of FAILED_PRECONDITION whose PreconditionFailure names these blobs MISSING, as NativeLink sends.
+// A google.rpc.Status of FAILED_PRECONDITION whose PreconditionFailure names these blobs MISSING, as Buildbarn's worker sends.
 func missingStatus(keys ...string) []byte {
 	var failure []byte
 	for _, key := range keys {

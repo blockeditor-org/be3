@@ -1,29 +1,29 @@
 # nl.be3.pfg.pw: the build server (guides/build_server.md, guides/servers.md), on a Hetzner CPX62 in Helsinki.
 #
-# NativeLink's cache, scheduler and worker run as one process inside the image buck/tools/defs.bzl's
-# worker_properties() names, so actions run there exactly as they would anywhere else. Caddy (Caddyfile) is the only
-# way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow proxy; and the dashboard
-# (dashboard/) is node_exporter, the OpenTelemetry Collector, Prometheus, nl-stats.py and Grafana. Everything is on the
+# Buildbarn (buildbarn.nix) runs the actions: bb-storage, the cache and the front end, which passes executions on to
+# bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside the image
+# buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
+# (Caddyfile) is the only way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow
+# proxy; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
 # server's own disk: the cache, the dashboard's history and Caddy's tokens.
 { modulesPath, pkgs, ... }:
 let
   host = "nl.be3.pfg.pw";
   secrets = "/var/lib/nl-secrets";
 
-  # The image actions run in: buck/tools/defs.bzl worker_properties() and nativelink.json5's platform_properties.
+  # The image actions run in: buck/tools/defs.bzl worker_properties() and the worker's platform (buildbarn.nix).
   actionImage = "docker.io/library/buildpack-deps@sha256:2607512c685336a441eba9719ab17da07137ab3178ae8b7118dfe1dff7991549";
   prometheusImage = "docker.io/prom/prometheus@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2"; # v3.15.1
-  otelImage = "docker.io/otel/opentelemetry-collector-contrib@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"; # 0.162.0
   grafanaImage = "docker.io/grafana/grafana@sha256:9b031995a5483a44f80a5dd214a70cecb31448b42d765b44d3756e17b855775f"; # 13.0.13
 
-  # NativeLink's own static (musl) release, which runs unchanged inside the action image.
-  nativelinkVersion = "1.8.6";
-  nativelink = pkgs.runCommand "nativelink-${nativelinkVersion}" {
-    src = pkgs.fetchurl {
-      url = "https://github.com/TraceMachina/nativelink/releases/download/v${nativelinkVersion}/nativelink-${nativelinkVersion}-x86_64-unknown-linux-musl.tar.gz";
-      hash = "sha256-m60QqhwRoA+xVE3dKKWlq4ks+kKBfpamzxjxad9/BHI="; # GitHub's published digest
-    };
-  } "mkdir -p $out/bin && tar xzf $src -C $out/bin nativelink";
+  # Buildbarn's releases of October 2026, the last before its CAS stores blobs as chunks.
+  bbStorageImage = "ghcr.io/buildbarn/bb-storage@sha256:40c9386ce0bc8c837da23f6bf3cf362a8b8a7c0ed6a6d2da6786c13e7efdbedd"; # 20261023T030055Z-a00415f
+  bbSchedulerImage = "ghcr.io/buildbarn/bb-scheduler@sha256:a32a18f2f426136dd0ed8fd8ce976ab1b8dbe369574787bfb09e67200146d59d"; # 20261022T081640Z-1fbffdc
+  bbWorkerImage = "ghcr.io/buildbarn/bb-worker@sha256:d5c42431fadbb8932c2fe058a216a5100819d4738b32ee53fd4659f3927c0e58"; # 20261022T081640Z-1fbffdc
+  bbRunnerInstallerImage = "ghcr.io/buildbarn/bb-runner-installer@sha256:fc2cd75a198276ae285b415752ed9ad85c37f4ca77eeeebc1bc775b0dcd7cbf0"; # 20261022T081640Z-1fbffdc
+  buildbarn = import ./buildbarn.nix { inherit pkgs actionImage; };
+  # The cache (storage/), the worker's files and actions' directories (worker/), and bb_runner (runner/).
+  bbData = "/var/lib/buildbarn";
 
   # The tunnel's server end, from the same source clients run (guides/build_server.md, Behind a proxy).
   re-relay = pkgs.buildGoModule {
@@ -70,11 +70,11 @@ let
   '';
 
   # A container run by systemd as `docker run --rm` on the host's network, stopped with the unit.
-  container = { description, name, args, after ? [ ], stopTimeout ? 10 }: {
+  container = { description, name, args, after ? [ ], requires ? [ ], stopTimeout ? 10 }: {
     inherit description;
-    after = [ "network-online.target" "docker.service" ] ++ after;
+    after = [ "network-online.target" "docker.service" ] ++ after ++ requires;
     wants = [ "network-online.target" ];
-    requires = [ "docker.service" ];
+    requires = [ "docker.service" ] ++ requires;
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       ExecStartPre = "-${pkgs.docker}/bin/docker rm -f ${name}";
@@ -119,8 +119,8 @@ in
   };
 
   # The worker does not schedule by memory, so a large link (be-host's fat LTO link took about 10 GB before it was
-  # removed) beside 15 other actions can run out; swap slows that down rather than OOM-killing the link. Swappiness 10 keeps the CAS's files in the page
-  # cache rather than swapping out what runs.
+  # removed) beside 15 other actions can run out; swap slows that down rather than OOM-killing the link. Swappiness 10
+  # keeps the cache's files in the page cache rather than swapping out what runs.
   swapDevices = [ { device = "/swapfile"; size = 16384; } ];
   boot.kernel.sysctl."vm.swappiness" = 10;
 
@@ -149,31 +149,86 @@ in
   };
 
   systemd.tmpfiles.rules = [
-    "d /var/lib/nativelink 0755 root root -"
+    "d ${bbData}/storage/cas/persistent_state 0755 root root -"
+    "d ${bbData}/storage/ac/persistent_state 0755 root root -"
+    "d ${bbData}/worker/build 0755 root root -"
+    "d ${bbData}/worker/cache 0755 root root -"
+    "d ${bbData}/runner 0755 root root -"
     "d /var/lib/nl-stats 0755 root root -"
-    "d /var/lib/prometheus/node-exporter 0755 root root -"
     # The containers' own users own their data.
     "d /var/lib/nl-prometheus 0755 65534 65534 -"
     "d /var/lib/nl-grafana 0755 472 0 -"
   ];
 
-  systemd.services.nativelink = container {
-    description = "NativeLink cache, scheduler and worker (be3), in the action image";
-    name = "nativelink";
+  systemd.services.bb-storage = container {
+    description = "Buildbarn's storage: the cache, and the front end that passes executions to the scheduler";
+    name = "bb-storage";
+    # It saves where its blocks are when it stops.
+    stopTimeout = 60;
+    args = [
+      "--ulimit nofile=1048576:1048576"
+      "-v ${buildbarn.storage}:/config/storage.json:ro"
+      "-v ${bbData}/storage:/storage"
+      bbStorageImage
+      "/config/storage.json"
+    ];
+  };
+
+  systemd.services.bb-scheduler = container {
+    description = "Buildbarn's scheduler, which queues actions and shares the worker out between builds";
+    name = "bb-scheduler";
+    args = [
+      "-v ${buildbarn.scheduler}:/config/scheduler.json:ro"
+      bbSchedulerImage
+      "/config/scheduler.json"
+    ];
+  };
+
+  # bb_runner is a static binary, copied out of its installer's image for the runner's container to run.
+  systemd.services.bb-runner-install = {
+    description = "Copies bb_runner where the runner's container finds it";
+    after = [ "docker.service" ];
+    requires = [ "docker.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      TimeoutStartSec = "15min";
+      ExecStart = "${pkgs.docker}/bin/docker run --rm -v ${bbData}/runner:/bb ${bbRunnerInstallerImage}";
+    };
+  };
+
+  systemd.services.bb-runner = container {
+    description = "Buildbarn's runner, which runs each action in the action image";
+    name = "bb-runner";
+    requires = [ "bb-runner-install.service" ];
     stopTimeout = 30;
     args = [
       "--ulimit nofile=1048576:1048576"
-      "-v ${nativelink}/bin/nativelink:/usr/local/bin/nativelink:ro"
-      "-v ${./nativelink.json5}:/etc/nativelink/nativelink.json5:ro"
-      "-v /var/lib/nativelink:/work"
+      "-v ${buildbarn.runner}:/config/runner.json:ro"
+      "-v ${bbData}/runner:/bb:ro"
+      "-v ${bbData}/worker:/worker"
       actionImage
-      "/usr/local/bin/nativelink /etc/nativelink/nativelink.json5"
+      "/bb/bb_runner /config/runner.json"
+    ];
+  };
+
+  systemd.services.bb-worker = container {
+    description = "Buildbarn's worker, which takes actions from the scheduler, fetches their inputs and stores their outputs";
+    name = "bb-worker";
+    after = [ "bb-storage.service" "bb-scheduler.service" "bb-runner.service" ];
+    stopTimeout = 30;
+    args = [
+      "--ulimit nofile=1048576:1048576"
+      "-v ${buildbarn.worker}:/config/worker.json:ro"
+      "-v ${bbData}/worker:/worker"
+      bbWorkerImage
+      "/config/worker.json"
     ];
   };
 
   systemd.services.nl-tunnel = {
-    description = "re-relay's tunnel-server: carries a client's calls to NativeLink inside a few long HTTP/1.1 requests";
-    after = [ "network-online.target" "nativelink.service" ];
+    description = "re-relay's tunnel-server: carries a client's calls to bb-storage inside a few long HTTP/1.1 requests";
+    after = [ "network-online.target" "bb-storage.service" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     startLimitIntervalSec = 0;
@@ -190,7 +245,7 @@ in
     configFile = ./Caddyfile;
   };
   systemd.services.caddy = {
-    after = [ "nl-secrets.service" "nativelink.service" ];
+    after = [ "nl-secrets.service" "bb-storage.service" ];
     requires = [ "nl-secrets.service" ];
     environment = {
       NL_HOST = host;
@@ -204,12 +259,10 @@ in
     enable = true;
     listenAddress = "127.0.0.1";
     port = 9100;
-    enabledCollectors = [ "textfile" ];
-    extraFlags = [ "--collector.textfile.directory=/var/lib/prometheus/node-exporter" ];
   };
 
   systemd.services.nl-stats = {
-    description = "The build server's records of builds and count of running actions, for the dashboard (nl-stats.py)";
+    description = "The build server's records of builds, for the dashboard (nl-stats.py)";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
@@ -218,7 +271,7 @@ in
       Restart = "always";
       RestartSec = 5;
       ProtectSystem = "strict";
-      ReadWritePaths = [ "/var/lib/nl-stats" "/var/lib/prometheus/node-exporter" ];
+      ReadWritePaths = [ "/var/lib/nl-stats" ];
       ProtectHome = true;
       PrivateTmp = true;
     };
@@ -234,16 +287,6 @@ in
       prometheusImage
       "--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus"
       "--storage.tsdb.retention.time=400d --storage.tsdb.retention.size=20GB --web.listen-address=127.0.0.1:9090"
-    ];
-  };
-
-  systemd.services.nl-otel = container {
-    description = "The OpenTelemetry Collector, which turns NativeLink's metrics into Prometheus's (otel-collector.yaml)";
-    name = "nl-otel";
-    args = [
-      "-v ${./dashboard/otel-collector.yaml}:/etc/otelcol/config.yaml:ro"
-      otelImage
-      "--config=/etc/otelcol/config.yaml"
     ];
   };
 

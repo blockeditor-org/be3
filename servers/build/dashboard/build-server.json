@@ -416,7 +416,7 @@
    "id": 8,
    "type": "timeseries",
    "title": "Actions running and queued",
-   "description": "Actions running on the worker, counted every 5 s from its work directories, against its 16 slots, and those NativeLink holds waiting for a slot. A queue with every slot busy means the server is the limit.",
+   "description": "Actions running on the worker against its 16 slots, and those the scheduler holds waiting for one, from the scheduler's counts of actions that entered and left each stage. A queue with every slot busy means the server is the limit.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -458,7 +458,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "nl_actions_running",
+     "expr": "sum(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_count) - sum(buildbarn_builder_in_memory_build_queue_tasks_executing_duration_seconds_count)",
      "legendFormat": "running"
     },
     {
@@ -467,7 +467,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "max(scheduler_queue_depth)",
+     "expr": "sum(buildbarn_builder_in_memory_build_queue_tasks_scheduled_total) - sum(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_count)",
      "legendFormat": "queued"
     },
     {
@@ -527,7 +527,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "histogram_quantile(0.5, sum by (le) (rate(execution_queue_time_seconds_bucket[5m])))",
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))",
      "legendFormat": "median"
     },
     {
@@ -536,17 +536,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "histogram_quantile(0.95, sum by (le) (rate(execution_queue_time_seconds_bucket[5m])))",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))",
      "legendFormat": "95th percentile"
-    },
-    {
-     "refId": "C",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "max(scheduler_queue_oldest_age_seconds)",
-     "legendFormat": "oldest queued now"
     }
    ]
   },
@@ -596,7 +587,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(execution_total_duration_seconds_count[5m])) * 60",
+     "expr": "sum(rate(buildbarn_builder_in_memory_build_queue_tasks_executing_duration_seconds_count[5m])) * 60",
      "legendFormat": "per minute"
     }
    ]
@@ -605,14 +596,14 @@
    "id": 11,
    "type": "timeseries",
    "title": "Actions by peak memory",
-   "description": "Actions an hour whose most memory used, as NativeLink measured it, fell in each band. NativeLink's buckets go up by four, so the bands are its own. be-host's fat LTO link, since removed, used about 10 GB.",
+   "description": "Actions an hour whose largest process's most memory used, as the runner measured it, fell in each band. be-host's fat LTO link, since removed, used about 10 GB.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "h": 8,
-    "w": 8,
+    "w": 6,
     "x": 0,
     "y": 41
    },
@@ -649,7 +640,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(increase(execution_peak_memory_bytes_bucket{le=\"4.294967296e+09\"}[1h])) - sum(increase(execution_peak_memory_bytes_bucket{le=\"1.073741824e+09\"}[1h]))",
+     "expr": "sum(increase(buildbarn_builder_build_executor_posix_maximum_resident_set_size_bucket{le=\"4.294967296e+09\"}[1h])) - sum(increase(buildbarn_builder_build_executor_posix_maximum_resident_set_size_bucket{le=\"1.073741824e+09\"}[1h]))",
      "legendFormat": "1-4 GiB"
     },
     {
@@ -658,7 +649,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(increase(execution_peak_memory_bytes_bucket{le=\"1.7179869184e+10\"}[1h])) - sum(increase(execution_peak_memory_bytes_bucket{le=\"4.294967296e+09\"}[1h]))",
+     "expr": "sum(increase(buildbarn_builder_build_executor_posix_maximum_resident_set_size_bucket{le=\"1.7179869184e+10\"}[1h])) - sum(increase(buildbarn_builder_build_executor_posix_maximum_resident_set_size_bucket{le=\"4.294967296e+09\"}[1h]))",
      "legendFormat": "4-16 GiB"
     },
     {
@@ -667,7 +658,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(increase(execution_peak_memory_bytes_bucket{le=\"+Inf\"}[1h])) - sum(increase(execution_peak_memory_bytes_bucket{le=\"1.7179869184e+10\"}[1h]))",
+     "expr": "sum(increase(buildbarn_builder_build_executor_posix_maximum_resident_set_size_bucket{le=\"+Inf\"}[1h])) - sum(increase(buildbarn_builder_build_executor_posix_maximum_resident_set_size_bucket{le=\"1.7179869184e+10\"}[1h]))",
      "legendFormat": "over 16 GiB"
     }
    ],
@@ -684,8 +675,8 @@
    },
    "gridPos": {
     "h": 8,
-    "w": 8,
-    "x": 8,
+    "w": 6,
+    "x": 6,
     "y": 41
    },
    "fieldConfig": {
@@ -719,7 +710,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(store_tier_operations_total{store_result=\"miss\"}[5m])) * 60",
+     "expr": "sum(rate(buildbarn_blobstore_blob_access_operations_duration_seconds_count{component=\"storage\",storage_type=\"cas\",backend_type=\"local_block_device\",operation=\"Get\",grpc_code=\"NotFound\"}[5m])) * 60",
      "legendFormat": "per minute"
     }
    ]
@@ -735,8 +726,8 @@
    },
    "gridPos": {
     "h": 8,
-    "w": 8,
-    "x": 16,
+    "w": 6,
+    "x": 12,
     "y": 41
    },
    "fieldConfig": {
@@ -770,8 +761,77 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (store_direction) (rate(store_tier_io_bytes_total[5m]))",
-     "legendFormat": "{{store_direction}}"
+     "expr": "sum(rate(buildbarn_blobstore_blob_access_operations_blob_size_bytes_sum{component=\"storage\",storage_type=\"cas\",backend_type=\"local_block_device\",operation=\"Get\"}[5m]))",
+     "legendFormat": "read"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(rate(buildbarn_blobstore_blob_access_operations_blob_size_bytes_sum{component=\"storage\",storage_type=\"cas\",backend_type=\"local_block_device\",operation=\"Put\"}[5m]))",
+     "legendFormat": "written"
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "type": "timeseries",
+   "title": "How far back the cache reaches",
+   "description": "How long ago the block bb-storage last dropped became one of its oldest: about the longest a blob read in that time is kept. Blank until the store first fills; it starts again when bb-storage restarts.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 6,
+    "x": 18,
+    "y": 41
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "fillOpacity": 15,
+      "lineWidth": 1,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "time() - (buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{component=\"storage\",storage_type=\"cas\"} > 0)",
+     "legendFormat": "CAS"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "time() - (buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{component=\"storage\",storage_type=\"ac\"} > 0)",
+     "legendFormat": "action cache"
     }
    ]
   },
@@ -1060,7 +1120,7 @@
    "id": 19,
    "type": "timeseries",
    "title": "Disk space",
-   "description": "The CAS keeps up to 270 GB in content/ and as much again in content.exec/ (nativelink.json5).",
+   "description": "bb-storage's cache is 450 GB and the worker's 60 GB, each one file or directory that fills as it is used (servers/build/buildbarn.nix).",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"

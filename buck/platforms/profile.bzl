@@ -201,10 +201,11 @@ def _local_build() -> bool:
 
 LOCAL_BUILD = _local_build()
 
-# The priority of every action this build sends the build server: among actions waiting for a slot, NativeLink runs
-# a higher one first, then the oldest. CI's builds send -1 (crates/be-tool-bootstrap's server.rs writes
-# be3.remote_priority into the generated config), so a person's or an agent's build is not stuck behind a merge
-# queue's. buck2 puts it in the Execute request rather than the action, so it changes no cache key.
+# The priority of every action this build sends the build server, lower first. Buildbarn's scheduler shares free
+# slots between the buck2 commands with actions queued, each command's share weighed by 2^-0.01 for each step of its
+# priority: CI's builds send 1000 (crates/be-tool-bootstrap's server.rs writes be3.remote_priority into the generated
+# config), about a thousandth of an agent's or a person's share, so they are not stuck behind a merge queue's. buck2
+# puts it in the Execute request rather than the action, so it changes no cache key.
 REMOTE_PRIORITY = int(read_root_config("be3", "remote_priority", "0"))
 
 # The threads rustc's frontend runs on. The flag is on every first-party rustc
