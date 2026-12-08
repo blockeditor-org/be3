@@ -716,12 +716,10 @@ impl Runtime {
         if self.error.is_some() || !self.instances.has_mounted() || !self.run.session.running() {
             return;
         }
-        self.run.painting = true;
         self.send(vec![Outbound::App(AppCall::Paintings)]);
     }
 
     fn painted(&mut self, payload: &[u8]) {
-        self.run.painting = false;
         let mut shared = self.shared.borrow_mut();
         // A kept frame's painting stays with it: the app no longer paints a view it left out.
         let kept = &self.run.shown;

@@ -46,9 +46,10 @@ impl Kinds {
         let _ = INSTALLED.set(Arc::new(self));
     }
 
-    /// The process's table (`install`), empty (every op awaited) until a host installs one.
+    /// The process's table (`install`), or an empty one (every op awaited) while none is: a
+    /// channel opened before the install keeps the empty one.
     pub fn installed() -> Arc<Kinds> {
-        Arc::clone(INSTALLED.get_or_init(Arc::default))
+        INSTALLED.get().cloned().unwrap_or_default()
     }
 }
 
