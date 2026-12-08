@@ -151,6 +151,7 @@ members = [
     "crates/be-tool-buck",
     "crates/be-tool-cargo-offline",
     "crates/be-tool-build-helper",
+    "crates/be-tool-re-storage",
     "crates/be-tool-build-helper-protocol",
     "crates/be-lib-build-id",
     "crates/be-lib-web-push",
@@ -361,6 +362,8 @@ portable-pty = "0.9"
 postcard = "1"
 proc-macro-crate = "3"
 proc-macro2 = "1"
+prost = "0.14"
+prost-types = "0.14"
 pulseaudio = "0.3"
 qrcodegen = "1.8"
 quote = "1"
@@ -394,9 +397,12 @@ syn = "2"
 thumbhash = "0.1"
 tokio = "1"
 tokio-rustls = { version = "0.26", default-features = false }
+tokio-stream = "0.1"
 tokio-tungstenite = "0.23"
 toml = "0.9"
 toml_edit = "0.25"
+tonic = "0.14"
+tonic-prost = "0.14"
 tower = "0.5"
 tower-http = "0.6"
 tracing = "0.1"

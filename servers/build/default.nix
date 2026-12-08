@@ -1,8 +1,8 @@
 # nl.be3.pfg.pw: the build server (guides/build_server.md, guides/servers.md), on a Hetzner CPX62 in Helsinki.
 #
-# Buildbarn (buildbarn.nix) runs the actions: bb-storage, the cache and the front end, which passes executions on to
-# bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside the image
-# buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
+# re-storage (crates/be-tool-re-storage) is the cache and the front end, which passes executions on to Buildbarn
+# (buildbarn.nix): bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside
+# the image buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
 # (Caddyfile) is the only way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow
 # proxy; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
 # server's own disk: the cache, the dashboard's history and Caddy's tokens.
@@ -16,14 +16,15 @@ let
   prometheusImage = "docker.io/prom/prometheus@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2"; # v3.15.1
   grafanaImage = "docker.io/grafana/grafana@sha256:9b031995a5483a44f80a5dd214a70cecb31448b42d765b44d3756e17b855775f"; # 13.0.13
 
-  # Buildbarn's releases of October 2026, the last before its CAS stores blobs as chunks.
-  bbStorageImage = "ghcr.io/buildbarn/bb-storage@sha256:40c9386ce0bc8c837da23f6bf3cf362a8b8a7c0ed6a6d2da6786c13e7efdbedd"; # 20261023T030055Z-a00415f
+  # Buildbarn's releases of October 2026, the last before its CAS stores blobs as chunks, which re-storage does not.
   bbSchedulerImage = "ghcr.io/buildbarn/bb-scheduler@sha256:a32a18f2f426136dd0ed8fd8ce976ab1b8dbe369574787bfb09e67200146d59d"; # 20261022T081640Z-1fbffdc
   bbWorkerImage = "ghcr.io/buildbarn/bb-worker@sha256:d5c42431fadbb8932c2fe058a216a5100819d4738b32ee53fd4659f3927c0e58"; # 20261022T081640Z-1fbffdc
   bbRunnerInstallerImage = "ghcr.io/buildbarn/bb-runner-installer@sha256:fc2cd75a198276ae285b415752ed9ad85c37f4ca77eeeebc1bc775b0dcd7cbf0"; # 20261022T081640Z-1fbffdc
   buildbarn = import ./buildbarn.nix { inherit pkgs actionImage; };
-  # The cache (storage/), the worker's files and actions' directories (worker/), and bb_runner (runner/).
+  # The worker's files and actions' directories (worker/), and bb_runner (runner/).
   bbData = "/var/lib/buildbarn";
+  # Where re-storage's binary is copied to; its data is in /var/lib/re-storage.
+  reStorage = "/srv/re-storage";
 
   # The tunnel's server end, from the same source clients run (guides/build_server.md, Behind a proxy).
   re-relay = pkgs.buildGoModule {
@@ -130,6 +131,8 @@ in
   };
 
   virtualisation.docker.enable = true;
+  # re-storage, built by buck2 for any Linux rather than for NixOS.
+  programs.nix-ld.enable = true;
 
   # Caddy's tokens, each made once and kept on the disk: NL_TUNNEL_TOKEN is clients' BE3_NL_TOKEN, NL_DASH_TOKEN the
   # dashboard's cookie (guides/build_server.md). Read one with `ssh root@nl.be3.pfg.pw cat /var/lib/nl-secrets/caddy.env`.
@@ -149,8 +152,7 @@ in
   };
 
   systemd.tmpfiles.rules = [
-    "d ${bbData}/storage/cas/persistent_state 0755 root root -"
-    "d ${bbData}/storage/ac/persistent_state 0755 root root -"
+    "d ${reStorage} 0755 root root -"
     "d ${bbData}/worker/build 0755 root root -"
     "d ${bbData}/worker/cache 0755 root root -"
     "d ${bbData}/runner 0755 root root -"
@@ -160,18 +162,35 @@ in
     "d /var/lib/nl-grafana 0755 472 0 -"
   ];
 
-  systemd.services.bb-storage = container {
-    description = "Buildbarn's storage: the cache, and the front end that passes executions to the scheduler";
-    name = "bb-storage";
-    # It saves where its blocks are when it stops.
-    stopTimeout = 60;
-    args = [
-      "--ulimit nofile=1048576:1048576"
-      "-v ${buildbarn.storage}:/config/storage.json:ro"
-      "-v ${bbData}/storage:/storage"
-      bbStorageImage
-      "/config/storage.json"
-    ];
+  # re-storage (crates/be-tool-re-storage), the cache and the front end, which passes executions on to bb-scheduler.
+  # It is not part of the configuration: buck2 builds it for any Linux, it is copied to ${reStorage} (guides/
+  # build_server.md, Deploying), and runs through nix-ld.
+  systemd.services.re-storage = {
+    description = "re-storage: the build server's cache, and the front end that passes executions to bb-scheduler";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    # Nothing to run until it has been copied there.
+    unitConfig.ConditionPathExists = "${reStorage}/re-storage";
+    environment.NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
+    serviceConfig = {
+      ExecStart = builtins.concatStringsSep " " [
+        "${reStorage}/re-storage"
+        "--dir /var/lib/re-storage"
+        "--listen ${buildbarn.storage}"
+        "--scheduler http://${buildbarn.schedulerForClients}"
+        "--metrics 127.0.0.1:9980"
+        # Of the CPX62's 643 GB disk: this, the worker's 60 GB cache (buildbarn.nix), actions' directories (often
+        # over 10 GB for a verify), the swap file (16 GB), Prometheus (up to 20 GB) and the system with its images.
+        "--max-gb 450"
+      ];
+      StateDirectory = "re-storage";
+      LimitNOFILE = 1048576;
+      Restart = "always";
+      RestartSec = 3;
+      # It writes the last of its index when it stops.
+      TimeoutStopSec = 60;
+    };
   };
 
   systemd.services.bb-scheduler = container {
@@ -215,7 +234,7 @@ in
   systemd.services.bb-worker = container {
     description = "Buildbarn's worker, which takes actions from the scheduler, fetches their inputs and stores their outputs";
     name = "bb-worker";
-    after = [ "bb-storage.service" "bb-scheduler.service" "bb-runner.service" ];
+    after = [ "re-storage.service" "bb-scheduler.service" "bb-runner.service" ];
     stopTimeout = 30;
     args = [
       "--ulimit nofile=1048576:1048576"
@@ -227,8 +246,8 @@ in
   };
 
   systemd.services.nl-tunnel = {
-    description = "re-relay's tunnel-server: carries a client's calls to bb-storage inside a few long HTTP/1.1 requests";
-    after = [ "network-online.target" "bb-storage.service" ];
+    description = "re-relay's tunnel-server: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
+    after = [ "network-online.target" "re-storage.service" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     startLimitIntervalSec = 0;
@@ -245,7 +264,7 @@ in
     configFile = ./Caddyfile;
   };
   systemd.services.caddy = {
-    after = [ "nl-secrets.service" "bb-storage.service" ];
+    after = [ "nl-secrets.service" "re-storage.service" ];
     requires = [ "nl-secrets.service" ];
     environment = {
       NL_HOST = host;

@@ -14,7 +14,7 @@
 // can forget what the other has.
 //
 // The server side (tunnel-server, behind Caddy, which checks the token) joins each session to one TCP connection to
-// bb-storage's cleartext HTTP/2 port.
+// re-storage's cleartext HTTP/2 port.
 package main
 
 import (

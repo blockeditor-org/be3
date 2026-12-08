@@ -1,0 +1,35 @@
+use super::*;
+
+#[tokio::test]
+async fn a_restart_keeps_every_blob_and_result() {
+    let dir = TempDir::new();
+    let clock = TestClock::new(1000);
+    let (action, output) = {
+        let store = open(dir.path(), &clock, 1 << 30, 0);
+        let action = action(&store, &["true"]).await;
+        let output = put(&store, b"an output").await;
+        store
+            .put_result(action, &result_with(output))
+            .await
+            .expect("stored");
+        store.flush();
+        (action, output)
+    };
+    // A blob written after the index last was, as after a crash, is found on disk.
+    let late = {
+        let store = open(dir.path(), &clock, 1 << 30, 0);
+        put(&store, b"written late").await
+    };
+    let store = open(dir.path(), &clock, 1 << 30, 0);
+    assert_eq!(
+        store.read(&output).await.as_deref(),
+        Some(&b"an output"[..])
+    );
+    assert_eq!(
+        store.read(&late).await.as_deref(),
+        Some(&b"written late"[..])
+    );
+    let result = store.get_result(&action).await.expect("the result is held");
+    assert_eq!(result.output_files[0].digest, Some(output.digest()));
+    assert_eq!(store.state().results, 1);
+}

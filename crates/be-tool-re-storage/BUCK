@@ -1,0 +1,5 @@
+load("@root//buck/cargo:defs.bzl", "cargo_crate")
+
+# The build server's storage service, in front of Buildbarn's scheduler and
+# worker on nl.be3.pfg.pw (guides/build_server.md).
+cargo_crate()

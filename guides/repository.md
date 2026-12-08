@@ -51,7 +51,8 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   `be-tool-cli` (`be`), `be-tool-launcher` (runs any pull request on Android or the desktop) and
   `be-tool-paint-review` (the page for reviewing a pull request's paintings).
   `be-tool-storage` is the client tools upload to the Bunny storage zones with (be-server's
-  backup and CI's upload step keep their own).
+  backup and CI's upload step keep their own). `be-tool-re-storage` is the build server's cache and front end
+  (guides/build_server.md).
 
 Which family may depend on which is checked when a crate's BUCK file loads; the rules (be-wasm
 at the base, under be-lib) are in buck/cargo/layers.bzl. Fix a violation by moving code or

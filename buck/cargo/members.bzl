@@ -153,6 +153,7 @@ members = [
     "crates/be-tool-paint-review",
     "crates/be-tool-paint-review-manifest",
     "crates/be-tool-paint-review-web",
+    "crates/be-tool-re-storage",
     "crates/be-tool-run-test",
     "crates/be-tool-storage",
     "crates/be-tool-terminal-emulator",

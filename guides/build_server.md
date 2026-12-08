@@ -39,19 +39,25 @@ server it is.
 ## nl.be3.pfg.pw
 
 One Hetzner CPX62 (16 shared AMD EPYC Genoa vCPUs, 32 GB, 643 GB of local disk, in Helsinki, €111 a month) runs
-Buildbarn: `bb-storage`, the cache and the front end every call reaches, which passes Execute and WaitExecution on to
-`bb-scheduler`; `bb-worker`, which takes actions from the scheduler, builds each one's input root by hardlinking from
-a file cache of its own that it fills from bb-storage, and uploads the outputs; and `bb-runner`, which runs the action
-inside the image `worker_properties` names, in a directory it shares with the worker. Each is a container of
-Buildbarn's release image, pinned by digest, run by Docker on the host's network, listening on 127.0.0.1; the runner's
-container is the action image, with `bb_runner` copied in from Buildbarn's installer image. The machine is the NixOS
-configuration `build` in servers/ (`servers/build`, guides/servers.md), deployed like any other server; Buildbarn's
-configurations are `buildbarn.nix`. Their logs are `journalctl -u bb-storage` (and `bb-scheduler`, `bb-worker`,
-`bb-runner`).
+`re-storage` (crates/be-tool-re-storage), the cache and the front end every call reaches, which passes Execute and
+WaitExecution on to Buildbarn (decisions/build_server_is_buildbarn_with_our_storage.md): `bb-scheduler`; `bb-worker`,
+which takes actions from the scheduler, builds each one's input root by hardlinking from a file cache of its own that
+it fills from re-storage, and uploads the outputs; and `bb-runner`, which runs the action inside the image
+`worker_properties` names, in a directory it shares with the worker. Each Buildbarn component is a container of its
+October 2026 release image (the last before its CAS stores blobs as chunks), pinned by digest, run by Docker on the
+host's network, listening on 127.0.0.1; the runner's container is the action image, with `bb_runner` copied in from
+Buildbarn's installer image. The machine is the NixOS configuration `build` in servers/ (`servers/build`,
+guides/servers.md), deployed like any other server; Buildbarn's configurations are `buildbarn.nix`. Their logs are
+`journalctl -u re-storage` (and `bb-scheduler`, `bb-worker`, `bb-runner`).
+
+- **Deploying re-storage.** It is not part of the configuration: `./scripts/buck build -m release
+  //crates/be-tool-re-storage:bin --out re-storage`, copy that to `/srv/re-storage/re-storage.new` on the server,
+  `mv` it over `re-storage` and `systemctl restart re-storage`. The unit runs it through `programs.nix-ld`. A
+  restart takes a few seconds; buck2 retries the calls it breaks.
 
 - **The front door** is Caddy on port 443 (`Caddyfile`), with a Let's Encrypt certificate it gets
   itself for nl.be3.pfg.pw. It answers 401 to any request without `Authorization: Bearer TOKEN` and forwards the rest
-  to bb-storage on 127.0.0.1 over cleartext HTTP/2. The token is `NL_TUNNEL_TOKEN` in `/var/lib/nl-secrets/caddy.env` on
+  to re-storage on 127.0.0.1 over cleartext HTTP/2. The token is `NL_TUNNEL_TOKEN` in `/var/lib/nl-secrets/caddy.env` on
   the server, made once when the server first starts and kept there.
 - **The key** is that token: `BE3_NL_TOKEN`, `.nl-token` at the checkout's root or `~/.config/be3/nl-token`, asked
   for at a terminal. CI has it as the secret `BE3_NL_TOKEN`. buck2 reaches the server directly over TLS; behind an HTTPS proxy, through the relay.
@@ -63,7 +69,7 @@ configurations are `buildbarn.nix`. Their logs are `journalctl -u bb-storage` (a
   POST and down by one long GET, both of which the proxy passes along as they come. Each is replaced every 4 minutes,
   under the proxy's five-minute cut, from where the other side got to, and the relay asks `/__be3-tunnel/status` about
   once a second how far the server got, so that each side can forget what the other has. Caddy passes
-  `/__be3-tunnel/*` to re-relay's `tunnel-server` (`nl-tunnel.service`), which joins each tunnel to bb-storage.
+  `/__be3-tunnel/*` to re-relay's `tunnel-server` (`nl-tunnel.service`), which joins each tunnel to re-storage.
   `BE3_NL_TUNNEL=0` sends each call as its own request instead, to compare.
 - **Measuring the way.** Every 30 s the relay writes each gRPC method's count and times, and each tunnel's bytes and
   requests, to `target/re-relay.log`; the tunnel-server logs the most bytes that queued behind each GET
@@ -72,21 +78,37 @@ configurations are `buildbarn.nix`. Their logs are `journalctl -u bb-storage` (a
   when the proxy holds a stream back, and one streaming POST, whose lines arrive late when it collects a body first.
 - **In a cloud session** the proxy adds `Authorization: Bearer TOKEN` for the host nl.be3.pfg.pw as a network secret,
   and the session's environment sets `BE3_BUILD_SERVER=nl.be3.pfg.pw` and no key, so buck2 sends no header.
-- **Storage** is the server's own disk, which survives a reboot, under `/var/lib/buildbarn`: bb-storage's CAS keeps up
-  to 450 GB and its action cache 4 GB (`storage/`), each one file of blocks that fills as it is used, and the worker's
-  file cache 60 GB (`worker/cache`). bb-storage writes into its newest blocks, and reading a blob in its oldest copies
-  it forward; when the newest are full, the oldest block is dropped whole, so what is read stays and what is not goes,
-  about in the order it was last used. It keeps where its blocks are across a restart. An action result whose outputs
-  are gone answers NOT_FOUND, so buck2 runs the action again. Nothing is copied elsewhere: a lost server means a new one
-  and a cold cache, whose first `./scripts/verify` took 30 minutes, most of it the client uploading toolchain archives.
-  buck2 remembers for hours which blobs the server holds (the relay for ten minutes, and less once the server says one
-  is missing), so after emptying the cache by hand restart every client's daemon (`./scripts/buck kill`).
+- **Storage** is the server's own disk, which survives a reboot. re-storage keeps each blob as a file,
+  `/var/lib/re-storage/cas/XX/HASH-SIZE`, each action result as `ac/XX/HASH-SIZE`, and an index of them in
+  `index.sqlite`: each blob's last use, and each result's outputs and slot. The index is written once a second, and
+  a crash loses at most that second, since startup also adds any blob file the index lacks. It evicts down to 450 GB
+  (`--max-gb`), and the worker keeps a file cache of its own of 60 GB (`/var/lib/buildbarn/worker/cache`).
+  - **Eviction keeps what will be asked for again.** An action's *slot* is its Command, with the contents of the
+    `@` files it names (rustc's flags), and with the content hashes in its `buck-out` paths masked: the prelude
+    names outputs by content on a build server (`RUST_LOCAL`, profile.bzl), the hash right after a target's
+    `__NAME__/`, so two commits' builds of one rlib differ only there. Configuration hashes (right after the cell,
+    or after `#`), the target triple, flags and environment keep targets and configurations apart: no two actions
+    of one verify share a slot. A slot's newest 4 results (`--keep-versions`) are
+    current, and older ones replaced. Eviction goes least recently used first within each tier, in order: blobs
+    only replaced results name; blobs no result names (sources, toolchain archives); and current outputs, last. A
+    commit's rlibs and test binaries go once later commits replace them, while a Windows or release build's
+    third-party outputs stay however long ago they were last used. Evicting a blob drops every result naming it, so
+    a result answers only while all its outputs are held, and buck2 runs the action again otherwise.
+  - **What a client was told is held stays 12 hours** (`--window-hours`). buck2 trusts FindMissingBlobs' answers
+    that long, and the outputs of a result it was given for hours, and then sends an Execute naming them without
+    asking again. Every answer that a blob is held, every read and every result returned marks the blob used, and
+    eviction takes nothing used within the window while anything older is left. Taking one anyway counts on the
+    dashboard, and that is when a daemon can fail with `Record not found`.
+  - Nothing is copied elsewhere: a lost server means a new one and a cold cache, whose first `./scripts/verify`
+    took about 40 minutes. buck2 remembers for hours which blobs the server holds (the relay for ten minutes, and
+    less once the server says one is missing), so after emptying the cache by hand restart every client's daemon
+    (`./scripts/buck kill`).
 - **One worker runs 16 actions**, one per vCPU. A rustc runs many threads, so a full queue keeps the load far above 16
   (up to 280), and a lone tail action, such as the last big compile or link, gets all 16 vCPUs. The worker's platform
   is `worker_properties`; buck2 names it only in each action's Command, which the scheduler does not read, so the
   scheduler gives every action that platform (`platformKeyExtractor.static`).
 - **Builds share the worker, and CI's take what is left.** The scheduler keeps a queue per buck2 command (its
-  `tool_invocation_id`, which bb-storage passes on with buck2's RequestMetadata), and a free slot goes to the command
+  `tool_invocation_id`, which re-storage passes on with buck2's RequestMetadata), and a free slot goes to the command
   with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. CI's
   builds send 1000 and everything else 0 (`REMOTE_PRIORITY`, buck/platforms/profile.bzl), so an agent's
   `./scripts/test` started during a verify, or during a merge queue's build, gets slots as soon as some free. The
@@ -111,10 +133,12 @@ Caddy lets a browser through when it holds the cookie `be3_dash=NL_DASH_TOKEN` (
 
 - **The machine**: node_exporter's CPU by mode (steal is a shared vCPU given to another machine), pressure (the share of
   time something waited for a CPU, memory or the disk), memory and swap, disk and network.
-- **The build server**: Prometheus scrapes each Buildbarn component's metrics (ports 9980 to 9983, labelled
-  `component`): actions running and queued, from the scheduler's counts of actions entering and leaving each stage
-  (it has no gauge of either), queue time, actions finished, each action's peak memory as the runner measured it, CAS
-  reads, misses and bytes, and how far back the cache reaches (the age of the last block bb-storage dropped).
+- **The build server**: Prometheus scrapes re-storage's metrics (`re_storage_*`, port 9980) and each Buildbarn
+  component's (ports 9981 to 9983, labelled `component`): actions running and queued, from the scheduler's counts of
+  actions entering and leaving each stage (it has no gauge of either), queue time, actions finished, each action's
+  peak memory as the runner measured it, cache misses (blobs not found, results dropped with an evicted output,
+  blobs evicted inside the window), CAS bytes, the bytes of each tier and what was used inside the window, bytes
+  evicted per tier, and how far back each tier reaches (when its least recently used blob was used).
   Prometheus keeps a year of these and the machine's (`/var/lib/nl-prometheus`), NativeLink's from before Buildbarn
   among them.
 - **Builds**: every build sends a record when buck2 finishes (crates/be-lib-build-record, from buck2's event log) to
@@ -138,7 +162,8 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   also cuts every call after five minutes; the relay then repeats the `Execute`, which joins the
   running action (`broke off ..., making it again` in its log), and buck2 sees nothing.
 - **`Failed to obtain input file ...: Record not found`**, or another `Record not found` from the server: it lost a blob
-  that a client remembers it holding. Two layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
+  that a client remembers it holding. re-storage does that only when the disk holds nothing used longer ago than the
+  window (Storage, above), or when its cache was emptied by hand. Two layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
   NOT_FOUND, it forgets the blobs the server named (or, when it named none, all it remembered), logging `forgot ...`
   with the digests and why. buck2's daemon does not: it keeps its own record of what `FindMissingBlobs` answered for
   12 hours (fixed in its gRPC client; no buckconfig option bounds it), never forgets on a refused `Execute`, and so
