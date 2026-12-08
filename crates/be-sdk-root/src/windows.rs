@@ -424,9 +424,9 @@ fn over(layers: &WindowLayers, layer: &Layer, input: &mut Input) -> Option<u32> 
         return None;
     };
     let at = match input {
-        Input::PointerMoved(at) | Input::PointerButton { pos: at, .. } | Input::Pen { pos: at, .. } => {
-            at
-        }
+        Input::PointerMoved(at)
+        | Input::PointerButton { pos: at, .. }
+        | Input::Pen { pos: at, .. } => at,
         _ => return None,
     };
     let window = layer.transform.apply(*at);

@@ -1041,9 +1041,10 @@ impl Child {
             return self.fitted();
         }
         let (app, editor) = self.hosted()?;
-        // An artifact's settings want the height their view used, as be-host's status says
-        // (`settings_height`).
-        if self.editor.settings {
+        // An artifact's settings and a creation's dialog want the height their view used, as
+        // be-host's status says (`settings_height`, a creation's `height`): a picker grows its
+        // card to it.
+        if self.editor.settings || is_creation(&self.shown) {
             return app.used(self.screen(editor)).map(|used| ViewSize {
                 width: 0.0,
                 height: used.y.max(1.0),
@@ -1273,6 +1274,18 @@ fn settings_dialog(shown: &Shown) -> bool {
         Shown::Dialog(dialog) => matches!(
             be_wasm_ops::decode::<ChildContent>(&dialog.content),
             Some(ChildContent::ArtifactSettings { .. })
+        ),
+        Shown::Block(_) => false,
+    }
+}
+
+/// Whether `shown` is a creation's dialog (`ChildContent::Creation`), which an app runs for its
+/// placer.
+fn is_creation(shown: &Shown) -> bool {
+    match shown {
+        Shown::Dialog(dialog) => matches!(
+            be_wasm_ops::decode::<ChildContent>(&dialog.content),
+            Some(ChildContent::Creation { .. })
         ),
         Shown::Block(_) => false,
     }
@@ -2004,11 +2017,31 @@ impl Children {
                     }
                     ShellMessage::LeaveFrame => self.leave_frame(editor),
                     ShellMessage::CommitChild(creation) => self.commits.push((editor, creation)),
+                    ShellMessage::DismissChild(child) => self.dismiss_child(editor, child),
                     _ => {}
                 }
             }
         }
         self.relay_commits();
+    }
+
+    /// Passes a dismissal `placer` asked of its child `child` (Escape in a picker over the
+    /// creation it shows), as be-host does: to the dialog's editor when it answers one itself
+    /// (`HandlesDismiss`), which says how it closed; else answered at once for it, as though it
+    /// asked to close dismissed.
+    fn dismiss_child(&self, placer: EditorInstanceId, child: ChildId) {
+        let PlacedEditor::Open(app, editor) = self.child_of(placer, child) else {
+            return;
+        };
+        match app.handles_dismiss(editor) {
+            true => tell_editor(app.instance(), editor, &EditorEvent::Dismiss),
+            false => app.tell_shell(
+                editor,
+                vec![ShellMessage::CloseDialog(
+                    be_sdk_api::DialogAnswer::Dismissed,
+                )],
+            ),
+        }
     }
 
     /// Hands each creation a placer committed (`commit-child`) to the editor its child runs,

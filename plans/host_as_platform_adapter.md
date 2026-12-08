@@ -369,15 +369,13 @@ Each step lands on its own.
       `instance_heard`); the stack's instance acts on them itself (`StackEditors`), so these may pass
       after step 4. The workspace's dock also names no panes there, so the guest's files are
       cropped by `#workspace.files`.
-    - `players_carry_on_with_the_next_host_once_the_first_closes_the_world` needs
-      `reach_policies` under the root, then times out further on.
-    - `the_storage_page_says_what_the_server_counts` and
-      `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog` time out.
-    - `a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`: the keyboard
-      Ctrl+Shift+Tab hands a view before the held app opened a window for it stays on the
-      workspace's pane once the app catches up, where be-host passes it on as the window opens.
-    - `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`: the root stops an app whose
-      tree update AccessKit would reject, as be-host-runtime's `set_frame_reports` does.
+    - `players_carry_on_with_the_next_host_once_the_first_closes_the_world`: under the root the
+      counter's frame menu never offers Keep hosting (`hosts`), as for the tests above.
+    - `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`: it passes under the root,
+      but painted without a GPU (`BEUI_RENDERER=none`) the creation's dialog is cut off at the
+      picker card's height before it grew to the dialog's (the "Choose file…" row shows, its
+      actions do not, and the files show through below): drawn, and painted with a GPU, it is
+      whole. Find why the painting keeps the old height, then move the test.
     The own UI's twins of root tests (`..._in_the_hosts_own_ui`,
     `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`) go with
     step 16 rather than moving.
