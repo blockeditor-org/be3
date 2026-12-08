@@ -67,8 +67,9 @@ reading while a write is under way, so neither side's flood starves the other.
 decides the server is gone: be-host-stack reports them as busy reasons, so a driver's `settle`
 waits for the server's answers but never on a link gone silent past that
 (guides/running/drive.md, busy). Requests started while a `be_block_client::out_of_step` future
-is polled are not counted: keeping in step (`Peer::drain`, reading listings and revisions again)
-is what `synced` waits for. The `events` stream, pings and session sends go on the `net::Peer`
+is polled are not counted: keeping in step (`Peer::drain`, and in be-host-stack reading listings,
+revisions, trees and summaries again) is what `synced` waits for. A read is wrapped where it is
+defined, by what it is, never by where it was spawned from. The `events` stream, pings and session sends go on the `net::Peer`
 below and are not counted either.
 
 Every deadline reads a `be_block_client::Clock` passed to

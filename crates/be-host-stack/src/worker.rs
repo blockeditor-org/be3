@@ -1938,10 +1938,9 @@ impl Session<'_> {
                             |block| in_session(replicas, block),
                         );
                         crate::joining::heard(peer, shared, &self.tasks.0, event.as_ref());
-                        // What a push asks to read again is out of step, not busy: what it
-                        // changes shows once read, which a driver waits for with `wait`.
-                        be_block_client::out_of_step(heard(peer, shared, &self.tasks.0, event))
-                            .await;
+                        // What a push has read again is out of step where the read is defined
+                        // (`read_trees`, `reread_known_only`, `refresh`).
+                        heard(peer, shared, &self.tasks.0, event).await;
                         if keyed {
                             self.unlock(peer, shared).await;
                             self.tasks.0.drain_missed(peer, shared);
@@ -2401,20 +2400,17 @@ impl Session<'_> {
         self.changed.notify_all();
         crate::changes::wake();
         self.drained_at = self.config.clock.now();
-        {
-            // Catching up on a new connection is out of step (`arriving`): what it reads again
-            // keeps showing what it held meanwhile.
-            let _out_of_step = be_block_client::OutOfStepScope::enter();
-            self.tasks.0.sync(peer, shared);
-            want_open(shared, &self.wanted.blocks());
-            relist(shared);
-            spawn_listings(peer, shared, &self.tasks.0);
-            self.tasks.0.contacts(peer, shared);
-            self.tasks.0.mutes(peer, shared);
-            self.tasks.0.owner_offers(peer, shared);
-            self.tasks.0.account_notices(peer, shared);
-            self.tasks.0.storage(peer, shared);
-        }
+        // What reads again is out of step where the read is defined (listings, trees, the
+        // outbox's drain); first reads are counted, connecting for the first time or again.
+        self.tasks.0.sync(peer, shared);
+        want_open(shared, &self.wanted.blocks());
+        relist(shared);
+        spawn_listings(peer, shared, &self.tasks.0);
+        self.tasks.0.contacts(peer, shared);
+        self.tasks.0.mutes(peer, shared);
+        self.tasks.0.owner_offers(peer, shared);
+        self.tasks.0.account_notices(peer, shared);
+        self.tasks.0.storage(peer, shared);
         self.rejoin = true;
         self.in_arrive = true;
         self.settle_outbox().await;
@@ -2433,18 +2429,17 @@ impl Session<'_> {
         self.replicas.follow_logs((peer, shared));
         // Redactions pushed while this device was away are told again, so search and open
         // replicas drop what they took (`Peer::catch_up_redactions`).
-        let catching_up = be_block_client::OutOfStepScope::enter();
+        // Both keep this device in step with what it holds already: out of step, not busy.
         let caught_up = Arc::clone(peer);
-        self.tasks
-            .0
-            .spawn(async move { caught_up.catch_up_redactions().await });
+        self.tasks.0.spawn(be_block_client::out_of_step(async move {
+            caught_up.catch_up_redactions().await
+        }));
         // Heads of signed logs traded with the account's other devices through its block, so
         // one person's devices compare them as they reconnect (`Peer::trade_account_heads`).
         let trading = Arc::clone(peer);
-        self.tasks.0.spawn(async move {
+        self.tasks.0.spawn(be_block_client::out_of_step(async move {
             let _ = trading.trade_account_heads().await;
-        });
-        drop(catching_up);
+        }));
         self.versions.reconnected();
         shared
             .lock()
@@ -5243,28 +5238,32 @@ async fn reread_known_only(
     shared: &Arc<Mutex<Shared>>,
     blocks: Vec<Uuid>,
 ) {
-    let found = match peer.read_summaries(&blocks).await {
-        Ok(found) => found,
-        Err(error) => return record(shared, error),
-    };
-    if let Err(error) = peer.learn(&found).await {
-        record(shared, error);
-    }
-    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    for block in blocks {
-        match found.iter().find(|summary| summary.id == block) {
-            Some(summary) => {
-                let summary = peer.summary_with_outbox(summary.clone());
-                held.graph.put(node_of(peer, &summary), summary.changed);
-            }
-            // Not one made or changed here that the server has yet to hear of.
-            None if held.graph.unsettled(block) => {}
-            None => {
-                held.graph.known_gone(block);
-                held.graph.forget(block);
+    // A read again of what this device knows of already: out of step, not busy.
+    be_block_client::out_of_step(async move {
+        let found = match peer.read_summaries(&blocks).await {
+            Ok(found) => found,
+            Err(error) => return record(shared, error),
+        };
+        if let Err(error) = peer.learn(&found).await {
+            record(shared, error);
+        }
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        for block in blocks {
+            match found.iter().find(|summary| summary.id == block) {
+                Some(summary) => {
+                    let summary = peer.summary_with_outbox(summary.clone());
+                    held.graph.put(node_of(peer, &summary), summary.changed);
+                }
+                // Not one made or changed here that the server has yet to hear of.
+                None if held.graph.unsettled(block) => {}
+                None => {
+                    held.graph.known_gone(block);
+                    held.graph.forget(block);
+                }
             }
         }
-    }
+    })
+    .await;
 }
 
 fn take_reads(shared: &Arc<Mutex<Shared>>) -> Vec<(Uuid, CommitId)> {
@@ -5351,78 +5350,82 @@ async fn read_trees(
     trees: Vec<(Uuid, u64)>,
     unfollowed: Vec<Uuid>,
 ) {
-    let asked_on = peer.connection();
-    let unfollows =
-        futures_util::future::join_all(unfollowed.into_iter().map(|entry| peer.unfollow(entry)));
-    let reads = futures_util::future::join_all(
-        trees
-            .iter()
-            .map(|(entry, cursor)| peer.changed_since(*entry, *cursor, true)),
-    );
-    let (_, answers) = futures_util::future::join(unfollows, reads).await;
-    for ((entry, _), answer) in trees.into_iter().zip(answers) {
-        let (summaries, removed, sequence) = match answer {
-            Ok(read) => read,
-            Err(error) => {
-                let unreachable = asked_again(
-                    &error,
-                    Arc::ptr_eq(&asked_on, &peer.connection()),
-                    peer.is_attached(),
-                );
+    // What changed since a cursor is read again by nature: out of step, not busy.
+    be_block_client::out_of_step(async move {
+        let asked_on = peer.connection();
+        let unfollows =
+            futures_util::future::join_all(unfollowed.into_iter().map(|entry| peer.unfollow(entry)));
+        let reads = futures_util::future::join_all(
+            trees
+                .iter()
+                .map(|(entry, cursor)| peer.changed_since(*entry, *cursor, true)),
+        );
+        let (_, answers) = futures_util::future::join(unfollows, reads).await;
+        for ((entry, _), answer) in trees.into_iter().zip(answers) {
+            let (summaries, removed, sequence) = match answer {
+                Ok(read) => read,
+                Err(error) => {
+                    let unreachable = asked_again(
+                        &error,
+                        Arc::ptr_eq(&asked_on, &peer.connection()),
+                        peer.is_attached(),
+                    );
+                    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    // As a listing's: asked again only when another connection replaced the one it
+                    // was asked on; a connection that went is followed again as the next one
+                    // relists everything (`Graph::relist_all`).
+                    match (unreachable, error.is_unreachable()) {
+                        (true, _) => held.graph.unfetch_follow(entry),
+                        (false, true) => held.graph.follow_stalled(entry),
+                        (false, false) => held.graph.follow_failed(entry),
+                    }
+                    drop(held);
+                    // A refusal is the tree's news, as a listing's is: the block is not there for
+                    // this account, or not yet (made here and still in the outbox). Only following
+                    // more trees than the server keeps for a connection is an error to show.
+                    if !matches!(error, ClientError::Refused(code, _) if code != be_block_protocol::ErrorCode::OverQuota)
+                    {
+                        record(shared, error);
+                    }
+                    continue;
+                }
+            };
+            let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
+            let nodes = summaries
+                .iter()
+                .filter(|summary| peer.refusal(summary.id).is_none())
+                .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
+                .collect();
+            let departed = {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                // As a listing's: asked again only when another connection replaced the one it
-                // was asked on; a connection that went is followed again as the next one
-                // relists everything (`Graph::relist_all`).
-                match (unreachable, error.is_unreachable()) {
-                    (true, _) => held.graph.unfetch_follow(entry),
-                    (false, true) => held.graph.follow_stalled(entry),
-                    (false, false) => held.graph.follow_failed(entry),
+                if opens_inside {
+                    held.graph.relist_open_settings();
                 }
-                drop(held);
-                // A refusal is the tree's news, as a listing's is: the block is not there for
-                // this account, or not yet (made here and still in the outbox). Only following
-                // more trees than the server keeps for a connection is an error to show.
-                if !matches!(error, ClientError::Refused(code, _) if code != be_block_protocol::ErrorCode::OverQuota)
-                {
-                    record(shared, error);
-                }
+                held.graph.followed(entry, nodes, &removed, sequence)
+            };
+            if departed.is_empty() {
                 continue;
             }
-        };
-        let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
-        let nodes = summaries
-            .iter()
-            .filter(|summary| peer.refusal(summary.id).is_none())
-            .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
-            .collect();
-        let departed = {
+            // Where they went, or that they are gone for this account.
+            let Ok(found) = peer.read_summaries(&departed).await else {
+                continue;
+            };
+            if let Err(error) = peer.learn(&found).await {
+                record(shared, error);
+            }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            if opens_inside {
-                held.graph.relist_open_settings();
-            }
-            held.graph.followed(entry, nodes, &removed, sequence)
-        };
-        if departed.is_empty() {
-            continue;
-        }
-        // Where they went, or that they are gone for this account.
-        let Ok(found) = peer.read_summaries(&departed).await else {
-            continue;
-        };
-        if let Err(error) = peer.learn(&found).await {
-            record(shared, error);
-        }
-        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        for block in departed {
-            match found.iter().find(|summary| summary.id == block) {
-                Some(summary) => {
-                    let summary = peer.summary_with_outbox(summary.clone());
-                    held.graph.put(node_of(peer, &summary), sequence);
+            for block in departed {
+                match found.iter().find(|summary| summary.id == block) {
+                    Some(summary) => {
+                        let summary = peer.summary_with_outbox(summary.clone());
+                        held.graph.put(node_of(peer, &summary), sequence);
+                    }
+                    None => held.graph.remove(block, sequence),
                 }
-                None => held.graph.remove(block, sequence),
             }
         }
-    }
+    })
+    .await;
 }
 
 /// Numbers the reads of one thing a task reads whole and stores (the account's mutes, the offers
@@ -5729,17 +5732,12 @@ impl Tasks {
         });
     }
 
-    /// Runs `task` beside the worker's loop. A task spawned while requests count as out of step
-    /// (`be_block_client::is_out_of_step`: answering a push, reconnecting, a refresh) is out of
-    /// step as a whole. It counts in `Shared::starting` until it first runs or is dropped unrun.
+    /// Runs `task` beside the worker's loop. It counts in `Shared::starting` until it first runs
+    /// or is dropped unrun.
     pub(super) fn spawn(&self, task: impl Future<Output = ()> + 'static) {
         let finished = self.finished.clone();
         let mut starting = Some(Starting::begin(&self.starting));
-        let mut task: std::pin::Pin<Box<dyn Future<Output = ()>>> =
-            match be_block_client::is_out_of_step() {
-                true => Box::pin(be_block_client::out_of_step(task)),
-                false => Box::pin(task),
-            };
+        let mut task = Box::pin(task);
         platform::spawn_local(async move {
             std::future::poll_fn(|context| {
                 let polled = task.as_mut().poll(context);
@@ -5751,10 +5749,8 @@ impl Tasks {
         });
     }
 
-    /// Reads `block` again: out of step, as it keeps showing what it held meanwhile.
     fn refresh(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
-        let _out_of_step = be_block_client::OutOfStepScope::enter();
         self.spawn(async move { refresh(&peer, &shared, block).await });
     }
 
@@ -6179,25 +6175,29 @@ async fn settled(
 }
 
 pub(super) async fn refresh(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
-    match peer.summary(block).await {
-        Ok(summary) => {
-            if let Err(error) = peer.learn(std::slice::from_ref(&summary)).await {
-                record(shared, error);
+    // A summary read again keeps showing what it held meanwhile: out of step, not busy.
+    be_block_client::out_of_step(async move {
+        match peer.summary(block).await {
+            Ok(summary) => {
+                if let Err(error) = peer.learn(std::slice::from_ref(&summary)).await {
+                    record(shared, error);
+                }
+                let node = node_of(peer, &summary);
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .graph
+                    .put(node, summary.changed);
             }
-            let node = node_of(peer, &summary);
-            shared
+            Err(ClientError::Refused(..)) => shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .graph
-                .put(node, summary.changed);
+                .forget(block),
+            Err(error) => record(shared, error),
         }
-        Err(ClientError::Refused(..)) => shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .forget(block),
-        Err(error) => record(shared, error),
-    }
+    })
+    .await;
 }
 
 pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {

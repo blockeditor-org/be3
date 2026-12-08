@@ -72,8 +72,9 @@ What stays outside the executor:
   until it is answered or the connection is declared lost (by its own timer, so a connection that
   silently stops answering never holds up settle): `Connection::awaited_requests`, which the stack
   reports as busy reasons today and step 2 reports to the executor as open ops of its own.
-  Requests started inside `be_block_client::out_of_step` (sending the outbox, reading listings and
-  revisions) count as out of step, not busy; `synced` stays a question the stack answers. A push
+  Requests started inside `be_block_client::out_of_step` (what reads again what
+  the device holds, classified where each read is defined: the outbox's drain, listings,
+  revisions, trees, summaries read again) count as out of step, not busy; `synced` stays a question the stack answers. A push
   stays `wait TEXT`.
 - **Native work be-host still does itself** until plans/host_as_platform_adapter.md moves it into
   guests: the block stack until its step 4b, its own UI until step 16. Their lists stay until
