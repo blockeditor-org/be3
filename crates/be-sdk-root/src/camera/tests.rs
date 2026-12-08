@@ -129,6 +129,7 @@ fn to(target: LayerId, input: Input) -> Delivery {
         time: None,
         modifiers: Modifiers::NONE,
     }
+    over: None,
 }
 
 /// Routes the window's `input` to `target` through `cameras`: what reaches the target.

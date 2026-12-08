@@ -297,6 +297,7 @@ impl Handoff {
                     input,
                     time: None,
                     modifiers: handing.modifiers,
+                    over: None,
                 })
             })
             .collect()

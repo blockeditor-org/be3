@@ -117,6 +117,13 @@ pub trait Program: std::any::Any {
         None
     }
 
+    /// What a press at `at`, in the main window's points, reaches of what the program composites
+    /// itself rather than drawing in its document (be-host under a root: the root's layers), as
+    /// drive's `hit` says it: `None` leaves `hit` to the document.
+    fn hit(&self, _at: beui_types::Pos2) -> Option<String> {
+        None
+    }
+
     fn drawing(&self) -> bool {
         false
     }

@@ -74,7 +74,8 @@ impl Floating {
                 bounds: self.bounds,
             }),
             fit: false,
-            origin: None,
+            // Where it is among its opener's windows, as be-host tells a window it floats.
+            origin: Some(self.rect.min),
             view_frame: None,
         }
     }

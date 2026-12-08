@@ -41,6 +41,13 @@ pub trait HitTest {
     /// Whether `target` grants its placer wheel, pinch and pan-drag at `at`: its gesture area.
     fn grants_gestures(&self, target: Self::Target, at: Pos2) -> bool;
 
+    /// Whether `target` claims a press at `at` while `held` are held, ahead of every surface it
+    /// places (the desktop's Super+drag over a window's content): presses claims go outermost
+    /// first, as gestures do.
+    fn claims(&self, _target: Self::Target, _at: Pos2, _held: Modifiers) -> bool {
+        false
+    }
+
     /// Whether a press on `target` gives it the keyboard (popups and the on-screen keyboard
     /// never take it).
     fn takes_focus(&self, target: Self::Target) -> bool;
@@ -269,7 +276,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             false => self
                 .held(pointer)
                 .filter(|_| pointer.holds())
-                .or_else(|| test.hit(at)),
+                .or_else(|| Some(claimed(test, test.hit(at)?, at, self.modifiers))),
         };
         self.presses
             .retain(|press| !(press.pointer == pointer && press.button == button));
@@ -989,6 +996,15 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 target,
                 input: Input::Focus(true),
             });
+            // It hears the modifiers held as it takes the keyboard, as a platform tells a window
+            // it focuses: a press that moves the keyboard with Super held (the desktop's
+            // Super+drag) reaches it with Super.
+            if self.modifiers.any() {
+                out.push(Routed::Input {
+                    target,
+                    input: Input::Modifiers(self.modifiers),
+                });
+            }
         }
     }
 
@@ -1099,6 +1115,26 @@ fn raised<H: HitTest>(test: &H, target: H::Target, at: Pos2) -> H::Target {
         }
     }
     target
+}
+
+/// `target`, or the outermost of it and its placers that claims a press at `at` while `held`
+/// are held (`HitTest::claims`).
+fn claimed<H: HitTest>(test: &H, target: H::Target, at: Pos2, held: Modifiers) -> H::Target {
+    if !held.any() {
+        return target;
+    }
+    let mut chain = vec![target];
+    while let Some(placer) = test.placer(*chain.last().unwrap_or(&target)) {
+        if chain.contains(&placer) {
+            break;
+        }
+        chain.push(placer);
+    }
+    chain
+        .into_iter()
+        .rev()
+        .find(|surface| test.claims(*surface, at, held))
+        .unwrap_or(target)
 }
 
 /// The innermost surface that is, or places, both `one` and `other`.

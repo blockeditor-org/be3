@@ -16,6 +16,10 @@ pub struct Delivery {
     /// The modifier keys held as it was routed, which say which of the chords the root
     /// intercepted a key it hears was (its palette's, F6 or Shift+F6).
     pub modifiers: Modifiers,
+    /// Another surface of the same app the pointer is over while a press made on this one
+    /// holds it (`timed-input.over`), as be-host tells an app: the input's position is in that
+    /// surface's pixels, so a tab dragged out of one of an app's windows is over another.
+    pub over: Option<u32>,
 }
 
 /// What a carry between surfaces (`Windows::start_drag`) does over one layer: the router's
@@ -359,6 +363,7 @@ impl Windows {
                     input: Input::Focus(false),
                     time: None,
                     modifiers: routing.router.modifiers(),
+                    over: None,
                 });
             }
             keep
@@ -379,14 +384,16 @@ fn delivered(
     let mut dragged = Vec::new();
     for routed in routed {
         match routed {
-            Routed::Input { target, input } => {
+            Routed::Input { target, mut input } => {
                 if let Some(layer) = layers.layer(target) {
+                    let over = over(layers, layer, &mut input);
                     deliveries.push(Delivery {
                         target,
                         surface: layer.surface,
                         input,
                         time,
                         modifiers,
+                        over,
                     });
                 }
             }
@@ -407,3 +414,33 @@ fn delivered(
 
 #[cfg(test)]
 mod tests;
+
+/// For `input` the router sent `layer`, a pointer's or a pen's with its position in `layer`'s
+/// pixels: another surface of the same app under that position, which a press made on `layer`
+/// still holds the pointer over, with `input`'s position moved into that surface's pixels.
+fn over(layers: &WindowLayers, layer: &Layer, input: &mut Input) -> Option<u32> {
+    use be_lib_input_router::HitTest;
+    let Surface::Screen { instance, surface } = layer.surface else {
+        return None;
+    };
+    let at = match input {
+        Input::PointerMoved(at) | Input::PointerButton { pos: at, .. } | Input::Pen { pos: at, .. } => {
+            at
+        }
+        _ => return None,
+    };
+    let window = layer.transform.apply(*at);
+    let under = layers.layer(layers.hit(window)?)?;
+    let Surface::Screen {
+        instance: other,
+        surface: shown,
+    } = under.surface
+    else {
+        return None;
+    };
+    if other != instance || shown == surface {
+        return None;
+    }
+    *at = under.local(window)?;
+    Some(shown)
+}
