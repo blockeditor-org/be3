@@ -10,7 +10,7 @@ load(
     "cargo_wasm_facts",
 )
 load("@root//buck/dev:test.bzl", "be_test")
-load("@root//buck/platforms:profile.bzl", "PROFILE_REFS", "RUST_LOCAL", "SYMBOL_FLAGS", "keep_profile", "opt_flags")
+load("@root//buck/platforms:profile.bzl", "PROFILE_REFS", "RUSTC_THREADS", "RUST_LOCAL", "SYMBOL_FLAGS", "keep_profile", "opt_flags")
 load("@root//buck/program:defs.bzl", "app_data", "app_types", "program")
 load("@root//buck/wasm:libraries.bzl", "AppWorkersInfo", "WasmLibrariesInfo")
 
@@ -193,10 +193,43 @@ def pure_guest_crate(module = None, extra_features = []):
 
 # An app's block types (guides/type_modules.md): the content as a plain
 # library, which the editor and its tests depend on, its tests unless test =
-# False, and :module, the type module the app runs it in, which only the
-# crate's `module` feature exports.
+# False, and :module, the type module the app runs it in. :module is :wasm, a
+# crate of one line (type_module.rs) that exports the entry points over the
+# library, so nothing that links the library exports them. Outside a release
+# build that is the library the apps compile for wasm32-wasip1 already, at the
+# opt level the module wants (OPT_LEVELS' type in buck/platforms/profile.bzl),
+# so the crate compiles once for wasm; a release build links :release-library,
+# the crate again at `s`, while the apps' copy stays at 3
+# (decisions/type_modules_link_their_library.md).
 def type_module(module, test = True):
-    pure_guest_crate(extra_features = ["module"], module = module)
+    facts = cargo_wasm_facts()
+    cargo_library(rustc_flags = opt_flags("type"))
+    cargo_library(
+        name = "release-library",
+        rustc_flags = opt_flags("pure_guest"),
+        target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+    )
+    native.rust_library(
+        name = "wasm",
+        crate = module,
+        crate_root = "type_module.rs",
+        deps = ["root//crates/be-sdk-type-guest:be-sdk-type-guest"],
+        edition = facts.edition,
+        mapped_srcs = {"root//buck/wasm:type_module.rs": "type_module.rs"},
+        named_deps = {"types": select({
+            "DEFAULT": ":" + facts.name,
+            "root//buck/constraints:release": ":release-library",
+        })},
+        preferred_linkage = "shared",
+        rustc_flags = [RUSTC_THREADS] + SYMBOL_FLAGS + opt_flags("pure_guest"),
+        target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"] + facts.compatible,
+        **RUST_LOCAL,
+    )
+    wasi_module(
+        name = "module",
+        library = ":wasm",
+        module = module,
+    )
     if test:
         cargo_test()
 

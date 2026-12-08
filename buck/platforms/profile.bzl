@@ -72,12 +72,13 @@ def dev_only(flags):
 #   module grew from 1,895,013 bytes at `s` to 2,497,166, and text's from
 #   1,957,971 to 2,566,523, a third (November 2026).
 # - pure_guest, a pure guest's own top crate (pure_guest_crate's :wasm in
-#   buck/wasm/defs.bzl): `s` in a release build, while the crates it shares
-#   with the apps stay at 3 (decisions/shipped_bundle_size_settings.md). It
-#   took the release checklist module from 2,489,484 bytes to 2,351,015 and
-#   text's from 2,558,927 to 2,415,342, about a twentieth (November 2026); most
-#   of a type module is the block stack it shares. When the type modules were
-#   wholly at `s`, the checklist's module went from 2.29 MB to 1.67 MB
+#   buck/wasm/defs.bzl, and a type module's :wasm and :release-library): `s`
+#   in a release build, while the crates it shares with the apps stay at 3
+#   (decisions/shipped_bundle_size_settings.md). It took the release checklist
+#   module from 2,489,484 bytes to 2,351,015 and text's from 2,558,927 to
+#   2,415,342, about a twentieth (November 2026); most of a type module is
+#   the block stack it shares. When the type modules were wholly at `s`, the
+#   checklist's module went from 2.29 MB to 1.67 MB
 #   (1.64 MB at z), every type module a quarter to a third smaller, and
 #   compiling them took about half the CPU it did at 3. Saving a 50 MB paste
 #   in be-host-bench, which is the text type module's seal and its publish to a
@@ -90,6 +91,16 @@ def dev_only(flags):
 #   module at 0 (December 2026). Apps and their libraries (WASI)
 #   keep 3: at s their frames were a fifth to a third slower, and at z the
 #   canvas's slowest frame took four times as long, for apps two fifths smaller.
+# - type, a type crate's library (type_module in buck/wasm/defs.bzl), which
+#   outside a release build is its type module's own code too: 0 on wasm, as
+#   pure_guest is, so the module links the library the apps compile rather than
+#   compiling the crate again. be-type-logic-grid's library took 52 CPU s to
+#   compile for wasm at member's 1 and 10 at 0, and its module's second compile
+#   of the crate 10.5 (December 2026). The apps' tests that run much of their
+#   type crate cost a little more: database's 12.6 CPU s to 15.0, text's 8.8 to
+#   10.1, infinite-canvas's about 59 to 64. A release build keeps the
+#   toolchain's 3 for the apps and links the module against a copy at
+#   pure_guest's `s`.
 # - app, an app's own crate (app_module in buck/wasm/defs.bzl): 0 outside a
 #   release build. Most of an app's code is beui's generics instantiated anew,
 #   so a change under beui recompiles every app, and at 2 LLVM made that the
@@ -112,6 +123,7 @@ OPT_LEVELS = {
     "member": (None, 1, None, "s"),
     "pure_guest": (None, 0, "s", None),
     "toolchain": (0, 2, 3, 3),
+    "type": (None, 0, None, None),
 }
 
 def _opt_flag(level):

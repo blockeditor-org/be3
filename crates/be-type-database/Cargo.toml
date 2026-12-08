@@ -19,8 +19,5 @@ be-block-commit = { path = "../be-block-commit", default-features = false }
 pollster.workspace = true
 uuid = { workspace = true, features = ["default", "v4"] }
 
-[features]
-module = []
-
 [lints]
 workspace = true

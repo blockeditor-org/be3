@@ -12,6 +12,3 @@ impl Root for PanZoom {
 pub type PanZoomContent = Document<PanZoom>;
 
 be_sdk_type_guest::be_block_types![PanZoomContent];
-
-#[cfg(feature = "module")]
-be_sdk_type_guest::type_module!(BlockTypes);

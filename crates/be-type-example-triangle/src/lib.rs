@@ -12,6 +12,3 @@ impl Root for Triangle {
 pub type TriangleContent = Document<Triangle>;
 
 be_sdk_type_guest::be_block_types![TriangleContent];
-
-#[cfg(feature = "module")]
-be_sdk_type_guest::type_module!(BlockTypes);

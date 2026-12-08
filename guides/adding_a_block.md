@@ -14,13 +14,12 @@ The types of `crates/be-app-my-block` live in `crates/be-type-my-block` (add it
 to the root `Cargo.toml`'s members and run `./scripts/buckify`). It
 is a plain library the editor, its tests and other crates depend on, and its
 `:module` build is the type module the host runs. Copy checklist's
-`Cargo.toml` (`crate-type = ["cdylib", "rlib"]`, a `module` feature) and
-`BUCK` (`cargo_package()` and one `type_module(module = "my_block_types")` call, buck/wasm/defs.bzl,
-which makes the library, its tests and `:module`).
+`Cargo.toml` and `BUCK` (`cargo_package()` and one `type_module(module = "my_block_types")`
+call, buck/wasm/defs.bzl, which makes the library, its tests and `:module`).
 
-`src/lib.rs` lists the types and exports the guest only under `module`, so a
-crate depending on the library (an editor compiled to wasm) does not get a
-second set of guest exports, which would clash:
+`src/lib.rs` lists the types. It exports no guest: `:module` adds the entry points over the
+library (guides/type_modules.md, The library), so a crate depending on it (an editor compiled to
+wasm) gets no second set of guest exports, which would clash:
 
 ```rust
 mod my_block;
@@ -28,9 +27,6 @@ mod my_block;
 pub use my_block::{MyBlock, MyBlockContent, MyItem};
 
 be_sdk_type_guest::be_block_types![MyBlockContent { undo }];
-
-#[cfg(feature = "module")]
-be_sdk_type_guest::type_module!(BlockTypes);
 ```
 
 Leave out `undo` for a type without undo; add `file` for a type with a

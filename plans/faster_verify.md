@@ -28,12 +28,6 @@ Choices, for the user:
   validating modules 8%, decoding and instantiating 10%, all for the same libraries in every
   test.
 
-### 8. Type crates compiled twice for wasm
-
-Each `be-type-*` crate compiles once as a library for the apps and again as `:wasm` with its
-`module` feature: 288 s for the libraries in this run, beside their `:wasm`. After step 5 the
-second compile is cheaper; making `:module` a thin crate over the library would remove it.
-
 ### 9. Experiments
 
 - Pipelining off (`nightly_features`' metadata compiles): 670 s less work, a longer chain to
