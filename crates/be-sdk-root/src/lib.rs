@@ -365,8 +365,11 @@ impl Embedding {
         let stopped = &mut self.stopped;
         self.apps.retain(|app| {
             let kept = app.instance() != instance;
-            if !kept && let Some(app) = StoppedApp::of(app) {
-                stopped.push(app);
+            if !kept {
+                app.let_go();
+                if let Some(app) = StoppedApp::of(app) {
+                    stopped.push(app);
+                }
             }
             kept
         });
