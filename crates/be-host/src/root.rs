@@ -1061,6 +1061,15 @@ impl beui::native::Program for RootShell {
         if !self.editors.finds.is_empty() {
             busy.push("the root's quick open waits for the search index".to_owned());
         }
+        // An action taken on the root's tree (drive's reveal, a screen reader's) is handed over
+        // with the next frame: what it does is to come.
+        if self
+            .input
+            .iter()
+            .any(|taken| matches!(taken, Taken::Act(_)))
+        {
+            busy.push("the root has yet to take an action on its tree".to_owned());
+        }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
         }
