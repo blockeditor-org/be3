@@ -195,6 +195,10 @@ struct State {
     spawned: Duration,
     /// What the app answered it painted (`Embedded::paintings`), until taken.
     painted_answer: Option<Vec<u8>>,
+    /// Whether the root let go of the app (`Embedding::remove`): it is framed no more, so what
+    /// it sends after its last frame was answered waits for a frame that never comes
+    /// (`deferred`), and its paintings are not waited for.
+    let_go: bool,
     /// The frame clock's time, as the last frame was asked for.
     now: Duration,
     /// The root's frames so far, the pass the app's pacing counts.
@@ -605,11 +609,12 @@ impl Embedded {
     }
 
     /// What the app paints its screens with now, as it answers a host's `paintings` for its
-    /// tests (be-sdk-api's `ScreenPaintings`, encoded): none for an app that does not run.
+    /// tests (be-sdk-api's `ScreenPaintings`, encoded): none for an app that does not run, or
+    /// that the root let go of, even while it waits for the answer (`let_go`).
     pub async fn paintings(&self) -> Option<Vec<u8>> {
         {
             let mut state = self.state.borrow_mut();
-            if state.failure.is_some() || !state.run.session.running() {
+            if state.failure.is_some() || state.let_go || !state.run.session.running() {
                 return None;
             }
             state.painted_answer = None;
@@ -621,7 +626,7 @@ impl Embedded {
             if let Some(painted) = state.painted_answer.take() {
                 return Poll::Ready(Some(painted));
             }
-            if state.failure.is_some() {
+            if state.failure.is_some() || state.let_go {
                 return Poll::Ready(None);
             }
             if !state
@@ -634,6 +639,15 @@ impl Embedded {
             Poll::Pending
         })
         .await
+    }
+
+    /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
+    /// still waits for its paintings hears none: they would come only with its next frame
+    /// while the clock is stopped (`Deferred`).
+    pub(crate) fn let_go(&self) {
+        let mut state = self.state.borrow_mut();
+        state.let_go = true;
+        state.wake();
     }
 
     /// Whether the app said hello: one that stops after it stopped, one that stops before it
@@ -683,6 +697,7 @@ impl Embedded {
             loaded: false,
             spawned: now,
             painted_answer: None,
+            let_go: false,
             now,
             pass: 0,
             painted: HashMap::default(),
