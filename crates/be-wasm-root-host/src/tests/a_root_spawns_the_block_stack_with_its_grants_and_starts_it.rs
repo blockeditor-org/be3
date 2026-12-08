@@ -17,7 +17,7 @@ use be_wasm_root_api::{
 use super::*;
 
 /// A network that reaches nothing: the stack the test starts has a local account.
-struct Unreachable;
+pub(super) struct Unreachable;
 
 impl Net for Unreachable {
     fn connect(
@@ -50,7 +50,7 @@ impl Net for Unreachable {
     }
 }
 
-struct Closed;
+pub(super) struct Closed;
 
 impl Socket for Closed {
     fn send(&mut self, _: Vec<u8>, done: Box<dyn FnOnce(Result<(), String>) + Send>) {

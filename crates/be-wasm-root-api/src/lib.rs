@@ -376,6 +376,7 @@ pub mod host {
         /// Until then the root waits for its children's answers; after it, it
         /// draws what it has. The root's own calls have no deadline. Called
         /// outside a frame, it answers at once.
+        #[standing]
         async fn deadline();
         /// The fonts the host bundles, which the root draws its text in and tells
         /// the apps it embeds: the app protocol's `fonts` record (be-sdk-api's
@@ -552,12 +553,14 @@ pub mod host {
         /// theme), each kind's in order, once there are some, which a root that
         /// reaches the stack through its instance sends on (`be3:stack`'s
         /// `write-settings`).
+        #[standing]
         async fn settings_writes() -> Vec<KindWrites>;
         /// What happened to the app since this was last answered, in order, as the platform told
         /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
         /// hurried frame), once there is some, a change the same as the one before it told once:
         /// a root that reaches the stack through its instance tells it (`be3:stack`'s
         /// `lifecycle`), as the host tells its own stack.
+        #[standing]
         async fn lifecycle() -> Vec<Lifecycle>;
         /// Names the root's instance its session's editor runs in (none while none does), which
         /// alone hears and makes the shell's published watches and calls: the host takes it only
@@ -687,6 +690,7 @@ pub mod host {
         /// What the host sent the apps the root spawned since the last call,
         /// each app's in order: be-wasm-ops frames, each as the host encoded it.
         /// Answered once there are some.
+        #[standing]
         async fn forwarded() -> Vec<RelayedFrames>;
         /// The children the editor `editor`, opened in the root's `instance`,
         /// placed in its view `view` (a `view-id`), as the root shows them now:

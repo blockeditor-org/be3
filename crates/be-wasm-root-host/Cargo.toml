@@ -38,6 +38,7 @@ web-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }

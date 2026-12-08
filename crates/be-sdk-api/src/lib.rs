@@ -4207,16 +4207,20 @@ pub mod host {
         /// The app's first call. Nothing else reaches it before the answer.
         async fn connect(hello: Hello) -> HelloAccepted;
         /// Where each screen the host asked for is drawn, after the screens changed.
+        #[standing]
         async fn layout(layout: ScreenLayout);
         /// What the frame `draw` asked for laid out, sent before the app paints
         /// it, so the host can place children and resize their apps while it
         /// paints. Every draw sends exactly one, before its answer.
+        #[standing]
         async fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
         /// The host answers input, `run-action`, `node-action` and `editor.hear`
         /// with a `draw` of its own, so the app need not ask for one for them.
+        #[standing]
         async fn frame_needed();
         /// Characters no face the app has can draw; the host answers with fonts.
+        #[standing]
         async fn missing_characters(characters: Vec<char>);
     }
 }

@@ -3762,6 +3762,7 @@ dependencies = [
  "be-wasm-root-testing",
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "beui-fonts",
  "beui-paint-format",
  "beui-paint-snapshot",

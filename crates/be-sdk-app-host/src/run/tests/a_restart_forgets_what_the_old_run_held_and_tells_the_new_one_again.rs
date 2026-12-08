@@ -19,7 +19,6 @@ fn a_restart_forgets_what_the_old_run_held_and_tells_the_new_one_again() {
     run.queued.push(Outbound::App(AppCall::Paintings));
     run.holds.hold(());
     run.screens = vec![screen_request(ScreenId(1))];
-    run.painting = true;
     run.pacing.need();
     run.lay_out(layout(&[1, 2]), |placement| Some(*placement));
     run.lay_out(layout(&[1]), |placement| Some(*placement));
@@ -58,7 +57,6 @@ fn a_restart_forgets_what_the_old_run_held_and_tells_the_new_one_again() {
         !docks.docked(EditorInstanceId(2)),
         "what the app's instances placed in their docks goes"
     );
-    assert!(!run.painting);
     assert!(!run.pacing.drawing(), "no frame is in flight");
     assert!(!run.shown.keeps(ScreenId(2)), "the old run's frames go");
     assert!(

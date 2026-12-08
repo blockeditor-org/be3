@@ -158,16 +158,6 @@ test (Rust, in process)
 
 ## Steps
 
-2. **Settled, from the executor, in be-host.**
-   be-wasm-guest-host, be-wasm-sandbox-host, be-host-runtime and be-wasm-root-host record what
-   Settled, from the executor, lists, and `Program::busy` reports it, each reason naming the
-   instance, the op or the timer (a granted instance's sleep once due on the frame clock:
-   be-wasm-root-host's `Root::pending_sleeps`). Delete each hand-written reason it covers (be-host-runtime's
-   `Runtime::busy`; be-host's `own_busy` but `session_ending`; the stack's while it runs as an
-   instance). Done when: the host tests pass, and a test that holds an op open between two of
-   be-wasm-root-testing's instances sees the host busy naming it. Touches those crates, be-host,
-   guides/running/drive.md (what busy means).
-
 3. **The block client counts its server requests.** be-block-client counts each request it sent
    the server and has had no answer to as awaited, until answered or the connection is declared
    lost, and the stack reports those as its busy reasons, replacing what `Seen::busy_with` lists
@@ -176,7 +166,6 @@ test (Rust, in process)
    Touches be-block-client, be-host-stack.
 
 4. **Rounds.**
-   Depends on: step 2.
    A scheduler, in a new crate (`be-sim`), that be-wasm-guest-host's `thread::spawn` steps under:
    each round it orders the step of every instance that has one, holds what they send, and
    delivers it at the barrier as Rounds says, with the completions it picked. It runs a round's
