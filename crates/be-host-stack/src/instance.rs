@@ -573,7 +573,7 @@ impl Stack {
             self.with_core(|core| core.ask_to_leave(block));
         }
         let mut held = self.0.relayed.borrow_mut();
-        held.extend(relayed.into_iter().filter(|app| !app.frames.is_empty()));
+        held.extend(relayed.into_iter().filter(|app| !app.frames.is_empty() || app.broke.is_some()));
         if held.is_empty() {
             return false;
         }

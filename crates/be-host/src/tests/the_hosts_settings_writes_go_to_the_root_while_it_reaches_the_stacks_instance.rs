@@ -1,8 +1,9 @@
 use super::*;
 
-/// The host's writes to the settings it applies itself (cycling its theme) go to the root while
-/// it reaches the stack through its instance (`settings_through_root`), which applies them once
-/// the instance holds them; otherwise to the host's own stack, applied at once.
+/// Under a root the host's writes to the settings it applies itself (cycling its theme) wait for
+/// the root's shell's next frame, which sends them to the stack the root reaches: through the
+/// root while it reaches the stack's instance, which applies them once the instance holds them;
+/// otherwise to the host's own stack, applied then.
 #[test]
 fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
@@ -11,20 +12,21 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
         AccountStore::open(":memory:").expect("the accounts open"),
     )
     .expect("the app starts");
+    core.under_root = true;
     let theme = |core: &HostCore| {
         core.display
             .applied()
             .and_then(|settings| DisplaySettings::theme_setting().get(settings))
     };
 
-    core.settings_through_root = true;
     core.cycle_theme();
+    assert_eq!(theme(&core), None, "the write waits for the root's frame");
+    let mut handed = Vec::new();
+    core.drain_display_writes(Some(&mut |writes| handed.push(writes)));
     assert_eq!(theme(&core), None, "the host applies nothing it handed the root");
-    let handed = std::mem::take(&mut core.settings_for_root);
-    let [(kind, writes)] = handed.as_slice() else {
-        panic!("one kind's writes go to the root, not {handed:?}");
+    let [writes] = handed.as_slice() else {
+        panic!("one write goes to the root, not {handed:?}");
     };
-    assert_eq!(*kind, be_wasm_root_api::SettingsKind::Display);
     let decoded =
         be_host_core::held_settings::decode_writes::<DisplaySettings>(writes.clone()).unwrap();
     let [(_, write)] = decoded.as_slice() else {
@@ -36,12 +38,12 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
         "the write cycles the theme from the system's to light"
     );
 
-    core.settings_through_root = false;
     core.cycle_theme();
+    core.drain_display_writes(None);
     assert_eq!(
         theme(&core),
         Some(beui::ThemeKind::Light),
-        "through its own stack the host applies it at once"
+        "reaching its own stack, the host applies it as the root's frame takes it"
     );
-    assert!(core.settings_for_root.is_empty());
+    assert!(core.display_writes.is_empty());
 }
