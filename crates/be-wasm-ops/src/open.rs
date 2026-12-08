@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind};
+use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind, Side};
 
 /// The methods of the interfaces a host relays, from their `METHODS`, by id: each op's kind,
 /// and its method's name for what reports it. A method it does not list is awaited, as an
@@ -62,6 +62,8 @@ pub struct Open {
     pub kind: OpKind,
     /// Its method, if it is of an interface the host listed (`Kinds::of`).
     pub named: Option<&'static Method>,
+    /// The side that started it, which waits on the other's answer (`Side::started`).
+    pub by: Side,
 }
 
 /// The ops started on one channel between two instances, in either direction, and not yet
@@ -89,10 +91,15 @@ impl OpenOps {
             FrameHead::Start { op, method, .. } => {
                 let named = self.kinds.method(method);
                 let kind = named.map_or(OpKind::Awaited, |named| named.op);
+                let by = match Side::Guest.started(op) {
+                    true => Side::Guest,
+                    false => Side::Host,
+                };
                 self.open.entry(op).or_insert(Open {
                     method,
                     kind,
                     named,
+                    by,
                 });
             }
             FrameHead::Complete { op } => {
@@ -113,13 +120,17 @@ impl OpenOps {
         self.open().filter(|(_, open)| open.kind == OpKind::Awaited)
     }
 
-    /// The methods of the awaited ops, by name (`package/interface#method`), or by id for one of
-    /// an interface the table does not list: what a busy reason names.
-    pub fn awaited_names(&self) -> Vec<String> {
+    /// The awaited ops, each by the side that waits on the other's answer and its method's name
+    /// (`package/interface#method`, or its id for one of an interface the table does not list):
+    /// what a busy reason names.
+    pub fn awaited_names(&self) -> Vec<(Side, String)> {
         self.awaited()
-            .map(|(_, open)| match open.named {
-                Some(method) => method.name.to_owned(),
-                None => format!("method {:#x}", open.method),
+            .map(|(_, open)| {
+                let name = match open.named {
+                    Some(method) => method.name.to_owned(),
+                    None => format!("method {:#x}", open.method),
+                };
+                (open.by, name)
             })
             .collect()
     }

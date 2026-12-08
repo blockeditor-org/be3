@@ -174,7 +174,8 @@ test (Rust, in process)
    Make what guests reach during a step their own, fixed for the round or held (Rounds): ids from
    be-wasm-gpu-host's `GENERATIONS` and `PRESENTS` and any other counter shared across instances,
    per instance or assigned at the barrier; GPU pipeline and map completions delivered by the
-   scheduler. Done when: staged apps that draw, a type module and the stack's instance give the
+   scheduler, each recorded until delivered as a completion held (Settled, from the executor),
+   which busy names: nothing records them yet. Done when: staged apps that draw, a type module and the stack's instance give the
    same trace one at a time and in parallel. Touches be-wasm-gpu-host, be-wasm-host,
    be-wasm-sandbox-host.
 

@@ -617,8 +617,8 @@ impl Root {
 
     /// The awaited ops open between the root, its host and the instances it spawned
     /// (`Core::awaited`).
-    pub fn awaited(&self) -> Vec<String> {
-        self.core.awaited()
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.core.awaited(held)
     }
 
     /// Why the apps the root spawned have something in flight, if they do

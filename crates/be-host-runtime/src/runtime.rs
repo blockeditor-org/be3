@@ -671,7 +671,10 @@ impl Runtime {
             self.backend
                 .awaited()
                 .into_iter()
-                .map(|method| format!("awaits the answer to {method}")),
+                .map(|(by, method)| match by {
+                    be_sdk_api::ops::Side::Guest => format!("awaits the host's answer to {method}"),
+                    be_sdk_api::ops::Side::Host => format!("owes the host its answer to {method}"),
+                }),
         );
         reasons
     }

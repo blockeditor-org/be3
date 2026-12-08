@@ -1483,6 +1483,7 @@ pub mod stack {
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a
         /// hurried stretch lasts (`Lifecycle::Hurried`).
+        #[standing]
         async fn in_step(seen: u64) -> InStep;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
@@ -1671,9 +1672,13 @@ pub mod services {
     pub trait Services {
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
         /// `FilePick`, once picked.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
         /// `FileSave`.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
         /// Opens `url` in the person's browser, as an app's link. It answers at once.
         async fn open_link(instance: u64, url: String);

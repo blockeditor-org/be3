@@ -216,7 +216,7 @@ impl Backend {
     }
 
     /// The awaited ops open between the host and the app, by method (`Worker::awaited`).
-    pub(super) fn awaited(&self) -> Vec<String> {
+    pub(super) fn awaited(&self) -> Vec<(be_sdk_api::ops::Side, String)> {
         self.worker
             .as_ref()
             .map(Worker::awaited)
