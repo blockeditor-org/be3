@@ -184,7 +184,8 @@ struct Served {
     saving: Watch<SavingState>,
     /// What drive waits on of the stack (`in-step`).
     in_step: Watch<InStep>,
-    /// Whether the root asked `in-step` hurried last: an owed seal is then work to wait for.
+    /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
+    /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
     /// The catalog of the apps staged on this device (`block-types`).
     block_types: Watch<BlockCatalog>,
@@ -456,6 +457,11 @@ impl Stack {
             self.0.pages.borrow_mut().extend(core.sign_in_pages());
         }
         let paged = self.page();
+        // While hurried, what its blocks owe is sealed as each step ends, as be-host seals on
+        // each hurried frame: only when something is owed and nothing else waits.
+        if self.0.hurried.get() {
+            crate::seal_owed();
+        }
         let saved = self.0.saving.count(saving_now());
         let stepped = self.0.in_step.count(self.in_step_now());
         let catalog = self.0.editors.borrow_mut().changed_block_types();
@@ -907,17 +913,16 @@ impl stack::Guest for Stack {
     }
 
     fn lifecycle(&self, change: Lifecycle) -> LocalFuture<()> {
+        match change {
+            Lifecycle::Hurried => self.0.hurried.set(true),
+            Lifecycle::Unhurried => self.0.hurried.set(false),
+            Lifecycle::Background | Lifecycle::Foreground => {}
+        }
         crate::lifecycle(change);
         Box::pin(async {})
     }
 
-    fn in_step(&self, hurried: bool, seen: u64) -> LocalFuture<InStep> {
-        // Asked again each time what it answered changed, as be-host's own stack seals on each
-        // hurried frame.
-        self.0.hurried.set(hurried);
-        if hurried {
-            crate::seal_owed();
-        }
+    fn in_step(&self, seen: u64) -> LocalFuture<InStep> {
         self.0.in_step.get(seen, Rc::clone(&self.0))
     }
 

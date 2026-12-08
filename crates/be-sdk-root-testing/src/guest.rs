@@ -1301,9 +1301,10 @@ impl input::exports::Guest for Root {
 }
 
 impl stack_state::exports::Guest for Root {
-    /// What drive waits on of the block stack the root reaches (`be_sdk_root::stack::in_step`).
-    fn in_step(&self, hurried: bool, seen: u64) -> LocalFuture<be_wasm_root_api::InStep> {
-        be_sdk_root::stack::in_step(hurried, seen)
+    /// Which block stack the root reaches and what drive waits on of its instance
+    /// (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
+        be_sdk_root::stack::in_step(seen)
     }
 }
 

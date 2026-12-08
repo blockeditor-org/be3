@@ -201,24 +201,15 @@ impl Root {
         self.core.ask_paintings()
     }
 
-    /// Shows the root what drive waits on of the host's own block stack, which a root that
-    /// reaches the stack through its host answers with (`host.in-step`).
-    pub fn show_in_step(&mut self, shown: be_wasm_root_api::InStep) {
-        let answered = self.core.show_in_step(shown);
-        if answered {
-            self.bell.ring();
-        }
-    }
-
     /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
     /// once it differs from the generation `seen`, which it answers as it steps
     /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
-    pub fn ask_in_step(&mut self, hurried: bool, seen: u64) -> Result<(), String> {
-        self.core.ask_in_step(hurried, seen)
+    pub fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
+        self.core.ask_in_step(seen)
     }
 
-    /// What the root answered `ask_in_step` with, once it did.
-    pub fn take_in_step(&mut self) -> Option<be_wasm_root_api::InStep> {
+    /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
+    pub fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
         self.core.take_in_step()
     }
 

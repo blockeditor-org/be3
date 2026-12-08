@@ -14,6 +14,7 @@ use std::{
 };
 
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
+use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
@@ -455,6 +456,8 @@ pub enum Reach {
 
 thread_local! {
     static REACH: RefCell<Reach> = RefCell::default();
+    /// Whether a hurried stretch is under way, as the host last told (`relay_lifecycle`).
+    static HURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Where the root reaches the block stack now: its host until `reach_through` says otherwise.
@@ -472,8 +475,15 @@ pub fn reach_through(reach: Reach) {
     let before = REACH.replace(reach.clone());
     crate::embedded::hear_catalog_through(reach.clone());
     crate::headless::hear_through(reach);
-    // What drive waits on is the new stack's from now on.
+    // What drive waits on is the new stack's from now on, and a hurried stretch under way is
+    // the new instance's too.
     change_in_step(|relay| relay.epoch += 1);
+    if HURRIED.get() {
+        let reached = self::reach();
+        be_wasm_ops::guest::spawn(async move {
+            let _ = reached.lifecycle(be_wasm_stack_api::Lifecycle::Hurried).await;
+        });
+    }
     if let Reach::Instance(before) = before
         && !reaches(&before)
     {
@@ -616,19 +626,6 @@ impl Reach {
             // The host tells its own stack itself.
             Self::Host => Box::pin(async { Ok(()) }),
             Self::Instance(stack) => stack.ask(|connection| stack::lifecycle(connection, change)),
-        }
-    }
-
-    /// What drive waits on of the stack (`InStep`: why it is busy, why it is not in step with
-    /// its server, whether it is connected), once it differs from the generation `seen`,
-    /// `hurried` as `stack-state.in-step` says.
-    pub fn in_step(&self, hurried: bool, seen: u64) -> Answer<InStep> {
-        match self {
-            // The host seals its own stack's owed edits as it hurries.
-            Self::Host => hosted(host::in_step(seen)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::in_step(connection, hurried, seen))
-            }
         }
     }
 
@@ -1000,6 +997,12 @@ pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
+                // A stack reached later hears a hurried stretch already under way.
+                match change {
+                    be_wasm_stack_api::Lifecycle::Hurried => HURRIED.set(true),
+                    be_wasm_stack_api::Lifecycle::Unhurried => HURRIED.set(false),
+                    _ => {}
+                }
                 // An instance gone hears nothing more; the next one reached hears what comes.
                 let _ = reach().lifecycle(change).await;
             }
@@ -1008,18 +1011,11 @@ pub fn relay_lifecycle() {
 }
 
 /// Answers `be3:root`'s `stack-state.in-step`, which every root built on be-sdk-root exports:
-/// what drive waits on of the stack it reaches (`Reach::in_step`), once it differs from the
-/// generation `seen`, the root's own counting, as a watch answers. One task relays it for the
-/// root's life from whichever stack the root reaches, starting its watch afresh as the root
-/// reaches another or the host asks `hurried` otherwise; a stack that cannot say is busy saying
-/// why, so drive waits rather than taking it as idle.
-pub fn in_step(hurried: bool, seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
-    change_in_step(|relay| {
-        if relay.hurried != hurried {
-            relay.hurried = hurried;
-            relay.epoch += 1;
-        }
-    });
+/// which stack the root reaches and what drive waits on of its instance (`Reach::in_step`), once
+/// it differs from the generation `seen`, the root's own counting, as a watch answers. One task
+/// relays it for the root's life, starting its watch afresh as the root reaches another stack; an
+/// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
+pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
     if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
         be_wasm_ops::guest::spawn(relay_in_step());
     }
@@ -1038,13 +1034,11 @@ pub fn in_step(hurried: bool, seen: u64) -> Pin<Box<dyn Future<Output = InStep>>
 /// What `in_step` relays, for the root's life.
 #[derive(Default)]
 struct InStepRelay {
-    /// What the stack the root reaches said last, in the root's own generations.
-    value: Option<InStep>,
-    /// Whether the host asked hurried last.
-    hurried: bool,
+    /// What it answers, in the root's own generations.
+    value: Option<StackInStep>,
     /// Whether the task relaying it runs.
     running: bool,
-    /// Counts each change of the reach or of `hurried`, which starts the relay's watch afresh.
+    /// Counts each change of the reach, which starts the relay's watch afresh.
     epoch: u64,
     /// What waits on it to change.
     wakers: Vec<Waker>,
@@ -1078,16 +1072,20 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
     })
 }
 
-/// Takes in what the stack the root reaches said, counting a change in the root's generations.
-fn publish_in_step(said: InStep) {
+/// Takes in what the stack the root reached in `epoch` said, unless it reaches another since,
+/// counting a change in the root's generations.
+fn publish_in_step(epoch: u64, instance: Option<InStep>) {
     change_in_step(|relay| {
+        if relay.epoch != epoch {
+            return;
+        }
         let generation = relay.value.as_ref().map_or(0, |value| value.generation);
-        let now = InStep {
+        let now = StackInStep {
             generation,
-            ..said
+            instance,
         };
         if relay.value.as_ref() != Some(&now) {
-            relay.value = Some(InStep {
+            relay.value = Some(StackInStep {
                 generation: generation + 1,
                 ..now
             });
@@ -1095,40 +1093,52 @@ fn publish_in_step(said: InStep) {
     });
 }
 
-/// Watches what drive waits on of the stack the root reaches, for the root's life, publishing
-/// each change, and starts afresh as the reach or `hurried` changes (`InStepRelay::epoch`).
+/// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
+/// publishing each change, and starts afresh as the reach changes (`InStepRelay::epoch`): none
+/// while it reaches its host, which reads its own stack itself.
 async fn relay_in_step() {
     loop {
-        let (reach, hurried, epoch) =
-            IN_STEP.with_borrow(|relay| (reach(), relay.hurried, relay.epoch));
+        let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.epoch));
         let changed = move || until_in_step(move |relay| relay.epoch != epoch);
+        let stack = match reach {
+            Reach::Host => {
+                publish_in_step(epoch, None);
+                changed().await;
+                continue;
+            }
+            Reach::Instance(stack) => stack,
+        };
         let mut seen = 0;
         loop {
-            let mut asked = reach.in_step(hurried, seen);
+            let mut asked = stack.ask(|connection| stack::in_step(connection, seen));
             let mut moved = Box::pin(changed());
             let said = poll_fn(|context| {
-                if let Poll::Ready(said) = asked.as_mut().poll(context) {
-                    return Poll::Ready(Some(said));
+                // A reach changed meanwhile wins, so the old instance's answer is not taken.
+                if moved.as_mut().poll(context).is_ready() {
+                    return Poll::Ready(None);
                 }
-                moved.as_mut().poll(context).map(|()| None)
+                asked.as_mut().poll(context).map(Some)
             })
             .await;
             match said {
                 Some(Ok(said)) => {
                     seen = said.generation;
-                    publish_in_step(said);
+                    publish_in_step(epoch, Some(said));
                 }
                 Some(Err(why)) => {
-                    publish_in_step(InStep {
-                        generation: 0,
-                        busy: vec![format!(
-                            "the block stack did not say whether it is busy: {why}"
-                        )],
-                        unsynced: vec![format!(
-                            "the block stack did not say whether it is in step: {why}"
-                        )],
-                        connected: false,
-                    });
+                    publish_in_step(
+                        epoch,
+                        Some(InStep {
+                            generation: 0,
+                            busy: vec![format!(
+                                "the block stack's instance did not say whether it is busy: {why}"
+                            )],
+                            unsynced: vec![format!(
+                                "the block stack's instance did not say whether it is in step: {why}"
+                            )],
+                            connected: false,
+                        }),
+                    );
                     changed().await;
                     break;
                 }
