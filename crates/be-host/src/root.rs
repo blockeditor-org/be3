@@ -219,6 +219,9 @@ struct RootShell {
     roots_started: u64,
     /// The root that last named its session's shell (`platform_grant::set_shell`), while it runs.
     shell_named_by: Option<u64>,
+    /// Whether the root says its session's editor shows: it named that editor's instance
+    /// (`host.set-shell`) and has not let go of it since.
+    session_shows: bool,
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
@@ -380,6 +383,7 @@ impl RootShell {
             served_watching: Default::default(),
             roots_started: 0,
             shell_named_by: None,
+            session_shows: false,
             file_dialogs: Default::default(),
             passes: beui::native::FrameTimes::default(),
             waker: None,
@@ -413,12 +417,14 @@ impl RootShell {
         if self.shell_named_by.is_some() && self.shell_named_by != running {
             be_host_blocks::platform_grant::clear_shell();
             self.shell_named_by = None;
+            self.session_shows = false;
         }
         if let (Some(root), Some(started)) = (self.root.as_mut(), running)
             && let Some(shell) = root.take_shell()
         {
             be_host_blocks::platform_grant::set_shell(started, shell);
             self.shell_named_by = Some(started);
+            self.session_shows = shell.is_some();
         }
     }
 
@@ -463,6 +469,7 @@ impl RootShell {
         // No instance of the stopped root holds the shell any more.
         be_host_blocks::platform_grant::clear_shell();
         self.shell_named_by = None;
+        self.session_shows = false;
         self.editors.served.close_all();
         self.next = None;
         self.owes.clear();
@@ -907,8 +914,9 @@ impl beui::native::Program for RootShell {
             context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
         // Programs own their windows' input while the session's editor shows, as be-host's own
-        // UI says while it shows the organization's screen.
-        let owned = self.core.desktop && self.core.stack.showing.is_some();
+        // UI says while it shows the organization's screen: the root says whether it does, by
+        // naming its instance or none (`host.set-shell`), whichever stack it reaches.
+        let owned = self.core.desktop && self.session_shows;
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
         // The apps be-host runs itself (an artifact's exporter making it again, its blocks' host
         // components) start and are asked for their frames as be-host's own window asks them,
@@ -1204,6 +1212,7 @@ impl beui::native::Program for RootShell {
         self.root = None;
         be_host_blocks::platform_grant::clear_shell();
         self.shell_named_by = None;
+        self.session_shows = false;
         if self.core.desktop {
             Host::exiting();
         }
