@@ -13,11 +13,11 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
+use crate::Clock;
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
     Interface, MakeInterface, NOT_GRANTED, Net, Socket, SocketEvent, SocketEvents,
 };
-use crate::Clock;
 use be_wasm_guest_host::{
     Produced, Wake,
     thread::{HostSteps, Runnable},
@@ -40,7 +40,10 @@ pub struct Grants {
 impl Grants {
     /// Whether it grants nothing.
     pub fn is_empty(&self) -> bool {
-        self.net.is_none() && self.timers.is_none() && self.files.is_none() && self.interfaces.is_empty()
+        self.net.is_none()
+            && self.timers.is_none()
+            && self.files.is_none()
+            && self.interfaces.is_empty()
     }
 }
 

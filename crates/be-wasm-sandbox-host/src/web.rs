@@ -248,7 +248,9 @@ fn milliseconds(at: std::time::Instant) -> f64 {
     let now = Reflect::get(&js_sys::global(), &"performance".into())
         .ok()
         .and_then(|performance| {
-            let origin = Reflect::get(&performance, &"timeOrigin".into()).ok()?.as_f64()?;
+            let origin = Reflect::get(&performance, &"timeOrigin".into())
+                .ok()?
+                .as_f64()?;
             let now = Reflect::get(&performance, &"now".into())
                 .ok()?
                 .dyn_into::<js_sys::Function>()

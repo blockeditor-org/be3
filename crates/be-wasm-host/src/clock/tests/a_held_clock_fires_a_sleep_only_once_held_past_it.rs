@@ -19,10 +19,18 @@ fn a_held_clock_fires_a_sleep_only_once_held_past_it() {
         }),
     );
     let due = start + Duration::from_millis(50);
-    assert_eq!(clock.pending(), [due], "its host reads when the sleep falls due");
+    assert_eq!(
+        clock.pending(),
+        [due],
+        "its host reads when the sleep falls due"
+    );
 
     clock.hold(Some(due - Duration::from_nanos(1)));
-    assert_eq!(clock.now(), at - 1, "a guest reads the clock where it is held");
+    assert_eq!(
+        clock.now(),
+        at - 1,
+        "a guest reads the clock where it is held"
+    );
     assert!(heard.try_recv().is_err(), "a sleep waits short of its time");
     assert_eq!(clock.pending(), [due]);
     // A sleep the clock reached fires as `hold` returns.

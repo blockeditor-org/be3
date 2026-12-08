@@ -234,7 +234,9 @@ impl be_wasm_capabilities_host::Timers for Clock {
         timers.canceled += 1;
         // Sorting the rest again costs more than one cancel saves, until they are most of it.
         if timers.canceled * 2 > timers.due.len() {
-            timers.due.retain(|due| !due.canceled.load(Ordering::Acquire));
+            timers
+                .due
+                .retain(|due| !due.canceled.load(Ordering::Acquire));
             timers.canceled = 0;
         }
         drop(timers);
@@ -244,8 +246,11 @@ impl be_wasm_capabilities_host::Timers for Clock {
 
 /// `at` in nanoseconds on the monotonic clock WASI reads to guests.
 fn nanoseconds(at: Instant) -> u64 {
-    u64::try_from(at.saturating_duration_since(crate::wasi::origin()).as_nanos())
-        .unwrap_or(u64::MAX)
+    u64::try_from(
+        at.saturating_duration_since(crate::wasi::origin())
+            .as_nanos(),
+    )
+    .unwrap_or(u64::MAX)
 }
 
 /// The instant `at` nanoseconds on the monotonic clock WASI reads to guests is.
