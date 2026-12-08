@@ -41,8 +41,8 @@ fn to(target: LayerId, surface: Surface, input: Input, modifiers: Modifiers) -> 
         input,
         time: None,
         modifiers,
+        over: None,
     }
-    over: None,
 }
 
 /// The session's editor intercepts Ctrl+Tab and Ctrl+Shift+Tab, as the workspace does.
