@@ -36,6 +36,23 @@ pub mod types {
         Failed(String),
     }
 
+    /// What drive waits on of the block stack (guides/running/drive.md): why it is
+    /// busy (`busy`, `settle`), why it is not in step with its server
+    /// (`synced`), and whether it is connected to it (`offline`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct InStep {
+        /// Which change of it this is, which the next `in-step` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// Why a driver should wait for it, one reason each.
+        pub busy: Vec<String>,
+        /// Why it is not in step with its server, one reason each.
+        pub unsynced: Vec<String>,
+        /// Whether it is connected to its server.
+        pub connected: bool,
+    }
+
     /// Whether the person's changes are saved: what the root shows while they
     /// are not, and when saving takes long (the slow save's toast). It changes
     /// at the rate the person types, so it is a watch of its own rather than a
@@ -1347,6 +1364,7 @@ pub mod stack {
     use super::types::EditorApp;
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
+    use super::types::InStep;
     use super::types::Lifecycle;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
@@ -1459,6 +1477,11 @@ pub mod stack {
         /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
         /// tells its host, which its root relays. It answers at once.
         async fn lifecycle(change: Lifecycle);
+        /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
+        /// once for any other generation, such as 0. `hurried` says whether its host seals what
+        /// its blocks owe on every frame, as a hurried driven run does: then it seals what they
+        /// owe as it takes the call, and an owed seal is work to wait for rather than a timer.
+        async fn in_step(hurried: bool, seen: u64) -> InStep;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
         async fn push_key() -> Result<Vec<u8>, String>;
@@ -1663,7 +1686,7 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
-    HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings,
+    HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings,
     Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice, OpenableBlock,
     OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,

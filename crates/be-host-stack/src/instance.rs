@@ -12,7 +12,7 @@ use std::{cell::RefCell, rc::Rc};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
-    HeldLayers, HostedBlock, Lifecycle, Notice, OpenableBlock, OpenedEditor, PushEndpoint,
+    HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock, OpenedEditor, PushEndpoint,
     PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
     SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
     StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
@@ -79,6 +79,9 @@ pub trait Editors {
     fn kept_hosting(&self) -> Vec<HostedBlock>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
+    /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
+    /// they asked for, under way.
+    fn busy(&self) -> Vec<String>;
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
     /// instance to count: none while the apps staged are those it was last read from.
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
@@ -179,6 +182,10 @@ struct Served {
     paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
+    /// What drive waits on of the stack (`in-step`).
+    in_step: Watch<InStep>,
+    /// Whether the root asked `in-step` hurried last: an owed seal is then work to wait for.
+    hurried: std::cell::Cell<bool>,
     /// The catalog of the apps staged on this device (`block-types`).
     block_types: Watch<BlockCatalog>,
     /// The editors it wants the root to run with no view (`headless`).
@@ -228,6 +235,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for InStep {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -356,6 +373,8 @@ impl Stack {
             pages: RefCell::default(),
             paging: RefCell::default(),
             saving: Watch::default(),
+            in_step: Watch::default(),
+            hurried: std::cell::Cell::new(false),
             block_types: Watch::default(),
             headless: Watch::default(),
             core: Watch::default(),
@@ -400,6 +419,19 @@ impl Stack {
         Ok(())
     }
 
+    /// What drive waits on of the stack now (`in-step`), with generation 0 (`Watch::count`
+    /// counts it): the block store's reasons and its editors' transfers under way.
+    fn in_step_now(&self) -> InStep {
+        let mut busy = crate::busy(self.0.hurried.get());
+        busy.extend(self.0.editors.borrow().busy());
+        InStep {
+            generation: 0,
+            busy,
+            unsynced: crate::unsynced(),
+            connected: crate::status().connected,
+        }
+    }
+
     /// Takes in what the step changed and counts it in the watches, answering those waiting on
     /// them. Whether it answered any.
     fn count(&self, executor: &Executor) -> bool {
@@ -425,6 +457,7 @@ impl Stack {
         }
         let paged = self.page();
         let saved = self.0.saving.count(saving_now());
+        let stepped = self.0.in_step.count(self.in_step_now());
         let catalog = self.0.editors.borrow_mut().changed_block_types();
         let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
@@ -454,6 +487,7 @@ impl Stack {
             editors: self.0.editors.borrow().headless(),
         });
         saved
+            || stepped
             || typed
             || shown
             || noticed
@@ -875,6 +909,16 @@ impl stack::Guest for Stack {
     fn lifecycle(&self, change: Lifecycle) -> LocalFuture<()> {
         crate::lifecycle(change);
         Box::pin(async {})
+    }
+
+    fn in_step(&self, hurried: bool, seen: u64) -> LocalFuture<InStep> {
+        // Asked again each time what it answered changed, as be-host's own stack seals on each
+        // hurried frame.
+        self.0.hurried.set(hurried);
+        if hurried {
+            crate::seal_owed();
+        }
+        self.0.in_step.get(seen, Rc::clone(&self.0))
     }
 
     fn hold_settings(&self, kind: SettingsKind, blocks: SettingsBlocks) -> LocalFuture<()> {

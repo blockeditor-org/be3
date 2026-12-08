@@ -410,6 +410,27 @@ impl Root {
         self.shared.core.borrow_mut().ask_paintings()
     }
 
+    /// Shows the root what drive waits on of the host's own block stack, which a root that
+    /// reaches the stack through its host answers with (`host.in-step`).
+    pub fn show_in_step(&self, shown: be_wasm_root_api::InStep) {
+        let answered = self.shared.core.borrow_mut().show_in_step(shown);
+        if answered {
+            ring(self.shared.id);
+        }
+    }
+
+    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// once it differs from the generation `seen`, which it answers as it steps
+    /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
+    pub fn ask_in_step(&self, hurried: bool, seen: u64) -> Result<(), String> {
+        self.shared.core.borrow_mut().ask_in_step(hurried, seen)
+    }
+
+    /// What the root answered `ask_in_step` with, once it did.
+    pub fn take_in_step(&self) -> Option<be_wasm_root_api::InStep> {
+        self.shared.core.borrow_mut().take_in_step()
+    }
+
     /// What the root answered `ask_paintings` with, once it did: be3:root's `paintings`.
     pub fn take_paintings(&self) -> Option<Vec<u8>> {
         self.shared.core.borrow_mut().take_paintings()

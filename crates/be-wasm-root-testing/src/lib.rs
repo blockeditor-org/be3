@@ -31,7 +31,7 @@ use be_lib_ui_types::input::{self as ui_input, Input, Timed};
 use be_sdk_root::Windows;
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
-use be_wasm_root_api::{FrameDone, FrameRequest, frames, host::guest as host, input, paintings};
+use be_wasm_root_api::{FrameDone, FrameRequest, frames, host::guest as host, input, paintings, stack_state};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Source, StagedModule},
@@ -222,6 +222,14 @@ impl input::exports::Guest for Frames {
     /// It describes no tree, so no node of its is acted on.
     fn act(&self, _window: Option<u64>, _request: Vec<u8>) -> LocalFuture<()> {
         Box::pin(async {})
+    }
+}
+
+impl stack_state::exports::Guest for Frames {
+    /// It reaches no block stack of its own: its host's is what drive waits on.
+    fn in_step(&self, _hurried: bool, seen: u64) -> LocalFuture<be_wasm_root_api::InStep> {
+        let asked = host::in_step(seen);
+        Box::pin(async move { asked.await.unwrap_or_default() })
     }
 }
 

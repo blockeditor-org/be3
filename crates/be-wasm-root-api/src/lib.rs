@@ -22,6 +22,7 @@ pub mod host {
     use be_wasm_stack_api::types::CoreView;
     use be_wasm_stack_api::types::EditorApp;
     use be_wasm_stack_api::types::HostedBlock;
+    use be_wasm_stack_api::types::InStep;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::Lifecycle;
     use be_wasm_stack_api::types::OpenableBlock;
@@ -559,6 +560,10 @@ pub mod host {
         /// a root that reaches the stack through its instance tells it (`be3:stack`'s
         /// `lifecycle`), as the host tells its own stack.
         async fn lifecycle() -> Vec<Lifecycle>;
+        /// What drive waits on of the host's own block stack (`InStep`), which a root that
+        /// reaches the stack through its host answers `stack-state.in-step` with (until step 8),
+        /// once it differs from the generation `seen`, as `saving` answers.
+        async fn in_step(seen: u64) -> InStep;
         /// Names the root's instance its session's editor runs in (none while none does), which
         /// alone hears and makes the shell's published watches and calls: the host takes it only
         /// for an instance of an app declaring an editor a session opens in, and every other
@@ -949,6 +954,21 @@ pub mod frames {
 /// `be3:debug`'s `paintings` is beside the app protocol): a host without
 /// those tests never calls it.
 #[be_wasm_ops::interface(package = "be3:root", export)]
+pub mod stack_state {
+    use be_wasm_stack_api::types::InStep;
+
+    pub trait StackState {
+        /// What drive waits on of the block stack the root reaches (`InStep`:
+        /// guides/running/drive.md's `busy`, `synced` and `offline`): its stack's
+        /// instance's, or its host's (`host.in-step`), once it differs from the
+        /// generation `seen`, the root's own counting, as `saving` answers. `hurried`
+        /// says whether the host seals what its blocks owe on every frame, as a
+        /// hurried driven run does, which the root tells the stack it reaches.
+        async fn in_step(hurried: bool, seen: u64) -> InStep;
+    }
+}
+
+#[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod paintings {
 
     pub trait Paintings {
@@ -966,8 +986,14 @@ pub mod paintings {
     }
 }
 
-/// What runs the root guest: its exports (`frames`, `input` and `paintings`), served by `guest`.
-pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::exports::Guest>(
+/// What runs the root guest: its exports (`frames`, `input`, `paintings` and `stack-state`),
+/// served by `guest`.
+pub fn executor<
+    G: frames::exports::Guest
+        + input::exports::Guest
+        + paintings::exports::Guest
+        + stack_state::exports::Guest,
+>(
     guest: G,
 ) -> ops::guest::Executor {
     let guest = std::rc::Rc::new(guest);
@@ -979,7 +1005,10 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
         if let Some(served) = input::exports::dispatch(&guest, resources, &mut started) {
             return served;
         }
-        paintings::exports::dispatch(&guest, resources, &mut started).unwrap_or(
+        if let Some(served) = paintings::exports::dispatch(&guest, resources, &mut started) {
+            return served;
+        }
+        stack_state::exports::dispatch(&guest, resources, &mut started).unwrap_or(
             ops::guest::Serve::Done(ops::Outcome::Err(ops::OpError::Unsupported)),
         )
     }))
@@ -990,7 +1019,7 @@ pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
     ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
     DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
+    InStep, InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
     MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
     OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
     PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,

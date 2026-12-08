@@ -24,7 +24,7 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, HostStatistics, LockState, Notice, frames, host::guest as host, input,
-    paintings,
+    paintings, stack_state,
 };
 use be_wasm_stack_api::{CoreCommand, NewAccount, OrganizationsListed, StartConfig};
 use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};
@@ -1297,6 +1297,13 @@ impl input::exports::Guest for Root {
             self.heard(&told);
         }
         Box::pin(async {})
+    }
+}
+
+impl stack_state::exports::Guest for Root {
+    /// What drive waits on of the block stack the root reaches (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, hurried: bool, seen: u64) -> LocalFuture<be_wasm_root_api::InStep> {
+        be_sdk_root::stack::in_step(hurried, seen)
     }
 }
 

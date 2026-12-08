@@ -404,6 +404,14 @@ impl StackEditors {
 }
 
 impl be_host_stack::instance::Editors for StackEditors {
+    fn busy(&self) -> Vec<String> {
+        self.transfers
+            .busy()
+            .into_iter()
+            .filter_map(|(busy, reason)| busy.then(|| reason.to_owned()))
+            .collect()
+    }
+
     fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>> {
         let chosen = self.chosen(shown)?;
         // Only the desktop shell's editor shows its windows as a desktop's own, and the stack

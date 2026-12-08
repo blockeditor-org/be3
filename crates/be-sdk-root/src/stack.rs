@@ -20,7 +20,7 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, OpenedEditor,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep, OpenedEditor,
     RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
     ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
     stack::embed as stack,
@@ -472,6 +472,8 @@ pub fn reach_through(reach: Reach) {
     let before = REACH.replace(reach.clone());
     crate::embedded::hear_catalog_through(reach.clone());
     crate::headless::hear_through(reach);
+    // What drive waits on is the new stack's from now on.
+    change_in_step(|relay| relay.epoch += 1);
     if let Reach::Instance(before) = before
         && !reaches(&before)
     {
@@ -614,6 +616,19 @@ impl Reach {
             // The host tells its own stack itself.
             Self::Host => Box::pin(async { Ok(()) }),
             Self::Instance(stack) => stack.ask(|connection| stack::lifecycle(connection, change)),
+        }
+    }
+
+    /// What drive waits on of the stack (`InStep`: why it is busy, why it is not in step with
+    /// its server, whether it is connected), once it differs from the generation `seen`,
+    /// `hurried` as `stack-state.in-step` says.
+    pub fn in_step(&self, hurried: bool, seen: u64) -> Answer<InStep> {
+        match self {
+            // The host seals its own stack's owed edits as it hurries.
+            Self::Host => hosted(host::in_step(seen)),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::in_step(connection, hurried, seen))
+            }
         }
     }
 
@@ -990,4 +1005,135 @@ pub fn relay_lifecycle() {
             }
         }
     });
+}
+
+/// Answers `be3:root`'s `stack-state.in-step`, which every root built on be-sdk-root exports:
+/// what drive waits on of the stack it reaches (`Reach::in_step`), once it differs from the
+/// generation `seen`, the root's own counting, as a watch answers. One task relays it for the
+/// root's life from whichever stack the root reaches, starting its watch afresh as the root
+/// reaches another or the host asks `hurried` otherwise; a stack that cannot say is busy saying
+/// why, so drive waits rather than taking it as idle.
+pub fn in_step(hurried: bool, seen: u64) -> Pin<Box<dyn Future<Output = InStep>>> {
+    change_in_step(|relay| {
+        if relay.hurried != hurried {
+            relay.hurried = hurried;
+            relay.epoch += 1;
+        }
+    });
+    if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
+        be_wasm_ops::guest::spawn(relay_in_step());
+    }
+    Box::pin(async move {
+        until_in_step(move |relay| {
+            relay
+                .value
+                .as_ref()
+                .is_some_and(|value| value.generation != seen)
+        })
+        .await;
+        IN_STEP.with_borrow(|relay| relay.value.clone().unwrap_or_default())
+    })
+}
+
+/// What `in_step` relays, for the root's life.
+#[derive(Default)]
+struct InStepRelay {
+    /// What the stack the root reaches said last, in the root's own generations.
+    value: Option<InStep>,
+    /// Whether the host asked hurried last.
+    hurried: bool,
+    /// Whether the task relaying it runs.
+    running: bool,
+    /// Counts each change of the reach or of `hurried`, which starts the relay's watch afresh.
+    epoch: u64,
+    /// What waits on it to change.
+    wakers: Vec<Waker>,
+}
+
+thread_local! {
+    static IN_STEP: RefCell<InStepRelay> = RefCell::default();
+}
+
+/// Changes the relay with `change`, waking what waits on it.
+fn change_in_step(change: impl FnOnce(&mut InStepRelay)) {
+    let wakers = IN_STEP.with_borrow_mut(|relay| {
+        change(relay);
+        std::mem::take(&mut relay.wakers)
+    });
+    for waker in wakers {
+        waker.wake();
+    }
+}
+
+/// Waits until `done` holds of the relay.
+fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()> {
+    poll_fn(move |context| {
+        IN_STEP.with_borrow_mut(|relay| match done(relay) {
+            true => Poll::Ready(()),
+            false => {
+                relay.wakers.push(context.waker().clone());
+                Poll::Pending
+            }
+        })
+    })
+}
+
+/// Takes in what the stack the root reaches said, counting a change in the root's generations.
+fn publish_in_step(said: InStep) {
+    change_in_step(|relay| {
+        let generation = relay.value.as_ref().map_or(0, |value| value.generation);
+        let now = InStep {
+            generation,
+            ..said
+        };
+        if relay.value.as_ref() != Some(&now) {
+            relay.value = Some(InStep {
+                generation: generation + 1,
+                ..now
+            });
+        }
+    });
+}
+
+/// Watches what drive waits on of the stack the root reaches, for the root's life, publishing
+/// each change, and starts afresh as the reach or `hurried` changes (`InStepRelay::epoch`).
+async fn relay_in_step() {
+    loop {
+        let (reach, hurried, epoch) =
+            IN_STEP.with_borrow(|relay| (reach(), relay.hurried, relay.epoch));
+        let changed = move || until_in_step(move |relay| relay.epoch != epoch);
+        let mut seen = 0;
+        loop {
+            let mut asked = reach.in_step(hurried, seen);
+            let mut moved = Box::pin(changed());
+            let said = poll_fn(|context| {
+                if let Poll::Ready(said) = asked.as_mut().poll(context) {
+                    return Poll::Ready(Some(said));
+                }
+                moved.as_mut().poll(context).map(|()| None)
+            })
+            .await;
+            match said {
+                Some(Ok(said)) => {
+                    seen = said.generation;
+                    publish_in_step(said);
+                }
+                Some(Err(why)) => {
+                    publish_in_step(InStep {
+                        generation: 0,
+                        busy: vec![format!(
+                            "the block stack did not say whether it is busy: {why}"
+                        )],
+                        unsynced: vec![format!(
+                            "the block stack did not say whether it is in step: {why}"
+                        )],
+                        connected: false,
+                    });
+                    changed().await;
+                    break;
+                }
+                None => break,
+            }
+        }
+    }
 }
