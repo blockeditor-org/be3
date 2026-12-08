@@ -468,6 +468,9 @@ does. A modal dialog keeps input off its parent on the host's side too.
 The desktop's `DockHost` uses Super as its drag modifier, so Super+drag moves
 a floating window even over a program. For that the press must reach the app:
 be-sdk-beui reports the document's press claims with every frame
-(`FrameReport::claims`), and the host's `AppView` claims those presses before
-any child under them (guides/beui_keyboard.md, One input path). A client's own
+(`FrameReport::claims`), which take those presses before any child under them:
+under a root its layer carries them (be-lib-layers' `LayerInput::claims`) and
+the router hands such a press to the outermost layer claiming it, telling it
+the modifiers held; under be-host's own UI its `AppView` claims them
+(guides/beui_keyboard.md, One input path). A client's own
 `xdg_toplevel.move` and resize requests are not honoured.
