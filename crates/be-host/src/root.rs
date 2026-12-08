@@ -250,9 +250,9 @@ struct RootShell {
     /// the block stack seals what its blocks owe at once, and `busy` waits for that.
     hurried: bool,
     /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
-    /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or the host's own
-    /// relayed back. None until it first answers.
-    in_step: Option<be_wasm_root_api::InStep>,
+    /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
+    /// reaches be-host's own, which be-host reads itself. None until it first answers.
+    in_step: Option<be_wasm_root_api::StackInStep>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -501,6 +501,11 @@ impl RootShell {
         }
     }
 
+    /// What the stack's instance the root reaches says, while it reaches one.
+    fn reached_instance(&self) -> Option<&be_wasm_root_api::InStep> {
+        self.in_step.as_ref()?.instance.as_ref()
+    }
+
     /// Asks the root for a frame for `time` and shows its layer list.
     fn frame(&mut self, context: &beui::native::Context, time: Duration, area: beui::Rect) {
         // On the page the root loads asynchronously, and is asked for frames once it has.
@@ -522,20 +527,10 @@ impl RootShell {
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
         root.hold_clock(context.clock_stopped().then(|| context.now()));
-        // What drive waits on of the block stack: the host shows the root its own stack's, which
-        // a root reaching the stack through its host answers with, and watches the root's
-        // answer for the stack it reaches, asking again once it answers a change.
-        if let Some(answer) = root.take_in_step() {
-            self.in_step = Some(answer);
-        }
-        root.show_in_step(be_wasm_root_api::InStep {
-            generation: 0,
-            busy: self.core.busy(self.hurried),
-            unsynced: self.core.out_of_step(),
-            connected: be_host_stack::status().connected,
-        });
+        // What drive waits on of the block stack: the host watches which stack the root reaches
+        // and its instance's state, asking again once the root answers a change (`served`).
         let seen = self.in_step.as_ref().map_or(0, |in_step| in_step.generation);
-        if let Err(why) = root.ask_in_step(self.hurried, seen) {
+        if let Err(why) = root.ask_in_step(seen) {
             return self.stopped(&why);
         }
         let origin = *self.origin.get_or_insert_with(Instant::now);
@@ -760,6 +755,16 @@ impl RootShell {
             self.painting = false;
             self.surfaces.painted(&self.app, painted);
         }
+        match root.take_in_step() {
+            Some(Ok(answer)) => self.in_step = Some(answer),
+            Some(Err(why)) => {
+                self.stopped(&format!(
+                    "what it said of the block stack cannot be read: {why}"
+                ));
+                return None;
+            }
+            None => {}
+        }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
         self.requests = Requests {
@@ -869,6 +874,8 @@ impl beui::native::Program for RootShell {
             if !was_hurried {
                 self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
             }
+        } else if was_hurried {
+            self.tell_lifecycle(be_wasm_root_api::Lifecycle::Unhurried);
         }
         // The desktop host before the core, as be-host's own UI steps them (`Shell::update`): a
         // window it took in this frame is in the list the core publishes in it.
@@ -1001,23 +1008,21 @@ impl beui::native::Program for RootShell {
     /// it asked for, which drive tells apart itself. A painting drive asked for is owed until
     /// the root answers it.
     fn busy(&self) -> Vec<String> {
-        // The block stack's reasons are those of the stack the root reaches, which it said last;
-        // the host's own (its sign-ins, its transfers) stay its own until the switch.
-        let mut busy = match (&self.in_step, self.core.error.is_some()) {
+        // The block stack's reasons are those of the stack the root reaches, as it said last: its
+        // instance's beside the host's own (its sign-ins, its transfers), or the host's own
+        // stack's while it reaches that.
+        let mut busy = match (self.reached_instance(), self.core.error.is_some()) {
             (_, true) => Vec::new(),
-            (Some(in_step), false) => {
+            (Some(instance), false) => {
                 let mut busy = self.core.own_busy();
-                busy.extend(in_step.busy.iter().filter(|why| !busy.contains(why)).cloned().collect::<Vec<_>>());
+                busy.extend(instance.busy.iter().cloned());
                 busy
             }
-            (None, false) => {
-                let mut busy = self.core.busy(self.hurried);
-                if self.root.is_some() {
-                    busy.push("the root has yet to say whether the block stack is busy".to_owned());
-                }
-                busy
-            }
+            (None, false) => self.core.busy(self.hurried),
         };
+        if self.root.is_some() && self.in_step.is_none() {
+            busy.push("the root has yet to say which block stack it reaches".to_owned());
+        }
         busy.extend(be_host_runtime::busy());
         busy.extend(Host::busy());
         if self.core.root_session_pending {
@@ -1055,8 +1060,8 @@ impl beui::native::Program for RootShell {
 
     /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
     fn out_of_step(&self) -> Option<Vec<String>> {
-        Some(match (&self.in_step, &self.core.error) {
-            (Some(in_step), None) => in_step.unsynced.clone(),
+        Some(match (self.reached_instance(), &self.core.error) {
+            (Some(instance), None) => instance.unsynced.clone(),
             _ => self.core.out_of_step(),
         })
     }
@@ -1066,14 +1071,27 @@ impl beui::native::Program for RootShell {
     }
 
     fn connected(&self) -> Option<bool> {
-        Some(match &self.in_step {
-            Some(in_step) => in_step.connected,
+        Some(match self.reached_instance() {
+            Some(instance) => instance.connected,
             None => be_host_stack::status().connected,
         })
     }
 
+    /// The soonest of the host's own stack's type modules' timers and, while the root reaches
+    /// the stack's instance, of the sleeps of the instances it granted timers, which a stopped
+    /// clock reaches only as it is moved there.
     fn in_step_due(&self) -> Option<Instant> {
-        be_host_stack::modules_due()
+        let own = be_host_stack::modules_due();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.reached_instance().is_some()
+            && let Some(slept) = self
+                .root
+                .as_ref()
+                .and_then(|root| root.pending_sleeps().first().copied())
+        {
+            return Some(own.map_or(slept, |own| own.min(slept)));
+        }
+        own
     }
 
     fn close_requested(&mut self) -> bool {

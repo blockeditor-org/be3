@@ -29,8 +29,9 @@ fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_th
     // F6: the root spawns the stack's instance, starts it, adds the account through it and
     // opens its organization.
     host.key("F6");
-    // Settled and in step: the root's apps, the stack's instance among them, have nothing left to
-    // do, so closing does not race the instance starting the organization's block stack.
+    // In step: the instance runs the organization's block stack, and be-host is settled, its
+    // reasons counting the root's apps' steps and the instance's own, so closing does not race
+    // the instance starting it.
     host.synced();
     let holds = |names: &[&str]| {
         names
@@ -46,6 +47,10 @@ fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_th
     assert!(
         holds(&STACK_ACCOUNTS),
         "the stack's instance keeps the account the root added through it in the directory be-host granted it"
+    );
+    assert!(
+        host.data_file(HOST_ACCOUNTS[0]).is_some(),
+        "be-host keeps accounts of its own beside the granted directory"
     );
     assert!(
         !holds(&HOST_ACCOUNTS),

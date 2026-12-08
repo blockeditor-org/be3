@@ -193,7 +193,7 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
             }
             // How often the stack heard each change of the app's (`be_host_stack::lifecycle`).
             ["lifecycle"] => {
-                let [background, foreground, hurried] = be_host_stack::lifecycle_heard();
+                let [background, foreground, hurried, _] = be_host_stack::lifecycle_heard();
                 Ok(Some(format!("heard {background} {foreground} {hurried}")))
             }
             ["read"] => {

@@ -2068,20 +2068,23 @@ pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
             seal_owed();
             2
         }
+        // Sealing after a quiet spell again is the caller's: be-host passes `hurried` to `busy`,
+        // and the stack's instance stops sealing as its steps end.
+        Lifecycle::Unhurried => 3,
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// How often the stack heard each change of the app's (`lifecycle`): gone to the background,
-/// back in the foreground, a hurried frame.
-pub fn lifecycle_heard() -> [u64; 3] {
+/// back in the foreground, a hurried frame, a hurried stretch ended.
+pub fn lifecycle_heard() -> [u64; 4] {
     LIFECYCLE_HEARD
         .each_ref()
         .map(|heard| heard.load(std::sync::atomic::Ordering::Relaxed))
 }
 
-static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 3] =
-    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 4] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 /// Flushes without waiting, and deliberately keeps the flush's late settle (unlike
 /// `seal_owed`): edits made before the app is really suspended are sealed with it too.

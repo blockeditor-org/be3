@@ -22,7 +22,6 @@ pub mod host {
     use be_wasm_stack_api::types::CoreView;
     use be_wasm_stack_api::types::EditorApp;
     use be_wasm_stack_api::types::HostedBlock;
-    use be_wasm_stack_api::types::InStep;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::Lifecycle;
     use be_wasm_stack_api::types::OpenableBlock;
@@ -552,10 +551,6 @@ pub mod host {
         /// a root that reaches the stack through its instance tells it (`be3:stack`'s
         /// `lifecycle`), as the host tells its own stack.
         async fn lifecycle() -> Vec<Lifecycle>;
-        /// What drive waits on of the host's own block stack (`InStep`), which a root that
-        /// reaches the stack through its host answers `stack-state.in-step` with (until step 8),
-        /// once it differs from the generation `seen`, as `saving` answers.
-        async fn in_step(seen: u64) -> InStep;
         /// Names the root's instance its session's editor runs in (none while none does), which
         /// alone hears and makes the shell's published watches and calls: the host takes it only
         /// for an instance of an app declaring an editor a session opens in, and every other
@@ -940,24 +935,38 @@ pub mod frames {
     }
 }
 
-/// What the host's tests ask of the root, beside the frames (an extension, as
-/// `be3:debug`'s `paintings` is beside the app protocol): a host without
-/// those tests never calls it.
+/// What drive waits on of the block stack the root reaches, which the host asks
+/// the root for beside the frames (guides/running/drive.md's `busy`, `synced`
+/// and `offline`).
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod stack_state {
+    use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::InStep;
 
+    /// Which block stack the root reaches, and what drive waits on of it.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StackInStep {
+        /// Which change of it this is, which the next `in-step` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// What the stack's instance the root reaches says (be3:stack's
+        /// `in-step`); none while the root reaches its host's own stack, whose
+        /// state the host reads itself (until step 8).
+        pub instance: Option<InStep>,
+    }
+
     pub trait StackState {
-        /// What drive waits on of the block stack the root reaches (`InStep`:
-        /// guides/running/drive.md's `busy`, `synced` and `offline`): its stack's
-        /// instance's, or its host's (`host.in-step`), once it differs from the
-        /// generation `seen`, the root's own counting, as `saving` answers. `hurried`
-        /// says whether the host seals what its blocks owe on every frame, as a
-        /// hurried driven run does, which the root tells the stack it reaches.
-        async fn in_step(hurried: bool, seen: u64) -> InStep;
+        /// Which block stack the root reaches, and what drive waits on of its
+        /// instance's, once it differs from the generation `seen`, the root's own
+        /// counting: at once for any other generation, such as 0.
+        async fn in_step(seen: u64) -> StackInStep;
     }
 }
 
+/// What the host's tests ask of the root, beside the frames (an extension, as
+/// `be3:debug`'s `paintings` is beside the app protocol): a host without
+/// those tests never calls it.
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod paintings {
 
@@ -1019,6 +1028,7 @@ pub use be_wasm_stack_api::{
     SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
+pub use stack_state::StackInStep;
 pub use host::{
     AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
     HostSettingsBlocks, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,

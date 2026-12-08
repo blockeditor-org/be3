@@ -226,10 +226,16 @@ impl input::exports::Guest for Frames {
 }
 
 impl stack_state::exports::Guest for Frames {
-    /// It reaches no block stack of its own: its host's is what drive waits on.
-    fn in_step(&self, _hurried: bool, seen: u64) -> LocalFuture<be_wasm_root_api::InStep> {
-        let asked = host::in_step(seen);
-        Box::pin(async move { asked.await.unwrap_or_default() })
+    /// It reaches only its host's own block stack, which never changes: answered once.
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
+        let only = be_wasm_root_api::StackInStep {
+            generation: 1,
+            instance: None,
+        };
+        match seen == only.generation {
+            true => Box::pin(std::future::pending()),
+            false => Box::pin(async move { only }),
+        }
     }
 }
 

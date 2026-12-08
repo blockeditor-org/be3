@@ -636,9 +636,12 @@ pub mod types {
         /// It came back to the foreground, took the focus, or found the network changed: the
         /// stack reconnects now rather than when its wait ends.
         Foreground,
-        /// It has a frame's time to spare at most (a hurried frame): the stack seals what its
-        /// open blocks owe, so little is left to lose.
+        /// A hurried stretch began (a driven run that seals at once, drive's `hurry`): from now
+        /// on the stack seals what its open blocks owe as each of its steps ends, so little is
+        /// left to lose, and an owed seal is work to wait for rather than a timer.
         Hurried,
+        /// The hurried stretch ended: the stack seals after a quiet spell again.
+        Unhurried,
     }
 
     /// A kind of settings the host applies itself, which the stack holds a
@@ -1475,10 +1478,9 @@ pub mod stack {
         /// tells its host, which its root relays. It answers at once.
         async fn lifecycle(change: Lifecycle);
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
-        /// once for any other generation, such as 0. `hurried` says whether its host seals what
-        /// its blocks owe on every frame, as a hurried driven run does: then it seals what they
-        /// owe as it takes the call, and an owed seal is work to wait for rather than a timer.
-        async fn in_step(hurried: bool, seen: u64) -> InStep;
+        /// once for any other generation, such as 0. An owed seal is work to wait for while a
+        /// hurried stretch lasts (`Lifecycle::Hurried`).
+        async fn in_step(seen: u64) -> InStep;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
         async fn push_key() -> Result<Vec<u8>, String>;
