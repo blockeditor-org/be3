@@ -183,6 +183,7 @@ pub(super) struct MenuParts {
     core: HostView,
     saving: SavingState,
     wanted: Rc<RefCell<Option<Asking>>>,
+    close_wanted: Rc<Cell<bool>>,
     panel_asked: Rc<Cell<Option<HostPanel>>>,
     menu_shows: MenuShows,
     waker: Waker,
@@ -197,6 +198,7 @@ impl MenuParts {
             core,
             saving,
             wanted,
+            close_wanted,
             panel_asked,
             menu_shows,
             waker,
@@ -206,6 +208,11 @@ impl MenuParts {
             *wanted.borrow_mut() = Some(asking);
             wakes.wake();
         });
+        let closes = waker.clone();
+        let close = Callback::new(move |()| {
+            close_wanted.set(true);
+            closes.wake();
+        });
         let panel = Callback::new(move |shown: HostPanel| {
             panel_asked.set(Some(shown));
             waker.wake();
@@ -214,7 +221,14 @@ impl MenuParts {
         let saving = create_signal(saving);
         menu_shows.borrow_mut().push((surface, core, saving));
         view! {
-            <HostMenu core={core} saving={saving} want={want} panel={panel} shape={shape} />
+            <HostMenu
+                core={core}
+                saving={saving}
+                want={want}
+                close={close}
+                panel={panel}
+                shape={shape}
+            />
         }
     }
 }
@@ -228,6 +242,7 @@ impl Root {
             core: self.core.borrow().clone(),
             saving: self.saving_now.borrow().clone(),
             wanted: Rc::clone(&self.wanted),
+            close_wanted: Rc::clone(&self.close_wanted),
             panel_asked: Rc::clone(&self.panel_asked),
             menu_shows: Rc::clone(&self.menu_shows),
             waker: self.waker.clone(),

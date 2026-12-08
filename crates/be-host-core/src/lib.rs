@@ -116,6 +116,9 @@ pub struct StackState {
     pub server_url: String,
     pub account: Account,
     pub leaving: Option<Uuid>,
+    /// Whether switching organizations waits for the person to discard the changes not saved
+    /// to this device yet (`core-view.switch-discards`).
+    pub switch_discards: bool,
     /// The answer to leaving `leaving`, while it is on its way, and why it was refused (offline,
     /// it needs the server), which the leave dialog shows.
     pub leave_answers: Option<host::Mailbox>,
@@ -269,6 +272,7 @@ impl StackState {
             server_url: account.server.url(),
             account,
             leaving: None,
+            switch_discards: false,
             leave_answers: None,
             leave_refused: None,
             pairing_answers: HashMap::new(),

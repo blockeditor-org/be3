@@ -248,12 +248,6 @@ Each step lands on its own.
    be-sdk-root-testing's root spawning the instance in be-host as be-host-tests'
    `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it` does; one that
    cannot be served on `Reach::Host` moves to 4b.
-   - Switching organization and the discard it asks about move from `host-command` and
-     `host-view.discarding` to the stack's `core-command` and `core-view`, since the instance knows
-     the changes unsaved. Close goes through the root: the host asks the root before it closes (its
-     window's close, a login session's log out), and the root reads the instance's `saving` and asks
-     the person to discard, as be-host asks today (`close_requested`); `core-failure.unsaved` counts
-     the instance's changes.
    - An editor closing: the instance tells the root on a `be3:stack` watch, `closing(seen)`. The
      session's editor closing itself closes as the root's own Close does (or logs out in a login
      session); the shell or a placer closing another's editor (`may_close`) names it, and the root

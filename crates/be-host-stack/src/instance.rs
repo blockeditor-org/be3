@@ -1129,6 +1129,7 @@ fn saving_now() -> SavingState {
         unsaved: status.unsaved > 0,
         saves: status.saves,
         unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
+        losing: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
         sync: status.sync_state(),
     }
 }

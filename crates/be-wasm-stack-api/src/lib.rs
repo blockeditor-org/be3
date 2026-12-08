@@ -71,6 +71,9 @@ pub mod types {
         /// How many saved changes are not sent to the server yet; a host with
         /// more says as many as fit.
         pub unsent: u32,
+        /// How many changes deleting this device's copy of the blocks would
+        /// lose: those not saved to it and those kept but not sent.
+        pub losing: u32,
         /// How the block stack's sync with its server stands.
         pub sync: SyncState,
     }
@@ -893,6 +896,10 @@ pub mod types {
         pub share_links: ShareLinksArea,
         /// A block an editor asked to leave, while the host asks to confirm.
         pub leaving: Option<Leaving>,
+        /// Whether switching organizations waits for the person to discard the
+        /// changes not saved to this device yet (`core-command.confirm-discard`
+        /// or `cancel-discard`).
+        pub switch_discards: bool,
         /// The recovery phrase, while it is written down.
         pub recovery: RecoveryArea,
         /// Unlocking the account's keys on this device.
@@ -1078,6 +1085,15 @@ pub mod types {
         ConfirmLeave(BlockId),
         /// Stay in it.
         CancelLeave,
+        /// Choose another organization: at once if every change is saved to
+        /// this device, else once the person discards those not saved
+        /// (`core-view.switch-discards`).
+        SwitchOrganization,
+        /// Discard the changes not saved to this device, and switch
+        /// organizations as `core-view.switch-discards` waits to.
+        ConfirmDiscard,
+        /// Keep them, and stay in the organization open.
+        CancelDiscard,
         /// Confirm the recovery phrase with the words at `checked`, typed in
         /// that order and separated by spaces: a secret.
         ConfirmRecovery(Password),
@@ -1487,6 +1503,7 @@ pub mod stack {
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a
         /// hurried stretch lasts (`Lifecycle::Hurried`).
+        #[standing]
         async fn in_step(seen: u64) -> InStep;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.

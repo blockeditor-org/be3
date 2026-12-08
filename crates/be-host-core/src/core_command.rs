@@ -99,6 +99,13 @@ impl StackState {
             CoreCommand::ForgetShareLink => self.share_links.close(),
             CoreCommand::ConfirmLeave(block) => self.confirm_leave(id(block)),
             CoreCommand::CancelLeave => self.cancel_leave(),
+            CoreCommand::SwitchOrganization => self.switch_organization(),
+            CoreCommand::ConfirmDiscard => {
+                if std::mem::take(&mut self.switch_discards) {
+                    self.scheduled_organization_list = true;
+                }
+            }
+            CoreCommand::CancelDiscard => self.switch_discards = false,
             CoreCommand::ConfirmRecovery(words) => self.confirm_recovery(
                 &text(words)
                     .split_whitespace()
@@ -281,6 +288,15 @@ impl StackState {
             be_host_stack::leave(block, move |left| post.send(left));
             self.leave_answers = Some(answers);
             self.leave_refused = None;
+        }
+    }
+
+    /// Chooses another organization: lists them at once if every change is saved to this
+    /// device, else waits for the person to discard those not saved (`switch_discards`).
+    pub fn switch_organization(&mut self) {
+        match be_host_stack::flush() {
+            0 => self.scheduled_organization_list = true,
+            _ => self.switch_discards = true,
         }
     }
 

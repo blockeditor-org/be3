@@ -385,6 +385,14 @@ impl Root {
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
+        // Asked to close, it closes its host at once: it asks the person about nothing.
+        be_wasm_ops::guest::spawn(async {
+            let mut seen = 0;
+            while let Ok(asked) = host::close_asked(seen).await {
+                seen = asked;
+                let _ = host::ask_host(be_wasm_root_api::HostCommand::Close).await;
+            }
+        });
         Ok(())
     }
 

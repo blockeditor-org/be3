@@ -492,6 +492,15 @@ impl Root {
         }
     }
 
+    /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
+    /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
+    /// on it, it is stepped for it.
+    pub fn ask_close(&self) {
+        if self.shared.core.borrow_mut().ask_close() {
+            ring(self.shared.id);
+        }
+    }
+
     /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
     /// it showed (its `generation` is ignored: the root counts the changes). If the root waits on
     /// it and it changed, it is stepped for it.
