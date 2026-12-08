@@ -212,7 +212,11 @@ block) is busy too, but reading one again after the server answered it (once thi
 creation or move reaches the server, on a new connection, or for a change the server pushed)
 keeps showing what it held, so, like sending the outbox and asking the server for a block's
 revisions, it counts as unsynced instead (below), and a connection that silently stops answering
-does not hold up `settle` with it. A command that needs the server still runs in the
+does not hold up `settle` with it. Every other request the block client sends the server
+keeps the host busy, named, until it is answered or the connection is declared lost (its ping
+unanswered, about 25 s after a silent drop), as does a task of the block store's yet to start
+and send its own; requests started inside `be_block_client::out_of_step` (sending the outbox,
+reading listings and revisions) count as unsynced instead. A command that needs the server still runs in the
 block store's loop, so the commands queued behind it keep the host busy until it is answered or
 the connection is declared lost; the busy reason names the step the loop is in. It is never
 busy on its error screen.
