@@ -13,6 +13,9 @@ const STACK_ACCOUNTS: [&str; 2] = [
     "granted/stack/accounts.sqlite3-wal",
 ];
 
+/// be-host's own accounts, in its data directory, the database or its log.
+const HOST_ACCOUNTS: [&str; 2] = ["accounts.sqlite3", "accounts.sqlite3-wal"];
+
 /// be-host lets its root grant the network, timers, files and the staged apps' type modules:
 /// the root spawns the block stack's instance with them, adds a local account through it and
 /// opens the account's organization, whose block stack the instance runs. drive's `synced`
@@ -26,19 +29,27 @@ fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_th
     // F6: the root spawns the stack's instance, starts it, adds the account through it and
     // opens its organization.
     host.key("F6");
+    // Settled and in step: the root's apps, the stack's instance among them, have nothing left to
+    // do, so closing does not race the instance starting the organization's block stack.
     host.synced();
-    let kept = STACK_ACCOUNTS
-        .iter()
-        .filter_map(|name| host.data_file(name))
-        .filter_map(|path| std::fs::read(path).ok())
-        .any(|bytes| {
-            bytes
-                .windows(STACK_ACCOUNT.len())
-                .any(|window| window == STACK_ACCOUNT.as_bytes())
-        });
+    let holds = |names: &[&str]| {
+        names
+            .iter()
+            .filter_map(|name| host.data_file(name))
+            .filter_map(|path| std::fs::read(path).ok())
+            .any(|bytes| {
+                bytes
+                    .windows(STACK_ACCOUNT.len())
+                    .any(|window| window == STACK_ACCOUNT.as_bytes())
+            })
+    };
     assert!(
-        kept,
+        holds(&STACK_ACCOUNTS),
         "the stack's instance keeps the account the root added through it in the directory be-host granted it"
+    );
+    assert!(
+        !holds(&HOST_ACCOUNTS),
+        "be-host's own accounts do not hold the account the root added through the instance"
     );
     host.close();
 }
