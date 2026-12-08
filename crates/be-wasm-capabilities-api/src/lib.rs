@@ -73,7 +73,8 @@ pub mod net {
         /// Sends one binary message, answered once it is handed to the connection.
         async fn send(&self, message: Vec<u8>) -> Result<(), String>;
         /// The next binary message, none once the socket closed, or why it failed. Pings are
-        /// answered by the host.
+        /// answered by the host. Standing: a socket listens for pushes.
+        #[standing]
         async fn next(&self) -> Result<Option<Vec<u8>>, String>;
     }
 }

@@ -11,6 +11,8 @@ pub use serde::{Serialize, de::DeserializeOwned};
 /// A protocol defined in Rust, carried in be-wasm-schema's format (be-wasm-interface).
 pub use be_wasm_interface::interface;
 pub use be_wasm_schema::ZeroesOnDrop;
+/// What an interface's schema says of each method: its id, name and `OpKind`.
+pub use be_wasm_schema::interface::{Method, OpKind};
 
 pub mod access;
 
@@ -21,6 +23,8 @@ pub mod ids;
 pub mod local;
 
 pub mod net;
+
+pub mod open;
 
 pub mod wire;
 

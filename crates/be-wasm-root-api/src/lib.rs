@@ -391,6 +391,7 @@ pub mod host {
         /// notices are, so a root asks with 0 first and then with the generation
         /// each answer gave, and hears each change as it happens rather than
         /// asking again for it.
+        #[standing]
         async fn notices(seen: u64) -> ShownNotices;
         /// The person dismissed the notice `id`, or did what it offered (copied
         /// its report, opened its link), which the root did with its own host
@@ -437,6 +438,7 @@ pub mod host {
         /// `now`, so it sends the whole history again, up to 2880
         /// points (two days), about 115 KB: small for a debug panel watched only
         /// while open, so no deltas.
+        #[standing]
         async fn memory_history(seen: u64) -> MemoryMinutes;
         /// Whether the root shows the host's statistics now. The host measures
         /// what only they need (its memory, sampled every few seconds) only while
@@ -448,9 +450,11 @@ pub mod host {
         /// `seen`, as `notices` answers: at once for any other generation, such
         /// as 0. They change only while the root watches them
         /// (`watch-statistics`).
+        #[standing]
         async fn statistics(seen: u64) -> HostStatistics;
         /// The screen lock, once it differs from the generation `seen`, as
         /// `notices` answers: at once for any other generation, such as 0.
+        #[standing]
         async fn lock(seen: u64) -> LockState;
         /// Locks the session now, as the person asked (a shortcut, a menu); a host
         /// that cannot lock changes nothing. It answers at once; the change
@@ -477,10 +481,12 @@ pub mod host {
         /// Whether the person's changes are saved, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other
         /// generation, such as 0.
+        #[standing]
         async fn saving(seen: u64) -> SavingState;
         /// Whether the host asks the person to keep display settings, once it
         /// differs from the generation `seen`, as `notices` answers: at once for
         /// any other generation, such as 0.
+        #[standing]
         async fn displays(seen: u64) -> DisplayState;
         /// The person kept (`keep`) or reverted the display settings of `round`,
         /// or the time to answer ran out (not kept), which the host does; an
@@ -490,6 +496,7 @@ pub mod host {
         /// What the host and its block stack show the person, once it differs
         /// from the generation `seen`, as `notices` answers: at once for any
         /// other generation, such as 0.
+        #[standing]
         async fn core(seen: u64) -> HostView;
         /// The person asked `command` of the block stack, which the host does. It
         /// answers at once; what changes reaches `core`. A command naming what
@@ -532,6 +539,7 @@ pub mod host {
         /// generation `seen`, as `notices` answers. A root that reaches the
         /// stack through its instance holds them there (`be3:stack`'s
         /// `hold-settings`).
+        #[standing]
         async fn settings_blocks(seen: u64) -> HostSettingsBlocks;
         /// Applies `kind` as the stack's instance holds it (`be3:stack`'s
         /// `held-settings`, which a root that reaches the stack through its
@@ -570,11 +578,13 @@ pub mod host {
         /// generation, such as 0. A root that reaches the stack through its
         /// instance asks it instead (`be3:stack`'s `block-types`), until the
         /// root always does (plans/host_as_platform_adapter.md, step 8).
+        #[standing]
         async fn block_types(seen: u64) -> BlockCatalog;
         /// The editors of the programs the host lists, once they differ from
         /// the generation `seen`, as `notices` answers: the root adds them to
         /// the stack's catalog it tells every app it embeds, which reads its
         /// block types' names and icons from it.
+        #[standing]
         async fn program_editors(seen: u64) -> ProgramEditors;
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it.

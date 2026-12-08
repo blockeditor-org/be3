@@ -1430,9 +1430,11 @@ pub mod stack {
         async fn stop();
         /// Whether the person's changes are saved, once it differs from the
         /// generation `seen`: at once for any other generation, such as 0.
+        #[standing]
         async fn saving(seen: u64) -> SavingState;
         /// What the stack shows the person, once it differs from the generation `seen`: at once for
         /// any other generation, such as 0.
+        #[standing]
         async fn core(seen: u64) -> CoreView;
         /// Does what the person asked; what it changed `core` shows. It answers at once. A command
         /// naming what the view no longer lists (it went while the person was asked) changes
@@ -1448,6 +1450,7 @@ pub mod stack {
         async fn make_secret(command: SecretCommand) -> Option<CoreSecret>;
         /// The stack's notices, once they differ from those of the generation `seen`: at once for
         /// any other generation, such as 0.
+        #[standing]
         async fn notices(seen: u64) -> ShownNotices;
         /// The person dismissed the notice `id`, or did what it offered, which the root did: the
         /// stack lets it go, and an account's notice from the server it dismisses there too. A
@@ -1477,6 +1480,7 @@ pub mod stack {
         async fn block_names(blocks: Vec<BlockId>) -> Vec<Option<String>>;
         /// The catalog of the apps staged on this device, once it differs from the generation
         /// `seen`: at once for any other generation, such as 0.
+        #[standing]
         async fn block_types(seen: u64) -> BlockCatalog;
         /// The blocks quick open offers for `text`: those the graph holds whose names match it,
         /// those open in an editor first, then the search index's hits in content, once the
@@ -1509,6 +1513,7 @@ pub mod stack {
         async fn hold_settings(kind: SettingsKind, blocks: SettingsBlocks);
         /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
         /// any other generation, such as 0.
+        #[standing]
         async fn held_settings(kind: SettingsKind, seen: u64) -> HeldLayers;
         /// Writes `writes` in order, each to the layer it names, or to the other while only that
         /// has a block: kept until the layer's block holds them, and sent again over what it
@@ -1534,6 +1539,7 @@ pub mod stack {
         /// The editors the stack wants run with no view, once they differ from the generation
         /// `seen`: at once for any other generation, such as 0. The root spawns each one's app,
         /// opens it (`open-headless`), and lets go of it once it is listed no more.
+        #[standing]
         async fn headless(seen: u64) -> HeadlessEditors;
         /// Opens the headless editor `key` (`headless`) in the app the root spawned as
         /// `instance`, which runs its app, as `open-editor` opens one with a view: the root runs
