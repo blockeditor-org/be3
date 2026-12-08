@@ -77,7 +77,7 @@ jobs:
     name: ci
     runs-on: ubuntu-24.04
     env:
-      # The build server: NativeLink on a Hetzner server, behind Caddy (guides/build_server.md).
+      # The build server: Buildbarn on a Hetzner server, behind Caddy (guides/build_server.md).
       # BE3_NL_TOKEN is Caddy's token, which is what lets a build use the server. It is on this job
       # alone, because it runs the pull request's code and a build can read it; a pull request from a fork
       # sees an empty value, and the server refuses its build.

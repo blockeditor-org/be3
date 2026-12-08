@@ -3,7 +3,7 @@
 Every buck2 action runs on a remote execution server or on this machine. `BE3_BUILD_SERVER`
 picks where, or else the first line of `~/.config/be3/build-server`; at a terminal with neither,
 `./scripts/buck` asks and saves the answer (delete the file to be asked again). Otherwise it is
-`nl.be3.pfg.pw`, the NativeLink server below. CI sets `BE3_BUILD_SERVER=nl.be3.pfg.pw` in
+`nl.be3.pfg.pw`, the Buildbarn server below. CI sets `BE3_BUILD_SERVER=nl.be3.pfg.pw` in
 .github/workflows/ci.yml.
 
 The build server is slow enough that verify builds only what its tests and lints need: Linux,
@@ -19,8 +19,8 @@ release is built from (guides/bootstrap.md).
 
 | `BE3_BUILD_SERVER` | Where | Key |
 |---|---|---|
-| `nl.be3.pfg.pw` (default, and CI's) | our NativeLink server on one Hetzner machine, behind Caddy (below) | Caddy's token, `BE3_NL_TOKEN` |
-| `custom` | a NativeLink server of your own at `host:port`, dialed directly, without TLS | none |
+| `nl.be3.pfg.pw` (default, and CI's) | our Buildbarn server on one Hetzner machine, behind Caddy (below) | Caddy's token, `BE3_NL_TOKEN` |
+| `custom` | a remote execution server of your own at `host:port`, dialed directly, without TLS | none |
 | `local` | this machine, with no build server (guides/running/local_buck2.md) | none |
 
 `custom`'s address is `BE3_BUILD_SERVER_ADDRESS` or the saved file's second line. Each server
@@ -38,15 +38,20 @@ server it is.
 
 ## nl.be3.pfg.pw
 
-One Hetzner CPX62 (16 shared AMD EPYC Genoa vCPUs, 32 GB, 601 GB of local disk, in Helsinki, €111 a month) runs
-NativeLink's cache, scheduler and worker as one process, inside the image `worker_properties` names, so the worker
-hardlinks inputs from the same store clients upload to and nothing crosses a network between them. The machine is the
-NixOS configuration `build` in servers/ (`servers/build`, guides/servers.md), deployed like any other server; NativeLink
-is its release binary, pinned there, run in the action image by Docker. Its log is `journalctl -u nativelink`.
+One Hetzner CPX62 (16 shared AMD EPYC Genoa vCPUs, 32 GB, 643 GB of local disk, in Helsinki, €111 a month) runs
+Buildbarn: `bb-storage`, the cache and the front end every call reaches, which passes Execute and WaitExecution on to
+`bb-scheduler`; `bb-worker`, which takes actions from the scheduler, builds each one's input root by hardlinking from
+a file cache of its own that it fills from bb-storage, and uploads the outputs; and `bb-runner`, which runs the action
+inside the image `worker_properties` names, in a directory it shares with the worker. Each is a container of
+Buildbarn's release image, pinned by digest, run by Docker on the host's network, listening on 127.0.0.1; the runner's
+container is the action image, with `bb_runner` copied in from Buildbarn's installer image. The machine is the NixOS
+configuration `build` in servers/ (`servers/build`, guides/servers.md), deployed like any other server; Buildbarn's
+configurations are `buildbarn.nix`. Their logs are `journalctl -u bb-storage` (and `bb-scheduler`, `bb-worker`,
+`bb-runner`).
 
 - **The front door** is Caddy on port 443 (`Caddyfile`), with a Let's Encrypt certificate it gets
   itself for nl.be3.pfg.pw. It answers 401 to any request without `Authorization: Bearer TOKEN` and forwards the rest
-  to NativeLink on 127.0.0.1 over cleartext HTTP/2. The token is `NL_TUNNEL_TOKEN` in `/var/lib/nl-secrets/caddy.env` on
+  to bb-storage on 127.0.0.1 over cleartext HTTP/2. The token is `NL_TUNNEL_TOKEN` in `/var/lib/nl-secrets/caddy.env` on
   the server, made once when the server first starts and kept there.
 - **The key** is that token: `BE3_NL_TOKEN`, `.nl-token` at the checkout's root or `~/.config/be3/nl-token`, asked
   for at a terminal. CI has it as the secret `BE3_NL_TOKEN`. buck2 reaches the server directly over TLS; behind an HTTPS proxy, through the relay.
@@ -58,7 +63,7 @@ is its release binary, pinned there, run in the action image by Docker. Its log 
   POST and down by one long GET, both of which the proxy passes along as they come. Each is replaced every 4 minutes,
   under the proxy's five-minute cut, from where the other side got to, and the relay asks `/__be3-tunnel/status` about
   once a second how far the server got, so that each side can forget what the other has. Caddy passes
-  `/__be3-tunnel/*` to re-relay's `tunnel-server` (`nl-tunnel.service`), which joins each tunnel to NativeLink.
+  `/__be3-tunnel/*` to re-relay's `tunnel-server` (`nl-tunnel.service`), which joins each tunnel to bb-storage.
   `BE3_NL_TUNNEL=0` sends each call as its own request instead, to compare.
 - **Measuring the way.** Every 30 s the relay writes each gRPC method's count and times, and each tunnel's bytes and
   requests, to `target/re-relay.log`; the tunnel-server logs the most bytes that queued behind each GET
@@ -67,22 +72,26 @@ is its release binary, pinned there, run in the action image by Docker. Its log 
   when the proxy holds a stream back, and one streaming POST, whose lines arrive late when it collects a body first.
 - **In a cloud session** the proxy adds `Authorization: Bearer TOKEN` for the host nl.be3.pfg.pw as a network secret,
   and the session's environment sets `BE3_BUILD_SERVER=nl.be3.pfg.pw` and no key, so buck2 sends no header.
-- **Storage** is the server's own disk, which survives a reboot: the CAS keeps up to 270 GB
-  (`/var/lib/nativelink/cas`) and the action cache 2 GB, each evicting the least recently used. The CAS's limit counts
-  only `cas/content`: NativeLink also keeps a mode-0555 copy of each blob an action takes as an executable in
-  `cas/content.exec`, which the limit does not see and which can grow as large again, so the limit is under half the
-  disk. Nothing is copied
-  elsewhere: a lost server means a new one and a cold cache, whose first `./scripts/verify` took 30 minutes, most of it
-  the client uploading toolchain archives. buck2 remembers for hours which blobs the server holds (the relay for ten
-  minutes, and less once the server says one is missing), so after emptying the cache by hand restart every client's
-  daemon (`./scripts/buck kill`).
+- **Storage** is the server's own disk, which survives a reboot, under `/var/lib/buildbarn`: bb-storage's CAS keeps up
+  to 450 GB and its action cache 4 GB (`storage/`), each one file of blocks that fills as it is used, and the worker's
+  file cache 60 GB (`worker/cache`). bb-storage writes into its newest blocks, and reading a blob in its oldest copies
+  it forward; when the newest are full, the oldest block is dropped whole, so what is read stays and what is not goes,
+  about in the order it was last used. It keeps where its blocks are across a restart. An action result whose outputs
+  are gone answers NOT_FOUND, so buck2 runs the action again. Nothing is copied elsewhere: a lost server means a new one
+  and a cold cache, whose first `./scripts/verify` took 30 minutes, most of it the client uploading toolchain archives.
+  buck2 remembers for hours which blobs the server holds (the relay for ten minutes, and less once the server says one
+  is missing), so after emptying the cache by hand restart every client's daemon (`./scripts/buck kill`).
 - **One worker runs 16 actions**, one per vCPU. A rustc runs many threads, so a full queue keeps the load far above 16
-  (up to 280), and a lone tail action, such as the last big compile or link, gets all 16 vCPUs.
-- **CI waits behind everyone else.** Among actions waiting for a slot NativeLink runs the highest priority first, then
-  the oldest. CI's builds send -1 and everything else 0 (`REMOTE_PRIORITY`, buck/platforms/profile.bzl), so a merge
-  queue's actions never hold up a person's or an agent's. The priority is in the request, not the action, so it changes
-  no cache key. NativeLink does not raise the priority of an action it is already running for CI when an agent asks
-  for the same one, so that agent waits as CI would.
+  (up to 280), and a lone tail action, such as the last big compile or link, gets all 16 vCPUs. The worker's platform
+  is `worker_properties`; buck2 names it only in each action's Command, which the scheduler does not read, so the
+  scheduler gives every action that platform (`platformKeyExtractor.static`).
+- **Builds share the worker, and CI's take what is left.** The scheduler keeps a queue per buck2 command (its
+  `tool_invocation_id`, which bb-storage passes on with buck2's RequestMetadata), and a free slot goes to the command
+  with the fewest actions running, each command's share weighed by its priority, lower first: 2^0.01 a step. CI's
+  builds send 1000 and everything else 0 (`REMOTE_PRIORITY`, buck/platforms/profile.bzl), so an agent's
+  `./scripts/test` started during a verify, or during a merge queue's build, gets slots as soon as some free. The
+  priority is in the request, not the action, so it changes no cache key. When two commands ask for one action, it
+  runs once for both.
 - **Only the merge queue's last entry is built.** Every merge queue run shares one concurrency group in
   `.github/workflows/ci.yml`, and the newest cancels the rest: its merge group holds every entry ahead of it. The
   queue is set not to require every entry's checks to pass, so when it passes, the entries ahead merge with it.
@@ -102,11 +111,12 @@ Caddy lets a browser through when it holds the cookie `be3_dash=NL_DASH_TOKEN` (
 
 - **The machine**: node_exporter's CPU by mode (steal is a shared vCPU given to another machine), pressure (the share of
   time something waited for a CPU, memory or the disk), memory and swap, disk and network.
-- **The build server**: `nl-stats.py` counts the actions running, one directory each under `/var/lib/nativelink/run`,
-  every 5 s, for node_exporter's textfile collector. NativeLink sends its own metrics over OTLP to 127.0.0.1:4317 (it
-  always tries), where the OpenTelemetry Collector (`otel-collector.yaml`) keeps them for Prometheus, minus a series
-  per action digest: queue depth and queue time, actions finished, each action's peak memory, CAS reads and bytes.
-  Prometheus keeps a year of both (`/var/lib/nl-prometheus`).
+- **The build server**: Prometheus scrapes each Buildbarn component's metrics (ports 9980 to 9983, labelled
+  `component`): actions running and queued, from the scheduler's counts of actions entering and leaving each stage
+  (it has no gauge of either), queue time, actions finished, each action's peak memory as the runner measured it, CAS
+  reads, misses and bytes, and how far back the cache reaches (the age of the last block bb-storage dropped).
+  Prometheus keeps a year of these and the machine's (`/var/lib/nl-prometheus`), NativeLink's from before Buildbarn
+  among them.
 - **Builds**: every build sends a record when buck2 finishes (crates/be-lib-build-record, from buck2's event log) to
   `/__be3-stats/build` with the build token, when it built on a named server: be-tool-verify for `./scripts/verify` and
   `./scripts/ci`, and the bootstrap for `./scripts/test` and `./scripts/buck` build, run (before the program starts),
@@ -127,9 +137,8 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   what finished cached. Failing every time means the server is down or overloaded. The proxy
   also cuts every call after five minutes; the relay then repeats the `Execute`, which joins the
   running action (`broke off ..., making it again` in its log), and buck2 sees nothing.
-- **`action input missing from CAS`** (`not found in either fast or slow store`), or **`Action ... is missing from
-  CAS; client should re-upload it and retry`**: the server lost a blob that a client remembers it holding. Two
-  layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
+- **`Failed to obtain input file ...: Record not found`**, or another `Record not found` from the server: it lost a blob
+  that a client remembers it holding. Two layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
   NOT_FOUND, it forgets the blobs the server named (or, when it named none, all it remembered), logging `forgot ...`
   with the digests and why. buck2's daemon does not: it keeps its own record of what `FindMissingBlobs` answered for
   12 hours (fixed in its gRPC client; no buckconfig option bounds it), never forgets on a refused `Execute`, and so

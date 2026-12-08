@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""The build server's records of builds, and its count of running actions (nl-stats.service).
+"""The build server's records of builds (nl-stats.service).
 
-- POST /__be3-stats/build (Caddy checks the token and forwards it here) takes the JSON record
-  crates/be-lib-build-record makes of each build (guides/build_server.md, The dashboard), and stores it in
-  /var/lib/nl-stats/builds.db, which Grafana reads (grafana-datasources.yaml).
-- Every 5 s it counts the actions running on the worker, one directory each under /var/lib/nativelink/run, and
-  writes the count where node_exporter's textfile collector reads it, as nl_actions_running.
+POST /__be3-stats/build (Caddy checks the token and forwards it here) takes the JSON record crates/be-lib-build-record
+makes of each build (guides/build_server.md, The dashboard), and stores it in /var/lib/nl-stats/builds.db, which
+Grafana reads (grafana-datasources.yaml).
 
 Python's standard library only, so nothing is installed for it.
 """
@@ -13,14 +11,10 @@ Python's standard library only, so nothing is installed for it.
 import json
 import os
 import sqlite3
-import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LISTEN = ("127.0.0.1", 50080)
 DATABASE = "/var/lib/nl-stats/builds.db"
-RUN = "/var/lib/nativelink/run"
-TEXTFILE = "/var/lib/prometheus/node-exporter/nl.prom"
 MAX_BODY = 8 << 20
 
 SCHEMA = """
@@ -146,21 +140,6 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def count_running():
-    while True:
-        try:
-            running = sum(1 for entry in os.scandir(RUN) if entry.is_dir())
-            partial = TEXTFILE + ".tmp"
-            with open(partial, "w") as file:
-                file.write("# HELP nl_actions_running Actions running on the worker, of its 16 slots.\n")
-                file.write("# TYPE nl_actions_running gauge\n")
-                file.write(f"nl_actions_running {running}\n")
-            os.replace(partial, TEXTFILE)
-        except OSError:
-            pass
-        time.sleep(5)
-
-
 def main():
     os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
     with connect() as database:
@@ -169,7 +148,6 @@ def main():
         if "cpu_seconds" not in {row[1] for row in database.execute("PRAGMA table_info(actions)")}:
             database.execute("ALTER TABLE actions ADD COLUMN cpu_seconds REAL")
     os.chmod(DATABASE, 0o644)
-    threading.Thread(target=count_running, daemon=True).start()
     ThreadingHTTPServer(LISTEN, Handler).serve_forever()
 
 
