@@ -7,7 +7,7 @@ use be_sdk_api::VersionCommand;
 /// the server silent, every frame would otherwise take the whole budget.
 #[test]
 fn a_stopped_clocks_frame_waits_for_no_command_held_for_the_server() {
-    let harness = Harness::relayed();
+    let harness = Harness::relayed().on_driven_clock();
     harness.connect();
     let versioned = start_versioning("hello\n");
     show_version(

@@ -571,7 +571,7 @@ const BELOW_TRIES: usize = 3;
 
 /// How long a read of an access log before a write may take before what was kept of it is
 /// used instead (`Peer::bounded_read`).
-const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+pub const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How many drains in a run try an edit again while the log its keys are judged by stays short
 /// of a lowering this device sent, or unsure of one, before setting it aside

@@ -901,6 +901,14 @@ pub struct Shared {
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
     pub(crate) not_yet: HashSet<Uuid>,
+    /// The moments on the stack's clock at which the page's waits on the worker's answers give
+    /// up (`wait_for_answer`), while they wait: what a test moves a manual clock past
+    /// (`tests::wait_out`).
+    #[cfg(test)]
+    pub(crate) answer_waits: Vec<Duration>,
+    /// How many of those waits ended.
+    #[cfg(test)]
+    pub(crate) answer_waits_ended: u64,
     pub seen: crate::Seen,
     /// The last `Seen` the worker handed over, which the next update says what changed since
     /// (`seen::publish`); `None` until the first, which goes whole.
