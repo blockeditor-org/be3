@@ -207,9 +207,9 @@ pub fn shown() -> Vec<Notice> {
     notices().shown.clone()
 }
 
-/// Lets go of every notice, and of the account notices dismissed here: what a test that starts
-/// a host of its own begins from, since they are one per process and outlive the stack that
-/// showed them.
+/// Lets go of every notice, and of the account notices dismissed here: what a test, or a
+/// session of be-host (crates/be-host/src/sessions.rs), that starts a host of its own begins
+/// from, since they are one per process and outlive the stack that showed them.
 pub fn clear() {
     let mut notices = notices();
     notices.shown.clear();
