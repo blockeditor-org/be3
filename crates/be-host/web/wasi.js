@@ -433,8 +433,12 @@ export function environ_get() {
     return SUCCESS;
 }
 
-// The furthest the monotonic clock read, which it never reads behind.
+// The furthest the monotonic clock read, which it never reads behind, and how
+// far ahead of the page's clock it runs once a held clock is let go: as far as
+// it was held ahead, so it runs on from there rather than standing still.
 let monotonicRead = 0;
+let monotonicOffset = 0;
+let wasHeld = false;
 
 export function clock_time_get(clockId, precision, resultPointer) {
     // Clock ids: 0 realtime, 1 monotonic. Both are reported in nanoseconds.
@@ -445,7 +449,12 @@ export function clock_time_get(clockId, precision, resultPointer) {
     const held = globalThis.be3HeldClock;
     let milliseconds = Date.now();
     if (clockId !== 0) {
-        monotonicRead = Math.max(monotonicRead, held ?? performance.timeOrigin + performance.now());
+        const real = performance.timeOrigin + performance.now();
+        if (wasHeld && held == null) {
+            monotonicOffset = Math.max(monotonicOffset, monotonicRead - real);
+        }
+        wasHeld = held != null;
+        monotonicRead = Math.max(monotonicRead, held ?? real + monotonicOffset);
         milliseconds = monotonicRead;
     }
     view().setBigUint64(resultPointer, BigInt(Math.round(milliseconds * 1e6)), true);

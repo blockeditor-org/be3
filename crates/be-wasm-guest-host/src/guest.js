@@ -145,6 +145,8 @@ export function runtime(post) {
     // a step of the guest's own when what they wait on arrives.
     let capabilities = null;
     let hostStep = false;
+    // Whether the instance was granted timers, so follows the clock the page holds.
+    let timersGranted = false;
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
 
@@ -264,8 +266,9 @@ export function runtime(post) {
     // The capabilities shim, staged beside the extension that links the guest, for an instance
     // its spawner granted any (`data.grants`).
     async function grant(data) {
+        timersGranted = Boolean(data.grants?.timers);
         if (!data.grants) return;
-        if (data.grants.timers) holdClock(data.grants.heldClock ?? null);
+        if (timersGranted) holdClock(data.grants.heldClock ?? null);
         const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
         const shim = await import(url);
         await shim.default();
@@ -325,7 +328,7 @@ export function runtime(post) {
                     guest.exports.app_step();
                     report("stepped", performance.now() - started);
                 } else if (data.kind === "clock") {
-                    if (capabilities) holdClock(data.held);
+                    if (timersGranted) holdClock(data.held);
                 } else if (data.kind === "shutdown") {
                     if (guest.exports !== null) guest.exports.app_shutdown();
                     self.close();
