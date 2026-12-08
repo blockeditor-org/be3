@@ -222,3 +222,8 @@ Each fails a whole `./scripts/verify` when it flakes.
   (December 2026, before and after the root's animation-frame fix). Lead: under `step on`, the
   root's `paintings` answer waits for a root step that sometimes never comes. Done when: the
   missing step is found and fixed, and the test passes 100 stressed runs.
+- **`be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization`**
+  (crates/be-host-tests, in `:test-shared-base-2`). It failed two verifies in a row in December
+  2026 with "the painting is not settled" at its second `paint 'Dialog "Agents"'`, after `wait not
+  #editor.loading`, and then passed alone and in its group. Done when: what was still arriving is
+  found and waited on, and the test passes 100 stressed runs in its group.
