@@ -173,8 +173,8 @@ struct RootShell {
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
-    /// The layers of the root's last frame in the host's one window, which drive's `hit` reads
-    /// as the root's router hits them.
+    /// The layers of the root's last frame in the host's one window, kept while drive automates
+    /// the window, whose `hit` names the topmost layer under a point and its placers.
     layers: be_lib_layers::WindowLayers,
     /// The windows' input since the root was last handed it, each in its window's points, with
     /// when the platform sampled it, if it said, and the files dragged over the window from
@@ -837,7 +837,9 @@ impl RootShell {
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
         };
         // The host has one window, which the list names as none.
-        if let Some(main) = list.windows.iter().find(|window| window.window.is_none()) {
+        if context.drive().automated()
+            && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
+        {
             self.layers.clone_from(main);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -1134,32 +1136,30 @@ impl beui::native::Program for RootShell {
         Some(serving::running(&self.editors))
     }
 
-    /// The layer of the root's a press at `at` lands on, as its router hits its last layer list,
-    /// and each that placed it, innermost first: where it shows in the window and its surface.
+    /// The topmost of the root's layers under `at` in its last layer list, and each that placed
+    /// it, innermost first: where each shows in the window and its surface. It reads the layers
+    /// alone, not the claims, cameras and captures the root's router also weighs.
     fn hit(&self, at: beui::Pos2) -> Option<String> {
-        use be_lib_input_router::HitTest;
-        let Some(mut layer) = self.layers.hit(at) else {
+        let placed = self.layers.placed_at(at);
+        if placed.is_empty() {
             return Some("no layer of the root's is there\n".to_owned());
-        };
-        let mut lines = String::new();
-        let mut seen = Vec::new();
-        while let Some(shown) = self.layers.layer(layer).filter(|_| !seen.contains(&layer)) {
-            seen.push(layer);
-            let bounds = shown.transform.bounds(shown.clip);
-            lines.push_str(&format!(
-                "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
-                bounds.min.x,
-                bounds.min.y,
-                bounds.width(),
-                bounds.height(),
-                shown.surface
-            ));
-            match shown.input.placer {
-                Some(placer) => layer = placer,
-                None => break,
-            }
         }
-        Some(lines)
+        Some(
+            placed
+                .iter()
+                .map(|shown| {
+                    let bounds = shown.transform.bounds(shown.clip);
+                    format!(
+                        "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
+                        bounds.min.x,
+                        bounds.min.y,
+                        bounds.width(),
+                        bounds.height(),
+                        shown.surface
+                    )
+                })
+                .collect(),
+        )
     }
 
     fn connected(&self) -> Option<bool> {

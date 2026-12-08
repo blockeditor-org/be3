@@ -3,8 +3,11 @@
 //! nodes. Given a hit test, it routes a window's raw input to the surface each event is for, in
 //! that surface's own coordinates: a press captures the pointer until every button lifts, hover
 //! follows the surface under the pointer, wheel and pinch go to the outermost placer whose
-//! surface grants it the gesture there, a finger landing for an outer claim takes the earlier
-//! fingers with it, keys go to the focus except the chords the compositor intercepts (a key's
+//! surface grants it the gesture there, a press goes to the outermost placer that claims it
+//! while the modifiers held are (`HitTest::claims`, the desktop's Super+drag), a surface hears
+//! the modifiers held before a press, a release, a pen's touch or a wheel reaches it when they
+//! are not what it last heard, a finger landing for an outer claim takes the earlier fingers
+//! with it, keys go to the focus except the chords the compositor intercepts (a key's
 //! release going where its press went), and the
 //! pointer lock and a drag between surfaces follow the focus and the pointer.
 //!
@@ -175,6 +178,10 @@ pub struct Router<T> {
     /// release wherever the focus has gone since.
     keys: Vec<(Key, Option<T>)>,
     carry: Option<Carry<T>>,
+    /// The modifiers each surface last heard held, as be-host's `Replay` keeps them for each
+    /// view: one not listed heard none. A surface pressed, or scrolled, while it heard others
+    /// hears the ones held first (`restate`), whether or not it has the keyboard.
+    heard: Vec<(T, Modifiers)>,
 }
 
 impl<T> Default for Router<T> {
@@ -194,6 +201,7 @@ impl<T> Default for Router<T> {
             locked: None,
             keys: Vec::new(),
             carry: None,
+            heard: Vec::new(),
         }
     }
 }
@@ -412,6 +420,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
         match input {
             Input::Focus(focused) => {
                 if !focused {
+                    if let Some(had) = self.focused {
+                        self.heard.retain(|(held, _)| *held != had);
+                    }
                     self.unlock_into(&mut out);
                     self.end_gesture();
                     // Every surface lets go of the keys it held when the window loses the
@@ -425,6 +436,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
             Input::Modifiers(modifiers) => {
                 self.modifiers = modifiers;
                 self.to_focus(Input::Modifiers(modifiers), &mut out);
+                if let Some(focused) = self.focused {
+                    self.note_heard(focused, modifiers);
+                }
             }
             // Escape puts a carry down where it was picked up, as a drag board's cancel does: the
             // surface it was over hears it left, the press that carried it ends nowhere, and the
@@ -578,6 +592,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     },
                 };
                 if let Some(target) = target {
+                    self.restate(target, &mut out);
                     let input = scaled_deltas(input, test.scale(target));
                     out.push(Routed::Input { target, input });
                 }
@@ -623,6 +638,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     PenPhase::Move => self.moved(test, Pointer::Pen, pos),
                 };
                 if let Some(target) = target {
+                    if matches!(phase, PenPhase::Down(_) | PenPhase::Up(_)) {
+                        self.restate(target, &mut out);
+                    }
                     deliver(test, target, Input::Pen { phase, pos, pen }, pos, &mut out);
                 }
             }
@@ -765,6 +783,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             self.end_gesture();
         }
         self.entered.retain(|entered| *entered != target);
+        self.heard.retain(|(held, _)| *held != target);
         self.presses.retain(|press| press.target != Some(target));
         for (_, holder) in &mut self.keys {
             if *holder == Some(target) {
@@ -812,6 +831,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     self.press_focus(test, target, out);
                 }
                 self.entered(target);
+                self.restate(target, out);
                 deliver(test, target, input, at, out);
             }
             return;
@@ -851,6 +871,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             false => test.hit(at),
         };
         if let Some(target) = target {
+            self.restate(target, out);
             deliver(test, target, input, at, out);
         }
         if !self.pressing(Pointer::Mouse) {
@@ -990,21 +1011,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 target: had,
                 input: Input::Focus(false),
             });
+            // What it heard was for while it had the keyboard.
+            self.heard.retain(|(held, _)| *held != had);
         }
         if let Some(target) = target {
             out.push(Routed::Input {
                 target,
                 input: Input::Focus(true),
             });
-            // It hears the modifiers held as it takes the keyboard, as a platform tells a window
-            // it focuses: a press that moves the keyboard with Super held (the desktop's
-            // Super+drag) reaches it with Super.
-            if self.modifiers.any() {
-                out.push(Routed::Input {
-                    target,
-                    input: Input::Modifiers(self.modifiers),
-                });
-            }
         }
     }
 
@@ -1014,6 +1028,33 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 target,
                 input: Input::PointerUnlocked,
             });
+        }
+    }
+
+    /// Notes that `target` heard `modifiers` held.
+    fn note_heard(&mut self, target: T, modifiers: Modifiers) {
+        self.heard.retain(|(held, _)| *held != target);
+        if modifiers.any() {
+            self.heard.push((target, modifiers));
+        }
+    }
+
+    /// Tells `target` the modifiers held now unless they are what it last heard, before a
+    /// press, a release, a pen's touch or a wheel reaches it: a surface without the keyboard (a
+    /// popup, the on-screen keyboard, a window claiming Super+drag) hears them as be-host's
+    /// `Replay` tells a view.
+    fn restate(&mut self, target: T, out: &mut Vec<Routed<T>>) {
+        let heard = self
+            .heard
+            .iter()
+            .find(|(held, _)| *held == target)
+            .map_or(Modifiers::NONE, |(_, heard)| *heard);
+        if heard != self.modifiers {
+            out.push(Routed::Input {
+                target,
+                input: Input::Modifiers(self.modifiers),
+            });
+            self.note_heard(target, self.modifiers);
         }
     }
 

@@ -115,8 +115,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   words of their own: quote a target that contains them.
 - `hit TARGET` says what a press there would reach, innermost first, and what it would dismiss:
   use it when a press goes to the wrong place. It sees the host's document only; be-host under a
-  root answers instead with the root's layer a press lands on and each that placed it
-  (`Program::hit`), as the root's router hits them.
+  root answers instead with the topmost of the root's layers under the point and its placers
+  (`Program::hit`), not weighing the claims, cameras and captures the root's router also does.
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.

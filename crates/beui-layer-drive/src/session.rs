@@ -84,7 +84,7 @@ Reading the program:
   comps [--internals]       component tree, optionally including component internals
   hit TARGET                what a press at TARGET would reach: the Interactives along its path,
                             the components that made them and what each handles; under a root,
-                            the root's layer it lands on and each that placed it
+                            the topmost of the root's layers there and its placers
   actions [all]             the actions the command palette would list (all: every one)
   act ID [PANE]             run the action ID as the command palette would, in PANE's app when given
   a11y TARGET               the node a screen reader would act on, and the actions it offers
