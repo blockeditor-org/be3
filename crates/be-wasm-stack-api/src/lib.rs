@@ -1673,22 +1673,25 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    // Each names the root's instance the editor runs in and `app`, the staged app the stack
+    // opened the editor in, which the root checks the instance runs, refusing the call
+    // (`denied`) if it does not.
     pub trait Services {
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
         /// `FilePick`, once picked.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
+        async fn pick_file(instance: u64, app: String, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
         /// `FileSave`.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
+        async fn save_file(instance: u64, app: String, file: Vec<u8>) -> Vec<u8>;
         /// Opens `url` in the person's browser, as an app's link. It answers at once.
-        async fn open_link(instance: u64, url: String);
+        async fn open_link(instance: u64, app: String, url: String);
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
-        async fn copy(instance: u64, items: Vec<Vec<u8>>);
+        async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);
     }
 }
 

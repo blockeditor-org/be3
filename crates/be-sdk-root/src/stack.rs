@@ -321,12 +321,26 @@ impl Stack {
     }
 
     /// Does what the instance asked of the platform with the root's own host, each for the
-    /// root's instance its editor runs in, whose app the host knows: a file picked or saved
+    /// root's instance its editor runs in, whose app the host knows, once the root checked that
+    /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
     /// at once. Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
+        // A call naming an instance that does not run the app it says is refused: the root
+        // serves the instance only the apps it opened editors in.
+        let (instance, app) = match &call {
+            services::Call::PickFile { instance, app, .. }
+            | services::Call::SaveFile { instance, app, .. }
+            | services::Call::OpenLink { instance, app, .. }
+            | services::Call::Copy { instance, app, .. } => (*instance, app.clone()),
+        };
+        if !crate::embedded::runs(instance, &app) {
+            let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
+            self.0.connection.borrow_mut().complete(op, outcome);
+            return;
+        }
         let Some(place) = Desk::take(&self.0.desk) else {
             let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
             self.0.connection.borrow_mut().complete(op, outcome);
@@ -339,6 +353,7 @@ impl Stack {
                     instance,
                     filter,
                     reply,
+                    ..
                 } => {
                     let picked = host::pick_file(instance, filter).await;
                     Box::new(move |connection: &mut Connection| match picked {
@@ -350,6 +365,7 @@ impl Stack {
                     instance,
                     file,
                     reply,
+                    ..
                 } => {
                     let saved = host::save_file(instance, file).await;
                     Box::new(move |connection: &mut Connection| match saved {

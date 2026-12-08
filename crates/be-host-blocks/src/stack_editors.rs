@@ -304,7 +304,10 @@ impl StackEditors {
         use be_wasm_stack_api::services::guest as services;
         let free = be_wasm_stack_api::MAX_SERVICE_REQUESTS.saturating_sub(self.asking.get());
         for (id, editor, asked) in self.services.take(free) {
-            let Some(instance) = self.instance_of(editor) else {
+            let Some((instance, app)) = self.instance_of(editor).and_then(|instance| {
+                let app = self.served.get(&instance)?.app_id().to_owned();
+                Some((instance, app))
+            }) else {
                 self.services.closed(editor);
                 continue;
             };
@@ -313,18 +316,18 @@ impl StackEditors {
             be_wasm_ops::guest::spawn(async move {
                 let answer = match asked {
                     Asked::PickFile(filter) => {
-                        Some(services::pick_file(instance, be_sdk_api::ops::encode(&filter)).await)
+                        Some(services::pick_file(instance, app, be_sdk_api::ops::encode(&filter)).await)
                     }
                     Asked::SaveFile(file) => {
-                        Some(services::save_file(instance, be_sdk_api::ops::encode(&file)).await)
+                        Some(services::save_file(instance, app, be_sdk_api::ops::encode(&file)).await)
                     }
                     Asked::OpenLink(url) => {
-                        let _ = services::open_link(instance, url).await;
+                        let _ = services::open_link(instance, app, url).await;
                         None
                     }
                     Asked::Copy(items) => {
                         let items = items.iter().map(be_sdk_api::ops::encode).collect();
-                        let _ = services::copy(instance, items).await;
+                        let _ = services::copy(instance, app, items).await;
                         None
                     }
                 };
