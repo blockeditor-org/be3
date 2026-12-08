@@ -10,7 +10,8 @@
 //! are written to a temporary file, synced and renamed, so a reader never sees half of one.
 //!
 //! Nothing is precompiled: the cache is filled on the device by running, never by the build or
-//! shipped (the host tests are handed one their build made by running a host; crates/be-host-tests).
+//! shipped. The host tests keep none: a shared host keeps what it compiled in memory instead
+//! (`engine::keep_compiled`).
 
 use std::{
     cell::RefCell,

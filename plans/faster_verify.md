@@ -12,30 +12,29 @@ The goal is 210 s for that edit on the same server, with no more capacity: about
 seconds. Steps 1 to 5 and 7 landed in December 2026 (guides/performance.md, What it cost in
 December 2026, has the breakdown that chose them), and host tests paint without a GPU. A verify
 that rebuilt the wasm side and be-host then took 555 s for 5,921 execution s, the host tests
-1,602 CPU s of it. What is left, by payoff:
+1,602 CPU s of it; sharing starts then took them to 1,003. What is left, by payoff:
 
 ## Steps
 
 ### 6. Host tests: share be-host's starts, then a core set
 
-The 211 host tests use about 1,600 CPU s (median 7.3 s); a test that only starts, shows the
-Files and closes uses 4.0, so starting and stopping is still about half. In November there were
-127 at a median 2.5 CPU s. First make several tests share one start (grouped by the apps they
-stage, or a reset between tests in one host); then the user chooses which tests move to
-`--thorough` so that the host tests in verify come to a few hundred seconds.
+The 211 host tests used 2,580 CPU s (median 11.7) while they drew through lavapipe under
+be-root; painting without a GPU (guides/testing_a_gui.md, 6) took them to about 1,500 (median
+6.3), and running them in groups that share one be-host (guides/testing_a_gui.md, Shared
+starts) to 1,003 in December 2026. In November there were 127 host tests at a median 2.5 CPU s.
+What is left, for the user:
 
-`on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops` uses 30 to 42 CPU s
-and fails about one run in two: offline, the host is busy loading the organization's graph for
-the whole wait. Fix the loop.
-
-### No test waits out a real-time limit
-
-be-host-stack's `FLUSH_TIMEOUT` (5 s) is measured with `Instant`, so a test that silences the
-server and then flushes or stops waits it out; measure it, and the link's `PONG_WAIT`, on the
-stack's clock so tests advance it. Tests idle for long in be-host-stack:
-`an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_not_answer` (20 s
-for 0.2 CPU s) and `in_a_guest::tests::the_stacks_instance_finds_blocks_for_quick_open` (10 s
-for 0.9). An idle test still holds a worker slot.
+- Merge tests that share a setup into scenarios (guides/performance.md, Rules already asks
+  this of new checks).
+- Keep a core set in verify and make the rest thorough.
+- Larger groups: each group pays one start alone (about 2.5 CPU s more than a shared one), so
+  the 43 groups of at most 8 could save about 40 s more as the 27 sets of apps, at the cost of
+  longer actions and larger reruns when one fails or a painting changes. Twelve sets have one
+  test each and share nothing.
+- A cheaper session. In a session of a shared host, instantiating the apps against their
+  libraries is about 8% of the CPU (`ProcessImports`, `ProcessExports` and import wrappers,
+  for every export of every library), the block stack's worker 7%, and the apps' own work and
+  the root's most of the rest.
 
 ### Not worth doing now
 

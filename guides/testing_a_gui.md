@@ -369,13 +369,36 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   which has every library once for all of them. Staging a host per test with its own binary and
   libraries took 800 MB each.
 - Each file under src/tests/ is its own `:test-<file>` (`run_apart`), which `./scripts/test`
-  picks by name; it runs its one test with `--exact`, so the name `./scripts/test` adds as a
-  filter runs nothing else.
-- These tests take a second or two each and run in parallel, each as its own action, so a
-  failing test loses only its own paintings. Use them for what only the host shows; test an
-  editor's own behaviour in its crate. Each costs the build server about 2.5 CPU seconds, and a
-  change to be-host or to any app it names reruns it (guides/performance.md, Keeping verify
-  cheap).
+  picks by name; it runs its one test with `--exact`, in a be-host of its own, so the name
+  `./scripts/test` adds as a filter runs nothing else.
+- Use them for what only the host shows; test an editor's own behaviour in its crate. A change
+  to be-host or to any app a test names reruns it (guides/performance.md, Keeping verify cheap).
+
+### Shared starts
+
+Verify, and buck2 test of `:test`, run the host tests in groups rather than one by one: the
+tests that stage the same apps, `GROUP` (8) at most to a group, are one action,
+`:test-shared-<apps>-<n>` (crates/be-host-tests/apps.bzl), which runs them one after another
+against one be-host. A start costs about the same whatever the test does next (V8 compiling the
+apps' and libraries' modules, reading and checking them), so a group pays it once; in December
+2026 that took the host tests from 1,485 CPU s to 1,003.
+
+- `BE3_DRIVE_SHARED=1` (the group's environment) makes `Driven` run each start of be-host as a
+  session of a be-host it keeps between starts (crates/be-tool-drive/src/shared.rs), which
+  be-host runs with `BE3_HOST_SESSIONS` (crates/be-host/src/sessions.rs): each session has its
+  own data, environment, log, drive socket and thread, as a process would, and the process keeps
+  every module it compiled (`be_wasm_host::keep_compiled`). A test that starts several hosts at
+  once (devices) gets a host each; a restart runs on the host the test ran on. A host whose
+  session did not end cleanly is killed, never reused.
+- What be-host keeps per process outlives a session: keep per-host state in the host (its
+  `HostCore`) or on its thread, or let go of it as a session starts (`forget_last_session` in
+  sessions.rs, which clears the notices, the desktop flag and the cut blocks).
+- A test that passes alone but fails in its group depends on what a test before it left:
+  run the group, `./scripts/test //crates/be-host-tests:test-shared-<apps>-<n>`, then narrow
+  it down from the group's `[command]` (buck/dev/test.bzl) with fewer of its `--exact` names;
+  libtest runs them in the order of their names.
+- A group fails as a whole and keeps none of its paintings, and a painting that changed reruns
+  the whole group (`_again` in buck/dev/test.bzl), so groups stay small.
 
 ### Devices of one account
 
