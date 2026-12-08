@@ -215,6 +215,14 @@ impl Backend {
         self.worker.as_ref().is_none_or(Worker::settled)
     }
 
+    /// The awaited ops open between the host and the app, by method (`Worker::awaited`).
+    pub(super) fn awaited(&self) -> Vec<String> {
+        self.worker
+            .as_ref()
+            .map(Worker::awaited)
+            .unwrap_or_default()
+    }
+
     pub(super) fn took(&mut self) -> Option<StepTime> {
         self.worker.as_mut()?.take_took()
     }

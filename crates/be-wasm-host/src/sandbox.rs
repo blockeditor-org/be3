@@ -349,6 +349,11 @@ impl Instance {
             .or_else(|| self.interfaces().unsettled)
     }
 
+    /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
+    pub fn awaited(&self) -> Vec<String> {
+        self.worker.awaited()
+    }
+
     /// Whether its steps have finished, having heard what its worker finished since: none is in
     /// flight, steps it woke itself for included (its step right after a layout), and no frames
     /// wait for one, or it stopped. What a host whose clock is stopped waits for before its next

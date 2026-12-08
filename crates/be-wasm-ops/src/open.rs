@@ -3,7 +3,7 @@
 //! the executor). It reads each frame's head as it passes, never what the frame carries.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind};
 
@@ -38,7 +38,22 @@ impl Kinds {
     pub fn kind(&self, id: MethodId) -> OpKind {
         self.method(id).map_or(OpKind::Awaited, |method| method.op)
     }
+
+    /// Makes `self` the process's table (`installed`): a host installs every interface it relays
+    /// once, as it starts. Method ids are the repository's (`interfaces.lock`), apart across all
+    /// its interfaces, so one table serves every channel. A second install is ignored.
+    pub fn install(self) {
+        let _ = INSTALLED.set(Arc::new(self));
+    }
+
+    /// The process's table (`install`), or an empty one (every op awaited) while none is: a
+    /// channel opened before the install keeps the empty one.
+    pub fn installed() -> Arc<Kinds> {
+        INSTALLED.get().cloned().unwrap_or_default()
+    }
 }
+
+static INSTALLED: OnceLock<Arc<Kinds>> = OnceLock::new();
 
 /// An op started and not yet answered.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,5 +111,16 @@ impl OpenOps {
     /// The open ops that hold up settle.
     pub fn awaited(&self) -> impl Iterator<Item = (OpId, Open)> + '_ {
         self.open().filter(|(_, open)| open.kind == OpKind::Awaited)
+    }
+
+    /// The methods of the awaited ops, by name (`package/interface#method`), or by id for one of
+    /// an interface the table does not list: what a busy reason names.
+    pub fn awaited_names(&self) -> Vec<String> {
+        self.awaited()
+            .map(|(_, open)| match open.named {
+                Some(method) => method.name.to_owned(),
+                None => format!("method {:#x}", open.method),
+            })
+            .collect()
     }
 }

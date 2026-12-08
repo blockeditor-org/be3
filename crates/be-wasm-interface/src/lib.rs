@@ -24,7 +24,7 @@
 //! A method marked `#[standing]` starts ops that never hold up settle
 //! (`be_wasm_ops::OpKind::Standing`): a watch answering once something changes, a socket's next
 //! message. Every other method's are awaited, but for a resource's constructor, whose op is open
-//! for as long as the resource lives, and a latest-value watch's `next`, which are standing by
+//! for as long as the resource lives, and a `*Watch` resource's `next`, which are standing by
 //! what they are. A host relaying frames finds each op's kind in `METHODS`
 //! (`be_wasm_ops::open`). Arguments and answers travel in
 //! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
@@ -525,11 +525,14 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     };
     let named = methods.iter().map(|method| {
         let (constant, full) = (&method.constant, &method.full);
-        let standing = method.standing
-            || matches!(method.answer, Answer::Made)
-            || watched
-                .iter()
-                .any(|(_, _, next, _)| std::ptr::eq(*next, method));
+        // A `*Watch` resource's `next` answers once what it watches changes, whatever its
+        // constructor takes.
+        let watch_next = method.ident == "next"
+            && method
+                .resource
+                .as_ref()
+                .is_some_and(|resource| resource.to_string().ends_with("Watch"));
+        let standing = method.standing || matches!(method.answer, Answer::Made) || watch_next;
         let op = match standing {
             true => quote!(Standing),
             false => quote!(Awaited),

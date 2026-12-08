@@ -936,6 +936,24 @@ impl Server {
         })
     }
 
+    /// The awaited ops open between the guest and the instances it serves (`Instance::awaited`),
+    /// each named by its instance's staged app's id and its method: work one owes the other.
+    pub fn awaited(&self) -> Vec<String> {
+        self.instances
+            .values()
+            .flat_map(|served| {
+                let name = served.app.as_deref().unwrap_or("a module from bytes");
+                served
+                    .instance
+                    .as_ref()
+                    .map(Instance::awaited)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |method| format!("{name} awaits the answer to {method}"))
+            })
+            .collect()
+    }
+
     /// The instances it serves whose steps have not finished (`Instance::steps_finished`), named
     /// by their staged app's id. Natively only: the page never waits for an instance.
     #[cfg(not(target_arch = "wasm32"))]

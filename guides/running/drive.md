@@ -202,6 +202,13 @@ stopped and `step on`, a test steps frame by frame with commands (The clock, bel
 (`--timeout=SECONDS`) and names what kept the program busy.
 
 A program has settled once a frame asks for no other and `Program::busy` gives no reason.
+Under the root (be-host's default), what runs as wasm reports itself: be-host is busy while an
+instance or app has a step to run or running, while an op between two of them, or between one
+and the host, is awaited and unanswered (named by who it is between and its method,
+`package/interface#method`; a standing op, a watch or a stream that answers when something
+changes, never counts: `#[standing]`, plans/a_deterministic_test_host.md, Settled, from the
+executor), and while a sleep of an instance the root granted timers is due on the frame clock.
+What be-host does natively says its own reasons, as below.
 be-host is busy while an app starts, owes a frame or has unanswered input, while an editor on
 screen waits for content (its own block's, or a block it watches beside it, such as the text
 app's view state: one that is offline and not cached keeps `settle` waiting), while an account

@@ -110,6 +110,9 @@ type PasteReply = Reply<Option<Vec<u8>>, be_wasm_ops::wire::Schema>;
 struct Core<G> {
     guest: G,
     connection: Connection,
+    /// The ops the root and its host started of each other and have had no answer to, read
+    /// from the frames between them (`awaited`).
+    ops: be_wasm_ops::open::OpenOps,
     sandbox: Server,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
     deadlines: Vec<Reply<(), be_wasm_ops::wire::Schema>>,
@@ -460,6 +463,7 @@ impl<G: Inline> Core<G> {
         let mut core = Self {
             guest,
             connection: Connection::new(Side::Host),
+            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
             sandbox,
             deadlines: Vec::new(),
             drawing: None,
@@ -1322,6 +1326,18 @@ impl<G: Inline> Core<G> {
     /// the root and the host, either way (`relay`, `take_forwarded`), the root has yet to be
     /// stepped with what its sandbox's `poll` or a relay answered it, or an instance has frames
     /// to step through or a step under way (`Server::unsettled`).
+    /// The awaited ops open between the root and its host, and between the root and the
+    /// instances it spawned, each named by who it is between and its method: work one owes
+    /// another (plans/a_deterministic_test_host.md, Settled, from the executor).
+    fn awaited(&self) -> Vec<String> {
+        self.ops
+            .awaited_names()
+            .into_iter()
+            .map(|method| format!("the root and its host await the answer to {method}"))
+            .chain(self.sandbox.awaited())
+            .collect()
+    }
+
     fn apps_unsettled(&self) -> Option<&'static str> {
         if !self.relaying.is_empty() {
             return Some("frames the host relayed wait for the root to take them");
@@ -1485,6 +1501,9 @@ impl<G: Inline> Core<G> {
             return Ok(false);
         }
         self.unstepped = false;
+        for frame in &frames {
+            let _ = self.ops.relayed(frame);
+        }
         self.guest.deliver(frames);
         self.guest.step()?;
         self.received()?;
@@ -1496,6 +1515,7 @@ impl<G: Inline> Core<G> {
         // Every frame is zeroed, those after one that did not decode too.
         let mut frames = be_wasm_ops::ZeroedFrames(self.guest.take_outbound());
         for frame in &mut frames.0 {
+            let _ = self.ops.relayed(frame);
             let received = self.connection.receive(frame);
             // What it carried (a password) lives on only in what it was decoded into, whether
             // it decoded or not.
