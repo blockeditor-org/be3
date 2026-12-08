@@ -35,6 +35,9 @@
 //! the focus for its password field and gives it back once unlocked; it intercepts none of its
 //! own keys then, only the F5 test fixture (`UNLOCKS_TWICE`). F7 (`DESCRIBES_AN_INVALID_TREE`)
 //! makes it describe its window in an update to its tree that is not one, which stops it.
+//! Otherwise, while its host asks, its tree is a window listing as labels the markers it said
+//! through its host (`CORE_SHOWS`, `SESSION_SHOWN` and the rest, also opened as pages), which a
+//! host test waits on.
 //! Its field hands what was typed to the host to check (`host.unlock`), cleared as it does, and
 //! shows why the host refused it. F4 (`LOCKS_SESSION`) asks the host to lock the session.
 //! A frame at `CLOSES` lets go of the app, which stops it. The window's input is routed by the
