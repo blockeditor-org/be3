@@ -14,7 +14,7 @@ fn new_session(host: &mut HostTest, chip: &str) {
 fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
     let hit = host.run(&["hit", &format!("{x},{y}")]);
     hit.lines()
-        .find(|line| line.trim_start().starts_with("interactive at"))
+        .find(|line| line.starts_with("layer at"))
         .unwrap_or_default()
         .trim()
         .to_owned()
@@ -23,7 +23,6 @@ fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
 #[test]
 fn a_window_over_a_tab_docked_on_the_desktop_draws_above_it() {
     let mut host = HostTest::start(Options {
-        own_ui: true,
         desktop: true,
         ..Options::default()
     });
