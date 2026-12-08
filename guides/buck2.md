@@ -214,7 +214,7 @@ left running in its process group, and ends the output with the CPU the test's p
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless a worker ran it and
 the build server caches the result (`supports_test_execution_caching`), and brings back no
 files, so each `:test` also has `[run]`, the same command as an action, cached like any other;
-`./scripts/verify` builds those (a `run_apart` test's are its parts'). Each also has `[command]`, a JSON
+`./scripts/verify` builds those (a `run_apart` test's are its parts', or its groups'). Each also has `[command]`, a JSON
 file of the launcher, the command and the environment with all they name, for a tool that runs
 the test itself, as be-tool-local's `stress` does. `./scripts/test` runs `buck2 test` with
 `-- --test-arg --nocapture NAME` (`--test-arg` takes everything after it) and an `--event-log`,
@@ -268,7 +268,9 @@ test the accepted paintings (`hidden`), which it compares in-process to pass or 
   one test of its own name, as `./scripts/verify`'s split leaves it. The crate's `:test` is then no
   test of its own under `buck2 test`, which runs its parts instead (buck2's `tests` attribute), so
   `buck2 test //crates/be-host-runtime:test` runs them side by side rather than every file in one
-  process, which outlasts buck2 test's time limit.
+  process, which outlasts buck2 test's time limit. `groups` gathers parts into `:test-<group>`s,
+  each running its files in one process, one after another, which `:test` and verify then run in
+  place of the parts (crates/be-host-tests' shared starts, guides/testing_a_gui.md).
 - Tests that draw (beui-renderer-wgpu, be-host-wayland, beui-platform-drm, ...) use lavapipe from
   `third-party/sysroot:amd64-test` (`amd64-xr` adds Monado). The workers replace `LD_LIBRARY_PATH`, so a
   test's `env` that names it reaches the test through the launcher's `--library-path`.

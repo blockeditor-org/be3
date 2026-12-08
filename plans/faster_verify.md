@@ -16,17 +16,22 @@ has the breakdown that chose them). What is left, by payoff:
 ### 6. Host tests: fewer starts, cheaper starts
 
 The 211 host tests used 2,580 CPU s (median 11.7) while they drew through lavapipe under
-be-root; painting without a GPU (guides/testing_a_gui.md, 6) took them to 1,780 (median 8.3),
-and a test that only starts, shows the Files and closes from 6.4 to 4.0, so starting and
-stopping is still about 850 s. In November there were 127 host tests at a median 2.5 CPU s.
-Choices, for the user:
+be-root; painting without a GPU (guides/testing_a_gui.md, 6) took them to about 1,500 (median
+6.3), and running them in groups that share one be-host (guides/testing_a_gui.md, Shared
+starts) to 1,003 in December 2026. In November there were 127 host tests at a median 2.5 CPU s.
+What is left, for the user:
 
 - Merge tests that share a setup into scenarios (guides/performance.md, Rules already asks
   this of new checks).
 - Keep a core set in verify and make the rest thorough.
-- Make the start cheaper. Of a start's CPU, V8 compiling functions lazily is about 20%,
-  validating modules 8%, decoding and instantiating 10%, all for the same libraries in every
-  test.
+- Larger groups: each group pays one start alone (about 2.5 CPU s more than a shared one), so
+  the 43 groups of at most 8 could save about 40 s more as the 27 sets of apps, at the cost of
+  longer actions and larger reruns when one fails or a painting changes. Twelve sets have one
+  test each and share nothing.
+- A cheaper session. In a session of a shared host, instantiating the apps against their
+  libraries is about 8% of the CPU (`ProcessImports`, `ProcessExports` and import wrappers,
+  for every export of every library), the block stack's worker 7%, and the apps' own work and
+  the root's most of the rest.
 
 ### 8. Type crates compiled twice for wasm
 

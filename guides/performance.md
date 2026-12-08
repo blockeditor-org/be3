@@ -397,9 +397,10 @@ embedded server.
   be-host, its root nor its apps draw through lavapipe (guides/testing_a_gui.md, 6); only a test
   that reads pixels or shows textures asks for one (`Options::gpu`). Under be-root that took
   a start-and-close test from 6.4 to 4.0 CPU s.
-- **Each start is paid per test.** A host test's be-host start costs under a second; a web host
-  test's server, Caddy, Chromium and sign-in about 30 CPU s. Put a new check into an existing
-  scenario when it needs the same setup.
+- **Each start is paid per test.** A web host test's server, Caddy, Chromium and sign-in cost
+  about 30 CPU s. A host test's be-host start costs about 4 CPU s alone, and about 3 less
+  as a session of a shared host after the first in its group (guides/testing_a_gui.md, Shared
+  starts). Put a new check into an existing scenario when it needs the same setup.
 - **Optimise what a test runs a lot, not the test.** Hot dependencies are compiled optimised in
   dev builds (`[profile.dev.package]` in Cargo.toml: the ciphers, Argon2). A generic function
   is compiled at the level of the crate that instantiates it, so list that crate too: with
