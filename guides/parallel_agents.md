@@ -34,23 +34,10 @@ in larger numbers.
   `outcome_branch` the session's system prompt assigns it a generated `claude/...` branch and
   forbids pushing anywhere else. Omit `permission_mode`: the child inherits the
   coordinator's, and a more permissive one is refused.
-- The first message carries the protocol; keep it word for word the same for every builder
-  and put the task after it. A child can't read the coordinator's scratchpad, so it says:
-  - The coordinator's session id (`get_session` with no id). Report with `send_message`
-    (load it first: `ToolSearch` with `select:mcp__claude-code-remote__send_message`) and
-    repeat the report as the final reply. Send it only when the task is finished or blocked,
-    never a progress note.
-  - What AGENTS.md says that this overrides: don't run `./scripts/verify` and don't open a
-    pull request. Instead, apply formatting and run the tests relevant to the change with
-    `./scripts/test`.
-  - Each task: fetch the integration branch, make the task's branch from its tip, commit,
-    and push after every commit, not only at the end.
-  - The report: the branch, its commits, which tests ran and how they came out, anything
-    left undone, and anything noticed for the backlog.
-  - Remove the step the task finishes from its plan, in the same branch. Don't write other
-    plan items; put them in the report.
-  - The known flakes, and what to do about them (below).
-  - What to do when the build server fails (below).
+- The first message points the builder at guides/parallel_agents/protocol.md, which it
+  follows, and gives the coordinator's session id (`get_session` with no id), the integration
+  branch, and the task with its branch. Keep what the protocol says in that file, not in task
+  messages. A child can't read the coordinator's scratchpad.
 - Every task message stands alone: the task, the files, what is known or ruled out and the
   decisions already made. A builder's earlier context helps but can't be relied on: after an
   automatic compaction only a summary of it is left.
@@ -126,16 +113,15 @@ that is the end of its task. So:
 
 - Every flake gets fixed. A batch may land with a failure that is a known or newly found
   flake, but the fix goes into `plans/backlog.md` and the queue at once.
-- Name each known flake in every task message, with what to do about it: if it is the only
-  failure outside the builder's crates, report it and carry on. Otherwise every builder stalls
-  on it.
+- Keep every known flake in plans/backlog.md item 60, which the protocol points builders at:
+  one that is the only failure outside a builder's crates is reported and passed over.
+  Otherwise every builder stalls on it.
 - `./scripts/test` caches results, so running a test again proves nothing about a flake; loop
   it within one run, and say how the flake was counted.
 
 ## The build server
 
-- On an outage ("service is currently unavailable", resets, dropped bootstrap downloads) a
-  builder reruns once, then commits as `wip:`, pushes, reports and stops.
+- On an outage a builder reruns once, then stops as the protocol says.
 - The coordinator reruns a failed verify once; if that fails too, it stops starting work and
   asks the user how to continue.
 - When the usage limit is reached every session stops; message each to resume after it
