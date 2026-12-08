@@ -12,7 +12,9 @@ The goal is 210 s for that edit on the same server, with no more capacity: about
 seconds. Steps 1 to 5 and 7 landed in December 2026 (guides/performance.md, What it cost in
 December 2026, has the breakdown that chose them), and host tests paint without a GPU. A verify
 that rebuilt the wasm side and be-host then took 555 s for 5,921 execution s, the host tests
-1,602 CPU s of it; sharing starts then took them to 1,003. What is left, by payoff:
+1,602 CPU s of it; sharing starts then took them to 1,003. The edit to be-wasm-schema then took
+587 s for 6,152 execution s: rustc 2,700 (linking test harnesses and programs 914, rlibs 860,
+wasm cdylibs 416, metadata 379), painting tests 2,996, other tests 383. What is left, by payoff:
 
 ## Steps
 
@@ -44,6 +46,9 @@ What is left, for the user:
   after step 1 the 32 test modules cost 330 execution s, so it would save 150 to 200 s for the
   `pub` items and white-box tests it costs. Reopen with the lint that decision names if the goal
   is still short.
+
+- Forge as rustc's codegen backend (decisions/rustc_codegens_with_llvm_not_forge.md): it
+  would save 700 to 1,000 execution s, but it miscompiled be-block-model for wasm.
 
 ### 9. Experiments
 
