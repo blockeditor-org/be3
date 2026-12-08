@@ -5,6 +5,5 @@ cargo_package()
 
 # The workspace app's block types, the folder, the workspace and the file:
 # the content as a plain library, which the editors and tests depend on, and
-# :module, the type module the app runs it in (guides/type_modules.md), which
-# only the module feature exports.
+# :module, the type module the app runs it in (guides/type_modules.md).
 type_module(module = "workspace_ui_types")

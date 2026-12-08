@@ -37,12 +37,6 @@ stack's clock so tests advance it. Tests idle for long in be-host-stack:
 for 0.2 CPU s) and `in_a_guest::tests::the_stacks_instance_finds_blocks_for_quick_open` (10 s
 for 0.9). An idle test still holds a worker slot.
 
-### 8. Type crates compiled twice for wasm
-
-Each `be-type-*` crate compiles once as a library for the apps and again as `:wasm` with its
-`module` feature: 288 s for the libraries in this run, beside their `:wasm`. After step 5 the
-second compile is cheaper; making `:module` a thin crate over the library would remove it.
-
 ### Not worth doing now
 
 - Running `run_apart` parts several to a process: a part's start costs about 0.01 s of its 0.4

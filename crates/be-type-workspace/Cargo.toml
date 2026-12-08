@@ -18,8 +18,5 @@ uuid = { workspace = true, features = ["default"] }
 [dev-dependencies]
 be-block-commit = { path = "../be-block-commit", default-features = false }
 
-[features]
-module = []
-
 [lints]
 workspace = true

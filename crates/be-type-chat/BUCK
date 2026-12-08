@@ -5,5 +5,5 @@ cargo_package()
 
 # The chat app's block type: the content as a plain library, which the editor
 # and tests depend on, and :module, the type module the app runs it in
-# (guides/type_modules.md), which only the module feature exports.
+# (guides/type_modules.md).
 type_module(module = "chat_types")

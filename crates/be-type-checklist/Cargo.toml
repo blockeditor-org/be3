@@ -17,8 +17,5 @@ uuid = { workspace = true, features = ["default"] }
 [dev-dependencies]
 pollster.workspace = true
 
-[features]
-module = []
-
 [lints]
 workspace = true

@@ -16,8 +16,5 @@ serde = { workspace = true, features = ["derive"] }
 be-lib-ui-keys = { path = "../be-lib-ui-keys" }
 uuid = { workspace = true, features = ["default"] }
 
-[features]
-module = []
-
 [lints]
 workspace = true

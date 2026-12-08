@@ -13,8 +13,5 @@ be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default"] }
 
-[features]
-module = []
-
 [lints]
 workspace = true
