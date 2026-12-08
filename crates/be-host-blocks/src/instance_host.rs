@@ -72,6 +72,14 @@ pub trait RaisedTargets {
     /// not the session's, ask the person whether to close it (`ShellDialog::Close`), as be-host
     /// asks for its own editors. Answers whether one asks.
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool;
+    /// Whether `editor` is the session's editor, the shell.
+    fn is_shell(&self, editor: (u64, u64)) -> bool;
+    /// The session's editor closed itself: the root closes the host (`closing`).
+    fn close_session(&mut self);
+    /// The editor `from` asked to close the editor showing `block`: one it placed, or any for
+    /// the shell, as be-host lets its own (`may_close`), which the root lets go of the place
+    /// of (`closing`). Answers whether one was.
+    fn close_placed(&mut self, from: (u64, u64), block: Uuid) -> bool;
 }
 
 /// Acts on `event`, which the editor `from` (the root's instance and the editor) raised: a
@@ -131,14 +139,22 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
                     targets.keep_hosting(block, keep);
                 }
             }
-            // An editor closing itself is asked about by what places it; closing the session,
-            // or another's editor, waits for the root to hear it (plans/host_as_platform_adapter.md,
-            // step 4).
+            // The session's editor closing itself closes the host, through the root; another
+            // closing itself is asked about by what places it; one closing an editor it placed,
+            // or the shell closing any, has the root let go of its place.
             BlockCommand::CloseEditor => {
-                if let Some(editor) = from
-                    && targets.block_of(editor) == Some(block)
-                    && !targets.ask_to_close(editor)
-                {
+                let Some(editor) = from else {
+                    return;
+                };
+                if targets.block_of(editor) != Some(block) {
+                    if !targets.close_placed(editor, block) {
+                        eprintln!(
+                            "be-host-stack: no editor of block {block} is one its asker may close"
+                        );
+                    }
+                } else if targets.is_shell(editor) {
+                    targets.close_session();
+                } else if !targets.ask_to_close(editor) {
                     eprintln!(
                         "be-host-stack: nothing around block {block}'s editor asks to close it"
                     );

@@ -279,7 +279,7 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
 
 ## 64. The stack's state across the root
 
-Left from plans/host_as_platform_adapter.md's step 4a (be-sdk-root's `stack.rs`, be-host's `root.rs`):
+Left from what plans/host_as_platform_adapter.md's step 4 landed before the switch (be-sdk-root's `stack.rs`, be-host's `root.rs`):
 - `reach_through` tells a newly reached instance `Lifecycle::Hurried` from a task of its own, which
   can land after an `Unhurried` `relay_lifecycle` relayed meanwhile, leaving the instance hurried.
   Done when: both are sent from one task, in order, with a test.

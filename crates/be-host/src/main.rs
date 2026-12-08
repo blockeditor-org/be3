@@ -641,6 +641,10 @@ struct HostCore {
     /// asked, until the root's host routes them (root.rs, `open_blocks`).
     #[cfg(not(target_os = "android"))]
     root_opens: Vec<(String, be_sdk_api::EditorInstanceId, BlockOpen)>,
+    /// The blocks whose editors the root's editors asked to close (`close-editor`), by the app
+    /// and instance that asked, until the root's host tells the root (`host.closing`).
+    #[cfg(not(target_os = "android"))]
+    root_closes: Vec<(String, be_sdk_api::EditorInstanceId, Uuid)>,
     /// The dialogs editors asked the shell for under a root (a share, an export), by the block
     /// each is for, until the root's host asks the shell it embeds.
     #[cfg(not(target_os = "android"))]
@@ -980,6 +984,8 @@ impl HostCore {
             root_session_pending: false,
             #[cfg(not(target_os = "android"))]
             root_opens: Vec::new(),
+            #[cfg(not(target_os = "android"))]
+            root_closes: Vec::new(),
             #[cfg(not(target_os = "android"))]
             root_dialogs: Vec::new(),
             tell_unkept_storage: false,
@@ -2407,6 +2413,19 @@ impl HostCore {
         {
             self.root_opens
                 .push((heard.app_id.clone(), heard.instance, open.clone()));
+            return;
+        }
+        // Closing an editor, the root's to do: the session's closing itself closes the host as
+        // the root's Close does, and another's the root lets go of the place of.
+        #[cfg(not(target_os = "android"))]
+        if self.under_root
+            && let be_host_runtime::InstanceEvent::Action(EditorAction::Command {
+                id,
+                command: BlockCommand::CloseEditor,
+            }) = &heard.event
+        {
+            self.root_closes
+                .push((heard.app_id.clone(), heard.instance, *id));
             return;
         }
         // The rest of what they ask (placing a block a picker made, moving, deleting, undoing,

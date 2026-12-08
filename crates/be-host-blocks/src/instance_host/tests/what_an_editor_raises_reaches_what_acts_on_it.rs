@@ -72,7 +72,11 @@ impl RaisedTargets for Targets {
     }
 
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {
-        (editor == (7, 3)).then(|| Uuid::from_u128(1))
+        match editor {
+            (7, 3) => Some(Uuid::from_u128(1)),
+            (7, 1) => Some(Uuid::from_u128(9)),
+            _ => None,
+        }
     }
 
     fn transfer(&mut self, block: Uuid, command: BlockCommand) {
@@ -81,6 +85,19 @@ impl RaisedTargets for Targets {
 
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {
         self.did.push(format!("ask to close {editor:?}"));
+        true
+    }
+
+    fn is_shell(&self, editor: (u64, u64)) -> bool {
+        editor == (7, 1)
+    }
+
+    fn close_session(&mut self) {
+        self.did.push("close the session".to_owned());
+    }
+
+    fn close_placed(&mut self, from: (u64, u64), block: Uuid) -> bool {
+        self.did.push(format!("close {block} from {from:?}"));
         true
     }
 }
@@ -152,6 +169,11 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         &mut targets,
     );
     act(
+        Some((7, 1)),
+        command(Uuid::from_u128(9), BlockCommand::CloseEditor),
+        &mut targets,
+    );
+    act(
         from,
         command(Uuid::from_u128(2), BlockCommand::Restore),
         &mut targets,
@@ -182,6 +204,8 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!("artifact {block} Regenerate"),
             format!("keep hosting {block} true"),
             "ask to close (7, 3)".to_owned(),
+            format!("close {} from (7, 3)", Uuid::from_u128(2)),
+            "close the session".to_owned(),
             format!("transfer {} Restore", Uuid::from_u128(2)),
             format!(
                 "transfer {block} Reorder {{ parent: {:?}, after: None }}",
@@ -189,6 +213,6 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             ),
             format!("redo {block}"),
         ],
-        "undo where the account may not edit, and closing or keeping hosting another's block, do nothing"
+        "undo where the account may not edit, and keeping hosting another's block, do nothing"
     );
 }
