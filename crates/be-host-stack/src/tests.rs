@@ -747,12 +747,13 @@ fn wait_out<T: Send + 'static>(wait: impl FnOnce() -> T + Send + 'static) -> T {
     assert!(!clock.is_real(), "only a test's clock can be moved on");
     let ended = with_shared(|shared| shared.answer_waits_ended).expect("the stack is running");
     let waiting = std::thread::spawn(wait);
-    let until = crate::wait_until("waiting on the worker's answer, or done", |shared| {
-        match shared.answer_waits.iter().max() {
+    let until = crate::wait_until(
+        "waiting on the worker's answer, or done",
+        |shared| match shared.answer_waits.iter().max() {
             Some(until) => Some(Some(*until)),
             None => (shared.answer_waits_ended > ended).then_some(None),
-        }
-    });
+        },
+    );
     if let Some(until) = until
         && until > clock.now()
     {

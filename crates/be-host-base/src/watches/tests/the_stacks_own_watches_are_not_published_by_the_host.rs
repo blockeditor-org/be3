@@ -7,5 +7,6 @@ use super::*;
 #[cfg(debug_assertions)]
 #[should_panic(expected = "is the block stack's to publish, through publish_stack")]
 fn the_stacks_own_watches_are_not_published_by_the_host() {
+    let _turn = crate::panic_guard::loose_panics_in_turn();
     publish::<be_sdk_api::MutesWatch>(&None);
 }
