@@ -25,7 +25,8 @@ fn an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_no
     // The block's first edit is sealed under its key, which the access logs it is judged by are
     // read for first (`Peer::bounded_read`): with the server silent, each read gives up after
     // `LOG_READ_LIMIT` on the stack's clock and the key is judged by what the device kept.
-    let handover = with_stack(|stack| std::sync::Arc::clone(&stack.handover)).expect("the stack is running");
+    let handover =
+        with_stack(|stack| std::sync::Arc::clone(&stack.handover)).expect("the stack is running");
     let mut waited_out = 0;
     runtime().block_on(async {
         while with_shared(|shared| counted(shared, block)).flatten() != Some(3) {
