@@ -1646,9 +1646,13 @@ pub mod services {
     pub trait Services {
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
         /// `FilePick`, once picked.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
         /// `FileSave`.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
         /// Opens `url` in the person's browser, as an app's link. It answers at once.
         async fn open_link(instance: u64, url: String);

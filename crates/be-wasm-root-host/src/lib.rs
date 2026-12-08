@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
+
 use be_wasm_root_api::{
     BlockCatalog, FoundApp, FrameDone, FrameRequest, Notice, ShownNotices, frames, host,
     host::HostStatistics, host::LockState, host::PowerAction, host::ProgramEditors,
@@ -1305,12 +1306,18 @@ impl<G: Inline> Core<G> {
     /// The awaited ops open between the root and its host, and between the root and the
     /// instances it spawned, each named by who it is between and its method: work one owes
     /// another (plans/a_deterministic_test_host.md, Settled, from the executor).
-    fn awaited(&self) -> Vec<String> {
+    /// `held` names a staged app a driver holds back, whose instances count as settled.
+    fn awaited(&self, held: Option<&str>) -> Vec<String> {
         self.ops
             .awaited_names()
             .into_iter()
-            .map(|method| format!("the root and its host await the answer to {method}"))
-            .chain(self.sandbox.awaited())
+            .map(|(by, method)| match by {
+                be_wasm_ops::Side::Guest => {
+                    format!("the root awaits its host's answer to {method}")
+                }
+                be_wasm_ops::Side::Host => format!("the host awaits the root's answer to {method}"),
+            })
+            .chain(self.sandbox.awaited(held))
             .collect()
     }
 

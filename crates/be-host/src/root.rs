@@ -206,6 +206,8 @@ struct RootShell {
     /// granted instance's sleep counts as work once it is due by it.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     clock_held: Option<Instant>,
+    /// The staged app a driver holds back (`drive hold`), whose instances count as settled.
+    held: Option<String>,
     /// What the editors it serves for the root watch of its own stack's published interfaces.
     served_watching: be_host_blocks::forwarded::ServedWatching,
     /// How many roots it started, which names the one it runs now.
@@ -358,6 +360,7 @@ impl RootShell {
             next: None,
             owes: Vec::new(),
             clock_held: None,
+            held: None,
             clock: FrameClock::default(),
             pass: 0,
             stopped,
@@ -517,6 +520,7 @@ impl RootShell {
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
         self.clock_held = context.clock_stopped().then(|| context.now());
+        self.held = context.drive().held();
         root.hold_clock(self.clock_held);
         let origin = *self.origin.get_or_insert_with(Instant::now);
         let since = |at: Instant| at.saturating_duration_since(origin);
@@ -989,7 +993,7 @@ impl beui::native::Program for RootShell {
             if let Some(why) = root.apps_unsettled() {
                 busy.push(format!("the root's apps are not settled: {why}"));
             }
-            busy.extend(root.awaited());
+            busy.extend(root.awaited(self.held.as_deref()));
             // A sleep counts once it is due on the frame clock: until then it is a timer, which
             // only time passing ends. On the page each worker keeps its own.
             #[cfg(not(target_arch = "wasm32"))]
