@@ -14,7 +14,8 @@ What it has beyond WebGPU is only the host's part of an app's life, in `be3:gpu`
 interface beside wasi:webgpu: the surfaces the host shows (an explicit `present`, as
 wasi:graphics-context had, and `age`), textures the host shares under an image id
 (`import-texture`). Callbacks reach a wasm app, which has no event loop of its own, as the
-canonical ABI's async delivers them (plans/be3_gpu_is_wasi_webgpu.md, step 1b).
+canonical ABI's async delivers them (plans/deferred/wasi_webgpu_async.md; until then, as
+tickets).
 
 External textures and external image copies are deferred until apps get camera access
 (plans/deferred/app_libraries.md, "External textures").

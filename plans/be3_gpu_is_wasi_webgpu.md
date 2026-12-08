@@ -39,8 +39,9 @@ allows); in a browser worker, JS functions in the instance's import object, as t
 now. No component runtime runs: the hosts lift and lower as the spec says.
 
 Today apps reach wasi:webgpu through be-wasm-ops-bindgen's local generator (be-wasm-gpu-abi's
-`generate!` with `local`), as tickets and one poll; the host behind it stays, and 1a and 1b
-replace how its calls arrive.
+`generate!` with `local`), as tickets and one poll; the host behind it stays, and 1a replaces
+how its synchronous calls arrive. The async calls keep the ticket lowering until
+plans/deferred/wasi_webgpu_async.md, set aside until WASI 0.3's async canonical ABI settles.
 
 - **1a. Synchronous calls.** Guests: upstream `wit-bindgen`, at a pinned version, over the
   pinned webgpu.wit and `be3:gpu/host`. Hosts: lifting and lowering generated from the same
@@ -54,17 +55,6 @@ replace how its calls arrive.
   encoding. Done when a guest built by wit-bindgen that passes every shape the WIT uses runs
   natively and on the web (headless Chromium), and the wat apps import the new names. Touches
   be-wasm-gpu-abi, be-wasm-gpu-guest, be-wasm-gpu-host, be-wasm-host and the web shim.
-- **1b. Async.** WASI 0.3's async funcs, `future` and `stream`, as the canonical ABI lowers
-  them: async imports answering subtasks, and the built-ins a guest imports for them (waitable
-  sets, `subtask.drop`, `stream.*` and `future.*`, `task.return`, `context.get`/`set`),
-  implemented by both hosts, enough for wasi:webgpu's async funcs (adapter and device requests,
-  `map-async`, `on-submitted-work-done`, `pop-error-scope`, async pipelines) and its
-  uncaptured-error stream. The guest runs wit-bindgen's async support beside
-  `be_wasm_ops::guest`'s executor, both driven by the guest's step; the host wakes the app when
-  anything settles, as it does for frames. Until 1b lands, the async calls keep the ticket
-  lowering, the one way an app's gpu calls differ from a component's, and be3:gpu/host's
-  surfaces and the sync calls do not wait on it. Done when no wasi:webgpu call is lowered as a
-  ticket. Depends on: 1a.
 
 ### 2. Asynchronous pipelines in the browser
 
@@ -80,6 +70,9 @@ it once wgpu can do both.
 
 External textures and `copyExternalImageToTexture` (plans/deferred/app_external_textures.md):
 when they come, they go in `be3:gpu/host`.
+
+Multiview, which WebGPU lacks and an XR guest needs (Space first, then XR apps): it goes in
+`be3:gpu/host`, designed with Space (plans/space_in_a_guest.md, step 1).
 
 Wide-gamut and HDR displays: no display the host draws on shows display-p3 or extended range
 yet, so be-wasm-gpu-host's `looks.rs` clips such a canvas to sRGB. When one does, its

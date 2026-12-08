@@ -4,8 +4,12 @@ Depends on: none at the plan level; see each step.
 
 beui's platforms become a cross-platform way to open windows and get every event, like SDL or
 GLFW, knowing nothing of beui. beui's runner becomes one program built on them; be-host's
-native shell under plans/host_as_platform_adapter.md is another, and is the reason this is
-needed: "the host keeps the platform adapters… but no widgets, text or fonts".
+native shell under plans/host_as_platform_adapter.md is another. The reason is the contract,
+not be-host's dependencies: the window interface the host serves the root guest
+(plans/host_as_platform_adapter.md step 23) and Space serves the compositor
+(plans/space_in_a_guest.md) is this contract, so every platform answers one interface the same
+way, and a feature or a fix is made once rather than per platform. Whether be-host still links
+beui afterwards is plans/host_as_platform_adapter.md step 31a's question.
 
 ## Where it stands
 
@@ -99,6 +103,7 @@ needed: "the host keeps the platform adapters… but no widgets, text or fonts".
   and beui-core uses it from there.
 - XR and drive are not runner layers. Space is the one layer left in beui's runner, for
   plans/space_in_a_guest.md to move.
+- A conformance suite checks that every platform answers the contract alike (step 11).
 - An example in the API crate opens a window and prints every event with winit, and builds for
   the web and Android. It draws nothing with beui.
 - `guides/beui/platforms.md` describes the contract, `guides/beui/programs.md` beui's runner on
@@ -144,5 +149,14 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
    Depends on: step 6.
 10. **Guides.** `guides/beui/platforms.md`, `guides/beui/programs.md`, `guides/apps/runtime.md`.
     Depends on: steps 6 to 9.
+11. **A conformance suite for the contract.** Scripted OS-level input (key presses with
+    layouts and the input method, pointer and touch, wheels in lines and pixels, touchpad
+    gestures, scale changes, window resizes and closes, clipboard round trips) goes in at each
+    platform's OS side, and the events and window reports that come out of the contract are
+    checked against one expected list, the same for every platform. Run on Linux against winit
+    under X11 and under Wayland (in a nested compositor), the web build in headless Chromium,
+    and the dummy platform; Windows, macOS and Android code is compile-checked only. A
+    difference between platforms is fixed in the platform, never by a test expecting it.
+    guides/beui/platforms.md says how to run it and add a case. Depends on: steps 5 and 7.
 
 Gamepads are not in the vocabulary; add them when a program needs them.

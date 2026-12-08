@@ -8,6 +8,11 @@ knows about VR. This is plans/host_as_platform_adapter.md's step 30, and the one
 design. Space keeps its fonts by moving: a guest links beui's wasm library like every app, and
 the host's layer list is only textures, transforms, clips and opacity.
 
+Space is a guest, rather than staying in the host, because XR apps will be guests too: what
+Space needs from the host (multiview, MSAA and mipmaps on the gpu, controller poses as input, a
+pose latched just before the submit, composition layers) is what any XR guest needs, and Space
+is its first user.
+
 be-host stops offering Space (`BEUI_LAYERS=space`, the headset) when its own UI goes
 (plans/host_as_platform_adapter.md, step 16: be-host's `src/ui` and `src/compositor` are
 deleted), and
@@ -89,13 +94,16 @@ tested headless through the simulator and a fake XR session on Linux.
    compositor (be-root) as its own provider, drives the compositor's frame as described above,
    places each of the compositor's windows as a panel from its offscreen window, and routes
    input with the router over a ray test. `render.rs` draws on be3:gpu: list what it uses
-   (mipmap generation, MSAA, multiview) and make each available through wasi:webgpu or replace
-   it. Done when: be-host runs Space over be-root in the simulator again (`BEUI_LAYERS=space` or its
-   successor), with host tests in place of the Space host tests removed with be-host's own UI,
-   and guides/beui/space.md says how. Depends on: plans/host_as_platform_adapter.md step 23,
-   and plans/be3_gpu_is_wasi_webgpu.md step 1 (guests bind wasi:webgpu through wit-bindgen,
-   async included), so the 3D view is written once against the final calls. Crates: a new Space guest
-   crate, be-host, be-wasm-root-host.
+   (mipmap generation, MSAA, multiview) and make each available to guests, through wasi:webgpu
+   where it has it and in `be3:gpu/host` where it does not (multiview), rather than working
+   around it, since XR apps will need the same. Done when: be-host runs Space over be-root in
+   the simulator again (`BEUI_LAYERS=space` or its successor), with host tests in place of the
+   Space host tests removed with be-host's own UI, and guides/beui/space.md says how. Depends
+   on: plans/host_as_platform_adapter.md step 23, and plans/be3_gpu_is_wasi_webgpu.md step 1a
+   (guests bind wasi:webgpu through wit-bindgen). Its few async gpu calls (adapter and device
+   requests, async pipelines) keep the ticket lowering until
+   plans/deferred/wasi_webgpu_async.md. Crates: a new Space guest crate, be-host,
+   be-wasm-root-host.
 2. **Chrome as beui UI.** Bars, buttons, titles, notices and cursor labels become styled
    components on Space's own offscreen windows, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
    painted shapes and own `Context` go. Done when: paintings of the chrome under two themes, from
