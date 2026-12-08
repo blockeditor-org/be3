@@ -7,7 +7,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     // A live child at the placer's left, with its menu's occluder over the child's top.
     let hole = rect((0.0, 0.0), (40.0, 80.0));
     let menu = rect((0.0, 0.0), (60.0, 20.0));
-    let Area::Region(rects) = placer_hit((100, 80), vec![(hole, vec![menu])]) else {
+    let Area::Region(rects) = placer_hit(Area::Whole, (100, 80), vec![(hole, vec![menu])]) else {
         panic!("the placer is hit around its child and over its occluder");
     };
     let hits = |at: (f32, f32)| rects.iter().any(|rect| rect.contains(pos2(at.0, at.1)));
@@ -21,9 +21,11 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     let first = rect((0.0, 0.0), (40.0, 80.0));
     let second = rect((50.0, 0.0), (90.0, 80.0));
     let band = rect((0.0, 0.0), (100.0, 20.0));
-    let Area::Region(rects) =
-        placer_hit((100, 80), vec![(first, vec![band]), (second, Vec::new())])
-    else {
+    let Area::Region(rects) = placer_hit(
+        Area::Whole,
+        (100, 80),
+        vec![(first, vec![band]), (second, Vec::new())],
+    ) else {
         panic!("the placer is hit around its children");
     };
     let hits = |at: (f32, f32)| rects.iter().any(|rect| rect.contains(pos2(at.0, at.1)));
