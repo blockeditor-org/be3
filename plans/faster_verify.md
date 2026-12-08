@@ -8,31 +8,49 @@ verify fully cached took 60 s. The build is CPU-bound: of the 875 s critical pat
 actions waiting for one of the worker's 16 slots, so wall time follows total work, about
 `execution seconds / 16`.
 
-Steps 1 to 5 landed in December 2026 (guides/performance.md, What it cost in December 2026,
-has the breakdown that chose them). What is left, by payoff:
+The goal is 210 s for that edit on the same server, with no more capacity: about 3,000 execution
+seconds. Steps 1 to 5 and 7 landed in December 2026 (guides/performance.md, What it cost in
+December 2026, has the breakdown that chose them), and host tests paint without a GPU. A verify
+that rebuilt the wasm side and be-host then took 555 s for 5,921 execution s, the host tests
+1,602 CPU s of it. What is left, by payoff:
 
 ## Steps
 
-### 6. Host tests: fewer starts, cheaper starts
+### 6. Host tests: share be-host's starts, then a core set
 
-The 211 host tests used 2,580 CPU s (median 11.7) while they drew through lavapipe under
-be-root; painting without a GPU (guides/testing_a_gui.md, 6) took them to 1,780 (median 8.3),
-and a test that only starts, shows the Files and closes from 6.4 to 4.0, so starting and
-stopping is still about 850 s. In November there were 127 host tests at a median 2.5 CPU s.
-Choices, for the user:
+The 211 host tests use about 1,600 CPU s (median 7.3 s); a test that only starts, shows the
+Files and closes uses 4.0, so starting and stopping is still about half. In November there were
+127 at a median 2.5 CPU s. First make several tests share one start (grouped by the apps they
+stage, or a reset between tests in one host); then the user chooses which tests move to
+`--thorough` so that the host tests in verify come to a few hundred seconds.
 
-- Merge tests that share a setup into scenarios (guides/performance.md, Rules already asks
-  this of new checks).
-- Keep a core set in verify and make the rest thorough.
-- Make the start cheaper. Of a start's CPU, V8 compiling functions lazily is about 20%,
-  validating modules 8%, decoding and instantiating 10%, all for the same libraries in every
-  test.
+`on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops` uses 30 to 42 CPU s
+and fails about one run in two: offline, the host is busy loading the organization's graph for
+the whole wait. Fix the loop.
+
+### No test waits out a real-time limit
+
+be-host-stack's `FLUSH_TIMEOUT` (5 s) is measured with `Instant`, so a test that silences the
+server and then flushes or stops waits it out; measure it, and the link's `PONG_WAIT`, on the
+stack's clock so tests advance it. Tests idle for long in be-host-stack:
+`an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_not_answer` (20 s
+for 0.2 CPU s) and `in_a_guest::tests::the_stacks_instance_finds_blocks_for_quick_open` (10 s
+for 0.9). An idle test still holds a worker slot.
 
 ### 8. Type crates compiled twice for wasm
 
 Each `be-type-*` crate compiles once as a library for the apps and again as `:wasm` with its
 `module` feature: 288 s for the libraries in this run, beside their `:wasm`. After step 5 the
 second compile is cheaper; making `:module` a thin crate over the library would remove it.
+
+### Not worth doing now
+
+- Running `run_apart` parts several to a process: a part's start costs about 0.01 s of its 0.4
+  (be-host-stack, measured December 2026).
+- Linking app test modules against the app's library (decisions/app_tests_compile_with_their_app.md):
+  after step 1 the 32 test modules cost 330 execution s, so it would save 150 to 200 s for the
+  `pub` items and white-box tests it costs. Reopen with the lint that decision names if the goal
+  is still short.
 
 ### 9. Experiments
 
