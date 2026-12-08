@@ -1783,11 +1783,13 @@ pub(crate) fn wants(
         SessionState::Running if !drawing => Wants::default(),
         SessionState::Running => {
             let due = pacing.drawing() && !pacing.in_flight();
-            let next = match due || pacing.animating() {
+            let next = match due {
                 true => Some(now),
-                false => pacing
-                    .wake_after(now, drawing)
-                    .map(|after| now.saturating_add(after)),
+                false => pacing.animation_frame(now).or_else(|| {
+                    pacing
+                        .wake_after(now, drawing)
+                        .map(|after| now.saturating_add(after))
+                }),
             };
             Wants {
                 next,

@@ -52,13 +52,22 @@ fn an_app_owes_its_root_only_what_is_due_now() {
     animating.need();
     asked(&mut animating);
     animating.presented(NOW, true, None, false);
+    let moved = NOW + Duration::from_millis(1);
     assert_eq!(
-        wants(&SessionState::Running, true, &animating, NOW),
+        wants(&SessionState::Running, true, &animating, moved),
         Wants {
-            next: Some(NOW),
+            next: Some(moved),
             owed: false,
         },
-        "an animating app wants its next frame at once but owes none, so its root settles"
+        "an animating app wants its next frame once the clock moved, but owes none, so its \
+         root settles"
+    );
+    let still = wants(&SessionState::Running, true, &animating, NOW);
+    assert!(
+        !still.owed && still.next.is_some_and(|next| next > NOW),
+        "while the clock stands still at the frame it drew, an animating app wants its next \
+         frame only once the clock moves, as it is asked for one, so a root under a stopped \
+         clock does not draw frame after frame at the same time: {still:?}"
     );
 
     let mut later = Pacing::default();
