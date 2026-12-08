@@ -1095,9 +1095,10 @@ pub(super) fn AgentsDialog(
 ) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.agents.clone()));
     let agents = create_memo(move || area.with(|area| area.agents.clone()));
-    // Busy while the host makes or removes one, as be-host's: not while it lists them, which
-    // shows nothing the person could wait for.
-    let busy = create_memo(move || pending.get() || area.with(|area| area.busy));
+    // Busy while the host lists, makes or removes them, as be-host's and the other lists are.
+    let busy = create_memo(move || pending.get() || area.with(|area| area.busy || !area.listed));
+    // Whether the host has answered with its list: until it has, an empty one says nothing.
+    let listed = create_memo(move || area.with(|area| area.listed));
     let error = create_memo(move || area.with(|area| area.error.clone()));
     let showing =
         create_memo(move || made.with(|made| made.as_ref().and_then(Held::agent).is_some()));
@@ -1207,8 +1208,10 @@ pub(super) fn AgentsDialog(
                         <ForEach
                             value={agents}
                             key={|agent: &AgentRow| agent.account}
-                            fallback={|| view! {
-                                <Text style=TextStyle::CAPTION>"No agents yet."</Text>
+                            fallback={move || view! {
+                                <Show value={listed}>
+                                    <Text style=TextStyle::CAPTION>"No agents yet."</Text>
+                                </Show>
                             }}
                         >|agent: ReadSignal<AgentRow>| {
                             let account = agent.with_untracked(|agent| agent.account);

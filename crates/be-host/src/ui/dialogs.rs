@@ -628,6 +628,8 @@ fn AgentsPanel(view: HostUiStore, name: Signal<String>) -> NodeId {
     let error = create_memo(move || shown.get().error);
     let created = create_memo(move || shown.get().created);
     let rows = create_memo(move || shown.get().agents);
+    // Until the host has its list, an empty one says nothing: it is busy listing them.
+    let listed = create_memo(move || !shown.get().busy);
     view! {
         <Frame>
             <List spacing=Space::Md>
@@ -642,8 +644,10 @@ fn AgentsPanel(view: HostUiStore, name: Signal<String>) -> NodeId {
                             <ForEach
                                 value={rows}
                                 key={|agent: &AgentRow| agent.account}
-                                fallback={|| view! {
-                                    <Text style=TextStyle::CAPTION>"No agents yet."</Text>
+                                fallback={move || view! {
+                                    <Show value={listed}>
+                                        <Text style=TextStyle::CAPTION>"No agents yet."</Text>
+                                    </Show>
                                 }}
                             >|agent: ReadSignal<AgentRow>| {
                                 let account = agent.with_untracked(|agent| agent.account);
