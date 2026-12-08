@@ -225,3 +225,45 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   #editor.loading`, and then passed alone and in its group. Done when: what was still arriving is
   found and waited on, and the test passes 100 runs of
   `stress --group shared-base-2`.
+- **`a_waiting_poll_settles_a_map_made_after_one_that_failed`** (crates/be-sdk, `wasm::tests`).
+  It failed a verify in December 2026 with the later map answered `Err(BufferAsyncError)`, the
+  failed map's answer, and passed alone. Done when: the waiting poll answers only the map it
+  waits for, and the test passes 200 runs.
+
+## 61. Ops, awaited and standing
+
+Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
+- A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
+  as awaited. Done when: `watched()` in both refuses such a resource with a compile error.
+- be-wasm-ops-bindgen's `standing: [...]` accepts a constructor or a watch's `next`, which
+  `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
+  its package, so two packages' same-named interfaces both match. Done when: both refused or
+  keyed by package, as the macro does.
+
+## 62. The frame clock under granted instances
+
+Left from plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
+- A guest's `thread::sleep` (`poll_oneoff` in be-wasm-host's `wasi.rs`) waits on real time while
+  its clock reads the held one. Done when: an absolute monotonic wait under a held clock returns
+  once the clock is held past it, with a test.
+- `Clock::now` locks a mutex on every WASI clock read, against the firing thread. Done when:
+  measured, and atomics used if a guest reading the clock in a loop shows it.
+- `Server::for_type_modules` builds a `Clock` it never uses, and be-wasm-sandbox-host's web
+  `milliseconds()` reads the clock twice. Done when: the clock is the root's server's alone, and
+  the web reads one instant.
+
+## 63. Children under the root
+
+Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
+- `Child::shows_frame` reads the `up` cached at the last settle, which `reconcile` now carries
+  over; `layer` is still reset there until `tell_all`. Done when: `shows_frame` reads the child's
+  hosted app directly and `layer` carries over too, or a test shows why not.
+- No test at `Children::layers`' level holds that a passive child above its placer is hit nowhere
+  and an active one keeps its occluders' cut-outs, which `layers` silently undid before. Done when:
+  such a test.
+- In `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`, the inner canvas's
+  style pill (`#infinite-canvas.selection-bar`) sits behind its tool bar in frame 0, where the own
+  UI drew it above: the canvas's ToolBar `measure(pill)` flips between Some and None while its bar
+  is a joined dock's window (be-sdk-beui's `DockedTabBody` portal), and whichever comes last sets
+  the offset. Done when: the measurement holds steady (likely beui-core dropping a portalled node's
+  placement in another window's layout pass) and the painting shows the pill above the bar.
