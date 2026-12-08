@@ -215,8 +215,9 @@ revisions, it counts as unsynced instead (below), and a connection that silently
 does not hold up `settle` with it. Every other request the block client sends the server
 keeps the host busy, named, until it is answered or the connection is declared lost (its ping
 unanswered, about 25 s after a silent drop), as does a task of the block store's yet to start
-and send its own; requests started inside `be_block_client::out_of_step` (sending the outbox,
-reading listings and revisions) count as unsynced instead. A command that needs the server still runs in the
+and send its own; requests started inside `be_block_client::out_of_step` (what keeps the device
+in step with what it holds already: sending the outbox, reading listings, revisions and trees
+again, a summary read again, catching up redactions and log heads) count as unsynced instead. A command that needs the server still runs in the
 block store's loop, so the commands queued behind it keep the host busy until it is answered or
 the connection is declared lost; the busy reason names the step the loop is in. It is never
 busy on its error screen.
