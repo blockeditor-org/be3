@@ -33,7 +33,8 @@ use beui::styled::*;
 use beui::{Align2, Direction, KeyPhase, NodeId, Pos2, Rect, vec2};
 
 use crate::{
-    APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
+    APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE,
+    DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
     OPENS_STATISTICS, ORIGIN, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR,
@@ -41,7 +42,8 @@ use crate::{
     SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY,
     STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
     STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
-    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE,
+    UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -159,7 +161,7 @@ impl Root {
                 .count();
             be_wasm_ops::guest::spawn(async move {
                 let page = format!("{CATALOG_TOLD}{generation} {programs}");
-                let _ = host::open_page(page, false).await;
+                let _ = say(page).await;
             });
         });
         Self {
@@ -225,7 +227,7 @@ impl Root {
                     break;
                 }
             }
-            let shown = host::open_page(format!("{CORE_SHOWS}{STACK_ACCOUNT}"), false);
+            let shown = say(format!("{CORE_SHOWS}{STACK_ACCOUNT}"));
             let _ = shown.await;
             // The account's organization, once listed, opens: the instance starts its block
             // stack itself, the account's secrets staying with it.
@@ -263,14 +265,14 @@ impl Root {
                     break showing;
                 }
             };
-            let _ = host::open_page(SESSION_SHOWN.to_owned(), false).await;
+            let _ = say(SESSION_SHOWN.to_owned()).await;
             // The instance names the session's block, as the graph holds it.
             let names = be_sdk_root::stack::reach()
                 .block_names(vec![showing])
                 .await
                 .expect("the stack names blocks");
             if let [Some(name)] = names.as_slice() {
-                let _ = host::open_page(format!("{SESSION_NAMED}{name}"), false).await;
+                let _ = say(format!("{SESSION_NAMED}{name}")).await;
             }
 
             // A contact link on an account with no server is refused with a notice of the
@@ -289,7 +291,7 @@ impl Root {
                     break notice;
                 }
             };
-            let _ = host::open_page(NOTICE_SHOWN.to_owned(), false).await;
+            let _ = say(NOTICE_SHOWN.to_owned()).await;
             let dismissed = be_sdk_root::stack::reach().dismiss_notice(notice.id);
             dismissed.await.expect("the stack lets the notice go");
             loop {
@@ -302,7 +304,7 @@ impl Root {
                     break;
                 }
             }
-            let _ = host::open_page(NOTICE_GONE.to_owned(), false).await;
+            let _ = say(NOTICE_GONE.to_owned()).await;
         });
     }
 
@@ -730,8 +732,53 @@ fn stack_config() -> StartConfig {
 /// Says through its host why the host's writes to its settings were not written.
 fn settings_refused(why: String) {
     be_wasm_ops::guest::spawn(async move {
-        let _ = host::open_page(format!("{SETTINGS_REFUSED}{why}"), false).await;
+        let _ = say(format!("{SETTINGS_REFUSED}{why}")).await;
     });
+}
+
+thread_local! {
+    /// The markers it said through its host (`say`), in order, which its tree lists.
+    static SAID: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// How many of them its host was last shown in its tree, while the host asks for it.
+    static DESCRIBED: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Says `marker` through its host (`host.open-page`), which its tests read (`take_pages`), and
+/// lists it in its accessibility tree, which a host test waits on (drive's `wait`).
+fn say(marker: String) -> impl std::future::Future {
+    SAID.with_borrow_mut(|said| said.push(marker.clone()));
+    host::open_page(marker, false)
+}
+
+/// Its tree, a window listing each marker it said as a label, as `frame-done.accessibility`
+/// carries it: while `describe` asks for it, whole whenever it said another or the host just
+/// began asking, and otherwise none, as nothing changed.
+fn said_tree(describe: bool) -> Option<Vec<u8>> {
+    use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+    if !describe {
+        DESCRIBED.set(None);
+        return None;
+    }
+    let said = SAID.with_borrow(Clone::clone);
+    if DESCRIBED.get() == Some(said.len()) {
+        return None;
+    }
+    DESCRIBED.set(Some(said.len()));
+    let labels = (0..said.len()).map(|index| NodeId(2 + index as u64));
+    let mut window = Node::new(Role::Window);
+    window.set_children(labels.clone().collect::<Vec<_>>());
+    let mut nodes = vec![(NodeId(1), window)];
+    for (id, marker) in labels.zip(said) {
+        let mut label = Node::new(Role::Label);
+        label.set_label(marker);
+        nodes.push((id, label));
+    }
+    Some(be_wasm_ops::encode(&TreeUpdate {
+        nodes,
+        tree: Some(Tree::new(NodeId(1))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(1),
+    }))
 }
 
 /// A window whose node lists its one child twice, encoded as `frame-done.accessibility` is.
@@ -1028,7 +1075,7 @@ impl frames::exports::Guest for Root {
             let dropped = root.let_go.borrow_mut().take_if(|before| before.dropped());
             if dropped.is_some() {
                 be_wasm_ops::guest::spawn(async {
-                    let _ = host::open_page(STACK_LET_GO.to_owned(), false).await;
+                    let _ = say(STACK_LET_GO.to_owned()).await;
                 });
             }
             if request.time == RESIZES {
@@ -1253,7 +1300,10 @@ impl frames::exports::Guest for Root {
                 cursor: requests.cursor.name().to_owned(),
                 pointer_locked: requests.pointer_locked,
                 fullscreen: false,
-                accessibility: root.invalid_tree.take().then(invalid_tree),
+                accessibility: match root.invalid_tree.take() {
+                    true => Some(invalid_tree()),
+                    false => said_tree(request.describe),
+                },
                 host_input,
             }
         })
