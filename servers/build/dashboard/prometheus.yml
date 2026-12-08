@@ -1,13 +1,15 @@
 # Prometheus (nl-prometheus.service), which keeps a year of the build server's metrics for Grafana: the machine's
-# (node_exporter) and each Buildbarn component's (the diagnostics ports in buildbarn.nix).
+# (node_exporter), re-storage's (its --metrics port, default.nix) and each Buildbarn component's (the diagnostics ports
+# in buildbarn.nix).
 global:
   scrape_interval: 10s
 scrape_configs:
   - job_name: node
     static_configs: [{ targets: ["127.0.0.1:9100"] }]
+  - job_name: re-storage
+    static_configs: [{ targets: ["127.0.0.1:9980"] }]
   - job_name: buildbarn
     static_configs:
-      - { targets: ["127.0.0.1:9980"], labels: { component: storage } }
       - { targets: ["127.0.0.1:9981"], labels: { component: scheduler } }
       - { targets: ["127.0.0.1:9982"], labels: { component: worker } }
       - { targets: ["127.0.0.1:9983"], labels: { component: runner } }

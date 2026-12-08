@@ -667,8 +667,8 @@
   {
    "id": 12,
    "type": "timeseries",
-   "title": "CAS reads not found",
-   "description": "Reads of the CAS each minute that found no blob: a client or the worker asked for something evicted or never uploaded. Nearly every read finds its blob, so a share would always show 100%.",
+   "title": "Cache misses",
+   "description": "Each minute: reads of blobs that were not held, results dropped because an output they name was evicted, and blobs evicted inside the window, which a client may still believe held because nothing older was left to evict: each of those can fail a build with `Record not found`.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -681,7 +681,7 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short",
+     "unit": "cpm",
      "custom": {
       "fillOpacity": 15,
       "lineWidth": 1,
@@ -710,8 +710,26 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(buildbarn_blobstore_blob_access_operations_duration_seconds_count{component=\"storage\",storage_type=\"cas\",backend_type=\"local_block_device\",operation=\"Get\",grpc_code=\"NotFound\"}[5m])) * 60",
-     "legendFormat": "per minute"
+     "expr": "sum(rate(re_storage_cas_reads_total{result=\"missing\"}[5m])) * 60",
+     "legendFormat": "CAS reads not found"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(rate(re_storage_action_results_dropped_total[5m])) * 60",
+     "legendFormat": "results dropped"
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(rate(re_storage_evicted_inside_window_total[5m])) * 60",
+     "legendFormat": "evicted inside the window"
     }
    ]
   },
@@ -719,7 +737,7 @@
    "id": 13,
    "type": "timeseries",
    "title": "CAS bytes",
-   "description": "Bytes read from and written to the CAS, by clients and the worker together.",
+   "description": "Bytes of blobs read from re-storage and written to it that it did not hold, by clients and the worker together.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -761,7 +779,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(buildbarn_blobstore_blob_access_operations_blob_size_bytes_sum{component=\"storage\",storage_type=\"cas\",backend_type=\"local_block_device\",operation=\"Get\"}[5m]))",
+     "expr": "sum(rate(re_storage_cas_read_bytes_total[5m]))",
      "legendFormat": "read"
     },
     {
@@ -770,7 +788,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum(rate(buildbarn_blobstore_blob_access_operations_blob_size_bytes_sum{component=\"storage\",storage_type=\"cas\",backend_type=\"local_block_device\",operation=\"Put\"}[5m]))",
+     "expr": "sum(rate(re_storage_cas_written_bytes_total[5m]))",
      "legendFormat": "written"
     }
    ]
@@ -779,7 +797,7 @@
    "id": 23,
    "type": "timeseries",
    "title": "How far back the cache reaches",
-   "description": "How long ago the block bb-storage last dropped became one of its oldest: about the longest a blob read in that time is kept. Blank until the store first fills; it starts again when bb-storage restarts.",
+   "description": "How long ago the least recently used blob of each tier was used: eviction takes replaced versions first, then blobs no result names, then current versions (guides/build_server.md, Storage).",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -821,8 +839,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "time() - (buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{component=\"storage\",storage_type=\"cas\"} > 0)",
-     "legendFormat": "CAS"
+     "expr": "re_storage_oldest_seconds{tier=\"replaced\"} > 0",
+     "legendFormat": "replaced"
     },
     {
      "refId": "B",
@@ -830,8 +848,210 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "time() - (buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{component=\"storage\",storage_type=\"ac\"} > 0)",
-     "legendFormat": "action cache"
+     "expr": "re_storage_oldest_seconds{tier=\"unnamed\"} > 0",
+     "legendFormat": "unnamed"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_oldest_seconds{tier=\"current\"} > 0",
+     "legendFormat": "current"
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "type": "timeseries",
+   "title": "Cache by tier",
+   "description": "What re-storage holds, by tier, against the size it evicts down to; the line is what was used inside the window, which eviction keeps for clients' sake.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 49
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "decbytes",
+     "custom": {
+      "fillOpacity": 15,
+      "lineWidth": 1,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "D"
+      },
+      "properties": [
+       {
+        "id": "custom.stacking",
+        "value": {
+         "mode": "none"
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "E"
+      },
+      "properties": [
+       {
+        "id": "custom.stacking",
+        "value": {
+         "mode": "none"
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_bytes{tier=\"current\"}",
+     "legendFormat": "current"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_bytes{tier=\"unnamed\"}",
+     "legendFormat": "unnamed"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_bytes{tier=\"replaced\"}",
+     "legendFormat": "replaced"
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(re_storage_window_bytes)",
+     "legendFormat": "used inside the window"
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_max_bytes",
+     "legendFormat": "size"
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "type": "timeseries",
+   "title": "Evicted",
+   "description": "Bytes evicted each hour, by tier.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 49
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "decbytes",
+     "custom": {
+      "fillOpacity": 15,
+      "lineWidth": 1,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "increase(re_storage_evicted_bytes_total{tier=\"replaced\"}[1h])",
+     "legendFormat": "replaced"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "increase(re_storage_evicted_bytes_total{tier=\"unnamed\"}[1h])",
+     "legendFormat": "unnamed"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "increase(re_storage_evicted_bytes_total{tier=\"current\"}[1h])",
+     "legendFormat": "current"
     }
    ]
   },
@@ -844,7 +1064,7 @@
     "h": 1,
     "w": 24,
     "x": 0,
-    "y": 49
+    "y": 57
    },
    "panels": []
   },
@@ -861,7 +1081,7 @@
     "h": 8,
     "w": 8,
     "x": 0,
-    "y": 50
+    "y": 58
    },
    "fieldConfig": {
     "defaults": {
@@ -913,7 +1133,7 @@
     "h": 8,
     "w": 8,
     "x": 8,
-    "y": 50
+    "y": 58
    },
    "fieldConfig": {
     "defaults": {
@@ -991,7 +1211,7 @@
     "h": 8,
     "w": 8,
     "x": 16,
-    "y": 50
+    "y": 58
    },
    "fieldConfig": {
     "defaults": {
@@ -1051,7 +1271,7 @@
     "h": 8,
     "w": 8,
     "x": 0,
-    "y": 58
+    "y": 66
    },
    "fieldConfig": {
     "defaults": {
@@ -1120,7 +1340,7 @@
    "id": 19,
    "type": "timeseries",
    "title": "Disk space",
-   "description": "bb-storage's cache is 450 GB and the worker's 60 GB, each one file or directory that fills as it is used (servers/build/buildbarn.nix).",
+   "description": "re-storage's cache evicts down to 450 GB (servers/build/default.nix) and the worker's is 60 GB (servers/build/buildbarn.nix); each fills as it is used.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -1129,7 +1349,7 @@
     "h": 8,
     "w": 8,
     "x": 8,
-    "y": 58
+    "y": 66
    },
    "fieldConfig": {
     "defaults": {
@@ -1189,7 +1409,7 @@
     "h": 8,
     "w": 8,
     "x": 16,
-    "y": 58
+    "y": 66
    },
    "fieldConfig": {
     "defaults": {
@@ -1249,7 +1469,7 @@
     "h": 8,
     "w": 12,
     "x": 0,
-    "y": 66
+    "y": 74
    },
    "fieldConfig": {
     "defaults": {
@@ -1309,7 +1529,7 @@
     "h": 8,
     "w": 12,
     "x": 12,
-    "y": 66
+    "y": 74
    },
    "fieldConfig": {
     "defaults": {
