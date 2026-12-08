@@ -250,7 +250,18 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # NAME runs; :test, which ./scripts/verify and buck2 test run, is then its
 # groups, and every file must be in one.
 def cargo_test(
-    name = "test", extra_deps = [], env = {}, paints = False, run_apart = False, run_env = {}, apart_env = {}, groups = {}, resources = [], foreign_resources = {}, labels = [], **kwargs
+    name = "test",
+    extra_deps = [],
+    env = {},
+    paints = False,
+    run_apart = False,
+    run_env = {},
+    apart_env = {},
+    groups = {},
+    resources = [],
+    foreign_resources = {},
+    labels = [],
+    **kwargs,
 ):
     crate = _crate()
     library = crate["library"]
@@ -318,10 +329,10 @@ def cargo_test(
                 args = ["--exact", "--test-threads=1"] + [tests[part] for part in entry["parts"]],
                 env = run_env | entry["env"],
                 part_of = ":" + name,
-                **test
+                **test,
             )
             together[group] = ":{}-{}".format(name, group)
-    be_test(name = name, env = run_env, parts = parts, groups = together, **test)
+    be_test(name = name, env = run_env, groups = together, parts = parts, **test)
 
 # One of the crate's [[bin]] targets: :bin, or, in a crate with several, the
 # binary's own name.

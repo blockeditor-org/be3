@@ -135,7 +135,9 @@ impl Host {
         match line.trim_end() {
             "started" => Ok(reply),
             "" => Err("the shared host ended before it started the session".to_owned()),
-            other => Err(format!("the shared host did not start the session: {other}")),
+            other => Err(format!(
+                "the shared host did not start the session: {other}"
+            )),
         }
     }
 }
@@ -159,7 +161,8 @@ impl Session {
     ) -> Result<Self, String> {
         let reused = {
             let mut idle = idle();
-            let fits = |host: &Host| host.program == program && host.libraries.as_deref() == libraries;
+            let fits =
+                |host: &Host| host.program == program && host.libraries.as_deref() == libraries;
             idle.iter()
                 .position(|host| fits(host) && Some(host.number) == before)
                 .or_else(|| idle.iter().position(fits))
@@ -204,7 +207,10 @@ impl Session {
         let _ = self.reply.get_ref().set_read_timeout(Some(timeout));
         let mut line = String::new();
         let read = self.reply.read_line(&mut line);
-        let host = self.host.take().expect("a session has its host until it ends");
+        let host = self
+            .host
+            .take()
+            .expect("a session has its host until it ends");
         match (read, line.trim_end()) {
             (Ok(_), "ended") => {
                 idle().push(host);

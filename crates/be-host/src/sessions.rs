@@ -40,7 +40,11 @@ fn read_asked(stream: &mut UnixStream) -> Result<Asked, String> {
         environment: Vec::new(),
         log: None,
     };
-    for part in text.trim_end_matches('\n').split('\0').filter(|part| !part.is_empty()) {
+    for part in text
+        .trim_end_matches('\n')
+        .split('\0')
+        .filter(|part| !part.is_empty())
+    {
         let (tag, value) = part.split_at(1);
         match tag {
             "a" => asked.arguments.push(value.to_owned()),
@@ -144,8 +148,11 @@ fn run(
         std::env::remove_var(crate::DEV_TOKEN);
     }
     let platform = std::env::var(environment::PLATFORM).ok();
-    let arguments =
-        crate::arguments::parse(&asked.arguments, platform.as_deref(), crate::arguments::LINUX)?;
+    let arguments = crate::arguments::parse(
+        &asked.arguments,
+        platform.as_deref(),
+        crate::arguments::LINUX,
+    )?;
     forget_last_session();
     // On a thread of its own, so what a session keeps per thread (the host's runtime, its
     // desk, beui's reactive graph) starts afresh, as in a process of its own. The main
