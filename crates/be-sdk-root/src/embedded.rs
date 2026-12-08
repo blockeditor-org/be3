@@ -914,12 +914,7 @@ impl Embedded {
     /// Stops the app, for `why`, as be-host's Running Apps panel kills or crashes one of its
     /// own: it is let go of at once, and stopped for `why` from then on (`failure`).
     pub fn stop(&self, why: String) {
-        let mut state = self.state.borrow_mut();
-        state.fail(why);
-        state.stop.stopped.set(true);
-        if let Some(waker) = state.stop.waker.take() {
-            waker.wake();
-        }
+        stop(&self.state, why);
     }
 
     /// Asks the app for a frame for the frame clock's `now`, if its pacing says one is due, and
@@ -2886,6 +2881,16 @@ fn tell_types() {
     }
 }
 
+/// Stops the app whose state is `state`, for `why`: its hearing lets go of the instance.
+fn stop(state: &RefCell<State>, why: String) {
+    let mut state = state.borrow_mut();
+    state.fail(why);
+    state.stop.stopped.set(true);
+    if let Some(waker) = state.stop.waker.take() {
+        waker.wake();
+    }
+}
+
 /// Hears what the root's host sends the apps it spawned (`host.forwarded`) and relays each its
 /// own, until the host stops answering.
 async fn hear_host() {
@@ -2894,8 +2899,14 @@ async fn hear_host() {
             let state =
                 RELAYS.with_borrow(|relays| relays.get(&relayed.instance).and_then(Weak::upgrade));
             // An app the root let go of is stopped: what the host still sent it goes nowhere.
-            if let Some(state) = state {
-                state.borrow_mut().relay(relayed.frames);
+            let Some(state) = state else {
+                continue;
+            };
+            state.borrow_mut().relay(relayed.frames);
+            // Its editors broke the app protocol: the stack serves them no more, and the app
+            // stops, as be-host stops an app of its own that breaks it.
+            if let Some(why) = relayed.broke {
+                stop(&state, format!("it broke the app protocol: {why}"));
             }
         }
     }

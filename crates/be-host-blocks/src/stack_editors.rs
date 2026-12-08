@@ -535,13 +535,19 @@ impl be_host_stack::instance::Editors for StackEditors {
             return;
         };
         match forwarded.receive(frames) {
-            Ok(frames) => self.relayed.push(RelayedFrames { instance, frames }),
-            // It broke the app protocol: its editors are served no more.
+            Ok(frames) => self.relayed.push(RelayedFrames {
+                instance,
+                frames,
+                broke: None,
+            }),
+            // It broke the app protocol: its editors are served no more, and the root stops it.
             Err(why) => {
-                eprintln!(
-                    "be-host-stack: the root's instance {instance} broke the app protocol: {why}"
-                );
                 self.let_go(instance);
+                self.relayed.push(RelayedFrames {
+                    instance,
+                    frames: Vec::new(),
+                    broke: Some(why),
+                });
             }
         }
     }
@@ -773,10 +779,11 @@ impl be_host_stack::instance::Editors for StackEditors {
                 relayed.push(RelayedFrames {
                     instance,
                     frames: forwarded.step(),
+                    broke: None,
                 });
             }
         }
-        relayed.retain(|app| !app.frames.is_empty());
+        relayed.retain(|app| !app.frames.is_empty() || app.broke.is_some());
         relayed
     }
 }
