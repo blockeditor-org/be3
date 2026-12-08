@@ -229,6 +229,10 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   It failed a verify in December 2026 with the later map answered `Err(BufferAsyncError)`, the
   failed map's answer, and passed alone. Done when: the waiting poll answers only the map it
   waits for, and the test passes 200 runs.
+- **`an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled`**
+  (crates/be-host-stack). It hung a verify in December 2026 (1 s of CPU in 20 minutes, waiting)
+  and passed in 1.8 s alone. Done when: what it waits on is found and made certain, and the test
+  passes 200 runs.
 
 ## 61. Ops, awaited and standing
 
