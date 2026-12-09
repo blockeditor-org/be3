@@ -177,7 +177,6 @@ mod rename_and_host_menu_children_round_trip;
 mod touch_input_round_trips;
 mod tray_messages_round_trip;
 mod view_sizes_round_trip;
-mod web_view_events_waiting_for_the_editor_fold_and_stay_bounded;
 mod wifi_messages_round_trip;
 mod window_requests_round_trip;
 mod zoom_gesture_round_trips;

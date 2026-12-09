@@ -4,7 +4,7 @@
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId, WebViewId,
+    ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId,
 };
 use be_sdk_app_host::calls::Outbound;
 use std::collections::BTreeMap;
@@ -46,8 +46,6 @@ pub struct InstanceState {
     /// The requests for renders of copied representations still waiting for an answer.
     pub renders: HashSet<u64>,
     pub next_render: u64,
-    /// The web views it asked for, which the host cannot show yet (`Serving::drive_web_views`).
-    pub unshown_web_views: Vec<WebViewId>,
     /// Where its view is, as the host last placed it (`Serving::set_view`).
     pub view: Option<EditorView>,
     /// The size it was last told it has (`editor-event.resized`).

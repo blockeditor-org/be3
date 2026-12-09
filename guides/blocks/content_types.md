@@ -173,8 +173,7 @@ How the model works:
   to the last, so an edit made since that deletes within it refuses the whole
   edit (plans/backlog.md, §53).
 
-Examples worth reading for identity: the browser tab (current page is an
-`Option<ObjectId>`, not an index), video (attached clips are objects in the
+Examples worth reading for identity: video (attached clips are objects in the
 clip's list, so cycles are refused by the model; `VideoProject::edit_for`
 turns commands into edits), the logic grid (wires stored as unit segments so a
 cut, extension and branch made at once all survive) and the canvas

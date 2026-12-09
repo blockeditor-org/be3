@@ -24,7 +24,7 @@ use be_sdk_beui::headless::{Adopted, HeadlessApp};
 use be_sdk_beui::{
     AppEditor, Artifacts, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorHost,
     EditorInstanceId, Occluder, OwnedEditor, PeerPresence, SeededContent, ShownPresence,
-    ViewChange, WebViewCommand, WebViewId,
+    ViewChange,
 };
 use beui::native::Document;
 use beui::{Input, Key, KeyChord, Modifiers, Pen, PenPhase, PointerButton, Pos2, Rect, Vec2};
@@ -116,9 +116,6 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     link: crate::link::Link,
     calls: Vec<ShellMessage>,
     extension_calls: Vec<be_sdk_api::ops::Started>,
-    /// The web views the editor shows, by their resource's op.
-    web_views: std::collections::HashMap<be_sdk_api::ops::OpId, WebViewId>,
-    web_view_commands: Vec<(WebViewId, WebViewCommand)>,
     published: std::collections::HashMap<be_sdk_api::ops::MethodId, Vec<u8>>,
     shown_catalog: Option<Catalog>,
     menu: Vec<MenuEntry>,
@@ -511,8 +508,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             link: crate::link::Link::new(INSTANCE),
             calls: Vec::new(),
             extension_calls: Vec::new(),
-            web_views: std::collections::HashMap::new(),
-            web_view_commands: Vec::new(),
             published: std::collections::HashMap::new(),
             shown_catalog: None,
             menu: Vec::new(),
@@ -1179,14 +1174,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .receive_from_peer(None, from, M::ID, message.encode());
     }
 
-    pub fn web_view_event(&mut self, web_view: WebViewId, event: be_sdk_beui::WebViewEvent) {
-        if self.web_views.values().any(|id| *id == web_view) {
-            self.wire
-                .call(INSTANCE, EditorCall::WebViewEvent { web_view, event });
-            self.send();
-        }
-    }
-
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
         let preferences = roundtrip(preferences, "the host's preferences");
         self.inbox
@@ -1578,48 +1565,18 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             | Heard::Paintings(_)
             | Heard::Unwatch(..) => return,
         };
-        let call = match shell {
-            ShellCall::WebViewNew {
-                resource, id, url, ..
-            } => {
-                self.web_views.insert(resource.op(), id);
-                self.web_view_commands.push((id, WebViewCommand::Open(url)));
-                return;
-            }
-            call => call,
-        };
-        let shown =
-            |this: &be_sdk_api::shell::embed::WebView| self.web_views.get(&this.op()).copied();
-        let (commanded, reply) = match call {
-            ShellCall::WebViewLoad { this, url, reply } => (
-                shown(&this).map(|id| (id, WebViewCommand::Load(url))),
-                reply,
-            ),
-            ShellCall::WebViewReload { this, reply } => {
-                (shown(&this).map(|id| (id, WebViewCommand::Reload)), reply)
-            }
-            ShellCall::WebViewFocusHost { this, reply } => (
-                shown(&this).map(|id| (id, WebViewCommand::FocusHost)),
-                reply,
-            ),
+        match shell {
             ShellCall::Tell {
                 reply, messages, ..
             } => {
                 let (op, outcome) = reply.answer(&());
                 self.wire.answer(op, outcome);
                 self.told_host(messages);
-                return;
             }
             call => {
                 let (op, outcome) = call.refuse(OpError::Unsupported);
                 self.wire.answer(op, outcome);
-                return;
             }
-        };
-        let (op, outcome) = reply.answer(&());
-        self.wire.answer(op, outcome);
-        if let Some(commanded) = commanded {
-            self.web_view_commands.push(commanded);
         }
     }
 
@@ -2140,10 +2097,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             } if channel == M::ID => M::decode(&payload).map(|message| (to, message)),
             _ => None,
         })
-    }
-
-    pub fn take_web_view_commands(&mut self) -> Vec<(WebViewId, WebViewCommand)> {
-        std::mem::take(&mut self.web_view_commands)
     }
 
     pub fn take_drag_accepted(&mut self) -> Option<bool> {

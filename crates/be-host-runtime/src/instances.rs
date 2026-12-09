@@ -1936,10 +1936,7 @@ impl Instances {
                 .role(instance)
                 .and_then(InstanceRole::block)
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some())
-                && !matches!(
-                    child.content,
-                    ChildContent::Block { .. } | ChildContent::WebView(_)
-                )
+                && !matches!(child.content, ChildContent::Block { .. })
             {
                 continue;
             }
@@ -2000,7 +1997,6 @@ impl Instances {
                     block: Uuid::from_bytes(*block_id),
                     request: request.clone(),
                 },
-                ChildContent::WebView(_) => continue,
             };
             if !child.rect.is_positive() && child.mode != ChildMode::Hidden {
                 continue;
@@ -2614,10 +2610,6 @@ impl Instances {
         }
     }
 
-    pub(super) fn drive_web_views(&mut self) -> Vec<Outbound> {
-        self.serving.drive_web_views()
-    }
-
     pub(super) fn set_presence_visible(
         &mut self,
         instance: EditorInstanceId,
@@ -2827,9 +2819,6 @@ impl Instances {
     }
 
     pub(super) fn shell_call(&mut self, call: ShellCall) -> bool {
-        if matches!(call, ShellCall::WebViewNew { .. }) {
-            return self.serving.web_view_new(call);
-        }
         let Some(instance) = calls::instance_of(&call) else {
             self.serving
                 .services

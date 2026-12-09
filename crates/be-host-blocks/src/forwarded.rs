@@ -425,7 +425,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
         let mut messages = self
             .serving
             .pass(&self.outside, &mut NoScreens(&self.outside));
-        messages.extend(self.serving.drive_web_views());
         for message in &mut messages {
             self.serving.translate(message, false);
         }
@@ -563,16 +562,10 @@ impl ServedWatching {
 }
 
 impl<H: ServingHost + Default> Forwarded<H> {
-    /// Fails a web view an editor opens, as be-host does, and answers what an editor tells the
-    /// shell around it, and refuses what else it asks: the root's
+    /// Answers what an editor tells the shell around it, and refuses what else it asks: the root's
     /// views take none of it yet, so what is told is dropped. Where its children take the keyboard rides on their
     /// placements (`keyboard-ask`), which the root reads itself.
     fn shell(&mut self, call: ShellCall) {
-        // A web view fails as under be-host: its editor hears so (`drive_web_views`).
-        if matches!(call, ShellCall::WebViewNew { .. }) {
-            self.serving.web_view_new(call);
-            return;
-        }
         let ShellCall::Tell { reply, .. } = call else {
             let (op, outcome) = call.refuse(OpError::Unsupported);
             self.wire.answer(op, outcome);

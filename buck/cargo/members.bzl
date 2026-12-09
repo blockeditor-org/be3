@@ -4,7 +4,6 @@
 members = [
     "crates/be-app-audio",
     "crates/be-app-boat",
-    "crates/be-app-browser-tab",
     "crates/be-app-chat",
     "crates/be-app-checklist",
     "crates/be-app-database",
@@ -163,7 +162,6 @@ members = [
     "crates/be-tool-wayland-window",
     "crates/be-type-audio",
     "crates/be-type-boat",
-    "crates/be-type-browser-tab",
     "crates/be-type-bundle",
     "crates/be-type-chat",
     "crates/be-type-checklist",

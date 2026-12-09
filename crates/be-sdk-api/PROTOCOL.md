@@ -18,7 +18,7 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   the graph, history, heads, artifact states, version control and who may
   view the editor's block, named;
 - `shell` (`shell`, with its shapes in `shell_types`): what an editor tells
-  the shell around it, its menus, children, audio, web views and creations.
+  the shell around it, its menus, children, audio and creations.
   Everything one way is a `shell-message` in a `tell`, sent once a pass in
   the order the editor made the messages, then the ones the frame works out
   from its state (menus, the card, ...) in a fixed order; what the editor
@@ -54,7 +54,7 @@ Ids and access levels come from be-wasm-ops (`ids`, `access`; `be3:shared` for t
 still in WIT), which the type-module world and `be3:gpu` use too, so an id has one shape everywhere: a
 uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
-out is an alias named `<thing>-id` (`screen-id`, `child-id`, `web-view-id`).
+out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
 It exports `app`: `resource editor`, one open editor instance,
 whose methods are what the host says to that instance and whose drop closes it:
@@ -84,8 +84,7 @@ merge by the rules beui queues a frame's input by: each pointer's moves fold int
 its latest unless the screen's window requests ask for every sample, scrolls and
 zooms fold into the last of a run, and everything else is kept in order. A watch answered
 with a list of events has a merge rule that keeps it bounded: show requests keep
-each request once, at its latest place; web-view events fold a title, address or
-failure into one of its own kind just before it and keep at most 256.
+each request once, at its latest place.
 
 The host handles the calls an app makes in the order it made them, whatever
 interface each belongs to: one heard while the host draws a frame waits for the
@@ -419,20 +418,6 @@ may ask for the list of those files, answered with every path relative to its
 data, and for one file by that path, answered with its bytes or with why they
 could not be read. An app reaches only its own data; a path that is not a
 plain relative path is refused as an ordinary failure.
-
-An editor instance may ask the host for web views, each a window of the
-operating system's own laid over the host rather than anything an app could
-draw. The instance names each view it opens with an identifier of its own,
-opens it at a URL, asks it to navigate, reload or hand the keyboard back to
-the host, and shows it by placing it as a child, like a block; a view no child
-places is hidden. The host maps the child's rectangle through the placement it
-last drew the instance's screen at, hides the view while the instance is not
-being drawn, and closes it with the instance. It reports back
-what the page does - a navigation started or finished, a history entry pushed
-or replaced, a title, a history traversal the page asked for, a window it
-wanted to open, the address the view is now at - and why anything it was asked
-for could not be done. A platform with no embedded browser answers the first
-request with that failure and nothing else.
 
 An editor instance may ask the host to hold the pointer still and hide it, so
 an editor that looks around a scene reads motion rather than a position. Only
@@ -809,8 +794,7 @@ An editor instance may embed other blocks' editors inside one of its screens.
 A frame that changes them carries, for that screen, an ordered list of the
 children it placed and the occluder rectangles declared between them, all in
 the screen's own logical coordinates. A child
-carries its own identifier, what it shows - a block and its block type, one
-of the instance's web views, a panel the host draws itself, or a window of a
+carries its own identifier, what it shows - a block and its block type, a panel the host draws itself, or a window of a
 program the host runs - the rectangle
 and clip it was placed at, the radius its corners are rounded by, whether
 it composites below or above the instance's own pixels, and whether the host
