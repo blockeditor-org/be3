@@ -78,4 +78,12 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     assert!(occluders_of(&placements, 1).is_empty());
     placements.occluders[0].after = 0;
     assert!(occluders_of(&placements, 0).is_empty());
+
+    // None hides a child placed above its placer, which shows over all the placer draws.
+    placements.occluders[0].after = 1;
+    placements.children[0].layer = ChildLayer::Above;
+    assert!(
+        occluders_of(&placements, 0).is_empty(),
+        "a child shown over the occluder keeps its presses"
+    );
 }

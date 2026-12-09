@@ -174,7 +174,8 @@ its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
 (`layout-commit.sizes`) as its status's `intrinsic`. A view's occluders give the placer the presses over the children
 placed before them; they hide a child placed below its placer only because
-the placer draws over it there. They order a view's content and nothing above
+the placer draws over it there, so under a root none hides a child placed
+`Above`, which shows over them and keeps its presses. They order a view's content and nothing above
 it: a child placed in an anchored view (a menu's or popover's, such as the add
 menu's picker) is in a layer over everything its placers hold, so no placer's
 occluder hides it, and a splitter beneath an open menu sees no hover, cursor or
