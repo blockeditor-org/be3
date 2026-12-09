@@ -147,6 +147,10 @@ impl SimHost {
             directory,
         };
         host.root.hold_clock(Some(base));
+        // Their wall clock (WASI's `REALTIME`, what commits are stamped with) runs on the held
+        // clock too, from `STARTS_AT`, not the system's.
+        host.root
+            .pin_wall_clock(Some(Duration::from_millis(STARTS_AT as u64)));
         Ok(host)
     }
 
