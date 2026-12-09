@@ -500,3 +500,22 @@ keeps its name (found porting be-root's sessions test,
 be-host-tests' `be_root_in_place_of_the_hosts_ui_opens_sessions_of_every_type_and_uses_a_profile`).
 Done when: what drops the name is found, and that test asserts the first profile keeps its name
 after a new session.
+
+## 77. A large blob's payload costs more than its reader's one copy
+
+What is left of a 32 MiB file dropped on a canvas (be-host-tests'
+`a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones`):
+- The image editor holds the payload twice: the bytes `LiveContent::read_range` read, and the
+  copy `ContentProjection::payload` makes of them (`Payload(bytes.into())`), beside what it
+  decodes. A `Payload` that keeps the read's buffer, or a decoder fed a piece at a time, holds
+  one.
+- `read_range` grows its buffer by doubling, since a range may run to the end (`u64::MAX`); a
+  reader that knows the length (the payload's) could reserve it.
+- A replica's read of a part it reuses passes the bytes through the type module
+  (`Effect::ReadPart`, and `RangeRead::fill` clones each piece): bounded by a piece now, but the
+  stack could answer an editor's range of a stored part itself, never handing it to the module.
+- A step of the stack's reads or seals at most a chunk, which be-block-store's `ChunkerConfig`
+  caps at 4 MiB: data with few boundaries (zeros) always reaches it, about 450 ms a step in a
+  debug build. A smaller maximum, or sealing a chunk across steps, would shorten it.
+Done when: each is done or set aside in decisions/, and the test's memory bound is tightened to
+match.
