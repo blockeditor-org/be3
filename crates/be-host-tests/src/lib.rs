@@ -87,8 +87,8 @@ pub struct Options {
     /// are the main panel's. It draws through lavapipe, since the 3D view is a texture. Only
     /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
     pub space: bool,
-    /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
-    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
+    /// be-host's own UI (`--own-ui`) in place of the root, for the own UI's twins of root tests,
+    /// which go with it (plans/host_as_platform_adapter.md, step 16).
     pub own_ui: bool,
     /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
     /// reads the window's pixels ([`HostTest::shot`]) or shows what only exists drawn, such as

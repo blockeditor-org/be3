@@ -239,18 +239,26 @@ impl Placed {
     /// The children `view` places now, as the root shows them: answers the view, whose
     /// statuses are to be worded again.
     pub fn show(&mut self, view: PlacingView, children: Vec<ShownChild>) -> PlacingView {
-        let placer = (view.0, view.1);
-        self.placers.retain(|_, held| *held != placer);
-        for child in &children {
-            if let Some(opened) = &child.shown_in {
-                self.placers
-                    .insert((opened.instance, opened.editor), placer);
-            }
-        }
         match children.is_empty() {
             true => self.shown.remove(&view),
             false => self.shown.insert(view, children),
         };
+        // The editor places what each of its views places: a view shown anew (a dock tab
+        // opening a block) leaves the children of its others (the Files tab beside it) placed
+        // by it.
+        let placer = (view.0, view.1);
+        self.placers.retain(|_, held| *held != placer);
+        for ((instance, editor, _), children) in &self.shown {
+            if (*instance, *editor) != placer {
+                continue;
+            }
+            for child in children {
+                if let Some(opened) = &child.shown_in {
+                    self.placers
+                        .insert((opened.instance, opened.editor), placer);
+                }
+            }
+        }
         view
     }
 
@@ -329,3 +337,6 @@ pub fn relay_shell_tell<H: ServingHost + Default>(
     forwarded.shell_told(editor, messages);
     Some(commit)
 }
+
+#[cfg(test)]
+mod tests;
