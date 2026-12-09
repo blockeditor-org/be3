@@ -351,8 +351,6 @@ Each step lands on its own.
 
    17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
    be-host-blocks' `forwarded.rs`:
-   - Files dropped from outside: a drop on a tab's body is placed by the main view's scale
-     (be-sdk's `editor_state`), as a block dragged there is.
    - An editor first laid out undocked and later moved into a dock tab's body keeps its undocked
      frame (be-sdk-beui's `DockedTabs::key`), under the own UI too.
 
