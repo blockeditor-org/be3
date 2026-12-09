@@ -93,7 +93,8 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
             passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
             passed.push(a_module_from_bytes_granted_anything_does_not_start().await?);
-            passed.push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
+            passed
+                .push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
             passed.push(
@@ -1306,7 +1307,10 @@ async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
         })
         .await?;
     check(reports[0] == "typed hello", || {
-        format!("the type module spawned from the instance's worker answered {:?}", reports[0])
+        format!(
+            "the type module spawned from the instance's worker answered {:?}",
+            reports[0]
+        )
     })?;
     let refused = format!("failed {}", be_wasm_sandbox_host::TYPE_MODULES_ONLY);
     check(reports[1] == refused && reports[2] == refused, || {

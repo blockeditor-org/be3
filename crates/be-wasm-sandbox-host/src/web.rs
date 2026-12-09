@@ -305,10 +305,16 @@ fn milliseconds(at: std::time::Instant) -> f64 {
 /// What an instance runs: a module compiled from bytes, its randomness drawn from `seed`, which
 /// its spawner chooses, or a staged app's module.
 pub enum Source {
-    Module { module: Module, seed: [u8; 32] },
+    Module {
+        module: Module,
+        seed: [u8; 32],
+    },
     App(Staged),
     /// A pure guest staged at a URL, with its randomness from `seed`: a type module.
-    Pure { staged: Staged, seed: [u8; 32] },
+    Pure {
+        staged: Staged,
+        seed: [u8; 32],
+    },
 }
 
 /// A staged app's module: the URL it is staged at, relative to the page, such as
