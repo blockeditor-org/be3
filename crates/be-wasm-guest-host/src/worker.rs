@@ -56,15 +56,11 @@ pub struct Produced<P> {
     pub released: Vec<u32>,
     pub painted: bool,
     pub took: StepTime,
-    /// How many completions its gpu promised it and it has yet to hear, as the step ended (a
-    /// map, a pipeline being made): work its host waits on, which `Worker::unsettled` names.
-    pub awaiting_gpu: usize,
 }
 
 impl<P> Produced<P> {
     pub fn sent(outbound: Vec<Vec<u8>>, took: StepTime) -> Self {
         Self {
-            awaiting_gpu: 0,
             outbound,
             presented: Vec::new(),
             released: Vec::new(),
@@ -160,8 +156,6 @@ pub struct Worker<C: Channel> {
     /// The ops either side started on the channel and has had no answer to, read from the frames
     /// that pass through: what `awaited` names.
     ops: be_wasm_ops::open::OpenOps,
-    /// The completions its gpu owed it as its last step ended (`Produced::awaiting_gpu`).
-    awaiting_gpu: usize,
 }
 
 impl<C: Channel> Worker<C> {
@@ -182,7 +176,6 @@ impl<C: Channel> Worker<C> {
             steps: 0,
             watched: None,
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
-            awaiting_gpu: 0,
         }
     }
 
@@ -312,11 +305,7 @@ impl<C: Channel> Worker<C> {
                 false => "frames wait for a step",
             });
         }
-        if self.stepping && self.carrying {
-            return Some("a step on the host's frames is in flight");
-        }
-        // A completion lands as a step the guest wakes for, which it then takes in.
-        (self.awaiting_gpu > 0).then_some("its gpu owes it a completion (a map, a pipeline)")
+        (self.stepping && self.carrying).then_some("a step on the host's frames is in flight")
     }
 
     pub fn take_received(&mut self) -> Vec<Vec<u8>> {
@@ -362,7 +351,6 @@ impl<C: Channel> Worker<C> {
     }
 
     fn absorb(&mut self, produced: Produced<C::Presented>) {
-        self.awaiting_gpu = produced.awaiting_gpu;
         for frame in &produced.outbound {
             let _ = self.ops.relayed(frame);
         }

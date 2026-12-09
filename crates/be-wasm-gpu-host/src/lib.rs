@@ -314,7 +314,7 @@ impl Gpu {
     }
 
     /// How many completions the app was promised and has yet to hear: maps, submitted work,
-    /// pipelines being made and compilations. Work its host waits on, as busy names it.
+    /// pipelines being made and compilations. Paced, none is left once the app polled.
     pub fn outstanding(&self) -> usize {
         self.web.outstanding()
     }

@@ -885,15 +885,6 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// How many completions its gpu promised it and it has yet to hear (`Gpu::outstanding`).
-    pub fn gpu_outstanding(&self) -> usize {
-        self.state()
-            .device
-            .ready()
-            .map(Gpu::outstanding)
-            .unwrap_or_default()
-    }
-
     pub fn take_presented(&mut self) -> Vec<u32> {
         self.state_mut()
             .device
@@ -1103,7 +1094,6 @@ impl Presenting {
             presented.push(shown);
         }
         Produced {
-            awaiting_gpu: app.gpu_outstanding(),
             painted: !presented.is_empty(),
             outbound: sent.outbound,
             presented,

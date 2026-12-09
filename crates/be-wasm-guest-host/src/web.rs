@@ -270,8 +270,6 @@ fn milliseconds(data: &JsValue, key: &str) -> Duration {
 
 fn produced<P: Pictures>(data: &JsValue) -> Produced<P> {
     Produced {
-        // The page's gpu settles on its own thread, which drive's settle does not wait on.
-        awaiting_gpu: 0,
         outbound: js_sys::Array::from(&get(data, "frames"))
             .iter()
             .map(|frame| js_sys::Uint8Array::new(&frame).to_vec())
