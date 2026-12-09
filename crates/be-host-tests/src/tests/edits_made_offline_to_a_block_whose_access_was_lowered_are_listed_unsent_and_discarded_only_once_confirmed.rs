@@ -78,7 +78,11 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.crop(LIST);
     host.snapshot("edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent");
     let rows = rows(&mut host);
-    assert_eq!(rows.len(), 2, "the text and the block beside it are listed: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        2,
+        "the text and the block beside it are listed: {rows:?}"
+    );
     assert_eq!(
         host.count("Button \"Restore\" disabled"),
         2,
@@ -88,7 +92,11 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     // Made an editor again, Dev may restore them, which the list says as it is.
     set_access(&mut ada_device, "Can edit");
     host.wait("Label value=\"You can edit it again\"");
-    assert_eq!(host.count("Button \"Restore\" disabled"), 0, "both may be restored");
+    assert_eq!(
+        host.count("Button \"Restore\" disabled"),
+        0,
+        "both may be restored"
+    );
 
     // Discard asks first; Escape cancels the question and leaves the list open.
     let (first, last) = (&rows[0], &rows[1]);
