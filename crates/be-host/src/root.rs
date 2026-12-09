@@ -1173,6 +1173,7 @@ impl beui::native::Program for RootShell {
             crate::closing::CloseAnswer::Wait => false,
             crate::closing::CloseAnswer::Close => true,
             crate::closing::CloseAnswer::Ask => {
+                eprintln!("be-host: closing asks the root, which counts what is unsaved");
                 if let Some(root) = self.root.as_mut() {
                     root.ask_close();
                 }
