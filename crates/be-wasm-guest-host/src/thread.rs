@@ -42,6 +42,13 @@ pub trait Pacer: Send + Sync {
     /// what the guest produced.
     fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate>;
 
+    /// A guest named `guest` stepped on the calling thread rather than joined (be-wasm-root-host's
+    /// root) sent frames of these many bytes by method (`sent_inline`), which a pacer that
+    /// counts what guests send counts with theirs.
+    fn sent(&self, guest: &str, sent: &[(Option<be_wasm_ops::MethodId>, usize)]) {
+        let _ = (guest, sent);
+    }
+
     /// Runs a round on the calling thread, for a spawner that steps between rounds rather than
     /// beside them (be-wasm-root-host's root, a block stack's type modules): whether it ran a
     /// step or still has one to run, or why it could not (a step ran past its time).
@@ -160,6 +167,62 @@ pub trait Gate: Send + Sync {
     fn take_within(&self, timeout: Duration) -> bool;
     /// It stopped, or its spawner let go of it: it is waited for no more.
     fn closed(&self);
+}
+
+/// What a guest sends, by the method of the call each frame starts or answers, which a pacer
+/// counts (`Gate::left`, `Pacer::sent`): the calls made to it that are still open, by op, which
+/// the bytes of their answers count under.
+#[derive(Default)]
+pub struct Tally {
+    calls: std::collections::HashMap<be_wasm_ops::OpId, be_wasm_ops::MethodId>,
+}
+
+impl Tally {
+    /// `frames` were delivered to the guest: the calls they start.
+    pub fn delivered(&mut self, frames: &[Vec<u8>]) {
+        for frame in frames {
+            if let Ok(be_wasm_ops::FrameHead::Start { op, method, .. }) =
+                be_wasm_ops::FrameHead::of_start(frame)
+            {
+                self.calls.insert(op, method);
+            }
+        }
+    }
+
+    /// The bytes of `frames`, which the guest sent, by the method of the call each starts or
+    /// answers (none for one it cannot tell).
+    pub fn sent(&mut self, frames: &[Vec<u8>]) -> Vec<(Option<be_wasm_ops::MethodId>, usize)> {
+        let mut bytes: Vec<(Option<be_wasm_ops::MethodId>, usize)> = Vec::new();
+        for frame in frames {
+            let method = match be_wasm_ops::FrameHead::of_start(frame) {
+                Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
+                Ok(be_wasm_ops::FrameHead::Yield { op }) => self.calls.get(&op).copied(),
+                Ok(be_wasm_ops::FrameHead::Complete { op }) => self.calls.remove(&op),
+                _ => None,
+            };
+            match bytes.iter_mut().find(|(of, _)| *of == method) {
+                Some((_, sent)) => *sent += frame.len(),
+                None => bytes.push((method, frame.len())),
+            }
+        }
+        bytes
+    }
+}
+
+/// For a guest stepped on the calling thread (be-wasm-root-host's root), under a pacer
+/// (`paced`): `frames` were delivered to it, which `tally` keeps.
+pub fn delivered_inline(tally: &mut Tally, frames: &[Vec<u8>]) {
+    if PACER.with(|pacer| pacer.borrow().is_some()) {
+        tally.delivered(frames);
+    }
+}
+
+/// For a guest named `guest` stepped on the calling thread, under a pacer: it sent `frames`,
+/// which the pacer counts (`Pacer::sent`).
+pub fn sent_inline(guest: &str, tally: &mut Tally, frames: &[Vec<u8>]) {
+    if let Some(pacer) = PACER.with(|pacer| pacer.borrow().clone()) {
+        pacer.sent(guest, &tally.sent(frames));
+    }
 }
 
 thread_local! {
@@ -415,32 +478,16 @@ fn run<R: Runnable>(
             gate.enter();
         }
     };
-    // Under a pacer, the method of each call made to the guest that is still open, by its op,
-    // which the bytes of its answers count under.
-    let calls: RefCell<std::collections::HashMap<be_wasm_ops::OpId, be_wasm_ops::MethodId>> =
-        RefCell::default();
+    // Under a pacer, what the guest sends, which a test counts.
+    let tally = RefCell::new(Tally::default());
     let report = |event: Event<R::Presented>, woken: bool| {
         let quiet = event.quiet(woken);
-        // Under a pacer, the bytes the step sent by the method of the call each frame starts or
-        // answers (none for one it cannot tell), which a test counts.
-        let mut bytes: Vec<(Option<be_wasm_ops::MethodId>, usize)> = Vec::new();
-        if let (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) =
-            (&gate, &event)
-        {
-            let mut calls = calls.borrow_mut();
-            for frame in &produced.outbound {
-                let method = match be_wasm_ops::FrameHead::of_start(frame) {
-                    Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
-                    Ok(be_wasm_ops::FrameHead::Yield { op }) => calls.get(&op).copied(),
-                    Ok(be_wasm_ops::FrameHead::Complete { op }) => calls.remove(&op),
-                    _ => None,
-                };
-                match bytes.iter_mut().find(|(of, _)| *of == method) {
-                    Some((_, sent)) => *sent += frame.len(),
-                    None => bytes.push((method, frame.len())),
-                }
+        let bytes = match (&gate, &event) {
+            (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
+                tally.borrow_mut().sent(&produced.outbound)
             }
-        }
+            _ => Vec::new(),
+        };
         // Under a pacer, the calls the step started, which it may hold back by method.
         let started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
             (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
@@ -500,14 +547,7 @@ fn run<R: Runnable>(
         let event = match order {
             Order::Spawner(frames) => {
                 if gate.is_some() {
-                    let mut calls = calls.borrow_mut();
-                    for frame in &frames {
-                        if let Ok(be_wasm_ops::FrameHead::Start { op, method, .. }) =
-                            be_wasm_ops::FrameHead::of_start(frame)
-                        {
-                            calls.insert(op, method);
-                        }
-                    }
+                    tally.borrow_mut().delivered(&frames);
                 }
                 guest.step(frames).map(Event::Stepped)
             }
