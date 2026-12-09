@@ -606,6 +606,7 @@ pub const NO_STACK: &str = "the root reaches no block stack's instance yet";
 pub fn reach_through(stack: Stack) {
     let before = REACH.replace(Some(stack.clone()));
     crate::embedded::hear_catalog_through(stack.clone());
+    crate::embedded::hear_host_again();
     crate::headless::hear_through(stack);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too.

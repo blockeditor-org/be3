@@ -595,9 +595,7 @@ impl Root {
             return Ok(());
         }
         let window = self.window.get();
-        let fonts = host::fonts()
-            .await
-            .map_err(|error| format!("the host gave no fonts: {error:?}"))?;
+        let fonts = self.load_fonts().await?;
         // A host that cannot answer is taken to draw.
         let draws = host::draws().await.unwrap_or(true);
         let beui = BeuiRoot::new(&fonts, draws, time, wall_clock)?;
@@ -608,8 +606,6 @@ impl Root {
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
         // A host that cannot answer has no share sheet: no document offers Share.
         beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
-        let fonts: Fonts = be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
-        *self.fonts.borrow_mut() = Some(Rc::new(fonts));
         let waker = self.waker.clone();
         let backdrop = Rc::clone(&self.backdrop);
         let own = BeuiSurface::new(
@@ -713,50 +709,71 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
-        // The host's writes to its settings go to whichever instance the root reaches then.
-        let guest = self.clone();
-        be_sdk_root::stack::relay_lifecycle();
-        be_sdk_root::stack::relay_push();
-        be_sdk_root::stack::relay_push_sync();
-        // The session's editor closing itself closes the host, as the root's own Close does,
-        // and an editor the shell or a placer closed goes from its place.
-        let closes = self.clone();
-        let lets_go = self.clone();
-        be_sdk_root::stack::relay_editor_asks(
-            move || closes.ask_close(),
-            move |instance, editor| lets_go.let_go_of_editor(instance, editor),
-        );
-        be_sdk_root::stack::relay_settings_writes(move |why| {
-            guest.toast_failure("Settings were not saved", &why)
-        });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         self.clone().hear_saving();
         be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
-        be_wasm_ops::guest::spawn(self.clone().run_stack());
         Ok(())
     }
 
-    /// Whether its host runs it without a UI (`host.background`), asked on the first frame:
-    /// then it starts the block stack's instance and relays what the host asks of it (its
-    /// pushes, what happened to the app, its writes to its settings) and nothing else, making no
-    /// surface.
+    /// The fonts its host gives it (`host.fonts`), in their encoding, kept decoded for the apps
+    /// it spawns (`spawning`).
+    async fn load_fonts(&self) -> Result<Vec<u8>, String> {
+        let fonts = host::fonts()
+            .await
+            .map_err(|error| format!("the host gave no fonts: {error:?}"))?;
+        let decoded: Fonts =
+            be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
+        *self.fonts.borrow_mut() = Some(Rc::new(decoded));
+        Ok(fonts)
+    }
+
+    /// What it does as it starts, before its first frame, which its host may step it for
+    /// before its window exists (decisions/host_startup_overlaps_app_loading.md): it relays
+    /// what its host asks of the block stack to whichever instance it reaches, starts that
+    /// instance, and, with a UI, the apps in use last time, so each loads and links while the
+    /// window opens. Without a UI (`host.background`) it relays only the host's pushes, what
+    /// happened to the app and its writes to its settings.
+    async fn begin(self) {
+        let background = self.in_background().await;
+        be_sdk_root::stack::relay_lifecycle();
+        be_sdk_root::stack::relay_push();
+        be_sdk_root::stack::relay_push_sync();
+        // The host's writes to its settings go to whichever instance the root reaches then.
+        match background {
+            true => be_sdk_root::stack::relay_settings_writes(|why| {
+                eprintln!("be-root: settings were not saved: {why}");
+            }),
+            false => {
+                // The session's editor closing itself closes the host, as the root's own Close
+                // does, and an editor the shell or a placer closed goes from its place.
+                let closes = self.clone();
+                let lets_go = self.clone();
+                be_sdk_root::stack::relay_editor_asks(
+                    move || closes.ask_close(),
+                    move |instance, editor| lets_go.let_go_of_editor(instance, editor),
+                );
+                let guest = self.clone();
+                be_sdk_root::stack::relay_settings_writes(move |why| {
+                    guest.toast_failure("Settings were not saved", &why)
+                });
+            }
+        }
+        be_wasm_ops::guest::spawn(self.clone().run_stack());
+        if !background {
+            be_wasm_ops::guest::spawn(self.warm_apps());
+        }
+    }
+
+    /// Whether its host runs it without a UI (`host.background`): then it makes no surface,
+    /// and only relays what the host asks of the block stack (`begin`).
     async fn in_background(&self) -> bool {
         if let Some(background) = self.background.get() {
             return background;
         }
         let background = host::background().await.unwrap_or(false);
         self.background.set(Some(background));
-        if background {
-            be_sdk_root::stack::relay_lifecycle();
-            be_sdk_root::stack::relay_push();
-            be_sdk_root::stack::relay_push_sync();
-            be_sdk_root::stack::relay_settings_writes(|why| {
-                eprintln!("be-root: settings were not saved: {why}");
-            });
-            be_wasm_ops::guest::spawn(self.clone().run_stack());
-        }
         background
     }
 
@@ -778,14 +795,9 @@ impl Root {
                 return;
             }
             self.reach_instance(stack.clone());
-            // The links the host was opened at go to the stack it reaches once it reaches one,
-            // and the apps in use last time start then: what an app sends its host before
-            // the root reaches the stack would be lost. A background root shows no editor.
+            // The links the host was opened at go to the stack it reaches once it reaches one.
             if !std::mem::replace(&mut hearing_links, true) {
                 be_wasm_ops::guest::spawn(hear_opened_links());
-                if self.background.get() != Some(true) {
-                    be_wasm_ops::guest::spawn(self.clone().warm_apps());
-                }
             }
             // On a fresh frame's clock, as are the stop's, since the root may draw nothing
             // for a long while between.
@@ -2825,10 +2837,12 @@ pub struct Embedder {
 impl Guest for Embedder {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let root = Root::new(waker);
-        Ok(Self {
-            executor: be_wasm_root_api::executor(root.clone()),
-            root,
-        })
+        let executor = be_wasm_root_api::executor(root.clone());
+        // What it does as it starts goes out with its first step, which its host may take
+        // before its window exists (`begin`).
+        let starting = root.clone();
+        executor.enter(|| be_wasm_ops::guest::spawn(starting.begin()));
+        Ok(Self { executor, root })
     }
 
     fn step(

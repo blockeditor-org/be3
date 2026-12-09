@@ -262,6 +262,10 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// and its apps are told they have none, draw nothing and show nothing, and still paint what
 /// drive's `paint` asks of them.
 ///
+/// It may start before the window does: the device it and its apps draw on is the display it
+/// answers with, which `connect` connects once the window's setup has it, and until then they
+/// load, link and wait for it once they reach the gpu.
+///
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
 /// instances it spawns to the grants it is given. It may grant them the network, timers on the
 /// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
@@ -271,25 +275,22 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// the test's and the root runs in its rounds (`Root::paced`).
 pub(super) fn start(
     app: &str,
-    setup: &beui::native::Setup,
     root: u64,
     granted: std::path::PathBuf,
     stack_start: Option<be_wasm_root_api::StartConfig>,
     warm_apps: Vec<be_wasm_root_api::WarmApp>,
     sim: Option<&super::Sim>,
     background: bool,
-) -> Result<Root, String> {
-    // Under `sim` with no renderer, a stand-in for a device, which takes the root's and its
-    // apps' work and draws nothing: what they paint is asked of them.
-    let display = setup
-        .get::<beui_renderer_wgpu::present::GpuSetup>()
-        .map(|gpu| (gpu.device.clone(), gpu.queue.clone()))
-        .or_else(|| sim.map(|_| wgpu::Device::noop(&wgpu::DeviceDescriptor::default())));
+) -> Result<(Root, Option<be_wasm_host::Display>), String> {
+    // A window with a GPU renderer has a device, as one under `sim` does (`connect`); the
+    // renderer is chosen before the window opens (`BEUI_RENDERER`).
+    let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
+    let display = (renders || sim.is_some()).then(be_wasm_host::Display::pending);
     let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
     let mut started = be_host_runtime::start_root(
         app,
         be_host_runtime::RootStart {
-            display,
+            display: display.clone(),
             granted,
             net: Arc::new(net),
             platform: Some(platform(root)),
@@ -303,9 +304,31 @@ pub(super) fn start(
     if background {
         started = started.in_background();
     }
+    Ok((started, display))
+}
+
+/// Connects the root started before the window (`start`) to the window's `setup`: its display
+/// to the window's device, or under `sim` with no renderer to a stand-in for one, which takes
+/// the root's and its apps' work and draws nothing (what they paint is asked of them); and its
+/// wakes to the window's.
+pub(super) fn connect(
+    root: &mut Root,
+    display: Option<&be_wasm_host::Display>,
+    setup: &beui::native::Setup,
+    simulated: bool,
+) {
+    if let Some(display) = display {
+        match setup.get::<beui_renderer_wgpu::present::GpuSetup>() {
+            Some(gpu) => display.connect(gpu.device.clone(), gpu.queue.clone()),
+            None if simulated => {
+                let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+                display.connect(device, queue);
+            }
+            None => display.fail("the window has no GPU renderer".to_owned()),
+        }
+    }
     let waker = setup.waker.clone();
-    started.on_wake(move || waker.wake());
-    Ok(started)
+    root.on_wake(move || waker.wake());
 }
 
 /// The platform's published interfaces, which the root grants an app whose manifest names their

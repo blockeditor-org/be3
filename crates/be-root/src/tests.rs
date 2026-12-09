@@ -116,7 +116,7 @@ fn embedding() -> Root {
         Box::new(|app_id: &str, module: &str| {
             Err(format!("{app_id} stages no module named {module:?}"))
         }),
-        Some((device, queue)),
+        Some(be_wasm_host::Display::ready(device, queue)),
         be_wasm_host::Clock::default(),
     )
     .expect("the root starts")

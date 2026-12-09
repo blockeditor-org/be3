@@ -100,7 +100,9 @@ impl Bell {
 
 impl Root {
     /// Starts `app`, the root guest, loaded on the calling thread, whose staged apps it spawns
-    /// by id are found by `apps` and draw on the host's device, its `display`. A root that draws
+    /// by id are found by `apps` and draw on the host's device, its `display`, which may be
+    /// connected only once the host's window exists: what they spawn meanwhile loads and links,
+    /// and waits for it once it reaches the gpu (`Display::pending`). A root that draws
     /// surfaces of its own is loaded on a host given that device too (`Host::with_display`).
     /// With no display, as under a host that draws nothing (`BEUI_RENDERER=none`), the apps it
     /// spawns are told they have no device, as the root is, and draw nothing: what they and the
@@ -111,7 +113,7 @@ impl Root {
     pub fn start(
         mut app: App,
         apps: Loader,
-        display: Option<(wgpu::Device, wgpu::Queue)>,
+        display: Option<be_wasm_host::Display>,
         clock: be_wasm_host::Clock,
     ) -> Result<Self, String> {
         let bell = Arc::new(Bell::default());
@@ -121,7 +123,7 @@ impl Root {
         let draws = display.is_some();
         let sandbox = Server::new(Arc::new(move || ringer.ring()), apps).with_clock(clock);
         let sandbox = match display {
-            Some((device, queue)) => sandbox.with_display(device, queue),
+            Some(display) => sandbox.with_display(display),
             None => sandbox,
         };
         app.start()?;
@@ -132,6 +134,14 @@ impl Root {
             waited: Duration::ZERO,
             pacer: None,
         })
+    }
+
+    /// Steps the root before its first frame, until it waits on what has not come: what it
+    /// does as it starts (it spawns the block stack's instance and the apps in use, which load
+    /// and link on their own threads) goes out while the host still opens its window, whose
+    /// device its `display` is connected to once it exists.
+    pub fn prepare(&mut self) -> Result<(), String> {
+        self.core.prepare()
     }
 
     /// Runs the root without a UI (`host.background`): it starts the block stack's instance and
