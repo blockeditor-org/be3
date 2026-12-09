@@ -83,6 +83,9 @@ pub struct StackState {
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
     pub resumed: bool,
+    /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
+    /// none while no account is active.
+    marked_clean: Option<bool>,
     /// The device's accounts, kept apart from the host's own state (`accounts.sqlite3`).
     pub store: AccountStore,
     /// The accounts this device keeps, adding one, and why that last failed: what the block
@@ -215,9 +218,10 @@ impl StackState {
     /// The block stack's state over the accounts `store` keeps: signed in to the account it
     /// last had open, if any, with nothing listed or asked yet.
     ///
-    /// A last run that did not end cleanly with the account open (`ended_cleanly`) starts on
-    /// the account list, whatever ended it: a panic, a kill, the power lost. Else the account
-    /// it opens is marked running until this run ends cleanly.
+    /// A last run that ended mid-work with the account open (`keep_clean_mark`) starts on the
+    /// account list, whatever ended it: a panic, a kill, the power lost. One that ended while
+    /// settled with nothing unsaved, as a closed browser tab ends, opens it again. The account it
+    /// opens is marked running until this run settles.
     pub fn open(store: AccountStore) -> Result<Self, String> {
         let accounts = store.accounts().map_err(|error| error.to_string())?;
         if store.ran_uncleanly() {
@@ -254,6 +258,7 @@ impl StackState {
         Ok(Self {
             events: Vec::new(),
             resumed: false,
+            marked_clean: signed_in.then_some(false),
             dev_workspace: false,
             workspaces: workspaces::WorkspaceCache::default(),
             store,
@@ -1170,25 +1175,43 @@ impl StackState {
         if let Err(error) = self.store.set_active_account(&self.account) {
             self.book.error = Some(error.to_string());
         }
+        // Made active, it is marked running (`AccountStore::set_active_account`).
+        self.marked_clean = Some(false);
         self.resume_organization();
     }
 
-    /// The run ended cleanly (it stopped, closed or restarts), or went where it may be ended
-    /// without a word, having saved what it held (the background): the next start opens the
-    /// active account again (`open`).
-    pub fn ended_cleanly(&self) {
-        if let Err(error) = self.store.mark_clean() {
-            eprintln!("be-host-core: the run's clean end was not kept: {error}");
+    /// Marks the run clean in the account store while the block stack is settled with nothing
+    /// unsaved, and running again once it has work (an edit not saved yet, a request or a
+    /// command under way), writing only when that changes: a run that ends while it is marked
+    /// running, however it ends, starts the next on the account list (`open`). Whoever runs the
+    /// stack calls it as the stack changes (be-host's frame, the instance's steps).
+    pub fn keep_clean_mark(&mut self) {
+        if !self.signed_in {
+            return;
+        }
+        let settled = be_host_stack::status().unsaved == 0 && be_host_stack::busy(false).is_empty();
+        self.mark_clean(settled);
+    }
+
+    /// The run ended having saved what it held (it stopped, closed or restarts), after which the
+    /// stack is not stepped again to say it settled (`keep_clean_mark`).
+    pub fn ended_cleanly(&mut self) {
+        if self.signed_in {
+            self.mark_clean(true);
         }
     }
 
-    /// The run goes on after `ended_cleanly` (back from the background): until it ends cleanly
-    /// again, a start finds it ended some other way.
-    pub fn running_again(&self) {
-        if self.signed_in
-            && let Err(error) = self.store.mark_running()
-        {
-            eprintln!("be-host-core: that the run goes on was not kept: {error}");
+    fn mark_clean(&mut self, clean: bool) {
+        if self.marked_clean == Some(clean) {
+            return;
+        }
+        let marked = match clean {
+            true => self.store.mark_clean(),
+            false => self.store.mark_running(),
+        };
+        match marked {
+            Ok(()) => self.marked_clean = Some(clean),
+            Err(error) => eprintln!("be-host-core: the run's clean mark was not kept: {error}"),
         }
     }
 
@@ -1223,6 +1246,7 @@ impl StackState {
         if let Err(error) = self.store.clear_active_account() {
             self.book.error = Some(error.to_string());
         }
+        self.marked_clean = None;
     }
     pub fn account_by_key(&self, key: &str) -> Option<Account> {
         self.book.by_key(key)

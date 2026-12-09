@@ -617,23 +617,13 @@ impl beui::native::Program for Shell {
         self.core.close_requested()
     }
 
-    /// Gone to the background, where it may be ended without a word, the run counts as ended
-    /// cleanly once the stack saved what it held, until it comes back (`StackState::open`).
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
-        match change {
-            beui::native::Lifecycle::Background => {
-                be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Background);
-                if self.core.error.is_none() {
-                    self.core.stack.ended_cleanly();
-                }
-            }
+        be_host_stack::lifecycle(match change {
+            beui::native::Lifecycle::Background => be_wasm_root_api::Lifecycle::Background,
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => {
-                be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Foreground);
-                self.core.stack.running_again();
-            }
-        }
+            | beui::native::Lifecycle::NetworkChanged => be_wasm_root_api::Lifecycle::Foreground,
+        });
     }
 
     /// A clean exit, unless it shows a failure: the next start opens the account again.
@@ -1971,6 +1961,7 @@ impl HostCore {
             self.stack.showing = None;
             self.root_session_pending = false;
         }
+        self.stack.keep_clean_mark();
         self.watch_shell();
         self.deliver_letters();
         if !self.under_root {

@@ -87,7 +87,6 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn stop(&mut self) {}
 
-    fn lifecycle(&mut self, _change: be_wasm_stack_api::Lifecycle) {}
 
     fn unseal_push(&mut self, _: &[u8], _: i64) -> Option<be_host_stack::device_push::PushMessage> {
         None

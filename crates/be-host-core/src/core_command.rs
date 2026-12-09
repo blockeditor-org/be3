@@ -170,6 +170,7 @@ impl StackState {
         if let Err(error) = self.store.clear_active_account() {
             self.book.error = Some(error.to_string());
         }
+        self.marked_clean = None;
     }
 
     pub fn open_add_account(&mut self) {

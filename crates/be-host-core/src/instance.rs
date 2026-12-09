@@ -66,6 +66,7 @@ impl InstanceCore {
             self.hear();
             self.run();
             if self.stack.events.is_empty() {
+                self.stack.keep_clean_mark();
                 return;
             }
         }
@@ -261,13 +262,6 @@ impl Core for InstanceCore {
         be_host_stack::device_push::keep_address(&self.stack.store, address)
     }
 
-    fn lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) {
-        match change {
-            be_wasm_stack_api::Lifecycle::Background => self.stack.ended_cleanly(),
-            be_wasm_stack_api::Lifecycle::Foreground => self.stack.running_again(),
-            _ => {}
-        }
-    }
 }
 
 /// The settings the host applies itself, as the instance holds them: each kind's

@@ -50,9 +50,10 @@ const SCHEMA: &str = "
 ";
 
 const ACTIVE: [&str; 2] = ["active_server", "active_account"];
-/// Set while the active account is open and the run has not ended cleanly (`mark_running`,
-/// `mark_clean`): found at start, the last run ended some other way (a panic, a kill, power
-/// lost), and the stack starts on the account list rather than open the account again.
+/// Set while the active account is open and its run is mid-work (`mark_running`, `mark_clean`,
+/// be-host-core's `StackState::keep_clean_mark`): found at start, the last run ended mid-work
+/// (a panic, a kill, power lost), and the stack starts on the account list rather than open the
+/// account again.
 const UNCLEAN: &str = "active_unclean";
 
 fn organization_key(saved: &SavedAccount) -> String {
@@ -285,18 +286,18 @@ impl AccountStore {
         ))
     }
 
-    /// Records that the active account is open in a run that has not ended cleanly yet.
+    /// Records that the active account is open in a run that is mid-work.
     pub fn mark_running(&self) -> Result<(), HostStateError> {
         self.set_setting(UNCLEAN, "1")
     }
 
-    /// Records that the run ended cleanly (or went where it may be ended without a word, the
-    /// background, having saved what it held): the next start opens the active account again.
+    /// Records that the run is settled with nothing unsaved, or ended so: the next start opens
+    /// the active account again, if it ends before it is marked running again.
     pub fn mark_clean(&self) -> Result<(), HostStateError> {
         self.write(AccountWrite::RemoveSettings(vec![UNCLEAN.to_owned()]))
     }
 
-    /// Whether the last run with an active account open ended without `mark_clean`.
+    /// Whether the last run with an active account open ended marked running.
     pub fn ran_uncleanly(&self) -> bool {
         self.setting(UNCLEAN).is_some()
     }
