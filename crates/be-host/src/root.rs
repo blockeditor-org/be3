@@ -966,6 +966,9 @@ impl RootShell {
             held: context.drive().held(),
             presents_late: context.drive().presents_late(),
             clock_stopped: context.clock_stopped(),
+            // What the program windows it placed drew past their place, their popups, which
+            // it shows over what placed them.
+            host_extents: self.surfaces.host_extents(),
         };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]

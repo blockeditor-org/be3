@@ -17,6 +17,7 @@ fn a_roots_document_draws_again_when_the_frame_it_asked_for_comes() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_extents: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
@@ -54,6 +55,7 @@ fn a_roots_document_draws_again_when_the_frame_it_asked_for_comes() {
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_extents: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

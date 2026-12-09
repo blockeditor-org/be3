@@ -20,6 +20,7 @@ fn drawn(root: &mut Root, time: u64) -> Vec<Layer> {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_extents: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

@@ -31,7 +31,11 @@ runs as under be-host's UI (`RootShell` drives `DesktopHost`), and a program win
 places is a `Surface::Host` layer of the root's, which `RootShell` configures to its place's size
 and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). The
 compositor is told the layer's whole transform, so a window the root shows zoomed or turned keeps
-its popups on the screen as it shows there and counts as on the output it covers most. What the
+its popups on the screen as it shows there and counts as on the output it covers most. What a
+window draws past its place, its popups, the host tells the root each frame
+(`frame-request.host-extents`), and the root shows it in a layer of its own over what placed the
+window, which takes presses there; over a window, the cursor its program asks for shows
+(`frame-done.cursor-window`). What the
 root's router delivers to a window's layer comes back with the root's frame (`frame-done.host-input`)
 and reaches the compositor as the window's view would catch it (`DesktopHost::deliver`). The root
 floats the app windows the desktop opens (be-sdk-root's `floating.rs`; what it still lacks is

@@ -304,6 +304,7 @@ impl SimHost {
                 held: None,
                 presents_late: false,
                 clock_stopped: true,
+                host_extents: Vec::new(),
             },
             self.base + self.now + FRAME,
         )?;
