@@ -130,7 +130,7 @@ fn keyboard(
     focused: Option<LayerId>,
     hidden: &[LayerId],
 ) -> Option<KeyboardMove> {
-    children.keyboard(focused, &|layer| !hidden.contains(&layer))
+    children.keyboard(None, focused, &|layer| !hidden.contains(&layer))
 }
 
 /// Editor 1's main view, 400 by 300 points at 2 pixels a point.

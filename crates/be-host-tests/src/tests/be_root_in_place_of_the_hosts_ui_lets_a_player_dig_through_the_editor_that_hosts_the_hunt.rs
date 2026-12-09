@@ -1,8 +1,5 @@
 use super::*;
 
-/// The player's device runs the root: it opens the Join link in the root's dialog, and plays as
-/// be-host's own UI did.
-///
 /// A hosted block played end to end (guides/blocks/hosted.md): Dev's laptop has a gem hunt
 /// open, so its host component runs and hosts it; Ada, given a Join link, opens it in be-host
 /// as a Join member, sees only what the host tells her, and digs by asking it, in a cell Dev's
@@ -13,9 +10,7 @@ fn be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_ho
     let server = server();
     let dev = server.account("Dev");
     let ada = server.account("Ada");
-    // The laptop that hosts the hunt runs be-host's own UI: under the root its Keep hosting is
-    // not offered yet (plans/host_as_platform_adapter.md, step 14).
-    let mut laptop = HostTest::own_ui_device(&dev);
+    let mut laptop = HostTest::device(&dev);
 
     // An organization whose links admit anyone with an account, as a game's would.
     create_organization(&mut laptop, "Studio");

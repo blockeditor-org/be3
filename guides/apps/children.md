@@ -69,7 +69,9 @@ The keyboard follows the same rules as under be-host (Focus, below): the root
 reads each editor's `keyboard-ask` from the placements it settles and, once the
 frame's layers are drawn, moves the keyboard into the child's layer, or out of
 the placer's screen until the child shows (`Children::keyboard`), while
-nothing outside the editor took it meanwhile; a host panel the root draws
+nothing outside the editor took it meanwhile and the editor has no view anchored (a
+press on a dock tab's menu button both gives the tab the keyboard and opens the menu,
+which keeps it, as under be-host, where the menu opens after the ask); a host panel the root draws
 takes it in the layer of the root's own surface drawing it, once drawn. Placers
 hear `child-focused` through `be3:root`'s `host.tell-placer`, and a press outside an
 active child takes it back (`Children::revoke`); an Escape the child leaves to

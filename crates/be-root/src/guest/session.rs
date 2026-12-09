@@ -532,6 +532,18 @@ impl Root {
         }
     }
 
+    /// Does `act` with the session's editor and the children it places, while it runs.
+    fn with_session<R>(&self, act: impl FnOnce(&Hosted, &mut Children) -> R) -> Option<R> {
+        match &mut *self.session.borrow_mut() {
+            Some(Session {
+                state: Showing::Running(hosted),
+                children,
+                ..
+            }) => Some(act(hosted, children)),
+            _ => None,
+        }
+    }
+
     /// Takes back the active children the presses and Escapes of a window's input took back
     /// (`Routed::pressed`, `Children::revoke`), whose placers hear it with the next frame.
     pub(super) fn revoke_children(&self, pressed: &[Pressed]) {
@@ -548,7 +560,9 @@ impl Root {
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
         let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
         let moved = self
-            .with_children(|children| children.keyboard(focused, &|layer| drawn.contains(&layer)))
+            .with_session(|hosted, children| {
+                children.keyboard(Some(&hosted.app), focused, &|layer| drawn.contains(&layer))
+            })
             .flatten();
         match moved {
             Some(KeyboardMove::Into(layer)) if Some(layer) != focused => {

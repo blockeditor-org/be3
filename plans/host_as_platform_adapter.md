@@ -332,9 +332,7 @@ Each step lands on its own.
     dock nested in a window the root floats, fix it there and move the test.
 
 14. **Own-UI host tests to the root: the rest.** Some may need step 4 first.
-    - `keep_hosting_outlives_the_editor_until_stop` and the hunt counterpart's hosting laptop
-      (`be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_hosts_the_hunt`):
-      under the root be-host drops an editor's block commands (Keep hosting, Share, Export,
+    - `keep_hosting_outlives_the_editor_until_stop`: under the root be-host drops an editor's block commands (Keep hosting, Share, Export,
       `instance_heard`); the stack's instance acts on them itself (`StackEditors`), so these may pass
       after step 4. The workspace's dock also names no panes there, so the guest's files are
       cropped by `#workspace.files`.

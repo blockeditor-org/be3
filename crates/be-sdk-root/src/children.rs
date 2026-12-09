@@ -2486,10 +2486,11 @@ impl Children {
     /// once one is placed, while it still holds the keyboard.
     pub fn keyboard(
         &mut self,
+        parent: Option<&Embedded>,
         focused: Option<LayerId>,
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
-        let moved = self.keyboard_at(focused, drawn);
+        let moved = self.keyboard_at(parent, focused, drawn);
         match moved {
             Some(KeyboardMove::Into(layer)) => self.handing = Some(layer),
             Some(KeyboardMove::Out) => self.handing = None,
@@ -2504,9 +2505,11 @@ impl Children {
         moved
     }
 
-    /// At the level of these children and those below it, the move an ask makes (`keyboard`).
+    /// At the level of these children and those below it, the move an ask makes (`keyboard`):
+    /// `parent` is the app whose editors place them.
     fn keyboard_at(
         &mut self,
+        parent: Option<&Embedded>,
         focused: Option<LayerId>,
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
@@ -2537,6 +2540,12 @@ impl Children {
         for mut ask in std::mem::take(&mut self.asks) {
             let new = std::mem::replace(&mut ask.new, false);
             if focused.is_some_and(|focused| !self.within(ask.editor, focused)) {
+                continue;
+            }
+            // A view the editor anchored (a menu a press on its chrome opened, which also gave
+            // the press's tab its child the keyboard) holds the keyboard, as under be-host, where
+            // it opens after: its child's ask ends rather than take the keyboard from under it.
+            if parent.is_some_and(|parent| parent.anchors(ask.editor)) {
                 continue;
             }
             // A host panel the root draws takes it in the layer of its own surface, once drawn.
@@ -2617,7 +2626,12 @@ impl Children {
             }
         }
         for child in &self.shown {
-            let inner = child.editor.nested.borrow_mut().keyboard_at(focused, drawn);
+            let app = child.hosted().map(|(app, _)| app);
+            let inner = child
+                .editor
+                .nested
+                .borrow_mut()
+                .keyboard_at(app.as_ref(), focused, drawn);
             moved = moved.or(inner);
         }
         moved
