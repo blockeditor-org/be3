@@ -53,7 +53,7 @@ pub(super) fn KeepDisplayDialog(
 /// first, in the list's place. A block that leaves the list takes its question with it. Escape
 /// cancels the question, or else closes the list.
 #[component]
-pub(super) fn UnsentDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     // A memo per area of the core's view: this one changes only when the unsent edits do.
     let edits = create_memo(move || core.with(|view| view.stack.unsent.clone()));
     let discarding = create_signal(None::<[u8; 16]>);
@@ -169,7 +169,7 @@ pub(super) fn UnsentDialog(core: Signal<HostView>, done: Callback<Closed>) -> No
 /// a secret and cleared, to approve it, which stays until the host no longer lists the request;
 /// or Ignore, after which the root asks about it no more, as be-host's Add a device does.
 #[component]
-pub(super) fn PairingDialog(core: Signal<HostView>, id: u64, done: Callback<Closed>) -> NodeId {
+pub(super) fn PairingDialog(core: Signal<RootView>, id: u64, done: Callback<Closed>) -> NodeId {
     let request = create_memo(move || {
         core.with(|view| {
             view.stack
@@ -232,7 +232,7 @@ pub(super) fn PairingDialog(core: Signal<HostView>, id: u64, done: Callback<Clos
 /// forgets the account; or closing it, which leaves the account for the accounts, as be-host's
 /// own does.
 #[component]
-pub(super) fn ReauthDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let asked = create_memo(move || core.with(|view| view.stack.reauthenticating.clone()));
     let lead = create_memo(move || {
         asked.with(|asked| {
@@ -331,7 +331,7 @@ pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> No
 /// and as a QR code, with Copy link and Done, which closes it.
 #[component]
 pub(super) fn InvitationsDialog(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     link: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
@@ -490,7 +490,7 @@ pub(super) fn InvitationsDialog(
 /// new invite link, as be-host's own does. A member who leaves the list takes the question with
 /// them.
 #[component]
-pub(super) fn MembersDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.members.clone()));
     let members = create_memo(move || area.with(|area| area.members.clone()));
     let busy = create_memo(move || area.with(|area| area.busy || !area.listed));
@@ -643,7 +643,7 @@ pub(super) fn MembersDialog(core: Signal<HostView>, done: Callback<Closed>) -> N
 /// host to and stays, busy, until the host no longer asks (it left, or why it could not shows),
 /// or Stay (Escape, or closing it).
 #[component]
-pub(super) fn LeaveDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+pub(super) fn LeaveDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let asked = create_memo(move || core.with(|view| view.stack.leaving.clone()));
     // be-host's wording: the block's name and the folder it is in quoted, as untrusted text.
     let title = create_memo(move || {
@@ -712,7 +712,7 @@ pub(super) fn card_named(card: &ContactCard) -> String {
 /// contact link is being made it stays open, as the agents do.
 #[component]
 pub(super) fn ContactsDialog(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     link: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
@@ -984,7 +984,7 @@ pub(super) fn share_organization(preview: &SharePreview) -> String {
 /// over as a secret and cleared; then what it shares, asked over the dialog, to open or not
 /// (Cancel, or Escape, goes back to the link); then what it opened.
 #[component]
-pub(super) fn ShareLinkDialog(core: Signal<HostView>, done: Callback<Closed>) -> NodeId {
+pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.share_links.clone()));
     let busy = create_memo(move || area.with(|area| area.busy));
     let error = create_memo(move || area.with(|area| area.error.clone()));
@@ -1092,7 +1092,7 @@ pub(super) fn member_detail(member: &MemberRow) -> String {
 /// does. They are held only while they show.
 #[component]
 pub(super) fn AgentsDialog(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     made: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
