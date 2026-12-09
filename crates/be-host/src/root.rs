@@ -382,6 +382,9 @@ pub struct RootShell {
     /// Whether a driver holds the device's storage (`drive store hold`), as the root and the
     /// stack's instance were last told (`Lifecycle::SavesHeld`).
     saves_held: bool,
+    /// Whether a driver holds what the program reads of the clipboard (`drive pastes hold`):
+    /// the root's paste waits on the platform, outside the program.
+    pastes_held: bool,
     /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
     /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
     /// reaches no instance yet. None until it first answers.
@@ -543,6 +546,7 @@ impl RootShell {
             active: false,
             hurried: false,
             saves_held: false,
+            pastes_held: false,
             in_step: None,
             dev_workspace: None,
             opened_links: Vec::new(),
@@ -1464,6 +1468,7 @@ impl beui::native::Program for RootShell {
         } else if was_hurried {
             self.tell_lifecycle(be_wasm_root_api::Lifecycle::Unhurried);
         }
+        self.pastes_held = context.drive().pastes_held();
         let held = context.drive().store_held();
         if std::mem::replace(&mut self.saves_held, held) != held {
             self.tell_lifecycle(be_wasm_root_api::Lifecycle::SavesHeld(held));
@@ -1554,8 +1559,8 @@ impl beui::native::Program for RootShell {
         // (`host::wake`): the repaints it asks for, which its own UI's frames answer, are not
         // the root's, which asks for its own (`next`).
         let output = be_host_base::host::finish();
-        // What an editor the root embeds copied, which the root relays to its host as its shell
-        // would hear it (`host.tell-shell`): on the clipboard as be-host's own frame puts it.
+        // What an editor the stack's instance serves copied, which its shell would hear: on the
+        // clipboard as be-host's own frame puts it.
         if let Some(copied) = output.copied {
             context.requests().copy(crate::frame::app_clip(copied));
         }
@@ -1636,10 +1641,11 @@ impl beui::native::Program for RootShell {
     /// While the root reaches the stack's instance and all it is busy with waits behind its
     /// server (`InStep::on_server`): every other reason is an op awaited between the root, its
     /// apps and the instance, which once none of them has a step to run (`apps_unsettled`, among
-    /// the rest) waits on the instance in turn.
+    /// the rest) waits on the instance in turn. Or while a driver holds the clipboard's reads
+    /// (`drive pastes hold`), which the root's paste awaits.
     fn waits_on_outside(&self) -> bool {
         let (rest, behind) = self.busy_parts();
-        rest.is_empty() && !behind.is_empty() && self.stack_on_server()
+        rest.is_empty() && !behind.is_empty() && (self.stack_on_server() || self.pastes_held)
     }
 
     /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).

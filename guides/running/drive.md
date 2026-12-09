@@ -334,6 +334,10 @@ Everything the block store is busy with then counts as waiting outside the progr
 server's request does, so a stopped clock's `pause` moves past it; `settle` would wait for good,
 so use `--no-settle` until `drive store now` releases it, which settles.
 
+`drive pastes hold` holds what the program reads of the clipboard, as a platform slow to read
+it would: a paste asked for waits unread until `drive pastes now` asks the platform, which
+settles. Between the two a test moves the keyboard elsewhere, to see where a late paste lands.
+
 `drive hold APP` has be-host hold back what the app `APP` (its id, such as `be3.text`) sends,
 as though it were slow to answer: its layouts, presents and calls wait, its last frame stays
 shown, and it counts as settled. Its hello, its stopping and a crash are still heard at once.

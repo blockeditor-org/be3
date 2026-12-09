@@ -254,15 +254,6 @@ Each step lands on its own.
    Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
    `src/web_push.rs`), be-root, be-host-core.
 
-8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on step 6. be-root holds
-   the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
-   `saving`, `ask-core`, `make-secret`, the editor calls, the block reads (`block-types`,
-   `find-blocks`, `block-names`, `open-block`, `thumbnail`, `keep-thumbnail`), `host-view.stack`,
-   `host-view.hosting` and `host-command.stop-hosting`, which be-wasm-root-host stops serving. Rewrite
-   decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md as the stack's
-   instance serving them. Touches be-sdk-root, be-root, be-wasm-root-api, be-wasm-root-host,
-   be-wasm-stack-api, be-host.
-
 9. **Smaller updates.** Within the instance the reader reads the worker's
    `Seen` on its own thread, so the postcard handover and its diff (`seen::publish`, `Handover`)
    go for the guest; only native be-host's own stack keeps them until step 31b. Across to the root,
@@ -381,9 +372,19 @@ Each step lands on its own.
       screens, so it lags while held over a bar.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
     - The intercepts of a window's editor (`hosts-windows`) are not taken, as be-host takes them.
-    - A window opened (a session the desktop's Apps panel opens) takes no keyboard, where be-host
-      gives it the keyboard: `lists_the_desktops_window_keys_in_its_palette`
-      presses into it first.
+      An app reports its chords only from the view holding its keyboard (be-sdk-beui-platform's
+      `requests`, `keyboard == Some(id)`). A design: `Intercepting` takes a list of
+      screens, the session's last, then each editor placed in one of the session app's windows
+      (a layer whose `placer` is a window of the app's, `Embedded::floating_screens`), registers
+      the union of their chords with the router, and hands a chord to the innermost one around
+      the focus (following `placer` up from the focused layer) that asks for it.
+      Tried with `ctrl_tab_walks_the_tabs_of_a_session_in_a_desktop_window` (a desktop window's
+      workspace, a text in it with the keyboard, Ctrl+Tab): the layers placed in the window (two
+      apps' screens) ask for no chords, and the workspace editor's main screen
+      (`main_screen(editor)` of what `screen_at` names) is not painted, so nothing asks for
+      Ctrl+Tab. Find which of the windowed workspace's views holds its keyboard under the root,
+      and why it reports none; likely tied to the first item (a child's app asked without
+      windows).
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
@@ -519,7 +520,7 @@ Each step lands on its own.
    `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
-   31b. **The block stack leaves be-host.** Depends on steps 8 and 16. Delete be-host-stack's
+   31b. **The block stack leaves be-host.** Depends on step 16. Delete be-host-stack's
    native thread, tokio runtime, rustls, tungstenite and ureq path, its browser path (`web.rs`,
    `be-worker.js`, `be_worker_run`, `host_files.rs`'s keeper, which the stack's own files
    replace), be-host-runtime's `Forwarded` and block serving with be-host's own apps, and

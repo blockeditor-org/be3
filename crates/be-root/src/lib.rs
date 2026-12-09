@@ -3,7 +3,7 @@
 //! drawn with beui through be-sdk-beui-root, worded and laid out as be-host's own UI and filling
 //! the window `frame-request` tells it of. It shows what `be3:root` carries of the host:
 //! - its notices as toasts (`TOAST_LAYER`), with the slow save's toast while changes stay unsaved
-//!   (`host.saving`);
+//!   (`stack.saving`);
 //! - the session's lock screen while locked (`LOCK_LAYER`, `host.lock`), over everything;
 //! - what the block stack waits for before an organization's blocks open, on its onboarding
 //!   (`ONBOARDING_LAYER`, `host.core`'s `waits-for`): the accounts, the organizations, the
@@ -16,7 +16,7 @@
 //!   be-host's organization menu does;
 //! - the block stack's dialogs, which its menu opens: unsent edits, invitations, members,
 //!   agents, contacts and share links, with the secrets they make answered once
-//!   (`host.make-secret`) and held only while they show;
+//!   (`stack.make-secret`) and held only while they show;
 //! - the host's panels its session's editor places (`HostPanel`), which its menu asks for as
 //!   be-host's does: its statistics and memory graph, watched only while one shows, its menu's
 //!   rows (or a sheet on a phone), and the apps it runs, each to kill or crash.

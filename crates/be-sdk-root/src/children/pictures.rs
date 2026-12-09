@@ -1,5 +1,5 @@
-//! The pictures previews show in their placers (`shown-child.picture`): a kept thumbnail the host
-//! offered as it answered for it (`host.thumbnail`, `host.keep-thumbnail`), or a copy of the
+//! The pictures previews show in their placers (`shown-child.picture`): a kept thumbnail the stack's instance
+//! offered as it answered for it (`stack.thumbnail`, `stack.keep-thumbnail`), or a copy of the
 //! surface a live preview's editor presented, which the root asks the host to offer
 //! (`host.offer-picture`). The host copies the pixels between instances; the root says which
 //! pictures each placer holds, and withdraws one once no child of that placer names it

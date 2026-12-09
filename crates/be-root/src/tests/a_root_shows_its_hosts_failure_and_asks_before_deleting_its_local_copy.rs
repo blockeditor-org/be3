@@ -4,7 +4,11 @@ use be_wasm_root_api::{CoreFailure, HostCommand, HostView};
 
 use super::*;
 
-fn asks(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Timed>) -> Vec<Asked> {
+fn asks(
+    root: &mut Root,
+    time: &mut u64,
+    events: Vec<be_lib_ui_types::input::Timed>,
+) -> Vec<HostCommand> {
     if !events.is_empty() {
         root.input(None, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
@@ -45,15 +49,6 @@ fn a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy() {
 
     // After a failure: Restart, Copy its message, Exit, or deleting the client database,
     // asked first.
-    // Deleting this device's copy would lose 3 changes, as the stack's saving says.
-    root.show_saving(be_wasm_root_api::SavingState {
-        generation: 0,
-        unsaved: true,
-        saves: 0,
-        unsent: 0,
-        losing: 3,
-        sync: be_wasm_root_api::SyncState::Saved,
-    });
     show_core(&mut root, failed());
     beui_paint_snapshot::assert_painting(
         "a_root_shows_its_hosts_failure",
@@ -61,7 +56,7 @@ fn a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy() {
     );
     let commands = asks(&mut root, &mut time, click(pos2(225.0, 327.0)));
     assert!(
-        matches!(commands.as_slice(), [Asked::Host(HostCommand::Restart)]),
+        matches!(commands.as_slice(), [HostCommand::Restart]),
         "{commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(306.0, 327.0)));
@@ -69,7 +64,7 @@ fn a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy() {
     assert_eq!(root.take_copies().len(), 1, "Copy copies the message");
     let commands = asks(&mut root, &mut time, click(pos2(576.0, 327.0)));
     assert!(
-        matches!(commands.as_slice(), [Asked::Host(HostCommand::Exit)]),
+        matches!(commands.as_slice(), [HostCommand::Exit]),
         "{commands:?}"
     );
     let commands = asks(&mut root, &mut time, click(pos2(443.0, 327.0)));

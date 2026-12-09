@@ -16,10 +16,7 @@ fn lists_the_desktops_window_keys_in_its_palette() {
     host.click("#desktop.apps.sessions.new");
     host.wait("#workspace.files");
     host.run(&["settle"]);
-    // Under be-host the window opened takes the keyboard; under the root it takes none yet
-    // (plans/host_as_platform_adapter.md, step 19), so a press gives it to the session's files.
-    host.click("#file-tree.filter");
-    host.run(&["settle"]);
+    // The desktop gives the session it places in the window the keyboard, as under be-host.
     host.key("ctrl+shift+p");
     host.wait("#root.palette.search");
     host.type_text("window");

@@ -938,7 +938,6 @@ pub(super) fn ReauthDialog(view: HostUiStore) -> NodeId {
     }
 }
 
-
 #[component]
 pub(super) fn RemoveAccountDialog(view: HostUiStore) -> NodeId {
     let removing = view.removing_account;

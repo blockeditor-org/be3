@@ -49,4 +49,3 @@ fn a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it() {
     host.run(&["up"]);
     host.close();
 }
-

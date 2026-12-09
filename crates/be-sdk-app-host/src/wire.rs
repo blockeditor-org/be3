@@ -106,13 +106,13 @@ pub struct Wire {
     /// Whether the host offers a published interface of an extension the app is granted
     /// (`offering`); none unless it says so.
     offered: fn(&str) -> bool,
-    /// What the wire leaves to the host that serves the root it runs in (`forward`).
+    /// What the wire leaves to the stack's instance that serves its editors (`forward`).
     forwarding: Forwarding,
 }
 
-/// The frames a root's wire leaves to its host: those of the editors its host opened over a
+/// The frames a root's wire leaves to the stack's instance: those of the editors it opened over a
 /// relayed wire (`Wire::relayed`), whose ops carry `RELAYED_BIT`, and of every op the app started
-/// under one of them (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
+/// under one of them (decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md).
 #[derive(Default)]
 struct Forwarding {
     /// Whether the host relayed the app anything yet: until it has, the app has no editor of its

@@ -4,8 +4,8 @@
 //! keyboard and of each editor placing it, outward, each under its app's name, innermost first;
 //! choosing one gives that view the keyboard back and runs it (`app.run-action`). An editor
 //! asking for quick open (`PaletteMode::Blocks`, the workspace's Ctrl+P) gets it as a palette of
-//! blocks, which the host finds for what is typed (`host.find-blocks`) and opens the one chosen
-//! as that editor asked to (`host.open-block`).
+//! blocks, which the stack's instance finds for what is typed (`stack.find-blocks`) and opens the one chosen
+//! as that editor asked to (`stack.open-block`).
 
 use be_lib_ui_types::KeyChord;
 use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId};
@@ -46,7 +46,7 @@ enum Run {
     },
     /// Opens the block (quick open).
     Open(OpenableBlock),
-    /// Asks the block stack to do one of its own (`host.ask-core`), the command this makes.
+    /// Asks the block stack to do one of its own (`stack.ask-core`), the command this makes.
     Core(fn() -> CoreCommand),
     /// Asks the host to do one of its own (`host.ask-host`), the command this makes.
     Host(fn() -> HostCommand),
@@ -62,7 +62,7 @@ struct Blocks {
     from: Option<OpenedIn>,
     /// The host's answer to the find under way, once it answered, until shown.
     found: Rc<RefCell<Option<Vec<OpenableBlock>>>>,
-    /// The find under way (`host.find-blocks`), which stops, and with it the host's search, as
+    /// The find under way (`stack.find-blocks`), which stops, and with it the stack's instance's search, as
     /// what is typed changes or the palette closes.
     finding: Option<Rc<Stop>>,
 }
@@ -97,8 +97,8 @@ pub(super) struct Palette {
     rows: Rc<Vec<Row>>,
     /// The rows shown, the palette document's own, once it ran.
     items: Rc<Cell<Option<Signal<Vec<PaletteItem>>>>>,
-    /// The names of the blocks of the editors it lists, once the host named them
-    /// (`host.block-names`), until its rows are named after them.
+    /// The names of the blocks of the editors it lists, once the stack's instance named them
+    /// (`stack.block-names`), until its rows are named after them.
     names: Rc<RefCell<Option<Vec<([u8; 16], String)>>>>,
     /// Quick open, while it shows blocks.
     blocks: Option<Blocks>,
@@ -180,7 +180,7 @@ impl Root {
         named.sort_unstable();
         named.dedup();
         if !named.is_empty() {
-            let asked = be_sdk_root::stack::reach().block_names(named.clone());
+            let asked = be_sdk_root::stack::reached(|stack| stack.block_names(named.clone()));
             let names = Rc::clone(&names);
             let waker = self.waker.clone();
             be_wasm_ops::guest::spawn(async move {
@@ -456,7 +456,7 @@ impl Root {
         }
         // The block chosen opens as the editor that asked for quick open asked to.
         if let Some(Run::Open(block)) = run {
-            let opened = be_sdk_root::stack::reach().open_block(from, block);
+            let opened = be_sdk_root::stack::reached(|stack| stack.open_block(from, block));
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = opened.await;
@@ -496,8 +496,8 @@ impl Root {
         palette.surface.enter(|| items.set(shown));
     }
 
-    /// Keeps quick open's rows to what the host finds for what is typed: asks it again as that
-    /// changes (`host.find-blocks`), stopping the find under way, and shows the answer to the
+    /// Keeps quick open's rows to what the stack's instance finds for what is typed: asks it again as that
+    /// changes (`stack.find-blocks`), stopping the find under way, and shows the answer to the
     /// last, in the host's order.
     fn find_blocks(&self) {
         let mut palette = self.palette.borrow_mut();
@@ -519,7 +519,7 @@ impl Root {
             blocks.found.borrow_mut().take();
             let stop = Rc::new(Stop::default());
             blocks.finding = Some(Rc::clone(&stop));
-            let finding = be_sdk_root::stack::reach().find_blocks(typed);
+            let finding = be_sdk_root::stack::reached(|stack| stack.find_blocks(typed));
             let found = Rc::clone(&blocks.found);
             let waker = self.waker.clone();
             be_wasm_ops::guest::spawn(async move {

@@ -50,4 +50,3 @@ fn a_tool_bar_carried_over_an_open_editor_is_drawn_above_it() {
     host.run(&["up"]);
     host.close();
 }
-

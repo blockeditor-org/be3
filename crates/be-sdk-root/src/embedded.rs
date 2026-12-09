@@ -92,8 +92,8 @@ pub struct Spawn {
     pub fonts: Rc<Fonts>,
 }
 
-/// What `Embedded::spawn_block` starts: the editor of a block, which the root's host opens and
-/// serves (`be3:root`'s `host.open-editor`), in the app it names (`host.editor-of`).
+/// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
+/// serves (`be3:stack`'s `open-editor`), in the app it names (`stack.editor-of`).
 pub struct BlockSpawn {
     /// The block, and the editor and view block its placement names, if any.
     pub shown: ShownBlock,
@@ -112,16 +112,16 @@ pub struct Hosted {
     pub editor: EditorInstanceId,
     /// The app's name, in words.
     pub name: String,
-    /// Whether the editor draws a preview of its block (`host.editor-of`'s `preview`).
+    /// Whether the editor draws a preview of its block (`stack.editor-of`'s `preview`).
     pub preview: bool,
-    /// Whether the editor pans and zooms its own world (`host.editor-of`'s `pan-and-zoom`).
+    /// Whether the editor pans and zooms its own world (`stack.editor-of`'s `pan-and-zoom`).
     pub pan_and_zoom: bool,
-    /// Which gestures over its content move its camera (`host.editor-of`'s `pan`).
+    /// Which gestures over its content move its camera (`stack.editor-of`'s `pan`).
     pub pan: be_wasm_root_api::PanMode,
-    /// The editor, as its app's manifest names it (`host.editor-of`'s `editor`).
+    /// The editor, as its app's manifest names it (`stack.editor-of`'s `editor`).
     pub shows: [u8; 16],
-    /// Whether the host shows the windows it opens from its main view as its own, which the
-    /// root floats (`host.editor-of`'s `hosts-windows`).
+    /// Whether the stack's instance shows the windows it opens from its main view as its own, which the
+    /// root floats (`stack.editor-of`'s `hosts-windows`).
     pub hosts_windows: bool,
 }
 
@@ -140,8 +140,8 @@ enum Opened {
     Root(Opening),
     /// Those the root's host opens in it (`Embedded::open_editor`), by the frames that open
     /// each, which the root relays as they are; everything the app then sends under them the
-    /// root forwards to its host (`host.forward`), and what the host answers it relays
-    /// (`host.forwarded`).
+    /// root forwards to the stack's instance (`stack.forward`), and what the stack's instance answers it relays
+    /// (`stack.forwarded`).
     Host,
 }
 
@@ -351,7 +351,9 @@ struct Stop {
 impl Drop for State {
     fn drop(&mut self) {
         // The app stops with it: the stack lets go of the editors it opened there.
-        crate::stack::reach().let_go(self.instance.op());
+        if let Some(stack) = crate::stack::reach() {
+            stack.let_go(self.instance.op());
+        }
         self.stop.stopped.set(true);
         if let Some(waker) = self.stop.waker.take() {
             waker.wake();
@@ -379,19 +381,21 @@ impl Embedded {
         )
     }
 
-    /// Runs the app that edits `spawn`'s block, as its root's host names it (`host.editor-of`),
-    /// and has the host open the block's editor in it (`host.open-editor`), which it serves from
+    /// Runs the app that edits `spawn`'s block, as the stack's instance names it (`stack.editor-of`),
+    /// and has the stack's instance open the block's editor in it (`stack.open-editor`), which it serves from
     /// then on. The app is the children's pool's (`children::reserve_app`): the children the
     /// editor places that the same staged app edits run in it too, and it stops once neither
     /// holds it (`release_pooled`). Call it on the root's executor at the frame clock's `now`; it
     /// answers once the host did, or with why the host would not.
     pub async fn spawn_block(spawn: BlockSpawn, now: Duration) -> Result<Hosted, SpawnFailure> {
-        let editor = crate::stack::reach()
-            .editor_of(Shown::Block(spawn.shown.clone()))
-            .await
-            .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
-            .and_then(|editor| editor)
-            .map_err(|why| SpawnFailure { name: None, why })?;
+        let editor =
+            crate::stack::reached(|stack| stack.editor_of(Shown::Block(spawn.shown.clone())))
+                .await
+                .map_err(|error| {
+                    format!("the host did not answer which app edits the block: {error}")
+                })
+                .and_then(|editor| editor)
+                .map_err(|why| SpawnFailure { name: None, why })?;
         let name = editor.name;
         let preview = editor.preview;
         let pan_and_zoom = editor.pan_and_zoom;
@@ -453,12 +457,11 @@ impl Embedded {
         )
     }
 
-    /// Has the root's host open `shown`'s editor in this app (`host.open-editor`), which must
+    /// Has the stack's instance open `shown`'s editor in this app (`stack.open-editor`), which must
     /// run the app that edits it, and serve it from then on: the editor's instance, once the
     /// frames that open it are on their way to the app, or why the host would not.
     pub async fn open_editor(&self, shown: Shown) -> Result<EditorInstanceId, String> {
-        let opened = crate::stack::reach()
-            .open_editor(self.instance, shown)
+        let opened = crate::stack::reached(|stack| stack.open_editor(self.instance, shown))
             .await
             .map_err(|error| format!("the host did not open the block's editor: {error}"))
             .and_then(|opened| opened)?;
@@ -476,8 +479,7 @@ impl Embedded {
     /// app, which it serves from then on with no view: its instance, once the frames that open
     /// it are on their way to the app, or why the stack would not.
     pub async fn open_headless(&self, key: u64) -> Result<EditorInstanceId, String> {
-        let opened = crate::stack::reach()
-            .open_headless(self.instance, key)
+        let opened = crate::stack::reached(|stack| stack.open_headless(self.instance, key))
             .await
             .map_err(|error| format!("the stack did not open the headless editor: {error}"))
             .and_then(|opened| opened)?;
@@ -496,19 +498,21 @@ impl Embedded {
         self.show(with_editors_screens(self.screens(), editor, screens));
     }
 
-    /// Tells the root's host what its editor `editor` was told as the shell would hear it
-    /// (`host.tell-shell`): a dialog's pick or answer, or the creation its placer committed.
+    /// Tells the stack's instance what its editor `editor` was told as the shell would hear it
+    /// (`stack.tell-shell`): a dialog's pick or answer, or the creation its placer committed.
     pub(crate) fn tell_shell(&self, editor: EditorInstanceId, messages: Vec<ShellMessage>) {
         let op = self.state.borrow().instance.op();
-        let told = crate::stack::reach().tell_shell(op, editor.0, be_wasm_ops::encode(&messages));
+        let told = crate::stack::reached(|stack| {
+            stack.tell_shell(op, editor.0, be_wasm_ops::encode(&messages))
+        });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = told.await;
         });
     }
 
-    /// Closes its editor `editor`: the app is asked for none of its screens, and the root's host
-    /// stops serving it and closes it in the app (`host.close-editor`). The app keeps running
+    /// Closes its editor `editor`: the app is asked for none of its screens, and the stack's instance
+    /// stops serving it and closes it in the app (`stack.close-editor`). The app keeps running
     /// its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
@@ -522,7 +526,7 @@ impl Embedded {
         if self.state.borrow().failure.is_some() {
             return;
         }
-        let closed = crate::stack::reach().close_editor(self.instance, editor.0);
+        let closed = crate::stack::reached(|stack| stack.close_editor(self.instance, editor.0));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = closed.await;
@@ -1770,12 +1774,14 @@ impl Embedded {
     }
 }
 
-/// Tells the editor `editor` the root's host opened in the app whose handle is `instance` what
-/// the root saw that the app protocol says as an event (`host.tell-editor`): the keyboard went
+/// Tells the editor `editor` the stack's instance opened in the app whose handle is `instance` what
+/// the root saw that the app protocol says as an event (`stack.tell-editor`): the keyboard went
 /// into a child it placed, a child asked for its details, a pick from one of its menus, or a
 /// block dragged over its view. Its host sends it with its next step.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: &EditorEvent) {
-    let told = crate::stack::reach().tell_editor(instance, editor.0, be_wasm_ops::encode(event));
+    let told = crate::stack::reached(|stack| {
+        stack.tell_editor(instance, editor.0, be_wasm_ops::encode(event))
+    });
     be_wasm_ops::guest::spawn(async move {
         // A host that stopped answering stops the root too.
         let _ = told.await;
@@ -2667,11 +2673,13 @@ impl State {
                             false => self.dismissing.remove(&instance),
                         };
                     }
-                    let told = crate::stack::reach().tell_shell(
-                        self.instance.op(),
-                        instance.0,
-                        be_wasm_ops::encode(&vec![message]),
-                    );
+                    let told = crate::stack::reached(|stack| {
+                        stack.tell_shell(
+                            self.instance.op(),
+                            instance.0,
+                            be_wasm_ops::encode(&vec![message]),
+                        )
+                    });
                     be_wasm_ops::guest::spawn(async move {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
@@ -2695,11 +2703,13 @@ impl State {
                     if !self.presenting.hear(instance, presents) {
                         continue;
                     }
-                    let told = crate::stack::reach().tell_shell(
-                        self.instance.op(),
-                        instance.0,
-                        be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
-                    );
+                    let told = crate::stack::reached(|stack| {
+                        stack.tell_shell(
+                            self.instance.op(),
+                            instance.0,
+                            be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
+                        )
+                    });
                     be_wasm_ops::guest::spawn(async move {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
@@ -2772,7 +2782,7 @@ impl State {
         self.tell_types();
     }
 
-    /// Tells the app the host's catalog (`host.block-types`) once it runs, if it has yet to hear
+    /// Tells the app the stack's instance's catalog (`stack.block-types`) once it runs, if it has yet to hear
     /// the catalog as it is now: the block types, templates and editors it names and draws
     /// blocks by, and the debug templates it offers.
     fn tell_types(&mut self) {
@@ -2797,8 +2807,8 @@ impl State {
         self.wake();
     }
 
-    /// Hands the root's host what the app sent it, under the editor the host opened
-    /// (`host.forward`). The call's `Start` goes out as it is made, before the task awaiting
+    /// Hands the stack's instance what the app sent it, under the editor the stack's instance opened
+    /// (`stack.forward`). The call's `Start` goes out as it is made, before the task awaiting
     /// it is spawned (be-wasm-ops' `guest::call`), so the host hears each app's frames in the
     /// order it sent them.
     fn forward(&mut self) {
@@ -2806,14 +2816,14 @@ impl State {
         if frames.is_empty() {
             return;
         }
-        let forwarded = crate::stack::reach().forward(self.instance.op(), frames);
+        let forwarded = crate::stack::reached(|stack| stack.forward(self.instance.op(), frames));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = forwarded.await;
         });
     }
 
-    /// Relays the app what its root's host sent it (`host.forwarded`), after the frames that
+    /// Relays the app what the stack's instance sent it (`stack.forwarded`), after the frames that
     /// open its editors: before its hello, held with them. The order holds because the host
     /// answers the open-editor call with those frames before it forwards anything, and the guest
     /// executor runs tasks first in, first out.
@@ -2885,7 +2895,7 @@ impl State {
 }
 
 /// The catalog as the root last heard it, which every app it runs is told: the stack's
-/// (`block-types`, through its host or its instance), with the editors of the programs its host
+/// (`be3:stack`'s `block-types`), with the editors of the programs its host
 /// lists (`host.program-editors`).
 struct Types {
     generation: u64,
@@ -2909,8 +2919,8 @@ thread_local! {
     /// Which hearing of the stack's catalog is the one that tells the apps: each new one, and
     /// the hearing of the catalog ending, ends those before it (`hear_catalog_through`).
     static CATALOG_EPOCH: Cell<u64> = const { Cell::new(0) };
-    /// The apps whose editors the root's host opened, by their instances' handles, which hear
-    /// what the host sends them (`host.forwarded`).
+    /// The apps whose editors the stack's instance opened, by their instances' handles, which hear
+    /// what the stack's instance sends them (`stack.forwarded`).
     static RELAYS: RefCell<HashMap<u64, Weak<RefCell<State>>>> = RefCell::default();
     /// Whether a task hears what the root's host sends its apps.
     static HEARING_HOST: Cell<bool> = const { Cell::new(false) };
@@ -2936,7 +2946,7 @@ pub(crate) fn apps_changed() {
     }
 }
 
-/// The apps the root's host found staged, as it last said (`host.block-types`): none until the
+/// The apps the stack's instance found staged, as it last said (`stack.block-types`): none until the
 /// root runs an app, which hears them.
 pub fn staged_apps() -> Vec<be_wasm_root_api::FoundApp> {
     TYPES
@@ -2987,11 +2997,13 @@ fn tell_types_to(state: &Rc<RefCell<State>>) {
     }
 }
 
-/// Hears the catalog as it changes and tells every app the root runs: the stack's, through the
-/// way the root reaches it now (`stack::reach`), and the host's program editors. A catalog the
-/// root cannot read is told no app: each keeps the one it heard before.
+/// Hears the catalog as it changes and tells every app the root runs: the stack's, of the
+/// instance the root reaches (`stack::reach`, and each reached after), and the host's program
+/// editors. A catalog the root cannot read is told no app: each keeps the one it heard before.
 async fn hear_types() {
-    hear_catalog_through(crate::stack::reach());
+    if let Some(stack) = crate::stack::reach() {
+        hear_catalog_through(stack);
+    }
     let mut seen = 0;
     while let Ok(heard) = host::program_editors(seen).await {
         seen = heard.generation;
@@ -3007,10 +3019,10 @@ async fn hear_types() {
     HEARING_TYPES.set(false);
 }
 
-/// Hears the stack's catalog through `reach` while the root reaches the stack that way and no
-/// later hearing replaced this one, once it hears the catalog at all: the stack spawned again
-/// is heard afresh (`stack::reach_through`), and the hearing before it ends.
-pub(crate) fn hear_catalog_through(reach: crate::stack::Reach) {
+/// Hears the catalog of the stack's instance `stack` while the root reaches it and no later
+/// hearing replaced this one, once it hears the catalog at all: the stack spawned again is heard
+/// afresh (`stack::reach_through`), and the hearing before it ends.
+pub(crate) fn hear_catalog_through(stack: crate::stack::Stack) {
     if !HEARING_TYPES.get() {
         return;
     }
@@ -3018,8 +3030,8 @@ pub(crate) fn hear_catalog_through(reach: crate::stack::Reach) {
     CATALOG_EPOCH.set(epoch);
     be_wasm_ops::guest::spawn(async move {
         let mut seen = 0;
-        while let Ok(heard) = reach.block_types(seen).await {
-            if CATALOG_EPOCH.get() != epoch || !crate::stack::reaches_by(&reach) {
+        while let Ok(heard) = stack.block_types(seen).await {
+            if CATALOG_EPOCH.get() != epoch || !crate::stack::reaches(&stack) {
                 return;
             }
             seen = heard.generation;
@@ -3070,10 +3082,10 @@ fn stop(state: &RefCell<State>, why: String) {
     }
 }
 
-/// Hears what the root's host sends the apps it spawned (`host.forwarded`) and relays each its
+/// Hears what the stack's instance sends the apps it spawned (`stack.forwarded`) and relays each its
 /// own, until the host stops answering.
 async fn hear_host() {
-    while let Ok(relayed) = crate::stack::reach().forwarded().await {
+    while let Ok(relayed) = crate::stack::reached(|stack| stack.forwarded()).await {
         for relayed in relayed {
             let state =
                 RELAYS.with_borrow(|relays| relays.get(&relayed.instance).and_then(Weak::upgrade));
