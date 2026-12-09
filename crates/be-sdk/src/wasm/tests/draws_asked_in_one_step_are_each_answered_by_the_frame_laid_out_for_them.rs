@@ -75,5 +75,8 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
         .iter()
         .filter(|heard| matches!(heard, Heard::Presented(_)))
         .count();
-    assert_eq!(presented, 2, "each draw is answered by the frame painted for both");
+    assert_eq!(
+        presented, 2,
+        "each draw is answered by the frame painted for both"
+    );
 }
