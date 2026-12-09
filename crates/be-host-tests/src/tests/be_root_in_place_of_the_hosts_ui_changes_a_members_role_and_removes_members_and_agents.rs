@@ -4,7 +4,7 @@ use super::*;
 fn be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_and_agents() {
     // An administrator's Members: a member's role changes (an administrator only of a
     // contact); removing one asks first, Escape keeping them and Remove removing them. Agents:
-    // Remove removes one, and Escape waits while one is made.
+    // Remove removes one; while one is made, Escape and a question of the host's wait.
     let server = server();
     let dev = server.account("Dev");
     let grace = server.account("Grace");
@@ -72,9 +72,28 @@ fn be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_a
         waiting.contains("Dialog \"Agents\"") && !waiting.contains("#host.agents.credentials"),
         "Escape waits while the agent is made:\n{waiting}"
     );
+    // A question of the host's, a new device asking to be added, waits too.
+    let (mut phone, code) = host.unpaired_device();
+    let waiting = host.tree();
+    assert!(
+        waiting.contains("Dialog \"Agents\"") && !waiting.contains("Add a device"),
+        "the host's question waits while the agent is made:\n{waiting}"
+    );
     host.run(&["store", "now"]);
     host.wait("#host.agents.credentials");
+    assert!(
+        !host.tree().contains("Add a device"),
+        "the credentials show before the question"
+    );
+    // Closed, the question waiting opens.
     host.key("Escape");
     host.gone("#host.agents.credentials");
+    host.wait("Add a device");
+    host.click("TextInput \"Code\"");
+    host.type_text(&code);
+    host.click("Button \"Approve\"");
+    host.gone("Add a device");
+    phone.wait("#file-tree.host-menu");
+    phone.close();
     host.close();
 }

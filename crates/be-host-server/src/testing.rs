@@ -15,6 +15,7 @@ use std::{
     time::Duration,
 };
 
+pub use be_block_fault_relay::Refused;
 use be_block_fault_relay::Relay;
 use uuid::Uuid;
 
@@ -394,6 +395,16 @@ impl Server {
         self.inner.wire.hold_new(holding);
     }
 
+    /// Ends each connection on which a device sends a request `refused` matches, before the
+    /// server hears it, as a network that drops it: each device's relay's, and in memory every
+    /// pipe `connect` makes, until `refuse(None)`.
+    pub fn refuse(&self, refused: Option<Refused>) {
+        for relay in self.relays() {
+            relay.refuse(refused.clone());
+        }
+        self.inner.wire.refuse(refused);
+    }
+
     /// Ends every connection to it so far, stalled and held ones too, as a network that comes
     /// back resets what timed out on it: each device's relay's, and in memory `connect`'s.
     pub fn cut(&self) {
@@ -547,6 +558,8 @@ struct Wire {
     /// Whether a new connection is held (`hold_new`): accepted, and never reaching the far end,
     /// until it is cut.
     holding: std::sync::atomic::AtomicBool,
+    /// Which requests end the pipe they come on (`refuse`).
+    refusing: Arc<Mutex<Option<Refused>>>,
 }
 
 /// A count a pipe watches for a change of.
@@ -580,6 +593,10 @@ impl Wire {
         self.cuts.0.send_modify(|cuts| *cuts += 1);
     }
 
+    fn refuse(&self, refused: Option<Refused>) {
+        *lock(&self.refusing) = refused;
+    }
+
     /// A new connection over it to what `far` connects to, through a pipe of its own on
     /// `handle`'s runtime, its far end's answers each held as many polls as `late` says: none
     /// while it is away.
@@ -605,6 +622,7 @@ impl Wire {
         }
         let mut far = far()?;
         let mut stalls = self.stalls.0.subscribe();
+        let refusing = Arc::clone(&self.refusing);
         handle.spawn(async move {
             // Any cut since the pipe was made ends it: dropping both ends, the device reads the
             // end of its stream. A stall stops it carrying anything, both ends held open, until a
@@ -615,7 +633,7 @@ impl Wire {
                 _ = stalls.changed() => {
                     let _ = cuts.changed().await;
                 }
-                _ = pipe(&mut near, &mut far, late) => {}
+                _ = pipe(&mut near, &mut far, late, &refusing) => {}
             }
         });
         Some(device)
@@ -623,20 +641,44 @@ impl Wire {
 }
 
 /// Carries bytes both ways between `near` and `far` until either ends, what `far` sends each
-/// held as many polls as `late` says, in order.
+/// held as many polls as `late` says, in order, and ends once `near` sends a request `refusing`
+/// refuses.
 async fn pipe(
     near: &mut tokio::io::DuplexStream,
     far: &mut tokio::io::DuplexStream,
     late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
+    refusing: &Mutex<Option<Refused>>,
 ) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let Some((polls, mut ticks)) = late else {
-        let _ = tokio::io::copy_bidirectional(near, far).await;
-        return;
-    };
     let (mut near_reads, mut near_writes) = tokio::io::split(near);
     let (mut far_reads, mut far_writes) = tokio::io::split(far);
-    let sending = tokio::io::copy(&mut near_reads, &mut far_writes);
+    let sending = async {
+        let mut requests = be_block_fault_relay::Requests::default();
+        let mut bytes = vec![0; PIPE_BYTES];
+        loop {
+            let read = match near_reads.read(&mut bytes).await {
+                Ok(0) | Err(_) => return,
+                Ok(read) => read,
+            };
+            let heard = requests.heard(&bytes[..read]);
+            let refused = lock(refusing).clone();
+            if let Some(refused) = refused
+                && heard.iter().any(|(method, args)| refused(*method, args))
+            {
+                return;
+            }
+            if far_writes.write_all(&bytes[..read]).await.is_err() {
+                return;
+            }
+        }
+    };
+    let Some((polls, mut ticks)) = late else {
+        tokio::select! {
+            () = sending => {}
+            _ = tokio::io::copy(&mut far_reads, &mut near_writes) => {}
+        }
+        return;
+    };
     let answering = async {
         let mut bytes = vec![0; PIPE_BYTES];
         loop {
@@ -655,7 +697,7 @@ async fn pipe(
         }
     };
     tokio::select! {
-        _ = sending => {}
+        () = sending => {}
         () = answering => {}
     }
 }
