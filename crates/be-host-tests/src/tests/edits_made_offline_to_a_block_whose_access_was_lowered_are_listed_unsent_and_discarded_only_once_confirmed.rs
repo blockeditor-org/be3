@@ -6,10 +6,10 @@ const QUESTION: &str = "AlertDialog \"Discard edits?\"";
 
 /// Ada shares a workspace with Dev, who types in a text in it, and types on offline while Ada
 /// lowers Dev to a viewer: back online, Dev's edits are refused and set aside among the unsent
-/// edits, which the host menu lists, and which Dev may restore only once Ada made Dev an editor
-/// again. Discard asks first, Escape cancels the question and leaves the list open, and
-/// confirming discards them; Restore sends them again, and the list's last entry gone, the
-/// menu's goes with it.
+/// edits, which the host menu lists by the blocks a person knows, what each holds folded into
+/// its row, and which Dev may restore only once Ada made Dev an editor again. Discard asks first, and Escape
+/// cancels the question and leaves the list open; Restore sends them again, and set aside once
+/// more, Discard confirmed discards them. With no row left, the menu's entry goes too.
 #[test]
 fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed()
  {
@@ -66,66 +66,97 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.run(&["settle"]);
     set_access(&mut ada_device, "Can view");
 
-    // Back online, Dev's edits are refused and set aside, and the host menu lists them: the
-    // text's and those of the block it keeps beside it, which has no name. Neither may be
-    // restored while Dev may not edit them.
+    // Back online, Dev's edits are refused and set aside, and the host menu lists them by the
+    // blocks a person knows: the text, and the workspace, whose search index the text's words
+    // changed, folded into its row. Neither may be restored while Dev may not edit it.
     host.online();
     host.synced();
-    host.click("#file-tree.host-menu");
-    host.click(UNSENT);
-    host.wait(LIST);
+    open_list(&mut host);
     host.wait("Label value=\"You cannot edit it now\"");
     host.crop(LIST);
     host.snapshot("edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent");
     let rows = rows(&mut host);
+    assert_eq!(rows.len(), 2, "the text and the workspace are listed: {rows:?}");
+    for name in ["Team", "Notes"] {
+        assert!(
+            host.tree().contains(&format!("Label value=\"{name}\" at 340,")),
+            "{name} is listed by its name"
+        );
+    }
+    assert!(!host.shown("Untitled"), "nothing a block holds is listed of its own");
     assert_eq!(
-        rows.len(),
+        host.count("Button \"Restore\" disabled #unsent."),
         2,
-        "the text and the block beside it are listed: {rows:?}"
-    );
-    assert_eq!(
-        host.count("Button \"Restore\" disabled"),
-        2,
-        "neither may be restored by a viewer"
+        "a viewer may restore neither"
     );
 
     // Made an editor again, Dev may restore them, which the list says as it is.
     set_access(&mut ada_device, "Can edit");
     host.wait("Label value=\"You can edit it again\"");
-    assert_eq!(
-        host.count("Button \"Restore\" disabled"),
-        0,
-        "both may be restored"
-    );
+    for row in &rows {
+        host.wait(&format!("Button \"Restore\" #unsent.{row}.restore"));
+    }
 
     // Discard asks first; Escape cancels the question and leaves the list open.
-    let (first, last) = (&rows[0], &rows[1]);
-    host.click(&format!("#unsent.{first}.discard"));
+    host.click(&format!("#unsent.{}.discard", rows[0]));
     host.wait(QUESTION);
     host.key("Escape");
     host.gone(QUESTION);
-    host.wait(&format!("#unsent.{first}.discard"));
-    // Confirmed, the block's edits are discarded.
-    host.click(&format!("#unsent.{first}.discard"));
-    host.wait(QUESTION);
-    host.click("Button \"Discard\"");
-    host.gone(&format!("#unsent.{first}.discard"));
-    host.wait(&format!("#unsent.{last}.discard"));
+    host.wait(&format!("#unsent.{}.discard", rows[0]));
 
-    // Restore sends the other's edits again, which the server takes now, and Ada sees them.
-    host.click(&format!("#unsent.{last}.restore"));
+    // Restore sends a row's edits again, what its block holds with them, which the server
+    // takes now: none is left, and Ada sees them.
+    for row in &rows {
+        host.click(&format!("#unsent.{row}.restore"));
+        host.gone(&format!("#unsent.{row}.restore"));
+    }
     host.wait("Label value=\"No unsent edits.\"");
     host.synced();
+    close_list(&mut host);
+    ada_device.synced();
+    ada_device.wait("Label value=\"Plan ahead of time\"");
+
+    // Set aside again, and confirmed, Discard discards a row's edits: nothing is left, and Ada
+    // never sees them.
+    host.offline();
+    host.click("#text.surface");
+    host.key("ctrl+End");
+    host.type_text(" again");
+    host.run(&["settle"]);
+    set_access(&mut ada_device, "Can view");
+    host.online();
+    host.synced();
+    open_list(&mut host);
+    for row in self::rows(&mut host) {
+        host.click(&format!("#unsent.{row}.discard"));
+        host.wait(QUESTION);
+        host.click("Button \"Discard\"");
+        host.gone(&format!("#unsent.{row}.discard"));
+    }
+    host.wait("Label value=\"No unsent edits.\"");
+    host.synced();
+    close_list(&mut host);
+    host.close();
+    ada_device.synced();
+    ada_device.wait("Label value=\"Plan ahead of time\"");
+    ada_device.close();
+}
+
+/// Opens the list of unsent edits from the host menu.
+fn open_list(host: &mut HostTest) {
+    host.click("#file-tree.host-menu");
+    host.click(UNSENT);
+    host.wait(LIST);
+}
+
+/// Closes the list, and checks the host menu offers it no more, with nothing left in it.
+fn close_list(host: &mut HostTest) {
     host.key("Escape");
     host.gone(LIST);
     host.click("#file-tree.host-menu");
     host.wait("#host.menu.status");
     host.gone(UNSENT);
     host.key("Escape");
-    host.close();
-    ada_device.synced();
-    ada_device.wait("Label value=\"Plan ahead of time\"");
-    ada_device.close();
 }
 
 /// The blocks the list of unsent edits lists, in its order, read from their buttons' ids.

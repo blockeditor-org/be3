@@ -757,6 +757,10 @@ sends it. `Peer::write` does both.
   re-reading the summary) moves its entries to `Peer::unsent`;
   `restore_unsent` brings them back, `discard_unsent` deletes them, and
   `UnsentBlock::offerable` says the summary allows editing again.
+  `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
+  search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
+  `unsent` lists a row for each block a person knows, with those folded into
+  their parent's, and its Restore and Discard act on the whole row.
   `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
   changed, a commit set aside onto a block already there or its kept edits
   changing included: the host reads the list again on it, not on the count of
