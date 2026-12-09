@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet},
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -110,27 +110,27 @@ pub enum Push {
 
 #[derive(Default)]
 struct Joined {
-    accounts: HashMap<u64, Uuid>,
-    by_account: HashMap<Uuid, HashSet<u64>>,
+    accounts: BTreeMap<u64, Uuid>,
+    by_account: BTreeMap<Uuid, BTreeSet<u64>>,
     /// The organizations each connection works in: those it named in a call it was let make,
     /// with who it is there.
-    organizations: HashMap<u64, HashMap<Uuid, Identity>>,
-    by_organization: HashMap<Uuid, HashSet<u64>>,
-    by_member: HashMap<(Uuid, Uuid), HashSet<u64>>,
-    administrators: HashMap<Uuid, HashSet<u64>>,
+    organizations: BTreeMap<u64, BTreeMap<Uuid, Identity>>,
+    by_organization: BTreeMap<Uuid, BTreeSet<u64>>,
+    by_member: BTreeMap<(Uuid, Uuid), BTreeSet<u64>>,
+    administrators: BTreeMap<Uuid, BTreeSet<u64>>,
     /// The entry points each connection follows, in any organization it works in.
-    follows: HashMap<u64, HashMap<Place, Told>>,
+    follows: BTreeMap<u64, BTreeMap<Place, Told>>,
     /// The connections following each entry point.
-    followers: HashMap<Place, HashSet<u64>>,
+    followers: BTreeMap<Place, BTreeSet<u64>>,
     /// The blocks whose signed logs each connection follows (`topic.block-log`).
-    log_follows: HashMap<u64, HashSet<Place>>,
+    log_follows: BTreeMap<u64, BTreeSet<Place>>,
     /// The connections following each block's signed log.
-    log_followers: HashMap<Place, HashSet<u64>>,
+    log_followers: BTreeMap<Place, BTreeSet<u64>>,
     /// The blocks each connection follows as blocks it knows of (`topic.known`), with what it
     /// was told of each.
-    known_follows: HashMap<u64, HashMap<Place, KnownTold>>,
+    known_follows: BTreeMap<u64, BTreeMap<Place, KnownTold>>,
     /// The connections following each block as one they know of.
-    known_followers: HashMap<Place, HashSet<u64>>,
+    known_followers: BTreeMap<Place, BTreeSet<u64>>,
 }
 
 /// What a connection was told of a block it follows as one it knows of (`topic.known`): what
@@ -160,7 +160,7 @@ struct Told {
     read: u64,
 }
 
-fn unindex<K: Eq + std::hash::Hash>(index: &mut HashMap<K, HashSet<u64>>, key: K, client: u64) {
+fn unindex<K: Eq + std::hash::Hash>(index: &mut BTreeMap<K, BTreeSet<u64>>, key: K, client: u64) {
     if let Some(clients) = index.get_mut(&key) {
         clients.remove(&client);
         if clients.is_empty() {
@@ -241,7 +241,7 @@ impl Joined {
         if self
             .organizations
             .get(&client)
-            .is_some_and(HashMap::is_empty)
+            .is_some_and(BTreeMap::is_empty)
         {
             self.organizations.remove(&client);
         }
@@ -260,11 +260,11 @@ impl Joined {
 #[derive(Default)]
 pub struct WatchHub {
     next: AtomicU64,
-    clients: Mutex<HashMap<u64, Sender<Push>>>,
+    clients: Mutex<BTreeMap<u64, Sender<Push>>>,
     joined: Mutex<Joined>,
     /// The one connection each block's agent signed in on last; any other of its connections
     /// fails its next sign-in check and closes (`Connection::signed_in`).
-    live: std::sync::Mutex<HashMap<Uuid, u64>>,
+    live: std::sync::Mutex<BTreeMap<Uuid, u64>>,
 }
 
 impl WatchHub {
@@ -824,7 +824,7 @@ impl WatchHub {
 
     /// Which of `accounts` have a live connection to `organization`: one that has joined it
     /// (`go_live`), not merely an open socket.
-    pub async fn connected(&self, organization: Uuid, accounts: &[Uuid]) -> HashSet<Uuid> {
+    pub async fn connected(&self, organization: Uuid, accounts: &[Uuid]) -> BTreeSet<Uuid> {
         let joined = self.joined.lock().await;
         accounts
             .iter()
@@ -906,7 +906,7 @@ impl WatchHub {
     }
 }
 
-fn deliver(clients: &mut HashMap<u64, Sender<Push>>, client: u64, message: Push) -> bool {
+fn deliver(clients: &mut BTreeMap<u64, Sender<Push>>, client: u64, message: Push) -> bool {
     let Some(sender) = clients.get(&client) else {
         return false;
     };

@@ -559,6 +559,7 @@ pub async fn serve_with_mail(
             objects::Objects::Local(_) => Some(s3::service(
                 &store.s3_endpoint(),
                 Arc::new(store.objects().clone()),
+                outside.clone(),
             )),
             objects::Objects::Bucket(_) => None,
         },
@@ -591,6 +592,7 @@ pub async fn serve_with_mail(
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
+            biased;
             _ = &mut shutdown => {
                 upkeep.abort();
                 services.http.close_all().await;
@@ -663,6 +665,7 @@ async fn upkeep(services: Services) {
     let mut session_changes = services.store.session_changes.subscribe();
     loop {
         tokio::select! {
+            biased;
             _ = sweeps.tick() => services.http.sweep().await,
             _ = upload_sweeps.tick() => {
                 if let Err(error) = services.store.collect_uploads().await {
@@ -880,6 +883,7 @@ where
 {
     let (mut sink, mut source) = socket.split();
     let (ours, greeting) = tokio::select! {
+        biased;
         greeted = greet(&mut sink, &mut source) => greeted?,
         () = anonymous.1.wait() => return Ok(()),
     };
@@ -979,7 +983,11 @@ where
                     return Err(not_reading());
                 }
                 let roomy = queued.roomy();
+                // In a fixed order, so what the client is sent follows only from what happened
+                // (plans/a_deterministic_test_host.md, The server inside): a sign-out first,
+                // then what others did, then answers to what it asked, then a ping.
                 tokio::select! {
+                    biased;
                     _ = session_changes.changed() => {
                         if client.connection.signed_in().await.is_err() {
                             let _ = outgoing.send(Message::Close(None));
@@ -1002,11 +1010,6 @@ where
                             client.late(late).await;
                         }
                     }
-                    _ = pings.tick() => {
-                        if outgoing.send(Message::Ping(Vec::new())).is_err() {
-                            return Ok(());
-                        }
-                    }
                     arrived = arriving.recv(), if roomy => {
                         match arrived {
                             None => return Ok(()),
@@ -1019,6 +1022,11 @@ where
                         }
                     }
                     () = queued.room.notified() => {}
+                    _ = pings.tick() => {
+                        if outgoing.send(Message::Ping(Vec::new())).is_err() {
+                            return Ok(());
+                        }
+                    }
                 }
             }
         }
@@ -1026,6 +1034,7 @@ where
     let served = async {
         tokio::pin!(answering);
         let outcome = tokio::select! {
+            biased;
             outcome = &mut answering => outcome,
             outcome = reading => {
                 match tokio::time::timeout(DRAIN_TIMEOUT, answering).await {

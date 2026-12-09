@@ -209,11 +209,13 @@ pub(crate) async fn serve(
     let connection = connection(stream, service);
     let first = async {
         tokio::select! {
+            biased;
             () = link.requested.notified() => std::future::pending().await,
             () = tokio::time::sleep(HANDSHAKE_TIMEOUT) => {}
         }
     };
     tokio::select! {
+        biased;
         served = connection => served.map_err(|error| ServerError::Socket(error.to_string())),
         () = first => Err(crate::refused("the request never finished its head")),
         () = eviction.wait() => Ok(()),
@@ -432,6 +434,7 @@ async fn socket(
     tokio::spawn(async move {
         let _held = (place, slot);
         let upgraded = tokio::select! {
+            biased;
             upgraded = tokio::time::timeout(HANDSHAKE_TIMEOUT, upgrade) => upgraded,
             () = eviction.wait() => return,
         };
