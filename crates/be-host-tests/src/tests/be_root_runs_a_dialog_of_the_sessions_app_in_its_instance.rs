@@ -6,7 +6,10 @@ fn instances(host: &mut HostTest, app: &str) -> Vec<String> {
         .run(&["running"])
         .lines()
         .filter(|line| line.starts_with(&format!("{app} ")))
-        .filter_map(|line| line.rsplit_once(" in ").map(|(_, instance)| instance.to_owned()))
+        .filter_map(|line| {
+            line.rsplit_once(" in ")
+                .map(|(_, instance)| instance.to_owned())
+        })
         .collect();
     instances.sort_unstable();
     instances.dedup();

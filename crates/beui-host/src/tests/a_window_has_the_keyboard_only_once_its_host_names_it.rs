@@ -52,7 +52,10 @@ fn a_window_has_the_keyboard_only_once_its_host_names_it() {
     });
     harness.frame(Vec::new());
     assert!(has(&harness, two), "the window its host named has it");
-    assert!(!has(&harness, one), "the other window of the document does not");
+    assert!(
+        !has(&harness, one),
+        "the other window of the document does not"
+    );
 
     harness.report_window(WindowReport::Focused {
         window: two,
@@ -63,5 +66,8 @@ fn a_window_has_the_keyboard_only_once_its_host_names_it() {
         focused: true,
     });
     harness.frame(Vec::new());
-    assert!(has(&harness, one) && !has(&harness, two), "the keyboard moved to the first");
+    assert!(
+        has(&harness, one) && !has(&harness, two),
+        "the keyboard moved to the first"
+    );
 }

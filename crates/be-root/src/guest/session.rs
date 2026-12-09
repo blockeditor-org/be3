@@ -359,14 +359,17 @@ impl Root {
             Some(Session {
                 state: Showing::Running(hosted),
                 ..
-            }) => hosted.app.backdrop(session_screen(hosted.editor)).map(|color| {
-                beui::color::Color32::from_rgba_unmultiplied(
-                    color.red,
-                    color.green,
-                    color.blue,
-                    color.alpha,
-                )
-            }),
+            }) => hosted
+                .app
+                .backdrop(session_screen(hosted.editor))
+                .map(|color| {
+                    beui::color::Color32::from_rgba_unmultiplied(
+                        color.red,
+                        color.green,
+                        color.blue,
+                        color.alpha,
+                    )
+                }),
             _ => None,
         };
         let color = backdrop.unwrap_or_else(super::root_color);
@@ -411,7 +414,10 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted.app.layer(session_screen(hosted.editor), pos2(0.0, 0.0)) else {
+        let Some(layer) = hosted
+            .app
+            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
+        else {
             return Vec::new();
         };
         // The host panels its children place, which the root draws itself.
@@ -481,7 +487,10 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted.app.layer(session_screen(hosted.editor), pos2(0.0, 0.0)) else {
+        let Some(layer) = hosted
+            .app
+            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
+        else {
             return Vec::new();
         };
         let anchored = anchored(hosted, children)

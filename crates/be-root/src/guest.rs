@@ -2283,7 +2283,10 @@ impl frames::exports::Guest for Root {
                 Some(Session {
                     state: Showing::Running(hosted),
                     ..
-                }) => Some((hosted.app.instance(), session::session_screen(hosted.editor))),
+                }) => Some((
+                    hosted.app.instance(),
+                    session::session_screen(hosted.editor),
+                )),
                 _ => None,
             };
             root.embedding.borrow_mut().intercept_for(interceptor);

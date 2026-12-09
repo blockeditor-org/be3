@@ -1378,7 +1378,15 @@ impl Children {
         // that editor, as the placer let go of the child it committed: its host applies the
         // commit (a dialog's accepted settings) only while the editor is open.
         self.take_commits(parent);
-        self.settle_in(parent, Some(editor), above, block, &mut settling, Vec::new(), true);
+        self.settle_in(
+            parent,
+            Some(editor),
+            above,
+            block,
+            &mut settling,
+            Vec::new(),
+            true,
+        );
         // Each editor is asked for its screens once every level was followed. Its own children
         // were followed against the screens it was asked for before: one that changed them lays
         // out anew for them, and the placements of that layout bring the settle that follows its
