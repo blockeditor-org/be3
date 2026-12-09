@@ -35,7 +35,12 @@ fn a_dropped_file_written_held_is_pinned_until_its_replica_goes() {
             .expect("the file is written");
         assert_eq!(reach.lock().unwrap().pinned(), 1);
         drop(reach);
-        assert_eq!(peer.read_part(part, 0, bytes.len() as u64).await.expect("read back"), bytes);
+        assert_eq!(
+            peer.read_part(part, 0, bytes.len() as u64)
+                .await
+                .expect("read back"),
+            bytes
+        );
         let objects = peer.part_objects(&[part]).expect("the part is here");
         let vault = peer.commits().vault();
 

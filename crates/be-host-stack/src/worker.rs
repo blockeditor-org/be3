@@ -222,14 +222,12 @@ pub(super) enum Command {
     Seed {
         block: Uuid,
         content_type: Uuid,
-        #[serde(with = "serde_bytes")]
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
     },
     Replace {
         block: Uuid,
         content_type: Uuid,
-        #[serde(with = "serde_bytes")]
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
     },
     /// Answered with how many open blocks keep edits the device's journal does not hold yet,
     /// commands sent before it that still wait their turn, and imports unfinished, as of the
@@ -272,8 +270,7 @@ pub(super) enum Command {
         content_type: Uuid,
         parent: BlockParent,
         metadata: BlockMetadata,
-        #[serde(with = "serde_bytes")]
-        bytes: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         owner_only: bool,
     },
     SetParent {
@@ -4713,8 +4710,15 @@ async fn apply(
                     .map(|kind| kind.blank),
             };
             if let Some(bytes) = bytes
-                && let Err(error) =
-                    publish_bytes(peer, replicas, shared, to, content_type, bytes).await
+                && let Err(error) = publish_written(
+                    peer,
+                    replicas,
+                    shared,
+                    to,
+                    content_type,
+                    be_block_store::WrittenContent::whole(bytes),
+                )
+                .await
             {
                 record(shared, error);
             }
@@ -4725,7 +4729,7 @@ async fn apply(
         Command::Replace {
             block,
             content_type,
-            bytes,
+            content,
         } => {
             if replicas.not_yet(block) {
                 record(shared, ClientError::NotYet(block));
@@ -4735,13 +4739,20 @@ async fn apply(
                 .status(block)
                 .is_some_and(|status| status.unreadable.is_some());
             let outcome = match replicas.is_open(block) && !unreadable {
+                // An open replica's module takes the new content whole, which leaves out the
+                // bytes of a part reused by its ref.
+                true if content.reused().next().is_some() => Err(ClientError::Encoding(
+                    "an open block's content is replaced only whole".to_owned(),
+                )),
                 true => {
-                    replicas.change(ctx, block, Change::Replace(bytes)).await;
+                    replicas
+                        .change(ctx, block, Change::Replace(content.bytes))
+                        .await;
                     Ok(())
                 }
                 false => match ensure_type(peer, shared, block, content_type).await {
                     Ok(()) => {
-                        publish_bytes(peer, replicas, shared, block, content_type, bytes).await
+                        publish_written(peer, replicas, shared, block, content_type, content).await
                     }
                     Err(error) => Err(error),
                 },
@@ -4758,12 +4769,12 @@ async fn apply(
         Command::Seed {
             block,
             content_type,
-            bytes,
+            content,
         } => {
             if replicas.is_open(block) {
                 return false;
             }
-            if let Err(error) = seed(peer, replicas, shared, block, content_type, bytes).await {
+            if let Err(error) = seed(peer, replicas, shared, block, content_type, content).await {
                 record(shared, error);
             }
             remember_head(peer, shared, block);
@@ -4774,17 +4785,20 @@ async fn apply(
             content_type,
             parent,
             mut metadata,
-            bytes,
+            content,
             owner_only,
         } => {
             let kind = replicas.modules.kind(content_type).await;
-            let bytes = bytes.or_else(|| kind.as_ref().map(|kind| kind.blank.clone()));
+            let content = content.or_else(|| {
+                kind.as_ref()
+                    .map(|kind| be_block_store::WrittenContent::whole(kind.blank.clone()))
+            });
             if metadata.derived.is_empty()
                 && let Some(kind) = kind
             {
-                metadata.derived = match &bytes {
-                    Some(bytes) => replicas
-                        .describe(ctx, content_type, bytes)
+                metadata.derived = match &content {
+                    Some(content) => replicas
+                        .describe(ctx, content_type, &content.bytes)
                         .await
                         .map(|description| description.derived)
                         .unwrap_or_default(),
@@ -4799,8 +4813,8 @@ async fn apply(
                 record(shared, error);
                 return false;
             }
-            if let Some(bytes) = bytes
-                && let Err(error) = seed(peer, replicas, shared, block, content_type, bytes).await
+            if let Some(content) = content
+                && let Err(error) = seed(peer, replicas, shared, block, content_type, content).await
             {
                 record(shared, error);
             }
@@ -4990,7 +5004,7 @@ async fn seed(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    bytes: Vec<u8>,
+    content: be_block_store::WrittenContent,
 ) -> Result<(), ClientError> {
     if !be_block_type_host::is_known(content_type) {
         return Ok(());
@@ -5000,7 +5014,7 @@ async fn seed(
         return Ok(());
     }
     // Seeded only while nothing else wrote it: a write that lands first is kept.
-    if let Some(change) = described(peer, replicas, shared, content_type, bytes).await {
+    if let Some(change) = described(peer, replicas, shared, content_type, content).await {
         peer.write(
             block,
             Write::encoded(content_type, change.parts, None)
@@ -5011,36 +5025,38 @@ async fn seed(
     Ok(())
 }
 
-/// Writes `bytes` as the block's whole content, over whatever another write left
+/// Writes `content` as the block's whole content, over whatever another write left
 /// (`Peer::force_update`).
-async fn publish_bytes(
+async fn publish_written(
     peer: &Arc<Peer<Store>>,
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    bytes: Vec<u8>,
+    content: be_block_store::WrittenContent,
 ) -> Result<(), ClientError> {
-    if let Some(change) = described(peer, replicas, shared, content_type, bytes).await {
+    if let Some(change) = described(peer, replicas, shared, content_type, content).await {
         peer.force_update(block, content_type, &change).await?;
     }
     Ok(())
 }
 
-/// `bytes` as a write carries them, with what the type says they reference and derive; none
-/// when no type module describes them.
+/// `content` as a write carries it, with what the type says it references and derives; none
+/// when no type module describes it. A part it reuses by its ref is written again under the
+/// block's key (`Vault::write_part`), and the type describes its bytes without that part's, as
+/// it loads content saved in parts (`Loads::FirstPart`).
 async fn described(
     peer: &Arc<Peer<Store>>,
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     content_type: Uuid,
-    bytes: Vec<u8>,
+    content: be_block_store::WrittenContent,
 ) -> Option<be_block_client::NewContent> {
     let description = replicas
-        .describe((peer, shared), content_type, &bytes)
+        .describe((peer, shared), content_type, &content.bytes)
         .await?;
     Some(be_block_client::NewContent {
-        parts: bytes.into(),
+        parts: content.part().into_owned(),
         references: description.references,
         derived: description.derived,
     })

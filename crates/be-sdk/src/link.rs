@@ -174,7 +174,7 @@ impl Link {
             let (block, content_type) =
                 (seeded.block.into_bytes(), seeded.content_type.into_bytes());
             self.under(|| {
-                blocks::write_content(block, content_type, seeded.bytes, seeded.replace).detach()
+                blocks::write_content(block, content_type, seeded.content, seeded.replace).detach()
             });
         }
         for open in host.take_opens() {

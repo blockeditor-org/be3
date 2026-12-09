@@ -29,3 +29,16 @@ struct SavedPart#Bytes
 struct SavedPart#Node
   1 part
   2 parts
+
+struct WrittenContent
+  1 bytes
+  2 parts
+
+struct WrittenNode
+  1 parts
+  2 references
+
+enum WrittenPart
+  1 Bytes
+  2 Node
+  3 Reused

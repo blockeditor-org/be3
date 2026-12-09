@@ -55,8 +55,9 @@ last save, not since it loaded. Keep a node's children to dozens, choose parts f
 replica must choose the same ones), and leave reuse to parts whose bytes did
 not change. The default is one leaf of `encode()`. Peer-level `save` and
 `open` use parts. A type module's replica sends its parts' shape with the
-bytes (`written.parts`, `be_sdk_type_api::written_shape` and
-`written_parts`), a `Reused` part by its ref alone, and `publish` answers what
+bytes (`written.parts`, `be_block_store::written_shape` and
+`written_parts`), a `Reused` part by its ref alone, as an editor hands the host
+content (`WrittenContent`), and `publish` answers what
 each was saved as (`publication.saved`), which the replica hands its content.
 
 A `Node` also lists the blocks its own bytes reference (`Part::Node {

@@ -19,7 +19,7 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
         ChatContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Held"),
-        Some(ChatContent::default().encode()),
+        Some(ChatContent::default().written()),
         false,
     );
     open(held, ChatContent::CONTENT_TYPE);

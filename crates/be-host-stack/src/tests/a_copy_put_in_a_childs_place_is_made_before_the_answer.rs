@@ -22,7 +22,7 @@ fn a_copy_put_in_a_childs_place_is_made_before_the_answer() {
             TextContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Root,
             be_block_content::BlockMetadata::named(name),
-            Some(TextBlock::of(body).encode()),
+            Some(TextBlock::of(body).written()),
             false,
         );
     }

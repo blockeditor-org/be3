@@ -165,7 +165,7 @@ impl SettingsGraph for Stack<'_> {
             block_type,
             parent,
             BlockMetadata::default(),
-            Some(content),
+            Some(be_block_store::WrittenContent::whole(content)),
             owner_only,
         );
         block
@@ -534,7 +534,7 @@ impl RootSettings {
             SettingsProfileContent::CONTENT_TYPE,
             BlockParent::Block(settings),
             BlockMetadata::named(name),
-            Some(content.encode()),
+            Some(content.written()),
             false,
         );
         Some(profile)
@@ -602,7 +602,7 @@ impl RootSettings {
                 DisplaySettingsContent::CONTENT_TYPE,
                 BlockParent::Block(profile),
                 BlockMetadata::default(),
-                Some(DisplaySettingsContent::new(&display).encode()),
+                Some(DisplaySettingsContent::new(&display).written()),
                 false,
             );
             self.set_up = Some(profile);

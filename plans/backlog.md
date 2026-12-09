@@ -463,3 +463,15 @@ be-root showed only its menu button, with nothing busy, out of step or shown as 
 moving the host tests in process, plans/a_deterministic_test_host.md step 12, when be-sim-host's
 server started at 2025-06 and the device at 2026-03). Done when: what refuses it is found, and a
 device whose clock is far off its server's either opens its workspace or says why it cannot.
+
+## 75. A checkout's copy names the block it was copied from
+
+A checkout's copy reuses the original's manifest, whose nodes name blocks by their local ids, and
+`Peer::references_of` adds those to the commit's own references through the graph's resolver
+(`resolve_through_graph`), which maps one to its copy only once the graph holds the copy
+(`Graph::to_real`): read before then, the copy lists the original beside its copy. Any content
+saved in nodes that reference blocks (a model document a replica published) meets it; content a
+block is made of is written whole, unless it reuses a part, so a block just made does not.
+be-host-stack's `a_second_checkout_copies_the_tree_under_the_same_local_ids` failed twice in
+December 2026 while blocks were made in parts. Done when: a copy's references never name the
+original, and that test passes 200 runs with the folder made in parts.

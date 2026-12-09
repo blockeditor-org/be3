@@ -83,7 +83,7 @@ fn make(block: Uuid, content_type: Uuid, parent: BlockParent, name: &str, conten
         content_type,
         parent,
         be_block_content::BlockMetadata::named(name),
-        Some(content),
+        Some(be_block_store::WrittenContent::whole(content)),
         false,
     );
 }

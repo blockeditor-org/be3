@@ -348,7 +348,7 @@ impl Editor {
         let blocks = self.blocks();
         let settings = blocks.create_with(
             Settings::CONTENT_TYPE,
-            Some(content.encode()),
+            Some(content.written()),
             BlockParent::Block(owner),
             be_block_content::BlockMetadata::default(),
         );
@@ -400,7 +400,7 @@ impl Editor {
         self.blocks().create_at(
             block,
             kind,
-            Some(content.encode()),
+            Some(content.written()),
             BlockParent::Block(settings),
             be_block_content::BlockMetadata::default(),
             R::VISIBILITY.owner_only(),
@@ -439,7 +439,7 @@ impl Editor {
         blocks.create_at(
             block,
             kind,
-            Some(content.encode()),
+            Some(content.written()),
             BlockParent::Block(owner),
             be_block_content::BlockMetadata::default(),
             false,

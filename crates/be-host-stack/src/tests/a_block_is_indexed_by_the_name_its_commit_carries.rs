@@ -45,7 +45,7 @@ fn a_block_is_indexed_by_the_name_its_commit_carries() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Packing list"),
-        Some(TextBlock::of("").encode()),
+        Some(TextBlock::of("").written()),
         false,
     );
     assert!(made(change_child(

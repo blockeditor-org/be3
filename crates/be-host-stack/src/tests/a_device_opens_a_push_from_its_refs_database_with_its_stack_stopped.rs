@@ -30,7 +30,7 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
         be_type_chat::ChatContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Lunch"),
-        Some(chat.encode()),
+        Some(chat.written()),
         false,
     );
     flush();

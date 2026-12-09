@@ -95,6 +95,18 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Part::from(self.encode())
     }
 
+    /// It in the written form an editor hands the host (`be_block_store::WrittenContent`): in
+    /// its parts when one is reused by its ref alone (a blob of a dropped file, `Blob::stored`),
+    /// else whole, as one part, which a replica loading only the first part reads all of.
+    fn written(&self) -> be_block_store::WrittenContent {
+        let parts = self.parts();
+        match parts.flatten() {
+            Some(whole) => be_block_store::WrittenContent::whole(whole),
+            None => be_block_store::WrittenContent::of(&parts)
+                .unwrap_or_else(|| be_block_store::WrittenContent::whole(self.encode())),
+        }
+    }
+
     /// A save of `parts` wrote them as `saved` says, in the tree's pre-order
     /// (`Part::saved_as`): content that hands back unchanged parts as `Reused` keeps them, as
     /// `from_stored` does, so its next save sends only what changed since.

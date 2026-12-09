@@ -24,7 +24,7 @@ fn a_copy_whose_source_is_gone_puts_the_source_back() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Notes"),
-        Some(TextBlock::of(&link).encode()),
+        Some(TextBlock::of(&link).written()),
         false,
     );
 

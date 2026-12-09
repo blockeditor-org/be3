@@ -19,7 +19,7 @@ fn a_new_database_starts_with_a_name_field() {
                     id,
                     content: Some(content),
                     ..
-                } if *id == block => Some(content.clone()),
+                } if *id == block => Some(content.bytes.clone()),
                 _ => None,
             })
             .expect("the block was given content")

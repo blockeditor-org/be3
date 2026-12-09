@@ -98,7 +98,7 @@ impl BlockStore for Linked<'_> {
         self.store.seed_content(
             written.block,
             written.content_type,
-            written.bytes,
+            written.content,
             written.replace,
         );
         Ok(true)

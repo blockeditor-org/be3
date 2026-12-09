@@ -329,7 +329,11 @@ pub fn reset(block: Uuid) {
     {
         stack.tried.remove(&block);
     }
-    replace(block, node.content_type, kind.blank.to_vec());
+    replace(
+        block,
+        node.content_type,
+        be_block_store::WrittenContent::whole(kind.blank.to_vec()),
+    );
 }
 
 pub fn try_anyway(block: Uuid) {
@@ -1758,19 +1762,19 @@ pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
     Some(source.content_type)
 }
 
-pub fn replace(block: Uuid, content_type: Uuid, bytes: Vec<u8>) {
+pub fn replace(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
     send(Command::Replace {
         block,
         content_type,
-        bytes,
+        content,
     });
 }
 
-pub fn seed(block: Uuid, content_type: Uuid, bytes: Vec<u8>) {
+pub fn seed(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
     send(Command::Seed {
         block,
         content_type,
-        bytes,
+        content,
     });
 }
 
@@ -2851,7 +2855,7 @@ pub fn create(
     content_type: Uuid,
     parent: be_block_graph::BlockParent,
     mut metadata: be_block_content::BlockMetadata,
-    content: Option<Vec<u8>>,
+    content: Option<be_block_store::WrittenContent>,
     owner_only: bool,
 ) {
     // Everything a guest makes lies in its own settings, which only it reads already: nothing
@@ -2892,7 +2896,7 @@ pub fn create(
         content_type,
         parent,
         metadata,
-        bytes: content,
+        content,
         owner_only,
     });
 }
@@ -3532,7 +3536,14 @@ pub fn import_file(
         reply: replies::expect(move |content: Result<(Uuid, Vec<u8>), String>| {
             reply(content.map(|(content_type, content)| {
                 let block = Uuid::now_v7();
-                create(block, content_type, parent, metadata, Some(content), false);
+                create(
+                    block,
+                    content_type,
+                    parent,
+                    metadata,
+                    Some(be_block_store::WrittenContent::whole(content)),
+                    false,
+                );
                 (block, content_type)
             }));
         }),

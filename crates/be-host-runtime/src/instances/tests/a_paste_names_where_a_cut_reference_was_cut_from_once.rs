@@ -77,7 +77,7 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
             reply: reply(next_op()),
             block: holder.into_bytes(),
             content_type: DatabaseViewContent::CONTENT_TYPE.into_bytes(),
-            bytes: DatabaseViewContent::new(&DatabaseView::of(linked)).encode(),
+            content: DatabaseViewContent::new(&DatabaseView::of(linked)).written(),
             replace: false,
         },
     );
