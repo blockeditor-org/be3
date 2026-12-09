@@ -22,7 +22,10 @@ fn a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved() {
     host.run(&["store", "hold"]);
     host.run(&["--no-settle", "type", "!"]);
     host.run(&["--no-settle", "pause", "3000"]);
-    assert!(!toast_shows(&mut host), "while saving is not yet slow, no toast shows");
+    assert!(
+        !toast_shows(&mut host),
+        "while saving is not yet slow, no toast shows"
+    );
     // A save finishing just before the wait is up starts it afresh.
     host.run(&["store", "now"]);
     host.run(&["store", "hold"]);
@@ -57,7 +60,10 @@ fn a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved() {
     host.run(&["store", "hold"]);
     host.run(&["--no-settle", "type", "!"]);
     host.run(&["--no-settle", "pause", "6000"]);
-    assert!(toast_shows(&mut host), "saved and slow again, it shows again");
+    assert!(
+        toast_shows(&mut host),
+        "saved and slow again, it shows again"
+    );
     host.run(&["store", "now"]);
     host.close();
 }

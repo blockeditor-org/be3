@@ -201,11 +201,9 @@ enum Kind {
 
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
-        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "hold" | "holds"
-        | "step"
-        | "frames" | "record" | "close" | "synced" | "offline" | "network" | "lose-gpu" => {
-            Kind::Session
-        }
+        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "hold"
+        | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline" | "network"
+        | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.

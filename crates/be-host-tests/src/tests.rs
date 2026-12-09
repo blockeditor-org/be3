@@ -71,6 +71,7 @@ mod a_setting_opens_from_the_settings_tab_beside_the_files;
 mod a_settings_page_and_the_settings_list_show_the_same_block_side_by_side;
 mod a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar;
 mod a_slides_preview_catches_up_with_quick_changes_after_a_pause;
+mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;
 mod a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it;
 mod a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it_in_the_hosts_own_ui;
 mod a_tab_keeps_its_view_through_a_resize;
@@ -494,4 +495,3 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
-mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;

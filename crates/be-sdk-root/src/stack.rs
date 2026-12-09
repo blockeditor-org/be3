@@ -1172,9 +1172,7 @@ pub fn relay_lifecycle() {
                 match change {
                     Lifecycle::Hurried => HURRIED.set(true),
                     Lifecycle::Unhurried => HURRIED.set(false),
-                    Lifecycle::Rest { .. }
-                    | Lifecycle::PushDevice(_)
-                    | Lifecycle::SavesHeld(_) => {
+                    Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) | Lifecycle::SavesHeld(_) => {
                         DEVICE.with_borrow_mut(|device| {
                             device.retain(|told| {
                                 std::mem::discriminant(told) != std::mem::discriminant(&change)
