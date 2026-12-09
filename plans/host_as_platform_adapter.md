@@ -393,6 +393,13 @@ Each step lands on its own.
       (a layer whose `placer` is a window of the app's, `Embedded::floating_screens`), registers
       the union of their chords with the router, and hands a chord to the innermost one around
       the focus (following `placer` up from the focused layer) that asks for it.
+      Tried with `ctrl_tab_walks_the_tabs_of_a_session_in_a_desktop_window` (a desktop window's
+      workspace, a text in it with the keyboard, Ctrl+Tab): the layers placed in the window (two
+      apps' screens) ask for no chords, and the workspace editor's main screen
+      (`main_screen(editor)` of what `screen_at` names) is not painted, so nothing asks for
+      Ctrl+Tab. Find which of the windowed workspace's views holds its keyboard under the root,
+      and why it reports none; likely tied to the first item (a child's app asked without
+      windows).
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
