@@ -151,9 +151,9 @@ pub(super) fn RecoveryCard(
         KeyReveal::Focus,
         move |event| {
             let cancels = replacing.get_untracked()
-                && event
-                    .press()
-                    .is_some_and(|press| press.pressed && !press.repeat && press.key == Key::Escape);
+                && event.press().is_some_and(|press| {
+                    press.pressed && !press.repeat && press.key == Key::Escape
+                });
             if cancels {
                 ask_core(CoreCommand::CancelRecovery);
             }
