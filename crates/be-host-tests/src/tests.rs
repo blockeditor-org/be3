@@ -496,3 +496,4 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["state"])
 }
 mod edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed;
+mod a_desktop_session_whose_app_is_not_staged_says_its_block_could_not_be_opened;

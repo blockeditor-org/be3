@@ -19,7 +19,6 @@ mod a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_type
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_organizations_and_sessions;
 mod a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_only_what_was_typed;
-mod a_root_shows_why_the_block_its_session_shows_cannot_be_opened;
 
 /// be-root, linked against the base and beui libraries.
 const BE_ROOT: &[u8] = include_bytes!(env!("BE_ROOT_WASM"));
