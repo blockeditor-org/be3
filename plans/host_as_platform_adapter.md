@@ -381,9 +381,19 @@ Each step lands on its own.
       screens, so it lags while held over a bar.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
     - The intercepts of a window's editor (`hosts-windows`) are not taken, as be-host takes them.
-    - A window opened (a session the desktop's Apps panel opens) takes no keyboard, where be-host
-      gives it the keyboard: `be_root_in_place_of_the_hosts_ui_lists_the_desktops_window_keys_in_its_palette`
-      presses into it first.
+      An app reports its chords only from the view holding its keyboard (be-sdk-beui-platform's
+      `requests`, `keyboard == Some(id)`). A design: `Intercepting` takes a list of
+      screens, the session's last, then each editor placed in one of the session app's windows
+      (a layer whose `placer` is a window of the app's, `Embedded::floating_screens`), registers
+      the union of their chords with the router, and hands a chord to the innermost one around
+      the focus (following `placer` up from the focused layer) that asks for it.
+      Tried with `ctrl_tab_walks_the_tabs_of_a_session_in_a_desktop_window` (a desktop window's
+      workspace, a text in it with the keyboard, Ctrl+Tab): the layers placed in the window (two
+      apps' screens) ask for no chords, and the workspace editor's main screen
+      (`main_screen(editor)` of what `screen_at` names) is not painted, so nothing asks for
+      Ctrl+Tab. Find which of the windowed workspace's views holds its keyboard under the root,
+      and why it reports none; likely tied to the first item (a child's app asked without
+      windows).
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
