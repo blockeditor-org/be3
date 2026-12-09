@@ -255,8 +255,6 @@ Each step lands on its own.
      editor the root runs (`be3:stack`'s `headless`), do not reach it.
    - Thumbnails and previews' pictures: `serve_thumbnails`, `offer_pictures`.
    - Program windows: `window_child_status`, `windows_restated`, `close_window`.
-   - A dev workspace on a test server's account (`HostTest::device`): the instance signs in with
-     the token but the root shows no session (`Pane "Files"` never shows).
 
    Then drop the variable. be-host natively under the root runs a host of the platform's parts alone (its
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
