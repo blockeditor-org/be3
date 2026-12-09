@@ -82,7 +82,9 @@ impl Ends {
     }
 
     fn granted_as(extension: &str, app: &AppManifest, root: u64, instance: u64) -> Self {
-        let make = grant(app, extension, root, instance).expect("granted");
+        let make = grant(app, extension, root, instance)
+            .expect("granted")
+            .expect("offered on this host");
         Self {
             guest: Connection::new(Side::Guest),
             host: Connection::new(Side::Host),

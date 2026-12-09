@@ -199,13 +199,10 @@ pub struct Config {
     pub grants: Grants,
 }
 
-/// Why an instance on the web may not be granted a platform extension yet.
-pub const NO_GRANTS_YET: &str = "instances on the web may be granted no extension yet";
-
 /// What an instance may do beside its frames (be_wasm_host::capabilities natively), answered in
 /// its worker by the capabilities shim (be-wasm-capabilities-shim), and files by a files.js
-/// worker of its own: everything but an extension so far. An instance asking for one does not
-/// start.
+/// worker of its own: everything but a platform extension, which the web host offers none of
+/// yet.
 #[derive(Default)]
 pub struct Grants {
     pub net: Option<()>,
@@ -213,7 +210,6 @@ pub struct Grants {
     pub files: Option<std::path::PathBuf>,
     /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`).
     pub type_modules: Option<crate::TypeModules>,
-    pub interfaces: Vec<()>,
 }
 
 impl Grants {
@@ -222,7 +218,6 @@ impl Grants {
             && self.timers.is_none()
             && self.files.is_none()
             && self.type_modules.is_none()
-            && self.interfaces.is_empty()
     }
 }
 
@@ -351,11 +346,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         timers,
         files,
         type_modules,
-        interfaces,
     } = &config.grants;
-    if !interfaces.is_empty() {
-        return Err(NO_GRANTS_YET.to_owned());
-    }
     // As natively, a module from bytes is granted nothing.
     let granted = (!config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
         net: net.is_some(),
