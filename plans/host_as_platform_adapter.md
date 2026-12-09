@@ -247,17 +247,10 @@ Each step lands on its own.
    offers `host.stack-start`, `src/root/page.rs`), and be-host's page under the root runs no stack
    of its own (`be-worker.js`'s stack serves only `?root=none`). On the web a page opens only
    within a press, so the root drops the stack's sign-in pages there and the person presses Open
-   browser. Left:
-   - The push relay: the page's `bePush` (`src/web_push.rs`: the server's key, registering and
-     forgetting the subscription, opening a push, when to sync) goes through the root's
-     `push-asks`, `answer-push` and `sync-push` to the instance (`ReceivedPush::Opened`: the
-     browser decrypts with the subscription's keys it holds), and a pressed notification through
-     the relay's `Pressed` once it has one.
-   - A run that ends without a clean end starts on the account list (the account store's unclean
-     mark), but a tab's close never reaches the instance as `Background`: the page stops pacing
-     the root and the instance as it goes. Every page opened again starts signed out
-     (`:root-grown-web-host-test` and `:root-own-memory-web-host-test` wait for My files on one).
-     Done when: a page closed with nothing unsaved opens the account again.
+   browser. The page's pushes (`src/web_push.rs`) go through the root's `push-asks`,
+   `answer-push` and `sync-push` (`src/root/push.rs`) to the instance. Left: apps' draws that
+   never answer on the page under a root, which time out about 3 runs in 8 of the root's web
+   tests ("the spawner awaits be3.file-tree's answer to be3:app/app#draw").
    Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
    `src/web_push.rs`), be-root, be-host-core.
 

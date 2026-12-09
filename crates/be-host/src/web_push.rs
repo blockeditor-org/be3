@@ -147,9 +147,22 @@ fn notification(
 pub fn push_open_block(organization: String, block: String) {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    if let (Ok(organization), Ok(block)) = (organization.parse::<Uuid>(), block.parse::<Uuid>()) {
-        crate::pressed_notifications::pressed(organization, block);
+    let (Ok(organization), Ok(block)) = (organization.parse::<Uuid>(), block.parse::<Uuid>()) else {
+        return;
+    };
+    if crate::root::push::under_root() {
+        let pressed = be_wasm_root_api::PushAskKind::Pressed {
+            organization: organization.into_bytes(),
+            block: block.into_bytes(),
+        };
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(Err(why)) = asked_root(pressed).await.map(done) {
+                web_sys::console::warn_1(&why);
+            }
+        });
+        return;
     }
+    crate::pressed_notifications::pressed(organization, block);
 }
 
 /// Signing out of an account on this browser: drops the browser's subscription when
