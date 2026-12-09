@@ -250,6 +250,11 @@ pub(crate) struct Web {
 const LOGGED: usize = 256;
 
 impl Web {
+    /// The completions promised and not yet heard (`Gpu::outstanding`).
+    pub(crate) fn outstanding(&self) -> usize {
+        self.maps.len() + self.work.len() + self.pipelines.making.len() + self.compiling.len()
+    }
+
     fn log(&mut self, message: String) {
         if self.logged.len() < LOGGED {
             self.logged.push(message);
@@ -711,8 +716,27 @@ impl Gpu {
     }
 
     pub(crate) fn settle_web(&mut self, wait: bool) -> Vec<Settled> {
-        // Something settled already answers a waiting poll.
-        let wait = wait && self.web.settled.is_empty();
+        match self.paced {
+            // Every completion promised by now is delivered at this poll.
+            true => {
+                self.collect_settled(false);
+                while self.web.outstanding() > 0 {
+                    self.collect_settled(true);
+                }
+            }
+            // Something settled already answers a waiting poll.
+            false => self.collect_settled(wait && self.web.settled.is_empty()),
+        }
+        let mut settled = std::mem::take(&mut self.web.settled);
+        if !self.web.forgotten.is_empty() {
+            let forgotten = &mut self.web.forgotten;
+            settled.retain(|settled| !forgotten.remove(&settled.ticket));
+        }
+        settled
+    }
+
+    /// Moves what finished into `web.settled`, waiting for the device when `wait` says.
+    fn collect_settled(&mut self, wait: bool) {
         if let Err(error) = self.settling.poll(&self.device, wait) {
             self.web
                 .log(format!("the gpu could not be polled: {error}"));
@@ -755,15 +779,9 @@ impl Gpu {
                 Poll::Pending => self.web.compiling.push((compilation, promise)),
             }
         }
-        self.settle_pipelines(wait && self.web.settled.is_empty());
+        self.settle_pipelines(wait && (self.paced || self.web.settled.is_empty()));
         self.settle_wraps();
         self.settle_losses();
-        let mut settled = std::mem::take(&mut self.web.settled);
-        if !self.web.forgotten.is_empty() {
-            let forgotten = &mut self.web.forgotten;
-            settled.retain(|settled| !forgotten.remove(&settled.ticket));
-        }
-        settled
     }
 
     fn compilation_info(&mut self, info: &wgpu::CompilationInfo) -> web::GpuCompilationInfo {
