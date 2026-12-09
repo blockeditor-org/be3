@@ -15,7 +15,7 @@ mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_opens_the_block_stacks_dialogs_from_its_menu;
 mod a_root_shows_its_hosts_lock_screen;
-mod a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_only_what_was_typed;
+mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 
 /// be-root, linked against the base and beui libraries.
 const BE_ROOT: &[u8] = include_bytes!(env!("BE_ROOT_WASM"));
