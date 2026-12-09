@@ -330,7 +330,11 @@ fn run<R: Runnable>(
             gate.left();
         }
         crate::bell::ring();
-        if wakes(quiet, &waiting) {
+        // Under a pacer, the pacer wakes the spawner as it releases what the step produced, at
+        // its barrier: woken from here too, after the step left, a spawner that steps in the
+        // rounds itself (a block stack serving its type modules) would ask for its next step
+        // as the next round starts or after it, as fast as this thread ran.
+        if gate.is_none() && wakes(quiet, &waiting) {
             wake();
         }
         sent

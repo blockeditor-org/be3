@@ -843,7 +843,9 @@ impl Root {
     }
 
     /// A frame under `sim` (`paced`): the root steps until it waits on its instances, which then
-    /// step a round, and so on. Once a round runs nothing and none is left to run, the frame's
+    /// step a round, and so on. A compile the root asked for runs on a thread of its own, outside
+    /// the rounds, so the frame waits for it before each time the root steps: the root takes in
+    /// its answer at the first step after it asked, however fast it compiled. Once a round runs nothing and none is left to run, the frame's
     /// deadline passes, as nothing more could arrive before it; once that too leaves the root
     /// waiting, nothing can answer it, and the frame fails naming what it waits on.
     fn frame_in_rounds(
@@ -858,6 +860,15 @@ impl Root {
         self.waited = Duration::ZERO;
         let mut rounds = 0;
         loop {
+            if !self
+                .core
+                .sandbox
+                .finish_compiles(be_wasm_guest_host::STEP_TIMEOUT)
+            {
+                return self
+                    .core
+                    .fail_frame("a compile the root asked for ran past its time".to_owned());
+            }
             match self.core.advance(None) {
                 Progress::Drawn(drawn) => return self.drawn(drawn),
                 Progress::Pending { .. } => {

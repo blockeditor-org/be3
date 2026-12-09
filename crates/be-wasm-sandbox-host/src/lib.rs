@@ -938,6 +938,16 @@ impl Server {
         self.unsettled().is_none()
     }
 
+    /// Waits up to `timeout` for every compile under way to finish, which it answers once
+    /// polled: a compile runs on a thread of its own, outside a test's rounds, so a host that
+    /// steps its guests in rounds waits for it rather than racing it. False if one did not.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn finish_compiles(&self, timeout: std::time::Duration) -> bool {
+        self.compiling
+            .iter()
+            .all(|(compile, _)| compile.wait(timeout).is_some())
+    }
+
     /// Why it is not settled (`settled`), if it is not.
     pub fn unsettled(&self) -> Option<&'static str> {
         if !self.compiling.is_empty() {
