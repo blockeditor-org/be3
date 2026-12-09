@@ -389,7 +389,14 @@ Each step lands on its own.
     - The intercepts of a window's editor (`hosts-windows`) are not taken, as be-host takes them.
     - A window opened (a session the desktop's Apps panel opens) takes no keyboard, where be-host
       gives it the keyboard: `be_root_in_place_of_the_hosts_ui_lists_the_desktops_window_keys_in_its_palette`
-      presses into it first.
+      presses into it first. Giving it the keyboard as be-root draws it (`Embedded` noting each
+      window a commit opens with `WindowRequest::Open`, `Root::drew` focusing its layer, or the
+      layer placed in it, once drawn, and handing the keyboard back to the layer that had it
+      once the window closes) passes that test but breaks
+      `a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions`: once the session's
+      layer has heard `Focus(true)` as its window opened, a block made in it from the files' add
+      picker focuses the new tab's content (the canvas) rather than leaving the files' `Name`
+      field focused, as it is on dev. Find which app moves the focus there first.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
