@@ -225,6 +225,9 @@ pub struct Runner {
     pastes: (Sender<ClipItem>, Receiver<ClipItem>),
     typed_pastes: (Sender<ClipItem>, Receiver<ClipItem>),
     clipboard_reads: Vec<(Receiver<ClipItem>, ClipboardRead)>,
+    /// The program's clipboard reads a driver holds (`drive pastes hold`), asked of the
+    /// platform once it lets them go.
+    held_reads: Vec<ClipboardRead>,
     keyboard_chosen: bool,
     publishing_accessibility: bool,
     unpresented: bool,
@@ -289,6 +292,7 @@ impl Runner {
             pastes: mpsc::channel(),
             typed_pastes: mpsc::channel(),
             clipboard_reads: Vec::new(),
+            held_reads: Vec::new(),
             keyboard_chosen: false,
             publishing_accessibility: false,
             unpresented: false,
@@ -730,10 +734,14 @@ impl Runner {
         {
             below.share(clip);
         }
-        for read in std::mem::take(&mut output.clipboard_reads) {
-            let (sender, pasted) = mpsc::channel();
-            below.paste(&read.formats, PasteAnswer::new(sender, self.waker.clone()));
-            self.clipboard_reads.push((pasted, read));
+        // Asked of the platform once a driver no longer holds them (`drive pastes hold`).
+        self.held_reads.append(&mut output.clipboard_reads);
+        if !self.context.drive().pastes_held() {
+            for read in std::mem::take(&mut self.held_reads) {
+                let (sender, pasted) = mpsc::channel();
+                below.paste(&read.formats, PasteAnswer::new(sender, self.waker.clone()));
+                self.clipboard_reads.push((pasted, read));
+            }
         }
         for request in std::mem::take(&mut output.file_picks) {
             let answer = FilePickAnswer::new(request.id, self.picks.0.clone(), self.waker.clone());
