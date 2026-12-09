@@ -165,12 +165,60 @@ impl Platform {
         )?);
         platform.programs.keep_files_in(data_dir.join("files"));
         platform.data_dir = data_dir;
+        // Whether this device can show notifications (Settings' push switch): natively it cannot
+        // yet.
+        be_host_base::push_device::publish();
         Ok(platform)
     }
 
     /// Delivers the letters that came for the platform (logind's, a later be-host's).
     pub(crate) fn deliver_letters(&mut self) {
         desk().deliver(self);
+    }
+
+    /// Begins a frame of the host: what the host's own apps and the platform's letters (logind's,
+    /// a later be-host's) brought since the last, and the desktop's notifications and tray.
+    pub(crate) fn begin_frame(&mut self) {
+        be_host_base::performance::begin_frame();
+        be_host_runtime::poll();
+        self.deliver_letters();
+        #[cfg(target_os = "linux")]
+        self.run_notifications();
+    }
+
+    /// Ends a frame of the host: the desktop's programs and windows, the power, media and wifi
+    /// asked for and the input remapper, and what the host's own apps were sent.
+    pub(crate) fn end_frame(&mut self) {
+        self.programs.frame();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.desktop {
+            Host::frame();
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.take_power_request();
+            be_host_desktop::remap::frame(&self.host_state);
+        }
+        be_host_runtime::flush();
+        be_host_base::performance::end_frame();
+    }
+
+    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's in the
+    /// person's browser, which a login session's own sign-in shows itself, and any other as an
+    /// app's link, which a notice offers where the browser blocked it. Why it could not open
+    /// one a notice says.
+    pub(crate) fn open_root_page(&mut self, url: &str, sign_in: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if sign_in && self.login_session_mode {
+            return;
+        }
+        let opened = match sign_in {
+            true => be_host_base::platform::open_browser(url),
+            false => be_host_base::platform::open_link(url),
+        };
+        if let Err(error) = opened {
+            be_host_base::notices::report(error);
+        }
     }
 
     /// Applies the settings the host applies itself, as their layers hold them.
@@ -552,7 +600,10 @@ impl Platform {
         self.error = Some(report);
     }
 
-    pub(crate) fn crashed_before(&mut self, report: String) {
+    /// What to do with the report of the error be-host closed after the last time it ran: in a
+    /// login session a notice tells of it, and the session goes on; else it is shown as the
+    /// host's failure, which this answers to crash with.
+    fn crashed_before(&mut self, report: String) -> Option<String> {
         #[cfg(target_os = "linux")]
         if self.login_session.is_some() {
             let summary = panic_guard::summary(&report);
@@ -564,11 +615,11 @@ impl Platform {
                 format!("The last session ended after an error: {message}"),
                 report,
             );
-            return;
+            return None;
         }
-        self.crashed(format!(
+        Some(format!(
             "be-host closed after this error the last time it ran.\n\n{report}"
-        ));
+        ))
     }
 
     pub(crate) fn sync_ui_settings(&mut self) {
@@ -600,40 +651,9 @@ impl Platform {
     }
 
     fn run_frame(&mut self) {
-        be_host_base::performance::begin_frame();
-        be_host_runtime::poll();
-        self.deliver_letters();
-        #[cfg(target_os = "linux")]
-        self.run_notifications();
+        self.begin_frame();
         self.sync_settings();
-        self.programs.frame();
-        if self.desktop {
-            Host::frame();
-        }
-        #[cfg(target_os = "linux")]
-        {
-            self.take_power_request();
-            be_host_desktop::remap::frame(&self.host_state);
-        }
-        be_host_runtime::flush();
-        be_host_base::performance::end_frame();
-    }
-
-    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's in the
-    /// person's browser, which a login session's own sign-in shows itself, and any other as an
-    /// app's link, which a notice offers where the browser blocked it. Why it could not open
-    /// one a notice says.
-    pub(crate) fn open_root_page(&mut self, url: &str, sign_in: bool) {
-        if sign_in && self.login_session_mode {
-            return;
-        }
-        let opened = match sign_in {
-            true => be_host_base::platform::open_browser(url),
-            false => be_host_base::platform::open_link(url),
-        };
-        if let Err(error) = opened {
-            be_host_base::notices::report(error);
-        }
+        self.end_frame();
     }
 
     /// Dismisses the host's notice `id`, which the root's toast showed.
@@ -659,7 +679,13 @@ impl Platform {
         match command {
             HostCommand::CycleTheme => self.cycle_theme(),
             HostCommand::Restart => self.restart(),
-            HostCommand::DeleteClientDatabase => self.delete_host_state(),
+            HostCommand::DeleteClientDatabase => {
+                let failed = self.delete_host_state();
+                self.restart();
+                if let Some(failed) = failed {
+                    self.error = Some(failed);
+                }
+            }
             HostCommand::Exit => std::process::exit(1),
             HostCommand::Close => {
                 // The root asked the person about the changes not saved yet: closing asks the
@@ -677,59 +703,78 @@ impl Platform {
         }
     }
 
-    /// Starts again on the host state kept in its directory, past the failure it showed.
-    fn restart(&mut self) {
-        match HostStateStore::open(self.data_dir.join(host_state::HOST_STATE_FILE)) {
-            Ok(host_state) => {
-                self.host_state = host_state;
-                self.error = None;
+    /// Starts again on what is kept in its data directory, past the failure it showed: the
+    /// session's services (the login session, the lock, the desktop's) carry on.
+    pub(crate) fn restart(&mut self) {
+        let mut fresh = match Self::open(self.data_dir.clone()) {
+            Ok(fresh) => fresh,
+            Err(error) => {
+                self.error = Some(error.to_string());
+                return;
             }
-            Err(error) => self.error = Some(error.to_string()),
+        };
+        fresh.desktop = self.desktop;
+        fresh.login_session_mode = self.login_session_mode;
+        fresh.under_root = self.under_root;
+        fresh._handoffs = self._handoffs.take();
+        #[cfg(target_os = "linux")]
+        {
+            fresh.login_session = self.login_session.take();
+            fresh.screen_lock = self.screen_lock.take();
+            fresh.media = self.media.take();
+            fresh.wifi = self.wifi.take();
+            fresh.notifications = self.notifications.take();
+            fresh.tray = self.tray.take();
+            fresh.screenshots = self.screenshots.take();
         }
+        *self = fresh;
     }
 
-    /// Deletes the host state and starts again without it: the block stack's database is the
-    /// stack's instance's.
-    fn delete_host_state(&mut self) {
+    /// Deletes the host state, answering why it could not: the block stack's database is its
+    /// own (be-host's own UI's accounts, or the stack's instance's).
+    pub(crate) fn delete_host_state(&mut self) -> Option<String> {
         let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let path = self.data_dir.join(host_state::HOST_STATE_FILE);
-        let failed = std::fs::remove_file(&path)
+        std::fs::remove_file(&path)
             .err()
-            .filter(|error| error.kind() != std::io::ErrorKind::NotFound);
-        self.restart();
-        if let Some(error) = failed {
-            self.error = Some(format!("failed to delete {}: {error}", path.display()));
-        }
+            .filter(|error| error.kind() != std::io::ErrorKind::NotFound)
+            .map(|error| format!("failed to delete {}: {error}", path.display()))
     }
 }
 
 /// A frame of the host: the crash reports since the last, then `run` with what panics in it
 /// caught as a failure the host shows, then the displays' question and the screen lock, which
-/// run whether or not it failed.
+/// run whether or not it failed. A run that failed starts the next on the account list
+/// (`StackState::open`), as it never ends cleanly.
 pub(crate) fn guarded<C>(
     core: &mut C,
     platform: impl Fn(&mut C) -> &mut Platform,
     run: impl FnOnce(&mut C),
 ) {
+    let crash = |core: &mut C, report: String| platform(core).crashed(report);
     if platform(core).error.is_none()
         && let Some(report) = panic_guard::take_previous()
+        && let Some(report) = platform(core).crashed_before(report)
     {
-        platform(core).crashed_before(report);
+        crash(core, report);
     }
     if platform(core).error.is_none()
         && let Some(report) = panic_guard::take()
     {
-        platform(core).crashed(report);
+        crash(core, report);
     }
     if platform(core).error.is_none() {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(core)));
         if caught.is_err() {
-            platform(core).crashed(
-                panic_guard::take().unwrap_or_else(|| "be-host stopped responding.".into()),
-            );
+            let report =
+                panic_guard::take().unwrap_or_else(|| "be-host stopped responding.".into());
+            crash(core, report);
         }
     }
     platform(core).run_display_prompt();
     #[cfg(target_os = "linux")]
     platform(core).run_screen_lock();
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

@@ -617,21 +617,35 @@ impl beui::native::Program for Shell {
         self.core.close_requested()
     }
 
+    /// Gone to the background, where it may be ended without a word, the run counts as ended
+    /// cleanly once the stack saved what it held, until it comes back (`StackState::open`).
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
-        be_host_stack::lifecycle(match change {
-            beui::native::Lifecycle::Background => be_wasm_root_api::Lifecycle::Background,
+        match change {
+            beui::native::Lifecycle::Background => {
+                be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Background);
+                if self.core.error.is_none() {
+                    self.core.stack.ended_cleanly();
+                }
+            }
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => be_wasm_root_api::Lifecycle::Foreground,
-        });
+            | beui::native::Lifecycle::NetworkChanged => {
+                be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Foreground);
+                self.core.stack.running_again();
+            }
+        }
     }
 
+    /// A clean exit, unless it shows a failure: the next start opens the account again.
     fn exiting(&mut self) {
         Host::exiting();
         be_host_runtime::exiting();
         self.core.stop_platform();
         be_host_stack::flush();
         be_host_stack::stop_and_wait();
+        if self.core.error.is_none() {
+            self.core.stack.ended_cleanly();
+        }
     }
 }
 
@@ -861,7 +875,6 @@ impl HostCore {
     fn deliver_letters(&mut self) {
         be_host_core::desk().deliver_within(self, |core| &mut core.stack, HostCore::hear_stack);
         desk().deliver(self);
-        self.platform.deliver_letters();
         #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
         if std::mem::take(&mut self.platform.dev_workspace_handed) {
             self.open_dev_workspace(None, None);
@@ -901,9 +914,17 @@ impl HostCore {
         let data_dir = storage_root
             .or_else(storage_dir)
             .ok_or_else(|| io::Error::other("application-data directory is unavailable"))?;
+        Self::with_platform(host_platform::Platform::open(data_dir)?)
+    }
+
+    /// Over `platform`, with the accounts kept in its data directory.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn with_platform(
+        platform: host_platform::Platform,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let data_dir = platform.data_dir.clone();
         let accounts = AccountStore::open(data_dir.join(host_state::ACCOUNTS_FILE))?;
-        let mut core =
-            Self::with_state(host_platform::Platform::open(data_dir.clone())?, accounts)?;
+        let mut core = Self::with_state(platform, accounts)?;
         core.stack.workspaces =
             workspaces::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
         Ok(core)
@@ -924,6 +945,7 @@ impl HostCore {
         core.host_files_failed = failures;
         core.stack.workspaces = workspaces;
         core.data_dir = PathBuf::from(WEB_DATA_DIR);
+        be_host_base::push_device::publish();
         Ok(core)
     }
 
@@ -988,7 +1010,6 @@ impl HostCore {
             pending_error_action: None,
         };
         core.resume_organization();
-        be_host_base::push_device::publish();
         Ok(core)
     }
 
@@ -1882,12 +1903,7 @@ impl HostCore {
     }
 
     fn frame(&mut self) {
-        let failed = self.error.is_some();
         host_platform::guarded(self, |core| &mut core.platform, Self::run_frame);
-        // A failure that comes back as the account opens again is not shown again on start.
-        if !failed && self.error.is_some() {
-            let _ = self.stack.store.clear_active_account();
-        }
     }
 
     fn instance_heard(&mut self, heard: be_host_runtime::Heard) {
@@ -1934,8 +1950,16 @@ impl HostCore {
         }
     }
 
+    /// A frame of the host: the platform's, with the block stack's between its beginning and
+    /// its end.
     fn run_frame(&mut self) {
-        performance::begin_frame();
+        self.platform.begin_frame();
+        self.run_stack_frame();
+        self.platform.end_frame();
+    }
+
+    /// The block stack's part of the host's frame.
+    fn run_stack_frame(&mut self) {
         // A root shows the session's block only while the organization's blocks are open: a
         // frame that returns before they are (signed out, no organization, locked, choosing a
         // session) leaves it none.
@@ -1943,17 +1967,13 @@ impl HostCore {
             self.stack.showing = None;
             self.root_session_pending = false;
         }
-        be_host_runtime::poll();
         self.watch_shell();
         self.deliver_letters();
-        #[cfg(target_os = "linux")]
-        self.run_notifications();
         if !self.under_root {
             self.warm_apps();
         }
         if !self.stack.signed_in {
             be_host_stack::stop();
-            performance::end_frame();
             return;
         }
         if self.stack.scheduled_organization_list {
@@ -1966,7 +1986,6 @@ impl HostCore {
         if self.stack.organization.is_none() {
             be_host_stack::stop();
             self.stack.load_organizations_if_needed();
-            performance::end_frame();
             return;
         }
         if self.stack.locked() {
@@ -1974,7 +1993,6 @@ impl HostCore {
             if !self.stack.organizations_loaded {
                 self.stack.load_organizations_if_needed();
             }
-            performance::end_frame();
             return;
         }
         let changes = self.stack_changes.take();
@@ -1986,7 +2004,6 @@ impl HostCore {
         self.stack.serve_open(&changes);
         // What it asked of the host in that (an organization a share link opened).
         self.hear_stack();
-        self.programs.frame();
         self.sync_be_stack();
         #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         {
@@ -1996,7 +2013,6 @@ impl HostCore {
         self.stack.load_organizations_if_needed();
         if self.stack.choosing_session {
             self.stack.ensure_settings();
-            performance::end_frame();
             return;
         }
         self.hosts.step(
@@ -2016,25 +2032,11 @@ impl HostCore {
                     .ensure_session()
                     .filter(|session| be_host_stack::node(*session).is_some());
                 self.root_session_pending = self.stack.showing.is_none();
-                // The desktop host runs under the root too (`RootShell`).
-                if self.desktop {
-                    Host::frame();
-                }
             }
-            _ => {
-                self.show_shell();
-                Host::frame();
-            }
-        }
-        #[cfg(target_os = "linux")]
-        {
-            self.take_power_request();
-            be_host_desktop::remap::frame(&self.host_state);
+            _ => self.show_shell(),
         }
         self.poll_artifacts();
         self.record_apps_in_use();
-        be_host_runtime::flush();
-        performance::end_frame();
     }
 
     fn warm_apps(&mut self) {
@@ -2510,21 +2512,22 @@ impl HostCore {
         }
     }
 
+    /// Starts again on what is kept in its data directory: the platform as `Platform::restart`
+    /// starts it again, and the block stack's accounts.
     #[cfg(not(target_arch = "wasm32"))]
     fn restart(&mut self) {
         be_host_stack::stop();
-        match Self::new(Some(self.data_dir.clone())) {
+        // Restarting ends the run cleanly: the account opens again.
+        self.stack.ended_cleanly();
+        self.platform.restart();
+        let platform = std::mem::replace(
+            &mut self.platform,
+            host_platform::Platform::new(HostStateStore::placeholder()),
+        );
+        match Self::with_platform(platform) {
             Ok(mut fresh) => {
                 fresh.stack.root_settings =
                     root_settings::RootSettings::new(self.stack.root_settings.shell());
-                #[cfg(target_os = "linux")]
-                {
-                    fresh.login_session = self.login_session.take();
-                    fresh.screen_lock = self.screen_lock.take();
-                    fresh.media = self.media.take();
-                    fresh.wifi = self.wifi.take();
-                    fresh.notifications = self.notifications.take();
-                }
                 *self = fresh;
             }
             Err(error) => self.error = Some(error.to_string()),
@@ -2535,6 +2538,8 @@ impl HostCore {
     #[cfg(target_arch = "wasm32")]
     fn restart(&mut self) {
         be_host_stack::stop();
+        // Restarting ends the run cleanly: the account opens again.
+        self.stack.ended_cleanly();
         let host_state = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let accounts = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
         let workspaces = std::mem::take(&mut self.stack.workspaces);
@@ -2569,18 +2574,15 @@ impl HostCore {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn delete_client_database(&mut self) {
-        let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let _ = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
         // Each is deleted whether or not the other could be; the host starts again either way,
         // on what is left.
-        let mut failed = Vec::new();
-        for file in [host_state::HOST_STATE_FILE, host_state::ACCOUNTS_FILE] {
-            let path = self.data_dir.join(file);
-            if let Err(error) = std::fs::remove_file(&path)
-                && error.kind() != io::ErrorKind::NotFound
-            {
-                failed.push(format!("failed to delete {}: {error}", path.display()));
-            }
+        let mut failed: Vec<String> = self.platform.delete_host_state().into_iter().collect();
+        let path = self.data_dir.join(host_state::ACCOUNTS_FILE);
+        if let Err(error) = std::fs::remove_file(&path)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            failed.push(format!("failed to delete {}: {error}", path.display()));
         }
         self.restart();
         if !failed.is_empty() {

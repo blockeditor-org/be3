@@ -41,11 +41,12 @@
 //! panels, be-host measures its memory and hands the root its performance and memory rows
 //! (`host.statistics`) as they change.
 //!
-//! It runs the host's core (`HostCore`), as be-host's own UI does: its data directory and the
-//! lock that keeps a second be-host off it, the block stack, accounts and session, and the dev
-//! workspace (`--dev-workspace`), each stepped every frame before the root's. The
-//! core opens no editor of its own here: the root embeds them. It runs what the host keeps of the
-//! platform as be-host's own UI does (`platform`): the input devices and displays,
+//! Natively it keeps the platform alone (`host_platform::Platform`, `RootCore`): its data
+//! directory and the lock that keeps a second be-host off it, stepped every frame before the
+//! root's; the root reaches the block stack, its accounts and sessions through the stack's
+//! instance it spawns. On the page it runs the host's core (`HostCore`) too, whose block stack
+//! the root reaches there (`own_stack`). It keeps of the platform what be-host's own UI does
+//! (`platform`): the input devices and displays,
 //! the login session (`BEUI_PLATFORM=drm`), and under it or `--desktop` the screen lock with its
 //! password check and power actions, which the root shows (`host.lock`); the displays' keep
 //! changes (`host.displays`); and under `--desktop` the desktop's OS services (notifications,
@@ -210,8 +211,8 @@ pub struct RootShell {
     /// What runs it under `sim`, in a test.
     #[cfg(not(target_arch = "wasm32"))]
     sim: Option<Sim>,
-    /// What the host keeps (the plan's What the host keeps): its block stack, accounts and
-    /// session, which it steps each frame and the root shows.
+    /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
+    /// own block stack, which it steps each frame and the root shows.
     core: RootCore,
     document: beui::native::Document,
     /// What the window shows of the root's frames.
@@ -259,7 +260,6 @@ pub struct RootShell {
     clock_held: Option<Instant>,
     /// The staged app a driver holds back (`drive hold`), whose instances count as settled.
     held: Option<String>,
-    /// What the editors it serves for the root watch of its own stack's published interfaces.
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
     /// The root that last named its session's shell (`platform_grant::set_shell`), while it runs.
@@ -301,7 +301,7 @@ pub struct RootShell {
     /// Whether the root was last asked for its tree (`frame-request.describe`).
     describing: bool,
     /// What the root was last shown of the platform: the screen lock and the displays.
-    platform: platform::Platform,
+    platform: platform::Shown,
     /// Whether the person did anything (a key, the pointer, a touch) since the last frame, which
     /// the root took before beui's document could hear it: the desktop host counts the time to
     /// lock the screen and turn the displays off from the document's input.
@@ -456,7 +456,7 @@ impl RootShell {
                 beui::native::accessibility::next_document_id(),
             ),
             describing: false,
-            platform: platform::Platform::default(),
+            platform: platform::Shown::default(),
             active: false,
             hurried: false,
             in_step: None,
@@ -918,6 +918,9 @@ impl RootShell {
             return None;
         }
         clipboard(context, root, &self.pasted);
+        // What the root asked of the host itself in this frame, done at once, before it is shown
+        // the host as it now stands: a restart's failure gone, the theme a cycle chose.
+        serve_host(&mut self.core, root, context);
         // What the root asked of the block stack: natively the stack's instance serves it all,
         // and the host shows only its own part of the view.
         #[cfg(not(target_arch = "wasm32"))]
@@ -927,8 +930,6 @@ impl RootShell {
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time);
         thumbnails::serve_thumbnails(root);
-        // What the root asked of the host itself in this frame, done at once.
-        serve_host(&mut self.core, root, context);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {
             // As be-host's own toasts are dismissed: an account's notice on the server too.
@@ -1073,8 +1074,8 @@ impl beui::native::Program for RootShell {
         let waker = setup.waker.clone();
         be_host_base::host::install_waker(move || waker.wake());
         be_host_base::host::install_clock(beui::reactive::now);
-        // The host's own apps the core runs (its blocks' host components) draw on the window's
-        // device too.
+        // The host's own apps draw on the window's device too: on the page its blocks' host
+        // components and exporters, which natively the stack's instance runs.
         be_host_runtime::install(setup, be_host_audio::open);
         if self.core.desktop {
             Host::start(setup);
@@ -1158,9 +1159,10 @@ impl beui::native::Program for RootShell {
         // naming its instance or none (`host.set-shell`), whichever stack it reaches.
         let owned = self.core.desktop && self.session_shows;
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
-        // The apps be-host runs itself (an artifact's exporter making it again, its blocks' host
-        // components) start and are asked for their frames as be-host's own window asks them,
-        // once it laid out (`on_interacted`, `on_laid_out`): the root's apps are the root's.
+        // The apps be-host runs itself (on the page an artifact's exporter making it again, its
+        // blocks' host components) start and are asked for their frames as be-host's own window
+        // asks them, once it laid out (`on_interacted`, `on_laid_out`): the root's apps are the
+        // root's.
         be_host_runtime::start_frames(false);
         // Whether their answers change what be-host lays out does not matter here: under the
         // root be-host's window shows none of their views, only what the root drew.

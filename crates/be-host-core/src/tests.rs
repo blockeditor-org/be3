@@ -1,5 +1,6 @@
 use super::*;
 
 mod a_guests_settings_at_the_root_are_its_own;
+mod a_run_that_did_not_end_cleanly_starts_on_the_account_list;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod the_open_organization_publishes_what_its_editors_watch_of_the_account;
