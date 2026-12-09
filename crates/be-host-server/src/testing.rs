@@ -414,6 +414,20 @@ impl Server {
         self.inner.wire.cut();
     }
 
+    /// Ends every sign-in of `of`'s devices, as the server does once a session expires or the
+    /// account signs out everywhere, and cuts the connections they are on (`cut`): each device
+    /// finds its token refused as it connects again.
+    pub fn end_sessions(&self, of: &Account) {
+        be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+            .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
+            .execute(
+                "DELETE FROM sessions WHERE account_id = ?1",
+                [of.id.to_string().as_str()],
+            )
+            .unwrap_or_else(|error| panic!("the test server could not end the sessions: {error}"));
+        self.cut();
+    }
+
     /// Has the server serve `of` its account's block, which holds its contacts' records, with
     /// keys that do not open, as a server tampering with them would: a device that saw the
     /// records keeps the ones it pinned, and says it cannot read the server's copy

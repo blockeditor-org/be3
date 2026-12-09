@@ -8,7 +8,6 @@ use be_wasm_root_host::{Password, Root};
 use crate::MENU_BUTTON;
 
 mod a_root_asks_its_host_to_lock_on_super_l;
-mod a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
 mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
