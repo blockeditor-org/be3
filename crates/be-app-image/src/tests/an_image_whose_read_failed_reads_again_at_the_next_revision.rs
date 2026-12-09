@@ -13,7 +13,9 @@ fn an_image_whose_read_failed_reads_again_at_the_next_revision() {
     let image = ImageFile::from_file("picture.png", png(8, 4));
     let header = image.header().clone();
     editor.store().hold_parts(None, image);
-    editor.store().refuse_reads(Some("the part is not reached yet"));
+    editor
+        .store()
+        .refuse_reads(Some("the part is not reached yet"));
     editor.settle();
     assert_eq!(
         editor.content::<ImageContent>(None).header().width,
@@ -22,9 +24,10 @@ fn an_image_whose_read_failed_reads_again_at_the_next_revision() {
     );
 
     editor.store().refuse_reads(None);
-    editor
-        .store()
-        .apply_elsewhere(None, ImageContent::encode_operation(&ImageOp::SetHeader(header)));
+    editor.store().apply_elsewhere(
+        None,
+        ImageContent::encode_operation(&ImageOp::SetHeader(header)),
+    );
     editor.settle_until("the image to be decoded", |editor| {
         editor.content::<ImageContent>(None).header().width == 8
     });

@@ -17,5 +17,9 @@ fn an_image_whose_payload_arrives_late_shows_it() {
         editor.content::<ImageContent>(None).header().width == 8
     });
     let header = editor.content::<ImageContent>(None).header().clone();
-    assert_eq!((header.width, header.height), (8, 4), "the image is decoded");
+    assert_eq!(
+        (header.width, header.height),
+        (8, 4),
+        "the image is decoded"
+    );
 }
