@@ -153,7 +153,11 @@ impl Clock {
         let mut timers = self.lock();
         let (at, wall) = timers.wall?;
         let since = timers.now().saturating_sub(at);
-        Some(u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX).saturating_add(since))
+        Some(
+            u64::try_from(wall.as_nanos())
+                .unwrap_or(u64::MAX)
+                .saturating_add(since),
+        )
     }
 
     /// The instant the monotonic clock WASI reads to guests counts its nanoseconds from.
