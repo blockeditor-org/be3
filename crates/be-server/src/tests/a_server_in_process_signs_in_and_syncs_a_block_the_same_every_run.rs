@@ -40,11 +40,13 @@ fn run() -> Vec<u8> {
     let rounds = be_sim::Rounds::new(be_sim::Run::OneAtATime);
     rounds.poll(be_sim::Polled::new());
     let directory = std::env::temp_dir().join(format!("be-server-in-process-{}", Uuid::new_v4()));
+    // The server's, and the test's handle beside it on the same clock.
+    let outside = crate::outside::Outside::seeded(1, STARTS_AT);
     let store = ServerStore::open_with(
         &directory,
         crate::store::StorageLimits::DEFAULT,
         None,
-        crate::outside::Outside::seeded(2, STARTS_AT),
+        outside.with_seed(2),
     )
     .unwrap();
     let (profile, token) = rounds
@@ -61,7 +63,7 @@ fn run() -> Vec<u8> {
         listener,
         directory.clone(),
         ServerConfig {
-            outside: crate::outside::Outside::seeded(1, STARTS_AT),
+            outside,
             ..ServerConfig::OPEN
         },
         Arc::new(crate::mail::LogDelivery),

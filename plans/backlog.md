@@ -370,6 +370,29 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
   the completion then lands whenever it finishes. No test reaches that path. Done when: a test
   reaches it, and under `sim` it fails the step rather than logging.
 - be-sim's `net::Echo` serves one be-wasm-sandbox-host test and gives be-sim its dependency on
-  be-wasm-capabilities-api. Done when: it moves into that test, or goes once step 8's server
+  be-wasm-capabilities-api. Done when: it moves into that test, or goes once the server in process
   answers there.
 
+
+## 68. The server in process
+
+Left from plans/a_deterministic_test_host.md's server in process (be-server's `listen` and
+`outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
+- The connection loop's `select!` is `biased;`, so pushes always beat a client's arriving frames:
+  a client flooding requests waits behind every push. Done when: the two alternate by a counter,
+  still in a fixed order, with a test.
+- hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
+  runs. Done when: it is off, or stamped from the server's `Outside`.
+- `std::time::Instant::now` reads ignore the virtual clock: `sessions.rs`' host-message bucket
+  (several devices, step 11, needs it), `http.rs`' idle times, `store/codes.rs`,
+  `store/login_links.rs`, `store/passkeys.rs` and `oidc.rs`. Done when: each reads
+  `tokio::time::Instant`.
+- `outside::current()` falls back to the system's outside a store job, silently, so async code
+  calling a function that reads it draws from the system even on a seeded server. Done when: a
+  `debug_assert` catches a read outside a job on a seeded server.
+- `testing::Server::block_on` under `Transport::Memory` uses `Handle::block_on`, which drives no
+  task: a call can hang if a server task holds the database's lock when the polls stopped.
+  Done when: it runs through the polled runtime (`Polled::run`), or the case is shown impossible.
+- `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
+  moment, and a timer that falls due during the final park waits for the next settle. Done when:
+  it steps from timer to timer, with a test.

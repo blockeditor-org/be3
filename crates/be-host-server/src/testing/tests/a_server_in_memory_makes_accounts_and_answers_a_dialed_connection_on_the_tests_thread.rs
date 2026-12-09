@@ -13,7 +13,7 @@ fn a_server_in_memory_makes_accounts_and_answers_a_dialed_connection_on_the_test
             rounds.poll(be_sim::Polled::new());
             let server = Server::with(Options {
                 starts_at: Some(1_750_000_000_000),
-                reach: Reach::Memory {
+                transport: Transport::Memory {
                     runtime: rounds.polled().handle().clone(),
                     seed: 7,
                 },

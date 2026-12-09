@@ -67,6 +67,16 @@ impl Outside {
         }
     }
 
+    /// Randomness drawn from `seed` on this one's clock: a store handle beside a seeded server
+    /// (a test's, which makes accounts and signs devices in) keeps the server's time of day
+    /// whenever each first reads it.
+    pub fn with_seed(&self, seed: u64) -> Self {
+        Self {
+            random: Random::Seeded(Arc::new(Mutex::new(StdRng::seed_from_u64(seed)))),
+            clock: self.clock.clone(),
+        }
+    }
+
     pub(crate) fn fill(&self, bytes: &mut [u8]) {
         match &self.random {
             Random::System => rand::rngs::OsRng

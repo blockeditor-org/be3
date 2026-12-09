@@ -112,7 +112,7 @@ next poll, waiting for any not finished (`Gpu::pace`, which be-wasm-host sets fo
 under a pacer, and `App::pace` for a root loaded before it); an app's next step comes only from its
 spawner, never a GPU wake, so the executor holds no GPU completion. A socket's or request's answer
 reaches an instance through its spawner's capabilities: be-sim's `Echo` answers in the step that
-asked, standing in until step 8's server, which the scheduler polls between rounds.
+asked, standing in until the server in process, which the scheduler polls between rounds.
 
 The root runs inline on the test's thread, as be-host runs it (be-wasm-root-host's `Core`), between
 rounds, until it answers its frame.
@@ -153,7 +153,7 @@ test (Rust, in process)
   (concurrent GC, tier-up) change timing, not what a guest computes.
 - **The server inside.** Its ready tasks and the bytes in its streams are the scheduler's state
   too, so nothing about it is counted by hand. Built: be-host-server's test `Server` with
-  `Reach::Memory` runs be-server over streams in memory (`be_server::listen::memory`) on a
+  `Transport::Memory` runs be-server over streams in memory (`be_server::listen::memory`) on a
   be-sim `Polled` runtime, current-thread with its time paused, which `Rounds::poll` has each
   round poll until nothing is ready before its guests step, and whose clock only
   `Polled::advance_to` moves. Its server is seeded (`be_server::outside::Outside::seeded`): its
@@ -172,7 +172,8 @@ test (Rust, in process)
 
 9. **The test host.**
    A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with the held
-   clock, files in a temporary directory per root and `net` to the server in process (The server inside), composes its paintings with the code moved out of be-host's
+   clock, files in a temporary directory per root and `net` to the server in process (The server inside):
+   be-sim's in-memory `net` dials `Server::dialer`, and the held clock drives `Polled::advance_to`; composes its paintings with the code moved out of be-host's
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
