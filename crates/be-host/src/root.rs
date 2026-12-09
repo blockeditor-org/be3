@@ -154,10 +154,9 @@ pub(crate) fn staged(app: &str) -> bool {
 /// closes or the root stops, which is an error.
 pub(crate) async fn run(
     app: String,
-    core: crate::HostCore,
+    mut core: crate::HostCore,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
-    let mut core = core;
     core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     beui_host_window::run_program(options, RootShell::new(app, core, Rc::clone(&stopped))).await?;
