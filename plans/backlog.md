@@ -256,6 +256,15 @@ Each fails a whole `./scripts/verify` when it flakes.
   page's setup (`ready`), while Dev's page was open, before any press. Done when: why the
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
+- **Pressing without settling first under the root on the page**
+  (`a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). With
+  `press` only waiting for its target before the click, 2 of 4 fresh runs failed in December
+  2026: once the click on `ListBoxOption "Chat"` after `#picker.more` closed the picker without
+  the name dialog, and once Dev's page, opened again after `close()`, showed "Choose an account
+  to continue." in place of the workspace. The script settles before each press again. Done when:
+  what a settle waited for that `busy` does not count is found (the picker placing its options,
+  what the stack keeps of the session it opened before the page closes), and the script presses
+  without settling over 20 fresh runs.
 ## 61. Ops, awaited and standing
 
 Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
