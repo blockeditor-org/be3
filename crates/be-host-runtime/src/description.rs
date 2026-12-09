@@ -97,10 +97,7 @@ pub fn describe(context: &beui::native::Context) {
                 .accessibility()
                 .take_actions(document)
                 .into_iter()
-                .filter_map(|mut request| {
-                    request.target_node = described.tree.app_node(request.target_node)?;
-                    Some(request)
-                })
+                .filter_map(|request| described.tree.app_request(request))
                 .collect();
             let Grafted { nodes, root, focus } = described.tree.grafted(
                 Placing {
