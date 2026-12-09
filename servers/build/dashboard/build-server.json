@@ -852,6 +852,15 @@
      "legendFormat": "unnamed"
     },
     {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_oldest_seconds{tier=\"stable\"} > 0",
+     "legendFormat": "stable"
+    },
+    {
      "refId": "C",
      "datasource": {
       "type": "prometheus",
@@ -866,7 +875,7 @@
    "id": 24,
    "type": "timeseries",
    "title": "Cache by tier",
-   "description": "What re-storage holds, by tier, against the size it evicts down to; the line is what was used inside the window, which eviction keeps for clients' sake.",
+   "description": "What re-storage holds on disk, by tier, against the size it evicts down to; the line is what was used inside the window, which eviction keeps for clients' sake. Blobs of 64 KiB and more are compressed: the dashed line is what all of it would take uncompressed.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -926,6 +935,34 @@
         "value": 0
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "G"
+      },
+      "properties": [
+       {
+        "id": "custom.stacking",
+        "value": {
+         "mode": "none"
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       }
+      ]
      }
     ]
    },
@@ -939,6 +976,15 @@
     }
    },
    "targets": [
+    {
+     "refId": "F",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_bytes{tier=\"stable\"}",
+     "legendFormat": "stable"
+    },
     {
      "refId": "A",
      "datasource": {
@@ -983,6 +1029,15 @@
      },
      "expr": "re_storage_max_bytes",
      "legendFormat": "size"
+    },
+    {
+     "refId": "G",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "re_storage_blob_bytes",
+     "legendFormat": "uncompressed"
     }
    ]
   },
@@ -1043,6 +1098,15 @@
      },
      "expr": "increase(re_storage_evicted_bytes_total{tier=\"unnamed\"}[1h])",
      "legendFormat": "unnamed"
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "increase(re_storage_evicted_bytes_total{tier=\"stable\"}[1h])",
+     "legendFormat": "stable"
     },
     {
      "refId": "C",

@@ -76,7 +76,7 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   it cannot ask about an action before it has its dependencies' results, so a cache-warm build's dependency chain
   paid them in a row (40 hits, 21 s of a fresh checkout's verify at 160 ms a round trip). So re-storage has calls
   only the relay makes (`crates/be-tool-re-storage/proto/relay.proto`, the relay's `results.go`): `Preload` streams
-  every current result a client was given within the window, each with its Trees and small stdout and stderr (about
+  every result a client was given within the window, each with its Trees and small stdout and stderr (about
   17,000 results, 15 MB gzipped, in 3 s), which the storage relay asks for as it starts (`-preload`, with the token
   the bootstrap passes it) or else at buck2's first lookup, and again after an hour; and `Relay/GetActionResult`
   answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for an
@@ -94,26 +94,32 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
 - **In a cloud session** the proxy adds `Authorization: Bearer TOKEN` for the host nl.be3.pfg.pw as a network secret,
   and the session's environment sets `BE3_BUILD_SERVER=nl.be3.pfg.pw` and no key, so buck2 sends no header.
 - **Storage** is the server's own disk, which survives a reboot. re-storage keeps each blob as a file,
-  `/var/lib/re-storage/cas/XX/HASH-SIZE`, each action result as `ac/XX/HASH-SIZE`, and an index of them in
-  `index.sqlite`: each blob's last use, and each result's outputs and slot. The index is written once a second, and
-  a crash loses at most that second, since startup also adds any blob file the index lacks. It evicts down to 450 GB
-  (`--max-gb`), and the worker keeps a file cache of its own of 60 GB (`/var/lib/buildbarn/worker/cache`).
+  `/var/lib/re-storage/cas/XX/HASH-SIZE`, or `HASH-SIZE.zst` compressed with zstd as every blob of 64 KiB or more is
+  written (linked binaries and rlibs, nearly all the bytes, shrink to a third, and compressing as an upload arrives
+  costs it no time); each action result as `ac/XX/HASH-SIZE`; and an index of them in `index.sqlite`: each blob's
+  last use, and each result's outputs and slot. The index is written once a second, and a crash loses at most that
+  second, since startup also adds any blob file the index lacks. It evicts once the files fill 490 GB (`--max-gb`),
+  and the worker keeps a file cache of its own of 60 GB (`/var/lib/buildbarn/worker/cache`).
   - **Eviction keeps what will be asked for again.** An action's *slot* is its Command, with the contents of the
     `@` files it names (rustc's flags), and with the content hashes in its `buck-out` paths masked: the prelude
     names outputs by content on a build server (`RUST_LOCAL`, profile.bzl), the hash right after a target's
     `__NAME__/`, so two commits' builds of one rlib differ only there. Configuration hashes (right after the cell,
     or after `#`), the target triple, flags and environment keep targets and configurations apart: no two actions
-    of one verify share a slot. A slot's newest 4 results (`--keep-versions`) are
-    current, and older ones replaced. Eviction goes least recently used first within each tier, in order: blobs
-    only replaced results name; blobs no result names (sources, toolchain archives); and current outputs, last. A
-    commit's rlibs and test binaries go once later commits replace them, while a Windows or release build's
-    third-party outputs stay however long ago they were last used. Evicting a blob drops every result naming it, so
-    a result answers only while all its outputs are held, and buck2 runs the action again otherwise.
+    of one verify share a slot. A slot's newest result (`--keep-versions`) is current, and older ones replaced; a
+    result is *stable* when an output's path is under `third-party/` or `buck/tools/` (`--stable-path`), what
+    seldom changes between commits or deploys. Eviction goes least recently used first within each tier, in order:
+    blobs only replaced results name; blobs no result names (sources, toolchain archives); current outputs; and
+    stable current outputs, last. A commit's rlibs and test binaries go once later commits replace them, while a
+    deploy's third-party outputs for each platform stay however long ago they were last used, and are a small part
+    of the whole (about 6 GB compressed for Linux). Evicting a blob drops every result naming it, so a result answers
+    only while all its outputs are held, and buck2 runs the action again otherwise.
   - **What a client was told is held stays 12 hours** (`--window-hours`). buck2 trusts FindMissingBlobs' answers
     that long, and the outputs of a result it was given for hours, and then sends an Execute naming them without
     asking again. Every answer that a blob is held, every read and every result returned marks the blob used, and
-    eviction takes nothing used within the window while anything older is left. Taking one anyway counts on the
-    dashboard, and that is when a daemon can fail with `Record not found`.
+    eviction takes nothing used within the window while anything older is left. When nothing is, it takes the first
+    tier's least recently used blob there, so what goes is most often an output a newer build replaced, and counts
+    it on the dashboard; that is when a daemon can fail with `Record not found`. Agents building on several branches
+    at once write 70 GB an hour or more before compression, mostly linked test binaries (be-host's is 670 MB).
   - Nothing is copied elsewhere: a lost server means a new one and a cold cache, whose first `./scripts/verify`
     took about 40 minutes. buck2 remembers for hours which blobs the server holds (the relay for ten minutes, and
     less once the server says one is missing), so after emptying the cache by hand restart every client's daemon

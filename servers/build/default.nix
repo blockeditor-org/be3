@@ -180,9 +180,10 @@ in
         "--listen ${buildbarn.storage}"
         "--scheduler http://${buildbarn.schedulerForClients}"
         "--metrics 127.0.0.1:9980"
-        # Of the CPX62's 643 GB disk: this, the worker's 60 GB cache (buildbarn.nix), actions' directories (often
-        # over 10 GB for a verify), the swap file (16 GB), Prometheus (up to 20 GB) and the system with its images.
-        "--max-gb 450"
+        # Of the CPX62's 600 GB filesystem, on disk (blobs of 64 KiB and more are compressed): this, the worker's 60 GB
+        # cache (buildbarn.nix), actions' directories (often over 10 GB for a verify), the swap file (17 GB),
+        # Prometheus (up to 20 GB) and the system with its images (about 10 GB).
+        "--max-gb 490"
       ];
       StateDirectory = "re-storage";
       LimitNOFILE = 1048576;

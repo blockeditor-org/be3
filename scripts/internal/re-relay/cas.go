@@ -15,7 +15,7 @@ package main
 // uploads what it was told is missing (it failed, or did not need it) holds the others back for at most pendingFor.
 //
 // A FindMissingBlobs the relay answers itself does not reach the server, so does not keep the blob from its eviction;
-// but its cache is 450 GB (re-storage's --max-gb, servers/build/default.nix), far more than goes through it in presentFor, and an action
+// but its cache is 490 GB (re-storage's --max-gb, servers/build/default.nix), far more than goes through it in presentFor, and an action
 // that reads a blob keeps it anyway.
 //
 // When the server lost a blob sooner (it evicted it, or its disk was wiped), the cache would go on answering that it
