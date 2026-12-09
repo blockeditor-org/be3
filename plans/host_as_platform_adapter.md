@@ -507,7 +507,7 @@ Each step lands on its own.
     - Intercepted chords are the same in every window (`Embedding::intercept`); they become per
       window with step 23.
     - `drive paint` places the root's surfaces without their layer's opacity
-      (`src/root/painting.rs`).
+      (`beui_root_painting::compose`).
 
 22. **The lock under the root.** be-root, be-wasm-root-api, be-host's `src/root/platform.rs`:
     `frame-done` marks a frame locked, and the host shows nothing new after a resume or a lock

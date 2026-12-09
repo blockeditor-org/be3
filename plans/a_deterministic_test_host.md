@@ -162,8 +162,8 @@ test (Rust, in process)
   their clients in ordered maps, so what a client is sent follows from what happened. Devices
   dial it through `Server::dialer`.
 - **Paintings.** be-host composes a window's painting from display lists the root's surfaces and
-  its apps' screens painted (`src/root/painting.rs`, `decode` and `compose`), not from pixels read
-  back. That code moves to a crate both hosts use, so a painting is the same under either. The GPU
+  its apps' screens painted (beui-root-painting's `decode` and `compose`), not from pixels read
+  back: a crate both hosts use, so a painting is the same under either. The GPU
   stays real (lavapipe on the VMs) for apps that present.
 - **The surface tests use.** The test host answers drive's commands (guides/running/drive.md) as
   calls, in process, so `HostTest` keeps its methods and a test moves by changing how it starts.
@@ -173,8 +173,8 @@ test (Rust, in process)
 9. **The test host.**
    A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with the held
    clock, files in a temporary directory per root and `net` to the server in process (The server inside):
-   be-sim's in-memory `net` dials `Server::dialer`, and the held clock drives `Polled::advance_to`; composes its paintings with the code moved out of be-host's
-   `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
+   be-sim's in-memory `net` dials `Server::dialer`, and the held clock drives `Polled::advance_to`;
+   composes its paintings with beui-root-painting, as be-host does; and answers drive's commands (the tree, input by
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
    through it, as be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`
