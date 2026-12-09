@@ -112,6 +112,12 @@ spawner, never a GPU wake, so the executor holds no GPU completion. A socket's o
 reaches an instance through its spawner's capabilities: under the test host, from the server in
 process, which the rounds poll before their guests step; be-sim's `Echo`, which answers in the
 step that asked, serves be-wasm-sandbox-host's test of a granted instance alone.
+On a real device (lavapipe), be-wasm-root-host's tests hold both to it: guests that await an
+async pipeline and, across their steps, a buffer map report and read back the same frames one at
+a time, in parallel and under seeds (be-wasm-guest-paced-gpu, whose pipeline lands at the poll its
+future makes as it asks, be-wasm-gpu-guest's); and a root loaded on the device before
+`Root::paced` presents, with the triangle it embeds, the same pixels frame by frame either way,
+and settles on them under seeds.
 
 The root runs inline on the test's thread, as be-host runs it (be-wasm-root-host's `Core`), between
 rounds, until it answers its frame.
@@ -288,10 +294,3 @@ the stack's instance and a type module in rounds, with no shell).
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,
     guides.
-
-15. **A paced app on a real device.**
-    A test on lavapipe in which an app, stepped in rounds, awaits an async pipeline and a buffer map
-    across its steps, and whose trace and presented frames are the same one at a time and in
-    parallel and over a few seeds; and a root loaded before `Root::paced` (as be-host loads it)
-    whose own GPU is paced on that device. Done when: it passes 40 runs. Touches be-wasm-host or
-    be-wasm-root-host's tests, be-sim.

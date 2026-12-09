@@ -200,6 +200,7 @@ members = [
     "crates/be-wasm-guest-asking",
     "crates/be-wasm-guest-echo",
     "crates/be-wasm-guest-host",
+    "crates/be-wasm-guest-paced-gpu",
     "crates/be-wasm-guest-webgpu",
     "crates/be-wasm-host",
     "crates/be-wasm-interface",

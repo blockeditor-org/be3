@@ -1,0 +1,8 @@
+load("@root//buck/cargo:defs.bzl", "cargo_package")
+load("@root//buck/wasm:defs.bzl", "pure_guest_crate")
+
+cargo_package()
+
+# A guest that makes its pipeline asynchronously and reads back what it drew through a buffer
+# map, each across its steps: be-wasm-root-host's tests run it in a test's rounds on lavapipe.
+pure_guest_crate()

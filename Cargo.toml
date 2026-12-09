@@ -133,6 +133,7 @@ members = [
     "crates/be-wasm-guest-abi",
     "crates/be-wasm-guest-echo",
     "crates/be-wasm-guest-webgpu",
+    "crates/be-wasm-guest-paced-gpu",
     "crates/be-wasm-guest-host",
     "crates/be-sim",
     "crates/be-sim-host",

@@ -52,12 +52,14 @@ be-sdk-root = { path = "../be-sdk-root" }
 be-sdk-root-testing = { path = "../be-sdk-root-testing" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
+be-wasm-guest-paced-gpu = { path = "../be-wasm-guest-paced-gpu" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
 beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+pollster.workspace = true
 wat.workspace = true
-wgpu = { workspace = true, features = ["noop"] }
+wgpu = { workspace = true, features = ["noop", "vulkan"] }
 
 [lints]
 workspace = true
