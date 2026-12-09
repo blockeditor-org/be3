@@ -730,7 +730,7 @@ pub(crate) fn wait_for_answer<T>(
         return answer.try_recv().ok();
     };
     let until = clock.now() + patience;
-    let _waiting = AnswerWait::begin(shared, changed, until);
+    let _waiting = AnswerWait::begin(Arc::clone(&shared), changed, until);
     loop {
         let puts = handover.puts();
         take_updates();
@@ -738,7 +738,17 @@ pub(crate) fn wait_for_answer<T>(
             return Some(answered);
         }
         if !handover.wait_past(puts, Some((&clock, until))) {
-            return answer.try_recv().ok();
+            let answered = answer.try_recv().ok();
+            #[cfg(test)]
+            if answered.is_none() && clock.now() < until && !handover.closed() {
+                let state = stack_state(&shared.lock().unwrap_or_else(PoisonError::into_inner));
+                panic!(
+                    "the stack's worker never answered (a flush, say) in {} s, on a driven clock \
+                     no one moved on to {until:?} ({state})",
+                    WAIT_LIMIT.as_secs()
+                );
+            }
+            return answered;
         }
     }
 }
@@ -2222,56 +2232,7 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
         }
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
-            let state = format!(
-                "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
-                 commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, draining the outbox: {}\n  \
-                 listings loading: {}, listings failed: {}\n  \
-                 progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
-                 versions that failed: {:?}\n  \
-                 open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
-                held.connected,
-                held.reached,
-                held.error,
-                held.sync_error,
-                held.reconnect.is_some(),
-                held.pending(),
-                held.owing,
-                held.owing_blocks
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>(),
-                held.seals_owed,
-                held.asking,
-                held.undurable,
-                held.draining,
-                held.graph.fetching(),
-                held.graph.failed_listings(),
-                held.progressed,
-                held.wakes,
-                held.unwaited_passes,
-                held.blocks.len(),
-                held.saves,
-                held.graph.revision,
-                held.versions
-                    .iter()
-                    .filter_map(|(block, state)| Some((
-                        block.to_string(),
-                        state.status.error.as_ref()?
-                    )))
-                    .collect::<Vec<_>>(),
-                held.blocks
-                    .keys()
-                    .map(|block| format!(
-                        "{block}: {:?}, {}, {:?}, {:?}",
-                        held.graph.get(*block).and_then(|node| node.head),
-                        held.holding.contains(block),
-                        held.peer
-                            .as_ref()
-                            .and_then(|peer| peer.known_remote_head(*block)),
-                        held.peer.as_ref().and_then(|peer| peer.local_head(*block)),
-                    ))
-                    .collect::<Vec<_>>()
-            );
+            let state = stack_state(&held);
             drop(held);
             panic!(
                 "the stack never reached {what}: it made no progress for {} s, or the wait took {} s in all ({state})",
@@ -2288,6 +2249,58 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
             deadline = (std::time::Instant::now() + WAIT_LIMIT).min(started + WAIT_CAP);
         }
     }
+}
+
+/// What the stack is doing, for a wait that gave up to name.
+#[cfg(not(target_arch = "wasm32"))]
+fn stack_state(held: &Shared) -> String {
+    format!(
+        "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
+         commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, draining the outbox: {}\n  \
+         listings loading: {}, listings failed: {}\n  \
+         progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
+         versions that failed: {:?}\n  \
+         open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
+        held.connected,
+        held.reached,
+        held.error,
+        held.sync_error,
+        held.reconnect.is_some(),
+        held.pending(),
+        held.owing,
+        held.owing_blocks
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        held.seals_owed,
+        held.asking,
+        held.undurable,
+        held.draining,
+        held.graph.fetching(),
+        held.graph.failed_listings(),
+        held.progressed,
+        held.wakes,
+        held.unwaited_passes,
+        held.blocks.len(),
+        held.saves,
+        held.graph.revision,
+        held.versions
+            .iter()
+            .filter_map(|(block, state)| Some((block.to_string(), state.status.error.as_ref()?)))
+            .collect::<Vec<_>>(),
+        held.blocks
+            .keys()
+            .map(|block| format!(
+                "{block}: {:?}, {}, {:?}, {:?}",
+                held.graph.get(*block).and_then(|node| node.head),
+                held.holding.contains(block),
+                held.peer
+                    .as_ref()
+                    .and_then(|peer| peer.known_remote_head(*block)),
+                held.peer.as_ref().and_then(|peer| peer.local_head(*block)),
+            ))
+            .collect::<Vec<_>>()
+    )
 }
 
 /// Waits, up to `limit`, until the worker has run every command the page sent it that it does

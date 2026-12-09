@@ -5363,6 +5363,9 @@ impl<H: Host> Replicas<H> {
             let joining = std::mem::replace(&mut open.joining, false);
             open.rejoining = None;
             open.held = None;
+            // A head it was answered that comes to its module only with the order (a merge's
+            // reload) went with the connection: the rejoin a reconnect makes opens it afresh.
+            open.reporting = None;
             open.early.clear();
             let block = open.block;
             self.make_up_session(replica);
