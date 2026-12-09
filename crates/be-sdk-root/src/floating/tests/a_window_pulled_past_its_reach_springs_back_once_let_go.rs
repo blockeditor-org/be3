@@ -6,6 +6,7 @@ fn a_window_pulled_past_its_reach_springs_back_once_let_go() {
     // the work area, the window follows the pointer on a rubber band, less far than the pointer
     // went; let go, it springs back on the frames after, and comes to rest with its grip on the
     // work area again, wanted there.
+    set_window_room(WindowRoom::Displays);
     let mut windows = Vec::new();
     let _ = hear(
         &mut windows,

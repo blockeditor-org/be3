@@ -37,6 +37,9 @@ pub(crate) struct Floating {
     raster: f32,
     /// Where it may anchor views, in the root's window's points: its opener's bounds.
     bounds: Rect,
+    /// Whether the person moved it, which in the host window keeps only its grip within reach
+    /// rather than all of it (`WindowRoom::HostWindow`).
+    moved: bool,
 }
 
 impl Floating {
@@ -187,6 +190,7 @@ impl Host<Floating> for Opener<'_> {
             level: open.level,
             raster: raster.max(f32::EPSILON),
             bounds,
+            moved: false,
         }
     }
 }
@@ -349,6 +353,7 @@ pub(crate) fn drag(
         Gesture::Move => {
             let to = spring.pull(&windows[index], &areas[index], held.from.min + (at - held.start), now);
             be_sdk_window_stack::move_in(windows, index, to);
+            windows[index].moved = true;
         }
         Gesture::Resize(_) => {
             be_sdk_window_stack::drag(windows, index, held.gesture, held.from, at - held.start);
@@ -510,26 +515,86 @@ pub(crate) fn follow_openers(windows: &mut [Floating], screens: &[ScreenRequest]
     }
 }
 
-/// Shows each of `windows` but the one `moving` where it is wanted, kept within the work area of
-/// its opener (`frame-report.work-area`), as be-host's desktop keeps one clear of its bars: fitted
-/// to it where it is inset, its grip on it. `areas` gives each window's displays with their work
-/// areas, in order (`areas_of`). Answers whether any moved.
+/// Where a root keeps the windows it floats, which decides how one too big for it shrinks
+/// (decisions/a_host_window_and_a_desktop_window_shrink_by_different_rules.md): the host's
+/// window, with nothing past its edges, or the displays of a desktop, which a window may hang
+/// off. The root says which (`set_window_room`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowRoom {
+    #[default]
+    HostWindow,
+    Displays,
+}
+
+thread_local! {
+    static ROOM: std::cell::Cell<WindowRoom> = const { std::cell::Cell::new(WindowRoom::HostWindow) };
+}
+
+/// Tells the root's apps where the windows they open are kept: on the displays while the session
+/// shows a desktop (its editor hosts windows), else in the host's window.
+pub fn set_window_room(room: WindowRoom) {
+    ROOM.with(|held| held.set(room));
+}
+
+/// The smallest a window shrinks to from below in the host's window before it moves up
+/// instead (`clamped`).
+const SHRINK_TO: f32 = 160.0;
+
+/// `rect` kept wholly within `room`: as wide and as tall as it at most, and shrunk from below to
+/// what is left under its top while that leaves at least `SHRINK_TO` of it, else moved up so
+/// it does not cover the opener above it.
+pub(crate) fn clamped(rect: Rect, room: Rect) -> Rect {
+    let size = rect.size().min(room.size()).max(Vec2::ZERO);
+    let x = rect.min.x.min(room.max.x - size.x).max(room.min.x);
+    let below = room.max.y - rect.min.y.max(room.min.y);
+    let (y, height) = match below >= size.y.min(SHRINK_TO) {
+        true => (rect.min.y.max(room.min.y), size.y.min(below)),
+        false => ((room.max.y - size.y).max(room.min.y), size.y),
+    };
+    Rect::from_min_size(pos2(x, y), vec2(size.x, height))
+}
+
+/// Shows each of `windows` but the one `moving` where it is wanted, kept where the root keeps its
+/// windows (`set_window_room`). On the displays, within the work area of its opener
+/// (`frame-report.work-area`), as be-host's desktop keeps one clear of its bars: fitted to it
+/// where it is inset, its grip on it. In the host's window, one never moved wholly within it
+/// (`clamped`), and one the person moved with its grip on it. `areas` gives each window's
+/// displays with their work areas, in order (`areas_of`). Answers whether any moved.
 pub(crate) fn keep_in_work_areas(
     windows: &mut [Floating],
     moving: Option<ViewId>,
     areas: &[Vec<(Rect, Rect)>],
 ) -> bool {
+    let room = ROOM.with(std::cell::Cell::get);
     let of: Vec<(ViewId, Vec<(Rect, Rect)>)> = windows
         .iter()
         .map(|window| window.view)
         .zip(areas.iter().cloned())
         .collect();
-    let moving = moving.and_then(|view| windows.iter().position(|window| window.view == view));
-    be_sdk_window_stack::keep_in_work_areas(windows, moving, |window| {
+    let moving_at = moving.and_then(|view| windows.iter().position(|window| window.view == view));
+    let mut kept = false;
+    if room == WindowRoom::HostWindow {
+        for (index, window) in windows.iter_mut().enumerate() {
+            if window.moved || window.pinned() || window.fullscreen() || Some(index) == moving_at {
+                continue;
+            }
+            let to = clamped(window.wanted, window.bounds);
+            if to != window.rect {
+                window.show_at(to);
+                kept = true;
+            }
+        }
+    }
+    // One clamped is on no display of the stack's, which leaves it alone.
+    let stacked = be_sdk_window_stack::keep_in_work_areas(windows, moving_at, |window| {
+        if room == WindowRoom::HostWindow && !window.moved {
+            return Vec::new();
+        }
         of.iter()
             .find(|(view, _)| *view == window.view)
             .map_or_else(|| areas_of(window, None), |(_, areas)| areas.clone())
-    })
+    });
+    kept || stacked
 }
 
 impl Floating {
