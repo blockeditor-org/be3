@@ -751,6 +751,14 @@ impl HostTest {
         );
     }
 
+    /// Sends `words`, which stop the host, as a press that closes it does: what it answers, if
+    /// it answers before it exits, is not waited on. Then as `stops`.
+    pub fn stops_after(mut self, words: &[&str]) -> String {
+        let _ = self.driven().request(words);
+        self.steps.push(line(words));
+        self.stops()
+    }
+
     /// Waits for the host to exit on its own, as it does once its root stopped, and answers
     /// its log, which says why.
     pub fn stops(mut self) -> String {

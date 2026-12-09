@@ -506,3 +506,4 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
+mod the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations;
