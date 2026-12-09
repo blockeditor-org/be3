@@ -65,9 +65,10 @@ impl FileDialogs {
             match ask.kind {
                 FileAskKind::Pick(filter) => {
                     match ask.app.and(be_sdk_api::ops::decode::<FileFilter>(&filter)) {
-                        Some(filter) => {
-                            pick(filter, Box::new(move |picked| answer(Answered::Pick(picked))))
-                        }
+                        Some(filter) => pick(
+                            filter,
+                            Box::new(move |picked| answer(Answered::Pick(picked))),
+                        ),
                         None => answer(Answered::Pick(Err(NO_APP.to_owned()))),
                     }
                 }
@@ -79,9 +80,9 @@ impl FileDialogs {
                                 answer(Answered::Save(be_sdk_api::ops::encode(&saved)))
                             }),
                         ),
-                        None => answer(Answered::Save(be_sdk_api::ops::encode(
-                            &FileSave::Failed(NO_APP.to_owned()),
-                        ))),
+                        None => answer(Answered::Save(be_sdk_api::ops::encode(&FileSave::Failed(
+                            NO_APP.to_owned(),
+                        )))),
                     }
                 }
             }

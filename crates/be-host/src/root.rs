@@ -1619,7 +1619,12 @@ impl beui::native::Program for RootShell {
             // drop is handed on all the same, so the root ends the drag.
             beui::FileDrag::Dropped(file) => {
                 let dropped = dropped_size(file).map(|size| {
-                    keep_file(&mut self.dropped, &mut self.last_dropped, file.clone(), size)
+                    keep_file(
+                        &mut self.dropped,
+                        &mut self.last_dropped,
+                        file.clone(),
+                        size,
+                    )
                 });
                 if let Some(Taken::Files(FileDrag::Dropped(held))) = self.input.last_mut() {
                     held.extend(dropped);

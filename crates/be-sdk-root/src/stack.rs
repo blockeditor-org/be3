@@ -378,18 +378,15 @@ impl Stack {
                 } => {
                     // The file picked is stored in the editor's block as a dropped one is.
                     let picked = match host::pick_file(instance, filter).await {
-                        Ok(Ok(Some(file))) => {
-                            Ok(store_file(block, &file).await.map(Some))
-                        }
+                        Ok(Ok(Some(file))) => Ok(store_file(block, &file).await.map(Some)),
                         Ok(picked) => Ok(picked.map(|_| None)),
                         Err(error) => Err(error),
                     };
                     Box::new(move |connection: &mut Connection| match picked {
-                        Ok(picked) => {
-                            reply.send(connection, &be_sdk_api::ops::encode::<
-                                be_sdk_api::StoredPick,
-                            >(&picked))
-                        }
+                        Ok(picked) => reply.send(
+                            connection,
+                            &be_sdk_api::ops::encode::<be_sdk_api::StoredPick>(&picked),
+                        ),
                         Err(error) => reply.fail(connection, error),
                     }) as Box<dyn FnOnce(&mut Connection)>
                 }

@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use be_sdk_api::{EditorInstanceId, FileFilter, StoredPick, FileSave, SavedFile};
+use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, SavedFile, StoredPick};
 
 use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 

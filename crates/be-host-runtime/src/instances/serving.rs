@@ -89,7 +89,9 @@ impl ServingHost for Outside {
         _: be_sdk_api::FileFilter,
         deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     ) {
-        deliver(Err("a file is picked only for an editor the root runs".to_owned()));
+        deliver(Err(
+            "a file is picked only for an editor the root runs".to_owned()
+        ));
     }
 
     /// The handler the platform installed turns them on or off (`push_device::set`).
