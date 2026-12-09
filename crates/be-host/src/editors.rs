@@ -145,7 +145,6 @@ pub(crate) trait PendingCreation {
 pub(crate) struct TemplateEntry {
     pub(crate) target: app::CreationTarget,
     /// The app whose editor makes it.
-    #[cfg(not(target_os = "android"))]
     app: Arc<AppManifest>,
     create: CreateOptions,
 }
@@ -224,7 +223,6 @@ impl EditorRegistry {
             let app = Arc::clone(manifest);
             self.templates.push(TemplateEntry {
                 target,
-                #[cfg(not(target_os = "android"))]
                 app: Arc::clone(&app),
                 create: Box::new(move || Box::new(app::AppCreation::new(Arc::clone(&app), target))),
             });
@@ -348,7 +346,6 @@ impl EditorRegistry {
 
     /// The app whose editor `editor` makes a block from its template `template`, and what it
     /// makes: what a root's creation child opens in that app (`InstanceRole::Creation`).
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn creation_app(
         &self,
         editor: Uuid,
@@ -386,7 +383,6 @@ impl EditorRegistry {
             .find(|registered| registered.id == editor && registered.edits(opened))
     }
 
-    #[cfg(not(target_os = "android"))]
     /// The app and editor that `open_with` opens `opened` in, given the editor asked for:
     /// that one if it edits it, else its type's default. None when no app edits it.
     pub(crate) fn editor_app(

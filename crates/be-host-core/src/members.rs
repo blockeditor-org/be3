@@ -86,7 +86,6 @@ impl Members {
 }
 
 /// What a root is shown of it (`be3:stack`'s `core-view`).
-#[cfg(not(target_os = "android"))]
 impl Members {
     /// The organization's self as a root shows them, `me` the person's own account:
     /// listed once `show` asked and the server answered.

@@ -45,7 +45,7 @@ Where it stands:
 - be-root is be-host's default natively: `--root=APP` names another root and `--own-ui` runs
   be-host's own UI (`src/ui`, `src/compositor`), which stays only for the host tests not yet moved
   and goes with step 16. On the web the page runs be-root unless `?root=none` asks for the own UI.
-  Android still runs the own UI (step 7).
+  Android runs be-root too, and the own UI only from an APK that stages no root.
 - The block stack still runs in be-host under the root: be-host's `HostCore` serves the root its
   core and its editors through `be3:root` (`Reach::Host` in be-sdk-root's `stack.rs`;
   decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md). The stack's
@@ -103,8 +103,8 @@ Until the switch (steps 4 and 6) it also keeps `HostCore`'s block stack, `Forwar
 
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the
-screen shows before then, it keeps that instead: on Android the splash screen, held with
-`setKeepOnScreenCondition` (step 7); in the login session what the display showed; on the web DOM
+screen shows before then, it keeps that instead: on Android the splash screen, held by
+`MainActivity` until the root's first frame shows something (`rootShown`); in the login session what the display showed; on the web DOM
 text while the root loads. A failure before the first frame is logged and the window stays blank.
 
 ## The root guest
@@ -280,16 +280,7 @@ Each step lands on its own.
    person (the instance's `saving`), so the page answers without waiting on the root. Done when:
    the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `main.rs`), be-root.
 
-7. **Android runs the root.** be-host's `android_main` (`src/main.rs`) runs the own UI's `Shell`,
-   and `android-assets` in `crates/be-host/BUCK` stages no roots. Done when: `android_main` runs
-   `RootShell` with be-root, `android-assets` stages `roots`, `MainActivity` keeps the splash
-   screen until the root's first frame (`setKeepOnScreenCondition`), and
-   `./scripts/buck build //crates/be-host:android` builds. Compile-checked and reviewed, not tested
-   on a device. Android gets the root's grants as the other native hosts do (`src/root/window.rs`), so after
-   step 4 it reaches the stack's instance too. Touches be-host (`main.rs`, `BUCK`,
-   `android/java`).
-
-8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on steps 4, 6 and 7. be-root holds
+8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on steps 4 and 6. be-root holds
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
    `saving`, `ask-core`, `make-secret`, the editor calls, the block reads (`block-types`,
    `find-blocks`, `block-names`, `open-block`, `thumbnail`, `keep-thumbnail`), `host-view.stack`,
@@ -314,7 +305,7 @@ Each step lands on its own.
    keystroke in a large text block are measured and do not grow with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
-10. **Without a UI.** Depends on steps 4 and 7. An entry of the root that spawns only the stack
+10. **Without a UI.** Depends on step 4. An entry of the root that spawns only the stack
     and starts no surface, for Android's push (`device_push::receiving`, its RFC 8291 decryption
     moving into the stack) and background sync, run on Linux headless in a test; its memory is
     measured and recorded here. With it an editor of the instance turns this device's pushes on or
@@ -373,7 +364,7 @@ Each step lands on its own.
     Touches be-host (`BUCK`, `src/root/page.rs`, `web-test/`), be-root, be-wasm-root-host's
     `web.rs`.
 
-16. **Delete be-host's own UI.** Depends on steps 7, 13, 14 and 15. Delete `src/ui`,
+16. **Delete be-host's own UI.** Depends on steps 13, 14 and 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
     `HostTest::own_ui_device`, the own UI's twin tests and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,

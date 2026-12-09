@@ -79,24 +79,18 @@ be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 beui-host-window = { path = "../beui-host-window" }
 be-sdk-window-stack = { path = "../be-sdk-window-stack" }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-beui-host = { path = "../beui-host" }
-directories-next.workspace = true
-tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
-# A root guest in place of the host's own UI (src/root.rs): `--root=APP` natively, `?root=APP`
-# on the web.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# A root guest in place of the host's own UI (src/root.rs), on every platform.
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 
-# Desktop only: Android has no embedded browser, and the browser sandbox has
-# none either.
-[target.'cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))'.dependencies]
-# `--root=APP` (src/root.rs), the root linked and drawn on the window's device.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+beui-host = { path = "../beui-host" }
+directories-next.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+# The root linked and drawn on the window's device (src/root.rs).
 be-wasm-host = { path = "../be-wasm-host" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 wgpu.workspace = true

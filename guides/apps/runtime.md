@@ -413,8 +413,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the root's for its clock, and under `--desktop` the desktop's OS services), so
   it runs as a login session too; a
   root that stops closes the window and be-host exits saying why. Every
-  host but Android's stages be-root; the web page runs it with `?root=`
-  (guides/running/web.md). The host test
+  host stages be-root, and Android runs it as natively; the web page runs it unless `?root=`
+  names another (guides/running/web.md). The host test
   `be_root_in_place_of_the_hosts_ui_shows_its_onboarding` runs it with no workspace, filling
   be-host's window, and
   `be_root_in_place_of_the_hosts_ui_shows_its_signed_in_block_stack` with the dev workspace

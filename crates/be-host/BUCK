@@ -34,9 +34,9 @@ cargo_test(
 
 cargo_binary()
 
-# The roots every host but Android's stages beside its apps: be-root, which
-# be-host runs natively unless `--own-ui` says otherwise, and the web page
-# runs with `?root=`.
+# The roots every host stages beside its apps: be-root, which be-host runs
+# natively unless `--own-ui` says otherwise, on Android, and on the web page
+# unless `?root=` names another.
 roots = ["crates/be-root"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run
@@ -186,11 +186,11 @@ export_file(
 # over one signed with another.
 program(
     name = "android-assets",
-    app_types = ["//{}:types".format(package) for package in app_packages()],
-    data = ["//{}:data".format(package) for package in app_packages()],
+    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    data = ["//{}:data".format(package) for package in app_packages() + roots],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages()],
-    modules = ["//{}:module".format(package) for package in app_packages()],
+    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
+    modules = ["//{}:module".format(package) for package in app_packages() + roots],
 )
 
 # The build helper finalizes :android-dist with CI's key; deploy finalizes :android-release
