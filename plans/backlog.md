@@ -538,3 +538,12 @@ server ends (be-host-server's `testing::Server::end_sessions`) keeps reconnectin
 connection with the refused token and asks nothing. Done when: the stack reports a token its
 connection is refused with, the host begins the question from it, and a host test ends a session
 in an open organization and sees the question without any organization request.
+
+## 79. A confirmation centred over an editor is painted half a point off the pixel grid
+
+The beui demo's confirmation (`#demo.discard`), an anchored view that escapes the demo's view,
+paints its card at (601.5, 328.5) where its tree says (602, 329), under be-root and be-host's own
+UI alike: the two paint the same pixels but where each shows what is behind the card's rounded
+corners (be-host-tests' `a_confirmation_in_one_editor_leaves_the_files_beside_it_live`). Centring
+it over its view lands on a half point. Done when: an anchored view centred in its space is
+placed on whole pixels at its raster, and that painting has the card at (602, 329).
