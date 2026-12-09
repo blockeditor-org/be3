@@ -431,15 +431,23 @@ impl Root {
         };
         // The host panels its children place, which the root draws itself.
         children.show_panels(&self.settle_panels(children.panels()));
-        let overlays = hosted
-            .app
-            .overlay_layers(session_screen(hosted.editor), &layer);
+        let session_layer = layer.id;
         let mut layers = Vec::new();
         children.layers(
             &screen(hosted.editor, self.window.get(), hosted.hosts_windows),
             layer,
             &mut layers,
         );
+        // Its overlays as the children it placed left its layer, cut where they show.
+        let overlays = layers
+            .iter()
+            .find(|layer| layer.id == session_layer)
+            .map(|layer| {
+                hosted
+                    .app
+                    .overlay_layers(session_screen(hosted.editor), layer)
+            })
+            .unwrap_or_default();
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {

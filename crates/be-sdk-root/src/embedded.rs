@@ -972,8 +972,8 @@ impl Embedded {
     /// Its screen `screen`'s overlays (its dock's bars, its panels) drawn again over the windows
     /// it opens, as be-host draws a view's overlays over its windows and its marks under them
     /// (`frame-report.floating-painted`): `base`, the screen's layer, clipped to each. Each takes
-    /// presses where it shows, so a press on a bar a window is carried over reaches the screen,
-    /// and leaves the keyboard where it is.
+    /// presses where it shows, but for the holes the children under it show through, so a press
+    /// on a bar a window is carried over reaches the screen; it leaves the keyboard where it is.
     pub fn overlay_layers(&self, screen: ScreenId, base: &Layer) -> Vec<Layer> {
         let state = self.state.borrow();
         let Some(placement) = state.painted.get(&screen) else {
@@ -991,9 +991,12 @@ impl Embedded {
                 clip.is_positive().then(|| Layer {
                     id: overlay_layer(base.id, at),
                     clip,
+                    // Its holes, where the children placed under it show, stay the children's.
                     input: LayerInput {
                         focuses: false,
-                        ..LayerInput::default()
+                        placer: None,
+                        claims: Vec::new(),
+                        ..base.input.clone()
                     },
                     ..base.clone()
                 })
