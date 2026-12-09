@@ -149,6 +149,13 @@ pub(super) enum Command {
         part: be_block_store::PartRef,
         reply: Reply<Result<Vec<u8>, String>>,
     },
+    /// The type that takes a file named `name` stored for an editor as `part`, by its name and
+    /// first bytes, and the first content of a block of it made of the part.
+    OfStoredFile {
+        name: String,
+        part: be_block_store::PartRef,
+        reply: Reply<Result<(Uuid, be_block_store::WrittenContent), String>>,
+    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -494,6 +501,7 @@ impl Command {
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
             Command::StoreDropped { .. } => "store dropped",
+            Command::OfStoredFile { .. } => "of stored file",
             Command::ReadStored { .. } => "read stored",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
@@ -702,6 +710,7 @@ impl Command {
             | Command::HearHost { block, .. } => Some(*block),
             Command::Export { .. }
             | Command::ReadStored { .. }
+            | Command::OfStoredFile { .. }
             | Command::Unsent { .. }
             | Command::Import(_)
             | Command::ContentOfFile { .. }
@@ -4484,6 +4493,21 @@ async fn apply(
         Command::ReadStored { part, reply } => {
             let read = peer.read_part(part, 0, part.length()).await;
             reply.send(read.map_err(|error| error.to_string()));
+            crate::changes::wake();
+            false
+        }
+        Command::OfStoredFile { name, part, reply } => {
+            // As many first bytes as a type reads to claim a file.
+            let first = peer
+                .read_part(
+                    part,
+                    0,
+                    part.length()
+                        .min(be_block_type_host::modules::CLAIMED_BYTES as u64),
+                )
+                .await
+                .unwrap_or_default();
+            reply.send(replicas.of_stored_file(ctx, &name, &first, part).await);
             crate::changes::wake();
             false
         }

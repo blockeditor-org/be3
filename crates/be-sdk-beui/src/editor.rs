@@ -576,6 +576,12 @@ impl Editor {
         self.state().core.create_child(content)
     }
 
+    /// A child block of the type that takes `file`, a file the host stored for this editor
+    /// (one dropped on it), which the host's types decide.
+    pub fn create_child_of_file(&self, file: &be_sdk::StoredFile) -> Uuid {
+        self.state().core.create_child_of_file(file)
+    }
+
     /// The head stored for `block`, loading until the host answers.
     pub fn stored_head(&self, block: Uuid) -> Memo<Ready<crate::HeadRead>> {
         let host = self.host();

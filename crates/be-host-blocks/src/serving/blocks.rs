@@ -9,7 +9,7 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::blocks::{
-    self as dispatch, BlockStore, Created, EditorBlocks, Subject, Written,
+    self as dispatch, BlockStore, Created, CreatedOfFile, EditorBlocks, Subject, Written,
 };
 use uuid::Uuid;
 
@@ -403,6 +403,50 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             self.serving.created_by().as_ref(),
         );
         be_host_stack::create(block, block_type, parent, metadata, content, owner_only);
+        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
+            entry.made.insert(block);
+        }
+        Ok(true)
+    }
+
+    /// Makes a block of a file the host stored for the editor, as `create_block` makes one, of
+    /// the type the host's types say takes it (`be_host_stack::create_of_stored_file`), once
+    /// they said: a file no type takes makes no block.
+    fn create_block_of_file(
+        &mut self,
+        instance: EditorInstanceId,
+        created: CreatedOfFile,
+    ) -> Result<bool, OpError> {
+        let CreatedOfFile {
+            block,
+            parent,
+            defined,
+            name,
+            stored,
+        } = created;
+        let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
+            return Err(OpError::Denied);
+        };
+        if parent.block().is_some_and(|parent| !editable(parent))
+            || be_host_stack::node(block).is_some()
+        {
+            return Err(OpError::Denied);
+        }
+        let mut defined = be_host_stack::app_graph::entries_of(defined);
+        defined.remove(&be_block_content::LOCAL_ID.id);
+        let mut metadata = be_block_content::BlockMetadata {
+            defined,
+            ..be_block_content::BlockMetadata::default()
+        };
+        metadata.put(
+            &be_block_content::CREATED_BY,
+            self.serving.created_by().as_ref(),
+        );
+        be_host_stack::create_of_stored_file(block, name, &stored, parent, metadata, |made| {
+            if let Err(why) = made {
+                eprintln!("be-host: a dropped file made no block: {why}");
+            }
+        });
         if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.made.insert(block);
         }

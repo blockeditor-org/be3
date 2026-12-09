@@ -9,7 +9,7 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::{
-    blocks::{self, BlockStore, Created, EditorBlocks, Reply, Subject, Written},
+    blocks::{self, BlockStore, Created, CreatedOfFile, EditorBlocks, Reply, Subject, Written},
     wire::Wire,
 };
 use be_sdk_beui::FromEditor;
@@ -89,6 +89,26 @@ impl BlockStore for Linked<'_> {
             created.defined,
             created.content,
             created.owner_only,
+            author,
+        );
+        Ok(true)
+    }
+
+    /// No type module runs here to say which type takes the file: the block is made with no
+    /// type and no content, which a test reads as made of the file (`Store::created`).
+    fn create_block_of_file(
+        &mut self,
+        _: EditorInstanceId,
+        created: CreatedOfFile,
+    ) -> Result<bool, OpError> {
+        let author = self.author.ok_or(OpError::Denied)?;
+        self.store.create_block(
+            created.block.into_bytes(),
+            Uuid::nil().into_bytes(),
+            created.parent,
+            created.defined,
+            None,
+            false,
             author,
         );
         Ok(true)

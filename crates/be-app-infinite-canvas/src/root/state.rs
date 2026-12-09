@@ -666,14 +666,30 @@ impl CanvasState {
                 .map(|reference| (reference.id, reference.label(catalog.as_ref())))
                 .collect())
         });
+        // The blocks made under it are known by their type as soon as the host makes them,
+        // before its own content lists them as references: a block made of a dropped file
+        // has the type the host's types chose for it.
+        let made = editor
+            .blocks()
+            .watch(BlockQuery::Children(editor.block_id()));
+        let children = create_memo(move || made.read());
         let types = create_memo(move || {
-            references.with(|references| {
-                references
+            let mut types: HashMap<Uuid, Uuid> = children.with(|children| {
+                children
                     .iter()
                     .flatten()
-                    .map(|reference| (reference.id, reference.block_type))
+                    .map(|child| (child.id, child.block_type))
                     .collect()
-            })
+            });
+            references.with(|references| {
+                types.extend(
+                    references
+                        .iter()
+                        .flatten()
+                        .map(|reference| (reference.id, reference.block_type)),
+                );
+            });
+            types
         });
         let thumbhashes = create_memo(move || {
             references.with(|references| {
@@ -3545,19 +3561,21 @@ impl CanvasState {
         let Some(base) = self.world_at(drop.position) else {
             return;
         };
-        self.add_imported_images(
-            drop.files
-                .into_iter()
-                .enumerate()
-                .map(|(index, file)| {
-                    let offset = IMPORT_CASCADE_OFFSET * index as f32;
-                    (
-                        ImageFile::from_stored(file.name, file.stored),
-                        CanvasPoint::new(base.x + offset, base.y + offset),
-                    )
-                })
-                .collect(),
-        );
+        // Each file becomes a block of the type that takes it, which the host's types decide
+        // (an image, a sound, a PDF), reusing the part the host stored it as.
+        let blocks = drop
+            .files
+            .iter()
+            .enumerate()
+            .map(|(index, file)| {
+                let offset = IMPORT_CASCADE_OFFSET * index as f32;
+                (
+                    self.editor.create_child_of_file(file),
+                    CanvasPoint::new(base.x + offset, base.y + offset),
+                )
+            })
+            .collect();
+        self.add_direct_editors(blocks);
     }
 
     pub(crate) fn take_paste(&self, pasted: ClipItem) {

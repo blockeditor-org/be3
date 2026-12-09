@@ -370,6 +370,20 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 owner_only,
             )
             .detach(),
+            GraphCommand::CreateOfFile {
+                id,
+                parent,
+                defined,
+                name,
+                stored,
+            } => blocks::create_block_of_file(
+                id.into_bytes(),
+                parent.encode(),
+                crate::graph::wire_entries(&defined),
+                name,
+                stored,
+            )
+            .detach(),
             GraphCommand::SetParent { id, parent } => {
                 blocks::act(id.into_bytes(), BlockCommand::SetParent(parent.encode())).detach();
             }

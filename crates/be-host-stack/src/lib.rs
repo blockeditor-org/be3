@@ -3613,6 +3613,37 @@ pub fn import(
     Ok(top)
 }
 
+/// Makes `block`, under `parent`, of the type that takes a file named `name` stored for an
+/// editor (`StoreDropped`; `stored` is its part as be-sdk-api's `StoredFile` names it), by its
+/// name and first bytes, its content made of the part, which the block reuses. `reply` hears
+/// the type, or why no block was made.
+pub fn create_of_stored_file(
+    block: Uuid,
+    name: String,
+    stored: &[u8],
+    parent: be_block_graph::BlockParent,
+    metadata: be_block_content::BlockMetadata,
+    reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
+) {
+    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
+    else {
+        return reply(Err("the stored file names no part".to_owned()));
+    };
+    send(Command::OfStoredFile {
+        name,
+        part,
+        reply: replies::expect_or(
+            move |made: Result<(Uuid, be_block_store::WrittenContent), String>| {
+                reply(made.map(|(content_type, content)| {
+                    create(block, content_type, parent, metadata, Some(content), false);
+                    content_type
+                }));
+            },
+            || Err(replies::NO_STACK.to_owned()),
+        ),
+    });
+}
+
 /// Makes a block of the type that claims a file, under `parent`; `created_by` is the app that
 /// asked (`CREATED_BY`).
 pub fn import_file(

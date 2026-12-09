@@ -431,6 +431,13 @@ impl EditorCore {
             .create(content, BlockParent::Block(self.0.block))
     }
 
+    /// A child block of the type that takes `file`, a file the host stored for this editor
+    /// (`BlockGraph::create_of_file`).
+    pub fn create_child_of_file(&self, file: &crate::StoredFile) -> Uuid {
+        self.graph()
+            .create_of_file(file, BlockParent::Block(self.0.block))
+    }
+
     pub fn version_status(&self) -> Result<crate::VersionStatus, crate::Unready> {
         match self.0.host.version_known() {
             true => Ok(self.0.host.version_status()),

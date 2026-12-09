@@ -4139,6 +4139,18 @@ pub mod blocks {
             content: Option<be_block_store::WrittenContent>,
             owner_only: bool,
         );
+        /// Makes a block of the type that takes a file named `name` the host stored
+        /// for the editor as `stored` (be-sdk-api's `StoredFile.stored`, a file
+        /// dropped on it), as `create-block` does: the host's types say which takes
+        /// it, by its name and first bytes, and the block reuses the part. One no
+        /// type takes is made as the type that takes any file.
+        async fn create_block_of_file(
+            block: BlockId,
+            parent: BlockLocation,
+            defined: MetadataEntries,
+            name: String,
+            stored: Vec<u8>,
+        );
         /// Gives a block content. With `replace`, replaces the content of a block
         /// the editor may edit; without, seeds a block the editor holds, unless it
         /// already has content. A part `content` reuses by its ref (a file the

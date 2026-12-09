@@ -4997,6 +4997,46 @@ impl<H: Host> Replicas<H> {
         Ok((content_type, content))
     }
 
+    /// The type that takes a file named `name` whose first bytes are `first`, the host stored
+    /// as `part`, and the block's first content made of it, the part left in the store: as
+    /// `from_file` claims, the types that take any file last. None takes it when the type that
+    /// claims it makes its blocks only of a file's bytes.
+    pub async fn of_stored_file(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        name: &str,
+        first: &[u8],
+        part: be_block_store::PartRef,
+    ) -> Result<(Uuid, be_block_store::WrittenContent), String> {
+        let mut claimed = None;
+        for (module, claim) in self.modules.claim_requests(name, first, false) {
+            if let Ok(Some(content_type)) = self
+                .ask(ctx, module, |connection| claim.call(connection))
+                .await
+            {
+                claimed = Some((module, content_type));
+                break;
+            }
+        }
+        let (module, content_type) =
+            claimed.ok_or_else(|| format!("No block type takes {name}."))?;
+        let name = name.to_owned();
+        match self
+            .ask(ctx, module, |connection| {
+                replicas::of_stored_file(connection, content_type, name.clone(), part)
+            })
+            .await
+        {
+            Ok(Ok(Some(content))) => Ok((content_type, content)),
+            Ok(Ok(None)) => Err(format!("{name} has no block form made of a stored file.")),
+            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(error),
+            Ok(Err(be_sdk_type_api::Failure::UnknownType)) => {
+                Err(format!("no type module has the block type {content_type}"))
+            }
+            Err(error) => Err(format!("the type module answered: {error}")),
+        }
+    }
+
     pub async fn apply(
         &mut self,
         ctx: Ctx<'_, H>,
