@@ -1384,6 +1384,11 @@ impl Embedding {
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
         for layer in layers.iter().filter(|layer| layer.shown) {
+            // A surface drawn again over others (a screen's overlays,
+            // `Embedded::overlay_layers`) is described once, where its first layer shows it.
+            if grafted_now.contains(&layer.surface) {
+                continue;
+            }
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {

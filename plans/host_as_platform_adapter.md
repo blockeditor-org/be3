@@ -366,8 +366,6 @@ Each step lands on its own.
     - The springs that pull a moved window to the displays' edges and other windows (`Spring`), and
       a gesture held by the pointer that began it (the own UI's `Gesture::pointer`): any pointer's
       moves follow it.
-    - A window carried over the desktop's bars is drawn above them and takes their presses; the bars
-      belong above it, so a press on the Windows bar's chip reaches the shell.
     - A window opened over one being moved is kept in the work area each time the root asks its
       screens, so it lags while held over a bar.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.

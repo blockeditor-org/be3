@@ -266,6 +266,12 @@ pixels and cannot be drawn over. An overlay of the editor's covers children
 painted beneath it for drawing and for the pointer, but not the children
 inside it.
 
+The windows a view opens go over its marks and under its overlays
+(`frame-report.marks`, `floating-painted`), so a window carried over the
+desktop's bars passes under them. A root draws the session's overlays again
+over its windows as layers of the same surface clipped to each
+(`Embedded::overlay_layers`), which take presses there but not the keyboard.
+
 ## Modes
 
 - **Passive** (default): the editor keeps every click. Promoting it to

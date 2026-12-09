@@ -3,10 +3,10 @@ use super::*;
 #[test]
 fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     // Under the root, a desktop window dragged by its grip down onto the desktop's bottom bar
-    // passes over it while held, and once released is kept with its grip clear of the bar, on
-    // the work area the desktop's view keeps (`frame-report.work-area`), as be-host's desktop
-    // keeps one. be-host draws the bars above a carried window, which this does not check:
-    // under the root the window passes over them (plans/host_as_platform_adapter.md, step 19).
+    // follows the pointer under the bar while held, as be-host draws a view's overlays over the
+    // windows it opens, so a press on the bar's chip of the window still reaches the bar. Once
+    // released it is kept with its grip clear of the bar, on the work area the desktop's view
+    // keeps (`frame-report.work-area`), as be-host's desktop keeps one.
     let mut host = HostTest::start(Options {
         desktop: true,
         ..Options::default()
@@ -30,6 +30,9 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     let from = host.place(&grip);
     let (x, y) = (from.0 + from.2 / 2.0, from.1 + from.3 / 2.0);
     let to = band.1 + band.3 / 2.0;
+    let chip = host.place("#desktop.windows.block.2");
+    let (chip_x, chip_y) = (chip.0 + chip.2 / 2.0, chip.1 + chip.3 / 2.0);
+    let bar = innermost(&mut host, chip_x, chip_y);
     host.run(&["down", &grip]);
     for step in 1..=4 {
         let step = step as f32 / 4.0;
@@ -41,6 +44,16 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
         held.1 + held.3 > band.1,
         "held, the window follows the pointer onto the bar: its grip at {held:?}, the bar at {band:?}"
     );
+    let over_chip = innermost(&mut host, chip_x, chip_y);
+    assert!(
+        held.0 < chip.0,
+        "held, the window reaches over the bar's chip: its grip at {held:?}, the chip at {chip:?}"
+    );
+    assert_eq!(
+        over_chip, bar,
+        "a press on the chip under the held window reaches the bar over it"
+    );
+    host.snapshot("a_window_held_over_the_desktops_bar_passes_under_it");
     host.run(&["up"]);
     host.run(&["settle"]);
     let kept = host.place(&grip);
@@ -50,4 +63,13 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     );
     host.snapshot("be_root_keeps_a_window_dragged_onto_the_bar_clear_of_it");
     host.close();
+}
+
+fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
+    let hit = host.run(&["hit", &format!("{x},{y}")]);
+    hit.lines()
+        .find(|line| line.starts_with("layer at"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
 }
