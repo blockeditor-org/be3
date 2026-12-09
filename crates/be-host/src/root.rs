@@ -538,7 +538,12 @@ impl RootShell {
             return;
         };
         let started = self.roots_started;
-        let read = std::mem::take(&mut *self.data_read.lock().unwrap_or_else(|held| held.into_inner()));
+        let read = std::mem::take(
+            &mut *self
+                .data_read
+                .lock()
+                .unwrap_or_else(|held| held.into_inner()),
+        );
         for (asked_of, id, read) in read {
             if asked_of == started {
                 root.answer_data_read(id, read);

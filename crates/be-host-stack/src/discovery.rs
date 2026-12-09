@@ -414,7 +414,9 @@ pub fn read_data(
 ) {
     match path {
         None => staged(app_id, DATA_INDEX, deliver),
-        Some(path) if !plain(path) => deliver(Err(format!("{path:?} is not a plain relative path"))),
+        Some(path) if !plain(path) => {
+            deliver(Err(format!("{path:?} is not a plain relative path")))
+        }
         Some(path) => staged(app_id, &format!("{DATA_FILES}/{path}"), deliver),
     }
 }

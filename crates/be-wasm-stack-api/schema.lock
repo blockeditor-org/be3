@@ -436,6 +436,11 @@ struct ServicesPickFileArgs
   2 filter
   3 app
 
+struct ServicesReadDataArgs
+  1 instance
+  2 app
+  3 path
+
 struct ServicesSaveFileArgs
   1 instance
   2 file
@@ -757,6 +762,7 @@ interface services
   2 save_file
   3 open_link
   4 copy
+  5 read_data
 
 interface stack
   1 start
