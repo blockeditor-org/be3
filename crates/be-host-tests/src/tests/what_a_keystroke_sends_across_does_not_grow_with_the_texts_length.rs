@@ -5,7 +5,7 @@ use super::*;
 const KEYS: &str = "abcdefgh";
 
 /// What `method`, an id on the wire, names: `package/interface#method` for one of the
-/// interfaces an editor, a type module or the block stack sends on, else its number.
+/// interfaces an editor, a type module, the block stack or the root sends on, else its number.
 fn method_name(method: Option<be_wasm_ops::MethodId>) -> String {
     let Some(method) = method else {
         return "(unknown)".to_owned();
@@ -17,6 +17,9 @@ fn method_name(method: Option<be_wasm_ops::MethodId>) -> String {
         be_sdk_type_api::host::METHODS,
         be_sdk_type_api::replicas::METHODS,
         be_wasm_stack_api::stack::METHODS,
+        be_wasm_root_api::host::METHODS,
+        be_wasm_root_api::frames::METHODS,
+        be_wasm_root_api::input::METHODS,
     ]
     .into_iter()
     .flatten()

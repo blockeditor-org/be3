@@ -119,6 +119,9 @@ struct State {
     schedule: Schedule,
     round: u64,
     guests: Vec<Guest>,
+    /// What guests stepped on the spawner's thread rather than joined sent, by name and method
+    /// (`Pacer::sent`).
+    inline_sent: std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64>,
     trace: Vec<Stepped>,
     /// Whether a round is running: rounds run one at a time, on the spawner's thread.
     rounding: bool,
@@ -167,6 +170,7 @@ impl Rounds {
                 schedule,
                 round: 0,
                 guests: Vec::new(),
+                inline_sent: std::collections::BTreeMap::new(),
                 trace: Vec::new(),
                 rounding: false,
                 holds: Vec::new(),
@@ -203,8 +207,9 @@ impl Rounds {
     /// guests (a type module's saves, the block stack's answers to the root) as something is
     /// done.
     pub fn sent(&self) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
-        let mut sent = std::collections::BTreeMap::new();
-        for guest in &self.0.lock().guests {
+        let held = self.0.lock();
+        let mut sent = held.inline_sent.clone();
+        for guest in &held.guests {
             for (method, bytes) in &guest.sent {
                 *sent.entry((guest.name.clone(), *method)).or_insert(0) += bytes;
             }
@@ -452,6 +457,16 @@ impl Inner {
 }
 
 impl Pacer for Rounds {
+    fn sent(&self, guest: &str, sent: &[(Option<be_wasm_ops::MethodId>, usize)]) {
+        let mut held = self.0.lock();
+        for (method, bytes) in sent {
+            *held
+                .inline_sent
+                .entry((guest.to_owned(), *method))
+                .or_insert(0) += *bytes as u64;
+        }
+    }
+
     fn round(&self) -> Result<bool, String> {
         let ran = Rounds::round(self)?;
         Ok(ran > 0 || self.wanted())
