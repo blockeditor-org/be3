@@ -158,7 +158,7 @@ pub(crate) fn add_provider_identity(
     database.execute(
         "INSERT INTO identities (id, account_id, kind, subject, created, email) VALUES (?1, ?2, 'oidc', ?3, ?4, ?5)",
         params![
-            Uuid::new_v4().to_string(),
+            crate::outside::current().uuid().to_string(),
             account.to_string(),
             subject,
             now(),

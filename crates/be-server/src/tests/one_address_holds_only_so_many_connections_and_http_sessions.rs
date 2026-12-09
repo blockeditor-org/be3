@@ -67,7 +67,7 @@ async fn signed_in(harness: &Harness, forwarded: &str, token: &str) -> TestClien
     request
         .headers_mut()
         .insert("x-forwarded-for", forwarded.parse().unwrap());
-    let (mut socket, _) = connect_async(request).await.unwrap();
+    let mut socket = connect(request).await.unwrap();
     let greeting = be_block_protocol::Greeting {
         token: Some(token.to_owned()),
     };

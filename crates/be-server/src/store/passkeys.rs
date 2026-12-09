@@ -173,7 +173,7 @@ impl ServerStore {
                 return Err(refused("That passkey is already a way to sign in here."));
             }
             let identity = Identity {
-                id: Uuid::new_v4().to_string(),
+                id: crate::outside::current().uuid().to_string(),
                 kind: "passkey".into(),
                 subject,
                 email: String::new(),

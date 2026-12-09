@@ -1,5 +1,4 @@
 use super::*;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Email-change links outstanding at once. Only a signed-in account with a fresh proof can
 /// take one, so anonymous traffic can't fill it.
@@ -26,11 +25,9 @@ pub struct MailLink {
     pub token: String,
 }
 
+/// The time of day in seconds, as the store job running reads it (`outside::current`).
 pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
+    crate::outside::current().system_seconds()
 }
 
 fn refused(message: &str) -> ServerError {
@@ -307,7 +304,7 @@ fn mail_link(
 ) -> Result<MailLink, ServerError> {
     may_send(database, email, address)?;
     super::codes::unregistered(database, email)?;
-    let token = crate::new_secret();
+    let token = crate::outside::current().secret();
     database.execute(
         "INSERT INTO account_mail (token_hash, account_id, email, expires, address) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![hash_token(TokenKind::MailLink, &token), account, email, now() + EMAIL_LINK_LIFETIME, address],

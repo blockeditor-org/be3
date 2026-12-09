@@ -165,7 +165,7 @@ impl Objects {
         work: impl FnOnce(&dyn ObjectStore) -> Result<T, be_block_store::StoreError> + Send + 'static,
     ) -> S3Result<T> {
         let objects = Arc::clone(&self.objects);
-        tokio::task::spawn_blocking(move || work(objects.as_ref()))
+        crate::store::spawn_blocking(move || work(objects.as_ref()))
             .await
             .map_err(S3Error::internal_error)?
             .map_err(S3Error::internal_error)

@@ -130,6 +130,7 @@ async fn a_part_held_until_committed_lasts_until_a_commit_takes_it_or_its_grace_
             ..crate::store::StorageLimits::DEFAULT
         },
         None,
+        crate::outside::Outside::SYSTEM,
     )
     .unwrap();
     let tag = Hash::from_bytes([3; 32]);

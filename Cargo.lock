@@ -2797,6 +2797,7 @@ dependencies = [
  "be-lib-test-pause",
  "be-lib-web-push",
  "be-server-portal",
+ "be-sim",
  "be-wasm-ops",
  "bytes",
  "futures-util",
@@ -2868,6 +2869,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-host",
+ "tokio",
 ]
 
 [[package]]

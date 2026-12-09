@@ -1762,7 +1762,7 @@ impl Client {
                 server: store.server_account(),
                 push_key: connection.pusher.public_key(),
                 offers_fcm: connection.pusher.offers_fcm(),
-                time: be_block_commit::now_milliseconds(),
+                time: store.outside().commit_milliseconds(),
             }),
             Query::Mutes => Page::Mutes(store.mutes(admitted.identity()?).await?),
             Query::Session { .. } => {
@@ -2849,7 +2849,7 @@ impl Client {
                                 block: place,
                                 from: connection.client,
                                 payload: payload.into(),
-                                received: be_block_commit::now_milliseconds(),
+                                received: connection.store.outside().commit_milliseconds(),
                             },
                         )
                         .await;
@@ -2881,7 +2881,7 @@ impl Client {
                             block: place,
                             from: connection.client,
                             payload: payload.into(),
-                            received: be_block_commit::now_milliseconds(),
+                            received: connection.store.outside().commit_milliseconds(),
                         };
                         match to {
                             Some(target) if participants.contains(&target) => {

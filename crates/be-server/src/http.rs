@@ -18,7 +18,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     convert::Infallible,
-    net::{IpAddr, SocketAddr},
+    net::IpAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -33,7 +33,6 @@ use be_block_protocol::{MAX_FRAME_BYTES, Welcome, hello, read_hello};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::{
-    net::TcpStream,
     sync::{Mutex, Notify, OwnedSemaphorePermit, mpsc},
 };
 use tokio_tungstenite::{
@@ -90,7 +89,8 @@ pub(crate) struct Admitted {
 
 /// One accepted connection, as its requests see it.
 struct Link {
-    peer: SocketAddr,
+    /// Its peer's address, or `listen::IN_PROCESS` for one in memory.
+    peer: IpAddr,
     eviction: Arc<Eviction>,
     places: std::sync::Mutex<Places>,
     /// Its place among the server's connections, held by a websocket it becomes too.
@@ -173,8 +173,8 @@ impl Route {
 /// Serves one accepted connection until it closes, idles out, becomes a websocket, or is let go
 /// of to make room for a newer one while it is not signed in.
 pub(crate) async fn serve(
-    stream: TcpStream,
-    peer: SocketAddr,
+    stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    peer: IpAddr,
     admitted: Admitted,
     routes: Routes,
     services: Services,
@@ -265,7 +265,7 @@ async fn front(
         ));
     }
     let client =
-        services.client_address(link.peer.ip(), text(request.headers(), "x-forwarded-for"));
+        services.client_address(link.peer, text(request.headers(), "x-forwarded-for"));
     let route = Route::of(request.method(), request.uri().path(), routes.s3.is_some());
     {
         let mut places = link.places.lock().unwrap();
@@ -520,13 +520,16 @@ pub(crate) const MAX_HTTP_SESSIONS_PER_ADDRESS: usize = 32;
 pub(crate) struct Sessions {
     open: std::sync::Mutex<HashMap<String, Arc<Mutex<Session>>>>,
     addresses: Arc<PerAddress>,
+    /// What each session's id is drawn from.
+    outside: crate::outside::Outside,
 }
 
-impl Default for Sessions {
-    fn default() -> Self {
+impl Sessions {
+    pub(crate) fn new(outside: crate::outside::Outside) -> Self {
         Self {
             open: std::sync::Mutex::default(),
             addresses: PerAddress::new(MAX_HTTP_SESSIONS_PER_ADDRESS),
+            outside,
         }
     }
 }
@@ -597,7 +600,7 @@ impl Sessions {
         if sessions.len() >= MAX_HTTP_SESSIONS {
             return Err(Box::new(client));
         }
-        let id = crate::new_secret();
+        let id = self.outside.secret();
         let session = Session {
             client: Some(client),
             queued,
