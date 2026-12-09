@@ -16,6 +16,9 @@ fn on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops() 
 
     phone.unreachable();
     phone.run(&["--no-settle", "back"]);
+    // The Files open again from what the device keeps once its replica's join gives way
+    // (`EARLY_OPEN`): the host settles waiting on the stopped clock, which the pause moves on.
+    phone.run(&["settle"]);
     phone.pause(1_000);
     phone.wait("TreeItem \"Recipes\"");
     phone.gone("#editor.loading");

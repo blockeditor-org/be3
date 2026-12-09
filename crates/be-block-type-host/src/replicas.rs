@@ -2385,7 +2385,10 @@ impl<H: Host> Replicas<H> {
         {
             let joining = joining(peer, block, content_type, tag);
             let waited = self.modules.clock().sleep(EARLY_OPEN);
-            match futures_util::future::select(joining, waited).await {
+            H::parked_on_clock(shared, true);
+            let selected = futures_util::future::select(joining, waited).await;
+            H::parked_on_clock(shared, false);
+            match selected {
                 futures_util::future::Either::Left((joined, _)) => {
                     joined.map(|(client, session, head, _, journal)| {
                         (client, session, head, false, journal)

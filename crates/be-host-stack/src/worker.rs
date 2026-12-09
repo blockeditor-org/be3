@@ -903,6 +903,10 @@ pub(super) const PEER_MESSAGE_LIMIT: usize = 4096;
 /// value (`seen::publish`); the rest only the worker reads. `Shared` reads as its `Seen` too.
 #[derive(Default)]
 pub struct Shared {
+    /// Whether the command running opens a replica that waits for its join or for the clock
+    /// (`be_block_type_host::Host::parked_on_clock`): the commands then wait on the clock, so
+    /// they keep no driver waiting (`Seen::busy_with`), which a stopped clock's `pause` moves on.
+    pub(crate) parked_on_clock: bool,
     /// The blocks whose replica found its head's objects not to be had and waits to open again
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
@@ -1146,6 +1150,7 @@ impl Shared {
         self.seen.busy_with(
             hurried,
             self.pending(),
+            self.parked_on_clock,
             self.search.busy_with(super::search::wants_index(self)),
         )
     }
