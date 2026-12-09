@@ -288,10 +288,13 @@ Each step lands on its own.
    delta), or keep a value's `Arc` identity across updates so one not replaced is never sent
    again. Measured by be-host-tests'
    `what_a_keystroke_sends_across_does_not_grow_with_the_texts_length` (the bytes each paced
-   guest sends, `Rounds::sent`): per key into a short text and into one of a megabyte,
-   `be3.stack` sends 14.1 and 14.2 KB, workspace-ui 3.0 and 3.1 KB, file-tree 1.4 KB, and the
-   text editor 6.9 KB and 3.0 MB, three times the whole text. Done when: that test asserts
-   neither grows with the block. Touches
+   guest sends by method, `Rounds::sent`), per key into a short text and into one of a
+   megabyte, each key settled and so sealed: the text's type module's `publish` sends 0.4 and
+   18.7 KB (one changed part, `BlockContent::saved`), but its `search-text` answers the whole
+   text once a seal (45 bytes and 1.0 MB: `Document::search_text` answers one document and
+   ignores `indexed`, so the text's documents would follow its parts), the text editor's
+   `laid_out` sends 3.9 and 37.9 KB, and the stack's `forwarded` 7.3 KB in both. Done when:
+   that test asserts none grows with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
 10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
