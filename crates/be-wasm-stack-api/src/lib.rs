@@ -1483,6 +1483,7 @@ pub mod stack {
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a
         /// hurried stretch lasts (`Lifecycle::Hurried`).
+        #[standing]
         async fn in_step(seen: u64) -> InStep;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.

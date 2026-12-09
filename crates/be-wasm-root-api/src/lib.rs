@@ -978,6 +978,7 @@ pub mod stack_state {
         /// Which block stack the root reaches, and what drive waits on of its
         /// instance's, once it differs from the generation `seen`, the root's own
         /// counting: at once for any other generation, such as 0.
+        #[standing]
         async fn in_step(seen: u64) -> StackInStep;
     }
 }
