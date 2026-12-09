@@ -1137,12 +1137,12 @@ pub use be_wasm_stack_api::{
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer,
-    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownNotices, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,
-    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
-    WindowMenuAsk, WindowState,
+    Reauthenticating, ReceivedPush, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, ShownWindow, SigningIn,
+    StagedApp, StartConfig, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize, WindowIcon, WindowMenuAsk, WindowState,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{

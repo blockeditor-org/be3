@@ -1361,6 +1361,9 @@ impl beui::native::Program for RootShell {
         // screen lock and the displays' question count on. It is not ended as be-host's own UI
         // ends it (`frame::end`): what the core asks of the window is read below.
         crate::frame::begin(context);
+        // What Android's push receiver asks of the stack, through this root while it runs.
+        #[cfg(target_os = "android")]
+        crate::android_push::serve(self);
         if std::mem::take(&mut self.active) {
             self.document.note_input();
         }
@@ -1699,6 +1702,8 @@ impl beui::native::Program for RootShell {
     }
 
     fn exiting(&mut self) {
+        #[cfg(target_os = "android")]
+        crate::android_push::left();
         // Stops the root and every instance it spawned first, which draw on the window's device
         // and are served by the host; then the desktop host and be-host's own apps, as be-host's
         // own UI stops them (`Shell::exiting`).

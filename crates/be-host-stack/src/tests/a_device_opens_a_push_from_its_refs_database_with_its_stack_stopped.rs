@@ -96,7 +96,7 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
 
     let now = be_block_commit::now_milliseconds();
     assert_eq!(
-        device_push::receive(&state, &phone_dir, &pushed.body, now),
+        receive(&state, &phone_dir, &pushed.body, now),
         Some(Shown {
             title: "Lunch".to_owned(),
             body: "Counter: Noon at the usual place".to_owned(),
@@ -104,24 +104,18 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
         })
     );
     // The same push again, and the same message resent under a new encryption, are dropped.
-    assert_eq!(
-        device_push::receive(&state, &phone_dir, &pushed.body, now),
-        None
-    );
+    assert_eq!(receive(&state, &phone_dir, &pushed.body, now), None);
     let plain = keys.open(&pushed.body).expect("the push opens");
     let resent = be_lib_web_push::encrypt(&keys.public(), &keys.auth(), &plain, 0)
         .expect("the push encrypts again");
-    assert_eq!(device_push::receive(&state, &phone_dir, &resent, now), None);
+    assert_eq!(receive(&state, &phone_dir, &resent, now), None);
 
     // What does not decrypt is dropped, as a browser drops it; a push this device holds no
     // account for names nothing: another device's state, with keys of its own and no account
     // saved.
     let mut garbled = pushed.body.clone();
     *garbled.last_mut().expect("a push has a body") ^= 1;
-    assert_eq!(
-        device_push::receive(&state, &phone_dir, &garbled, now),
-        None
-    );
+    assert_eq!(receive(&state, &phone_dir, &garbled, now), None);
     let stranger_dir = harness.directory.join("stranger");
     std::fs::create_dir_all(&stranger_dir).expect("the stranger's directory is made");
     let stranger = AccountStore::open(stranger_dir.join(be_host_base::host_state::ACCOUNTS_FILE))
@@ -130,7 +124,7 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
     let elsewhere = be_lib_web_push::encrypt(&theirs.public(), &theirs.auth(), &plain, 0)
         .expect("the push encrypts to the stranger");
     assert_eq!(
-        device_push::receive(&stranger, &stranger_dir, &elsewhere, now),
+        receive(&stranger, &stranger_dir, &elsewhere, now),
         Some(Shown::generic())
     );
 
@@ -141,4 +135,17 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
         Some(address)
     );
     assert_eq!(device_push::registration(&state).expect("it reads"), None);
+}
+
+/// What the stack's instance shows of a push the distributor handed over while its stack does
+/// not run: unsealed with this device's keys (`unseal`), and opened from the refs database
+/// (`open_offline`).
+fn receive(
+    state: &AccountStore,
+    data_dir: &std::path::Path,
+    body: &[u8],
+    now: i64,
+) -> Option<Shown> {
+    let message = device_push::unseal(state, body, now)?;
+    Some(device_push::open_offline(state, data_dir, &message))
 }

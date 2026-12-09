@@ -180,6 +180,12 @@ pub trait Core {
     /// The message a push sealed to this device's keys holds, or none for one to drop
     /// (`device_push::unseal`): the keys and the pushes shown are the core's account store's.
     fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage>;
+    /// The notification for a push its stack could not open, from the refs database in the
+    /// instance's directory (`device_push::open_offline`).
+    fn open_offline(
+        &mut self,
+        message: &be_block_protocol::PushMessage,
+    ) -> crate::device_push::Shown;
     /// Keeps the address a distributor gave this device for its pushes, or that it took it back,
     /// answering what the server is to be told (`device_push::keep_address`).
     fn keep_push_address(
@@ -1199,20 +1205,38 @@ impl stack::Guest for Stack {
         }
     }
 
+    /// A sealed push (Android's) its stack cannot open (another organization's, or no stack
+    /// running) opens from the refs database, or names nothing and opens its own block, as a
+    /// device without a browser shows every push it can decrypt; an opened one (the web's)
+    /// shows nothing then.
     fn open_push(&self, push: ReceivedPush) -> LocalFuture<Option<ShownNotification>> {
-        let message = match push {
-            ReceivedPush::Opened(message) => be_block_protocol::PushMessage::decode(&message),
-            ReceivedPush::Sealed(sealed) => self
-                .with_core(|core| core.unseal_push(&sealed, be_block_commit::now_milliseconds()))
+        let (message, sealed) = match push {
+            ReceivedPush::Opened(message) => {
+                (be_block_protocol::PushMessage::decode(&message), false)
+            }
+            ReceivedPush::Sealed(sealed) => (
+                self.with_core(|core| {
+                    core.unseal_push(&sealed, be_block_commit::now_milliseconds())
+                })
                 .flatten(),
+                true,
+            ),
         };
         let Some(message) = message else {
             return Box::pin(async { None });
         };
-        let opened = answered(&self.0, |reply| crate::open_push(message, reply));
+        let opened = answered(&self.0, |reply| crate::open_push(message.clone(), reply));
+        let stack = self.clone();
         Box::pin(async move {
-            let shown = crate::device_push::named_by_stack(opened.await.ok()?);
-            let (organization, block) = shown.opens?;
+            let shown = match opened.await {
+                Ok(opened) => crate::device_push::named_by_stack(opened),
+                Err(_) if sealed => stack
+                    .with_core(|core| core.open_offline(&message))
+                    .unwrap_or_else(crate::device_push::Shown::generic),
+                Err(_) => return None,
+            };
+            let (organization, block) =
+                shown.opens.unwrap_or((message.organization, message.block));
             Some(ShownNotification {
                 title: shown.title,
                 body: shown.body,

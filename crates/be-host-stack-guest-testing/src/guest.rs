@@ -91,6 +91,13 @@ impl be_host_stack::instance::Core for FakeCore {
         None
     }
 
+    fn open_offline(
+        &mut self,
+        _: &be_host_stack::device_push::PushMessage,
+    ) -> be_host_stack::device_push::Shown {
+        be_host_stack::device_push::Shown::generic()
+    }
+
     fn keep_push_address(
         &mut self,
         _: Option<String>,

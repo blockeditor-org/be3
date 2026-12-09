@@ -27,7 +27,7 @@ mod local_settings;
 mod login_session;
 #[cfg(target_os = "linux")]
 mod memory;
-#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+#[cfg(target_arch = "wasm32")]
 mod pressed_notifications;
 mod root;
 #[cfg(target_os = "linux")]
@@ -385,9 +385,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
     });
     panic_guard::install();
     let storage_root = android.internal_data_path();
-    if let Some(files) = &storage_root {
-        android_push::install(files.clone());
-    }
+    android_push::install();
     // be-root runs here as natively, from the apps the APK's assets stage beside it.
     let exit_code = match storage_root
         .or_else(storage_dir)
@@ -674,10 +672,10 @@ struct HostCore {
     /// What a pressed notification's block last waited on (the open organization, how many
     /// there are, the changes unsaved), so it is tried again only when that or the graph
     /// changes.
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     pressed_waiting_on: Option<(Option<Uuid>, usize, usize)>,
     /// The organization this device's push endpoint was last registered for.
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     push_synced: Option<Uuid>,
     every_session_type: bool,
     shell: Option<Uuid>,
@@ -971,9 +969,9 @@ impl HostCore {
             warmed: false,
             apps_in_use: Vec::new(),
             stack_changes: be_host_stack::ChangeWatch::new(),
-            #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+            #[cfg(target_arch = "wasm32")]
             pressed_waiting_on: None,
-            #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+            #[cfg(target_arch = "wasm32")]
             push_synced: None,
             every_session_type: false,
             shell: None,
@@ -1115,7 +1113,7 @@ impl HostCore {
 
     /// Opens `organization`: the block stack's state opens it, and what the host held for the
     /// one open before goes.
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     fn open_organization(&mut self, organization: be_block_protocol::Organization) {
         self.stack.open_organization(organization);
         self.hear_stack();
@@ -1125,9 +1123,7 @@ impl HostCore {
     fn sign_out(&self, url: String, token: String, last: bool) {
         #[cfg(target_arch = "wasm32")]
         web_push::sign_out(url, token, last);
-        #[cfg(target_os = "android")]
-        android_push::sign_out(&self.stack.store, url, token, last);
-        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
+        #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = last;
             platform::spawn_request(async move {
@@ -1353,7 +1349,7 @@ impl HostCore {
     /// organization first. One that cannot open yet (the organization or the block is not
     /// loaded, or changes are unsaved) is held until the organizations, the graph or the
     /// unsaved changes change, and dropped after `pressed_notifications::OPENING_PATIENCE`.
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     fn open_pressed_notifications(&mut self, changes: &be_host_stack::Changes) {
         let waiting = |host: &Self| {
             (
@@ -1423,12 +1419,8 @@ impl HostCore {
     /// connects (`bePush.sync` in a browser): the person turned pushes on in one, and an
     /// endpoint the push service replaced is found here. On Android, a new endpoint from the
     /// distributor registers again.
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     fn sync_push_subscription(&mut self) {
-        #[cfg(target_os = "android")]
-        if android_push::changed() {
-            self.push_synced = None;
-        }
         let Some(organization) = self
             .stack
             .organization
@@ -1446,8 +1438,6 @@ impl HostCore {
         self.push_synced = Some(organization);
         #[cfg(target_arch = "wasm32")]
         web_push::sync();
-        #[cfg(target_os = "android")]
-        android_push::sync(&self.stack.store);
     }
 
     fn show_block(&mut self, from: Option<Uuid>, open: BlockOpen) {
@@ -2000,7 +1990,7 @@ impl HostCore {
         // What it asked of the host in that (an organization a share link opened).
         self.hear_stack();
         self.sync_be_stack();
-        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        #[cfg(target_arch = "wasm32")]
         {
             self.open_pressed_notifications(&changes);
             self.sync_push_subscription();

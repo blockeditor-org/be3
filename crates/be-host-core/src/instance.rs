@@ -255,6 +255,17 @@ impl Core for InstanceCore {
         be_host_stack::device_push::unseal(&self.stack.store, sealed, now)
     }
 
+    fn open_offline(
+        &mut self,
+        message: &be_block_protocol::PushMessage,
+    ) -> be_host_stack::device_push::Shown {
+        be_host_stack::device_push::open_offline(
+            &self.stack.store,
+            std::path::Path::new(be_host_stack::instance::DATA),
+            message,
+        )
+    }
+
     fn keep_push_address(
         &mut self,
         address: Option<String>,

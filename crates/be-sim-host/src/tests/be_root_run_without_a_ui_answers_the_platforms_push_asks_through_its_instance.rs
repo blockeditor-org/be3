@@ -50,4 +50,7 @@ fn be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance
     {
         eprintln!("be-root without a UI, its instance signed in: {resident}");
     }
+    for (guest, bytes) in be_wasm_host::memories() {
+        eprintln!("  wasm memory of {guest}: {} KiB", bytes / 1024);
+    }
 }
