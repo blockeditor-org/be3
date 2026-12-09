@@ -567,7 +567,7 @@ impl Embedded {
         let mut state = self.state.borrow_mut();
         state.views.insert(editor, view);
         if now {
-            state.ask_screens();
+            state.ask_moved();
         }
     }
 
@@ -605,7 +605,7 @@ impl Embedded {
                 ..
             } => {
                 if floating::drag(&mut state.floating, held, *at) {
-                    state.ask_screens();
+                    state.ask_moved();
                     state.wake();
                 }
                 true
@@ -1705,14 +1705,14 @@ impl Embedded {
         Some((area, raster(placement)))
     }
 
-    /// What the screen `screen` asks of its window, as its last layout applied said, and the
-    /// surface it is painted on, once it is.
     /// How many times its layouts changed what a screen asks of its window: what it asks is read
     /// again only once this moves.
     pub(crate) fn window_changes(&self) -> u64 {
         self.state.borrow().window_changes
     }
 
+    /// What the screen `screen` asks of its window, as its last layout applied said, and the
+    /// surface it is painted on, once it is.
     pub(crate) fn screen_window(&self, screen: ScreenId) -> Option<(u32, WindowRequests)> {
         let state = self.state.borrow();
         let surface = state.painted.get(&screen)?.surface;
@@ -2073,11 +2073,22 @@ impl State {
     }
 
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
-    /// asked for those already.
+    /// asked for those already, each window kept within its opener's work area anew: for a
+    /// change to its windows, their openers or the work areas.
     fn ask_screens(&mut self) {
-        // Each window at its opener's pixels per point and within its bounds, as asked now, and
-        // kept within its opener's work area unless it is being moved or resized.
-        floating::follow_openers(&mut self.floating, &self.asked);
+        self.ask_kept(true);
+    }
+
+    /// Asks the app for its screens with its windows where they are: as one is moved or resized,
+    /// or the camera moves, neither of which changes where the others are kept, as be-host's
+    /// desktop keeps them only as its work areas or the window held change.
+    fn ask_moved(&mut self) {
+        self.ask_kept(false);
+    }
+
+    /// Keeps each window but the one held within its opener's work area
+    /// (`floating::keep_in_work_areas`).
+    fn keep_windows(&mut self) {
         let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
         let work = |opener: be_sdk_api::ViewRef| {
             let request = self.asked.iter().chain(&windows).find(|request| {
@@ -2096,6 +2107,14 @@ impl State {
         };
         let moving = self.held.map(|held| held.view());
         floating::keep_in_work_areas(&mut self.floating, moving, work);
+    }
+
+    fn ask_kept(&mut self, keep: bool) {
+        // Each window at its opener's pixels per point and within its bounds, as asked now.
+        floating::follow_openers(&mut self.floating, &self.asked);
+        if keep {
+            self.keep_windows();
+        }
         let mut screens: Vec<ScreenRequest> = self
             .asked
             .iter()
