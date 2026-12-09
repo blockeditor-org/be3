@@ -7,7 +7,7 @@ fn kill_the_desktop_shell(host: &mut HostTest, painted: &str) {
     host.click("#desktop.apps.menu");
     host.click("#host.menu.panel.Apps");
     // It lists every app the host staged, and how each it runs is, as the root hears it change.
-    host.wait("Heading \"Staged (4)\"");
+    host.wait("Heading \"Staged (5)\"");
     host.wait("Label value=\"running\"");
     host.click("#debug.apps.kill.be3.desktop");
     host.wait("#sessions.keep");
