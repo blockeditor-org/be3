@@ -344,8 +344,6 @@ Each step lands on its own.
 
    17c. **The apps the children share, and their tests.** be-sdk-root's `children.rs` (`Pool`)
    and be-root's `guest/session.rs`:
-   - The app showing the session's block (`Embedded::spawn_block`) is not the pool's, so its
-     children of the same staged app run in another instance of it.
    - The editors' lifetimes (one of two places going, the last going, an app failing) have no test
      with a fake app, which be-sdk-root has none of yet; its children tests drive `reconcile`
      alone.
