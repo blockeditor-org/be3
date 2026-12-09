@@ -1269,7 +1269,7 @@ impl Embedding {
     pub fn act(
         &mut self,
         window: Option<u64>,
-        mut request: be_sdk_api::accesskit::ActionRequest,
+        request: be_sdk_api::accesskit::ActionRequest,
     ) -> Acted {
         use be_sdk_api::accesskit::Action;
         let focuses = matches!(
@@ -1295,14 +1295,13 @@ impl Embedding {
         for layer in layers {
             match layer.surface {
                 Surface::Root(surface) => {
-                    let node = self
+                    let mapped = self
                         .own_trees
                         .get(&surface)
-                        .and_then(|(_, graft)| graft.app_node(request.target_node));
-                    if let Some(node) = node {
-                        request.target_node = node;
+                        .and_then(|(_, graft)| graft.app_request(request.clone()));
+                    if let Some(mapped) = mapped {
                         let told = take_keyboard(self, &layer);
-                        return Acted::Own(surface, request, told);
+                        return Acted::Own(surface, mapped, told);
                     }
                 }
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
@@ -1314,13 +1313,12 @@ impl Embedding {
                     else {
                         continue;
                     };
-                    let Some((screen, node)) = app.described_node(surface, request.target_node)
+                    let Some((screen, mapped)) = app.described_request(surface, request.clone())
                     else {
                         continue;
                     };
-                    request.target_node = node;
                     let told = take_keyboard(self, &layer);
-                    app.node_action(screen, request);
+                    app.node_action(screen, mapped);
                     return Acted::App(told);
                 }
                 Surface::Host(_) => {}

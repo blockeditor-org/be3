@@ -358,9 +358,6 @@ Each step lands on its own.
    - Tab between surfaces: under the root, Tab in a surface of the root's own (its menu, a host
      panel) wraps within that document; handing it on at a document's ends needs beui to say when
      Tab would wrap.
-   - An accessibility action's data is handed on as it came, so what it names in the tree's terms
-     is not mapped to the node's own (`SetTextSelection`'s node ids, `ScrollToPoint`,
-     `SetScrollOffset`).
 
    17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
    be-host-blocks' `forwarded.rs`:

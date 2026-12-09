@@ -2,12 +2,15 @@
 //! AccessKit tree in its own ids and coordinates (`FrameReport::description`); the host
 //! shows it as a pane under its own tree, in the host's ids and placed where the screen is
 //! drawn. `Graft` keeps one screen's tree and sends only what changed (`Graft::grafted`), and
-//! takes the host's ids back to the app's for the actions the host is asked for
-//! (`Graft::app_node`). It knows no GUI framework: the host puts the pane under its own tree.
+//! takes the actions the host is asked for back to the app's ids and coordinates
+//! (`Graft::app_request`). It knows no GUI framework: the host puts the pane under its own tree.
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::accesskit::{Action, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate};
+use be_sdk_api::accesskit::{
+    Action, ActionData, ActionRequest, Affine, Node, NodeId, Point, Rect as AccessRect, Role,
+    TreeUpdate,
+};
 
 /// A host id is `document << DOCUMENT_SHIFT | local`: each grafted screen numbers its nodes in a
 /// document of its own, which the host gives it (`Graft::new`) from the same space as its own
@@ -590,6 +593,35 @@ impl Graft {
             PANE => self.root,
             local => self.remote.get(&local).copied(),
         }
+    }
+
+    /// An action the host was asked for on one of this graft's nodes, in the app's terms: its
+    /// target and the ends of a text selection in the app's ids, and a point to scroll to
+    /// (`ScrollToPoint`, in the host tree's coordinates) where the app's tree has it, undoing
+    /// where `grafted` last placed the screen. A scroll offset is in the target's own
+    /// coordinates, which grafting leaves as they are. None for one on a node it doesn't hold.
+    pub fn app_request(&self, mut request: ActionRequest) -> Option<ActionRequest> {
+        request.target_node = self.app_node(request.target_node)?;
+        request.data = match request.data {
+            Some(ActionData::SetTextSelection(mut selection)) => {
+                selection.anchor.node = self.app_node(selection.anchor.node)?;
+                selection.focus.node = self.app_node(selection.focus.node)?;
+                Some(ActionData::SetTextSelection(selection))
+            }
+            Some(ActionData::ScrollToPoint(point)) => {
+                let (origin, scale) = self
+                    .placed
+                    .as_ref()
+                    .map_or((Vec2::ZERO, 1.0), |(_, _, origin, scale)| (*origin, *scale));
+                let scale = f64::from(scale);
+                Some(ActionData::ScrollToPoint(Point::new(
+                    (point.x - f64::from(origin.x)) / scale,
+                    (point.y - f64::from(origin.y)) / scale,
+                )))
+            }
+            data => data,
+        };
+        Some(request)
     }
 
     fn translate(&mut self, id: NodeId, origin: Vec2, scale: f32) -> Node {

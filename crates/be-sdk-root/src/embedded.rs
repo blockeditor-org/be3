@@ -1413,24 +1413,25 @@ impl Embedded {
         state.flush();
     }
 
-    /// Of the tree its screen showing on `surface` described (`grafted`), the screen and the
-    /// app's own id of the node `node` names in the root's ids, if it is one of that tree's.
-    pub(crate) fn described_node(
+    /// Of the tree its screen showing on `surface` described (`grafted`), the screen and an
+    /// action on one of its nodes in the app's own terms (`Graft::app_request`), if `request`
+    /// targets one of that tree's.
+    pub(crate) fn described_request(
         &self,
         surface: u32,
-        node: be_sdk_api::accesskit::NodeId,
-    ) -> Option<(ScreenId, be_sdk_api::accesskit::NodeId)> {
+        request: be_sdk_api::accesskit::ActionRequest,
+    ) -> Option<(ScreenId, be_sdk_api::accesskit::ActionRequest)> {
         let state = self.state.borrow();
         if state.failure.is_some() || !state.run.session.running() {
             return None;
         }
         let screen = state.surfaces.get(&surface)?.screen;
-        let node = state.described.get(&screen)?.app_node(node)?;
-        Some((screen, node))
+        let request = state.described.get(&screen)?.app_request(request)?;
+        Some((screen, request))
     }
 
     /// Does an assistive technology's action on a node of the screen `screen`, in the app's
-    /// ids (`described_node`): the app hears it there (`app.node-action`), as be-host's apps
+    /// ids (`described_request`): the app hears it there (`app.node-action`), as be-host's apps
     /// hear theirs.
     pub(crate) fn node_action(
         &self,

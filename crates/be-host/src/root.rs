@@ -362,10 +362,7 @@ fn publish_tree(
         .accessibility()
         .take_actions(document)
         .into_iter()
-        .filter_map(|mut request| {
-            request.target_node = graft.app_node(request.target_node)?;
-            Some(request.into())
-        })
+        .filter_map(|request| graft.app_request(request).map(Into::into))
         .collect();
     if !graft.described() {
         return acts;
