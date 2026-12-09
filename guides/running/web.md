@@ -131,7 +131,7 @@ stops ends the host, as natively: the page is left without it, and the console (
 says why (`be-host: the root APP stopped: ...`).
 
 drive under a root reads its tree, and `paint` the window as the root's surfaces and its apps'
-screens painted, placed where its layers show them (`root/painting.rs`, as natively; the page's
+screens painted, placed where its layers show them (`beui_root_painting::compose`, as natively; the page's
 `automate` answers a painting's bytes, which web-drive.mjs writes to `FILE.paint`). be-host's
 `busy` there counts what waits between the root and its host (`Root::apps_unsettled`) and what
 the root's frames say its apps owe, but not an app's step in flight, which in its worker
