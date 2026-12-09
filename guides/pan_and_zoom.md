@@ -54,7 +54,7 @@ What to fit is the editor's; keeping it fitted is the host's.
 `ViewChange::KeepFitted` only when that changes, and the host re-fits in the
 same frame whenever the content band, the world or the chrome changes, with
 nothing round-tripped through the editor (`FitArea::fit` in be-sdk-api, never
-above scale one, shared by be-host's camera and be-sdk-test's). It returns a
+above scale one, shared by the root's camera and be-sdk-test's). It returns a
 `Fitting` whose `fit()` fits it again, and makes that the frame's
 `editor.zoom-fit`. `editor.fit(world, room, max_scale)`
 (`crates/be-sdk/src/editor_state/fitting.rs`) is a one-off move instead; an
@@ -64,7 +64,7 @@ all, the logic grid's return to the origin).
 The host's camera stops following the fit once moved by anything - a wheel, a
 pinch, a pan-drag, or the editor's own `pan`, `zoom` and `fit` - until
 `Fitting::fit()` sends `ViewChange::Fit`. `moved` is remembered per block while
-be-host runs (not in the view block), so a block reopens where the person left
+the root runs (not in the view block), so a block reopens where the person left
 it, or fitted if they never moved it. It follows only while the editor has a
 frame and its chrome drawn; placed on a canvas, `fit()` is a single
 `editor.fit` through the camera it is placed in.
@@ -104,64 +104,49 @@ and zoom). An editor on a host never keeps a `PanZoom` of its own.
 
 ## Who owns the camera
 
-`BlockFrameView` (`crates/be-host/src/compositor/editors.rs`) shows one block's
-editor. The camera is `Viewport` in the `Camera` component
-(`crates/be-host/src/compositor/editors/camera.rs`), which `BlockFrameView` and
-`DockTabSurface` wrap their view in. Whether a view has one depends on how the
-block is placed:
+The root keeps the camera of each pan-and-zoom editor it shows (be-sdk-root's
+`camera`, decisions/a_roots_camera_is_the_host_camera_for_its_editors.md).
+Whether a view has one depends on how the block is placed:
 
-- **A frame of its own** (a tab, a child placed with its own chrome through
-  `TabFrame`, or the dock tab holding a joined editor's content): it keeps a
-  `Viewport`, remembered per block. The content rectangle is centred on the
-  content area plus the pan (`Viewport::shown`), so a resize keeps the middle
-  of the world in the middle. The content area is the view less the insets
-  the editor last reported (`frame-report.content`), so on a resize the host
-  computes the new view itself in the same frame; only a change of the
-  editor's own insets lags a frame.
+- **A frame of its own** (a tab, or the dock tab holding a joined editor's
+  content): it keeps a camera, remembered per block while the root runs, so
+  the block reopens where it was left. The camera hears the editor's moves
+  (`change-view`, held until the camera shows) and takes the gestures over its
+  content (the wheel, Ctrl and the wheel, a pinch, a middle drag or a drag
+  with Space held), and keeps a fit the editor declares followed until
+  something moves it. Each change tells the editor the part of its world it
+  shows, at the camera's scale (`screen-request.view-frame`,
+  `Embedded::set_view`), so the app lays the view out against the content its
+  frame shows. The gesture area is the content area less the frame report's
+  `floating` rects, read where the window has the pointer whichever layer the
+  router handed the input to, so a wheel over the editor's sidebar scrolls the
+  sidebar and a gesture over a card is anchored on the canvas. It follows
+  `capabilities.pan` (`stack.editor-of`'s `pan`), and on an editor's
+  `pan-drag` it cancels the press the editor held (a touch's `cancel`, or
+  `pointers-cancelled` for the mouse) and pans until its release.
 - **Placed by a parent** (a card on a canvas, or a child that took the
   parent's frame): it keeps none. It is told the rectangle the parent placed
   it at and that rectangle's scale over its intrinsic size, and every pan or
-  zoom it asks for goes to the nearest frame above that owns a camera
-  (`CameraOwner`), never through the parent. That is why zooming while focused
-  into a card moves the canvas under it. Under a root (guides/apps/children.md,
-  Under a root) the root works that view out itself and asks for a
-  pan-and-zoom editor's screens with it (`screen-request.view-frame`,
-  `Embedded::set_view`), so the app lays the view out against the content its
-  frame shows, as be-host asks for its own editors' screens with the view its
-  camera shows. Under a root an
-  editor with a frame of its own is shown through a camera of the root's
-  (be-sdk-root's `camera`,
-  decisions/a_roots_camera_is_the_host_camera_for_its_editors.md): it hears the
-  editor's moves (`change-view`, held until the camera shows, as be-host's
-  `HeldChanges` holds them) and takes the gestures over its content, and
-  tells the editor the view with its scale the same way, at once.
-  Its gesture area is be-host's: the content area less the frame report's
-  `floating` rects, read where the window has the pointer whichever layer the
-  router handed the input to, so a gesture over a card is anchored on the
-  canvas. It follows `capabilities.pan` (`stack.editor-of`'s `pan`), and on an
-  editor's `pan-drag` it cancels the press the editor held (a touch's `cancel`,
-  or `pointers-cancelled` for the mouse) and pans until its release. A placed child without pan and zoom
-  is scaled by the host instead: laid out at the assigned size and rendered at
-  the rectangle's scale, with input mapped back.
+  zoom it asks for moves the nearest camera above it (`CameraSpec::placed`),
+  never through the parent. That is why zooming while focused into a card
+  moves the canvas under it (guides/apps/children.md, Under a root). A placed
+  child without pan and zoom is scaled by the host instead: laid out at the
+  assigned size and rendered at the rectangle's scale, with input mapped back.
 
 A child that has taken the frame keeps the whole frame as its view, so a pan
 changes what it draws, and it should change in the same frame as the canvas
 under it. The parent's answer saying where the child sits arrives only after
-the parent draws, so the host does not wait: beui marks each `Embed` inside a
-panning `Canvas` (`Document::panned_by_canvas`), the app reports those
-children as `follows_view`, and the host maps the child's last rectangle from
-the view sent at the serial that placed it to the view it is about to send
-(`view_rect` on `HostChild`; guides/apps/runtime.md, "Frames and pacing"). The
-host's view is in the frame's points while the canvas reads the camera in its
-own, but the editor's canvas is handed the host's view less its corner (above),
-so a world point shows where the host's view puts it and the mapping holds.
-Under a root the root keeps the canvas's camera (be-sdk-root's `camera`) and does the
-same: each settle publishes where every camera looks (`camera::looking`), and a child
-taking the frame that follows the view is asked for its place mapped from the view its
-placer laid it out against to that one (`PlaceAsk::shown_placement`), its view (its whole
-place, never clipped, so its world stays put however little of it shows) and its frame's
-content alike. The view reaches it through the root's host and the content in its screen
-request, which can arrive a frame apart.
+the parent draws, so the root does not wait: beui marks each `Embed` inside a
+panning `Canvas` (`Document::panned_by_canvas`), and the app reports those
+children as `follows_view`. Each settle publishes where every camera looks
+(`camera::looking`), and a child taking the frame that follows the view is
+asked for its place mapped from the view its placer laid it out against to
+that one (`PlaceAsk::shown_placement`), its view (its whole place, never
+clipped, so its world stays put however little of it shows) and its frame's
+content alike. The view reaches it through the root's host and the content in
+its screen request, which can arrive a frame apart. The editor's canvas is
+handed the view less its corner (above), so a world point shows where the
+view puts it and the mapping holds.
 A card needs none of that: a pan only moves its rectangle, so the host moves
 its last texture.
 
