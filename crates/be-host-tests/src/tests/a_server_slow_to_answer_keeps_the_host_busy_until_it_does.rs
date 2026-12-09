@@ -8,7 +8,7 @@ fn a_server_slow_to_answer_keeps_the_host_busy_until_it_does() {
     let server = server();
     server.slow(std::time::Duration::from_millis(400));
     let dev = server.account("Dev");
-    let mut host = HostTest::own_ui_device(&dev);
+    let mut host = HostTest::device(&dev);
     host.click("Tab \"Settings\"");
     host.wait("#settings.storage");
     host.click("#settings.storage");
