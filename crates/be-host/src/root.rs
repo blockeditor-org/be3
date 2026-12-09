@@ -1423,6 +1423,17 @@ impl beui::native::Program for RootShell {
         apps
     }
 
+    /// Holds back one call of the root's apps', under a test's rounds alone (`Sim`).
+    fn hold_call(&mut self, hold: &str) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(sim) = &self.sim {
+            return sim.pacer.hold(hold.parse()?);
+        }
+        Err(format!(
+            "hold {hold}: be-host steps its apps in rounds only in process, under a test"
+        ))
+    }
+
     /// The frames be-host's own apps and the root's ran since last asked, by app, which
     /// `drive frames` reports beside the window's, and how often a host frame stepped the root.
     fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {

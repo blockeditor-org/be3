@@ -213,7 +213,16 @@ the stack's instance and a type module in rounds, with no shell).
   as the server cuts its connections and comes back in step after `network` (be-sim-host's
   `Seams::connections` counts what it dialed). The test server's `stall`, `hold_new` and `cut`
   act on its connections in memory as on its devices' relays, so a network that silently stops
-  carrying anything (`HostTest::unreachable`) is declared lost on the clock drive moves. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
+  carrying anything (`HostTest::unreachable`) is declared lost on the clock drive moves.
+  Holds: a paced guest's thread tells its gate which methods its step's frames started, and
+  be-sim holds back what that step produced at the barrier, by its guest's name, the method's
+  (`package/interface#method`) and the call's number among that guest's calls of it (`Hold`,
+  written `GUEST METHOD CALL ROUNDS`). A seeded schedule holds a call a round by a hash of those;
+  a test holds one by `Setup::holds` or drive's `hold APP METHOD CALL ROUNDS` (`Program::hold_call`,
+  which `RootShell` hands its pacer under `sim`); the holds a seeded run made
+  (`Rounds::holds_made`), held on the canonical schedule, give the same run again.
+  `stress NAME --seeds N` runs be-sim-host's tests under the seeds 1 to N (`BE_SIM_SEED`), and a
+  failing seed's holds are printed as a test holds them. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
   thread leaves waking its spawner to the pacer's barrier.
 
 ## Steps
@@ -240,13 +249,11 @@ the stack's instance and a type module in rounds, with no shell).
 
 13. **Seeds.**
     Depends on: step 11.
-    `stress --seeds=N` runs a test on the test host under N seeds, each holding instances back by
-    rounds as Seeds says, and a failure prints the holds that made it, in the form a test writes
-    them (a `hold` that names an app, a method and a number of rounds, which drive
-    takes). verify runs the canonical schedule. Done when: a test made to fail only if one
-    app's answer lands a round late is found by `stress --seeds`, and the holds it printed fail it
-    again as a test. Touches be-tool-local (`stress`), beui-layer-drive, be-sim-host,
-    crates/be-host-tests.
+    Built for the test host's own tests (Built): holds, drive's `hold APP METHOD CALL ROUNDS`, and
+    `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests
+    once they run in process (step 11). Done when: a host test made to fail only if one app's
+    answer lands a round late is found by `stress --seeds`, and the holds it printed fail it again
+    as a test. Touches be-tool-local (`stress`), crates/be-host-tests.
 
 14. **Host tests move to the test host.**
     Depends on: steps 11, 12 and 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
