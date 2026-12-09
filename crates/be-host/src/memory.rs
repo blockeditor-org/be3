@@ -14,7 +14,58 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use be_host_base::performance::PerformanceRow;
 
-use crate::ui::{MemoryLine, MemoryPoint, MemoryRow, MemoryUsage, MemoryView};
+
+/// be-host's memory at one moment, or the peak of each through a minute, in bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MemoryUsage {
+    /// Resident in all: the three below summed.
+    pub(crate) resident: u64,
+    /// Heaps, wasm memories and stacks.
+    pub(crate) anonymous: u64,
+    /// Mapped files: the program, its libraries and fonts.
+    pub(crate) file: u64,
+    /// Shared memory: mostly the buffers of programs' windows, which count for them too.
+    pub(crate) shared: u64,
+    /// What malloc has taken from the system.
+    pub(crate) heap: u64,
+    /// Of that, what is free and not handed back.
+    pub(crate) heap_free: u64,
+    /// The linear memories of every running app and type module.
+    pub(crate) wasm: u64,
+}
+
+impl MemoryUsage {
+    pub(crate) fn peak(self, other: Self) -> Self {
+        Self {
+            resident: self.resident.max(other.resident),
+            anonymous: self.anonymous.max(other.anonymous),
+            file: self.file.max(other.file),
+            shared: self.shared.max(other.shared),
+            heap: self.heap.max(other.heap),
+            heap_free: self.heap_free.max(other.heap_free),
+            wasm: self.wasm.max(other.wasm),
+        }
+    }
+}
+
+/// A minute of memory statistics: when it began, in seconds since the Unix epoch, and the peak
+/// of each measurement through it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MemoryPoint {
+    pub(crate) at: u64,
+    pub(crate) usage: MemoryUsage,
+}
+
+/// What the root's Performance panel shows of the memory statistics: the minutes its graph
+/// draws, the latest sample's time, its rows, and the file the samples are written to.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MemoryView {
+    pub(crate) generation: u64,
+    pub(crate) points: Arc<[MemoryPoint]>,
+    pub(crate) now: u64,
+    pub(crate) rows: Vec<PerformanceRow>,
+    pub(crate) file: Option<String>,
+}
 
 const INTERVAL: Duration = Duration::from_secs(10);
 /// Two days of minutes.
@@ -94,24 +145,16 @@ impl History {
             .chain(self.open.as_ref().map(|open| open.point))
             .collect();
         let mut rows = vec![heading("Memory")];
-        let measurements: [(&str, Option<MemoryLine>, fn(&MemoryUsage) -> u64); 7] = [
-            ("Resident", Some(MemoryLine::Resident), |usage| {
-                usage.resident
-            }),
-            ("Anonymous", Some(MemoryLine::Anonymous), |usage| {
-                usage.anonymous
-            }),
-            ("File-backed", None, |usage| usage.file),
-            (
-                "Shared (window buffers)",
-                Some(MemoryLine::Shared),
-                |usage| usage.shared,
-            ),
-            ("malloc heap", None, |usage| usage.heap),
-            ("malloc heap, free", None, |usage| usage.heap_free),
-            ("wasm memories", Some(MemoryLine::Wasm), |usage| usage.wasm),
+        let measurements: [(&str, fn(&MemoryUsage) -> u64); 7] = [
+            ("Resident", |usage| usage.resident),
+            ("Anonymous", |usage| usage.anonymous),
+            ("File-backed", |usage| usage.file),
+            ("Shared (window buffers)", |usage| usage.shared),
+            ("malloc heap", |usage| usage.heap),
+            ("malloc heap, free", |usage| usage.heap_free),
+            ("wasm memories", |usage| usage.wasm),
         ];
-        for (name, line, read) in measurements {
+        for (name, read) in measurements {
             let total: u64 = points.iter().map(|point| read(&point.usage)).sum();
             let average = total / points.len().max(1) as u64;
             let peak = points
@@ -119,30 +162,24 @@ impl History {
                 .map(|point| read(&point.usage))
                 .max()
                 .unwrap_or_default();
-            rows.push(MemoryRow {
-                row: PerformanceRow {
-                    heading: false,
-                    name: name.to_owned(),
-                    current: bytes(read(&latest.usage)),
-                    average: bytes(average),
-                    peak: bytes(peak),
-                },
-                line,
+            rows.push(PerformanceRow {
+                heading: false,
+                name: name.to_owned(),
+                current: bytes(read(&latest.usage)),
+                average: bytes(average),
+                peak: bytes(peak),
             });
         }
         if !latest.guests.is_empty() {
             rows.push(heading("wasm memory by guest"));
         }
         for (name, current) in &latest.guests {
-            rows.push(MemoryRow {
-                row: PerformanceRow {
-                    heading: false,
-                    name: name.clone(),
-                    current: bytes(*current),
-                    average: "-".to_owned(),
-                    peak: bytes(self.guest_peaks.get(name).copied().unwrap_or(*current)),
-                },
-                line: None,
+            rows.push(PerformanceRow {
+                heading: false,
+                name: name.clone(),
+                current: bytes(*current),
+                average: "-".to_owned(),
+                peak: bytes(self.guest_peaks.get(name).copied().unwrap_or(*current)),
             });
         }
         Some(MemoryView {
@@ -162,16 +199,13 @@ fn peak_guests(peaks: &mut BTreeMap<String, u64>, guests: &[(String, u64)]) {
     }
 }
 
-fn heading(name: &str) -> MemoryRow {
-    MemoryRow {
-        row: PerformanceRow {
-            heading: true,
-            name: name.to_owned(),
-            current: String::new(),
-            average: String::new(),
-            peak: String::new(),
-        },
-        line: None,
+fn heading(name: &str) -> PerformanceRow {
+    PerformanceRow {
+        heading: true,
+        name: name.to_owned(),
+        current: String::new(),
+        average: String::new(),
+        peak: String::new(),
     }
 }
 

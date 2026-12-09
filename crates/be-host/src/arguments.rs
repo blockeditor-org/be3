@@ -9,10 +9,8 @@ pub(crate) struct Arguments {
     pub(crate) drm: bool,
     pub(crate) login_session: Option<LoginSessionSetup>,
     /// The staged app whose entry point runs as the root guest (crates/be-host/src/root.rs):
-    /// be-root (`BE_ROOT`) unless `--root=APP` names another, or none under `--own-ui`, which
-    /// runs be-host's own UI (`src/ui`) until it goes (plans/host_as_platform_adapter.md,
-    /// step 16).
-    pub(crate) root: Option<String>,
+    /// be-root (`BE_ROOT`) unless `--root=APP` names another.
+    pub(crate) root: String,
 }
 
 impl Default for Arguments {
@@ -23,7 +21,7 @@ impl Default for Arguments {
             desktop: false,
             drm: false,
             login_session: None,
-            root: Some(BE_ROOT.to_owned()),
+            root: BE_ROOT.to_owned(),
         }
     }
 }
@@ -40,7 +38,6 @@ pub(crate) const UNINSTALL: &str = "--uninstall-login-session";
 pub(crate) const APPLY_CHANGES: &str = "--apply-login-session-changes";
 
 pub(crate) const ROOT: &str = "--root=";
-pub(crate) const OWN_UI: &str = "--own-ui";
 
 /// The root `--root` runs when it names no other.
 pub(crate) use crate::root::BE_ROOT;
@@ -72,8 +69,6 @@ pub(crate) fn parse(
         parsed.login_session = Some(setup);
         return Ok(parsed);
     }
-    let mut named_root = false;
-    let mut own_ui = false;
     for argument in arguments {
         match argument.as_str() {
             "--dev-workspace" => parsed.dev_workspace = true,
@@ -86,25 +81,15 @@ pub(crate) fn parse(
                 parsed.dev_server = Some(url.to_owned());
             }
             "--desktop" => parsed.desktop = true,
-            OWN_UI => own_ui = true,
             other if other.starts_with(ROOT) => {
                 let app = &other[ROOT.len()..];
                 if app.is_empty() {
                     return Err(format!("{ROOT}APP needs the id of a staged app"));
                 }
-                named_root = true;
-                parsed.root = Some(app.to_owned());
+                parsed.root = app.to_owned();
             }
             _ => return Err(format!("unknown argument {argument}")),
         }
-    }
-    if own_ui {
-        if named_root {
-            return Err(format!(
-                "{OWN_UI} runs be-host's own UI in place of a root, so it takes no {ROOT}APP"
-            ));
-        }
-        parsed.root = None;
     }
     if platform == Some(DRM) {
         if !linux {

@@ -224,6 +224,8 @@ pub(super) struct PushRelay {
     /// The platform's id of each the root took, by the root's.
     asked: std::collections::HashMap<u64, u64>,
     answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
+    /// Only the page does what the root says of the subscription: Android's host ignores it.
+    #[cfg(target_arch = "wasm32")]
     syncs: Vec<be_wasm_root_api::PushSync>,
 }
 
@@ -246,7 +248,11 @@ impl PushRelay {
                 self.answers.push((id, answer));
             }
         }
-        self.syncs.extend(root.take_push_syncs());
+        let syncs = root.take_push_syncs();
+        #[cfg(target_arch = "wasm32")]
+        self.syncs.extend(syncs);
+        #[cfg(not(target_arch = "wasm32"))]
+        drop(syncs);
     }
 
     /// The root stopped: what it took and has not answered is answered that it stopped.
@@ -268,6 +274,7 @@ impl PushRelay {
         std::mem::take(&mut self.answers)
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn take_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
         std::mem::take(&mut self.syncs)
     }
@@ -384,10 +391,7 @@ pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) 
             root.show_memory_history(points, now);
             let (rows, file) = view
                 .map(|view| {
-                    let rows = view
-                        .rows
-                        .into_iter()
-                        .map(|memory| statistic_row(memory.row));
+                    let rows = view.rows.into_iter().map(statistic_row);
                     (rows.collect(), view.file)
                 })
                 .unwrap_or_default();
@@ -407,9 +411,8 @@ pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) 
 
 /// The memory rows the root was last handed, and the sample they are of.
 pub(super) struct MemoryRows {
-    // Android allows dead code throughout be-host (main.rs).
     #[cfg_attr(
-        not(any(target_os = "linux", target_os = "android")),
+        not(target_os = "linux"),
         expect(dead_code, reason = "only Linux samples memory")
     )]
     generation: u64,

@@ -6,31 +6,19 @@
 //! here, where `web_push`'s page entries reach them, until the root's shell takes them in its
 //! next frame (`serve`).
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use be_wasm_root_api::{PushAnswer, PushAskKind, PushSync};
 use tokio::sync::oneshot;
 
 thread_local! {
-    /// Whether a root runs on this page, which its pushes then go through.
-    static UNDER_ROOT: Cell<bool> = const { Cell::new(false) };
     /// What `bePush` asked, until the shell takes it.
     static ASKED: RefCell<Vec<(PushAskKind, oneshot::Sender<PushAnswer>)>> =
         const { RefCell::new(Vec::new()) };
     /// What the shell was asked and has yet to answer, by the id it answers by.
     static WAITING: RefCell<BTreeMap<u64, oneshot::Sender<PushAnswer>>> =
         const { RefCell::new(BTreeMap::new()) };
-}
-
-/// A root runs on this page from now on: its pushes go through it.
-pub(crate) fn run_under_root() {
-    UNDER_ROOT.set(true);
-}
-
-/// Whether the page's pushes go through a root.
-pub(crate) fn under_root() -> bool {
-    UNDER_ROOT.get()
 }
 
 /// Asks the stack the root reaches `ask`, waking the page for the frame that hands it over: its
