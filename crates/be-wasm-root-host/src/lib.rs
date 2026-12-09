@@ -290,6 +290,10 @@ struct Core<G> {
     push_answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
     /// What the root told the host to do of its pushes (`host.sync-push`), until it takes it.
     push_syncs: Vec<be_wasm_root_api::PushSync>,
+    /// The links the host was opened at that the root has not heard yet (`host.opened-links`).
+    opened_links: Vec<be_wasm_root_api::host::Password>,
+    /// The root's `host.opened-links` call waiting for some, while one does.
+    links_watcher: Option<Reply<Vec<be_wasm_root_api::host::Password>, be_wasm_ops::wire::Schema>>,
     /// What the root asked to make a secret (`host.make-secret`), by the id the host answers it
     /// by, until the host takes it.
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
@@ -652,6 +656,8 @@ impl<G: Inline> Core<G> {
             push_asks_watcher: None,
             push_answers: Vec::new(),
             push_syncs: Vec::new(),
+            opened_links: Vec::new(),
+            links_watcher: None,
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
@@ -1219,6 +1225,17 @@ impl<G: Inline> Core<G> {
             return false;
         };
         reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle));
+        true
+    }
+
+    /// Hands the root a link the host was opened at (`host.opened-links`), after those it has
+    /// not heard yet. Answers whether a root's call waited for it.
+    fn open_link(&mut self, link: be_wasm_root_api::host::Password) -> bool {
+        self.opened_links.push(link);
+        let Some(reply) = self.links_watcher.take() else {
+            return false;
+        };
+        reply.send(&mut self.connection, &std::mem::take(&mut self.opened_links));
         true
     }
 
@@ -2100,6 +2117,10 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),
+            },
+            host::embed::Call::OpenedLinks { reply } => match self.opened_links.is_empty() {
+                true => self.links_watcher = Some(reply),
+                false => reply.send(&mut self.connection, &std::mem::take(&mut self.opened_links)),
             },
             host::embed::Call::MakeSecret { command, reply } => {
                 let id = self.next_secret;

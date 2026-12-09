@@ -56,6 +56,9 @@ impl StackState {
             }
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
+            CoreCommand::OpenLink(link) => {
+                self.open_address(&text(link));
+            }
             CoreCommand::JoinInvited => self.join_invited(),
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),

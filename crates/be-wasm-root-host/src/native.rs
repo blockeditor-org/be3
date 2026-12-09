@@ -536,6 +536,14 @@ impl Root {
         waited
     }
 
+    /// Hands the root a link the host was opened at (`host.opened-links`), which it asks the
+    /// stack's instance it reaches to open.
+    pub fn open_link(&mut self, link: be_wasm_root_api::host::Password) {
+        if self.core.open_link(link) {
+            self.bell.ring();
+        }
+    }
+
     /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
     /// first, each by the id `answer_secret` answers it by.
     pub fn take_secret_requests(&mut self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {

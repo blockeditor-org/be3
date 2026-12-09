@@ -627,6 +627,12 @@ pub mod host {
         /// Tells the host when its platform should do something of its pushes (`PushSync`), as
         /// the stack the root reaches changes. It answers at once.
         async fn sync_push(sync: PushSync);
+        /// The links the host was opened at since this was last answered, oldest first, once
+        /// there are some: an invitation's, a share's or a contact's, as a page's address names
+        /// one. Each is a bearer secret, so a `password`. A root that reaches the stack through
+        /// its instance asks it to open each (`core-command.open-link`).
+        #[standing]
+        async fn opened_links() -> Vec<Password>;
         /// Names the root's instance its session's editor runs in (none while none does), which
         /// alone hears and makes the shell's published watches and calls: the host takes it only
         /// for an instance of an app declaring an editor a session opens in, and every other

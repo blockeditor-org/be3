@@ -210,7 +210,7 @@ async fn run_host(
         if arguments.desktop {
             core.run_as_desktop();
         }
-        return root::run(app, core, dev_workspace, native_options()).await;
+        return root::run(app, core, dev_workspace, None, native_options()).await;
     }
     let mut core = HostCore::new(Some(data_dir)).map_err(|error| error.to_string())?;
     if let Some(instance) = instance {
@@ -333,6 +333,17 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         .ok_or("no browser window is available")?;
     let address = location.href().map_err(thrown)?;
     let page = web_sys::Url::new(&address).map_err(thrown)?;
+    // A link the page was opened at (an invitation's, a share's or a contact's), a bearer secret:
+    // taken out of the address so a reload does not open it again, and handed to the stack.
+    let hash = location.hash().map_err(thrown)?;
+    let opened_link = ["#invite/", "#share/", "#contact/"]
+        .iter()
+        .any(|link| hash.starts_with(link))
+        .then(|| address.clone());
+    if opened_link.is_some() {
+        page.set_hash("");
+        location.replace(&page.href()).map_err(thrown)?;
+    }
     let dev_workspace = page.search_params().has("dev-workspace");
     // A root in place of the host's own UI: `?root=APP` names one, as `--root` natively, and
     // without it be-root runs, if the bundle stages it; `?root=none` shows the host's own UI.
@@ -355,24 +366,12 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
             }),
             false => None,
         };
-        return root::run(app, platform, dev_workspace, options).await;
+        return root::run(app, platform, dev_workspace, opened_link, options).await;
     }
     let mut core = HostCore::new(host_state, accounts, workspaces, Some(jobs), Some(failures))
         .map_err(|error| error.to_string())?;
-    let hash = location.hash().map_err(thrown)?;
-    if hash.starts_with("#invite/") {
-        core.stack.open_invite(&address);
-    } else if hash.starts_with("#share/") {
-        core.stack.share_links.open_from_address(&address);
-    } else if hash.starts_with("#contact/") {
-        core.stack.contacts.open_from_address(&address);
-    }
-    if ["#invite/", "#share/", "#contact/"]
-        .iter()
-        .any(|link| hash.starts_with(link))
-    {
-        page.set_hash("");
-        location.replace(&page.href()).map_err(thrown)?;
+    if let Some(link) = opened_link {
+        core.stack.open_address(&link);
     }
     if dev_workspace {
         core.open_dev_workspace(Some(location.origin().map_err(thrown)?), None);
@@ -411,6 +410,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
             beui_host_window::block_on(root::run(
                 root::BE_ROOT.to_owned(),
                 core,
+                None,
                 None,
                 run_options(),
             ))

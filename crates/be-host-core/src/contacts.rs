@@ -89,7 +89,8 @@ impl Contacts {
         });
     }
 
-    #[cfg(target_arch = "wasm32")]
+    /// Holds the link the host was opened at (`StackState::open_address`) until the
+    /// organization open is ready (`poll`).
     pub fn open_from_address(&mut self, text: &str) {
         self.waiting = Some(text.to_owned());
     }

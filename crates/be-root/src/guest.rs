@@ -753,6 +753,7 @@ impl Root {
         let Ok(Some(config)) = host::stack_start().await else {
             return;
         };
+        let mut hearing_links = false;
         loop {
             let stack = be_sdk_root::stack::Stack::spawn_staged();
             if let Err(why) = stack.start(config.clone()).await {
@@ -760,6 +761,10 @@ impl Root {
                 return;
             }
             self.reach_instance(stack.clone());
+            // The links the host was opened at go to the stack it reaches once it reaches one.
+            if !std::mem::replace(&mut hearing_links, true) {
+                be_wasm_ops::guest::spawn(hear_opened_links());
+            }
             // On a fresh frame's clock, as are the stop's, since the root may draw nothing
             // for a long while between.
             let started = be_sdk_root::next_frame().await;
@@ -1991,6 +1996,16 @@ fn ask_core(command: CoreCommand) {
         // A host that cannot hear it has stopped, which the root hears from its frames.
         let _ = be_sdk_root::stack::reach().ask_core(command).await;
     });
+}
+
+/// Asks the stack the root reaches to open each link its host was opened at
+/// (`host.opened-links`), until the host stops answering.
+async fn hear_opened_links() {
+    while let Ok(links) = host::opened_links().await {
+        for link in links {
+            ask_core(CoreCommand::OpenLink(link));
+        }
+    }
 }
 
 /// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its host

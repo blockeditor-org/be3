@@ -880,6 +880,23 @@ impl StackState {
         }
     }
 
+    /// Opens the link at `address`, the address a host was opened at, by what its fragment names:
+    /// an invitation's at once, a share's or a contact's once the organization open is ready.
+    /// Answers whether it named one.
+    pub fn open_address(&mut self, address: &str) -> bool {
+        let fragment = address.split_once('#').map_or("", |(_, fragment)| fragment);
+        if fragment.starts_with("invite/") {
+            self.open_invite(address);
+        } else if fragment.starts_with("share/") {
+            self.share_links.open_from_address(address);
+        } else if fragment.starts_with("contact/") {
+            self.contacts.open_from_address(address);
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub fn open_invite(&mut self, text: &str) {
         let Some(link) = InviteLink::parse(text) else {
             self.organization_error = Some(

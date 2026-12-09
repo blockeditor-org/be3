@@ -1,6 +1,7 @@
 use super::*;
 
 mod a_guests_settings_at_the_root_are_its_own;
+mod a_link_the_host_was_opened_at_opens_as_its_address_names;
 mod a_run_ended_mid_work_starts_on_the_account_list;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod the_open_organization_publishes_what_its_editors_watch_of_the_account;

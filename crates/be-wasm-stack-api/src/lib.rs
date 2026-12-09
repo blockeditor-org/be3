@@ -1081,6 +1081,11 @@ pub mod types {
         /// Open the invitation of the link the person pasted: a bearer
         /// secret, so a `password`, zeroed once decoded.
         OpenInvitation(Password),
+        /// Open a link the host was opened at (`host.opened-links`): an
+        /// invitation's at once, a share's or a contact's once the
+        /// organization open is ready, as the host's address names it. A
+        /// bearer secret, so a `password`.
+        OpenLink(Password),
         /// Join the organization of the invitation opened.
         JoinInvited,
         /// Put the invitation opened aside.

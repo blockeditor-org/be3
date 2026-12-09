@@ -237,18 +237,20 @@ pub(crate) fn staged(app: &str) -> bool {
 }
 
 /// Runs `app`'s entry point as the root in a window opened with `options`, until the window
-/// closes or the root stops, which is an error. Natively, the stack's instance the root spawns
-/// opens `dev_workspace`.
+/// closes or the root stops, which is an error. The stack's instance the root spawns opens
+/// `dev_workspace`, and `opened_link`, the link the host was opened at.
 pub(crate) async fn run(
     app: String,
     mut core: Platform,
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    opened_link: Option<String>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
+    shell.opened_links.extend(opened_link);
     beui_host_window::run_program(options, shell).await?;
     match stopped.take() {
         Some(why) => Err(why.into()),
@@ -373,6 +375,9 @@ pub struct RootShell {
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`, the
     /// page's `?dev-workspace`).
     pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// The links the host was opened at, until the root that runs first takes them
+    /// (`host.opened-links`).
+    opened_links: Vec<String>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -519,6 +524,7 @@ impl RootShell {
             hurried: false,
             in_step: None,
             dev_workspace: None,
+            opened_links: Vec::new(),
         }
     }
 
@@ -796,6 +802,9 @@ impl RootShell {
             self.core.drain_display_writes(None);
             return;
         };
+        for link in self.opened_links.drain(..) {
+            root.open_link(be_wasm_root_api::host::Password::from(link));
+        }
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
         // Under `sim` always: its frame clock is a test's, which a running clock moves on by a
