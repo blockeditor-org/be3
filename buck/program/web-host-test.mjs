@@ -61,6 +61,12 @@ import { launch } from "./browser.mjs";
 import { signIn } from "./web-sign-in.mjs";
 
 const TIMEOUT = 120;
+// How long a whole test may run, under the build server's own limit, which kills it without its
+// output: past it the test fails naming the step it was on.
+const TEST_TIMEOUT = 480;
+// The step the test is on (a drive command, or another of the account's calls), which a test that
+// runs out of time names.
+let step = "starting";
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
 // The page's size. SwiftShader draws every pixel on the CPU, and the build server is short of CPU: at 1280×800
 // these tests took a third more CPU than at this size, which is still the desktop layout.
@@ -352,6 +358,7 @@ try {
             const command = words.findIndex((word) => !word.startsWith("--"));
             const at = words[command] === "paint" ? command + 1 : -1;
             const asked = at > 0 ? words.filter((_, index) => index !== at) : words;
+            step = `${name}: drive ${asked.join(" ")}`;
             const { text, bytes, error } = await opened.page.evaluate(
                 async ({ words, timeout }) => {
                     await globalThis.blockStarted;
@@ -413,10 +420,12 @@ try {
         opened.deliverPush = async (data) => {
             if (!worker) throw new Error(`${name}: no service worker is registered`);
             const bytes = typeof data === "string" ? data : Array.from(data);
+            step = `${name}: a push delivered`;
             await (await worker).evaluate(dispatchPush, bytes);
         };
         opened.notifications = async () => {
             if (!worker) return [];
+            step = `${name}: the notifications read`;
             return (await worker).evaluate(() => self.beTestNotifications);
         };
 
@@ -452,7 +461,18 @@ try {
         until,
     });
     const run = (await import(pathToFileURL(resolve(script)).href)).default;
-    await run(test);
+    let timer;
+    const outrun = new Promise((_, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`the test ran past ${TEST_TIMEOUT} seconds at ${step}`)),
+            TEST_TIMEOUT * 1000,
+        );
+    });
+    try {
+        await Promise.race([run(test), outrun]);
+    } finally {
+        clearTimeout(timer);
+    }
     console.log(`${script} passed`);
     failed = false;
 } catch (error) {
