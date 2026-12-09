@@ -391,9 +391,12 @@ fn take_tree(
     graft: &mut be_sdk_app_host::accessibility::Graft,
     tree: Option<&[u8]>,
 ) -> Result<(), String> {
-    if let Some(tree) = tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accesskit::TreeUpdate>)
+    if let Some(described) =
+        tree.and_then(be_sdk_api::ops::decode::<be_sdk_api::accessibility::Description>)
+        && let Some(tree) = described.tree
     {
-        graft.update(tree).map_err(|invalid| {
+        let tree = be_sdk_api::accesskit::TreeUpdate::from(tree);
+        graft.update(tree, &described.kept).map_err(|invalid| {
             format!("it described its window in an accessibility tree that is not one: {invalid}")
         })?;
     }

@@ -3,6 +3,7 @@ use be_sdk_api::accesskit::{Tree, TreeId};
 
 use super::*;
 
+mod a_long_value_typed_into_crosses_as_its_edit;
 mod a_node_sent_unchanged_still_claims_its_children;
 mod a_node_with_no_runs_takes_no_selection;
 mod a_range_over_runs_that_moved_is_let_go;

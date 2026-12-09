@@ -2930,6 +2930,31 @@ pub mod accessibility {
     #[schema(unfrozen)]
     pub struct Description {
         pub tree: Option<TreeUpdate>,
+        /// Nodes of `tree` sent without what the host already holds of them from earlier
+        /// descriptions: a node that changed sends its long list of children only when the
+        /// list did, and a long value (a text's) as its edit (`Graft::update`).
+        pub kept: Vec<KeptNode>,
+    }
+
+    /// What a node sent in a description leaves out, which the host holds.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct KeptNode {
+        pub node: NodeId,
+        /// Its children are the ones the host holds.
+        pub children: bool,
+        /// Its value is the one the host holds with these edits made, in order; none when the
+        /// node carries its value, if it has one.
+        pub value: Option<Vec<ValueSplice>>,
+    }
+
+    /// An edit of a node's value: `removed` bytes at byte `at` replaced by `inserted`.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ValueSplice {
+        pub at: u64,
+        pub removed: u64,
+        pub inserted: String,
     }
 }
 
@@ -6833,6 +6858,162 @@ impl MenuEntry {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Description {
     pub tree: Option<accesskit::TreeUpdate>,
+    /// What nodes of `tree` leave out, which the host holds (`accessibility::Description::kept`).
+    pub kept: Vec<accessibility::KeptNode>,
+}
+
+/// An accessibility tree as a describer's host holds it, from the updates it was sent: each
+/// description sends only what changed, less what the host holds of a node that changed
+/// (`accessibility::KeptNode`): its children when they are the same, and a long value that
+/// changed in part as its edit. So a keystroke into a long text sends its edit, not the text.
+/// The host grafts each onto what it holds (`Graft::update`); one that holds none of it is
+/// sent the tree whole by a new `SentTree`.
+#[derive(Default)]
+pub struct SentTree {
+    nodes: std::collections::HashMap<accesskit::NodeId, accesskit::Node>,
+    root: Option<accesskit::NodeId>,
+}
+
+impl SentTree {
+    /// A value shorter than this is sent whole: its edit would save little.
+    const LONG_VALUE: usize = 256;
+
+    /// `tree`, an update of the tree (AccessKit's, of what changed, or all of it), less what
+    /// the host holds.
+    pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Description {
+        if let Some(described) = &tree.tree {
+            self.root = Some(described.root);
+        }
+        let mut kept = Vec::new();
+        let mut restructured = false;
+        for (id, node) in std::mem::take(&mut tree.nodes) {
+            match self.nodes.get(&id) {
+                Some(held) if *held == node => continue,
+                Some(held) => {
+                    restructured |= held.children() != node.children();
+                    let (changed, left_out) = Self::left_out(id, held, &node);
+                    tree.nodes.push((id, changed));
+                    kept.extend(left_out);
+                }
+                None => {
+                    restructured = true;
+                    tree.nodes.push((id, node.clone()));
+                }
+            }
+            self.nodes.insert(id, node);
+        }
+        // What an update cuts off from the root the host lets go of, and so does this.
+        if restructured && let Some(root) = self.root {
+            let mut reached = std::collections::HashSet::new();
+            let mut walk = vec![root];
+            while let Some(at) = walk.pop() {
+                if reached.insert(at)
+                    && let Some(node) = self.nodes.get(&at)
+                {
+                    walk.extend(node.children().iter().copied());
+                }
+            }
+            self.nodes.retain(|id, _| reached.contains(id));
+        }
+        Description {
+            tree: Some(tree),
+            kept,
+        }
+    }
+
+    /// `node`, which changed since the host was sent `held`, less what the host holds of it.
+    fn left_out(
+        id: accesskit::NodeId,
+        held: &accesskit::Node,
+        node: &accesskit::Node,
+    ) -> (accesskit::Node, Option<accessibility::KeptNode>) {
+        let mut changed = node.clone();
+        let children = !node.children().is_empty() && held.children() == node.children();
+        if children {
+            changed.clear_children();
+        }
+        let value = match (held.value(), node.value()) {
+            (Some(before), Some(now)) if now.len() >= Self::LONG_VALUE => {
+                let splice = accessibility::ValueSplice::between(before, now);
+                (splice.inserted.len() < now.len() / 2).then(|| {
+                    changed.clear_value();
+                    match before == now {
+                        true => Vec::new(),
+                        false => vec![splice],
+                    }
+                })
+            }
+            _ => None,
+        };
+        let kept = (children || value.is_some()).then(|| accessibility::KeptNode {
+            node: id.0,
+            children,
+            value,
+        });
+        (changed, kept)
+    }
+}
+
+impl accessibility::KeptNode {
+    /// Puts back into `node`, sent less what its receiver holds, what `held` has of it: its
+    /// children, or its value with the edits made. False when the edits do not fit.
+    pub fn restore(&self, held: &accesskit::Node, node: &mut accesskit::Node) -> bool {
+        if self.children {
+            node.set_children(held.children().to_vec());
+        }
+        if let Some(splices) = &self.value {
+            let Some(mut value) = held.value().map(str::to_owned) else {
+                return false;
+            };
+            for splice in splices {
+                let Some(edited) = splice.apply(&value) else {
+                    return false;
+                };
+                value = edited;
+            }
+            node.set_value(value);
+        }
+        true
+    }
+}
+
+impl accessibility::ValueSplice {
+    /// The edit that turns `old` into `new`: what lies between their common start and end, on
+    /// characters.
+    pub fn between(old: &str, new: &str) -> Self {
+        let mut start = old
+            .bytes()
+            .zip(new.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while !old.is_char_boundary(start) || !new.is_char_boundary(start) {
+            start -= 1;
+        }
+        let mut end = old[start..]
+            .bytes()
+            .rev()
+            .zip(new[start..].bytes().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while !old.is_char_boundary(old.len() - end) || !new.is_char_boundary(new.len() - end) {
+            end -= 1;
+        }
+        Self {
+            at: start as u64,
+            removed: (old.len() - end - start) as u64,
+            inserted: new[start..new.len() - end].to_owned(),
+        }
+    }
+
+    /// `value` with this edit made, or none for one that does not fit it.
+    pub fn apply(&self, value: &str) -> Option<String> {
+        let at = usize::try_from(self.at).ok()?;
+        let end = at.checked_add(usize::try_from(self.removed).ok()?)?;
+        if end > value.len() || !value.is_char_boundary(at) || !value.is_char_boundary(end) {
+            return None;
+        }
+        Some(format!("{}{}{}", &value[..at], self.inserted, &value[end..]))
+    }
 }
 
 impl ScreenPlacement {

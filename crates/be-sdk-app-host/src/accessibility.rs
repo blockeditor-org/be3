@@ -177,7 +177,33 @@ impl Graft {
     /// tree defines is left out, and so is a node the update defines that is neither in the tree
     /// nor anyone's child. beui sends both today, where it splits a document into one tree a view
     /// (plans/backlog.md, §51); once that is fixed they are refused like the rest.
-    pub fn update(&mut self, update: TreeUpdate) -> Result<(), InvalidTree> {
+    ///
+    /// The nodes in `kept` come without what the graft holds of them
+    /// (`Description::kept`): their children, or their value before the edits it lists. One
+    /// the update does not define or the graft does not hold, or an edit that does not fit
+    /// the value, is refused.
+    pub fn update(
+        &mut self,
+        mut update: TreeUpdate,
+        kept: &[be_sdk_api::accessibility::KeptNode],
+    ) -> Result<(), InvalidTree> {
+        if !kept.is_empty() {
+            let at: HashMap<NodeId, usize> = update
+                .nodes
+                .iter()
+                .enumerate()
+                .map(|(at, (id, _))| (*id, at))
+                .collect();
+            for kept in kept {
+                let id = NodeId(kept.node);
+                let (Some(at), Some(held)) = (at.get(&id), self.nodes.get(&id)) else {
+                    return Err(InvalidTree::KeptUnknown(id));
+                };
+                if !kept.restore(held, &mut update.nodes[*at].1) {
+                    return Err(InvalidTree::KeptUnknown(id));
+                }
+            }
+        }
         let root = self.check(&update)?;
         let ids: HashSet<NodeId> = update.nodes.iter().map(|(id, _)| *id).collect();
         if self.root != Some(root) {
@@ -787,6 +813,9 @@ pub enum InvalidTree {
     TooDeep { limit: usize },
     /// A node whose text AccessKit cannot read.
     Text { node: NodeId, problem: &'static str },
+    /// A node sent to keep what the graft holds of it that the update does not define, the
+    /// graft does not hold, or whose value edit does not fit.
+    KeptUnknown(NodeId),
 }
 
 impl std::fmt::Display for InvalidTree {
@@ -810,6 +839,11 @@ impl std::fmt::Display for InvalidTree {
             Self::Cycle(id) => write!(f, "node {} is its own ancestor", id.0),
             Self::Focus(id) => write!(f, "it focuses node {}, which is not in its tree", id.0),
             Self::Text { node, problem } => write!(f, "node {} {problem}", node.0),
+            Self::KeptUnknown(id) => write!(
+                f,
+                "it keeps what it described of node {}, which the host does not hold so",
+                id.0
+            ),
             Self::TooDeep { limit } => {
                 write!(f, "it nests nodes more than {limit} deep")
             }

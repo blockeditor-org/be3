@@ -28,7 +28,7 @@ fn a_tree_too_deep_is_refused_and_selections_are_checked_in_linear_time() {
     let (nodes, root) = chains(1, 50_000);
     let mut graft = Graft::new(6);
     assert_eq!(
-        graft.update(update(nodes, Some(root), root)),
+        graft.update(update(nodes, Some(root), root), &[]),
         Err(InvalidTree::TooDeep { limit: MAX_DEPTH })
     );
     let grafted = graft.grafted(placing(None, Vec2::ZERO), true, true);
@@ -42,7 +42,7 @@ fn a_tree_too_deep_is_refused_and_selections_are_checked_in_linear_time() {
     let started = std::time::Instant::now();
     let mut graft = Graft::new(6);
     graft
-        .update(update(nodes, Some(root), root))
+        .update(update(nodes, Some(root), root), &[])
         .expect("chains as deep as a tree may go are a tree");
     let grafted = graft.grafted(placing(None, Vec2::ZERO), true, true);
     let elapsed = started.elapsed();

@@ -96,6 +96,8 @@ struct ViewState {
     report: Option<FrameReport>,
     reported_frame: Option<FrameReport>,
     tree: Option<TreeUpdate>,
+    /// What nodes of `tree` leave out, which the host holds (`Description::kept`).
+    kept: HashMap<NodeId, be_sdk_api::accessibility::KeptNode>,
     /// Actions the view described that the host has yet to hear (`frame-report.actions`).
     actions: Option<Vec<be_sdk_api::DescribedAction>>,
     epoch: u64,
@@ -482,6 +484,7 @@ impl EditorSession {
             if state.placement.map(|placed| placed.screen) != Some(placement.screen) {
                 state.epoch = NEXT_EPOCH.fetch_add(1, Ordering::Relaxed);
                 state.tree = None;
+                state.kept.clear();
             }
             state.placement = Some(*placement);
             state.metrics = Some(request.metrics);
@@ -733,6 +736,7 @@ impl EditorSession {
             report.actions = state.actions.take();
             if let Some(description) = &mut report.description {
                 description.tree = state.tree.take().as_ref().map(Into::into);
+                description.kept = state.kept.drain().map(|(_, kept)| kept).collect();
             }
             reports.push(report);
         }
@@ -878,7 +882,7 @@ impl EditorSession {
                 .unwrap_or_default(),
             describe: state
                 .filter(|_| shown.placement.reports() && crate::screens::describing())
-                .map(|state| state.epoch),
+                .map(|state| (state.epoch << 32) ^ crate::screens::described()),
             seen: crate::screens::seen(),
             windows: state.is_some_and(|state| state.windows),
             fit: state.is_some_and(|state| state.fit),
@@ -1022,10 +1026,14 @@ impl EditorSession {
             match frame.description.as_mut() {
                 Some(description) => {
                     if let Some(tree) = description.tree.take() {
-                        merge_tree(&mut state.tree, tree);
+                        let kept = std::mem::take(&mut description.kept);
+                        merge_tree(&mut state.tree, &mut state.kept, tree, kept);
                     }
                 }
-                None => state.tree = None,
+                None => {
+                    state.tree = None;
+                    state.kept.clear();
+                }
             }
             state.report = reports.then(|| FrameReport {
                 screen,
@@ -1046,10 +1054,12 @@ impl EditorSession {
                         rect: claim.rect,
                     })
                     .collect(),
-                description: frame
-                    .description
-                    .as_ref()
-                    .map(|_| be_sdk_api::accessibility::Description { tree: None }),
+                description: frame.description.as_ref().map(|_| {
+                    be_sdk_api::accessibility::Description {
+                        tree: None,
+                        kept: Vec::new(),
+                    }
+                }),
                 actions: None,
                 anchored: state.anchored,
                 work_area: frame
@@ -1177,7 +1187,57 @@ fn bounded(
     )
 }
 
-fn merge_tree(held: &mut Option<TreeUpdate>, update: TreeUpdate) {
+/// Merges `update`, whose nodes in `update_kept` leave out what the host holds of them, into
+/// what the view has yet to report. Over a node not reported yet, what it leaves out is taken
+/// from that one, which the host has not had: its children, or its value with the edits made,
+/// unless that one left it out too, when the edits add to its own.
+fn merge_tree(
+    held: &mut Option<TreeUpdate>,
+    kept: &mut HashMap<NodeId, be_sdk_api::accessibility::KeptNode>,
+    mut update: TreeUpdate,
+    update_kept: Vec<be_sdk_api::accessibility::KeptNode>,
+) {
+    let mut update_kept: HashMap<NodeId, be_sdk_api::accessibility::KeptNode> = update_kept
+        .into_iter()
+        .map(|kept| (NodeId(kept.node), kept))
+        .collect();
+    for (id, node) in &mut update.nodes {
+        let Some(mut now) = update_kept.remove(id) else {
+            kept.remove(id);
+            continue;
+        };
+        let earlier = held
+            .as_ref()
+            .and_then(|held| held.nodes.iter().find(|(held_id, _)| held_id == id))
+            .map(|(_, earlier)| earlier);
+        if let Some(earlier) = earlier {
+            let before = kept.get(id);
+            if now.children {
+                node.set_children(earlier.children().to_vec());
+                now.children = before.is_some_and(|before| before.children);
+            }
+            if let Some(splices) = now.value.take() {
+                now.value = match before.and_then(|before| before.value.clone()) {
+                    Some(mut earlier_splices) => {
+                        earlier_splices.extend(splices);
+                        Some(earlier_splices)
+                    }
+                    None => {
+                        let mut value = earlier.value().unwrap_or_default().to_owned();
+                        for splice in &splices {
+                            value = splice.apply(&value).unwrap_or(value);
+                        }
+                        node.set_value(value);
+                        None
+                    }
+                };
+            }
+        }
+        match now.children || now.value.is_some() {
+            true => kept.insert(*id, now),
+            false => kept.remove(id),
+        };
+    }
     let Some(held) = held else {
         *held = Some(update);
         return;
