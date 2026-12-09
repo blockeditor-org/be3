@@ -23,6 +23,7 @@ mod a_confirmation_in_one_editor_leaves_the_files_beside_it_live;
 mod a_control_focused_in_the_desktops_apps_panel_reads_as_focused;
 mod a_deleted_joined_block_says_so_on_each_of_its_tabs;
 mod a_demo_tab_unlocked_from_its_grip_moves_beside_the_files_with_its_page;
+mod a_desktop_session_whose_app_is_not_staged_says_its_block_could_not_be_opened;
 mod a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen;
 mod a_device_restarted_offline_catches_up_once_it_reconnects;
 mod a_device_restarted_offline_reopens_the_document_it_had_open;
@@ -170,6 +171,7 @@ mod closing_a_tab_shuts_its_editor_down;
 mod ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown;
 mod ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard;
 mod dragging_the_workspace_splitter_draws_the_files_at_their_new_width_in_the_same_frame;
+mod edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed;
 mod fit_on_an_active_child_fits_its_content_in_its_view;
 mod going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame;
 mod going_back_from_the_add_pickers_location_page_grows_the_menu_again;
@@ -495,4 +497,3 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
-mod edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed;
