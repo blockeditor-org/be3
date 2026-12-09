@@ -343,7 +343,7 @@ impl Stack {
     /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
-    /// at once, and the app's staged data read (`host.read-data`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
+    /// at once, the app's staged data read (`host.read-data`), and the device's notifications turned on or off (`host.set-push-device`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
         // A call naming an instance that does not run the app it says is refused: the root
@@ -353,7 +353,8 @@ impl Stack {
             | services::Call::SaveFile { instance, app, .. }
             | services::Call::OpenLink { instance, app, .. }
             | services::Call::Copy { instance, app, .. }
-            | services::Call::ReadData { instance, app, .. } => (*instance, app.clone()),
+            | services::Call::ReadData { instance, app, .. }
+            | services::Call::SetPushDevice { instance, app, .. } => (*instance, app.clone()),
         };
         if !crate::embedded::runs(instance, &app) {
             let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
@@ -415,6 +416,18 @@ impl Stack {
                     let read = host::read_data(instance, path).await;
                     Box::new(move |connection: &mut Connection| match read {
                         Ok(read) => reply.send(connection, &read),
+                        Err(error) => reply.fail(connection, error),
+                    })
+                }
+                services::Call::SetPushDevice {
+                    instance,
+                    on,
+                    reply,
+                    ..
+                } => {
+                    let set = host::set_push_device(instance, on).await;
+                    Box::new(move |connection: &mut Connection| match set {
+                        Ok(set) => reply.send(connection, &set),
                         Err(error) => reply.fail(connection, error),
                     })
                 }
@@ -505,6 +518,9 @@ thread_local! {
     static REACH: RefCell<Reach> = RefCell::default();
     /// Whether a hurried stretch is under way, as the host last told (`relay_lifecycle`).
     static HURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What the host last told of the device (`Lifecycle::Rest`, `Lifecycle::PushDevice`), which
+    /// an instance reached later hears too.
+    static DEVICE: RefCell<Vec<be_wasm_stack_api::Lifecycle>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Where the root reaches the block stack now: its host until `reach_through` says otherwise.
@@ -525,12 +541,16 @@ pub fn reach_through(reach: Reach) {
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too.
     change_in_step(|relay| relay.reach_epoch += 1);
+    let mut heard = DEVICE.with_borrow(Clone::clone);
     if HURRIED.get() {
+        heard.push(be_wasm_stack_api::Lifecycle::Hurried);
+    }
+    if !heard.is_empty() {
         let reached = self::reach();
         be_wasm_ops::guest::spawn(async move {
-            let _ = reached
-                .lifecycle(be_wasm_stack_api::Lifecycle::Hurried)
-                .await;
+            for change in heard {
+                let _ = reached.lifecycle(change).await;
+            }
         });
     }
     if let Reach::Instance(before) = before
@@ -1025,11 +1045,21 @@ pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
-                // A stack reached later hears a hurried stretch already under way.
+                // A stack reached later hears a hurried stretch already under way, and what the host
+                // last told of the device.
+                use be_wasm_stack_api::Lifecycle;
                 match change {
-                    be_wasm_stack_api::Lifecycle::Hurried => HURRIED.set(true),
-                    be_wasm_stack_api::Lifecycle::Unhurried => HURRIED.set(false),
-                    _ => {}
+                    Lifecycle::Hurried => HURRIED.set(true),
+                    Lifecycle::Unhurried => HURRIED.set(false),
+                    Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) => {
+                        DEVICE.with_borrow_mut(|device| {
+                            device.retain(|told| {
+                                std::mem::discriminant(told) != std::mem::discriminant(&change)
+                            });
+                            device.push(change);
+                        })
+                    }
+                    Lifecycle::Background | Lifecycle::Foreground => {}
                 }
                 // An instance gone hears nothing more; the next one reached hears what comes.
                 let _ = reach().lifecycle(change).await;
@@ -1143,6 +1173,7 @@ fn relay_in_step() {
                 unsynced: vec![format!(
                     "the block stack's instance did not say whether it is in step: {why}"
                 )],
+                on_server: false,
                 connected: false,
                 running: Vec::new(),
             })),

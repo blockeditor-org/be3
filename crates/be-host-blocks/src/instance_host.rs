@@ -98,7 +98,7 @@ pub trait RaisedTargets {
 /// edit the block; leaving it is asked of the person, and so is closing an editor that asks
 /// to close itself, by what places it; the transfers of blocks between containers are queued
 /// for the stack to run. Closing the session or another's editor waits for the root to hear it
-/// (plans/host_as_platform_adapter.md, step 4).
+/// (`editor-asks`).
 pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl RaisedTargets) {
     let app = from.map(|(instance, _)| instance);
     match event {
@@ -262,6 +262,16 @@ impl ServingHost for InstanceHost {
 
     fn file_saver(&self, instance: EditorInstanceId) -> FileSaver {
         self.services.saver(instance)
+    }
+
+    /// Asked of the root, whose host's platform turns them on or off.
+    fn set_push_device(
+        &self,
+        instance: EditorInstanceId,
+        on: bool,
+        deliver: Box<dyn FnOnce(Result<(), String>)>,
+    ) {
+        self.services.set_push_device(instance, on, deliver);
     }
 
     /// Asked of the root, which opens it as an app's link: why it could not reaches the person

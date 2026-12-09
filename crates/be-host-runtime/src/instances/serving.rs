@@ -90,6 +90,16 @@ impl ServingHost for Outside {
         host::pick_file(filter, deliver);
     }
 
+    /// The handler the platform installed turns them on or off (`push_device::set`).
+    fn set_push_device(
+        &self,
+        _: EditorInstanceId,
+        on: bool,
+        deliver: Box<dyn FnOnce(Result<(), String>)>,
+    ) {
+        be_host_base::push_device::set(on, deliver);
+    }
+
     fn file_saver(&self, _: EditorInstanceId) -> be_host_blocks::serving::FileSaver {
         Box::new(|file, deliver| host::save_file(file, deliver))
     }

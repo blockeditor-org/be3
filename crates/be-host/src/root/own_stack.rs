@@ -64,7 +64,9 @@ impl OwnStack {
 
 /// What drive reads of the block stack the root reaches, which on the page is be-host's own.
 impl RootShell {
-    pub(super) fn stack_busy(&self) -> Vec<String> {
+    /// Why the stack keeps a driver waiting, all its own: none of it waits behind the server as
+    /// `stack_on_server` says.
+    pub(super) fn stack_busy(&self) -> (Vec<String>, Vec<String>) {
         let mut busy = self.core.busy(self.hurried);
         let editors = &self.own_stack.editors;
         if editors
@@ -83,7 +85,11 @@ impl RootShell {
         if self.core.root_session_pending {
             busy.push("the session's block is not listed yet".to_owned());
         }
-        busy
+        (busy, Vec::new())
+    }
+
+    pub(super) fn stack_on_server(&self) -> bool {
+        false
     }
 
     pub(super) fn stack_out_of_step(&self) -> Vec<String> {
@@ -107,6 +113,12 @@ impl RootShell {
     /// answered at once, from the host's own stack.
     pub(super) fn unsaved_here() -> bool {
         be_host_stack::flush() != 0
+    }
+
+    /// be-host's own stack hears what happened to the app itself: the root reaching it tells it
+    /// nothing (`Reach::lifecycle`).
+    pub(super) fn stack_lifecycle(change: be_wasm_root_api::Lifecycle) {
+        be_host_stack::lifecycle(change);
     }
 }
 

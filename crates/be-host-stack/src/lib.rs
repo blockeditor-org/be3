@@ -2054,6 +2054,39 @@ pub fn busy(hurried: bool) -> Vec<String> {
     reasons
 }
 
+/// Whether everything the block store is busy with (`busy`) waits behind its server: a request
+/// the server has yet to answer, with the commands queued and the graph loading behind it, and
+/// no work of its own (a type module, the journal, an upload, the search, a task yet to start).
+/// Only the server's answer, or the connection being declared lost on the clock, moves it on,
+/// so a stopped clock's `pause` moves past it (guides/running/drive.md, The clock).
+pub fn busy_on_server(hurried: bool) -> bool {
+    let Some((own, shared)) = with_stack(|stack| {
+        let view = stack.view();
+        let own = view.uploading > 0
+            || !view.typing.is_empty()
+            || view.undurable > 0
+            || (hurried && view.owing > 0)
+            || view.search_busy.is_some()
+            || !view.asking.is_empty();
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
+        let shared = Some(Arc::clone(&stack.shared));
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
+        let shared: Option<Arc<Mutex<Shared>>> = None;
+        (own, shared)
+    }) else {
+        return false;
+    };
+    let Some(shared) = shared.filter(|_| !own) else {
+        return false;
+    };
+    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.starting.load(Ordering::Acquire) == 0
+        && held
+            .connection
+            .as_ref()
+            .is_some_and(|connection| !connection.awaited_requests().is_empty())
+}
+
 /// The requests to the server the block client awaits answers to, each a reason to be busy
 /// until it is answered or its connection is declared lost (`Connection::awaited_requests`), and
 /// the worker's tasks that have yet to run and make theirs (`Shared::starting`).
@@ -2142,6 +2175,10 @@ pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
         // Sealing after a quiet spell again is the caller's: be-host passes `hurried` to `busy`,
         // and the stack's instance stops sealing as its steps end.
         Lifecycle::Unhurried => 3,
+        Lifecycle::Rest { away, on_power } => return set_rest(Rest { away, on_power }),
+        // Published to the editors that watch it (`PushDeviceWatch`): the stack's instance's,
+        // which hear it from the root's host.
+        Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
@@ -2740,14 +2777,12 @@ pub fn name_when_created(block: Uuid, name: String) {
     PENDING_NAMES.with(|pending| pending.borrow_mut().insert(block, name));
 }
 
-/// What the host can tell of the device, for work that waits until it would bother no one (the
-/// search index's idle compaction): whether the person is away, and whether it runs on mains
-/// power. A host that cannot tell one leaves it true, and that work waits on the stack's own
-/// idleness alone.
+/// What the host can tell of the device (`Lifecycle::Rest`). A host that cannot tell one leaves
+/// it true, and the work that waits for it waits on the stack's own idleness alone.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Rest {
-    pub away: bool,
-    pub on_power: bool,
+pub(crate) struct Rest {
+    pub(crate) away: bool,
+    pub(crate) on_power: bool,
 }
 
 impl Default for Rest {
@@ -2764,9 +2799,9 @@ static REST: Mutex<Rest> = Mutex::new(Rest {
     on_power: true,
 });
 
-/// Says what the host can tell of the device now (`Rest`); a device coming to rest wakes the
-/// worker for the work that waited for it.
-pub fn set_rest(rest: Rest) {
+/// Says what the host can tell of the device now (`Lifecycle::Rest`); a device coming to rest
+/// wakes the worker for the work that waited for it.
+fn set_rest(rest: Rest) {
     let was = std::mem::replace(
         &mut *REST.lock().unwrap_or_else(PoisonError::into_inner),
         rest,

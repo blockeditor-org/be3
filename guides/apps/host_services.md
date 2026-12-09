@@ -155,7 +155,7 @@ Notes on particular calls:
   showing a change until the host answers and going back if it refuses.
   `BeuiTest::take_announced` records what the editor's log entries announced.
 - `set_push_device(on)` turns pushes to this device on or off and `PushDeviceWatch` follows it
-  (none on a host that cannot receive them, which is every host but the web build); turning
+  (none on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (guides/running/web.md, push notifications).
 - The shell-only calls (share dialog, access lists, show and dialog requests,
@@ -348,13 +348,17 @@ contacts, role, link base, storage, mutes) are no grant's: whichever process
 serves the editor answers them, and reads what the editors it serves for a root
 watch and call of them (`forwarded::ServedWatching`). They are published only
 through `watches::publish_stack`, and `publish` refuses them. The device's push
-state (`PushDeviceWatch`) is the host's, which only it publishes.
+state (`PushDeviceWatch`) is the host's: the handler its platform installs
+(`push_device::install`) keeps it, and under a root the host tells it to the
+stack's instance as a lifecycle change (`Lifecycle::PushDevice`, through
+`host.lifecycle`), which publishes it to the editors it serves.
 
 ## Platform services through the root
 
 What an editor asks of its host that only the platform does goes through
 `ServingHost`: picking and saving a file, opening a link, copying and pasting,
-reporting a failure, reading the app's staged data. be-host's runtimes do it themselves (be-host-runtime's
+reporting a failure, reading the app's staged data, turning the device's
+notifications on or off. be-host's runtimes do it themselves (be-host-runtime's
 `Outside`). The block stack's instance does none of it itself
 (be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
 which its root shows, and a paste its root reads for the editor's view as it
@@ -366,7 +370,9 @@ editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard once its editor
 rendered every representation it offered (`host.copy`), a file picked or
-saved (`host.pick-file`, `host.save-file`), and the app's staged data read
+saved (`host.pick-file`, `host.save-file`), the device's notifications turned
+on or off (`set-push-device`; `host.set-push-device`, which the host does with
+its platform's handler), and the app's staged data read
 (`list-data`, `read-data`; `host.read-data`, which the host reads with
 be-host-stack's `discovery::read_data`, as its own editors' are: a guest fetches
 no app). The instance asks it for what an

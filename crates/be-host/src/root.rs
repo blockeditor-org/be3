@@ -273,6 +273,9 @@ pub struct RootShell {
     /// The reads of staged data the root asked for its stack's instance's editors, once read,
     /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
     data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
+    /// The switches of the device's notifications the root asked for, once the platform did
+    /// them, each with the root it was asked for and its id (`relay_push_asks`).
+    push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
     /// Whether the root's frames showed something yet, which lets Android's splash screen go
     /// (`MainActivity.rootShown`).
     #[cfg(target_os = "android")]
@@ -442,6 +445,7 @@ impl RootShell {
             session_shows: false,
             file_dialogs: Default::default(),
             data_read: Default::default(),
+            push_set: Default::default(),
             #[cfg(target_os = "android")]
             splash_gone: false,
             passes: beui::native::FrameTimes::default(),
@@ -538,6 +542,33 @@ impl RootShell {
                     .push((started, ask.id, read));
                 be_host_base::host::wake();
             });
+        }
+    }
+
+    /// Turns the device's notifications on or off as the root asked for its stack's instance's
+    /// editors (`host.set-push-device`), with the handler the platform installed
+    /// (`push_device::set`: none natively on Linux, which answers that it cannot), and answers
+    /// the root that asked once done. Whether they are on the root hears as the platform tells it
+    /// (`Lifecycle::PushDevice`).
+    fn relay_push_asks(&mut self) {
+        let Some(root) = self.root.as_mut() else {
+            return;
+        };
+        let started = self.roots_started;
+        for (asked_of, id, set) in self.push_set.take() {
+            if asked_of == started {
+                root.answer_push_ask(id, set);
+            }
+        }
+        for (id, on) in root.take_push_asks() {
+            let push_set = Rc::clone(&self.push_set);
+            be_host_base::push_device::set(
+                on,
+                Box::new(move |set| {
+                    push_set.borrow_mut().push((started, id, set));
+                    be_host_base::host::wake();
+                }),
+            );
         }
     }
 
@@ -1022,15 +1053,25 @@ impl RootShell {
     fn reached_instance(&self) -> Option<&be_wasm_root_api::InStep> {
         self.in_step.as_ref()?.instance.as_ref()
     }
-    fn stack_busy(&self) -> Vec<String> {
-        let mut busy = self
+    /// Why the stack keeps a driver waiting, in two parts: the session's own, and the
+    /// instance's, which may all wait behind its server (`stack_on_server`).
+    fn stack_busy(&self) -> (Vec<String>, Vec<String>) {
+        let instance = self
             .reached_instance()
             .map(|instance| instance.busy.clone())
             .unwrap_or_default();
+        let mut busy = Vec::new();
         if self.core.session_ending() {
             busy.push("the session waits for its programs' windows to close".to_owned());
         }
-        busy
+        (busy, instance)
+    }
+
+    /// Whether all the stack's instance is busy with waits behind its server
+    /// (`InStep::on_server`).
+    fn stack_on_server(&self) -> bool {
+        self.reached_instance()
+            .is_some_and(|instance| instance.on_server)
     }
 
     fn stack_out_of_step(&self) -> Vec<String> {
@@ -1064,6 +1105,69 @@ impl RootShell {
     /// (`ask_close`).
     fn unsaved_here() -> bool {
         true
+    }
+
+    /// The root tells the stack's instance what happened to the app (`tell_lifecycle`), which
+    /// be-host runs no stack beside.
+    fn stack_lifecycle(_change: be_wasm_root_api::Lifecycle) {}
+}
+
+impl RootShell {
+    /// What `busy` names, in two parts: the rest, and what the stack's instance and the ops
+    /// awaited between the root's guests name, which may all wait behind the server.
+    fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
+        // The block stack's reasons are those of the stack the root reaches (`stack_busy`).
+        let (mut busy, mut behind) = match self.core.error.is_some() {
+            true => (Vec::new(), Vec::new()),
+            false => self.stack_busy(),
+        };
+        if self.root.is_some() && self.in_step.is_none() {
+            busy.push("the root has yet to say which block stack it reaches".to_owned());
+        }
+        busy.extend(be_host_runtime::busy());
+        busy.extend(Host::busy());
+        if let Some(root) = &self.root {
+            if let Some(why) = root.apps_unsettled() {
+                busy.push(format!("the root's apps are not settled: {why}"));
+            }
+            behind.extend(root.awaited(self.held.as_deref()));
+            // A sleep counts once it is due on the frame clock: until then it is a timer, which
+            // only time passing ends. On the page each worker keeps its own.
+            #[cfg(not(target_arch = "wasm32"))]
+            let now = self.clock_held.unwrap_or_else(Instant::now);
+            #[cfg(not(target_arch = "wasm32"))]
+            let due = root
+                .pending_sleeps()
+                .into_iter()
+                .filter(|at| *at <= now)
+                .count();
+            #[cfg(not(target_arch = "wasm32"))]
+            if due > 0 {
+                busy.push(format!(
+                    "{due} sleep(s) of the root's instances are due on the frame clock"
+                ));
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(why) = self.surfaces.busy(self.root.as_ref()) {
+            busy.push(format!("the root {}: {why}", self.app));
+        }
+        // An action taken on the root's tree (drive's reveal, a screen reader's) is handed over
+        // with the next frame: what it does is to come.
+        if self
+            .input
+            .iter()
+            .any(|taken| matches!(taken, Taken::Act(_)))
+        {
+            busy.push("the root has yet to take an action on its tree".to_owned());
+        }
+        for why in &self.owes {
+            busy.push(format!("the root {} owes a frame: {why}", self.app));
+        }
+        if self.painting && self.root.is_some() {
+            busy.push(format!("the root {} owes a painting", self.app));
+        }
+        (busy, behind)
     }
 }
 
@@ -1127,7 +1231,7 @@ impl beui::native::Program for RootShell {
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
-            be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+            Self::stack_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
             // The host's own stack seals in every hurried frame; the root, and through it the
             // stack's instance, is told once as a hurried stretch begins, since telling it each
             // frame would leave it something to hear every frame, so it never settles.
@@ -1147,7 +1251,12 @@ impl beui::native::Program for RootShell {
         self.relay_published();
         self.relay_file_dialogs();
         self.relay_data_reads();
+        self.relay_push_asks();
         self.core.frame();
+        // What the platform told of the device, to the stack the root reaches.
+        for change in self.core.take_told() {
+            self.tell_lifecycle(change);
+        }
         // The display settings' preferences (the theme among them) over the system's, as
         // be-host's own UI applies them (`Shell::update`): the root is told them as resolved.
         self.core.sync_ui_settings();
@@ -1275,58 +1384,18 @@ impl beui::native::Program for RootShell {
     /// it asked for, which drive tells apart itself. A painting drive asked for is owed until
     /// the root answers it.
     fn busy(&self) -> Vec<String> {
-        // The block stack's reasons are those of the stack the root reaches (`stack_busy`).
-        let mut busy = match self.core.error.is_some() {
-            true => Vec::new(),
-            false => self.stack_busy(),
-        };
-        if self.root.is_some() && self.in_step.is_none() {
-            busy.push("the root has yet to say which block stack it reaches".to_owned());
-        }
-        busy.extend(be_host_runtime::busy());
-        busy.extend(Host::busy());
-        if let Some(root) = &self.root {
-            if let Some(why) = root.apps_unsettled() {
-                busy.push(format!("the root's apps are not settled: {why}"));
-            }
-            busy.extend(root.awaited(self.held.as_deref()));
-            // A sleep counts once it is due on the frame clock: until then it is a timer, which
-            // only time passing ends. On the page each worker keeps its own.
-            #[cfg(not(target_arch = "wasm32"))]
-            let now = self.clock_held.unwrap_or_else(Instant::now);
-            #[cfg(not(target_arch = "wasm32"))]
-            let due = root
-                .pending_sleeps()
-                .into_iter()
-                .filter(|at| *at <= now)
-                .count();
-            #[cfg(not(target_arch = "wasm32"))]
-            if due > 0 {
-                busy.push(format!(
-                    "{due} sleep(s) of the root's instances are due on the frame clock"
-                ));
-            }
-        }
-        #[cfg(target_arch = "wasm32")]
-        if let Some(why) = self.surfaces.busy(self.root.as_ref()) {
-            busy.push(format!("the root {}: {why}", self.app));
-        }
-        // An action taken on the root's tree (drive's reveal, a screen reader's) is handed over
-        // with the next frame: what it does is to come.
-        if self
-            .input
-            .iter()
-            .any(|taken| matches!(taken, Taken::Act(_)))
-        {
-            busy.push("the root has yet to take an action on its tree".to_owned());
-        }
-        for why in &self.owes {
-            busy.push(format!("the root {} owes a frame: {why}", self.app));
-        }
-        if self.painting && self.root.is_some() {
-            busy.push(format!("the root {} owes a painting", self.app));
-        }
+        let (mut busy, behind) = self.busy_parts();
+        busy.extend(behind);
         busy
+    }
+
+    /// While the root reaches the stack's instance and all it is busy with waits behind its
+    /// server (`InStep::on_server`): every other reason is an op awaited between the root, its
+    /// apps and the instance, which once none of them has a step to run (`apps_unsettled`, among
+    /// the rest) waits on the instance in turn.
+    fn waits_on_outside(&self) -> bool {
+        let (rest, behind) = self.busy_parts();
+        rest.is_empty() && !behind.is_empty() && self.stack_on_server()
     }
 
     /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
@@ -1412,13 +1481,13 @@ impl beui::native::Program for RootShell {
         use be_wasm_root_api::Lifecycle;
         match change {
             beui::native::Lifecycle::Background => {
-                be_host_stack::lifecycle(Lifecycle::Background);
+                Self::stack_lifecycle(Lifecycle::Background);
                 self.tell_lifecycle(Lifecycle::Background);
             }
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
             | beui::native::Lifecycle::NetworkChanged => {
-                be_host_stack::lifecycle(Lifecycle::Foreground);
+                Self::stack_lifecycle(Lifecycle::Foreground);
                 self.tell_lifecycle(Lifecycle::Foreground);
             }
         }

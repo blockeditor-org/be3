@@ -179,8 +179,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   workspace opens, `stop`, which answers once what open blocks held is kept, the `saving`
   watch, and `core`, `ask-core` and `make-secret`). It answers those three from be-host-core's
   `StackState`, as be-host answers a root from its own, over the accounts in its own
-  `/data/accounts.sqlite3`, apart from be-host's, which are never handed over: after the switch
-  (plans/host_as_platform_adapter.md, step 4) be-host keeps none. From `start` until
+  `/data/accounts.sqlite3`, apart from be-host's, which are never handed over: natively under the
+  root be-host keeps none. From `start` until
   `stop` it runs the block stack itself for the account and organization the person has open
   (`InstanceCore::run`, as be-host's frame does), so the account's token and identity never
   leave it; a letter posted between its steps wakes it (`instance::Stack::executor`), and a

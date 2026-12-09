@@ -805,7 +805,8 @@ impl Serving {
             }
             Call::SetPushDevice { reply, on } => {
                 let answering = self.answering(instance, reply);
-                be_host_base::push_device::set(
+                host.set_push_device(
+                    instance,
                     on,
                     Box::new(move |set| answering.send_or_fail(set)),
                 );

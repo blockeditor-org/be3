@@ -246,20 +246,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-4. **The switch, natively.** be-root spawns the stack's instance at start where its host offers
-   `host.stack-start` (natively), calls `reach_instance`, and again for an instance spawned in
-   place of one that stopped; on a host that cannot (the web until step 6) it stays on
-   `Reach::Host`. be-host offers it natively always. The instance serves the root's editors as
-   be-host's `src/root/own_stack` does on the page, through
-   be-host-blocks (`child_status`, `dialogs`, `creations`, `stack_editors`), and the root holds
-   what it can (the previews' pictures, `children::pictures`; program windows' states,
-   `children::windows`).
-
-   Left: a login session's rest (`Platform::run_rest`, locked or idle, on mains power) and
-   be-host's lifecycle still go to `be_host_stack::set_rest` and `be_host_stack::lifecycle`,
-   which natively under the root no stack hears: the root should tell the instance them
-   (`tell-lifecycle`), as it tells it Hurried.
-
 6. **The switch on the web.** be-root reaches the instance on the page as natively: the page
    offers `host.stack-start` (as natively `RootShell::stack_start`, with the apps staged on the
    page), so be-root spawns it with the grants the page already lets it give (`page.rs`'s `load`;
@@ -279,7 +265,7 @@ Each step lands on its own.
    `instance_heard` arms, `run_stack_frame`'s, `root_session_pending`, `root_opens`,
    `root_closes` and `root_dialogs`. Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `src/root*`, `main.rs`), be-root.
 
-8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on steps 4 and 6. be-root holds
+8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on step 6. be-root holds
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
    `saving`, `ask-core`, `make-secret`, the editor calls, the block reads (`block-types`,
    `find-blocks`, `block-names`, `open-block`, `thumbnail`, `keep-thumbnail`), `host-view.stack`,
@@ -288,7 +274,7 @@ Each step lands on its own.
    instance serving them. Touches be-sdk-root, be-root, be-wasm-root-api, be-wasm-root-host,
    be-wasm-stack-api, be-host.
 
-9. **Smaller updates.** Depends on step 4. Within the instance the reader reads the worker's
+9. **Smaller updates.** Within the instance the reader reads the worker's
    `Seen` on its own thread, so the postcard handover and its diff (`seen::publish`, `Handover`)
    go for the guest; only native be-host's own stack keeps them until step 31b. Across to the root,
    `core-view` is built only when the stack or an area changed and is split into a watch per area,
@@ -302,14 +288,10 @@ Each step lands on its own.
    keystroke in a large text block are measured and do not grow with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
-10. **Without a UI.** Depends on step 4. An entry of the root that spawns only the stack
+10. **Without a UI.** An entry of the root that spawns only the stack
     and starts no surface, for Android's push (`device_push::receiving`, its RFC 8291 decryption
     moving into the stack) and background sync, run on Linux headless in a test; its memory is
-    measured and recorded here. With it an editor of the instance turns this device's pushes on or
-    off (`be3:account`'s push switch, be-host-blocks' `serving/services.rs` calling
-    `push_device::set`): the instance installs no `push_device::Handler`, so it answers that this
-    device cannot show notifications; the switch goes to the root and its host, which installs the
-    handler (the web's and Android's), as the platform services do. Android's receiver is
+    measured and recorded here. Android's receiver is
     compile-checked only. Under the root nothing writes be-host's own `accounts.sqlite3` any more,
     which Android's receiver (`android_push.rs`, `state_in`) still reads for the push keys and
     endpoint: they move to the instance's directory, which the receiver reads.
@@ -330,7 +312,7 @@ Each step lands on its own.
     joined docks (be-sdk-root's `children.rs`, be-sdk-app-host's `Docks`) place a new tab of a
     dock nested in a window the root floats, fix it there and move the test.
 
-14. **Own-UI host tests to the root: the rest.** Some may need step 4 first.
+14. **Own-UI host tests to the root: the rest.**
     - `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`: it passes under the root,
       but painted without a GPU (`BEUI_RENDERER=none`) the creation's dialog is cut off at the
       picker card's height before it grew to the dialog's (the "Choose file…" row shows, its
@@ -505,7 +487,7 @@ Each step lands on its own.
     - The frame clock measures no composite time under the root (`FrameClock::settle` is never
       called natively), so its deadline assumes the default.
     - Running Apps lists no runtime's surfaces, which the root does not know.
-    - Block Stack State shows `PANEL_NOT_DRAWN`: after step 4 its lines come from the instance.
+    - Block Stack State shows `PANEL_NOT_DRAWN`: its lines come from the instance natively.
 
 25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
     - `HostCore::warm_apps` runs only under the own UI, so no app is compiled ahead of its first

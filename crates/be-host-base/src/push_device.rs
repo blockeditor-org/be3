@@ -6,15 +6,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PushDevice {
-    #[default]
-    Unsupported,
-    Off,
-    On,
-    /// The person refused the permission to show notifications.
-    Denied,
-}
+/// Whether this device shows notifications, as the stack's instance hears it too
+/// (`Lifecycle::PushDevice`).
+pub use be_wasm_stack_api::PushDeviceState as PushDevice;
 
 /// Turns pushes on or off and answers with the browser's refusal as text.
 pub type Handler = Rc<dyn Fn(bool, Box<dyn FnOnce(Result<(), String>)>)>;

@@ -267,6 +267,14 @@ pub trait ServingHost {
     fn file_saver(&self, instance: EditorInstanceId) -> FileSaver;
     /// Opens a link in the person's browser, for the editor `instance`.
     fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String>;
+    /// Turns this device's notifications on or off for the editor `instance` (`be3:account`'s
+    /// push switch), which only the platform does: answered once done, or why not.
+    fn set_push_device(
+        &self,
+        instance: EditorInstanceId,
+        on: bool,
+        deliver: Box<dyn FnOnce(Result<(), String>)>,
+    );
     /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-stack's
     /// `discovery::read_data`): its listing for no `path`, else the file `path` among its files,
     /// or why not.

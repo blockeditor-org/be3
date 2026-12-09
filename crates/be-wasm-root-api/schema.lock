@@ -235,6 +235,10 @@ struct HostSaveFileArgs
 struct HostSavingArgs
   1 seen
 
+struct HostSetPushDeviceArgs
+  1 instance
+  2 on
+
 struct HostSetShellArgs
   1 instance
 
@@ -470,6 +474,7 @@ interface host
   62 close_window
   63 editor_asks
   64 read_data
+  65 set_push_device
 
 interface input
   1 deliver

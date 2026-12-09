@@ -540,6 +540,11 @@ struct Session {
     /// work on threads of their own) before the next, and what a pause runs does not depend on
     /// how fast they are.
     quiet: bool,
+    /// Whether all the program is busy with waits outside it (`Program::waits_on_outside`), a
+    /// server's answer, which a stopped clock's pause moves past as it would a quiet program:
+    /// its arrival comes when it comes, and the clock may be what ends it (a connection
+    /// declared lost).
+    outside: bool,
     /// While `synced` waits on a stopped clock: when the program's own timers for keeping in
     /// step next come due on it (`Program::in_step_due`), which the clock is moved to once the
     /// program is quiet.
@@ -587,6 +592,7 @@ impl Session {
             grabbed: Vec::new(),
             clock_stopped: false,
             quiet: true,
+            outside: false,
             in_step_due: None,
             unhurried: false,
             presents_late: false,
@@ -672,7 +678,7 @@ impl Session {
             ..
         }) = &self.active
             && self.clock_stopped
-            && self.quiet
+            && (self.quiet || self.outside)
         {
             let step = pause_step(until.saturating_duration_since(context.now()));
             context.advance_clock(step);
@@ -849,7 +855,9 @@ impl Session {
         };
         match &active.phase {
             Phase::Input { steps, .. } if !steps.is_empty() => Some(Duration::ZERO),
-            Phase::Pausing { .. } if stopped && self.quiet => Some(Duration::ZERO),
+            Phase::Pausing { .. } if stopped && (self.quiet || self.outside) => {
+                Some(Duration::ZERO)
+            }
             Phase::Pausing { .. } if stopped => None,
             Phase::Pausing { until } => Some(until.saturating_duration_since(now)),
             Phase::Syncing
@@ -890,6 +898,8 @@ impl Session {
             self.other_frames.entry(name).or_default().merge(times);
         }
         let mut busy = frame_busy(run, self.clock_stopped);
+        // Only the program's own reasons may wait outside it: a frame drive is owed never does.
+        self.outside = busy.is_empty() && frame.program.waits_on_outside();
         busy.extend(frame.program.busy());
         let out_of_step = match &self.active {
             Some(Active {
@@ -1147,7 +1157,7 @@ impl Session {
                     Some(Reply::Text(String::new()))
                 }
                 Phase::Pausing { until }
-                    if view.now >= *until && (quiet || !self.clock_stopped) =>
+                    if view.now >= *until && (quiet || self.outside || !self.clock_stopped) =>
                 {
                     Some(Reply::Text(String::new()))
                 }

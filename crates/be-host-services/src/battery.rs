@@ -1,5 +1,5 @@
 //! Whether the device runs on mains power, from UPower's `OnBattery` (org.freedesktop.UPower on
-//! the system bus), for work that waits until it costs no battery (`be_host_stack::Rest`). With
+//! the system bus), for work that waits until it costs no battery (`be_wasm_stack_api::Lifecycle::Rest`). With
 //! no system bus or no UPower it reports the device on power, at once.
 
 use std::ops::ControlFlow;
