@@ -285,12 +285,17 @@ faster by more threads is no cheaper there, and one that waits idle costs little
   unstable-options --report-time`.
 - **A cached test** keeps its output, `run-test` line included, so `./scripts/test //crates/x:test`
   reads what each of a crate's test targets cost without running them again.
-- **A whole verify.** `target/verify-events.json-lines` is buck2's event log of the last verify:
+- **A whole verify.** `target/verify-events.json-lines` is buck2's event log of the last verify's
+  main run (its fix round's and again round's are `verify-fix-events.json-lines` and
+  `verify-again-events.json-lines`, guides/buck2.md, What verify builds; each round sends a record
+  of its own, and `target/build-record.json` is the last one's):
   each `SpanEnd` with `ActionExecution` data names the action (its `key`'s owner and
   configuration, its `name`'s category), whether it was cached, and `execution_time_us`; summed
   by category and configuration, that says where the work went. `target/build-record.json`
   holds the critical path, each step with its queue time: when queue time is most of it, the
-  worker's slots were full and the wall time follows the total work.
+  worker's slots were full and the wall time follows the total work. A verify's wall time is its
+  rounds': the fix round's, about the cache and analysis when nothing needs fixing, the main
+  run's, and the again round's only when the main run accepted a painting.
 - **One rustc action.** A compile's CPU is not in the log, and `aquery` prints placeholder paths
   for a rustc action. To run one here:
   1. Append `compile_error!("measure");` to the crate's root source.

@@ -59,7 +59,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
         format!("be3.android_label={android_label}"),
     ];
     let (mut check, manifest) =
-        match verify::prepare(vec!["--thorough".to_owned()], &config, Some(target))? {
+        match verify::prepare(&["--thorough".to_owned()], None, &config, Some(target))? {
             Ok(prepared) => prepared,
             Err(code) => return Ok(code),
         };
