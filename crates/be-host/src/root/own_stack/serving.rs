@@ -642,8 +642,8 @@ pub(super) fn running(editors: &Editors) -> Vec<String> {
     be_host_blocks::child_status::running(
         editors
             .opened
-            .values()
-            .map(|opened| (&*opened.app, opened.block)),
+            .iter()
+            .map(|((instance, _), opened)| (*instance, &*opened.app, opened.block)),
     )
 }
 

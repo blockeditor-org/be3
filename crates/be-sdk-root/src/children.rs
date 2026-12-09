@@ -779,7 +779,7 @@ thread_local! {
 /// The app running the staged app `app`, spawned with `module` if none does, holding one more
 /// editor. One that stopped stays until the editors it held let go of it: an editor opened in
 /// it meanwhile fails too.
-fn reserve_app(
+pub(crate) fn reserve_app(
     app: String,
     module: String,
     extensions: Vec<String>,
@@ -804,7 +804,7 @@ fn reserve_app(
 }
 
 /// The app `app` holds one editor fewer: once it holds none it stops at the next settle.
-fn release_app(app: &Embedded) {
+pub(crate) fn release_app(app: &Embedded) {
     POOL.with_borrow_mut(|pool| {
         if let Some(pooled) = pool
             .apps
@@ -845,10 +845,23 @@ fn sweep_apps(embedding: &mut Embedding) {
 }
 
 /// What an editor's app is spawned with.
-struct SpawnWith {
-    surface: SurfaceSpec,
-    fonts: Rc<Fonts>,
-    now: Duration,
+pub(crate) struct SpawnWith {
+    pub(crate) surface: SurfaceSpec,
+    pub(crate) fonts: Rc<Fonts>,
+    pub(crate) now: Duration,
+}
+
+/// Embeds the session's app, which `Embedded::spawn_block` took from the pool, once: input
+/// routed to its screens, and to those of the children it runs, reaches it.
+pub fn embed_pooled(app: &Embedded, embedding: &mut Embedding) {
+    embed_app(app, embedding);
+}
+
+/// The session's editor, opened in `app` by `Embedded::spawn_block`, goes: the app holds one
+/// editor fewer, and stops once the children it runs went too (`Children::release` first).
+pub fn release_pooled(app: &Embedded, embedding: &mut Embedding) {
+    release_app(app);
+    sweep_apps(embedding);
 }
 
 impl Child {

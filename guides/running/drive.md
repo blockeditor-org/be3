@@ -141,7 +141,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   is a placeholder; a Wayland window paints what its program drew.
 - `overflows` lists what the window shows out of bounds, host and apps included.
 - `running` lists what the program runs (`Program::running`): under be-host's root, each editor
-  the root opened, as its app and block, which a test reads to see an editor closed.
+  the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
+  which a test reads to see an editor closed or which editors share an app.
 
 ## Targets
 
