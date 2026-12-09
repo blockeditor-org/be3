@@ -166,13 +166,18 @@ test (Rust, in process)
    be-wasm-gpu-host's `GENERATIONS` and `PRESENTS` and any other counter shared across instances,
    per instance or assigned at the barrier; GPU pipeline and map completions delivered by the
    scheduler, each recorded until delivered as a completion held (Settled, from the executor),
-   which busy names: nothing records them yet. Done when: staged apps that draw give the same trace one at a time and in parallel. Touches be-wasm-gpu-host, be-wasm-host,
+   which busy names: nothing records them yet. Done when: staged apps that draw give the same trace one at a time and in parallel, and
+   no GPU completion reaches a guest but through the scheduler, which `sim` relies on to tell
+   that nothing can answer a frame (be-wasm-root-host's `frame_in_rounds` passes the deadline,
+   then fails, once a round runs nothing). Touches be-wasm-gpu-host, be-wasm-host,
    be-wasm-sandbox-host.
 
 7. **Capabilities on the scheduler.**
    Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
    a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
-   8's server, each answer a completion the scheduler delivers. Done when: a test with
+   8's server, each answer a completion the scheduler delivers. Done when: every capability answer (a sleep, a socket's message, a fetch, a sandbox host's
+   answer to its guest) reaches a guest only through the scheduler, which `sim` relies on to tell
+   that nothing can answer a frame; and a test with
    be-wasm-capabilities-testing sleeps on the virtual clock, which only advancing wakes, and opens
    a socket that echoes through an in-memory peer. Touches be-wasm-host, be-sim.
 
@@ -196,7 +201,13 @@ test (Rust, in process)
    through it, as be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`
    does in be-host; and the stack's instance and a type module it spawns give the same trace one
    at a time and in parallel (their spawner, the stack, then steps between rounds, so
-   be-block-type-host's type-module test can compare the whole trace, not only what it comes to). Touches be-host,
+   be-block-type-host's type-module test can compare the whole trace, not only what it comes to).
+   be-wasm-root-host's tests then run under `sim` but those about wall time itself (a frame past
+   its deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
+   patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
+   test the native frame clock `sim` replaces; today one module runs under it
+   (`the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel`),
+   the rest native. Touches be-host,
    the new crates, be-sdk-root-testing.
 
 10. **be-root under the test host.**
