@@ -4,7 +4,7 @@ use super::*;
 fn be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_and_agents() {
     // An administrator's Members: a member's role changes (an administrator only of a
     // contact); removing one asks first, Escape keeping them and Remove removing them. Agents:
-    // Remove removes one.
+    // Remove removes one, and Escape waits while one is made.
     let server = server();
     let dev = server.account("Dev");
     let grace = server.account("Grace");
@@ -58,5 +58,23 @@ fn be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_a
     host.wait("Label value=\"Indexer\"");
     host.click("Button \"Remove agent\"");
     host.wait("Label value=\"No agents yet.\"");
+
+    // While one is being made, its credentials not to be lost, Escape leaves the dialog open
+    // until they come; then it closes them.
+    host.run(&["store", "hold"]);
+    host.click("#host.agents.name");
+    host.type_text("Crawler");
+    host.run(&["--no-settle", "key", "Enter"]);
+    host.run(&["--no-settle", "key", "Escape"]);
+    host.run(&["--no-settle", "pause", "500"]);
+    let waiting = host.tree();
+    assert!(
+        waiting.contains("Dialog \"Agents\"") && !waiting.contains("#host.agents.credentials"),
+        "Escape waits while the agent is made:\n{waiting}"
+    );
+    host.run(&["store", "now"]);
+    host.wait("#host.agents.credentials");
+    host.key("Escape");
+    host.gone("#host.agents.credentials");
     host.close();
 }
