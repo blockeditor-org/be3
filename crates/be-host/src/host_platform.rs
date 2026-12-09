@@ -37,10 +37,7 @@ pub(crate) struct Platform {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) login_session_mode: bool,
     pub(crate) desktop: bool,
-    /// Whether a root guest runs on the platform (root.rs): the host opens no editor of the
-    /// session's own, which the root embeds.
-    pub(crate) under_root: bool,
-    /// The host's writes to the display settings it applies itself under a root, until the
+    /// The host's writes to the display settings it applies itself, until the
     /// root's shell takes them at its next frame (`take_display_writes`) and sends them to the
     /// stack the root reaches.
     pub(crate) display_writes: Vec<DisplayWrites>,
@@ -106,7 +103,6 @@ impl Platform {
             #[cfg(not(target_arch = "wasm32"))]
             login_session_mode: false,
             desktop: false,
-            under_root: false,
             display_writes: Vec::new(),
             ui_settings: None,
             preferences: None,
@@ -596,20 +592,14 @@ impl Platform {
         self.display_round = None;
     }
 
-    /// Writes `writes` to the display settings: under a root, at its shell's next frame, to the
-    /// stack the root reaches (`drain_display_writes`); else to the display settings the host
-    /// holds, applying them at once.
+    /// Writes `writes` to the display settings at the root's shell's next frame, which applies
+    /// them and sends them to the stack the root reaches (`drain_display_writes`).
     pub(crate) fn write_display(&mut self, writes: DisplayWrites) {
-        match self.under_root {
-            true => {
-                self.display_writes.push(writes);
-                host::request_repaint();
-            }
-            false => self.display.commit(&self.host_state, writes),
-        }
+        self.display_writes.push(writes);
+        host::request_repaint();
     }
 
-    /// Applies the writes to the display settings queued under a root (`write_display`) at
+    /// Applies the writes to the display settings queued (`write_display`) at
     /// once, and sends them on to `instance` too while the
     /// root reaches the stack's instance, which holds them in the account's layers and has the
     /// host apply what it holds (`apply-settings`): a layer with no block keeps them on the
@@ -763,7 +753,6 @@ impl Platform {
         };
         fresh.desktop = self.desktop;
         fresh.login_session_mode = self.login_session_mode;
-        fresh.under_root = self.under_root;
         fresh._handoffs = self._handoffs.take();
         #[cfg(target_os = "linux")]
         {

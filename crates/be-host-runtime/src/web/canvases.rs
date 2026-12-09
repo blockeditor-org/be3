@@ -3,17 +3,15 @@ use be_lib_stable_hash::HashMap;
 use be_lib_layers::LayerId;
 use wasm_bindgen::JsCast;
 
-const LAYER: &str = "apps";
-/// Where a canvas goes that shows above the host's canvas: every one be-host's root page places.
-const ABOVE: &str = "layers";
+/// Where every canvas goes: `#layers`, above the host's canvas.
+const LAYERS: &str = "layers";
 
-/// Where a surface shows: a canvas for the layer `layer`, in `#layers` above the host's canvas
-/// (`above`; be-host's root page places every canvas there), styled by `style` (`canvas_style`).
+/// Where a surface shows: a canvas for the layer `layer`, in `#layers` above the host's canvas,
+/// styled by `style` (`canvas_style`).
 pub struct CanvasPlacement<S> {
     pub layer: LayerId,
     pub surface: S,
     pub style: String,
-    pub above: bool,
 }
 
 /// Whoever draws into the canvases a set of `Canvases` shows: be-host's root page (`?root=`),
@@ -62,7 +60,6 @@ struct Shown<S> {
     element: web_sys::HtmlCanvasElement,
     surface: S,
     style: String,
-    above: bool,
 }
 
 /// The canvases the root's frame shows in, on be-host's root page (`?root=`). A canvas keeps
@@ -108,7 +105,7 @@ impl<S: Copy + PartialEq> Canvases<S> {
             match self.shown.remove(&placement.layer) {
                 Some(shown) if shown.surface == placement.surface => {
                     let key = placement.layer;
-                    placed.insert(key, update(shown, placement, &mut failed));
+                    placed.insert(key, update(shown, placement));
                 }
                 Some(mut shown) => {
                     match drawer.retarget(shown.id, shown.surface, placement.surface) {
@@ -118,7 +115,7 @@ impl<S: Copy + PartialEq> Canvases<S> {
                             }
                             shown.surface = placement.surface;
                             let key = placement.layer;
-                            placed.insert(key, update(shown, placement, &mut failed));
+                            placed.insert(key, update(shown, placement));
                         }
                         None => {
                             self.hidden.push(shown);
@@ -138,7 +135,7 @@ impl<S: Copy + PartialEq> Canvases<S> {
                 .map(|at| left.swap_remove(at));
             let shown = match reused {
                 Some(shown) => shown,
-                None => match create(drawer, placement.surface, placement.above) {
+                None => match create(drawer, placement.surface) {
                     Ok(shown) => shown,
                     Err(error) => {
                         failed.push((placement.surface, error));
@@ -147,7 +144,7 @@ impl<S: Copy + PartialEq> Canvases<S> {
                 },
             };
             let key = placement.layer;
-            placed.insert(key, update(shown, placement, &mut failed));
+            placed.insert(key, update(shown, placement));
         }
         for mut shown in left {
             let hides = retained(shown.surface)
@@ -182,22 +179,8 @@ impl<S: Copy + PartialEq> Canvases<S> {
     }
 }
 
-/// Moves `shown` to `placement`: its element above or below the host's canvas, and its style.
-fn update<S: Copy>(
-    mut shown: Shown<S>,
-    placement: CanvasPlacement<S>,
-    failed: &mut Vec<(S, String)>,
-) -> Shown<S> {
-    if shown.above != placement.above {
-        // Moving a canvas keeps the offscreen canvas its drawer draws into.
-        match layer(placement.above) {
-            Ok(layer) => {
-                let _ = layer.append_child(&shown.element);
-                shown.above = placement.above;
-            }
-            Err(error) => failed.push((placement.surface, error)),
-        }
-    }
+/// Moves `shown` to `placement`: its style.
+fn update<S: Copy>(mut shown: Shown<S>, placement: CanvasPlacement<S>) -> Shown<S> {
     if shown.style != placement.style {
         let _ = shown.element.set_attribute("style", &placement.style);
         shown.style = placement.style;
@@ -208,13 +191,12 @@ fn update<S: Copy>(
 fn create<D: DrawsCanvases>(
     drawer: &D,
     surface: D::Surface,
-    above: bool,
 ) -> Result<Shown<D::Surface>, String> {
     thread_local! {
         static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }
     let failed = |_| "a canvas could not be made".to_owned();
-    let layer = layer(above)?;
+    let layer = layer()?;
     let document = web_sys::window()
         .and_then(|window| window.document())
         .ok_or("the page has no document")?;
@@ -235,7 +217,6 @@ fn create<D: DrawsCanvases>(
         element,
         surface,
         style: String::new(),
-        above,
     };
     match drawer.show(id, &shown.element, surface) {
         Ok(()) => Ok(shown),
@@ -246,14 +227,10 @@ fn create<D: DrawsCanvases>(
     }
 }
 
-fn layer(above: bool) -> Result<web_sys::HtmlElement, String> {
-    let id = match above {
-        true => ABOVE,
-        false => LAYER,
-    };
+fn layer() -> Result<web_sys::HtmlElement, String> {
     web_sys::window()
         .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id(id))
+        .and_then(|document| document.get_element_by_id(LAYERS))
         .and_then(|layer| layer.dyn_into().ok())
-        .ok_or_else(|| format!("the page has no #{id} element for apps to show in"))
+        .ok_or_else(|| format!("the page has no #{LAYERS} element for apps to show in"))
 }

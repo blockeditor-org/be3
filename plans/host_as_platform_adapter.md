@@ -274,15 +274,6 @@ Each step lands on its own.
       `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
-16. **Delete be-host's own UI: the rest.** `src/ui`, `src/compositor`, `HostCore`, `--own-ui`,
-    `?root=none`, the own UI's tests and be-host's Space tests are gone; be-host always runs a
-    root. What is left:
-    - What only the own UI called in shared crates goes: be-host-runtime's `input.rs` no longer
-      reads a file dropped on the window (the own UI landed none), and the rest of what only
-      `HostCore`, `src/ui` and `src/compositor` used in be-host-runtime, be-host-core,
-      be-host-blocks, be-host-base and beui.
-      What the root still uses moves to where the root needs it.
-    Touches be-host, be-host-runtime, be-host-core, be-host-blocks, be-host-base.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
@@ -300,7 +291,7 @@ Each step lands on its own.
     - A program window's tab sits at about (186,186) under the root
      (`be_root_lists_a_programs_window_on_the_desktop`) but sat at (154,154) under the own UI
      (`the_host_lists_a_programs_window_on_the_desktop`): not yet looked into. Find whether the
-     root's placement is right on its own terms, not by matching the own UI, which step 16 deletes.
+     root's placement is right on its own terms, not by matching the own UI, which is gone.
    - Add a test of a program window that minimized itself coming back from its chip.
 
 21. **What `be3:root` lacks for text and the clipboard.** be-wasm-root-api, be-wasm-root-host,
@@ -420,7 +411,7 @@ Each step lands on its own.
    `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
-   31b. **The block stack leaves be-host.** Depends on step 16. Delete be-host-stack's
+   31b. **The block stack leaves be-host.** Delete be-host-stack's
    native thread, tokio runtime, rustls, tungstenite and ureq path, its browser path (`web.rs`,
    `be-worker.js`, `be_worker_run`, `host_files.rs`'s keeper, which the stack's own files
    replace), be-host-runtime's `Forwarded` and block serving with be-host's own apps, and

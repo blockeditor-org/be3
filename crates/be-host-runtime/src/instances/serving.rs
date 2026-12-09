@@ -122,17 +122,18 @@ impl ServingHost for Outside {
         be_host_stack::discovery::read_data(app_id, path.as_deref(), deliver);
     }
 
-    fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker {
-        let picker = crate::picker_request(instance).unwrap_or_default();
+    /// The apps be-host runs itself open no picker.
+    fn picker(&self, _: EditorInstanceId) -> be_sdk_api::OpenPicker {
         be_sdk_api::OpenPicker {
-            filter: picker.filter,
-            parent: picker.parent,
-            sheet: picker.sheet,
+            filter: be_sdk_api::BlockFilter::default(),
+            parent: be_sdk_api::BlockLocation::Root,
+            sheet: false,
         }
     }
 
-    fn export_request(&self, instance: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
-        crate::export_request(instance)
+    /// Nor are they asked to export.
+    fn export_request(&self, _: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
+        None
     }
 
     fn page_origin(&self) -> String {

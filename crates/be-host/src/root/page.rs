@@ -403,7 +403,6 @@ impl Surfaces {
                 layer: layer.id,
                 surface: key,
                 style,
-                above: true,
             });
         }
         let retained = |key| match key {

@@ -379,8 +379,6 @@ stack's `editor-asks`):
   (power's `exit()` skips the question), where one with no programs asks. Done when: both ask.
 - beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
   borrowed as it fires. Done when: it prevents the unload then.
-- be-host's own UI picks the editor a close targets with `may_close`, beside
-  `placing::closed_by`. Done when: one rule, or with step 16.
 - No host test closes through drive with a root running and something unsaved. Done when: one
   answers the root's discard question and sees be-host exit.
 - `Root::stop_instance` is only used by a test: the host opens no editor in the root's apps since
@@ -461,9 +459,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
   carries a generation the answer must match.
 - The web answers every `offer-picture` with none, a round trip per present. Done when: the root
   knows whether its host passes pictures and asks only where it does.
-- be-host's own UI words a program window's status itself (`compositor/editors.rs`'s
-  `with_window`), apart from be-host-blocks' `child_status`. Done when: it goes with the own UI
-  (step 16).
 
 ## 70. Android under the root
 

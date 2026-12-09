@@ -119,41 +119,6 @@ pub enum EditorAction {
     },
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct PickerRequest {
-    pub filter: be_sdk_api::BlockFilter,
-    pub parent: be_sdk_api::BlockLocation,
-    pub sheet: bool,
-}
-
-impl Default for PickerRequest {
-    fn default() -> Self {
-        Self {
-            filter: be_sdk_api::BlockFilter::default(),
-            parent: be_sdk_api::BlockLocation::Root,
-            sheet: false,
-        }
-    }
-}
-
-thread_local! {
-    static PICKERS: std::cell::RefCell<be_lib_stable_hash::HashMap<EditorInstanceId, PickerRequest>> =
-        std::cell::RefCell::new(be_lib_stable_hash::HashMap::default());
-}
-
-fn picker_request(instance: EditorInstanceId) -> Option<PickerRequest> {
-    PICKERS.with(|pickers| pickers.borrow().get(&instance).cloned())
-}
-
-thread_local! {
-    static EXPORTS: std::cell::RefCell<be_lib_stable_hash::HashMap<EditorInstanceId, be_sdk_api::ExportRequest>> =
-        std::cell::RefCell::new(be_lib_stable_hash::HashMap::default());
-}
-
-fn export_request(instance: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
-    EXPORTS.with(|exports| exports.borrow().get(&instance).cloned())
-}
-
 pub(crate) struct CreationSlot<'a> {
     pub app: &'a AppManifest,
     pub block_types: &'a Arc<crate::AppCatalog>,
