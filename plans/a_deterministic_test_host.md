@@ -1,6 +1,6 @@
 # A deterministic test host
 
-Depends on: plans/host_as_platform_adapter.md step 4b for running be-root (step 10 here); the
+Depends on: plans/host_as_platform_adapter.md step 4 for running be-root (step 10 here); the
 steps before that need nothing from it.
 
 Two things, the first useful without the second:
@@ -81,7 +81,7 @@ What stays outside the executor:
   revisions, trees, summaries read again) count as out of step, not busy; `synced` stays a question the stack answers. A push
   stays `wait TEXT`.
 - **Native work be-host still does itself** until plans/host_as_platform_adapter.md moves it into
-  guests: the block stack until its step 4b, its own UI until step 16. Their lists stay until
+  guests: the block stack until its step 4, its own UI until step 16. Their lists stay until
   then. A native service the root calls is covered already: the root's op to it is open.
 - **What comes from outside the process:** Wayland and X11 programs, the OS. `pause` before a
   `shot`, as now.
@@ -219,7 +219,7 @@ test (Rust, in process)
    the new crates, be-sdk-root-testing.
 
 10. **be-root under the test host.**
-    Depends on: step 9; plans/host_as_platform_adapter.md step 4b.
+    Depends on: step 9; plans/host_as_platform_adapter.md step 4.
     The test host answers what be-root asks of `be3:root`, as be-host does natively without a
     block stack of its own: fonts, statistics, the lock, the clipboard, `open-page`, the settings
     it applies. `HostTest` starts either host, and crates/be-host-tests gains a group that runs on

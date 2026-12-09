@@ -493,7 +493,7 @@ pub fn reach_through(reach: Reach) {
     crate::headless::hear_through(reach);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too.
-    change_in_step(|relay| relay.epoch += 1);
+    change_in_step(|relay| relay.reach_epoch += 1);
     if HURRIED.get() {
         let reached = self::reach();
         be_wasm_ops::guest::spawn(async move {
@@ -1065,8 +1065,9 @@ struct InStepRelay {
     value: Option<StackInStep>,
     /// Whether the task relaying it runs.
     running: bool,
-    /// Counts each change of the reach, which starts the relay's watch afresh.
-    epoch: u64,
+    /// Counts each change of the reach, which starts the relay's watch, and `relay_closing`'s,
+    /// afresh.
+    reach_epoch: u64,
     /// What waits on it to change.
     wakers: Vec<Waker>,
 }
@@ -1103,7 +1104,7 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
 /// counting a change in the root's generations.
 fn publish_in_step(epoch: u64, instance: Option<InStep>) {
     change_in_step(|relay| {
-        if relay.epoch != epoch {
+        if relay.reach_epoch != epoch {
             return;
         }
         let generation = relay.value.as_ref().map_or(0, |value| value.generation);
@@ -1121,12 +1122,12 @@ fn publish_in_step(epoch: u64, instance: Option<InStep>) {
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change, and starts afresh as the reach changes (`InStepRelay::epoch`): none
+/// publishing each change, and starts afresh as the reach changes (`InStepRelay::reach_epoch`): none
 /// while it reaches its host, which reads its own stack itself.
 async fn relay_in_step() {
     loop {
-        let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.epoch));
-        let changed = move || until_in_step(move |relay| relay.epoch != epoch);
+        let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
+        let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
         let stack = match reach {
             Reach::Host => {
                 publish_in_step(epoch, None);
@@ -1183,8 +1184,8 @@ async fn relay_in_step() {
 pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     be_wasm_ops::guest::spawn(async move {
         loop {
-            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.epoch));
-            let changed = move || until_in_step(move |relay| relay.epoch != epoch);
+            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
+            let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
             let mut seen = 0;
             let mut session_closes = None;
             loop {
