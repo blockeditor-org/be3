@@ -1313,11 +1313,9 @@ impl StackState {
 }
 
 /// Whether the block stack this process runs is settled with nothing unsaved, as
-/// `StackState::keep_clean_mark` takes it: it has no work of its own (an edit not saved yet, a
-/// command or a type module under way); a request that only waits on the server is none.
+/// `StackState::keep_clean_mark` takes it (`be_host_stack::could_end_now`).
 pub fn stack_settled() -> bool {
-    be_host_stack::status().unsaved == 0
-        && (be_host_stack::busy(false).is_empty() || be_host_stack::busy_on_server(false))
+    be_host_stack::could_end_now()
 }
 
 #[cfg(test)]

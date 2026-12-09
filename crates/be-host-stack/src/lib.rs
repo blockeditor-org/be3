@@ -2054,6 +2054,20 @@ pub fn busy(hurried: bool) -> Vec<String> {
     reasons
 }
 
+/// Whether the block stack could end now without losing anything or ending its own work midway,
+/// which be-host-core's clean mark keeps (`stack_settled`): nothing unsaved or not yet in the
+/// device's journal, and no command, upload or graph load under way. A type module's step and a
+/// request that only waits on the server are none: each comes and goes all the time, and what
+/// either could lose is counted as unsaved. True when no stack runs.
+pub fn could_end_now() -> bool {
+    with_stack(|stack| {
+        let view = stack.view();
+        stack.pending() == 0 && view.uploading == 0 && !view.graph.loading() && view.undurable == 0
+    })
+    .unwrap_or(true)
+        && status().unsaved == 0
+}
+
 /// Whether everything the block store is busy with (`busy`) waits behind its server: a request
 /// the server has yet to answer, with the commands queued and the graph loading behind it, and
 /// no work of its own (a type module, the journal, an upload, the search, a task yet to start).
