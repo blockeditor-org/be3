@@ -35,7 +35,10 @@
 //!   One asking for the keyboard hands it to the child placed in it, else leaves it with the
 //!   screen of the view it hangs from, which takes it back once it closes; a press closes what
 //!   be-sdk-app-host's `anchored::dismissed_by_press` says (`input-batch.dismissed`), as be-host
-//!   does.
+//!   does. While one that blocks its owner shows (`anchored-placement.blocks-owner`, a menu or a
+//!   modal dialog), every layer placed within the view it hangs from takes no pointer and no
+//!   keyboard from a press, the view's own document shutting presses out itself
+//!   (`Root::blocked`).
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
 //!
@@ -481,6 +484,7 @@ impl Embedding {
                 !holding.iter().any(|app| app.follow_held(&event.input))
             });
         }
+        let blocked = self.blocked(window);
         self.dismiss_outside(window, &events);
         let lifted = self.lift();
         // Where the pointer is in each window, which files dragged there are over.
@@ -501,7 +505,8 @@ impl Embedding {
                 _ => None,
             };
             let raw = event.input.clone();
-            let delivered = self.windows.route(window, vec![event]);
+            let mut delivered = self.windows.route(window, vec![event]);
+            delivered.retain(|delivery| !(points(&delivery.input) && blocked.contains(&delivery.target)));
             let delivered = self.hand_intercepted(window, delivered, modifiers);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
@@ -593,6 +598,54 @@ impl Embedding {
                 }
             })
             .collect()
+    }
+
+    /// The layers in `window` a view an app anchored that blocks its owner
+    /// (`anchored-placement.blocks-owner`, a menu or a modal dialog) keeps the pointer from while
+    /// it shows: every layer placed within the view its chain hangs from, any number of levels
+    /// deep, as be-host's own UI covers that view's children while one is open. The view itself
+    /// still hears presses, which its document shuts out itself, a dimmed sheet's outside press
+    /// closing it; the anchored views take them as ever. Taken before a press closes the view,
+    /// so the press that closes it reaches nothing placed under it either; nor does a press
+    /// there give those layers the keyboard (`Root::drew`).
+    fn blocked(&self, window: Option<u64>) -> Vec<LayerId> {
+        self.blocked_in(self.windows.layers(window))
+    }
+
+    /// `blocked` among the layers `drawn` of one window.
+    fn blocked_in(&self, drawn: &[Layer]) -> Vec<LayerId> {
+        let mut owners = Vec::new();
+        for app in &self.apps {
+            for chain in anchored_chains(app.anchored()) {
+                let blocks = chain.views.iter().any(|view| {
+                    view.placement.blocks_owner
+                        && drawn.iter().any(|layer| layer.id == view.layer.id)
+                });
+                if blocks && let Some(screen) = app.screen_of(chain.editor, chain.parent) {
+                    owners.push(app.layer_id(screen));
+                }
+            }
+        }
+        let mut blocked: Vec<LayerId> = Vec::new();
+        // Each pass takes the layers the last placed: no deeper than there are layers.
+        for _ in 0..drawn.len() {
+            let placed: Vec<LayerId> = drawn
+                .iter()
+                .filter(|layer| {
+                    !blocked.contains(&layer.id)
+                        && !owners.contains(&layer.id)
+                        && layer.input.placer.is_some_and(|placer| {
+                            owners.contains(&placer) || blocked.contains(&placer)
+                        })
+                })
+                .map(|layer| layer.id)
+                .collect();
+            if placed.is_empty() {
+                break;
+            }
+            blocked.extend(placed);
+        }
+        blocked
     }
 
     /// Closes the anchored views a press in `window`'s `events` closes, as be-host does
@@ -1468,6 +1521,16 @@ impl Embedding {
     /// focus; the root's own surfaces are answered what they hear of these.
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let layers = self.encode_with_kept(&mut list);
+        // A press on what a view blocking its owner covers gives it no keyboard, as be-host's own
+        // UI's cover takes presses without moving the focus (`blocked`).
+        for window in &mut list.windows {
+            let blocked = self.blocked_in(&window.layers);
+            for layer in &mut window.layers {
+                if blocked.contains(&layer.id) {
+                    layer.input.focuses = false;
+                }
+            }
+        }
         let mut told = self.windows.drew(list);
         // A press handed to a child that took its placer's frame is replayed once it is drawn
         // at its new size.
@@ -1646,6 +1709,27 @@ fn app_surface(surface: Surface) -> Option<(u64, u32)> {
         }
         Surface::Root(_) | Surface::Host(_) => None,
     }
+}
+
+/// Whether `input` comes of a pointer, a finger or a pen over a layer (its moves, presses,
+/// scrolls and gestures), which a view blocking its owner keeps from it (`Root::blocked`).
+fn points(input: &input::Input) -> bool {
+    use input::Input;
+    matches!(
+        input,
+        Input::PointerMoved(_)
+            | Input::PointerRested(..)
+            | Input::PointerMotion(..)
+            | Input::PointerButton { .. }
+            | Input::ScrollStarted
+            | Input::Scroll(..)
+            | Input::ScrollEnded
+            | Input::Zoom(..)
+            | Input::Touchpad(..)
+            | Input::Touch { .. }
+            | Input::Pen { .. }
+            | Input::Predicted(..)
+    )
 }
 
 /// Whether `input` is a press, of a pointer, a finger or a pen (`Some(false)`), or Escape
