@@ -663,6 +663,17 @@ refusing one sealed about another organization, block or sender, or older than
 name its sender and block from the refs database alone, for a device that opens
 a push with the app closed (`be_host_stack::device_push`).
 
+Under a root the host's platform reaches the stack's instance for its pushes
+through the root (be-sdk-root's `relay_push`): it asks (`host.push-asks`) the
+server's key, to register or forget a browser's subscription, to keep a
+distributor's address (Android; the instance makes this device's keys, keeps
+them in its own directory and registers the endpoint), and to open a push
+received, opened by the browser (`ReceivedPush::Opened`) or sealed to the
+instance's keys (`Sealed`), each answered as the instance answers
+(`host.answer-push`). The root tells the host when to register again (the
+instance connected) or drop its subscription (no account left,
+`host.sync-push`, `relay_push_sync`).
+
 ## Saving and the outbox
 
 A save is a `be_block_client::Write` in two steps: `Peer::seal` writes the

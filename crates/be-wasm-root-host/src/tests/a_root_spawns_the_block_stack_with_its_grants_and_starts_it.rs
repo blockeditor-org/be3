@@ -11,7 +11,8 @@ use be_sdk_root_testing::{
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{
-    LayerSettings, Lifecycle, SettingsKind, SettingsLayer, SettingsWrite, StartConfig,
+    LayerSettings, Lifecycle, PushAnswer, PushAskKind, SettingsKind, SettingsLayer, SettingsWrite,
+    StartConfig,
 };
 
 use super::*;
@@ -302,6 +303,42 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         );
         assert!(root.tell_lifecycle(change), "the root takes {change:?}");
     }
+
+    // What the host's platform asks of the stack for this device's pushes reaches the instance
+    // through the root, and the instance's answers come back to the host: a local account has
+    // no server to ask the key of or to register the distributor's address with, and a body the
+    // instance cannot unseal shows nothing.
+    let key = root.ask_push(PushAskKind::Key);
+    let address = root.ask_push(PushAskKind::Address(Some(
+        "https://push.example.com/device".to_owned(),
+    )));
+    let opened = root.ask_push(PushAskKind::Open(be_wasm_stack_api::ReceivedPush::Sealed(
+        vec![3; 120],
+    )));
+    let mut answers = Vec::new();
+    until(
+        &mut root,
+        "the root answers the host's push asks as the instance answered them",
+        &mut |root: &mut Root| {
+            answers.extend(root.take_push_answers());
+            answers.len() == 3
+        },
+    );
+    answers.sort_by_key(|(id, _)| *id);
+    assert!(
+        matches!(
+            answers.as_slice(),
+            [
+                (k, PushAnswer::Key(Err(no_key))),
+                (a, PushAnswer::Done(Err(no_address))),
+                (o, PushAnswer::Shown(None)),
+            ] if (*k, *a, *o) == (key, address, opened)
+                // The instance's refusals, not the root's for reaching none.
+                && !no_key.contains("reaches no")
+                && !no_address.contains("reaches no")
+        ),
+        "{answers:?}"
+    );
 
     let applied = |theme_now: ThemeKind| {
         move |root: &mut Root| {

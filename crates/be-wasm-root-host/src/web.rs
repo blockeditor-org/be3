@@ -636,15 +636,38 @@ impl Root {
 
     /// The switches of the device's notifications the root asked for since the last call
     /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
-    /// (`answer_push_ask`).
-    pub fn take_push_asks(&self) -> Vec<(u64, bool)> {
-        self.shared.core.borrow_mut().take_push_asks()
+    /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the
+    /// host's platform asks: answered by the id this answers with (`take_push_answers`). If the
+    /// root waits on it, it is stepped for it.
+    pub fn ask_push(&self, ask: be_wasm_root_api::PushAskKind) -> u64 {
+        let (id, waited) = self.shared.core.borrow_mut().ask_push(ask);
+        if waited {
+            ring(self.shared.id);
+        }
+        id
+    }
+
+    /// How the root answered the host's push asks since the last call (`host.answer-push`), by
+    /// their ids, oldest first.
+    pub fn take_push_answers(&self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+        self.shared.core.borrow_mut().take_push_answers()
+    }
+
+    /// What the root told the host to do of its pushes since the last call (`host.sync-push`),
+    /// oldest first.
+    pub fn take_push_syncs(&self) -> Vec<be_wasm_root_api::PushSync> {
+        self.shared.core.borrow_mut().take_push_syncs()
+    }
+
+    /// (`answer_push_device`).
+    pub fn take_push_device_asks(&self) -> Vec<(u64, bool)> {
+        self.shared.core.borrow_mut().take_push_device_asks()
     }
 
     /// Answers the switch `id` with how the host did it. If the root waits on it, it is stepped
     /// for it.
-    pub fn answer_push_ask(&self, id: u64, set: Result<(), String>) {
-        if self.shared.core.borrow_mut().answer_push_ask(id, set) {
+    pub fn answer_push_device(&self, id: u64, set: Result<(), String>) {
+        if self.shared.core.borrow_mut().answer_push_device(id, set) {
             ring(self.shared.id);
         }
     }

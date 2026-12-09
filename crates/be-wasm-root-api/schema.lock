@@ -59,6 +59,10 @@ struct HostAnswerDisplayArgs
   1 round
   2 keep
 
+struct HostAnswerPushArgs
+  1 id
+  2 answer
+
 struct HostApplySettingsArgs
   1 kind
   2 held
@@ -224,6 +228,8 @@ struct HostPickFileArgs
 struct HostProgramEditorsArgs
   1 seen
 
+struct HostPushAsksArgs
+
 struct HostReadDataArgs
   1 instance
   2 path
@@ -265,6 +271,9 @@ struct HostStatistics
 
 struct HostStatisticsArgs
   1 seen
+
+struct HostSyncPushArgs
+  1 sync
 
 struct HostTellEditorArgs
   1 instance
@@ -376,6 +385,26 @@ struct ProgramWindows
   1 generation
   2 windows
 
+enum PushAnswer
+  1 Key
+  2 Done
+  3 Shown
+
+struct PushAsk
+  1 id
+  2 ask
+
+enum PushAskKind
+  1 Key
+  2 Register
+  3 Unregister
+  4 Address
+  5 Open
+
+enum PushSync
+  1 Again
+  2 NoAccounts
+
 struct StackInStep
   1 generation
   2 instance
@@ -475,6 +504,9 @@ interface host
   63 editor_asks
   64 read_data
   65 set_push_device
+  66 push_asks
+  67 answer_push
+  68 sync_push
 
 interface input
   1 deliver
