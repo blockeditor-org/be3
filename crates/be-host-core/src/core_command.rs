@@ -168,7 +168,10 @@ impl StackState {
     }
 
     /// Shows the accounts to choose from, none signed in until one is.
+    /// Leaves the account signed in for the accounts, and stops asking it to sign in again: the
+    /// question of an account left is moot.
     pub fn choose_account(&mut self) {
+        self.reauth = None;
         self.signed_in = false;
         if let Err(error) = self.store.clear_active_account() {
             self.book.error = Some(error.to_string());
@@ -207,7 +210,7 @@ impl StackState {
         if let Some(account) = self.reauth.take().map(|reauth| reauth.account) {
             self.log_out_account(&account);
         }
-        self.close_reauth();
+        self.choose_account();
     }
 
     pub fn reload_organizations(&mut self) {

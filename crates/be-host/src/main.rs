@@ -785,7 +785,7 @@ fn stack_command(stack: &mut StackState, command: UiCommand) {
         UiCommand::RetryAccount => stack.retry_account(),
         UiCommand::ReauthSubmit => stack.begin_reauth_request(),
         UiCommand::ReauthLogOut => stack.reauth_log_out(),
-        UiCommand::ReauthClose => stack.close_reauth(),
+        UiCommand::ReauthClose => stack.choose_account(),
         UiCommand::ReloadOrganizations => stack.reload_organizations(),
         UiCommand::OpenOrganization(id) => {
             stack.open_listed(id);
