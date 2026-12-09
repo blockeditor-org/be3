@@ -388,3 +388,21 @@ Left from plans/a_deterministic_test_host.md's server in process (be-server's `l
 - `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
   moment, and a timer that falls due during the final park waits for the next settle. Done when:
   it steps from timer to timer, with a test.
+
+## 69. The root's editors, served from be-host-blocks
+
+Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `dialogs`,
+`artifacts`, `child_status`; be-host's `editors.rs`, `root/serving.rs`):
+- `dialogs::exporting` moves on to the next app when a type's first editor lacks the exporter,
+  where `artifacts::artifact_editor` fails. Done when: one rule for both.
+- be-host's artifact error says "these blocks are not exported as …" without the type's display
+  name (`artifacts.rs`). Done when: it names the type again.
+- `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
+  be-host-blocks. Done when: callers call be-host-blocks, or they go with `serving.rs`.
+- `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
+  one into the other. Done when: one type.
+- be-host's creation commit keeps the first `CommitChild` of a batch rather than the last. Done
+  when: the last, as the instance does, or one shared rule.
+- be-root's `run_stack` respawns an instance that ran 30 s or more; nothing can stop the instance
+  from a host test. Done when: a be-sdk-root-testing key makes the instance trap, and a host
+  test sees one respawn.
