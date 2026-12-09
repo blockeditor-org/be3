@@ -310,10 +310,6 @@ Each step lands on its own.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
-    - Of what the core asks of its window (`host::finish`), `RootShell` hands on only `copied` and
-      `close`: repaints, a paste, the pointer grab, full screen, file picks and unsent saves are
-      dropped, and a pick's slot dropped leaves the app's pick unanswered
-      (be-host-blocks' `serving/services.rs`).
     - A program window's tab sits at about (186,186) under the root
      (`be_root_lists_a_programs_window_on_the_desktop`) but sat at (154,154) under the own UI
      (`the_host_lists_a_programs_window_on_the_desktop`): not yet looked into. Find whether the

@@ -238,6 +238,27 @@ pub(crate) fn begin(context: &beui::native::Context) {
     be_host_runtime::begin_host_frame(frame);
 }
 
+/// Reads the clipboard for each paste an editor asked for in a frame (`host::request_paste`):
+/// for its view with the keyboard, in the formats that view takes, handed to it at the next
+/// frame's start only if it still has the keyboard (`be_host_runtime::paste_into`, in `begin`),
+/// never to whatever has the focus once the read lands.
+pub(crate) fn read_pastes(context: &beui::native::Context, pastes: Vec<host::PasteAsk>) {
+    for ask in pastes {
+        let Some((screen, formats)) = be_host_runtime::paste_formats(&ask.app_id, ask.instance)
+        else {
+            continue;
+        };
+        if formats.is_empty() {
+            continue;
+        }
+        context.requests().read_clipboard(formats, move |item| {
+            if let Some(item) = item {
+                WAITING.with(|waiting| waiting.borrow_mut().pasted.push((ask, screen, item)));
+            }
+        });
+    }
+}
+
 /// Opens the file dialogs asked for in a frame (`host::pick_file`, `host::save_file`), each
 /// answered at the start of the frame after the person closes it (`begin`): be-host's own apps'
 /// editors', a root's editors' it serves, and the root's for the stack's instance's.

@@ -328,11 +328,11 @@ pub fn deliver() {
 
 #[derive(Default)]
 pub struct Output {
-    pub fullscreen: Option<bool>,
     pub copied: Option<CopiedClip>,
     pub file_picks: Vec<(FileFilter, PickSlot)>,
     /// The editors that asked for a paste in this frame, in order.
     pub pastes: Vec<PasteAsk>,
+    /// Whether an instance the runtime serves now grabs the pointer, once that changes.
     pub grab: Option<bool>,
     pub repaint: bool,
     pub repaint_after: Option<Duration>,
@@ -519,10 +519,6 @@ pub fn opens_windows() -> bool {
 
 pub fn preferences() -> be_sdk_api::Preferences {
     with(|host| host.preferences)
-}
-
-pub fn set_fullscreen(fullscreen: bool) {
-    with(|host| host.output.fullscreen = Some(fullscreen));
 }
 
 pub fn set_grab(grab: bool) {
