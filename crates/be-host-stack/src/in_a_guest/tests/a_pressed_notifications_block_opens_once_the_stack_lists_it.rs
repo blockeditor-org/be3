@@ -1,5 +1,5 @@
-use be_wasm_stack_api::{StagedApp, StartConfig};
 use be_wasm_stack_api::stack::embed as stack;
+use be_wasm_stack_api::{StagedApp, StartConfig};
 
 use super::*;
 

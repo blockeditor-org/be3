@@ -644,9 +644,7 @@ impl Stack {
                 continue;
             }
             let running = crate::running_organization() == Some(pressed.organization);
-            let listed = running
-                .then(|| crate::node(pressed.block))
-                .flatten();
+            let listed = running.then(|| crate::node(pressed.block)).flatten();
             if let Some(node) = listed {
                 self.0.editors.borrow_mut().open_block(
                     None,
@@ -665,7 +663,7 @@ impl Stack {
             }
             if now >= pressed.until {
                 let _ = pressed.reply.send(Err(
-                    "the notification's block did not open in time".to_owned(),
+                    "the notification's block did not open in time".to_owned()
                 ));
                 answered = true;
                 continue;
@@ -943,7 +941,11 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn open_pushed(&self, organization: [u8; 16], block: [u8; 16]) -> LocalFuture<Result<(), String>> {
+    fn open_pushed(
+        &self,
+        organization: [u8; 16],
+        block: [u8; 16],
+    ) -> LocalFuture<Result<(), String>> {
         let (reply, answer) = oneshot::channel();
         self.0.pressed.borrow_mut().push(Pressed {
             organization: Uuid::from_bytes(organization),

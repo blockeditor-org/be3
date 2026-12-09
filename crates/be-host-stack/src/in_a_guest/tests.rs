@@ -13,6 +13,7 @@ use be_wasm_host::{
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
 mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root;
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
+mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
 mod the_stacks_instance_acts_on_each_change_of_the_apps_it_is_told;
 mod the_stacks_instance_answers_a_secret_its_core_hands_over_in_a_later_step;
 mod the_stacks_instance_finds_blocks_for_quick_open;
@@ -267,4 +268,3 @@ fn start_and_open(served: &mut Served, config: be_wasm_stack_api::StartConfig) {
         seen = view.generation;
     }
 }
-mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
