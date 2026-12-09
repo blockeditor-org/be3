@@ -199,8 +199,8 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   to it (`fitted`), except a `WindowLevel::Fullscreen` window (the dock's fullscreen), which covers
   the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
   where its grip can be reached follows the pointer on a rubber band, and let go, springs back from
-  there at the speed it was moving (`desktop.rs`, `Spring`); be-host's own window springs the
-  windows it carries itself (`carried`). Keeping only changes where a window shows
+  there at the speed it was moving (be-sdk-root's `floating::Sprung`, on be-lib-motion's `Band`);
+  a move or resize follows only the pointer that pressed the window. Keeping only changes where a window shows
   (`Stacked::show_at`), never where it is wanted (`Stacked::wanted`, set by the user's and the app's
   moves): a window pushed in by a smaller or unplugged display goes back once there is room. Its
   `host-place` is the wanted place, which the dock saves with the window (`dock-window.placed`) and
