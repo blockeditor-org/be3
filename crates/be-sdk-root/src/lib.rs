@@ -1212,8 +1212,7 @@ impl Embedding {
             let placing = Placing {
                 title: None,
                 area: layer.bounds(),
-                origin: layer.transform.origin().to_vec2(),
-                scale: layer.transform.across().length(),
+                transform: graft_transform(&layer.transform),
             };
             // One the tree held no frame before is sent whole: the host's tree let its nodes go.
             let left_out = !before.contains(&layer.surface);
@@ -1649,6 +1648,20 @@ pub fn ime_in_window(area: ImeArea, raster: f32, layer: &Layer) -> ImeArea {
         cursor: pixels(area.cursor),
         ..area
     }
+}
+
+/// A layer's transform, from its surface's pixels to the window's points, as an accessibility
+/// tree's: a turned layer's tree is turned with it.
+fn graft_transform(transform: &be_lib_layers::Affine) -> be_sdk_api::accesskit::Affine {
+    let be_lib_layers::Affine {
+        xx,
+        xy,
+        yx,
+        yy,
+        x,
+        y,
+    } = *transform;
+    be_sdk_api::accesskit::Affine::new([xx, xy, yx, yy, x, y].map(f64::from))
 }
 
 /// A frame the root drew, as `Embedding::drew` takes it.

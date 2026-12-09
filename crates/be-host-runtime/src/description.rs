@@ -103,8 +103,10 @@ pub fn describe(context: &beui::native::Context) {
                 Placing {
                     title,
                     area: rect.intersect(clip),
-                    origin: rect.min.to_vec2(),
-                    scale: zoom,
+                    transform: be_sdk_api::accesskit::Affine::translate((
+                        rect.min.x.into(),
+                        rect.min.y.into(),
+                    )) * be_sdk_api::accesskit::Affine::scale(zoom.into()),
                 },
                 described.focused,
                 !context.accessibility().known(document),

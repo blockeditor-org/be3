@@ -72,7 +72,7 @@ use std::{
 
 use crate::camera::{CameraSpec, PlacedPanner};
 use be_lib_geometry::{Rect, pos2};
-use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
+use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
@@ -3076,7 +3076,7 @@ impl Children {
         let mut over = Vec::new();
         // Where children that take input are, in the placer's pixels, each with the occluders
         // that hide it, where the placer is hit still.
-        let mut holes: Vec<(Rect, Vec<Rect>)> = Vec::new();
+        let mut holes: Vec<Hole> = Vec::new();
         let placed_in = |editor: EditorInstanceId, view: ViewId| {
             (editor, view) == (screen.instance, screen.view)
         };
@@ -3180,27 +3180,17 @@ impl Children {
                 (false, false) => Area::Nowhere,
             };
             if active && !framing && placement.layer == ChildLayer::Below {
-                // A child placed to fit takes the presses only where it took room; a turned
-                // one, the upright bounds of its place.
+                // A child placed to fit takes the presses only where it took room.
                 let room = child.fitted().map_or(placement.rect.size(), |room| {
                     be_lib_geometry::vec2(room.width, room.height)
                 });
-                let swept = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0))
-                    .bounds(Rect::from_min_size(pos2(0.0, 0.0), room));
-                let hole = hole(
-                    &ChildPlacement {
-                        rect: swept,
-                        ..placement.clone()
-                    },
-                    pixels,
-                    layer.clip,
-                );
-                let occluders = child
+                let mut hole = hole(placement, room, pixels, layer.clip);
+                hole.occluders = child
                     .occluders
                     .iter()
                     .map(|occluder| scaled(*occluder, pixels))
                     .collect();
-                holes.push((hole, occluders));
+                holes.push(hole);
             }
             let into = match (framing, placement.layer) {
                 (false, ChildLayer::Below) => &mut below,
@@ -3238,7 +3228,7 @@ impl Children {
                 shown_panel.input.hit = Area::Nowhere;
             }
             if active && placement.layer == ChildLayer::Below {
-                holes.push((hole(placement, pixels, layer.clip), Vec::new()));
+                holes.push(hole(placement, placement.rect.size(), pixels, layer.clip));
             }
             match placement.layer {
                 ChildLayer::Below => below.push(shown_panel),
@@ -3270,7 +3260,7 @@ impl Children {
                 .intersect(shown);
             let active = takes_input(placement.mode);
             if active && placement.layer == ChildLayer::Below {
-                holes.push((hole(placement, pixels, layer.clip), Vec::new()));
+                holes.push(hole(placement, placement.rect.size(), pixels, layer.clip));
             }
             let shown_window = Layer {
                 id: place.layer(),
@@ -3328,7 +3318,7 @@ impl Children {
             body.clip = body.clip.intersect(from_window.bounds(clip));
             body.input.placer = Some(layer.id);
             if placement.layer == ChildLayer::Below {
-                holes.push((hole(placement, pixels, layer.clip), Vec::new()));
+                holes.push(hole(placement, placement.rect.size(), pixels, layer.clip));
             }
             let request = tab_screen(screen, editor, ask, false);
             let into = match placement.layer {
@@ -3337,7 +3327,7 @@ impl Children {
             };
             owner.nested.borrow().layers(&request, body, into);
         }
-        layer.input.hit = placer_hit(std::mem::take(&mut layer.input.hit), layer.size, holes);
+        layer.input.holes.extend(holes);
         layers.extend(below);
         layers.push(layer);
         layers.extend(over);
@@ -3378,43 +3368,18 @@ fn framing_hit(
 }
 
 /// The part of its placer's layer, in its pixels (`pixels` a point), that a child placed as
-/// `placement` takes the presses of: what shows of it, within its clip and the placer's
-/// `clip`. Presses on the rest, where the child is clipped away, stay its placer's.
-fn hole(placement: &ChildPlacement, pixels: f32, clip: Rect) -> Rect {
-    let shows = placement.rect.intersect(placement.clip);
-    Rect::from_min_max(
-        pos2(shows.min.x * pixels, shows.min.y * pixels),
-        pos2(shows.max.x * pixels, shows.max.y * pixels),
-    )
-    .intersect(clip)
-}
-
-/// Where a placer's layer `size` pixels big, hit where `hit` says as its own placer shows it, is
-/// hit with `holes` (in its pixels) where children that take input are, each with the occluders
-/// placed after its child, which hide it: as be-host-runtime's holes say, where `hit` is but
-/// where some hole is and none of its own occluders are. A child taking its placer's frame
-/// keeps leaving where its placer's world shows to its placer (`framing_hit`).
-fn placer_hit(hit: Area, size: (u32, u32), holes: Vec<(Rect, Vec<Rect>)>) -> Area {
-    if holes.is_empty() {
-        return hit;
+/// `placement` takes the presses of: its place, `room` big from its top left and turned as it
+/// is drawn (`placed_transform`), within its clip and the placer's `clip`. Presses on the rest,
+/// where the child is clipped away, stay its placer's, and so do those on the occluders placed
+/// after it, which hide it, as be-host-runtime's holes say: the caller adds those.
+fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, clip: Rect) -> Hole {
+    let to_pixels = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0))
+        .then(&Affine::scaling(pixels));
+    Hole {
+        corners: to_pixels.corners(Rect::from_min_size(pos2(0.0, 0.0), room)),
+        clip: scaled(placement.clip, pixels).intersect(clip),
+        occluders: Vec::new(),
     }
-    let hit = match hit {
-        Area::Whole => vec![Rect::from_min_max(
-            pos2(0.0, 0.0),
-            pos2(size.0 as f32, size.1 as f32),
-        )],
-        Area::Region(rects) => rects,
-        Area::Nowhere => return Area::Nowhere,
-    };
-    let cut: Vec<Rect> = holes
-        .into_iter()
-        .flat_map(|(hole, occluders)| hole.subtract(&occluders))
-        .collect();
-    Area::Region(
-        hit.into_iter()
-            .flat_map(|rect| rect.subtract(&cut))
-            .collect(),
-    )
 }
 
 /// The occluders of `placements` that hide its child `index`: those placed after it, as

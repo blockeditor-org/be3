@@ -1,4 +1,4 @@
-use be_lib_geometry::{pos2, vec2};
+use be_lib_geometry::{Vec2, pos2, vec2};
 use be_sdk_api::accesskit::{Tree, TreeId};
 
 use super::*;
@@ -48,8 +48,7 @@ fn placing(title: Option<&str>, origin: Vec2) -> Placing<'_> {
     Placing {
         title,
         area: Rect::from_min_size(pos2(origin.x, origin.y), vec2(200.0, 100.0)),
-        origin,
-        scale: 1.0,
+        transform: Affine::translate((origin.x.into(), origin.y.into())),
     }
 }
 

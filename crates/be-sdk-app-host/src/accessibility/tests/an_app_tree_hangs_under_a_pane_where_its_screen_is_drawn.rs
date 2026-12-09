@@ -18,8 +18,7 @@ fn an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn() {
         Placing {
             title: Some("Checklist"),
             area,
-            origin: vec2(100.0, 50.0),
-            scale: 2.0,
+            transform: Affine::translate((100.0, 50.0)) * Affine::scale(2.0),
         },
         true,
         true,
@@ -67,8 +66,7 @@ fn an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn() {
         Placing {
             title: Some("Checklist"),
             area,
-            origin: vec2(100.0, 50.0),
-            scale: 2.0,
+            transform: Affine::translate((100.0, 50.0)) * Affine::scale(2.0),
         },
         false,
         false,
