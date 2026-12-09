@@ -425,6 +425,12 @@ impl Root {
         self
     }
 
+    /// Whether the page has the browser's share sheet (`host.share-sheet`, `navigator.share`),
+    /// as its window's runner finds before each frame: false until set.
+    pub fn set_share_sheet(&self, sheet: bool) {
+        self.shared.core.borrow_mut().share_sheet = sheet;
+    }
+
     /// Asks the root what its own surfaces painted, which it answers as it steps through the
     /// next frame (`take_paintings`). A root that stopped says why.
     pub fn ask_paintings(&self) -> Result<(), String> {
@@ -815,6 +821,12 @@ impl Root {
     /// richest first, each be-lib-ui-types' `ClipItem` in be-wasm-ops' encoding.
     pub fn take_copies(&self) -> Vec<Vec<Vec<u8>>> {
         self.shared.core.borrow_mut().take_copies()
+    }
+
+    /// What the root shared since the last call (`host.share`), oldest first: each clip's items
+    /// as `take_copies`' are, for the browser's share sheet.
+    pub fn take_shares(&self) -> Vec<Vec<Vec<u8>>> {
+        self.shared.core.borrow_mut().take_shares()
     }
 
     /// The pastes the root asked for since the last call (`host.paste`), oldest first: each its

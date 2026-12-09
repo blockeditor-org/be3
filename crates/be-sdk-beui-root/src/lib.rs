@@ -79,6 +79,8 @@ struct Shared {
     clock: Cell<(Duration, Duration)>,
     /// Whether the host delivers the paste shortcut as a paste itself (`host.paste-shortcut`).
     paste_shortcut: Cell<bool>,
+    /// Whether the host has the platform's share sheet (`host.share-sheet`).
+    share_sheet: Cell<bool>,
     /// The person's preferences as the host resolved them last (`frame-request.preferences`).
     preferences: Cell<Preferences>,
 }
@@ -134,6 +136,7 @@ impl BeuiRoot {
             epoch: real.checked_sub(time).unwrap_or(real),
             clock: Cell::new((time, wall_clock)),
             paste_shortcut: Cell::new(false),
+            share_sheet: Cell::new(false),
             preferences: Cell::new(Preferences::default()),
         })))
     }
@@ -149,6 +152,12 @@ impl BeuiRoot {
     /// it. False until set.
     pub fn set_paste_shortcut(&self, delivers: bool) {
         self.0.paste_shortcut.set(delivers);
+    }
+
+    /// Whether the host has the platform's share sheet, as its `host.share-sheet` answers: then
+    /// a document shows its Share controls (beui's `use_share_sheet`). False until set.
+    pub fn set_share_sheet(&self, sheet: bool) {
+        self.0.share_sheet.set(sheet);
     }
 
     /// The host's clocks for the frame being drawn: the frame clock's `time` and the wall
@@ -299,13 +308,16 @@ fn rendered_whole(clip: Clip, done: impl FnOnce(Vec<ClipItem>) + 'static) {
 }
 
 /// The surface's window, whose platform is the root's host: a copy and a paste go to the host's
-/// clipboard through `be3:root` (`host.copy`, `host.paste`), and the host shows the platform's
+/// clipboard through `be3:root` (`host.copy`, `host.paste`), a share to its share sheet
+/// (`host.share`), and the host shows the platform's
 /// input method and keyboard where the root says the focused field is (`frame-done`'s `ime`,
 /// from `BeuiSurface::ime`). Choosing and saving files are the platform's own dialogs, which
 /// `be3:root` does not carry yet, so the default answers that they are unavailable.
 struct Window {
     /// Whether the host delivers the paste shortcut as a paste itself.
     paste_shortcut: bool,
+    /// Whether the host has the platform's share sheet.
+    share_sheet: bool,
 }
 
 impl PlatformServices for Window {
@@ -333,6 +345,24 @@ impl PlatformServices for Window {
                 let _ = host::copy(items).await;
             });
         });
+    }
+
+    /// Hands the clip whole (`rendered_whole`) to the host's share sheet (`host.share`).
+    fn share(&mut self, clip: Clip) {
+        rendered_whole(clip, |items| {
+            if items.is_empty() {
+                return;
+            }
+            let items: Vec<Vec<u8>> = items.iter().map(be_wasm_ops::encode).collect();
+            be_wasm_ops::guest::spawn(async move {
+                // A host that cannot hear it has stopped, which the root hears from its frames.
+                let _ = host::share(items).await;
+            });
+        });
+    }
+
+    fn has_share_sheet(&self) -> bool {
+        self.share_sheet
     }
 
     /// Asks the host for the first of `formats` its clipboard holds; the answer reaches the
@@ -561,6 +591,7 @@ impl BeuiSurface {
             .system_preferences(self.root.0.preferences.get().into());
         let mut window = Window {
             paste_shortcut: self.root.0.paste_shortcut.get(),
+            share_sheet: self.root.0.share_sheet.get(),
         };
         let frame = self.runner.frame(&mut window, SafeArea::default());
         self.runner.present();

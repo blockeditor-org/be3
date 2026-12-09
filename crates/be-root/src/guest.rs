@@ -603,6 +603,8 @@ impl Root {
         let delivers = host::paste_shortcut().await.unwrap_or(false);
         beui.set_paste_shortcut(delivers);
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
+        // A host that cannot answer has no share sheet: no document offers Share.
+        beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
         let fonts: Fonts = be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
         *self.fonts.borrow_mut() = Some(Rc::new(fonts));
         let waker = self.waker.clone();
