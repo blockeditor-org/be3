@@ -38,7 +38,7 @@
    },
    "gridPos": {
     "h": 9,
-    "w": 12,
+    "w": 8,
     "x": 0,
     "y": 1
    },
@@ -218,6 +218,196 @@
    ]
   },
   {
+   "id": 26,
+   "type": "timeseries",
+   "title": "Build time without queueing",
+   "description": "Build time less the time its critical path spent queued for one of the build server's slots: about how long each build would have taken with a free slot whenever it wanted one, so it shows the builds' own cost apart from contention for the server. An action the server joined to an identical one already queued reports the queueing since the first was asked for, so each step counts at most its own time, and a build at least none. Builds that sent no critical path, mostly ones served from the cache, count no queueing. Actions queued off the critical path could have become critical, so this is a lower bound.",
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "builds"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 8,
+    "y": 1
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "m",
+     "custom": {
+      "drawStyle": "points",
+      "pointSize": 6,
+      "fillOpacity": 0,
+      "lineWidth": 1,
+      "showPoints": "always"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "not finished yet"
+      },
+      "properties": [
+       {
+        "id": "custom.drawStyle",
+        "value": "line"
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "text"
+        }
+       },
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": false,
+         "tooltip": true,
+         "viz": false
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "not finished yet, above"
+      },
+      "properties": [
+       {
+        "id": "custom.drawStyle",
+        "value": "line"
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 0
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 12
+       },
+       {
+        "id": "custom.fillBelowTo",
+        "value": "not finished yet"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "text"
+        }
+       },
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": false
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0)) / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "WITH h AS (SELECT MAX(1.0, COALESCE(MAX(seconds), 0) / 60.0) AS m FROM builds WHERE started BETWEEN $__from / 1000.0 AND $__to / 1000.0), n AS (SELECT CAST(strftime('%s', 'now') AS REAL) AS now) SELECT now - m * 60 AS time, m AS \"not finished yet\", m AS \"not finished yet, above\" FROM h, n UNION ALL SELECT now, 0.0, m FROM h, n ORDER BY time",
+     "rawQueryText": "WITH h AS (SELECT MAX(1.0, COALESCE(MAX(seconds), 0) / 60.0) AS m FROM builds WHERE started BETWEEN $__from / 1000.0 AND $__to / 1000.0), n AS (SELECT CAST(strftime('%s', 'now') AS REAL) AS now) SELECT now - m * 60 AS time, m AS \"not finished yet\", m AS \"not finished yet, above\" FROM h, n UNION ALL SELECT now, 0.0, m FROM h, n ORDER BY time",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ]
+  },
+  {
    "id": 3,
    "type": "timeseries",
    "title": "Actions each build ran on the server",
@@ -228,8 +418,8 @@
    },
    "gridPos": {
     "h": 9,
-    "w": 12,
-    "x": 12,
+    "w": 8,
+    "x": 16,
     "y": 1
    },
    "fieldConfig": {
