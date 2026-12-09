@@ -75,6 +75,14 @@ use panels::*;
 use session::*;
 use statistics::*;
 
+/// What the root shows of its host and of the block stack it reaches, each as last heard: the
+/// host's view (`host.core`), and the view of the stack's instance (`be3:stack`'s `core`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RootView {
+    pub host: HostView,
+    pub stack: CoreView,
+}
+
 #[derive(Clone)]
 struct Root {
     /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
@@ -127,17 +135,14 @@ struct Root {
     /// root stores. An area's document is handed a signal of the whole view and splits off a
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
-    core: Rc<RefCell<HostView>>,
-    /// What the stack's instance shows the person, once the root reaches the stack through it
-    /// (`stack::Reach::Instance`), which `core` shows in place of its host's `host-view.stack`.
-    stack_core: Rc<RefCell<Option<CoreView>>>,
+    core: Rc<RefCell<RootView>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
-    core_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    core_shown: Rc<Cell<Option<Signal<RootView>>>>,
     /// Its accounts, while the block stack waits for the person to open or add one.
     onboarding: Rc<RefCell<Option<Onboarding>>>,
     /// The core's view its accounts show, while they show.
-    onboarding_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    onboarding_shown: Rc<Cell<Option<Signal<RootView>>>>,
     /// How many changes deleting this device's copy of the blocks would lose, as the stack the
     /// root reaches says (`saving.losing`), which the onboarding's failure card shows.
     onboarding_losing: Rc<Cell<Option<Signal<u32>>>>,
@@ -465,8 +470,7 @@ impl Root {
             saving: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
-            core: Rc::new(RefCell::new(HostView::default())),
-            stack_core: Rc::default(),
+            core: Rc::new(RefCell::new(RootView::default())),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
@@ -805,7 +809,6 @@ impl Root {
     /// reached the same way, the watches of the one before ending.
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
         be_sdk_root::stack::reach_through(stack.clone());
-        *self.stack_core.borrow_mut() = None;
         self.stack_notices.borrow_mut().clear();
         self.show_notices();
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
@@ -925,11 +928,12 @@ impl Root {
     /// stops answering, and shows it in its accounts and its dialog while they show it.
     async fn hear_core(self) {
         let mut seen = 0;
-        while let Ok(mut view) = host::core(seen).await {
-            seen = view.generation;
-            if let Some(stack) = &*self.stack_core.borrow() {
-                view.stack = stack.clone();
-            }
+        while let Ok(host) = host::core(seen).await {
+            seen = host.generation;
+            let view = RootView {
+                host,
+                ..self.core.borrow().clone()
+            };
             self.show_core(view);
         }
     }
@@ -944,8 +948,7 @@ impl Root {
                 return;
             }
             seen = shown.generation;
-            *self.stack_core.borrow_mut() = Some(shown.clone());
-            let view = HostView {
+            let view = RootView {
                 stack: shown,
                 ..self.core.borrow().clone()
             };
@@ -955,7 +958,7 @@ impl Root {
 
     /// Keeps `view`, what the block stack shows the person, and shows it in its accounts and
     /// its dialog while they show it.
-    fn show_core(&self, view: HostView) {
+    fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
         self.menus_show(Some(&view), None);
         if let (Some(accounts), Some(shown)) = (
@@ -1761,7 +1764,7 @@ impl Root {
                         }
                     }
                     Asking::About => {
-                        let about = core.about.clone();
+                        let about = core.host.about.clone();
                         view! {
                             <AboutDialog about done={done} />
                         }
@@ -2063,8 +2066,8 @@ enum Wait {
 }
 
 /// What `view` waits for the person to do: none once an organization's blocks show.
-fn waits_for(view: &HostView) -> Option<Wait> {
-    if view.failure.is_some() {
+fn waits_for(view: &RootView) -> Option<Wait> {
+    if view.host.failure.is_some() {
         return Some(Wait::Failure);
     }
     match view.stack.waits_for {

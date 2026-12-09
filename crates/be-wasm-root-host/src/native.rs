@@ -296,21 +296,6 @@ impl Root {
         }
     }
 
-    /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
-    /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
-    /// staged, in place of the one handed before. If the root waits on it, its bell rings, which
-    /// wakes the host to step it.
-    pub fn show_block_types(
-        &mut self,
-        catalog: Vec<u8>,
-        debug_templates: Vec<u8>,
-        apps: Vec<be_wasm_root_api::FoundApp>,
-    ) {
-        if self.core.show_block_types(catalog, debug_templates, apps) {
-            self.bell.ring();
-        }
-    }
-
     /// Shows the person `shown`, the host's notices, oldest first, in place of those shown
     /// before: the root hears them from its `host.notices`, and if it waits on that, its bell
     /// rings, which wakes the host (`on_wake`) to step it.
@@ -342,14 +327,6 @@ impl Root {
         }
     }
 
-    /// Shows the root what the editors the host opened asked to close (`host.editor-asks`), in
-    /// place of what it showed. If the root waits on it and it changed, it is stepped for it.
-    pub fn show_editor_asks(&mut self, shown: be_wasm_root_api::EditorAsks) {
-        if self.core.show_editor_asks(shown) {
-            self.bell.ring();
-        }
-    }
-
     /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.
@@ -373,16 +350,6 @@ impl Root {
         self.core.take_window_closes()
     }
 
-    /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
-    /// it showed (its `generation` is ignored: the root counts the changes). If the root waits on
-    /// it and it changed, it is stepped for it.
-    pub fn show_saving(&mut self, shown: be_wasm_root_api::SavingState) {
-        let answered = self.core.show_saving(shown);
-        if answered {
-            self.bell.ring();
-        }
-    }
-
     /// Shows the root what the host and its block stack show the person (`host.core`), its
     /// generation the host's to count. If the root waits on it and it changed, it is stepped for it.
     pub fn show_core(&mut self, shown: be_wasm_root_api::HostView) {
@@ -401,15 +368,8 @@ impl Root {
         }
     }
 
-    /// What the root asked of the block stack since the last call (`host.ask-core`), oldest
-    /// first, which the host does.
-    pub fn take_core_commands(&mut self) -> Vec<be_wasm_root_api::CoreCommand> {
-        self.core.take_core_commands()
-    }
-
     /// What the root asked of the host itself since the last call (`host.ask-host`), oldest
-    /// first, which the host does after what it asked of the block stack in the same frame
-    /// (`take_core_commands`), as `ask-host` says.
+    /// first, which the host does.
     pub fn take_host_commands(&mut self) -> Vec<be_wasm_root_api::HostCommand> {
         self.core.take_host_commands()
     }
@@ -544,183 +504,31 @@ impl Root {
         }
     }
 
-    /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
-    /// first, each by the id `answer_secret` answers it by.
-    pub fn take_secret_requests(&mut self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {
-        self.core.take_secret_requests()
-    }
-
-    /// Answers the request of `id` with the secret it made, handed over once, or with nothing
-    /// if making it failed; one the root no longer waits for drops the secret. If the root
-    /// waited for it, it is stepped for the answer. Answers whether it waited: a secret that
-    /// cannot be had again and that nobody waited for, the host undoes.
-    pub fn answer_secret(&mut self, id: u64, secret: Option<be_wasm_root_api::CoreSecret>) -> bool {
-        let waited = self.core.answer_secret(id, secret);
-        if waited {
-            self.bell.ring();
-        }
-        waited
-    }
-
-    /// The thumbnails the root asked to show since the last call (`host.thumbnail`,
-    /// `host.offer-thumbnail`), each answered by its id with `answer_thumbnail`.
+    /// The thumbnails the root asked to offer since the last call (`host.offer-thumbnail`), each
+    /// answered by its id with `answer_thumbnail`.
     pub fn take_thumbnail_asks(&mut self) -> Vec<crate::ThumbnailAsk> {
         self.core.take_thumbnail_asks()
     }
 
-    /// The pictures the root asked to keep as thumbnails since the last call
-    /// (`host.keep-thumbnail`, `host.keep-picture`), each answered by its id with `answer_keep`.
+    /// The pictures the root asked to keep since the last call (`host.keep-picture`), each
+    /// answered by its id with `answer_keep`.
     pub fn take_thumbnail_keeps(&mut self) -> Vec<crate::ThumbnailKeep> {
         self.core.take_thumbnail_keeps()
     }
 
-    /// Answers the root's `host.thumbnail` of `id`.
+    /// Answers the root's `host.offer-thumbnail` of `id`.
     pub fn answer_thumbnail(&mut self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) {
         if self.core.answer_thumbnail(id, answer) {
             self.bell.ring();
         }
     }
 
-    /// Answers the root's `host.keep-thumbnail` or `host.keep-picture` of `id` with the picture
-    /// read back and offered, or why not.
+    /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
+    /// why not.
     pub fn answer_keep(&mut self, id: u64, kept: Result<be_wasm_root_api::KeptPicture, String>) {
         if self.core.answer_keep(id, kept) {
             self.bell.ring();
         }
-    }
-
-    /// The blocks the root asked the editor of since the last call (`host.editor-of`), each by
-    /// the id `answer_editor` answers it by.
-    pub fn take_editor_of_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
-        self.core.take_editor_of_asks()
-    }
-
-    /// Answers the root's `host.editor-of` of `id`. If the root waited for it, it is stepped for
-    /// the answer.
-    pub fn answer_editor(&mut self, id: u64, editor: Result<be_wasm_root_api::EditorApp, String>) {
-        if self.core.answer_editor(id, editor) {
-            self.bell.ring();
-        }
-    }
-
-    /// The blocks the root asked the names of since the last call (`host.block-names`), each
-    /// by the id `answer_names` answers it by.
-    pub fn take_name_asks(&mut self) -> Vec<(u64, Vec<[u8; 16]>)> {
-        self.core.take_name_asks()
-    }
-
-    /// Answers the root's `host.block-names` of `id`.
-    pub fn answer_names(&mut self, id: u64, names: Vec<Option<String>>) {
-        if self.core.answer_names(id, names) {
-            self.bell.ring();
-        }
-    }
-
-    /// The finds taken that the root cancelled since the last call, which need no answer.
-    pub fn take_cancelled_finds(&mut self) -> Vec<u64> {
-        self.core.take_cancelled_finds()
-    }
-
-    /// What the root asked quick open to find since the last call (`host.find-blocks`), each by
-    /// the id `answer_block_find` answers it by.
-    pub fn take_block_finds(&mut self) -> Vec<(u64, String)> {
-        self.core.take_block_finds()
-    }
-
-    /// Answers the root's `host.find-blocks` of `id`. If the root waited for it, it is stepped
-    /// for the answer.
-    pub fn answer_block_find(&mut self, id: u64, blocks: Vec<be_wasm_root_api::OpenableBlock>) {
-        if self.core.answer_block_find(id, blocks) {
-            self.bell.ring();
-        }
-    }
-
-    /// The blocks the root asked to open since the last call (`host.open-block`), each with
-    /// the editor it asked as.
-    pub fn take_block_opens(
-        &mut self,
-    ) -> Vec<(
-        Option<be_wasm_root_api::OpenedIn>,
-        be_wasm_root_api::OpenableBlock,
-    )> {
-        self.core.take_block_opens()
-    }
-
-    /// The editors the root asked to open since the last call (`host.open-editor`), each
-    /// answered by its id (`answer_opening`).
-    pub fn take_openings(&mut self) -> Vec<crate::EditorOpening> {
-        self.core.take_openings()
-    }
-
-    /// Answers the root's `host.open-editor` of `id`. If the root waited for it, it is stepped
-    /// for the answer.
-    pub fn answer_opening(
-        &mut self,
-        id: u64,
-        opened: Result<be_wasm_root_api::OpenedEditor, String>,
-    ) {
-        if self.core.answer_opening(id, opened) {
-            self.bell.ring();
-        }
-    }
-
-    /// What the root forwarded of the apps it spawned since the last call (`host.forward`):
-    /// each app's frames, by its instance, in order.
-    pub fn take_forwarded(&mut self) -> Vec<(u64, Vec<Vec<u8>>)> {
-        self.core.take_forwarded()
-    }
-
-    /// Sends the app the root spawned as `instance` `frames` through the root
-    /// (`host.forwarded`). If the root waited for them, it is stepped for them.
-    pub fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
-        if self.core.relay(instance, frames, None) {
-            self.bell.ring();
-        }
-    }
-
-    /// Tells the root that the editors in the app it spawned as `instance` broke the app
-    /// protocol, for `why` (`host.forwarded`'s `broke`): it stops the app. If the root waited for
-    /// what its host relays, it is stepped for it.
-    pub fn relay_broken(&mut self, instance: u64, why: String) {
-        if self.core.relay(instance, Vec::new(), Some(why)) {
-            self.bell.ring();
-        }
-    }
-
-    /// The children the root showed of the editors the host opened since the last call
-    /// (`host.show-children`), the latest of each editor's view.
-    pub fn take_shown_children(&mut self) -> Vec<crate::ShownChildren> {
-        self.core.take_shown_children()
-    }
-
-    /// What the root told the host's editors (`host.tell-editor`): by the root's instance and
-    /// the editor, each encoded, in order.
-    pub fn take_editor_events(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_editor_events()
-    }
-
-    /// The panels the root asked the host's editors to show (`host.show-panel`): by the root's
-    /// instance and the editor, each encoded, in order.
-    pub fn take_panel_shows(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_panel_shows()
-    }
-
-    /// The dock updates the root made for the host's editors since the last call
-    /// (`host.dock`): by the root's instance and the editor, each encoded, in order.
-    pub fn take_dock_updates(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_dock_updates()
-    }
-
-    /// What the dialogs the root opened told the shell since the last call
-    /// (`host.tell-shell`): by the root's instance and the editor, each encoded, in order.
-    pub fn take_shell_tells(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_shell_tells()
-    }
-
-    /// The editors the root closed since the last call (`host.close-editor`): by the root's
-    /// instance and the editor, in order.
-    pub fn take_closed_editors(&mut self) -> Vec<(u64, u64)> {
-        self.core.take_closed_editors()
     }
 
     /// The pictures the root withdrew since the last call (`host.withdraw-picture`), by its
@@ -744,12 +552,6 @@ impl Root {
         if self.core.answer_picture_offer(id, offered) {
             self.bell.ring();
         }
-    }
-
-    /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the
-    /// last call (`host.assign-size`): by the root's instance and the editor, in order.
-    pub fn take_assigned_sizes(&mut self) -> Vec<(u64, u64, be_wasm_root_api::ViewSize)> {
-        self.core.take_assigned_sizes()
     }
 
     /// Stops the root's sandbox instance `instance` for `why`, as an app that broke what its
@@ -1037,7 +839,7 @@ impl Root {
     }
 
     /// How many frames wait to go to the root. Read after the root's frame and again after the
-    /// host served it, it grew by what serving sent (answers, relayed frames), which be-host
+    /// host served it, it grew by what serving sent (answers), which be-host
     /// steps the root with again in the same host frame (`RootShell::frame`), so the answer to
     /// an app's call reaches the app in the frame it asked. What the root's frame itself left
     /// (the completion of a deadline the root dropped once its apps answered) is not counted.

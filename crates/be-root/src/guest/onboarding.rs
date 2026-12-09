@@ -11,7 +11,7 @@ use beui::icons::{
 /// sessions, each splitting its own memo off the one view.
 #[component]
 pub(super) fn Onboarding(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     losing: Signal<u32>,
     want: Callback<Asking>,
     secret: Signal<Option<Held>>,
@@ -70,7 +70,7 @@ pub(super) fn Onboarding(
 /// phrase, or Switch account.
 #[component]
 pub(super) fn RecoveryCard(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
@@ -224,7 +224,7 @@ pub(super) fn RecoveryCard(
 /// shows until it is withdrawn; or Switch account.
 #[component]
 pub(super) fn UnlockCard(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
@@ -321,8 +321,8 @@ pub(super) fn UnlockCard(
 /// What the block stack's failure leaves the person to do: start it again, delete this
 /// device's copy of the blocks (asked first, saying what is lost), or quit.
 #[component]
-pub(super) fn FailureCard(core: Signal<HostView>, losing: Signal<u32>) -> NodeId {
-    let failure = create_memo(move || core.with(|view| view.failure.clone()));
+pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId {
+    let failure = create_memo(move || core.with(|view| view.host.failure.clone()));
     let message = create_memo(move || {
         failure.with(|it| it.as_ref().map(|it| it.message.clone()).unwrap_or_default())
     });
@@ -396,7 +396,7 @@ pub(super) fn FailureCard(core: Signal<HostView>, losing: Signal<u32>) -> NodeId
 /// invitation opened, to join or put aside; creating one; opening an invitation's link, which
 /// the field hands over as a secret and clears; and switching account.
 #[component]
-pub(super) fn OrganizationsCard(core: Signal<HostView>, want: Callback<Asking>) -> NodeId {
+pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.organizations.clone()));
     let listed = create_memo(move || area.with(|area| area.listed.clone()));
     let rows = create_memo(move || match listed.get() {
@@ -705,7 +705,7 @@ fn CreateOrganization(busy: Memo<bool>) -> NodeId {
 /// open; a new one; this device's profiles, each to use, and a new one; and Close, back in the
 /// session open.
 #[component]
-pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
+pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.sessions.clone()));
     let loading = create_memo(move || !area.with(|area| area.loaded));
     let title =
@@ -861,7 +861,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
 /// organization, removing it (asking first for one kept on this device alone, whose blocks go
 /// with it), or adding one, which `want` opens a dialog for.
 #[component]
-pub(super) fn AccountsCard(core: Signal<HostView>, want: Callback<Asking>) -> NodeId {
+pub(super) fn AccountsCard(core: Signal<RootView>, want: Callback<Asking>) -> NodeId {
     // A memo per area of the core's view: these change only when the accounts do.
     let shown = create_memo(move || core.with(|view| view.stack.accounts.clone()));
     let accounts = create_memo(move || {
@@ -929,7 +929,7 @@ pub(super) enum Keeping {
 /// not list when it opened (`known`) is added. Escape steps back to choosing where, or closes.
 #[component]
 pub(super) fn AddAccountDialog(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     known: Vec<String>,
     done: Callback<Closed>,
 ) -> NodeId {
@@ -938,7 +938,7 @@ pub(super) fn AddAccountDialog(
     // Where a local account lives: on the web, only in this browser's storage, which clearing
     // the site's data or a private window loses with no phrase to recover it (guides/hosting.md,
     // Local accounts and the default server).
-    let kept = create_memo(move || match core.with(|view| view.kept_in_browser) {
+    let kept = create_memo(move || match core.with(|view| view.host.kept_in_browser) {
         true => "Your data stays in this browser only. Clearing this site's data, or a private \
                  window, deletes the account and everything in it. You only need a display name."
             .to_owned(),
