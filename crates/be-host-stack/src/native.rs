@@ -46,9 +46,12 @@ pub(super) fn spawn(
     changed: Arc<Condvar>,
 ) -> Running {
     let previous = std::mem::take(&mut *stopping());
+    // What the worker reports (its notices) is its be-host's (`be_host_base::shell`).
+    let shell = be_host_base::shell::current();
     let worker = thread::Builder::new()
         .name("be-host-be".into())
         .spawn(move || {
+            be_host_base::shell::enter(shell);
             for worker in previous {
                 let _ = worker.join();
             }

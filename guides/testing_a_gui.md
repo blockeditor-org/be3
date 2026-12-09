@@ -456,6 +456,12 @@ each would run on its own.
   host, saying a first message on the channel it opens (`handshake`). It is how a test plays a
   hosted block from outside, as in `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
 
+Since a test's devices run in one process, what is a whole be-host's (its notices, panics,
+wakers, the desktop it runs as, its cut) is kept by the be-host a thread works for
+(`be_host_base::shell::current()`), never in a plain process global. A thread a be-host spawns
+works for the process's own until it `enter`s its spawner's, so capture `current()` before
+spawning and enter it first thing on the thread, or what it reports lands in no device.
+
 Debugging:
 
 - A failure prints the steps so far as `drive` commands, which replay against

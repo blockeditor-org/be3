@@ -1,6 +1,6 @@
 //! Which be-host a thread works for: be-host keeps what is the whole host's (its notices, its
 //! panics, its wakers, the instances it granted the platform) by it, so several run in one
-//! process apart, a thread each (plans/a_deterministic_test_host.md, step 12). The process's own
+//! process apart, a thread each (a test's devices, guides/testing_a_gui.md). The process's own
 //! be-host is `PROCESS`, as every thread is until it `enter`s another: a test's in-process host
 //! (be-host's `testing`) enters one of its own on its thread. A thread a host spawns works for
 //! `PROCESS` unless it enters its host's.
