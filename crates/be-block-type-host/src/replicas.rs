@@ -43,7 +43,7 @@ use uuid::Uuid;
 pub(crate) mod reach;
 
 pub use reach::OUTSIDE_REACH;
-use reach::Reach;
+pub use reach::Reach;
 
 use crate::{
     Host,
@@ -612,6 +612,35 @@ pub(crate) async fn write_part<S: be_block_store::ObjectStore>(
             }
         }
     }
+}
+
+/// Writes a part of `block` from `chunks` as they come, sealed a chunk at a time under the
+/// block's key (`Peer::part_writer`), so no more than a chunk of it is held: a file dropped on
+/// an editor of the block, which the host streams in. The part it answers stays pinned from the
+/// vault's collection in `reach`, the reach of the block's open replica (`Replicas::reach`),
+/// as a part its module wrote is (`Reach::hand_written`), until a commit of the block that
+/// names it is sealed or the replica goes. A child the editor makes of it reuses it, which
+/// reseals it under the child's own key at its first write (`Vault::write`). The feed ending
+/// with no byte answers an encoding error.
+pub async fn write_held<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    reach: &Mutex<Reach>,
+    mut chunks: UnboundedReceiver<Vec<u8>>,
+) -> Result<be_block_store::PartRef, ClientError> {
+    let mut writer = peer.part_writer(block).await?;
+    while let Some(chunk) = chunks.recv().await {
+        writer.write(&chunk)?;
+    }
+    let written = writer.finish()?;
+    let part = written
+        .part()
+        .ok_or_else(|| ClientError::Encoding("a part needs at least one byte".to_owned()))?;
+    reach
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .hand_written(part, written);
+    Ok(part)
 }
 
 pub enum Io {
@@ -2373,9 +2402,9 @@ impl<H: Host> Replicas<H> {
             .find_map(|((_, op), of)| (*of == replica).then_some(*op))
     }
 
-    /// The reach of `block`'s open replica (`Open::reach`).
-    #[cfg(test)]
-    pub(crate) fn reach(&self, block: Uuid) -> Option<Arc<Mutex<Reach>>> {
+    /// The reach of `block`'s open replica (`Open::reach`): what holds a part written for it
+    /// beside its module's (`write_held`).
+    pub fn reach(&self, block: Uuid) -> Option<Arc<Mutex<Reach>>> {
         let (_, open) = self.replica_of(block)?;
         Some(Arc::clone(&open.reach))
     }
