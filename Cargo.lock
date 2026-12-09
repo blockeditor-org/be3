@@ -1812,6 +1812,7 @@ dependencies = [
  "be-host-win32",
  "be-host-win32-capture",
  "be-host-win32-input",
+ "be-lib-layers",
  "be-sdk-api",
  "beui",
  "beui-host",

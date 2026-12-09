@@ -165,10 +165,7 @@ impl State {
 
     pub(crate) fn head_of_window(&self, id: WindowId) -> Option<&Head> {
         let window = self.find(id)?;
-        self.head_of(Rectangle::new(
-            window.position,
-            window.window.geometry().size,
-        ))
+        self.head_of(window.shown())
     }
 
     pub(crate) fn output_of(&self, id: WindowId) -> Option<Output> {
@@ -193,10 +190,7 @@ impl State {
             .iter()
             .map(|window| {
                 let id = self
-                    .head_of(Rectangle::new(
-                        window.position,
-                        window.window.geometry().size,
-                    ))
+                    .head_of(window.shown())
                     .map(|head| head.monitor.id.clone());
                 (window.id, id)
             })

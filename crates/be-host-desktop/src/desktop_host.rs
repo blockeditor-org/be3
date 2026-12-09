@@ -177,10 +177,12 @@ pub trait DesktopHost {
         None
     }
 
-    /// The program windows a host that composites them itself shows this frame, each where it
-    /// is in the host window's points: each configured to its size, as a view laid out there
-    /// configures it, and every other one it showed before let go of, as a view's going does.
-    fn place_windows(_placed: &[(HostWindowId, Rect)]) {}
+    /// The program windows a host that composites them itself shows this frame, each with its
+    /// size in its logical pixels and the transform from them to the host window's points (its
+    /// layer's, which may zoom or turn it): each configured to its size, as a view laid out there
+    /// configures it, with its popups kept on the screen as it shows there, and every other one
+    /// it showed before let go of, as a view's going does.
+    fn place_windows(_placed: &[(HostWindowId, beui::Vec2, be_lib_layers::Affine)]) {}
 
     /// Hands `window`, which a host that composites windows itself shows (`place_windows`),
     /// what its router delivered to it, in the window's logical pixels, each with when it was

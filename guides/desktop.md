@@ -29,7 +29,9 @@ root shows the lock on its own lock screen (`host.lock`) and locks on Super+L th
 `host.lock-session`. Its compositor
 runs as under be-host's UI (`RootShell` drives `DesktopHost`), and a program window the desktop
 places is a `Surface::Host` layer of the root's, which `RootShell` configures to its place's size
-and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). What the
+and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). The
+compositor is told the layer's whole transform, so a window the root shows zoomed or turned keeps
+its popups on the screen as it shows there and counts as on the output it covers most. What the
 root's router delivers to a window's layer comes back with the root's frame (`frame-done.host-input`)
 and reaches the compositor as the window's view would catch it (`DesktopHost::deliver`). The root
 floats the app windows the desktop opens (be-sdk-root's `floating.rs`; what it still lacks is

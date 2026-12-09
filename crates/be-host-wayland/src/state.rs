@@ -132,10 +132,48 @@ pub(crate) struct ClientWindow {
     pub(crate) fullscreen: bool,
     pub(crate) maximized: bool,
     pub(crate) hidden: bool,
+    /// Where its top-left corner shows in the compositor's space: that of where it shows
+    /// (`shown`), which an X11 window is configured at.
     pub(crate) position: Point<i32, Logical>,
+    /// From its own logical pixels to the compositor's space, as its place shows it: moved, and
+    /// zoomed or turned where its host shows it so (a root's layer). Its popups fit the screen
+    /// as it shows there.
+    pub(crate) placed: be_lib_layers::Affine,
     pub(crate) chosen: Option<Size<i32, Logical>>,
     pub(crate) entered: Option<String>,
     pub(crate) mapped: bool,
+}
+
+impl ClientWindow {
+    /// Where it shows in the compositor's space: what its place covers of it.
+    pub(crate) fn shown(&self) -> Rectangle<i32, Logical> {
+        let size = self.window.geometry().size;
+        let own = beui::Rect::from_min_size(
+            beui::Pos2::ZERO,
+            beui::vec2(size.w as f32, size.h as f32),
+        );
+        rectangle(self.placed.bounds(own))
+    }
+
+    /// `rect` of the compositor's space in its own logical pixels: what it covers of them as its
+    /// place shows it.
+    pub(crate) fn local(&self, rect: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+        let Some(back) = self.placed.inverse() else {
+            return Rectangle::new(rect.loc - self.position, rect.size);
+        };
+        let rect = beui::Rect::from_min_size(
+            beui::pos2(rect.loc.x as f32, rect.loc.y as f32),
+            beui::vec2(rect.size.w as f32, rect.size.h as f32),
+        );
+        rectangle(back.bounds(rect))
+    }
+}
+
+/// `rect` in whole logical pixels, its corners rounded.
+fn rectangle(rect: beui::Rect) -> Rectangle<i32, Logical> {
+    let min = (rect.min.x.round() as i32, rect.min.y.round() as i32);
+    let max = (rect.max.x.round() as i32, rect.max.y.round() as i32);
+    Rectangle::new(min.into(), (max.0 - min.0, max.1 - min.1).into())
 }
 
 #[derive(Default)]
@@ -621,9 +659,13 @@ impl State {
         })
     }
 
-    pub fn place(&mut self, id: WindowId, position: Point<i32, Logical>) {
+    /// Shows `id` as `placed` carries it from its own logical pixels into the compositor's
+    /// space.
+    pub fn place(&mut self, id: WindowId, placed: be_lib_layers::Affine) {
         if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
-            window.position = position;
+            window.placed = placed;
+            let origin = window.shown().loc;
+            window.position = origin;
         }
         self.place_x11(id);
         self.follow_heads();
@@ -716,12 +758,7 @@ impl State {
         let hidden = self.hidden(id);
         let screen = self
             .find(id)
-            .map(|window| {
-                self.screen_of(Rectangle::new(
-                    window.position,
-                    window.window.geometry().size,
-                ))
-            })
+            .map(|window| self.screen_of(window.shown()))
             .unwrap_or_else(|| self.first_screen());
         toplevel.with_pending_state(|state| {
             set_state(state, xdg_toplevel::State::Fullscreen, fullscreen);
@@ -1223,6 +1260,7 @@ impl State {
             maximized: false,
             hidden: false,
             position: Point::default(),
+            placed: be_lib_layers::Affine::IDENTITY,
             chosen: None,
             entered: None,
             mapped: false,
@@ -1746,13 +1784,13 @@ impl State {
         let Some(window) = self.window_of_root(&root) else {
             return positioner.get_geometry();
         };
-        let shown = Rectangle::new(window.position, window.window.geometry().size);
         let parent = popup
             .get_parent_surface()
             .map(|parent| parent_offset(&parent, &root))
             .unwrap_or_default();
-        let screen = self.screen_of(shown);
-        let target = Rectangle::new(screen.loc - window.position - parent, screen.size);
+        // The screen in the window's own pixels, as its place shows it, from its parent's corner.
+        let screen = window.local(self.screen_of(window.shown()));
+        let target = Rectangle::new(screen.loc - parent, screen.size);
         positioner.get_unconstrained_geometry(target)
     }
 }
