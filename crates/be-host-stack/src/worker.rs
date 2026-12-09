@@ -903,10 +903,6 @@ pub(super) const PEER_MESSAGE_LIMIT: usize = 4096;
 /// value (`seen::publish`); the rest only the worker reads. `Shared` reads as its `Seen` too.
 #[derive(Default)]
 pub struct Shared {
-    /// Whether the command running opens a replica that waits for its join or for the clock
-    /// (`be_block_type_host::Host::parked_on_clock`): the commands then wait on the clock, so
-    /// they keep no driver waiting (`Seen::busy_with`), which a stopped clock's `pause` moves on.
-    pub(crate) parked_on_clock: bool,
     /// The blocks whose replica found its head's objects not to be had and waits to open again
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
@@ -1150,7 +1146,6 @@ impl Shared {
         self.seen.busy_with(
             hurried,
             self.pending(),
-            self.parked_on_clock,
             self.search.busy_with(super::search::wants_index(self)),
         )
     }
@@ -2349,6 +2344,7 @@ impl Session<'_> {
                     self.replicas,
                     block,
                     *content_type,
+                    false,
                 )
                 .await;
             }
@@ -2377,6 +2373,7 @@ impl Session<'_> {
                 self.replicas,
                 block,
                 content_type,
+                false,
             )
             .await;
         }
@@ -2433,6 +2430,7 @@ impl Session<'_> {
                 self.replicas,
                 block,
                 content_type,
+                false,
             )
             .await;
         }
@@ -2913,6 +2911,11 @@ impl Wanted {
     }
 }
 
+/// Opens `block`'s replica for what wants it, attaching its editors once it opens. `beside`, one
+/// that joins its session opens beside the worker's commands (`Replicas::open_beside`), so a join
+/// that never comes holds up no command behind it: for an editor's attach, which waits on the
+/// replica itself. Otherwise it has opened (or given up) as this returns, for a command
+/// that goes on to read or change the block.
 async fn open_wanted(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
@@ -2920,15 +2923,25 @@ async fn open_wanted(
     replicas: &mut Replicas,
     block: Uuid,
     content_type: Uuid,
+    beside: bool,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     let tested = cfg!(test) || crate::testing::in_process().is_some();
     #[cfg(target_arch = "wasm32")]
     let tested = cfg!(test);
     let reader = tested || wanted.readers.contains(&block);
-    let opened = replicas
-        .open((peer, shared), block, content_type, reader)
-        .await;
+    let opened = match beside {
+        true => {
+            replicas
+                .open_beside((peer, shared), block, content_type, reader)
+                .await
+        }
+        false => {
+            replicas
+                .open((peer, shared), block, content_type, reader)
+                .await
+        }
+    };
     let Some((_, editors)) = wanted.editing.get(&block) else {
         return;
     };
@@ -4422,7 +4435,7 @@ async fn apply(
             }
             wanted.open.insert(block, content_type);
             want_open(shared, &wanted.blocks());
-            open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+            open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             false
         }
         Command::Close(block) => {
@@ -4450,7 +4463,7 @@ async fn apply(
                 true => replicas.attach(block, editor, editable),
                 false => {
                     let content_type = wanted.content_type(block).unwrap_or(content_type);
-                    open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+                    open_wanted(peer, shared, wanted, replicas, block, content_type, true).await;
                 }
             }
             false
@@ -4529,7 +4542,7 @@ async fn apply(
             if !replicas.is_open(block) {
                 wanted.open.entry(block).or_insert(content_type);
                 want_open(shared, &wanted.blocks());
-                open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+                open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             }
             // The type's answer is awaited beside the loop, which goes on with other commands.
             let copy = match (&change, copying) {
@@ -4560,7 +4573,7 @@ async fn apply(
             if !replicas.is_open(block) {
                 wanted.open.entry(block).or_insert(content_type);
                 want_open(shared, &wanted.blocks());
-                open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+                open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             }
             let change = Change::FromFile(be_sdk_type_api::FileChange { name, bytes });
             replicas.change_later(block, change);
