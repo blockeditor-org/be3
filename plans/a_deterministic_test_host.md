@@ -190,7 +190,7 @@ the stack's instance and a type module in rounds, with no shell).
   monotonic clock WASI reads it is the wall's; WASI's `random_get` reads the system's
   randomness; and under `Run::Parallel` a socket's or fetch's call (`Net::connect`, `fetch`,
   `send`) reaches the polled runtime in the order the guests' threads made it, not the order
-  they joined, which several devices (step 12) will meet. A step that runs past `STEP_TIMEOUT`
+  they joined, which several devices in one process meet. A step that runs past `STEP_TIMEOUT`
   is still interrupted on wall time, which only fails the test. V8's own threads (concurrent GC,
   tier-up) change timing, not what a guest computes.
 - **The server inside.** Its ready tasks and the bytes in its streams are the scheduler's state
@@ -256,24 +256,6 @@ the stack's instance and a type module in rounds, with no shell).
 
 ## Steps
 
-12. **Several devices.**
-    Built: `HostTest::start` and every device run be-host's root path in process
-    (crates/be-host-tests/src/in_process.rs). A test's server is in memory in a world of its own:
-    one rounds, every host a `RootShell` on a thread of its own with a link of its own to the
-    server (`Server::link`), the other hosts stepped a wanted frame after each frame of a command,
-    and `Player` stepping the world while it waits. Left of the process's globals:
-    `be_host_blocks::cuts` and `run_as_desktop`, if they survive
-    plans/host_as_platform_adapter.md's strip, and the runtime's audio output, which the first
-    be-host sets. Two more to check across shells: be-host-base's `watches`, whose
-    published values are kept by the host thread's `publishing_scope`, may already be per thread
-    but no test runs two shells through them; and a thread a be-host spawns works for the
-    process's own be-host (`be_host_base::shell::PROCESS`) unless it enters its host's, so a
-    notice a worker reports lands in shell 0, which a second in-process device never shows: work
-    that reports carries its be-host's id and enters it. Done when: those globals are per shell
-    or gone, and the host tests that use a second device (pairing, sharing, hosted blocks, a
-    connection that drops) pass 200 stressed runs each. Touches crates/be-host-tests, be-host,
-    be-host-blocks, be-host-runtime.
-
 13. **Seeds.**
     Built for the test host's own tests (Built): holds, drive's `hold APP METHOD CALL ROUNDS`, and
     `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests,
@@ -284,7 +266,7 @@ the stack's instance and a type module in rounds, with no shell).
     shows a different count under some seed without. Touches be-tool-local (`stress`), crates/be-host-tests.
 
 14. **Host tests move to the test host.**
-    Depends on: steps 12 and 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
+    Depends on: step 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
     Every host test that is not about what the test host leaves out (Why) runs on it; the rest stay
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,

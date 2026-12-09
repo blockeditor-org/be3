@@ -386,7 +386,7 @@ Left from plans/a_deterministic_test_host.md's server in process (be-server's `l
 - hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
   runs. Done when: it is off, or stamped from the server's `Outside`.
 - `std::time::Instant::now` reads ignore the virtual clock: `sessions.rs`' host-message bucket
-  (several devices, plans/a_deterministic_test_host.md step 12, needs it), `http.rs`' idle times, `store/codes.rs`,
+  (several devices in one process need it), `http.rs`' idle times, `store/codes.rs`,
   `store/login_links.rs`, `store/passkeys.rs` and `oidc.rs`. Done when: each reads
   `tokio::time::Instant`.
 - `outside::current()` falls back to the system's outside a store job, silently, so async code
@@ -460,7 +460,7 @@ the connection while a late join is out sees an append reported as kept at once.
 
 A device in process whose wall clock read eight months past its server's opened no workspace:
 be-root showed only its menu button, with nothing busy, out of step or shown as an error (found
-moving the host tests in process, plans/a_deterministic_test_host.md step 12, when be-sim-host's
+moving the host tests in process, when be-sim-host's
 server started at 2025-06 and the device at 2026-03). Done when: what refuses it is found, and a
 device whose clock is far off its server's either opens its workspace or says why it cannot.
 
