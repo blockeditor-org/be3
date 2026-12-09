@@ -40,7 +40,12 @@ struct Idle {
 impl Idle {
     fn park(&self) {
         self.parked.store(true, Ordering::SeqCst);
-        if let Some(waker) = self.waker.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        if let Some(waker) = self
+            .waker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
             waker.wake();
         }
     }
@@ -145,7 +150,12 @@ impl Wake for Woken {
 
     fn wake_by_ref(self: &Arc<Self>) {
         self.0.store(true, Ordering::SeqCst);
-        if let Some(waker) = self.1.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        if let Some(waker) = self
+            .1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+        {
             waker.wake_by_ref();
         }
     }
@@ -167,17 +177,20 @@ impl<F: Future> Future for UntilIdle<'_, F> {
 
     fn poll(mut self: std::pin::Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         let this = &mut *self;
-        *this.inner_woken.1.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some(context.waker().clone());
-        *this.idle.waker.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some(context.waker().clone());
+        *this
+            .inner_woken
+            .1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(context.waker().clone());
+        *this
+            .idle
+            .waker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(context.waker().clone());
         if this.first || this.inner_woken.0.swap(false, Ordering::SeqCst) {
             this.first = false;
             let waker = Waker::from(Arc::clone(&this.inner_woken));
-            if let Poll::Ready(output) = this
-                .future
-                .as_mut()
-                .poll(&mut Context::from_waker(&waker))
+            if let Poll::Ready(output) = this.future.as_mut().poll(&mut Context::from_waker(&waker))
             {
                 return Poll::Ready(Some(output));
             }

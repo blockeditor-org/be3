@@ -32,9 +32,7 @@ use axum::{
 use be_block_protocol::{MAX_FRAME_BYTES, Welcome, hello, read_hello};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use tokio::{
-    sync::{Mutex, Notify, OwnedSemaphorePermit, mpsc},
-};
+use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, mpsc};
 use tokio_tungstenite::{
     WebSocketStream,
     tungstenite::{
@@ -266,8 +264,7 @@ async fn front(
             "a request has no Transfer-Encoding; send a Content-Length",
         ));
     }
-    let client =
-        services.client_address(link.peer, text(request.headers(), "x-forwarded-for"));
+    let client = services.client_address(link.peer, text(request.headers(), "x-forwarded-for"));
     let route = Route::of(request.method(), request.uri().path(), routes.s3.is_some());
     {
         let mut places = link.places.lock().unwrap();

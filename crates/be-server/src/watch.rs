@@ -160,7 +160,7 @@ struct Told {
     read: u64,
 }
 
-fn unindex<K: Eq + std::hash::Hash>(index: &mut BTreeMap<K, BTreeSet<u64>>, key: K, client: u64) {
+fn unindex<K: Ord>(index: &mut BTreeMap<K, BTreeSet<u64>>, key: K, client: u64) {
     if let Some(clients) = index.get_mut(&key) {
         clients.remove(&client);
         if clients.is_empty() {

@@ -12,5 +12,9 @@ be-server = { path = "../be-server" }
 uuid = { workspace = true, features = ["default", "v4"] }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+be-sim = { path = "../be-sim" }
+tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
+
 [lints]
 workspace = true

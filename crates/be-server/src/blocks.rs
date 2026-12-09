@@ -1046,7 +1046,10 @@ impl ServerStore {
                 ),
             ));
         }
-        let latest = self.outside().commit_milliseconds().saturating_add(MAX_COMMIT_AHEAD);
+        let latest = self
+            .outside()
+            .commit_milliseconds()
+            .saturating_add(MAX_COMMIT_AHEAD);
         if time > latest {
             return Err(ServerError::Refused(
                 ErrorCode::CommitAhead,
