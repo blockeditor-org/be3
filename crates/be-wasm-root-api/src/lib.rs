@@ -404,6 +404,13 @@ pub mod host {
         /// encoding (`be_wasm_ops::encode`), as the layer list is bytes. The same
         /// faces every call: a root asks once.
         async fn fonts() -> Vec<u8>;
+        /// Faces from the system's fonts that draw `characters`, which no face
+        /// an app the root embeds (or the root itself) has: the app protocol's
+        /// `fonts` record (be-sdk-api's `Fonts`, without `replace`), encoded as
+        /// `fonts` is, which the root tells the app that missed them; none when
+        /// the system has none for them, as on the web. One face each, none
+        /// twice in an answer.
+        async fn fallbacks(characters: Vec<char>) -> Option<Vec<u8>>;
         /// The host's own notices, as the stack's instance shapes its own
         /// (`be3:stack`, which defines them): the root does what they offer
         /// with its own host (copying a report, `open-page` for a link).

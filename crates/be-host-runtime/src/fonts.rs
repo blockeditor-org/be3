@@ -44,36 +44,48 @@ impl Fallbacks {
     }
 
     pub(super) fn answer(&mut self, missing: &[char]) -> Option<Fonts> {
-        let mut faces = Vec::new();
-        for character in missing {
-            if !self.asked.insert(*character) {
-                continue;
-            }
-            let candidates = candidates(*character);
-            if candidates
-                .iter()
-                .any(|candidate| self.sent.contains(candidate))
-            {
-                continue;
-            }
-            let Some((path, index)) = candidates.into_iter().next() else {
-                continue;
-            };
-            let Some(data) = read(&path) else {
-                continue;
-            };
-            self.sent.push((path, index));
-            faces.push(FontFace {
-                role: FontRole::Fallback,
-                index,
-                data,
-            });
-        }
-        (!faces.is_empty()).then_some(Fonts {
-            replace: false,
-            faces,
-        })
+        let missing: Vec<char> = missing
+            .iter()
+            .copied()
+            .filter(|character| self.asked.insert(*character))
+            .collect();
+        faces(&missing, &mut self.sent)
     }
+}
+
+/// What a root's `host.fallbacks` answers (`be3:root`): the system's faces for `missing`, as
+/// `Fonts` encoded, or none. The root asks for each app on its own, which keeps what it asked.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn root_fallbacks(missing: &[char]) -> Option<Vec<u8>> {
+    faces(missing, &mut Vec::new()).map(|fonts| be_sdk_api::ops::encode(&fonts))
+}
+
+/// A face from the system's fonts for each of `missing` none of `sent` draws, each added to
+/// `sent` as it is read.
+fn faces(missing: &[char], sent: &mut Vec<(PathBuf, u32)>) -> Option<Fonts> {
+    let mut faces = Vec::new();
+    for character in missing {
+        let candidates = candidates(*character);
+        if candidates.iter().any(|candidate| sent.contains(candidate)) {
+            continue;
+        }
+        let Some((path, index)) = candidates.into_iter().next() else {
+            continue;
+        };
+        let Some(data) = read(&path) else {
+            continue;
+        };
+        sent.push((path, index));
+        faces.push(FontFace {
+            role: FontRole::Fallback,
+            index,
+            data,
+        });
+    }
+    (!faces.is_empty()).then_some(Fonts {
+        replace: false,
+        faces,
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
