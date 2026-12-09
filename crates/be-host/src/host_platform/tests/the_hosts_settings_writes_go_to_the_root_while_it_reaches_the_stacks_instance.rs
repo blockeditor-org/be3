@@ -10,7 +10,6 @@ use be_host_base::host_state::HostStateStore;
 fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
     let mut core = Platform::new(state);
-    core.under_root = true;
     let theme = |core: &Platform| {
         core.display
             .applied()

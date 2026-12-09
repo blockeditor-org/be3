@@ -51,9 +51,8 @@ hears what the target did with it, and the app's own board plays no part.
    the item there on release and puts it back home on Escape or a refusal. A carry started by a
    second pointer names that pointer. Done when: a host test drags a block from the files pane onto a
    canvas and sees the canvas's own preview while over it, and one where Escape puts it back;
-   guides/apps/host_services.md and guides/beui/components.md describe the carry. Depends on:
-   plans/host_as_platform_adapter.md, step 16, which deletes be-host's `src/ui` and
-   `src/compositor`, so only the root's path changes. Crates: be-sdk-api, be-sdk, be-sdk-beui,
+   guides/apps/host_services.md and guides/beui/components.md describe the carry. Only the
+   root's path changes, be-host's own UI being gone. Crates: be-sdk-api, be-sdk, be-sdk-beui,
    be-sdk-root, be-lib-input-router, beui-components-unstyled.
 2. **The files pane's tree and tiles on the board.** `styled::Tree`'s `reorder` becomes a drop
    site whose folder rows are `Into` candidates zoned to their middle, and the tree's own

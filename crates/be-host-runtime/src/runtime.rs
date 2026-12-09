@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
-    rc::Rc,
+
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -30,7 +30,7 @@ use super::{
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
     instances::{Instances},
-    presenter::{self, Shared}, previews,
+    presenter, previews,
     session::{Session, SessionFailure, SessionState},
 };
 
@@ -59,7 +59,6 @@ struct Host {
     runtimes: HashMap<String, Runtime>,
     warming: Option<Vec<AppManifest>>,
     focus: Focus,
-    shell: Option<(String, EditorInstanceId)>,
     grabbed: bool,
 }
 
@@ -73,7 +72,6 @@ impl Host {
             runtimes: HashMap::default(),
             warming: Some(Vec::new()),
             focus: Focus::default(),
-            shell: None,
             grabbed: false,
         }
     }
@@ -84,11 +82,6 @@ impl Host {
         }
         let surface = self.surface_for(&app.identity.id);
         let focus = self.focus.clone();
-        let shell = self
-            .shell
-            .as_ref()
-            .filter(|(shell, _)| *shell == app.identity.id)
-            .map(|(_, instance)| *instance);
         let runtime = self
             .runtimes
             .entry(app.identity.id.clone())
@@ -97,7 +90,6 @@ impl Host {
                 for (open, value) in be_host_base::watches::published() {
                     runtime.instances.publish(open, value);
                 }
-                runtime.instances.set_shell(shell);
                 runtime
             });
         runtime.instances.set_focus(focus);
@@ -152,55 +144,14 @@ impl Host {
     }
 }
 
-/// Asks the `asked` runtimes for the frames now due, holding a child whose placer draws in this
-/// frame until the placer's layout commit lands, so it is asked once, at its new place.
+/// Asks the `asked` runtimes for the frames now due. be-host places no app's views, so none is a
+/// placer another's frame waits behind.
 fn request_frames(runtimes: &mut HashMap<String, Runtime>, asked: &[String]) {
-    let active: be_lib_stable_hash::HashSet<String> = runtimes
-        .iter()
-        .filter(|(id, runtime)| {
-            runtime.run.pacing.laying_out(host::pass())
-                || (asked.contains(*id) && runtime.will_draw())
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
-    let held = held_behind(runtimes, &active);
     for id in asked {
-        let held = held.contains(id.as_str());
         if let Some(runtime) = runtimes.get_mut(id) {
-            runtime.contain(|runtime| runtime.request_frame(held));
+            runtime.contain(Runtime::request_frame);
         }
     }
-}
-
-fn held_behind(
-    runtimes: &HashMap<String, Runtime>,
-    active: &be_lib_stable_hash::HashSet<String>,
-) -> be_lib_stable_hash::HashSet<String> {
-    let held = pacing::held_behind(
-        runtimes
-            .iter()
-            .filter(|(id, _)| active.contains(*id))
-            .flat_map(|(id, runtime)| {
-                runtime
-                    .placers
-                    .iter()
-                    .filter(|(_, placer)| {
-                        placer.app != *id
-                            && active.contains(&placer.app)
-                            && runtimes.get(&placer.app).is_some_and(|runtime| {
-                                runtime.instances.mounted(placer.instance, placer.view)
-                            })
-                    })
-                    .map(move |((instance, view), placer)| {
-                        match runtime.instances.fits(*instance, *view) {
-                            true => (*instance, id.as_str(), placer.app.as_str()),
-                            false => (*instance, placer.app.as_str(), id.as_str()),
-                        }
-                    })
-            })
-            .collect(),
-    );
-    held.into_iter().map(str::to_owned).collect()
 }
 
 /// The runtimes a settle asked, as the library's settling steps and waits on them.
@@ -269,7 +220,6 @@ pub(super) struct Runtime {
     pub(super) pass: u64,
     since: u64,
     surface: u32,
-    shared: Rc<RefCell<Shared>>,
     presented: bool,
     error: Option<String>,
     fallbacks: super::fonts::Fallbacks,
@@ -278,7 +228,6 @@ pub(super) struct Runtime {
     relaid: bool,
     awaiting_input: bool,
     drawn: HashMap<ScreenId, (u32, u32)>,
-    placers: HashMap<(EditorInstanceId, ViewId), Placer>,
     idle_since: Option<Duration>,
 }
 
@@ -288,7 +237,7 @@ enum Answer {
     MissingCharacters(Vec<char>),
     Shell(be_sdk_api::shell::embed::Call),
     Editor(EditorInstanceId, EditorAnswer),
-    Paintings(Vec<u8>),
+    Paintings,
     Blocks(EditorInstanceId, be_sdk_api::blocks::embed::Call),
     Watch(EditorInstanceId, be_sdk_api::ops::MethodId),
     Unwatch(EditorInstanceId, be_sdk_api::ops::MethodId),
@@ -316,7 +265,7 @@ impl From<Heard> for Answer {
             }
             Heard::Shell(call) => Self::Shell(call),
             Heard::Answer(instance, answer) => Self::Editor(instance, answer),
-            Heard::Paintings(payload) => Self::Paintings(payload),
+            Heard::Paintings(_) => Self::Paintings,
             Heard::Blocks(instance, call) => Self::Blocks(instance, call),
             Heard::Watch(instance, open, _) => Self::Watch(instance, open),
             Heard::Unwatch(instance, open) => Self::Unwatch(instance, open),
@@ -390,7 +339,6 @@ impl Runtime {
             pass: 0,
             since: 0,
             surface,
-            shared: Rc::new(RefCell::new(Shared::default())),
             presented: false,
             error: None,
             restart_asked: false,
@@ -400,7 +348,6 @@ impl Runtime {
             relaid: false,
             awaiting_input: false,
             drawn: HashMap::default(),
-            placers: HashMap::default(),
             idle_since: None,
         }
     }
@@ -418,7 +365,6 @@ impl Runtime {
         let app = self.app.clone();
         self.stop();
         presenter::release(self.surface);
-        self.shared.borrow_mut().frames.clear();
         self.held_frame = None;
         self.late.clear();
         self.error = None;
@@ -533,13 +479,6 @@ impl Runtime {
         true
     }
 
-    fn will_draw(&self) -> bool {
-        let pass = host::pass();
-        self.error.is_none()
-            && self.run.session.granted_surface().is_some()
-            && self.run.pacing.will_draw(host::seen(), self.now(), pass)
-    }
-
     fn outstanding(&self) -> bool {
         self.error.is_none()
             && (!self.backend.settled()
@@ -647,23 +586,6 @@ impl Runtime {
         })
     }
 
-    fn painted(&mut self, payload: &[u8]) {
-        let mut shared = self.shared.borrow_mut();
-        // A kept frame's painting stays with it: the app no longer paints a view it left out.
-        let kept = &self.run.shown;
-        shared.paintings.retain(|screen, _| kept.keeps(*screen));
-        shared.overflows.clear();
-        let Ok(paintings) = beui::native::painting::ScreenPaintings::decode(payload) else {
-            return;
-        };
-        for (screen, painting) in paintings.screens {
-            shared.paintings.insert(ScreenId(screen), painting);
-        }
-        for (screen, overflows) in paintings.overflows {
-            shared.overflows.insert(ScreenId(screen), overflows);
-        }
-    }
-
     fn drawing(&mut self) -> bool {
         if self.error.is_some() || !self.instances.has_mounted() {
             return false;
@@ -672,7 +594,7 @@ impl Runtime {
         drawing && self.run.pacing.drawing()
     }
 
-    fn request_frame(&mut self, held: bool) {
+    fn request_frame(&mut self) {
         if self.error.is_some() {
             return;
         }
@@ -684,7 +606,7 @@ impl Runtime {
             seen,
             now: self.now(),
             pass,
-            held,
+            held: false,
             holds_input: self.backend.holds_input(),
         });
         self.awaiting_input = ask == pacing::Ask::AfterInput;
@@ -907,18 +829,12 @@ impl Runtime {
     fn show_frame(&mut self, mut frame: Frame) {
         self.export_previews(&frame);
         if frame.composited() {
-            let (damage, painted) = self.run.presents.damage_through(frame.presents());
+            let (damage, _) = self.run.presents.damage_through(frame.presents());
             frame.set_damage(damage);
-            self.shared.borrow_mut().paint(&painted);
             let release = self.run.shown.frame_shown(self.run.presents.shown());
             if release.kept {
                 self.release_kept();
             }
-            self.shared.borrow_mut().publish(
-                self.run.layout(),
-                self.run.shown.kept_placements(),
-                Some(frame),
-            );
             self.close_anchored(release.closed);
             self.frames += 1;
             be_host_base::performance::record_group_count(
@@ -1088,7 +1004,6 @@ impl Runtime {
             .release_kept(self.run.presents.shown(), |screen| {
                 instances.view_request_of(screen).is_some()
             });
-        self.shared.borrow_mut().kept = self.run.shown.kept_placements();
         presenter::keep(self.surface, &self.run.retained_surfaces());
     }
 
@@ -1163,10 +1078,8 @@ impl Runtime {
                     self.instances.translate(&mut call, true);
                     self.instances.shell_call(call)
                 }
-                Answer::Paintings(payload) => {
-                    self.painted(&payload);
-                    true
-                }
+                // be-host shows no painting of the apps it runs itself.
+                Answer::Paintings => true,
                 Answer::Editor(instance, answer) => {
                     let mut answered = (instance, answer);
                     self.instances.translate(&mut answered, true);
@@ -1261,8 +1174,6 @@ impl Runtime {
         if let Some(presented) = presented {
             // The browser's worker shows a present on its canvases as it makes it, so what each
             // surface holds changes now; natively it changes as the frame is shown (`show_frame`).
-            #[cfg(target_arch = "wasm32")]
-            self.shared.borrow_mut().paint(&presented.painted);
             self.run.presents.report(presented);
         }
         self.close_anchored(release.closed);
@@ -1367,13 +1278,7 @@ impl Runtime {
 
     fn flush(&mut self) {
         self.pump();
-        let presented = std::mem::take(&mut self.presented) || self.instances.has_mounted();
-        if !presented {
-            return;
-        }
-        self.shared
-            .borrow_mut()
-            .publish(self.run.layout(), self.run.shown.kept_placements(), None);
+        self.presented = false;
     }
 
 }
@@ -1746,13 +1651,6 @@ fn session() -> Session {
         render: presenter::rendered(),
     };
     Session::new(HOST_NAME, Some(surface))
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Placer {
-    app: String,
-    instance: EditorInstanceId,
-    view: ViewId,
 }
 
 /// Hands the editor `instance`'s view `screen` what a paste read for it brought, while that view
