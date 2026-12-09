@@ -902,7 +902,10 @@ impl HostCore {
                 // The browser's page signs in on its own tab.
                 #[cfg(target_arch = "wasm32")]
                 StackEvent::SignInPage(url) => drop(url),
-                StackEvent::SignedOut { url, token, last } => self.sign_out(url, token, last),
+                // The page's own UI asks its browser for the subscription's address.
+                StackEvent::SignedOut {
+                    url, token, last, ..
+                } => self.sign_out(url, token, last),
             }
         }
     }

@@ -192,6 +192,10 @@ pub trait Core {
         &mut self,
         address: Option<String>,
     ) -> Result<crate::device_push::Registration, String>;
+    /// The address this device's endpoint is registered at now (a browser's subscription, as
+    /// its host registered it: `register-push`), or none once it was forgotten: its sign-out
+    /// has the server forget it.
+    fn note_push_address(&mut self, address: Option<String>);
 }
 
 /// The settings the host applies itself, as the stack holds them (`held-settings`,
@@ -1179,14 +1183,31 @@ impl stack::Guest for Stack {
             p256dh: endpoint.p256dh,
             auth: endpoint.auth,
         };
-        answered(&self.0, |reply| {
+        let address = endpoint.address.clone();
+        let registered = answered(&self.0, |reply| {
             crate::register_push_endpoint(endpoint, reply)
+        });
+        let stack = self.clone();
+        Box::pin(async move {
+            let registered = registered.await;
+            if registered.is_ok() {
+                stack.with_core(|core| core.note_push_address(Some(address)));
+            }
+            registered
         })
     }
 
     fn unregister_push(&self, address: String) -> LocalFuture<Result<(), String>> {
-        answered(&self.0, |reply| {
+        let forgotten = answered(&self.0, |reply| {
             crate::unregister_push_endpoint(address, reply)
+        });
+        let stack = self.clone();
+        Box::pin(async move {
+            let forgotten = forgotten.await;
+            if forgotten.is_ok() {
+                stack.with_core(|core| core.note_push_address(None));
+            }
+            forgotten
         })
     }
 

@@ -104,6 +104,8 @@ impl be_host_stack::instance::Core for FakeCore {
     ) -> Result<be_host_stack::device_push::Registration, String> {
         Ok(be_host_stack::device_push::Registration::Nothing)
     }
+
+    fn note_push_address(&mut self, _: Option<String>) {}
 }
 
 thread_local! {

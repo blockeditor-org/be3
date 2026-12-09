@@ -67,11 +67,14 @@ pub enum StackEvent {
     SignInPage(String),
     /// An account at the server `url` is forgotten, signed in with `token`: the host signs it
     /// out there, through the device's push registration where it has one, which it turns off
-    /// with the `last` account kept.
+    /// with the `last` account kept. `push_address` is the endpoint this device registered, as
+    /// it was before the account went (`AccountStore::push_endpoint`), which the server forgets
+    /// for the account.
     SignedOut {
         url: String,
         token: String,
         last: bool,
+        push_address: Option<String>,
     },
 }
 
@@ -1237,6 +1240,7 @@ impl StackState {
                 url: account.server.url(),
                 token: account.token.clone(),
                 last: self.book.accounts().len() <= 1,
+                push_address: self.store.push_endpoint().ok().flatten(),
             });
         }
         if !self.book.forget(&self.store, account) {

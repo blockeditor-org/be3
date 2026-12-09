@@ -34,6 +34,9 @@ pub struct InstanceCore {
     device_name: String,
     /// What the block stack changed since the last `run`.
     changes: be_host_stack::ChangeWatch,
+    /// The address a browser's subscription was registered at, as its host registered it
+    /// (`note_push_address`): its host registers it again as each stack connects.
+    registered_push: Option<String>,
 }
 
 /// The directory the instance was granted, which the block stack keeps its data in.
@@ -56,6 +59,7 @@ impl InstanceCore {
             device: be_block::DeviceClass::Desktop,
             device_name: be_block::DeviceClass::Desktop.name().to_owned(),
             changes: be_host_stack::ChangeWatch::new(),
+            registered_push: None,
         }))
     }
 
@@ -127,15 +131,19 @@ impl InstanceCore {
     fn hear(&mut self) {
         for event in std::mem::take(&mut self.stack.events) {
             match event {
-                // Signed out with no push registration to turn off: the instance has none
-                // until it receives pushes itself (plans/host_as_platform_adapter.md, step 10).
+                // The session ends with this device's endpoint, which the server forgets for the
+                // account (`note_push_address`, `keep_push_address`).
                 StackEvent::SignedOut {
                     url,
                     token,
                     last: _,
+                    push_address,
                 } => {
+                    // A browser's subscription, which its host registered, or the endpoint this
+                    // device keeps beside its own keys (Android's).
+                    let push_address = self.registered_push.clone().or(push_address);
                     be_host_base::platform::spawn_request(async move {
-                        let _ = be_host_stack::accounts::logout(url, token, None).await;
+                        let _ = be_host_stack::accounts::logout(url, token, push_address).await;
                     });
                 }
                 // The root opens it, through its host's `open-page`.
@@ -271,6 +279,10 @@ impl Core for InstanceCore {
         address: Option<String>,
     ) -> Result<be_host_stack::device_push::Registration, String> {
         be_host_stack::device_push::keep_address(&self.stack.store, address)
+    }
+
+    fn note_push_address(&mut self, address: Option<String>) {
+        self.registered_push = address;
     }
 }
 
