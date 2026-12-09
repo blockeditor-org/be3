@@ -344,9 +344,6 @@ Each step lands on its own.
 
    17c. **The apps the children share, and their tests.** be-sdk-root's `children.rs` (`Pool`)
    and be-root's `guest/session.rs`:
-   - The editors' lifetimes (one of two places going, the last going, an app failing) have no test
-     with a fake app, which be-sdk-root has none of yet; its children tests drive `reconcile`
-     alone.
    - A pick through a child's menu that its placer shows (`child-menu-pick`,
      `Children::pick_child_menu`) has no test under the root, and no editor found shows one: a pan
      and zoom editor, a text and a checklist on a canvas each leave the canvas's tab menu as it was
