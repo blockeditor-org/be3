@@ -1,18 +1,5 @@
 use super::*;
 
-/// The commits this device holds that the server lacks, for `block`.
-fn pending_commits(block: Uuid) -> Vec<be_block_commit::CommitId> {
-    crate::wait_until("read the commits the server lacks", |shared| {
-        Some(
-            shared
-                .peer
-                .as_ref()
-                .map(|peer| peer.pending_commits(block))
-                .unwrap_or_default(),
-        )
-    })
-}
-
 /// How many local edits the host keeps of `block` on the device, to give its replica again.
 fn kept_edits(shared: &Shared, block: Uuid) -> usize {
     shared
@@ -71,14 +58,12 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
 
     // The join is held with the server's answer: the made-up session seals the ordered edit
     // into the outbox, and an edit is made meanwhile.
-    wait_until("sealed what the made-up session held", |shared| {
-        shared
-            .peer
-            .as_ref()
-            .is_some_and(|peer| !peer.pending_commits(block).is_empty())
+    // Read in the same look as it is seen: the drain may send the seal right after.
+    let sealed = crate::wait_until("sealed what the made-up session held", |shared| {
+        let pending = shared.peer.as_ref()?.pending_commits(block);
+        (!pending.is_empty()).then_some(pending)
     });
-    let sealed = pending_commits(block);
-    let seal = *sealed.last().expect("a seal waits");
+    let seal = *sealed.last().expect("sealed is not empty");
     add(block, 8);
     wait_for_count(block, 15);
     // Asked to seal on its own, by its timer and a flush, it seals nothing more: the edit waits

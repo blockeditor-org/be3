@@ -329,6 +329,9 @@ struct State {
     /// The move or resize of one of them under way, which follows the main window's pointer
     /// until it is released (`Embedded::follow_held`).
     held: Option<floating::Held>,
+    /// Whether it runs with no editor open in it, waiting to stop or to be used again
+    /// (`set_idle`).
+    idle: bool,
     /// The band a window moved past where its grip can be reached is pulled on, and springs
     /// back on once let go.
     spring: floating::Sprung,
@@ -715,6 +718,13 @@ impl Embedded {
     /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
     /// still waits for its paintings hears none: they would come only with its next frame
     /// while the clock is stopped (`Deferred`).
+    /// Marks it idle, kept running with no editor open in it until the root stops it
+    /// (`children::stop_idle_apps`): asked for no screens, it wants no frame and owes the root
+    /// nothing, whatever it lays out or places meanwhile.
+    pub(crate) fn set_idle(&self, idle: bool) {
+        self.state.borrow_mut().idle = idle;
+    }
+
     pub(crate) fn let_go(&self) {
         let mut state = self.state.borrow_mut();
         state.let_go = true;
@@ -816,6 +826,7 @@ impl Embedded {
             pressed: None,
             held: None,
             spring: floating::Sprung::default(),
+            idle: false,
             pointer: Pos2::ZERO,
             work_areas: HashMap::default(),
             failure: None,
@@ -1160,8 +1171,8 @@ impl Embedded {
     /// stopped.
     pub fn wants(&self) -> Wants {
         let state = self.state.borrow();
-        // Held back, it counts as settled until the hold ends.
-        if state.failure.is_some() || state.held() {
+        // Held back, it counts as settled until the hold ends; idle, it shows nothing.
+        if state.failure.is_some() || state.held() || state.idle {
             return Wants::default();
         }
         let mut wants = wants(
@@ -2339,7 +2350,7 @@ impl State {
 
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
-        if self.failure.is_some() || self.held() {
+        if self.failure.is_some() || self.held() || self.idle {
             return Vec::new();
         }
         let mut owes = match self.run.session.state() {

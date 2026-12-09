@@ -149,7 +149,7 @@ impl Root {
             {
                 let mut embedding = self.embedding.borrow_mut();
                 children.release(&mut embedding);
-                be_sdk_root::release_pooled(&hosted.app, &mut embedding);
+                be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                 self.let_go_panels();
                 name_shell(None);
             }
@@ -200,7 +200,7 @@ impl Root {
                         reload: hosted.app.started(),
                     };
                     children.release(&mut embedding);
-                    be_sdk_root::release_pooled(&hosted.app, &mut embedding);
+                    be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                     self.let_go_panels();
                     name_shell(None);
                     *state = Showing::Failed(failure);
@@ -316,6 +316,26 @@ impl Root {
             surface: session_surface(self.draws()),
             fonts: self.fonts.borrow().clone().unwrap_or_default(),
             wake: Rc::new(move || waker.wake()),
+        }
+    }
+
+    /// Starts the apps its host says were in use last time (`host.warm-apps`) ahead of their
+    /// first use, as be-host warmed them: each links on its own thread while the workspace
+    /// loads, and idles in the pool until an editor of it opens (`be_sdk_root::warm_app`).
+    pub(super) async fn warm_apps(self) {
+        let Ok(apps) = host::warm_apps().await else {
+            return;
+        };
+        let spawning = self.spawning();
+        let mut embedding = self.embedding.borrow_mut();
+        for app in apps {
+            be_sdk_root::warm_app(
+                app.app,
+                app.module,
+                app.extensions,
+                &spawning,
+                &mut embedding,
+            );
         }
     }
 

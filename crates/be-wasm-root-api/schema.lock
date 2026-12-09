@@ -47,6 +47,7 @@ struct FrameDone
   11 pastes
   12 cursor_window
   13 locked
+  14 apps_in_use
 
 struct FrameRequest
   1 time
@@ -264,6 +265,8 @@ struct HostView
   10 can_close
   11 kept_in_browser
 
+struct HostWarmAppsArgs
+
 struct HostWatchStatisticsArgs
   1 watching
 
@@ -403,6 +406,11 @@ struct ViewRect
   3 max_x
   4 max_y
 
+struct WarmApp
+  1 app
+  2 module
+  3 extensions
+
 struct WindowSize
   1 width
   2 height
@@ -490,6 +498,7 @@ interface host
   76 play_audio
   77 close_audio
   78 audio
+  79 warm_apps
 
 interface input
   1 deliver

@@ -208,7 +208,14 @@ can overlap running at once (decisions/host_startup_overlaps_app_loading.md):
   once per process and shared by every app that links it. Tests run on Liftoff alone
   (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
-- An app with no editors open is stopped after `IDLE_TIMEOUT` (30 s, `Host::stop_idle`).
+- The root starts the apps in use when the host last ran as soon as it reaches the block stack,
+  so each links on its own thread while the workspace loads (`be_sdk_root::warm_app`): it
+  reports them in `frame-done.apps-in-use`, be-host keeps them in its state (`warm_apps`), and
+  hands them back at the next start (`host.warm-apps`). An app spawned before the root reaches
+  the stack would lose what it first sends its host, so none is warmed sooner.
+- An app with no editors open idles in the root's pool, wanting no frames, and stops after
+  `IDLE_TIMEOUT` (30 s, `be_sdk_root::stop_idle_apps`); an editor of it opened meanwhile finds it
+  running. Apps it idles count as in use until they stop.
 - The content of an editor's references (up to four) is prefetched once its block's node is
   known. The be worker joins queued `Open`s concurrently, but awaits listings between commands,
   so a query making several listing requests holds up everything behind it: a block's

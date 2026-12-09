@@ -406,7 +406,6 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
   to the storage format. Done when: it reads the account through the stack, as the root does.
 
-
 ## 68. The server in process
 
 Left from the server in process (guides/test_host.md, The server inside; be-server's
@@ -534,15 +533,6 @@ What is left of a 32 MiB file dropped on a canvas (be-host-tests'
 Done when: each is done or set aside in decisions/, and the test's memory bound is tightened to
 match.
 
-## 79. A test's `settle` returns before a wake that lands after its last frame
-
-beui-platform-headless' `Gui::settle` (`testing/gui.rs`) returns after a frame that changed
-nothing, even when the app woke after that frame: an async answer that arrives a moment later
-(an image's payload read, be-sdk-beui's payload memo) is not drawn, and tests that wait for one
-use `settle_until` instead (be-sdk-beui's `an_image_whose_payload_arrives_late_shows_it`). In the
-real host a wake asks for a frame. Done when: `settle` runs until no frame is asked for and no wake
-is pending, and the tests that worked around it use `settle`.
-
 ## 80. A picked file is read whole into host memory
 
 A file a person picks for an app (`host.pick-file`) streams into its editor's block a chunk a
@@ -551,10 +541,9 @@ step, as a dropped one does, but the platform's picker reads all of it into memo
 pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
 drop keep the browser's `File` rather than its bytes.
 
-## 81. A second whole-text rewrite by another client never lands
+## 82. A file dropped on a canvas always becomes an image block
 
-In be-host-runtime's naming test, a `TextBlock::rewrite` of a text another client had already
-rewritten stayed owed ("edits owed: 1") until the test timed out after 60 s, where an insert at 0
-landed at once (found removing web views, which made the test use a text block). It may be
-rewrite's replace over a text already rewritten, or the stack reading a stale `content()`. Done
-when: the cause is found, and a be-host-stack test rewrites one text from two clients in turn.
+The infinite canvas makes an image block of every file dropped on it, whatever its type, so a
+dropped WAV becomes an image block no app can show (found adding sound under the root). Done
+when: a drop makes a block of the type that takes the file (an Audio block for a WAV), and a
+canvas test drops a non-image file.

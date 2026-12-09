@@ -314,10 +314,8 @@ Each step lands on its own.
       `compose` makes of a layer whose surface is smaller than its fill.
 
 25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
-    - Nothing warms an app ahead of its first use since `HostCore::warm_apps` went with the own
-      UI: the root, or the host for it, warms the apps in use.
-    - The root stops idle apps, as be-host-runtime's runtime stops an app with no editor open once
-      unused for a while; the host enforces hard memory limits and reports memory pressure.
+    - The host enforces hard memory limits and reports memory pressure to the root, which stops
+      idle apps sooner under it (it stops them after `IDLE_TIMEOUT` already).
     - The host starts the root before its window, as it starts a restored workspace's apps
       (decisions/host_startup_overlaps_app_loading.md), so the root can spawn them meanwhile;
       until the window and the GPU exist, the root can only spawn and link apps.

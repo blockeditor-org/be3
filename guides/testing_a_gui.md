@@ -115,8 +115,9 @@ says `impl Wraps for Fixture {}` to be one too.
   machine and fails under load. `settle_until(what, predicate)` paints until the predicate
   holds, waking on the editor's `Waker` or requested delay; work that lands without waking the
   editor stalls it until the deadline, as it would in be-host.
-- `settle()` paints until a frame stops asking for another at once. Call it before a snapshot
-  of something that animates in.
+- `settle()` paints until a frame stops asking for another at once and nothing woke the
+  program while it ran, so an async answer that lands as a frame ends is drawn. Call it before
+  a snapshot of something that animates in.
 - A `be_host_stack` reply (a served command's answer, a listing, members) reaches its callback
   only while the stack's updates are taken. A test that blocks on a channel the callback sends
   on (`recv()`) takes none, so it hangs: loop on

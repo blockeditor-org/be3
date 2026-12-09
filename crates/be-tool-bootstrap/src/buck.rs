@@ -242,7 +242,7 @@ pub fn retrying(
 /// `retrying`'s loop. buck2 exits 2 for an infrastructure error, after which the build server's configuration is
 /// brought up to date (`configure`) and the command run again. An `Execute` the server refused because it lost a blob
 /// fails the command as an action that failed does (`build` exits 3, `test` 32 or 3); buck2's daemon then keeps
-/// remembering the blob as present (its `FindMissingCache`, for 12 hours) and every later run fails the same way.
+/// remembering the blob as present (its `FindMissingCache`, for `cas_ttl_secs`, an hour) and every later run fails the same way.
 /// re-relay logs a `forgot` line for each such refusal, and for nothing else, so any failure during which `relay_log`
 /// gained one restarts the daemon (`buck2 kill`) before trying again: the new daemon asks the relay, which has
 /// forgotten too, and uploads the blob.
