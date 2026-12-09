@@ -8,7 +8,7 @@ use super::*;
 fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
     let mut core = HostCore::with_state(
-        state,
+        host_platform::Platform::new(state),
         AccountStore::open(":memory:").expect("the accounts open"),
     )
     .expect("the app starts");

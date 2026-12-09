@@ -14,7 +14,7 @@ it. This guide is what every host shares. The rest:
 shell alone, with no program windows, tray, media, power or lock screen. The web and Android have
 no `--desktop`.
 
-Only `--desktop` hosts program windows: `HostCore::desktop`, set by `run_as_desktop`, makes be-host
+Only `--desktop` hosts program windows: `Platform::desktop` (`src/host_platform.rs`), set by `run_as_desktop`, makes be-host
 start the platform's `DesktopHost` (Linux's compositor and Xwayland, Windows' window watcher), and
 only then are the package's `windows` and `programs` offered. Any other run answers those two
 `unsupported`, so it lists no program windows, no programs to launch and no program as an editor of

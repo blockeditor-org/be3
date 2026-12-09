@@ -96,6 +96,14 @@ use platform::*;
 #[cfg(not(target_arch = "wasm32"))]
 use window::Surfaces;
 
+/// What be-host keeps under a root: natively the platform alone, the root reaching the block
+/// stack through the stack's instance; on the page its own block stack too, which the root
+/// reaches there (`own_stack`).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type RootCore = crate::host_platform::Platform;
+#[cfg(target_arch = "wasm32")]
+pub(crate) type RootCore = crate::HostCore;
+
 /// The id what the root shows has in the accessibility tree, `#root` to drive.
 pub(crate) const SHOWN: &str = "root";
 
@@ -176,7 +184,7 @@ pub(crate) fn staged(app: &str) -> bool {
 /// opens `dev_workspace`.
 pub(crate) async fn run(
     app: String,
-    mut core: crate::HostCore,
+    mut core: RootCore,
     #[cfg(not(target_arch = "wasm32"))] dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
@@ -204,7 +212,7 @@ pub struct RootShell {
     sim: Option<Sim>,
     /// What the host keeps (the plan's What the host keeps): its block stack, accounts and
     /// session, which it steps each frame and the root shows.
-    core: crate::HostCore,
+    core: RootCore,
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
@@ -401,11 +409,7 @@ struct Requests {
 }
 
 impl RootShell {
-    pub(crate) fn new(
-        app: String,
-        core: crate::HostCore,
-        stopped: Rc<RefCell<Option<String>>>,
-    ) -> Self {
+    pub(crate) fn new(app: String, core: RootCore, stopped: Rc<RefCell<Option<String>>>) -> Self {
         // The root draws the one command palette over every app, as be-host's own UI does, so
         // the editors it opens draw none of their own (`open-block.host-palette`).
         be_host_runtime::draw_palette(true);
@@ -929,8 +933,7 @@ impl RootShell {
         if !dismissed.is_empty() {
             // As be-host's own toasts are dismissed: an account's notice on the server too.
             for id in dismissed {
-                self.core
-                    .command(context, crate::ui::UiCommand::DismissToast(id));
+                self.core.dismiss_notice(id);
             }
             // Dismissing one changes them: the root hears it with its next frame, which this
             // wakes the host for.
