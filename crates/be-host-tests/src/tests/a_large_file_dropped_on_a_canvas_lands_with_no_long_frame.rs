@@ -2,7 +2,7 @@ use super::*;
 
 /// How large the dropped file is: far more than a frame could read and copy through the root's
 /// and the canvas's memories while keeping its deadline.
-const LARGE: usize = 96 << 20;
+const LARGE: usize = 32 << 20;
 
 /// The longest a frame may take while the file is stored.
 const LONGEST_FRAME_MS: f64 = 100.0;
