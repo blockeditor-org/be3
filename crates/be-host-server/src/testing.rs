@@ -91,18 +91,8 @@ struct Inner {
     /// set the database up at once; it makes accounts and signs devices in.
     store: be_server::ServerStore,
     listening: Listening,
-    /// Whether the server is away from its devices (`offline`), refusing new connections in
-    /// memory.
-    away: std::sync::atomic::AtomicBool,
-    /// How many times its connections in memory were cut (`offline`, `cut`): each time ends
-    /// every pipe `connect` made before, even when it comes back before a pipe hears of it.
-    cuts: tokio::sync::watch::Sender<u64>,
-    /// How many times its connections in memory were stalled (`stall`): each time leaves every
-    /// pipe made before open, carrying nothing, until it is cut.
-    stalls: tokio::sync::watch::Sender<u64>,
-    /// Whether a new connection in memory is held (`hold_new`): accepted, and never reaching the
-    /// server, until it is cut.
-    holding: std::sync::atomic::AtomicBool,
+    /// What it does to its connections in memory (`offline`, `stall`, `hold_new`, `cut`).
+    wire: Wire,
     /// What it serves with, again when it starts again.
     config: be_server::ServerConfig,
     relays: Mutex<Vec<Weak<Relay>>>,
@@ -229,10 +219,7 @@ impl Server {
                 running: Mutex::new(Some(running)),
                 store,
                 listening,
-                away: std::sync::atomic::AtomicBool::new(false),
-                cuts: tokio::sync::watch::channel(0).0,
-                stalls: tokio::sync::watch::channel(0).0,
-                holding: std::sync::atomic::AtomicBool::new(false),
+                wire: Wire::default(),
                 config,
                 relays: Mutex::new(Vec::new()),
                 latency: Mutex::new(Duration::ZERO),
@@ -265,39 +252,23 @@ impl Server {
     /// going offline or `cut` ends and `stall` stops, as a device's relay does its connections
     /// over TCP; while `hold_new` holds, it is accepted and reaches nothing.
     pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
-        use std::sync::atomic::Ordering;
         let Listening::Memory(dialer) = &self.inner.listening else {
             panic!("a server over TCP is reached at its address");
         };
-        if self.inner.away.load(Ordering::SeqCst) {
-            return None;
-        }
-        let (device, mut near) = tokio::io::duplex(PIPE_BYTES);
-        let mut cuts = self.inner.cuts.subscribe();
-        if self.inner.holding.load(Ordering::SeqCst) {
-            // Its far end is kept, answering nothing, until a cut ends it.
-            self.inner.handle.spawn(async move {
-                let _ = cuts.changed().await;
-                drop(near);
-            });
-            return Some(device);
-        }
-        let mut server = lock(dialer).connect()?;
-        let mut stalls = self.inner.stalls.subscribe();
-        self.inner.handle.spawn(async move {
-            // Any cut since the pipe was made ends it: dropping both ends, the device reads the
-            // end of its stream. A stall stops it carrying anything, both ends held open, until a
-            // cut.
-            tokio::select! {
-                biased;
-                _ = cuts.changed() => {}
-                _ = stalls.changed() => {
-                    let _ = cuts.changed().await;
-                }
-                _ = tokio::io::copy_bidirectional(&mut near, &mut server) => {}
-            }
-        });
-        Some(device)
+        self.inner
+            .wire
+            .carry(&self.inner.handle, Duration::ZERO, || lock(dialer).connect())
+    }
+
+    /// A network of its own in memory for one device (`Transport::Memory`), as `relay` is over
+    /// TCP: its connections to the server, which it takes away, stalls, holds and cuts apart
+    /// from every other device's, its answers as late as `slow` said when it was made.
+    pub fn link(&self) -> Arc<Link> {
+        Arc::new(Link {
+            server: self.clone(),
+            latency: (*lock(&self.inner.latency)).max(stressed_latency()),
+            wire: Wire::default(),
+        })
     }
 
     /// Runs a call of the test's store to its end: on the server's runtime over TCP, or, in
@@ -365,13 +336,7 @@ impl Server {
     /// A network of its own for one device, carrying its connections to the server.
     pub fn relay(&self) -> Arc<Relay> {
         let relay = Arc::new(Relay::start(self.address()));
-        // `HOST_TEST_LATENCY_MS` slows every answer too, for every test that relays: host tests
-        // under `stress --latency` (crates/be-tool-local), and the stack's own.
-        let stressed = std::env::var("HOST_TEST_LATENCY_MS")
-            .ok()
-            .and_then(|milliseconds| milliseconds.parse().ok())
-            .map_or(Duration::ZERO, Duration::from_millis);
-        relay.delay_answers((*lock(&self.inner.latency)).max(stressed));
+        relay.delay_answers((*lock(&self.inner.latency)).max(stressed_latency()));
         lock(&self.inner.relays).push(Arc::downgrade(&relay));
         relay
     }
@@ -388,12 +353,7 @@ impl Server {
         for relay in self.relays() {
             relay.offline(offline);
         }
-        self.inner
-            .away
-            .store(offline, std::sync::atomic::Ordering::SeqCst);
-        if offline {
-            self.inner.cuts.send_modify(|cuts| *cuts += 1);
-        }
+        self.inner.wire.offline(offline);
     }
 
     /// Has every connection to it so far carry nothing, held open, as a network that silently
@@ -403,7 +363,7 @@ impl Server {
         for relay in self.relays() {
             relay.stall();
         }
-        self.inner.stalls.send_modify(|stalls| *stalls += 1);
+        self.inner.wire.stall();
     }
 
     /// Has each new connection to it accepted and never answered while `holding`, as a network
@@ -412,9 +372,7 @@ impl Server {
         for relay in self.relays() {
             relay.hold_new(holding);
         }
-        self.inner
-            .holding
-            .store(holding, std::sync::atomic::Ordering::SeqCst);
+        self.inner.wire.hold_new(holding);
     }
 
     /// Ends every connection to it so far, stalled and held ones too, as a network that comes
@@ -423,7 +381,7 @@ impl Server {
         for relay in self.relays() {
             relay.cut();
         }
-        self.inner.cuts.send_modify(|cuts| *cuts += 1);
+        self.inner.wire.cut();
     }
 
     /// Has the server serve `of` its account's block, which holds its contacts' records, with
@@ -500,6 +458,174 @@ impl Server {
         let mut relays = lock(&self.inner.relays);
         relays.retain(|relay| relay.strong_count() > 0);
         relays.iter().filter_map(Weak::upgrade).collect()
+    }
+}
+
+/// `HOST_TEST_LATENCY_MS`, which slows every answer too, for every test that relays or links:
+/// host tests under `stress --latency` (crates/be-tool-local), and the stack's own.
+fn stressed_latency() -> Duration {
+    std::env::var("HOST_TEST_LATENCY_MS")
+        .ok()
+        .and_then(|milliseconds| milliseconds.parse().ok())
+        .map_or(Duration::ZERO, Duration::from_millis)
+}
+
+/// One device's network to a [`Server`] in memory (`Server::link`), as a [`Relay`] is over TCP.
+pub struct Link {
+    server: Server,
+    latency: Duration,
+    wire: Wire,
+}
+
+impl Link {
+    /// A new connection to the server through it: none while it is offline.
+    pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
+        self.wire
+            .carry(&self.server.inner.handle, self.latency, || self.server.connect())
+    }
+
+    /// Takes the server away from this device, cutting its connections and refusing new ones,
+    /// as a laptop that lost its Wi-Fi, or gives it back.
+    pub fn offline(&self, offline: bool) {
+        self.wire.offline(offline);
+    }
+
+    /// Has every connection so far carry nothing, held open, until `cut`.
+    pub fn stall(&self) {
+        self.wire.stall();
+    }
+
+    /// Has each new connection accepted and never answered while `holding`, until `cut`.
+    pub fn hold_new(&self, holding: bool) {
+        self.wire.hold_new(holding);
+    }
+
+    /// Ends every connection so far, stalled and held ones too.
+    pub fn cut(&self) {
+        self.wire.cut();
+    }
+}
+
+/// What a network in memory does to the connections it carries: the server's own
+/// (`Server::connect`) and each device's (`Link`).
+#[derive(Default)]
+struct Wire {
+    /// Whether it is away (`offline`), refusing new connections.
+    away: std::sync::atomic::AtomicBool,
+    /// How many times its connections were cut (`offline`, `cut`): each time ends every pipe it
+    /// made before, even when it comes back before a pipe hears of it.
+    cuts: Counter,
+    /// How many times its connections were stalled (`stall`): each time leaves every pipe made
+    /// before open, carrying nothing, until it is cut.
+    stalls: Counter,
+    /// Whether a new connection is held (`hold_new`): accepted, and never reaching the far end,
+    /// until it is cut.
+    holding: std::sync::atomic::AtomicBool,
+}
+
+/// A count a pipe watches for a change of.
+struct Counter(tokio::sync::watch::Sender<u64>);
+
+impl Default for Counter {
+    fn default() -> Self {
+        Self(tokio::sync::watch::channel(0).0)
+    }
+}
+
+impl Wire {
+    fn offline(&self, offline: bool) {
+        self.away
+            .store(offline, std::sync::atomic::Ordering::SeqCst);
+        if offline {
+            self.cut();
+        }
+    }
+
+    fn stall(&self) {
+        self.stalls.0.send_modify(|stalls| *stalls += 1);
+    }
+
+    fn hold_new(&self, holding: bool) {
+        self.holding
+            .store(holding, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn cut(&self) {
+        self.cuts.0.send_modify(|cuts| *cuts += 1);
+    }
+
+    /// A new connection over it to what `far` connects to, through a pipe of its own on
+    /// `handle`'s runtime, its far end's answers each `latency` late: none while it is away.
+    fn carry(
+        &self,
+        handle: &tokio::runtime::Handle,
+        latency: Duration,
+        far: impl FnOnce() -> Option<tokio::io::DuplexStream>,
+    ) -> Option<tokio::io::DuplexStream> {
+        use std::sync::atomic::Ordering;
+        if self.away.load(Ordering::SeqCst) {
+            return None;
+        }
+        let (device, mut near) = tokio::io::duplex(PIPE_BYTES);
+        let mut cuts = self.cuts.0.subscribe();
+        if self.holding.load(Ordering::SeqCst) {
+            // Its far end is kept, answering nothing, until a cut ends it.
+            handle.spawn(async move {
+                let _ = cuts.changed().await;
+                drop(near);
+            });
+            return Some(device);
+        }
+        let mut far = far()?;
+        let mut stalls = self.stalls.0.subscribe();
+        handle.spawn(async move {
+            // Any cut since the pipe was made ends it: dropping both ends, the device reads the
+            // end of its stream. A stall stops it carrying anything, both ends held open, until a
+            // cut.
+            tokio::select! {
+                biased;
+                _ = cuts.changed() => {}
+                _ = stalls.changed() => {
+                    let _ = cuts.changed().await;
+                }
+                _ = pipe(&mut near, &mut far, latency) => {}
+            }
+        });
+        Some(device)
+    }
+}
+
+/// Carries bytes both ways between `near` and `far` until either ends, what `far` sends each
+/// `latency` late, in order.
+async fn pipe(
+    near: &mut tokio::io::DuplexStream,
+    far: &mut tokio::io::DuplexStream,
+    latency: Duration,
+) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    if latency.is_zero() {
+        let _ = tokio::io::copy_bidirectional(near, far).await;
+        return;
+    }
+    let (mut near_reads, mut near_writes) = tokio::io::split(near);
+    let (mut far_reads, mut far_writes) = tokio::io::split(far);
+    let sending = tokio::io::copy(&mut near_reads, &mut far_writes);
+    let answering = async {
+        let mut bytes = vec![0; PIPE_BYTES];
+        loop {
+            let read = match far_reads.read(&mut bytes).await {
+                Ok(0) | Err(_) => return,
+                Ok(read) => read,
+            };
+            tokio::time::sleep(latency).await;
+            if near_writes.write_all(&bytes[..read]).await.is_err() {
+                return;
+            }
+        }
+    };
+    tokio::select! {
+        _ = sending => {}
+        () = answering => {}
     }
 }
 

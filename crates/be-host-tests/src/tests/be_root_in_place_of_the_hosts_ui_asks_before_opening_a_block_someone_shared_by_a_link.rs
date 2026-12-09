@@ -26,7 +26,6 @@ fn be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_b
     let dev_device = host;
     let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
-    let link = link.replacen(&dev_device.server_url(), &host.server_url(), 1);
     host.click("#file-tree.host-menu");
     host.click("#host.menu.share-link");
     host.click("#host.share-link.paste");
