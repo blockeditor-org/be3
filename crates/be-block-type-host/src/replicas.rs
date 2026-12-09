@@ -5173,14 +5173,6 @@ impl<H: Host> Replicas<H> {
             } => {
                 let heads = answer.heads();
                 let submitted = matches!(*answer, Answered::Submit(..));
-                let not_submitted = matches!(
-                    *answer,
-                    Answered::Submit(
-                        _,
-                        be_sdk_type_api::host::Submitted::Failed(_)
-                            | be_sdk_type_api::host::Submitted::Refused(_)
-                    )
-                );
                 if matches!(*answer, Answered::ReadPart(..)) {
                     self.reading_parts -= 1;
                 }
@@ -5197,11 +5189,6 @@ impl<H: Host> Replicas<H> {
                 }
                 if open.epoch != epoch {
                     return;
-                }
-                // What it submitted never reached the order: a reload onto the head it was
-                // answered goes with it (the replica lets it go), so it will not report that head.
-                if delivered && not_submitted {
-                    open.reporting = None;
                 }
                 if delivered
                     && let Some(head) = published
@@ -5376,6 +5363,9 @@ impl<H: Host> Replicas<H> {
             let joining = std::mem::replace(&mut open.joining, false);
             open.rejoining = None;
             open.held = None;
+            // A head it was answered that comes to its module only with the order (a merge's
+            // reload) went with the connection: the rejoin a reconnect makes opens it afresh.
+            open.reporting = None;
             open.early.clear();
             let block = open.block;
             self.make_up_session(replica);

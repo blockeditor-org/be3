@@ -225,10 +225,6 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   #editor.loading`, and then passed alone and in its group. Done when: what was still arriving is
   found and waited on, and the test passes 100 runs of
   `stress --group shared-base-2`.
-- **`an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled`**
-  (crates/be-host-stack). It hung a verify in December 2026 (1 s of CPU in 20 minutes, waiting)
-  and passed in 1.8 s alone. Done when: what it waits on is found and made certain, and the test
-  passes 200 runs.
 
 ## 61. Ops, awaited and standing
 
