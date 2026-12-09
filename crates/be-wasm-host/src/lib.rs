@@ -103,14 +103,24 @@ enum Devices {
     None,
 }
 
+/// `gpu`, paced when its app steps in a test's rounds (`be_wasm_guest_host::thread::paced`):
+/// its completions reach the app at its next poll, whenever they finished
+/// (`be_wasm_gpu_host::Gpu::paced`).
+pub(crate) fn paced(gpu: Gpu) -> Gpu {
+    match be_wasm_guest_host::thread::pacer() {
+        Some(_) => gpu.paced(),
+        None => gpu,
+    }
+}
+
 impl Devices {
     fn open(&self, imports: &Imports) -> Device {
         match self {
-            Self::Given(device, queue) => Device::Ready(Box::new(
+            Self::Given(device, queue) => Device::Ready(Box::new(paced(
                 Gpu::new(device.clone(), queue.clone())
                     .sharing(Arc::clone(imports))
                     .growing(),
-            )),
+            ))),
             Self::Awaited(connect) => Device::Unconnected {
                 connect: Arc::clone(connect),
                 wakes: false,
@@ -875,6 +885,15 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// How many completions its gpu promised it and it has yet to hear (`Gpu::outstanding`).
+    pub fn gpu_outstanding(&self) -> usize {
+        self.state()
+            .device
+            .ready()
+            .map(Gpu::outstanding)
+            .unwrap_or_default()
+    }
+
     pub fn take_presented(&mut self) -> Vec<u32> {
         self.state_mut()
             .device
@@ -1084,6 +1103,7 @@ impl Presenting {
             presented.push(shown);
         }
         Produced {
+            awaiting_gpu: app.gpu_outstanding(),
             painted: !presented.is_empty(),
             outbound: sent.outbound,
             presented,

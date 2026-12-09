@@ -124,6 +124,10 @@ pub struct Gpu {
     /// The next number a present of one of its surfaces takes, its own count likewise, so a host
     /// tells whether it saw the present before.
     next_present: u64,
+    /// Whether it runs under a pacer (a test's rounds, `paced`): every completion it was asked
+    /// for is waited for and delivered at the app's next poll, so which poll hears it depends on
+    /// nothing but the app's own steps.
+    paced: bool,
     /// Whether a canvas resized within its textures keeps them (`growing`).
     grows: bool,
     /// How many surface textures were made, for tests that count them.
@@ -251,6 +255,7 @@ impl Gpu {
             last_presented: HashMap::default(),
             next_generation: 1,
             next_present: 1,
+            paced: false,
             grows: false,
             textures_made: 0,
             released: Vec::new(),
@@ -300,6 +305,20 @@ impl Gpu {
     /// made two textures a frame, and a whole repaint, without it. be-wasm-host's native
     /// hosts grow; the web's gpu shim does not, since it copies each presented texture whole
     /// into a canvas the page shows.
+    /// Delivers every completion at the app's next poll, waiting for what has not finished by
+    /// then (plans/a_deterministic_test_host.md, Rounds): for an app stepped in a test's rounds,
+    /// so a completion never lands in whichever step happens to poll first after it finished.
+    pub fn paced(mut self) -> Self {
+        self.paced = true;
+        self
+    }
+
+    /// How many completions the app was promised and has yet to hear: maps, submitted work,
+    /// pipelines being made and compilations. Work its host waits on, as busy names it.
+    pub fn outstanding(&self) -> usize {
+        self.web.outstanding()
+    }
+
     pub fn growing(mut self) -> Self {
         self.grows = true;
         self
