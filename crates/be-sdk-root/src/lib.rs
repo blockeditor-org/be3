@@ -90,7 +90,7 @@ use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
     DropAction, EditorInstanceId, Pos2 as ViewPos2,
     app::EditorEvent,
-    clipboard::{Blocks, ClipBlock, ClipFile, ClipFormat, Files},
+    clipboard::{Blocks, ClipBlock, ClipFormat, StoredFile, StoredFiles},
     shell_types::{DragOver, DragStart},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
@@ -145,6 +145,8 @@ pub struct Embedding {
     /// Files dragged over a window from outside it, carried over the screens under the pointer
     /// until they are dropped or the drag ends (`Embedding::drag_files`).
     files: Option<FilesOver>,
+    /// Files dropped on an editor's view, until its root stored them (`take_dropped`).
+    dropped: Vec<Dropped>,
     /// Where the pointer last was in each window, in its points.
     pointers: Vec<(Option<u64>, Pos2)>,
     /// The anchored views that ask for the keyboard (`anchored-placement.keyboard`), while
@@ -210,6 +212,23 @@ struct FilesOver {
     over: Option<(Over, ViewPos2)>,
 }
 
+/// Files dropped on the view of an app's editor (`Embedding::drag_files`), which its root
+/// stores as parts of the block the editor edits (`Dropped::block`) before the editor hears
+/// them (`Embedding::deliver_dropped`).
+pub struct Dropped {
+    /// The editor's view they were dropped on and where, or none where no editor takes them.
+    over: Option<(Over, ViewPos2)>,
+    pub files: Vec<be_wasm_root_api::input::DroppedFile>,
+}
+
+impl Dropped {
+    /// The editor they were dropped on, with the handle of the app running it.
+    pub fn editor(&self) -> Option<(u64, EditorInstanceId)> {
+        let (over, _) = self.over.as_ref()?;
+        Some((over.app.instance(), over.editor))
+    }
+}
+
 /// Where an assistive technology's action went (`Embedding::act`).
 #[derive(Debug)]
 pub enum Acted {
@@ -253,6 +272,7 @@ impl Embedding {
             windows: Windows::new(compositor),
             carried: None,
             files: None,
+            dropped: Vec::new(),
             pointers: Vec::new(),
             keyed: Vec::new(),
             own_trees: Default::default(),
@@ -841,8 +861,8 @@ impl Embedding {
 
     /// Takes files dragged over `window` from outside it, as the host says
     /// (`input.drag-files`): from when they are over it, the view under the pointer that takes a
-    /// drag hears them as the pointer moves (`follow_files`); dropped, that view hears them with
-    /// what each holds, as a copy; put down or gone, it hears them leave.
+    /// drag hears them as the pointer moves (`follow_files`); dropped, that view hears them as
+    /// a copy once its root stored them (`take_dropped`); put down or gone, it hears them leave.
     pub fn drag_files(&mut self, window: Option<u64>, drag: be_wasm_root_api::input::FileDrag) {
         use be_wasm_root_api::input::FileDrag;
         match drag {
@@ -872,38 +892,46 @@ impl Embedding {
                     self.drag_files(window, FileDrag::Hovered);
                 }
                 self.files_at_pointer(window);
-                let Some(over) = self.files.take().and_then(|files| files.over) else {
-                    return;
-                };
-                let (over, at) = over;
-                let files: Vec<ClipFile> = dropped
-                    .into_iter()
-                    .map(|file| ClipFile {
-                        name: file.name,
-                        data: file.data,
-                    })
-                    .collect();
-                // A drop of nothing that could be read ends the drag where it is.
-                if files.is_empty() {
-                    tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-                    over.app.end_drag(over.editor);
-                    return;
-                }
-                let dropped = DragOver {
-                    view: over.view,
-                    pos: at,
-                    items: vec![ClipFormat::encode(&Files { files })],
-                    action: DropAction::Copy,
-                    dropped: true,
-                };
-                tell_editor(
-                    over.app.instance(),
-                    over.editor,
-                    &EditorEvent::Drag(Some(dropped)),
-                );
-                over.app.end_drag(over.editor);
+                // Dropped where no editor takes them, they are only let go of.
+                let over = self.files.take().and_then(|files| files.over);
+                self.dropped.push(Dropped {
+                    over,
+                    files: dropped,
+                });
             }
         }
+    }
+
+    /// The files dropped on an editor's view since the last call, which the root stores
+    /// (`stack.store-dropped`), then hands the editor (`deliver_dropped`).
+    pub fn take_dropped(&mut self) -> Vec<Dropped> {
+        std::mem::take(&mut self.dropped)
+    }
+
+    /// Hands the editor `dropped` was dropped on the files its root stored, as a copy dropped
+    /// where they were, and ends the drag; a drop of nothing stored ends it where it is.
+    pub fn deliver_dropped(dropped: Dropped, files: Vec<StoredFile>) {
+        let Some((over, at)) = dropped.over else {
+            return;
+        };
+        if files.is_empty() {
+            tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
+            over.app.end_drag(over.editor);
+            return;
+        }
+        let dropped = DragOver {
+            view: over.view,
+            pos: at,
+            items: vec![ClipFormat::encode(&StoredFiles { files })],
+            action: DropAction::Copy,
+            dropped: true,
+        };
+        tell_editor(
+            over.app.instance(),
+            over.editor,
+            &EditorEvent::Drag(Some(dropped)),
+        );
+        over.app.end_drag(over.editor);
     }
 
     /// Files dragged over `window` are over what the pointer is over there, as it last was,
@@ -980,7 +1008,7 @@ impl Embedding {
             let hovering = DragOver {
                 view,
                 pos,
-                items: vec![ClipFormat::encode(&Files { files: Vec::new() })],
+                items: vec![ClipFormat::encode(&StoredFiles { files: Vec::new() })],
                 action: DropAction::Copy,
                 dropped: false,
             };

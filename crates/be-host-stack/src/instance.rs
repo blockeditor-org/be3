@@ -509,7 +509,7 @@ impl Stack {
         executor.step(inbound, outbound)?;
         // Each step that answered a watch may change what they watch, which the next counts.
         while self.count(executor) {
-            executor.step(Vec::new(), outbound)?;
+            executor.step_again(Vec::new(), outbound)?;
         }
         // What the counts sent the worker (the searches quick open asks for) woke its task,
         // which runs at the step this asks for.
@@ -1027,6 +1027,24 @@ impl stack::Guest for Stack {
                     Answered::Written(written) => written,
                     Answered::Read(_) => Err("a read answered a write".to_owned()),
                 });
+            });
+        })
+    }
+
+    fn store_dropped(
+        &self,
+        block: [u8; 16],
+        writer: u64,
+        chunk: Vec<u8>,
+        last: bool,
+    ) -> LocalFuture<Result<Option<Vec<u8>>, String>> {
+        answered(&self.0, |reply| {
+            crate::store_dropped(Uuid::from_bytes(block), writer, chunk, last, move |stored| {
+                reply(stored.map(|part| {
+                    part.map(|part| {
+                        be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(&part)
+                    })
+                }));
             });
         })
     }

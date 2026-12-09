@@ -335,7 +335,7 @@ Each step lands on its own.
 
 16. **Delete be-host's own UI.** Depends on step 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
-    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`), the own UI's twins of root tests (`..._in_the_hosts_own_ui`,
+    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`) (the own UI lands no file dropped on the window: be-host-runtime's `input.rs` no longer reads one), the own UI's twins of root tests (`..._in_the_hosts_own_ui`,
     `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
     `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`, each with its counterpart under
     the root) and src/ui's component tests (`ui/tests`,
@@ -356,17 +356,16 @@ Each step lands on its own.
 
 17. **Children under the root.** In two parts, each an agent session of its own.
 
-   17a. **A dropped file streams into a blob.** be-host's `src/root.rs`, be-host-runtime's
-   `input.rs`, be-wasm-root-api, be-sdk-root, be-sdk: a file dropped from outside is read whole on
-   the frame's thread (`read_dropped`, called from the host's `file_drag`) and its bytes copied
-   through the root's memory into the app's, as be-host's own views read it today, so a large file
-   stalls the frame and can exhaust a wasm memory. No cap: a size limit is an arbitrary product
-   limit. Instead the host reads it off the frame's thread into a blob as it streams, and the drop
-   carries the blob (its id, name, size and type) rather than the bytes, through `input.drag-files`
-   and the app's `DragOver` (be-sdk's `FileDrop`), which an editor reads or adopts as it does any
-   blob; the drop lands once the blob is written, and a file that cannot be read is left out as
-   today. Done when a host test drops a file larger than a wasm memory's comfortable share and the
-   editor makes a block of it with no frame missing its deadline.
+   17a. **An app's picked file streams into the store.** be-sdk's file picks
+   (`Host::pick_file`, relayed through the root's `host.pick-file`) still hand an editor the
+   picked file's bytes,
+   read whole and copied through the root's memory into the app's, as a dropped file was before
+   it went by an id. Read a picked file as a dropped one is read (`host.read-dropped` and
+   `stack.store-dropped`): staged as a part of the picking editor's block under that block's key,
+   pinned in its open replica, and handed to the editor as a stored file (be-sdk's
+   `DroppedFile`), whose child's first write reseals it under its own key a piece a step.
+   Done when a host test picks a file of 32 MiB into a canvas with the stack's and the root's
+   longest steps within a small factor of a small file's.
 
    17b. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
    be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as

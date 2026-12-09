@@ -126,7 +126,7 @@ pub struct PeerPresence {
 #[derive(Clone, PartialEq)]
 pub struct FileDrop {
     pub position: Pos2,
-    pub files: Vec<PickedFile>,
+    pub files: Vec<DroppedFile>,
     pub dropped: bool,
 }
 
@@ -290,10 +290,15 @@ pub struct Pasted {
     pub cut_from: Option<Uuid>,
 }
 
-#[derive(Clone, PartialEq)]
-pub struct PickedFile {
+/// A file dropped on the editor from outside its host's window, which the host stored, `size`
+/// bytes, as a part of the block the editor edits: the editor makes a block of it by that part
+/// (`Blob::stored`), which leaves its bytes where they are, resealed for the new block as it is
+/// written. The part stays held while the editor's block is open.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DroppedFile {
     pub name: String,
-    pub data: Vec<u8>,
+    pub size: u64,
+    pub stored: be_block_store::PartRef,
 }
 
 type Wake = Arc<dyn Fn() + Send + Sync>;

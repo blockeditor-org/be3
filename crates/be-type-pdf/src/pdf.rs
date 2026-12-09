@@ -36,7 +36,7 @@ impl PdfFile {
 impl BlobFile for PdfFile {
     const FILE_EXTENSIONS: &'static [&'static str] = &["pdf"];
     const MIME_TYPES: &'static [&'static str] = &["application/pdf"];
-    fn header(name: &str, _: &[u8]) -> PdfHeader {
+    fn header(name: &str) -> PdfHeader {
         PdfHeader {
             source_name: name.to_owned(),
         }

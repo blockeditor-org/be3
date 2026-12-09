@@ -71,6 +71,19 @@ pub struct DataRead {
     pub path: Option<String>,
 }
 
+/// A read of a file dropped on the host's window the root asked of the host
+/// (`host.read-dropped`), which the host answers off its frame thread
+/// (`Root::answer_dropped_read`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DroppedRead {
+    /// What `answer_dropped_read` names it by.
+    pub id: u64,
+    /// The file, by the id the host gave it (`input.drag-files`).
+    pub file: u64,
+    pub offset: u64,
+    pub length: u32,
+}
+
 /// What a `FileAsk` asks, in the app protocol's encoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileAskKind {
@@ -281,6 +294,14 @@ struct Core<G> {
     /// by, which counts on from the file dialogs' (`next_file`).
     data_replies:
         std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
+    /// The reads of dropped files the root asked for that the host has not taken yet.
+    dropped_reads: Vec<DroppedRead>,
+    /// The root's `host.read-dropped` calls the host has yet to answer, by the id it answers
+    /// them by, which counts on from the file dialogs' (`next_file`).
+    dropped_replies:
+        std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
+    /// The dropped files the root let go of that the host has not taken yet.
+    dropped_let_go: Vec<u64>,
     /// The switches of the device's notifications the root asked for that the host has not
     /// taken yet, each by the id it answers it by (which counts on from `next_file`) and on.
     push_device_asks: Vec<(u64, bool)>,
@@ -660,6 +681,9 @@ impl<G: Inline> Core<G> {
             file_replies: std::collections::BTreeMap::new(),
             next_file: 0,
             data_reads: Vec::new(),
+            dropped_reads: Vec::new(),
+            dropped_replies: std::collections::BTreeMap::new(),
+            dropped_let_go: Vec::new(),
             data_replies: std::collections::BTreeMap::new(),
             push_device_asks: Vec::new(),
             push_device_replies: std::collections::BTreeMap::new(),
@@ -1194,6 +1218,26 @@ impl<G: Inline> Core<G> {
         };
         reply.send(&mut self.connection, &read);
         true
+    }
+
+    /// The reads of dropped files the root asked for since the last call, oldest first.
+    fn take_dropped_reads(&mut self) -> Vec<DroppedRead> {
+        std::mem::take(&mut self.dropped_reads)
+    }
+
+    /// Answers the read of a dropped file `id` with `read`. Whether the root still waited for
+    /// it.
+    fn answer_dropped_read(&mut self, id: u64, read: Result<Vec<u8>, String>) -> bool {
+        let Some(reply) = self.dropped_replies.remove(&id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &read);
+        true
+    }
+
+    /// The dropped files the root let go of since the last call.
+    fn take_dropped_let_go(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.dropped_let_go)
     }
 
     /// The switches of the device's notifications the root asked for since the last call, by
@@ -2114,6 +2158,26 @@ impl<G: Inline> Core<G> {
                     &Err(format!("the host runs no app in the instance {instance}")),
                 ),
             },
+            host::embed::Call::ReadDropped {
+                file,
+                offset,
+                length,
+                reply,
+            } => {
+                self.next_file += 1;
+                let id = self.next_file;
+                self.dropped_reads.push(DroppedRead {
+                    id,
+                    file,
+                    offset,
+                    length,
+                });
+                self.dropped_replies.insert(id, reply);
+            }
+            host::embed::Call::LetGoDropped { file, reply } => {
+                self.dropped_let_go.push(file);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::SetPushDevice {
                 instance,
                 on,

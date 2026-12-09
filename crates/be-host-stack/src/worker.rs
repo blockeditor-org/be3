@@ -132,6 +132,17 @@ pub(super) enum Command {
         request: super::thumbnails::Asked,
         reply: Reply<super::thumbnails::Answered>,
     },
+    /// The next chunk of a file dropped on an editor of `block`, which `writer` numbers,
+    /// written into a part of the block (`Replicas::write_dropped`): answered once sealed, the
+    /// last with the part.
+    StoreDropped {
+        block: Uuid,
+        writer: u64,
+        #[serde(with = "serde_bytes")]
+        chunk: Vec<u8>,
+        last: bool,
+        reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
+    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -476,6 +487,7 @@ impl Command {
             Command::PreviewChild { .. } => "preview child",
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
+            Command::StoreDropped { .. } => "store dropped",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -640,6 +652,7 @@ impl Command {
             Command::PreviewChild { source, .. } => Some(*source),
             Command::Revision { block, .. }
             | Command::Thumbnail { block, .. }
+            | Command::StoreDropped { block, .. }
             | Command::Open { block, .. }
             | Command::Operate(block, ..)
             | Command::Seed { block, .. }
@@ -4432,6 +4445,28 @@ async fn apply(
         }
         // Reading needs only the peer, so it waits on the server beside the loop; writing
         // defines the block, which waits for its replica, in the loop.
+        Command::StoreDropped {
+            block,
+            writer,
+            chunk,
+            last,
+            reply,
+        } => {
+            replicas.write_dropped(
+                peer,
+                block,
+                writer,
+                be_block_type_host::DroppedChunk {
+                    bytes: chunk,
+                    last,
+                    answer: Box::new(move |written| {
+                        reply.send(written);
+                        crate::changes::wake();
+                    }),
+                },
+            );
+            false
+        }
         Command::Thumbnail {
             block,
             request: request @ super::thumbnails::Asked::Read,
@@ -5041,6 +5076,7 @@ async fn seed(
     if peer.newest_head(block).await?.is_some() {
         return Ok(());
     }
+    let (content, _resealed) = resealed(peer, block, content).await?;
     // Seeded only while nothing else wrote it: a write that lands first is kept.
     if let Some(change) = described(peer, replicas, shared, content_type, content).await {
         peer.write(
@@ -5063,10 +5099,48 @@ async fn publish_written(
     content_type: Uuid,
     content: be_block_store::WrittenContent,
 ) -> Result<(), ClientError> {
+    let (content, _resealed) = resealed(peer, block, content).await?;
     if let Some(change) = described(peer, replicas, shared, content_type, content).await {
         peer.force_update(block, content_type, &change).await?;
     }
     Ok(())
+}
+
+/// `content` with each part it reuses that another block's key sealed (a file dropped on an
+/// editor of the block's parent, `Replicas::write_dropped`) written again under `block`'s, a
+/// chunk a step (`platform::next_step`) as the drop itself was written: left to the write,
+/// one step would reseal the whole part (`Vault::write`). What it wrote stays pinned while the
+/// answer's second half is held, until the write names it.
+async fn resealed(
+    peer: &Arc<Peer<Store>>,
+    block: Uuid,
+    mut content: be_block_store::WrittenContent,
+) -> Result<(be_block_store::WrittenContent, Vec<be_block_store::Written>), ClientError> {
+    let mut held = Vec::new();
+    for part in &mut content.parts {
+        let be_block_store::WrittenPart::Reused(reused) = part else {
+            continue;
+        };
+        let Some((mut writer, chunks)) = peer.resealer(block, *reused).await? else {
+            continue;
+        };
+        let mut offset = 0;
+        for length in chunks {
+            let chunk = peer
+                .read_part(*reused, offset, u64::from(length))
+                .await?;
+            offset += u64::from(length);
+            writer.write(&chunk)?;
+            drop(chunk);
+            crate::platform::next_step().await;
+        }
+        let written = writer.finish()?;
+        *reused = written
+            .part()
+            .ok_or_else(|| ClientError::Encoding("a reused part holds no byte".to_owned()))?;
+        held.push(written);
+    }
+    Ok((content, held))
 }
 
 /// `content` as a write carries it, with what the type says it references and derives; none
