@@ -30,7 +30,8 @@ pub use be_wasm_password::Password;
 
 use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::HostStatistics,
-    host::LockState, host::PowerAction, host::ProgramEditors, host::StatisticRow, input, paintings,
+    host::AudioStatuses, host::LockState, host::PlayerStatus, host::PowerAction,
+    host::ProgramEditors, host::StatisticRow, input, paintings,
     stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
@@ -87,6 +88,16 @@ pub struct DroppedRead {
 /// What the host answers a pick with (`host.pick-file`): the file it keeps for the root by id,
 /// none for a pick the person cancelled, or why it failed.
 pub type PickAnswer = Result<Option<be_wasm_root_api::input::DroppedFile>, String>;
+
+/// What the root asked of a player (`host.play-audio`, `host.close-audio`), which the host
+/// takes after the frame (`Root::take_audio`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AudioAsk {
+    /// Do `command` (be-sdk-api's `AudioCommand`, encoded) with `player`, opening it first.
+    Play { player: u64, command: Vec<u8> },
+    /// Stop the player and forget it.
+    Close(u64),
+}
 
 /// What a `FileAsk` asks, in the app protocol's encoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,6 +193,13 @@ struct Core<G> {
     program_editors: ProgramEditors,
     /// The root's `host.program-editors` calls waiting for them to change from those it saw.
     program_editors_watchers: Vec<Reply<ProgramEditors, be_wasm_ops::wire::Schema>>,
+    /// What the root asked of its players (`host.play-audio`, `host.close-audio`), in order,
+    /// until the host takes it.
+    audio_asks: Vec<AudioAsk>,
+    /// How the players play, which `host.audio` answers: the generation counts each change.
+    audio: AudioStatuses,
+    /// The root's `host.audio` calls waiting for them to change from those it saw.
+    audio_watchers: Vec<Reply<AudioStatuses, be_wasm_ops::wire::Schema>>,
     /// The host's notices, which `host.notices` answers: the generation counts each change.
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
@@ -448,6 +466,12 @@ impl<G: Inline> Core<G> {
                 editors: Vec::new(),
             },
             program_editors_watchers: Vec::new(),
+            audio_asks: Vec::new(),
+            audio: AudioStatuses {
+                generation: 1,
+                players: Vec::new(),
+            },
+            audio_watchers: Vec::new(),
             notices: ShownNotices {
                 generation: 1,
                 shown: Vec::new(),
@@ -628,6 +652,29 @@ impl<G: Inline> Core<G> {
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
     fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
         self.in_step_answered.take()
+    }
+
+    /// What the root asked of its players since the last call, in order.
+    fn take_audio(&mut self) -> Vec<AudioAsk> {
+        std::mem::take(&mut self.audio_asks)
+    }
+
+    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
+    /// before. Answers whether a root's call waited for them.
+    fn show_audio(&mut self, players: Vec<PlayerStatus>) -> bool {
+        if players == self.audio.players {
+            return false;
+        }
+        self.audio = AudioStatuses {
+            generation: self.audio.generation + 1,
+            players,
+        };
+        let watching = std::mem::take(&mut self.audio_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.audio);
+        }
+        answered
     }
 
     /// Hands the root the editors of the programs the host lists (be-sdk-api's
@@ -1514,6 +1561,22 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Fallbacks { characters, reply } => {
                 reply.send(&mut self.connection, &(self.fallbacks)(&characters));
             }
+            host::embed::Call::PlayAudio {
+                player,
+                command,
+                reply,
+            } => {
+                self.audio_asks.push(AudioAsk::Play { player, command });
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::CloseAudio { player, reply } => {
+                self.audio_asks.push(AudioAsk::Close(player));
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::Audio { seen, reply } => match seen == self.audio.generation {
+                true => self.audio_watchers.push(reply),
+                false => reply.send(&mut self.connection, &self.audio),
+            },
             host::embed::Call::ProgramEditors { seen, reply } => {
                 match seen == self.program_editors.generation {
                     true => self.program_editors_watchers.push(reply),

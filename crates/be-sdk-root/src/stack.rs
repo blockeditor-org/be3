@@ -902,6 +902,10 @@ impl Stack {
         self.ask(|connection| stack::tell_editor(connection, instance, editor, event))
     }
 
+    pub fn audio_status(&self, instance: u64, editor: u64, status: Vec<u8>) -> Answer<()> {
+        self.ask(|connection| stack::audio_status(connection, instance, editor, status))
+    }
+
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::show_panel(connection, instance, editor, panel))
     }

@@ -1873,6 +1873,12 @@ pub mod stack {
         /// block is dragged over one of its views (`drag`). The stack sends it as
         /// be-host sends its own editors those, and drops any other.
         async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
+        /// Hands the editor `editor`, opened in the root's `instance`, how the
+        /// sound it plays plays, as the root's host said (`be3:root`'s
+        /// `host.audio`): be-sdk-api's `AudioStatus`, in be-wasm-ops' encoding,
+        /// which the stack answers its `audio-status-watch` with, as be-host
+        /// answers its own editors'.
+        async fn audio_status(instance: u64, editor: u64, status: Vec<u8>);
         /// Asks an editor the stack opened in an app the root spawned to show one of the host
         /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
         /// encoding), as be-host asks its shell when its menu opens one: the root asks the

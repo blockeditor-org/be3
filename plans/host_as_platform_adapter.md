@@ -222,7 +222,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
   granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
   reaches the stack's instance as `Lifecycle::Hurried` and `Unhurried`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
-- **Sound** is PCM output from the host, decoded in guests (steps 28 and 29); hardware video
+- **Sound** is PCM output from the host, decoded in guests (step 29); hardware video
   decoding into textures, if it comes, stays in the host.
 - **Memory:** the root decides which idle apps to stop; the host enforces hard limits and reports
   memory pressure (step 25).
@@ -370,15 +370,9 @@ Each step lands on its own.
     be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-blocks'
     `platform_grant`.
 
-28. **Apps the root embeds play sound.** An app of be-host's own plays audio
-    (`shell-message.play-audio`, be-host-runtime's `audio.rs`); under the root the shell message is
-    dropped (`Forwarded::shell`). The root relays an editor's PlayAudio to its host, as it relays a
-    copy, and the host plays it with be-host-audio. Done when: a host test under the root plays a sound
-    the host hears asked for. Touches be-sdk-root, be-wasm-root-api, be-host-blocks, be-host.
-
-29. **Sound as PCM, decoded in guests.** Depends on step 28. `be3:capabilities` gains sound output
+29. **Sound as PCM, decoded in guests.** `be3:capabilities` gains sound output
     as PCM streams, granted as the network is; decoding (rodio and symphonia in be-host-audio) moves
-    into a guest library apps link, and the PlayAudio relay of step 28 goes. Natively over cpal, on
+    into a guest library apps link, and the root's PlayAudio relay (`host.play-audio`, `host.audio`) goes. Natively over cpal, on
     the web over Web Audio from the worker. Done when: an app plays a sound through the capability in a
     test on Linux; be-host-audio keeps only output.
 
