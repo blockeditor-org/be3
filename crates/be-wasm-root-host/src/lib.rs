@@ -229,12 +229,6 @@ struct Core<G> {
     /// The pages the root asked to open (`host.open-page`), each with whether it is a browser
     /// sign-in's, until the host takes them.
     pages: Vec<(String, bool)>,
-    /// The layer blocks of each kind of settings the host applies itself, which
-    /// `host.settings-blocks` answers: the generation counts each change.
-    settings_blocks: be_wasm_root_api::HostSettingsBlocks,
-    /// The root's `host.settings-blocks` calls waiting for them to change from those it saw.
-    settings_blocks_watchers:
-        Vec<Reply<be_wasm_root_api::HostSettingsBlocks, be_wasm_ops::wire::Schema>>,
     /// The settings the root asked the host to apply (`host.apply-settings`), each with its
     /// kind, until the host takes them.
     applied_settings: Vec<(
@@ -600,18 +594,6 @@ impl<G: Inline> Core<G> {
             core_commands: Vec::new(),
             host_commands: Vec::new(),
             pages: Vec::new(),
-            settings_blocks: be_wasm_root_api::HostSettingsBlocks {
-                generation: 1,
-                display: be_wasm_root_api::SettingsBlocks {
-                    every_device: None,
-                    this_device: None,
-                },
-                input: be_wasm_root_api::SettingsBlocks {
-                    every_device: None,
-                    this_device: None,
-                },
-            },
-            settings_blocks_watchers: Vec::new(),
             applied_settings: Vec::new(),
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
@@ -1057,30 +1039,6 @@ impl<G: Inline> Core<G> {
     /// is a browser sign-in's.
     fn take_pages(&mut self) -> Vec<(String, bool)> {
         std::mem::take(&mut self.pages)
-    }
-
-    /// Shows the root the layer blocks of each kind of settings the host applies itself
-    /// (`host.settings-blocks`), in place of those it showed. Answers whether a root's call
-    /// waited for them.
-    fn show_settings_blocks(
-        &mut self,
-        display: be_wasm_root_api::SettingsBlocks,
-        input: be_wasm_root_api::SettingsBlocks,
-    ) -> bool {
-        if (display, input) == (self.settings_blocks.display, self.settings_blocks.input) {
-            return false;
-        }
-        self.settings_blocks = be_wasm_root_api::HostSettingsBlocks {
-            generation: self.settings_blocks.generation + 1,
-            display,
-            input,
-        };
-        let watching = std::mem::take(&mut self.settings_blocks_watchers);
-        let answered = !watching.is_empty();
-        for reply in watching {
-            reply.send(&mut self.connection, &self.settings_blocks);
-        }
-        answered
     }
 
     /// The settings the root asked the host to apply since the last call, oldest first.
@@ -1968,12 +1926,6 @@ impl<G: Inline> Core<G> {
             } => {
                 self.pages.push((url, sign_in));
                 reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::SettingsBlocks { seen, reply } => {
-                match seen == self.settings_blocks.generation {
-                    true => self.settings_blocks_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.settings_blocks),
-                }
             }
             host::embed::Call::ApplySettings { kind, held, reply } => {
                 self.applied_settings.push((kind, held));

@@ -464,10 +464,6 @@ enum SetAside
   3 Withheld
   4 Misplaced
 
-struct SettingsBlocks
-  1 every_device
-  2 this_device
-
 enum SettingsKind
   1 Display
   2 Input
@@ -600,10 +596,6 @@ struct StackHeadlessFailedArgs
 struct StackHeldSettingsArgs
   1 kind
   2 seen
-
-struct StackHoldSettingsArgs
-  1 kind
-  2 blocks
 
 struct StackInStepArgs
   1 seen
@@ -792,7 +784,7 @@ interface stack
   23 register_push
   24 unregister_push
   25 open_push
-  26 hold_settings
+  26 retired hold_settings
   27 held_settings
   28 write_settings
   29 block_names

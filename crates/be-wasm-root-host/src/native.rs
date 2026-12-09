@@ -404,19 +404,6 @@ impl Root {
         self.core.take_pages()
     }
 
-    /// Shows the root the layer blocks of each kind of settings the host applies itself
-    /// (`host.settings-blocks`), as the host names them. If the root waits on them and they
-    /// changed, it is stepped for them.
-    pub fn show_settings_blocks(
-        &mut self,
-        display: be_wasm_root_api::SettingsBlocks,
-        input: be_wasm_root_api::SettingsBlocks,
-    ) {
-        if self.core.show_settings_blocks(display, input) {
-            self.bell.ring();
-        }
-    }
-
     /// The settings the root asked the host to apply since the last call
     /// (`host.apply-settings`), oldest first, each with its kind: each layer's settings as the
     /// stack's instance holds them, which the host layers, applies and keeps on the device.

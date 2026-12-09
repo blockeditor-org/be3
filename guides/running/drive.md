@@ -313,6 +313,10 @@ shown, and it counts as settled. Its hello, its stopping and a crash are still h
 A name that is not a running app's id is an error that lists the ids it could be, so `hold` can't hold an app before it starts. The host goes
 on without it, sending it input and views. `drive hold off` hands over what it held, in order (guides/apps/runtime.md).
 The root holds back an app of its own the same way (`frame-request.held`).
+`drive hold APP METHOD CALL ROUNDS` holds back one call instead, under a test's rounds (be-host's
+root path in process, `be_host::testing`): the CALLth call of METHOD (`package/interface#method`)
+the app APP starts reaches what it called ROUNDS rounds late, and what APP sends after it waits
+behind it (be-sim's `Hold`). A program that steps nothing in rounds refuses it.
 
 A driven program takes shortcuts a person never sees so that it settles sooner: be-host seals
 edits at once instead of after the usual pause (`Drive::hurried`). `drive hurry off` turns

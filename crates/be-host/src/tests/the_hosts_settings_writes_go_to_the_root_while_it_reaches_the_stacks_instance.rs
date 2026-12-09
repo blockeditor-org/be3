@@ -1,9 +1,9 @@
 use super::*;
 
 /// Under a root the host's writes to the settings it applies itself (cycling its theme) wait for
-/// the root's shell's next frame, which sends them to the stack the root reaches: through the
-/// root while it reaches the stack's instance, which applies them once the instance holds them;
-/// otherwise to the host's own stack, applied then.
+/// the root's shell's next frame, which applies them and sends them to the stack the root
+/// reaches: through the root while it reaches the stack's instance, which holds them in the
+/// account's layers; otherwise to the host's own stack.
 #[test]
 fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
@@ -25,8 +25,8 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
     core.drain_display_writes(Some(&mut |writes| handed.push(writes)));
     assert_eq!(
         theme(&core),
-        None,
-        "the host applies nothing it handed the root"
+        Some(beui::ThemeKind::Light),
+        "the host applies what it handed the root at once, as its own stack would"
     );
     let [writes] = handed.as_slice() else {
         panic!("one write goes to the root, not {handed:?}");
@@ -46,7 +46,7 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
     core.drain_display_writes(None);
     assert_eq!(
         theme(&core),
-        Some(beui::ThemeKind::Light),
+        Some(beui::ThemeKind::Dark),
         "reaching its own stack, the host applies it as the root's frame takes it"
     );
     assert!(core.display_writes.is_empty());

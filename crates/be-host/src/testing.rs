@@ -33,6 +33,10 @@ pub struct Seams {
     pub wall: Duration,
     /// The window's size in points, a pixel to a point.
     pub window: beui::Vec2,
+    /// The dev workspace the block stack's instance the root spawns opens, which has the root
+    /// spawn it as `BE_STACK_INSTANCE` does: an account on the test's server, signed in with its
+    /// token. None leaves the root to reach be-host's own stack.
+    pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 }
 
 /// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).
@@ -76,6 +80,7 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
     let mut core = crate::HostCore::new(Some(seams.data_dir)).map_err(|why| why.to_string())?;
     core.under_root = true;
     let mut shell = RootShell::new(seams.app, core, Rc::default());
+    shell.dev_workspace = seams.dev_workspace;
     shell.simulated(crate::root::Sim {
         net: seams.net,
         pacer: seams.pacer,

@@ -19,6 +19,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -31,6 +32,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -43,6 +45,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -55,6 +58,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -67,6 +71,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -79,6 +84,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -91,6 +97,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},

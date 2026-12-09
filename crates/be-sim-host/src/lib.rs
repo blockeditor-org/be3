@@ -48,8 +48,10 @@ pub const WINDOW: WindowSize = WindowSize {
 pub struct Setup {
     /// How each round runs its steps.
     pub run: Run,
-    /// Which steps the rounds hold back.
+    /// Which calls the rounds hold back: the canonical schedule, unless `SEED` names a seed.
     pub schedule: Schedule,
+    /// Calls the rounds hold back besides (`Hold`, as a seeded run that failed printed them).
+    pub holds: Vec<be_sim::Hold>,
     /// What the server draws its ids and secrets from.
     pub seed: u64,
     /// The platform's published interfaces the root grants an app whose manifest names them,
@@ -64,7 +66,8 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             run: Run::OneAtATime,
-            schedule: Schedule::Canonical,
+            schedule: seeded().map_or(Schedule::Canonical, Schedule::Seeded),
+            holds: Vec::new(),
             seed: 1,
             platform: None,
             stack_start: None,
@@ -72,14 +75,30 @@ impl Default for Setup {
     }
 }
 
+/// The environment variable naming the seed a run's rounds hold calls back by
+/// (`Schedule::Seeded`), which `stress --seeds` sets: unset, they run the canonical schedule.
+pub const SEED: &str = "BE_SIM_SEED";
+
+/// The seed `SEED` names, if it names one.
+fn seeded() -> Option<u64> {
+    std::env::var(SEED).ok()?.parse().ok()
+}
+
+/// The line a failing test's seams print for each call its rounds held back, which `stress
+/// --seeds` reports, followed by the hold as `Hold` writes it.
+pub const HELD: &str = "the rounds held: ";
+
 /// What a host runs a root on in a test: the rounds, the server and the network to it, and a
-/// directory, deleted with it.
+/// directory, deleted with it. A test that fails prints the seed and the holds its rounds made
+/// (`HELD`), which a test holds to make them again (`Setup::holds`).
 pub struct Seams {
     // Fields drop in order: the server first, then the rounds and the runtime they poll, and
     // the directory last.
     server: Server,
     rounds: Rounds,
     net: be_block_client::net::Native,
+    /// How many connections to the server the network opened.
+    connections: Arc<std::sync::atomic::AtomicUsize>,
     directory: Directory,
 }
 
@@ -87,7 +106,12 @@ impl Seams {
     /// Rounds as `setup` says, polling the server, seeded with its seed and starting at
     /// `STARTS_AT`, and a temporary directory.
     pub fn new(setup: &Setup) -> Result<Self, String> {
+        // As be-host does as it starts: the methods holds name.
+        be_host_base::ops::install_op_kinds();
         let rounds = Rounds::scheduled(setup.run, setup.schedule);
+        for hold in &setup.holds {
+            be_wasm_guest_host::thread::Pacer::hold(&rounds, hold.clone())?;
+        }
         rounds.poll(Polled::new());
         let runtime = rounds.polled().handle().clone();
         let server = Server::with(Options {
@@ -102,15 +126,24 @@ impl Seams {
             Directory(std::env::temp_dir().join(format!("be-sim-host-{}", uuid::Uuid::new_v4())));
         std::fs::create_dir_all(&directory.0)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
+        let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let dial: be_block_client::Dial = {
             let server = server.clone();
-            Arc::new(move || server.connect())
+            let connections = Arc::clone(&connections);
+            Arc::new(move || {
+                let connected = server.connect();
+                if connected.is_some() {
+                    connections.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                connected
+            })
         };
         let net = be_block_client::net::Native::dialing(dial, runtime);
         Ok(Self {
             server,
             rounds,
             net,
+            connections,
             directory,
         })
     }
@@ -134,6 +167,11 @@ impl Seams {
     /// The network a root grants its instances: streams in memory to the server.
     pub fn net(&self) -> &be_block_client::net::Native {
         &self.net
+    }
+
+    /// How many connections to the server the network opened so far.
+    pub fn connections(&self) -> usize {
+        self.connections.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The server in process.
@@ -168,6 +206,21 @@ pub struct SimHost {
 
 /// The host's own temporary directory, deleted when it goes.
 struct Directory(PathBuf);
+
+impl Drop for Seams {
+    /// A test that fails says which calls its rounds held back, and by which seed.
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        if let Some(seed) = seeded() {
+            eprintln!("be-sim-host: the rounds ran seed {seed} ({SEED}={seed})");
+        }
+        for hold in self.rounds.holds_made() {
+            eprintln!("{HELD}{hold}");
+        }
+    }
+}
 
 impl Drop for Directory {
     fn drop(&mut self) {

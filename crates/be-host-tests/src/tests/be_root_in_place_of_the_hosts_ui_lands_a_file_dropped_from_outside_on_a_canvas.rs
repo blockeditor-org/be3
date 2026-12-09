@@ -1,32 +1,5 @@
 use super::*;
 
-/// A PNG of one red pixel.
-const PNG: [u8; 69] = [
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
-    0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
-    0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
-    0x44, 0xae, 0x42, 0x60, 0x82,
-];
-
-/// The cards the canvas shows: each one's test id and where it is, as `x, y, width, height`.
-fn cards(host: &mut HostTest) -> Vec<(String, [f32; 4])> {
-    host.tree()
-        .lines()
-        .filter_map(|line| {
-            let id = line.split('#').nth(1)?.split(' ').next()?;
-            if !id.starts_with("infinite-canvas.entity.") {
-                return None;
-            }
-            let (at, size) = line.split(" at ").nth(1)?.split_once(" size ")?;
-            let (x, y) = at.split_once(',')?;
-            let (width, height) = size.split_whitespace().next()?.split_once('x')?;
-            let place = [x, y, width, height].map(|number| number.parse().unwrap_or(f32::NAN));
-            Some((id.to_owned(), place))
-        })
-        .collect()
-}
-
 /// Drags the file at `path` over the window from outside it and drops it on the canvas: one card
 /// more shows the image. The canvas adds a card of its default size centred where the file was
 /// dropped, which then takes the image's size from its top left corner, so the corner it answers

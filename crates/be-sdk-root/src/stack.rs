@@ -22,9 +22,9 @@ use be_wasm_sandbox_api::{
 };
 use be_wasm_stack_api::{
     BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, StartConfig, ViewSize,
-    services::embed::Call as services_call, stack::embed as stack,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
+    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
+    stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
@@ -619,17 +619,6 @@ impl Reach {
         }
     }
 
-    /// Holds `blocks` as the layer blocks of `kind`, as the host names them. Through the host
-    /// there is nothing to hold: it holds its settings itself.
-    pub fn hold_settings(&self, kind: SettingsKind, blocks: SettingsBlocks) -> Answer<()> {
-        match self {
-            Self::Host => Box::pin(async { Ok(()) }),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::hold_settings(connection, kind, blocks))
-            }
-        }
-    }
-
     /// `kind` as the stack holds it, once it differs from the generation `seen`, which the root
     /// hands its host to apply. Through the host it never answers: the host applies what it
     /// holds itself.
@@ -977,32 +966,13 @@ impl Reach {
     }
 }
 
-/// Relays the settings the host applies itself between it and the stack's instance `stack`
-/// (guides/blocks/workspaces.md, "Settings the host applies itself"): the layer blocks the host
-/// names (`host.settings-blocks`) it holds (`hold-settings`), and what it holds of each kind
+/// Relays the settings the host applies itself from the stack's instance `stack` to the host
+/// (guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
 /// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
 /// as the instance counts its own. Called for each instance the root reaches the stack through,
-/// right after `reach_through`; the watches end once it is let go of, holding nothing that
-/// keeps it alive while they wait on the host. The host's writes are relayed apart
-/// (`relay_settings_writes`).
+/// right after `reach_through`; the watches end once it is let go of. The host's writes are
+/// relayed apart (`relay_settings_writes`).
 pub fn relay_settings(stack: &Stack) {
-    let weak = stack.downgrade();
-    be_wasm_ops::guest::spawn(async move {
-        let mut seen = 0;
-        while let Some(Ok(blocks)) = weak.unless_gone(host::settings_blocks(seen)).await {
-            let Some(stack) = weak.upgrade() else {
-                return;
-            };
-            seen = blocks.generation;
-            let instance = Reach::Instance(stack);
-            let display = instance.hold_settings(SettingsKind::Display, blocks.display);
-            let input = instance.hold_settings(SettingsKind::Input, blocks.input);
-            drop(instance);
-            if display.await.is_err() || input.await.is_err() {
-                return;
-            }
-        }
-    });
     for kind in [SettingsKind::Display, SettingsKind::Input] {
         // Its calls of the instance fail once it is let go of, which ends it.
         let instance = Reach::Instance(stack.clone());

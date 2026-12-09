@@ -316,7 +316,7 @@ pub struct RootShell {
     in_step: Option<be_wasm_root_api::StackInStep>,
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`).
     #[cfg(not(target_arch = "wasm32"))]
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -1075,6 +1075,10 @@ impl beui::native::Program for RootShell {
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
         self.frame(context, time, rect);
+        // The file dialogs the root asked for in its frame open with this host frame, whose end
+        // opens them (`be_host_base::host::finish`): left for the next, nothing would say that
+        // one is owed, so a settle would answer before the dialog opened.
+        self.relay_file_dialogs();
         self.document.show(context, rect);
         if self.core.desktop {
             Host::after(context, &mut self.document);
@@ -1397,6 +1401,17 @@ impl beui::native::Program for RootShell {
         apps.sort();
         apps.dedup();
         apps
+    }
+
+    /// Holds back one call of the root's apps', under a test's rounds alone (`Sim`).
+    fn hold_call(&mut self, hold: &str) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(sim) = &self.sim {
+            return sim.pacer.hold(hold.parse()?);
+        }
+        Err(format!(
+            "hold {hold}: be-host steps its apps in rounds only in process, under a test"
+        ))
     }
 
     /// The frames be-host's own apps and the root's ran since last asked, by app, which

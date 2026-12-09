@@ -46,6 +46,68 @@ pub trait Pacer: Send + Sync {
     /// beside them (be-wasm-root-host's root, a block stack's type modules): whether it ran a
     /// step or still has one to run, or why it could not (a step ran past its time).
     fn round(&self) -> Result<bool, String>;
+
+    /// Holds back `hold`'s call, once a step of its guest started it, as a slow guest would:
+    /// what that step produced reaches its spawner `hold.rounds` rounds late (drive's
+    /// `hold APP METHOD CALL ROUNDS`). A pacer that holds nothing refuses it.
+    fn hold(&self, hold: Hold) -> Result<(), String> {
+        Err(format!("hold {hold}: this pacer holds no calls"))
+    }
+}
+
+/// A call a `Pacer` holds back: the `call`th call (from 1) that the guests named `guest` started
+/// of the method `method` (its name, `package/interface#method`, or its id in hex for a
+/// method of no interface the host listed), whose step's frames reach their spawner `rounds`
+/// rounds late. Written as drive takes it: `GUEST METHOD CALL ROUNDS`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Hold {
+    pub guest: String,
+    pub method: String,
+    pub call: u64,
+    pub rounds: u64,
+}
+
+impl std::fmt::Display for Hold {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{} {} {} {}",
+            self.guest, self.method, self.call, self.rounds
+        )
+    }
+}
+
+impl std::str::FromStr for Hold {
+    type Err = String;
+
+    /// `GUEST METHOD CALL ROUNDS`, as `Display` writes it.
+    fn from_str(text: &str) -> Result<Self, String> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let [guest, method, call, rounds] = words[..] else {
+            return Err(format!("a hold is GUEST METHOD CALL ROUNDS, not {text:?}"));
+        };
+        let number = |word: &str, what: &str| {
+            word.parse::<u64>()
+                .ok()
+                .filter(|number| *number > 0)
+                .ok_or_else(|| format!("a hold's {what} is a number above 0, not {word:?}"))
+        };
+        Ok(Self {
+            guest: guest.to_owned(),
+            method: method.to_owned(),
+            call: number(call, "CALL")?,
+            rounds: number(rounds, "ROUNDS")?,
+        })
+    }
+}
+
+/// The name a `Hold` gives `method`: `package/interface#method`, from the methods the
+/// host listed (`be_wasm_ops::open::Kinds::installed`), else its id in hex.
+pub fn method_name(method: be_wasm_ops::MethodId) -> String {
+    match be_wasm_ops::open::Kinds::installed().method(method) {
+        Some(named) => named.name.to_owned(),
+        None => format!("{:#x}", method),
+    }
 }
 
 /// The pacer the guests spawned on this thread step under (`paced`), if any: a spawner that
@@ -60,8 +122,9 @@ pub trait Gate: Send + Sync {
     fn wanted(&self);
     /// On its thread: waits until the step it is about to run may run.
     fn enter(&self);
-    /// On its thread: the step ran and what it produced was sent.
-    fn left(&self);
+    /// On its thread: the step ran and what it produced was sent, which started calls of
+    /// `started`, in order.
+    fn left(&self, started: &[be_wasm_ops::MethodId]);
     /// On the spawner's side: whether what one more step produced may be taken now.
     fn take(&self) -> bool;
     /// As `take`, waiting up to `timeout` for a release.
@@ -276,7 +339,7 @@ pub fn spawn<R: Runnable + 'static>(
                 failing();
                 // The step it panicked in ended with the failure sent.
                 if let Some(gate) = &closing {
-                    gate.left();
+                    gate.left(&[]);
                 }
             }
             if let Some(gate) = closing {
@@ -325,9 +388,23 @@ fn run<R: Runnable>(
     };
     let report = |event: Event<R::Presented>, woken: bool| {
         let quiet = event.quiet(woken);
+        // Under a pacer, the calls the step started, which it may hold back by method.
+        let started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
+            (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
+                produced
+                    .outbound
+                    .iter()
+                    .filter_map(|frame| match be_wasm_ops::FrameHead::of_start(frame) {
+                        Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
+                        _ => None,
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         let sent = reports.send(event).is_ok();
         if let Some(gate) = &gate {
-            gate.left();
+            gate.left(&started);
         }
         crate::bell::ring();
         // Under a pacer, the pacer wakes the spawner as it releases what the step produced, at

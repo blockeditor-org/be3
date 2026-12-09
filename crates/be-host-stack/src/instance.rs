@@ -3,7 +3,8 @@
 //! (`/data`) and its type modules spawned through the sandbox it was granted. The editors it opens
 //! in apps the root spawned it serves through `Editors`, which be-host-blocks implements, and
 //! the block stack as the person deals with it (`core`, `ask-core`, `make-secret`) through
-//! `Core`, and the settings the host applies itself through `Settings`, both of which
+//! `Core`, and the settings the host applies itself through `Settings`, whose layers' blocks
+//! its core names (`Core::settings_layers`), both of which
 //! be-host-core implements, so crates/be-host-stack-instance, its module, builds `Stack` with
 //! all three.
 
@@ -14,9 +15,8 @@ use be_wasm_stack_api::{
     BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor,
     HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
     OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
-    SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
-    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
-    stack::exports as stack,
+    SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
+    StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -169,14 +169,19 @@ pub trait Core {
     /// Asks the person whether to leave `block`, which an editor asked to (`core-view`'s
     /// `leaving`), unless it asks about another already.
     fn ask_to_leave(&mut self, block: Uuid);
+    /// The blocks of `kind`'s layers that the account's settings at the root name for this
+    /// device, which `Settings` holds: none until they are read, and none of either once the
+    /// stack stopped.
+    fn settings_layers(&self, kind: SettingsKind) -> Option<be_block_content::Layers>;
 }
 
-/// The settings the host applies itself, as the stack holds them (`hold-settings`,
-/// `held-settings`, `write-settings`): be-host-core's `HeldSettings` of each kind, which this
-/// crate cannot link. They need no account, so a stack running with no core opened holds them.
+/// The settings the host applies itself, as the stack holds them (`held-settings`,
+/// `write-settings`): be-host-core's `HeldSettings` of each kind, which this crate cannot link.
 pub trait Settings {
-    /// Holds the blocks of `kind`'s layers (`hold-settings`).
-    fn hold(&mut self, kind: SettingsKind, blocks: SettingsBlocks);
+    /// Holds the blocks of `kind`'s layers, as its core names them (`Core::settings_layers`):
+    /// read as they change, and the writes on their way to a layer whose block changed let go
+    /// of.
+    fn hold(&mut self, kind: SettingsKind, layers: be_block_content::Layers);
     /// Writes `writes` to `kind`'s layers (`write-settings`), or none, saying why, if any
     /// does not decode.
     fn write(&mut self, kind: SettingsKind, writes: Vec<SettingsWrite>) -> Result<(), String>;
@@ -567,6 +572,13 @@ impl Stack {
     /// any.
     fn hold(&self) -> bool {
         let mut settings = self.0.settings.borrow_mut();
+        if let Some(core) = &*self.0.core_state.borrow() {
+            for kind in KINDS {
+                if let Some(layers) = core.settings_layers(kind) {
+                    settings.hold(kind, layers);
+                }
+            }
+        }
         settings.step();
         let mut answered = false;
         for kind in KINDS {
@@ -1014,11 +1026,6 @@ impl stack::Guest for Stack {
 
     fn in_step(&self, seen: u64) -> LocalFuture<InStep> {
         self.0.in_step.get(seen, Rc::clone(&self.0))
-    }
-
-    fn hold_settings(&self, kind: SettingsKind, blocks: SettingsBlocks) -> LocalFuture<()> {
-        self.0.settings.borrow_mut().hold(kind, blocks);
-        Box::pin(async {})
     }
 
     fn held_settings(&self, kind: SettingsKind, seen: u64) -> LocalFuture<HeldLayers> {
