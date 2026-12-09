@@ -209,7 +209,14 @@ impl Root {
                     children.withdraw_chrome(&hosted.app, &mut screens);
                     hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();
-                    children.settle(&hosted.app, &[*block], &mut embedding, &spawning, time);
+                    children.settle(
+                        &hosted.app,
+                        hosted.editor,
+                        &[*block],
+                        &mut embedding,
+                        &spawning,
+                        time,
+                    );
                     children.tell_focus(&hosted.app, hosted.editor);
                 }
             }
@@ -380,7 +387,7 @@ impl Root {
                 state: Showing::Running(hosted),
                 children,
                 ..
-            }) => (hosted.app.clone(), children.frame(time)),
+            }) => (hosted.app.clone(), children.frame(time, &hosted.app)),
             _ => return Vec::new(),
         };
         let deadline = std::pin::pin!(host::deadline());
