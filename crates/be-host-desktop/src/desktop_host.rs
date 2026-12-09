@@ -254,6 +254,8 @@ pub struct PictureSurface {
     pub rect: Rect,
     pub uv: Rect,
     pub alpha: f32,
+    /// Whether it is one of the window's popups', which a host shows over every window.
+    pub popup: bool,
 }
 
 /// Where a picture came from, which hears that it was drawn.

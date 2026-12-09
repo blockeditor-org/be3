@@ -465,6 +465,8 @@ impl Root {
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
+        // What program windows draw past their place, their popups, over every window.
+        layers.extend(be_sdk_root::program_popup_layers());
         // The editors that present fill the window in its place
         // (`be_sdk_root::presented_layers`): what they cover is left out of the frame, so a presentation draws none of the workspace under it.
         match be_sdk_root::presented_layers() {

@@ -68,40 +68,35 @@ impl Surfaces {
         (document, surfaces)
     }
 
-    /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
-    /// window's paintings.
-    /// The program windows the last frame showed that draw past their place (their popups
-    /// reach out of it), each with the bounds of all it draws, in its logical pixels.
-    pub(super) fn host_extents(&self) -> Vec<be_wasm_root_api::HostExtent> {
-        let mut extents: Vec<be_wasm_root_api::HostExtent> = Vec::new();
-        for extent in self.drawn.borrow().iter().filter_map(|(layer, shown)| {
-                let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
-                    return None;
-                };
-                let place = beui::Rect::from_min_size(
-                    beui::Pos2::ZERO,
-                    beui::vec2(layer.size.0 as f32, layer.size.1 as f32),
-                );
-                let drawn = picture
-                    .surfaces
-                    .iter()
-                    .fold(place, |drawn, surface| drawn.union(surface.rect));
-            (drawn != place).then_some(be_wasm_root_api::HostExtent {
-                surface,
-                x: drawn.min.x,
-                y: drawn.min.y,
-                width: drawn.width(),
-                height: drawn.height(),
-            })
-        }) {
-            // Its popups' layer shows it again: one extent a window.
-            if !extents.iter().any(|held| held.surface == extent.surface) {
-                extents.push(extent);
+    /// The popups of the program windows the last frame showed: each popup surface's rect, in
+    /// its window's logical pixels, by the window's surface.
+    pub(super) fn host_popups(&self) -> Vec<be_wasm_root_api::HostPopup> {
+        let mut popups: Vec<be_wasm_root_api::HostPopup> = Vec::new();
+        let mut seen = Vec::new();
+        for (layer, shown) in self.drawn.borrow().iter() {
+            let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
+                continue;
+            };
+            // Its popups' layers show the same picture: its popups count once.
+            if seen.contains(&surface) {
+                continue;
             }
+            seen.push(surface);
+            popups.extend(picture.surfaces.iter().filter(|shown| shown.popup).map(|shown| {
+                be_wasm_root_api::HostPopup {
+                    surface,
+                    x: shown.rect.min.x,
+                    y: shown.rect.min.y,
+                    width: shown.rect.width(),
+                    height: shown.rect.height(),
+                }
+            }));
         }
-        extents
+        popups
     }
 
+    /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
+    /// window's paintings.
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
         *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
     }

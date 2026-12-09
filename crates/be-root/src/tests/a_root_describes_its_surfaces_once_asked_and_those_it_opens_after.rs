@@ -21,7 +21,7 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
-                host_extents: Vec::new(),
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

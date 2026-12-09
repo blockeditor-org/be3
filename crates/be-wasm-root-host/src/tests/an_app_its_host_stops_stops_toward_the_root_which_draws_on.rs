@@ -16,7 +16,7 @@ fn drawn(root: &mut Root, time: u64) -> Vec<be_lib_layers::Layer> {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
-                host_extents: Vec::new(),
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

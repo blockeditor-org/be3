@@ -54,7 +54,7 @@ struct FrameRequest
   8 held
   9 presents_late
   10 clock_stopped
-  11 host_extents
+  11 host_popups
 
 struct FramesFrameArgs
   1 request
@@ -122,17 +122,17 @@ struct HostFallbacksArgs
 
 struct HostFontsArgs
 
-struct HostExtent
+struct HostInput
+  1 surface
+  2 events
+  3 over
+
+struct HostPopup
   1 surface
   2 x
   3 y
   4 width
   5 height
-
-struct HostInput
-  1 surface
-  2 events
-  3 over
 
 struct HostKeepPictureArgs
   1 placer

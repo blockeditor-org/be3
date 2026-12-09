@@ -23,7 +23,7 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
-                host_extents: Vec::new(),
+                host_popups: Vec::new(),
             },
             Instant::now(),
         )
@@ -56,7 +56,7 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
-                host_extents: Vec::new(),
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
@@ -93,7 +93,7 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
-                    host_extents: Vec::new(),
+                    host_popups: Vec::new(),
                 },
                 Instant::now() + PATIENT,
             )
