@@ -246,8 +246,8 @@ pub(crate) fn bind_description(node: NodeId, description: Prop<String>) {
 }
 
 pub(crate) use crate::core::nodes::{
-    focus_ancestry, focused_node, kept_focus_within, opener_of, set_focus, stacked_at, tree_local, use_font_changes,
-    use_preference_layer, use_preferences, window_of,
+    focus_ancestry, focused_node, kept_focus_within, opener_of, set_focus, stacked_at, tree_local,
+    use_font_changes, use_preference_layer, use_preferences, window_of,
 };
 
 pub(crate) fn use_preference_layers() -> Memo<beui_types::PreferenceLayers> {
