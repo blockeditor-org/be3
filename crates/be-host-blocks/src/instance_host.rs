@@ -24,6 +24,10 @@ pub type Raised = Rc<RefCell<Vec<(EditorInstanceId, ServedEvent)>>>;
 /// `StackEditors` and the `InstanceHost` of each app it serves.
 pub type Hosting = Rc<RefCell<be_lib_stable_hash::HashMap<Uuid, be_sdk_api::blocks::HostingHere>>>;
 
+/// What each dialog the stack's instance opened runs (`dialogs::Dialog`), by its editor: a
+/// picker's picks and an Export dialog's request, which its `InstanceHost` answers.
+pub type Dialogs = Rc<RefCell<be_lib_stable_hash::HashMap<EditorInstanceId, crate::dialogs::Dialog>>>;
+
 /// What acting on what an editor raised reaches (`act`): the stack's instance's editors and
 /// block stack, or a test's.
 pub trait RaisedTargets {
@@ -199,6 +203,7 @@ pub struct InstanceHost {
     raised: Raised,
     hosting: Hosting,
     services: crate::instance_services::Services,
+    dialogs: Dialogs,
 }
 
 impl InstanceHost {
@@ -209,12 +214,14 @@ impl InstanceHost {
         raised: Raised,
         hosting: Hosting,
         services: crate::instance_services::Services,
+        dialogs: Dialogs,
     ) -> Self {
         Self {
             focus: RefCell::default(),
             raised,
             hosting,
             services,
+            dialogs,
         }
     }
 }
@@ -256,17 +263,22 @@ impl ServingHost for InstanceHost {
         Ok(())
     }
 
-    fn picker(&self, _: EditorInstanceId) -> be_sdk_api::OpenPicker {
-        // Asked only of a picker, which the stack opens none of.
-        be_sdk_api::OpenPicker {
-            filter: Default::default(),
-            parent: be_sdk_api::BlockLocation::Root,
-            sheet: false,
+    fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker {
+        match self.dialogs.borrow().get(&instance) {
+            Some(crate::dialogs::Dialog::Picker(picker)) => picker.clone(),
+            _ => be_sdk_api::OpenPicker {
+                filter: Default::default(),
+                parent: be_sdk_api::BlockLocation::Root,
+                sheet: false,
+            },
         }
     }
 
-    fn export_request(&self, _: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
-        None
+    fn export_request(&self, instance: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
+        match self.dialogs.borrow().get(&instance) {
+            Some(crate::dialogs::Dialog::Export(_, request)) => Some(request.clone()),
+            _ => None,
+        }
     }
 
     fn page_origin(&self) -> String {

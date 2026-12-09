@@ -248,11 +248,11 @@ Each step lands on its own.
    `Reach::Host`. be-host offers it only under `BE_STACK_INSTANCE` (`root::spawns_stack_instance`)
    until the instance serves the root's editors as `src/root/serving.rs` does. Each of these
    moves its part of `serving.rs` into be-host-blocks, which be-host's serving and the
-   instance's `StackEditors` both call (as be-host-blocks' `child_status` is), and is done when
+   instance's `StackEditors` both call (as be-host-blocks' `child_status` and `dialogs` are), and is done when
    the root's host tests it reaches pass with the variable set:
-   - Dialogs: `StackEditors::chosen` refuses `Shown::Dialog` (pickers, rename, share, export,
-     artifact settings: `shown_editor`).
-   - Creations: `step_creations`, and a creation's progress in its placer's status.
+   - Creations: `StackEditors::chosen` refuses a creation's dialog; `step_creations`, the
+     templates (be-host's `EditorRegistry::creation_app`), and a creation's progress in its
+     placer's status (`ChildFacts::creation`).
    - Thumbnails and previews' pictures: `serve_thumbnails`, `offer_pictures`.
    - Program windows: `window_child_status`, `windows_restated`, `close_window`.
    - A dev workspace on a test server's account (`HostTest::device`): the instance signs in with

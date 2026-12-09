@@ -14,6 +14,8 @@ use be_wasm_stack_api::{
 };
 use uuid::Uuid;
 
+use crate::child_status::{OpenedEditor as Opened, Placed, PlacingView};
+use crate::dialogs::Dialog;
 use crate::forwarded::Forwarded;
 use crate::instance_host::{InstanceHost, Raised, RaisedTargets};
 use crate::serving::{AppCatalog, EditorBlock, InstanceRole};
@@ -23,29 +25,28 @@ use crate::serving::{AppCatalog, EditorBlock, InstanceRole};
 pub struct StackEditors {
     /// The `Forwarded` of each of the root's instances it opened an editor in.
     served: HashMap<u64, Forwarded<InstanceHost>>,
-    /// The block each editor it opened shows, by the root's instance and the editor, which the
-    /// stack keeps listed while it shows.
-    opened: HashMap<(u64, u64), Uuid>,
+    /// Each editor it opened, by the root's instance and the editor: its app and editor, what it
+    /// accepts of what editors ask the shell and what its placer's status of it says, and the
+    /// block it shows, which the stack keeps listed while it shows; none for a dialog.
+    opened: HashMap<(u64, u64), Opened>,
     /// The blocks asked after since the last step, which the stack lists.
     asked: Vec<Uuid>,
     /// The last editor it opened, whose instance ids it counts up from.
     last_editor: u64,
     /// What the editors answered the frames the root forwarded, for the next step to hand on.
     relayed: Vec<RelayedFrames>,
-    /// The editor placing each editor it opened that a placer shows (`show_children`), by the
-    /// root's instance and the editor.
-    placers: HashMap<(u64, u64), (u64, u64)>,
+    /// The children each view of an editor places and the editor placing each, as the root
+    /// last showed them (`show_children`).
+    placed: Placed,
+    /// What each dialog it opened runs, which its `InstanceHost` answers.
+    dialogs: crate::instance_host::Dialogs,
+    /// Whether a dialog told its placer something since the last step, which every view's
+    /// statuses are worded again for.
+    told: bool,
     /// How many times the session's editor closed itself (`Closing::session_closes`).
     session_closes: u64,
     /// The editors the shell or a placer closed, until the root closed them (`close_editor`).
     closing: Vec<(u64, u64)>,
-    /// The app and editor of each editor it opened, by the root's instance and the editor: what
-    /// it accepts of what editors ask the shell (a block to show, a dialog), and what its
-    /// placer's status of it says (its interaction, capabilities and resizing).
-    editor_apps: HashMap<(u64, u64), (Arc<AppManifest>, Uuid)>,
-    /// The children each view of an editor places, as the root last showed them
-    /// (`show_children`), by the root's instance, the editor and the view.
-    children: HashMap<(u64, u64, u64), Vec<ShownChild>>,
     /// Places blocks were opened at (a search hit's), until the editor showing them is open.
     reveals: crate::reveals::Reveals,
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
@@ -90,24 +91,42 @@ pub struct StackEditors {
     transfer_types: HashMap<Uuid, Uuid>,
 }
 
+/// What an editor the stack's instance opens shows: a block, or a dialog an editor placed.
+enum Opening {
+    Block(EditorBlock),
+    Dialog(Dialog),
+}
+
 impl StackEditors {
-    /// The app and editor that show `shown`, and its block as it opens, or why none does; none
-    /// while the stack may yet list its block.
+    /// The app and editor that show `shown`, and what it opens on (a block, or a dialog an
+    /// editor placed), or why none does; none while the stack may yet list its block.
     fn chosen(
         &mut self,
         shown: &Shown,
         shell: Option<be_host_stack::instance::Shell>,
-    ) -> Option<Result<(Arc<AppManifest>, Uuid, EditorBlock), String>> {
+    ) -> Option<Result<(Arc<AppManifest>, Uuid, Opening), String>> {
         let shown = match shown {
             Shown::Block(shown) => shown,
-            Shown::Dialog(_) => return Some(Err("the block stack runs no dialogs yet".to_owned())),
+            Shown::Dialog(dialog) => {
+                let Some(content) = be_sdk_api::ops::decode::<be_sdk_api::ChildContent>(&dialog.content) else {
+                    return Some(Err("the root named a dialog the stack cannot read".to_owned()));
+                };
+                if matches!(content, be_sdk_api::ChildContent::Creation { .. }) {
+                    return Some(Err("the block stack runs no creations yet".to_owned()));
+                }
+                let manifests = be_host_stack::discovery::manifests();
+                return Some(
+                    crate::dialogs::dialog_editor(&manifests, content, dialog.sheet)
+                        .map(|(app, editor, dialog)| (app, editor, Opening::Dialog(dialog))),
+                );
+            }
         };
         let block = Uuid::from_bytes(shown.block);
         self.asked.push(block);
         if unlisted_yet(block) {
             return None;
         }
-        Some(editor_of(shown, shell))
+        Some(editor_of(shown, shell).map(|(app, editor, block)| (app, editor, Opening::Block(block))))
     }
 }
 
@@ -147,11 +166,7 @@ impl StackEditors {
 
     /// Lets go of what it kept of the editors `gone` names, which closed.
     fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
-        self.placers
-            .retain(|child, placer| !gone(child) && !gone(placer));
-        self.editor_apps.retain(|key, _| !gone(key));
-        self.children
-            .retain(|(instance, editor, _), _| !gone(&(*instance, *editor)));
+        self.placed.forget(gone);
     }
 
     /// Has the editor that handles show requests from `from` (the root's instance and the
@@ -165,7 +180,7 @@ impl StackEditors {
         showing: Option<Uuid>,
     ) {
         let shell = self.shell(showing);
-        let placers = &self.placers;
+        let placers = &self.placed.placers;
         let Some((instance, editor)) = crate::placing::handler(
             from,
             shell,
@@ -187,62 +202,56 @@ impl StackEditors {
 
     /// Whether the editor `key` accepts `request` of what editors ask the shell.
     fn accepts_request(&self, key: &(u64, u64), request: be_sdk_manifest::ShellRequest) -> bool {
-        self.editor_apps
+        self.opened
             .get(key)
-            .and_then(|(app, editor)| app.editor(editor.into_bytes()))
+            .and_then(Opened::manifest)
             .is_some_and(|manifest| manifest.accepts.contains(&request))
     }
 
-    /// Tells the editor `placer` placing the view `view` how each child it places is, from what
-    /// the root last showed of them (be-host-blocks' `child_status`).
+    /// Tells the editors placing `views` how each child they place is, from what the root last
+    /// showed of them (be-host-blocks' `child_status`); the `shell` is the session's editor.
     fn word_children(
         &mut self,
-        (instance, editor, view): (u64, u64, u64),
+        views: Vec<PlacingView>,
         shell: Option<be_host_stack::instance::Shell>,
     ) {
-        if !self.served.contains_key(&instance) {
-            return;
-        }
-        let statuses = self
-            .children
-            .get(&(instance, editor, view))
-            .map(|children| {
-                children
-                    .iter()
-                    .map(|child| {
-                        let shown = child.shown_in.as_ref().and_then(|shown| {
-                            let key = (shown.instance, shown.editor);
-                            let (app, id) = self.editor_apps.get(&key)?;
-                            let forwarded = self.served.get(&shown.instance)?;
-                            let block = self.opened.get(&key).copied();
-                            Some((
-                                app.editor(id.into_bytes())?,
-                                block,
-                                forwarded,
-                                EditorInstanceId(shown.editor),
-                            ))
-                        });
-                        // Until its editor is open, the editor that will show it.
-                        let will_show = match (&shown, &child.shows) {
-                            (None, Some(Shown::Block(block))) => editor_of(block, shell).ok(),
-                            _ => None,
-                        };
-                        crate::child_status::child_status(
-                            child,
-                            crate::child_status::ChildFacts {
-                                shown,
-                                will_show: will_show
-                                    .as_ref()
-                                    .and_then(|(app, id, _)| app.editor(id.into_bytes())),
-                                creation: None,
-                            },
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let Some(forwarded) = self.served.get_mut(&instance) {
-            forwarded.show_children(EditorInstanceId(editor), be_sdk_api::ViewId(view), statuses);
+        let (opened, served) = (&self.opened, &self.served);
+        let mut worded = Vec::new();
+        self.placed.word(
+            views,
+            |_, child| {
+                let shown = child.shown_in.as_ref().and_then(|shown| {
+                    let opened = opened.get(&(shown.instance, shown.editor))?;
+                    let forwarded = served.get(&shown.instance)?;
+                    Some((
+                        opened.manifest()?,
+                        opened.block,
+                        forwarded,
+                        EditorInstanceId(shown.editor),
+                    ))
+                });
+                // Until its editor is open, the editor that will show it.
+                let will_show = match (&shown, &child.shows) {
+                    (None, Some(Shown::Block(block))) => editor_of(block, shell).ok(),
+                    _ => None,
+                };
+                crate::child_status::child_status(
+                    child,
+                    crate::child_status::ChildFacts {
+                        shown,
+                        will_show: will_show
+                            .as_ref()
+                            .and_then(|(app, id, _)| app.editor(id.into_bytes())),
+                        creation: None,
+                    },
+                )
+            },
+            |view, statuses| worded.push((view, statuses)),
+        );
+        for ((instance, editor, view), statuses) in worded {
+            if let Some(forwarded) = self.served.get_mut(&instance) {
+                forwarded.show_children(EditorInstanceId(editor), be_sdk_api::ViewId(view), statuses);
+            }
         }
     }
 
@@ -250,7 +259,11 @@ impl StackEditors {
     fn shell(&self, showing: Option<Uuid>) -> Option<(u64, u64)> {
         self.opened
             .iter()
-            .find(|(key, block)| Some(**block) == showing && !self.placers.contains_key(key))
+            .find(|(key, opened)| {
+                opened.block.is_some()
+                    && opened.block == showing
+                    && !self.placed.placers.contains_key(key)
+            })
             .map(|(key, _)| *key)
     }
 
@@ -267,7 +280,7 @@ impl StackEditors {
             .take()
             .graph;
         let mut runner = crate::instance_host::Runner {
-            editing: self.opened.values().copied().collect(),
+            editing: self.opened.values().filter_map(|opened| opened.block).collect(),
             headless: &mut self.headless,
             served: &mut self.served,
             last_editor: &mut self.last_editor,
@@ -452,7 +465,7 @@ impl StackEditors {
             let showing: Vec<(u64, u64)> = self
                 .opened
                 .iter()
-                .filter(|(_, opened)| **opened == block)
+                .filter(|(_, opened)| opened.block == Some(block))
                 .map(|(key, _)| *key)
                 .collect();
             let mut delivery = crate::reveals::Delivery::NoEditor;
@@ -498,15 +511,24 @@ impl be_host_stack::instance::Editors for StackEditors {
         client: Uuid,
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<OpenedEditor, String>> {
-        let (app, editor, block) = match self.chosen(shown, shell)? {
+        let (app, editor, opening) = match self.chosen(shown, shell)? {
             Ok(chosen) => chosen,
             Err(why) => return Some(Err(why)),
         };
         self.last_editor += 1;
         let opened = EditorInstanceId(self.last_editor);
-        self.opened.insert((instance, opened.0), block.id);
-        self.editor_apps
-            .insert((instance, opened.0), (Arc::clone(&app), editor));
+        let block = match &opening {
+            Opening::Block(block) => Some(block.id),
+            Opening::Dialog(_) => None,
+        };
+        self.opened.insert(
+            (instance, opened.0),
+            Opened {
+                app: Arc::clone(&app),
+                editor,
+                block,
+            },
+        );
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let forwarded = self.served.entry(instance).or_insert_with(|| {
             Forwarded::with_host(
@@ -515,20 +537,38 @@ impl be_host_stack::instance::Editors for StackEditors {
                     Rc::clone(&self.raised),
                     Rc::clone(&self.hosting),
                     self.services.clone(),
+                    Rc::clone(&self.dialogs),
                 ),
             )
         });
         // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`):
         // the dialogs editors ask for show in it.
-        if shell.is_some_and(|shell| shell.session == block.id) {
+        if block.is_some() && shell.map(|shell| shell.session) == block {
             forwarded.set_shell(opened);
         }
-        let frames = forwarded.open(
-            opened,
-            InstanceRole::Editor(editor, block),
-            client,
-            &catalog,
-        );
+        let frames = match opening {
+            Opening::Block(block) => {
+                forwarded.open(opened, InstanceRole::Editor(editor, block), client, &catalog)
+            }
+            Opening::Dialog(dialog) => {
+                let role = dialog.role(editor);
+                let artifact = match &dialog {
+                    Dialog::ArtifactSettings(_, _, exporter, data) => {
+                        Some((exporter.clone(), data.clone()))
+                    }
+                    _ => None,
+                };
+                // What it runs, which its host answers as it opens (a picker's picks, an
+                // Export dialog's request) and a commit applies (an artifact's settings).
+                self.dialogs.borrow_mut().insert(opened, dialog);
+                match artifact {
+                    Some((exporter, data)) => {
+                        forwarded.open_artifact(opened, role, &exporter, &data, client, &catalog)
+                    }
+                    None => forwarded.open(opened, role, client, &catalog),
+                }
+            }
+        };
         Some(Ok(OpenedEditor {
             editor: opened.0,
             frames,
@@ -544,15 +584,29 @@ impl be_host_stack::instance::Editors for StackEditors {
         let Some(messages) = be_sdk_api::ops::decode::<Vec<ShellMessage>>(&messages) else {
             return;
         };
+        let dialog = self
+            .opened
+            .get(&(instance, editor))
+            .is_some_and(|opened| opened.block.is_none());
         let editor = EditorInstanceId(editor);
-        // Whether a block's editor presents, which the root shows and its editor is told, and
-        // what it copied; the rest only a dialog's placer hears, and the stack runs no dialogs.
-        let for_any_editor: Vec<ShellMessage> = messages
-            .into_iter()
-            .filter(|message| matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_)))
-            .collect();
-        if !for_any_editor.is_empty() {
-            forwarded.shell_told(editor, for_any_editor);
+        let Some(commit) =
+            crate::child_status::relay_shell_tell(forwarded, editor, messages, dialog)
+        else {
+            return;
+        };
+        // What a dialog told its placer, which every view's statuses say from the next step.
+        self.told = true;
+        // Accepted artifact settings its placer committed, which the stack applies.
+        let artifact = match self.dialogs.borrow().get(&editor) {
+            Some(Dialog::ArtifactSettings(block, ..)) => Some(block.id),
+            _ => None,
+        };
+        if commit.is_some()
+            && let Some(artifact) = artifact
+            && let Some(draft) = forwarded.artifact_draft(editor)
+        {
+            self.artifacts
+                .store_settings::<crate::instance_host::ArtifactCx<'static>>(artifact, draft);
         }
     }
 
@@ -565,11 +619,16 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         self.services.closed(EditorInstanceId(editor));
         self.closing.retain(|key| *key != (instance, editor));
-        if let Some(block) = self.opened.remove(&(instance, editor)) {
+        self.dialogs.borrow_mut().remove(&EditorInstanceId(editor));
+        if let Some(block) = self
+            .opened
+            .remove(&(instance, editor))
+            .and_then(|opened| opened.block)
+        {
             self.reveals.closed(block);
             // What its editor simulated it at goes with the last that shows it, as be-host's
             // own goes with the editor of the block.
-            if !self.opened.values().any(|shown| *shown == block) {
+            if !self.opened.values().any(|shown| shown.block == Some(block)) {
                 be_host_stack::simulate_access(block, None);
             }
         }
@@ -595,6 +654,12 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         if let Some(mut forwarded) = self.served.remove(&instance) {
             forwarded.close_all();
+        }
+        {
+            let mut dialogs = self.dialogs.borrow_mut();
+            for (_, editor) in self.opened.keys().filter(|(of, _)| *of == instance) {
+                dialogs.remove(&EditorInstanceId(*editor));
+            }
         }
         self.opened.retain(|(of, _), _| *of != instance);
         self.forget(|(of, _)| *of == instance);
@@ -633,22 +698,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         children: Vec<ShownChild>,
         shell: Option<be_host_stack::instance::Shell>,
     ) {
-        // Which editor places which, as an editor's show request goes to the nearest placing it
-        // that shows blocks (`open_block`).
-        let placer = (instance, editor);
-        self.placers.retain(|_, held| *held != placer);
-        for child in &children {
-            if let Some(opened) = &child.shown_in {
-                self.placers
-                    .insert((opened.instance, opened.editor), placer);
-            }
-        }
-        let shown = (instance, editor, view);
-        match children.is_empty() {
-            true => self.children.remove(&shown),
-            false => self.children.insert(shown, children),
-        };
-        self.word_children(shown, shell);
+        let shown = self.placed.show((instance, editor, view), children);
+        self.word_children(vec![shown], shell);
     }
 
     fn open_block(
@@ -685,10 +736,10 @@ impl be_host_stack::instance::Editors for StackEditors {
     ) -> Result<OpenedEditor, String> {
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let (raised, hosting) = (Rc::clone(&self.raised), Rc::clone(&self.hosting));
-        let services = self.services.clone();
+        let (services, dialogs) = (self.services.clone(), Rc::clone(&self.dialogs));
         self.headless
             .open(&mut self.served, instance, key, client, &catalog, |app| {
-                Forwarded::with_host(app, InstanceHost::new(raised, hosting, services))
+                Forwarded::with_host(app, InstanceHost::new(raised, hosting, services, dialogs))
             })
     }
 
@@ -820,7 +871,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .map(|descriptor| descriptor.display_name.clone())
         };
         // The blocks the root shows in an editor, which it lists first.
-        let open: Vec<Uuid> = self.opened.values().copied().collect();
+        let open: Vec<Uuid> = self.opened.values().filter_map(|opened| opened.block).collect();
         let blocks = crate::quick_open::graph_blocks(&open, type_name);
         let found = crate::quick_open::quick_open(&blocks, text, type_name);
         Some(
@@ -841,8 +892,17 @@ impl be_host_stack::instance::Editors for StackEditors {
         )
     }
 
-    fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames> {
+    fn step(
+        &mut self,
+        showing: Option<Uuid>,
+        shell: Option<be_host_stack::instance::Shell>,
+    ) -> Vec<RelayedFrames> {
         self.act_on_raised(showing);
+        // What a dialog told its placer since, which every view's statuses say.
+        if std::mem::take(&mut self.told) {
+            let views = self.placed.shown.keys().copied().collect();
+            self.word_children(views, shell);
+        }
         self.transfer(showing, |transfers, host| transfers.step(host));
         self.served_watching.gather(self.served.iter_mut());
         self.ask_platform();
@@ -860,7 +920,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         // it lists the blocks be-host's own editors show.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
             .into_iter()
-            .chain(self.opened.values().copied())
+            .chain(self.opened.values().filter_map(|opened| opened.block))
             .collect();
         wanted.sort_unstable();
         wanted.dedup();
@@ -1031,7 +1091,7 @@ impl RaisedTargets for Acting<'_> {
     }
 
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {
-        self.editors.opened.get(&editor).copied()
+        self.editors.opened.get(&editor).and_then(|opened| opened.block)
     }
 
     fn transfer(&mut self, block: Uuid, command: be_sdk_api::BlockCommand) {
@@ -1055,15 +1115,15 @@ impl RaisedTargets for Acting<'_> {
         let closed = crate::placing::closed_by(
             from,
             shell,
-            &block,
+            &Some(block),
             // One already closing is passed over, so a second close of a block shown twice
             // closes its other editor.
             editors
                 .opened
                 .iter()
                 .filter(|(key, _)| !editors.closing.contains(key))
-                .map(|(key, shown)| (*key, *shown)),
-            |key| editors.placers.get(key).copied(),
+                .map(|(key, shown)| (*key, shown.block)),
+            |key| editors.placed.placers.get(key).copied(),
         );
         let Some(closed) = closed else {
             return false;
@@ -1075,17 +1135,17 @@ impl RaisedTargets for Acting<'_> {
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {
         let editors = &mut *self.editors;
         let shell = editors.shell(self.showing);
-        let Some(block) = editors.opened.get(&editor).copied() else {
+        let Some(block) = editors.opened.get(&editor).and_then(|opened| opened.block) else {
             return false;
         };
         if shell == Some(editor) {
             return false;
         }
         let handler = crate::placing::handler(
-            editors.placers.get(&editor).copied(),
+            editors.placed.placers.get(&editor).copied(),
             shell,
             |key| editors.accepts_request(key, be_sdk_manifest::ShellRequest::Dialog),
-            |key| editors.placers.get(key).copied(),
+            |key| editors.placed.placers.get(key).copied(),
         );
         let Some((instance, handler)) = handler.filter(|handler| *handler != editor) else {
             return false;
@@ -1120,7 +1180,7 @@ impl crate::transfers::TransferHost for Acting<'_> {
             .editors
             .opened
             .iter()
-            .filter(|(_, block)| **block == container)
+            .filter(|(_, opened)| opened.block == Some(container))
             .map(|(key, _)| *key)
             .min();
         self.editors.show_block(

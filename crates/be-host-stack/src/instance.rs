@@ -73,9 +73,10 @@ pub trait Editors {
     fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
     /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
-    /// session's editor being the one showing `showing`, and serves the editors what the stack
-    /// changed: what they sent the apps since the last step, each app's in order.
-    fn step(&mut self, showing: Option<Uuid>) -> Vec<RelayedFrames>;
+    /// session's editor being the one showing `showing` (the `shell`, once its editor is
+    /// known), and serves the editors what the stack changed: what they sent the apps since the
+    /// last step, each app's in order.
+    fn step(&mut self, showing: Option<Uuid>, shell: Option<Shell>) -> Vec<RelayedFrames>;
     /// The blocks the editors asked to leave since this was last called, which the core asks
     /// the person about (`Core::ask_to_leave`).
     fn take_leaving(&mut self) -> Vec<Uuid>;
@@ -605,10 +606,10 @@ impl Stack {
     /// waited for with what they sent the apps, and any after it with nothing, as it was taken.
     /// Whether it answered one.
     fn relay(&self) -> bool {
-        let showing = self.showing();
+        let (showing, shell) = (self.showing(), self.shell());
         let (relayed, leaving) = {
             let mut editors = self.0.editors.borrow_mut();
-            (editors.step(showing), editors.take_leaving())
+            (editors.step(showing, shell), editors.take_leaving())
         };
         for block in leaving {
             self.with_core(|core| core.ask_to_leave(block));
