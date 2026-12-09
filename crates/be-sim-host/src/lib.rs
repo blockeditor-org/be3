@@ -30,8 +30,10 @@ pub const FRAME: Duration = Duration::from_millis(16);
 const ROUNDS: usize = 10_000;
 
 /// The moment the virtual clock starts at, in milliseconds since the epoch: what the server's
-/// time of day and the root's wall clock read at the host's first frame.
-pub const STARTS_AT: i64 = 1_750_000_000_000;
+/// time of day and the root's wall clock read at the host's first frame. The moment every test
+/// reads (beui-core's `TEST_WALL_CLOCK`, 2026-03-02 09:41 UTC), so a host in process paints the
+/// times a host in a process of its own does.
+pub const STARTS_AT: i64 = 1_772_444_460_000;
 
 /// `STARTS_AT` as the wall clock reads it.
 pub const WALL: Duration = Duration::from_millis(STARTS_AT as u64);
