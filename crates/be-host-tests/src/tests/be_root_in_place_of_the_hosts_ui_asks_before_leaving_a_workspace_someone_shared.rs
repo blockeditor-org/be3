@@ -4,7 +4,7 @@ use super::*;
 fn be_root_in_place_of_the_hosts_ui_asks_before_leaving_a_workspace_someone_shared() {
     // Ada shares a workspace with Dev, whose device runs the root:
     // leaving it from the files asks first, in the root's dialog, as be-host's does
-    // (leaving_a_workspace_someone_shared_asks_first).
+    // (leaving_a_workspace_someone_shared_asks_first): Stay and Escape stay, Leave leaves.
     let server = server();
     let dev = server.account("Dev");
     let ada = server.account("Ada");
@@ -45,5 +45,17 @@ fn be_root_in_place_of_the_hosts_ui_asks_before_leaving_a_workspace_someone_shar
     host.snapshot("be_root_asks_before_leaving_a_workspace_someone_shared");
     host.click("Button \"Stay\"");
     host.gone("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
+    // Escape stays too; Leave leaves, and it goes from the files.
+    host.run(&["click", "TreeItem \"Team\"", "right"]);
+    host.click("#file-tree.section.leave");
+    host.wait("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
+    host.key("Escape");
+    host.gone("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
+    host.wait("TreeItem \"Team\"");
+    host.run(&["click", "TreeItem \"Team\"", "right"]);
+    host.click("#file-tree.section.leave");
+    host.click("Button \"Leave\"");
+    host.gone("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
+    host.gone("TreeItem \"Team\"");
     host.close();
 }

@@ -208,6 +208,10 @@ test that two changes far apart leave the text between them untouched.
 
 Each fails a whole `./scripts/verify` when it flakes.
 
+- **`an_instance_that_stops_keeps_no_opening_waiting`** (crates/be-host-runtime). It hung a
+  verify in December 2026 for the whole 300 s with 0.1 s of CPU, so something waited on a wake
+  that never came, and passed on the next verify. Done when: the wake it waits on is found, and
+  the test passes 200 runs.
 - **`a_deleted_database_row_is_no_longer_found`** (crates/be-host-stack). It failed a verify in
   December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
   or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
