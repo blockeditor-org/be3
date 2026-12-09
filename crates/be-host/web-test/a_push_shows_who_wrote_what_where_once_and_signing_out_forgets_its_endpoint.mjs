@@ -7,12 +7,9 @@
 // forget the endpoint.
 export default async function (test) {
     const ada = await test.account("Ada");
-    // Under the root, what its apps show for a click settles after the click does (be-host's
-    // `busy` on the page counts only what waits between the root and its host), so each press
-    // waits for its target and for the page to settle first.
+    // Each press waits for its target first.
     const press = async (account, target, ...rest) => {
         await account.drive("wait", target);
-        await account.drive("settle");
         await account.drive("click", target, ...rest);
     };
 
