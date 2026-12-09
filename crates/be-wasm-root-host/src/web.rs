@@ -634,6 +634,21 @@ impl Root {
         }
     }
 
+    /// The switches of the device's notifications the root asked for since the last call
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
+    /// (`answer_push_ask`).
+    pub fn take_push_asks(&self) -> Vec<(u64, bool)> {
+        self.shared.core.borrow_mut().take_push_asks()
+    }
+
+    /// Answers the switch `id` with how the host did it. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_push_ask(&self, id: u64, set: Result<(), String>) {
+        if self.shared.core.borrow_mut().answer_push_ask(id, set) {
+            ring(self.shared.id);
+        }
+    }
+
     /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
     /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
     pub fn tell_lifecycle(&self, change: be_wasm_root_api::Lifecycle) {

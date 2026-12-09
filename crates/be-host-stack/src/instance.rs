@@ -1024,7 +1024,10 @@ impl stack::Guest for Stack {
         match change {
             Lifecycle::Hurried => self.0.hurried.set(true),
             Lifecycle::Unhurried => self.0.hurried.set(false),
-            Lifecycle::Background | Lifecycle::Foreground | Lifecycle::Rest { .. } => {}
+            Lifecycle::Background
+            | Lifecycle::Foreground
+            | Lifecycle::Rest { .. }
+            | Lifecycle::PushDevice(_) => {}
         }
         crate::lifecycle(change);
         Box::pin(async {})

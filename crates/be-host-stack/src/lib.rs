@@ -2143,6 +2143,9 @@ pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
         // and the stack's instance stops sealing as its steps end.
         Lifecycle::Unhurried => 3,
         Lifecycle::Rest { away, on_power } => return set_rest(Rest { away, on_power }),
+        // Published to the editors that watch it (`PushDeviceWatch`): the stack's instance's,
+        // which hear it from the root's host.
+        Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }

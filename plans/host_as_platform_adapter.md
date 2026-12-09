@@ -291,11 +291,7 @@ Each step lands on its own.
 10. **Without a UI.** An entry of the root that spawns only the stack
     and starts no surface, for Android's push (`device_push::receiving`, its RFC 8291 decryption
     moving into the stack) and background sync, run on Linux headless in a test; its memory is
-    measured and recorded here. With it an editor of the instance turns this device's pushes on or
-    off (`be3:account`'s push switch, be-host-blocks' `serving/services.rs` calling
-    `push_device::set`): the instance installs no `push_device::Handler`, so it answers that this
-    device cannot show notifications; the switch goes to the root and its host, which installs the
-    handler (the web's and Android's), as the platform services do. Android's receiver is
+    measured and recorded here. Android's receiver is
     compile-checked only. Under the root nothing writes be-host's own `accounts.sqlite3` any more,
     which Android's receiver (`android_push.rs`, `state_in`) still reads for the push keys and
     endpoint: they move to the instance's directory, which the receiver reads.

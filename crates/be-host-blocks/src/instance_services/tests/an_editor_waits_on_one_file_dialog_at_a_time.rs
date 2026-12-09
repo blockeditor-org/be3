@@ -38,6 +38,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
             Asked::SaveFile(file) => format!("{} saves {}", editor.0, file.name),
             Asked::OpenLink(url) => format!("{} opens {url}", editor.0),
             Asked::Copy(_) => format!("{} copies", editor.0),
+            Asked::SetPushDevice(on) => format!("{} sets notifications {on}", editor.0),
         })
         .collect();
     assert_eq!(

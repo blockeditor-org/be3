@@ -273,6 +273,9 @@ pub struct RootShell {
     /// The reads of staged data the root asked for its stack's instance's editors, once read,
     /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
     data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
+    /// The switches of the device's notifications the root asked for, once the platform did
+    /// them, each with the root it was asked for and its id (`relay_push_asks`).
+    push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
     /// Whether the root's frames showed something yet, which lets Android's splash screen go
     /// (`MainActivity.rootShown`).
     #[cfg(target_os = "android")]
@@ -442,6 +445,7 @@ impl RootShell {
             session_shows: false,
             file_dialogs: Default::default(),
             data_read: Default::default(),
+            push_set: Default::default(),
             #[cfg(target_os = "android")]
             splash_gone: false,
             passes: beui::native::FrameTimes::default(),
@@ -538,6 +542,33 @@ impl RootShell {
                     .push((started, ask.id, read));
                 be_host_base::host::wake();
             });
+        }
+    }
+
+    /// Turns the device's notifications on or off as the root asked for its stack's instance's
+    /// editors (`host.set-push-device`), with the handler the platform installed
+    /// (`push_device::set`: none natively on Linux, which answers that it cannot), and answers
+    /// the root that asked once done. Whether they are on the root hears as the platform tells it
+    /// (`Lifecycle::PushDevice`).
+    fn relay_push_asks(&mut self) {
+        let Some(root) = self.root.as_mut() else {
+            return;
+        };
+        let started = self.roots_started;
+        for (asked_of, id, set) in self.push_set.take() {
+            if asked_of == started {
+                root.answer_push_ask(id, set);
+            }
+        }
+        for (id, on) in root.take_push_asks() {
+            let push_set = Rc::clone(&self.push_set);
+            be_host_base::push_device::set(
+                on,
+                Box::new(move |set| {
+                    push_set.borrow_mut().push((started, id, set));
+                    be_host_base::host::wake();
+                }),
+            );
         }
     }
 
@@ -1151,6 +1182,7 @@ impl beui::native::Program for RootShell {
         self.relay_published();
         self.relay_file_dialogs();
         self.relay_data_reads();
+        self.relay_push_asks();
         self.core.frame();
         // What the platform told of the device, to the stack the root reaches.
         for change in self.core.take_told() {
