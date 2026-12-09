@@ -544,14 +544,20 @@ fn fd_close(call: &Call) -> Answer {
     })
 }
 
+/// A guest's sync makes what it wrote durable, unless `BE3_NO_FSYNC` is set, as
+/// crates/be-tool-run-test sets it for every test (be_block_store::FileStore::open): its SQLite
+/// syncs at every commit.
 fn fd_sync(call: &Call) -> Answer {
+    static SYNCS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let fd = call.u32(0);
     if stream(fd) {
         return Ok(SUCCESS);
     }
+    let syncs = *SYNCS.get_or_init(|| std::env::var_os("BE3_NO_FSYNC").is_none());
     let open = call.wasi.open();
     Ok(match open.get(&fd) {
-        Some(Open::File { file, .. }) => errno!(io(file.sync_all()).map(|()| SUCCESS)),
+        Some(Open::File { file, .. }) if syncs => errno!(io(file.sync_all()).map(|()| SUCCESS)),
+        Some(Open::File { .. }) => SUCCESS,
         Some(Open::Directory(_)) => SUCCESS,
         None => EBADF,
     })
