@@ -407,14 +407,14 @@ async fn an_app_a_linked_root_spawns_shows_on_a_canvas_what_its_frames_took_in(
 
 /// A page delivers the paste shortcut itself, from the browser's paste event, reading the
 /// clipboard in the formats the root says its focused surface takes (`frame-done.pastes`): an
-/// app's screen with the keyboard says the triangle's plain text, the root reads nothing of its
-/// own for the key, and the paste the page hands over reaches the triangle, which copies it back.
+/// app's screen with the keyboard says the triangle's plain text, and the root reads nothing of
+/// its own for the key. That the paste then reaches the editor is be-host-tests' to show, through
+/// the stack's instance, which serves an editor's copies: this root spawns the triangle itself.
 async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
     linked: &mut Linked,
 ) -> Result<String, JsValue> {
     use be_lib_ui_types::input::{Input, Keystroke, PointerButton, Timed, encode};
     use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
-    use be_sdk_api::shell_types::ShellMessage;
     let root = Rc::clone(&linked.root);
     let done = linked.frame(PATIENT).await??;
     let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
@@ -468,32 +468,16 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
         Input::Paste(ClipItem::text("pasted")).into(),
     ];
     root.input(None, encode(&chord))?;
-    let mut copied = None;
     for _ in 0..12 {
         linked.frame(PATIENT).await??;
         check(root.take_pastes().is_empty(), || {
             "the root read the clipboard for a key its page delivers the paste of".to_owned()
         })?;
-        copied = root
-            .take_shell_tells()
-            .into_iter()
-            .filter_map(|(_, _, told)| be_wasm_ops::decode::<Vec<ShellMessage>>(&told))
-            .flatten()
-            .find_map(|message| match message {
-                ShellMessage::Copy(offer) => offer
-                    .items
-                    .into_iter()
-                    .find_map(|item| String::from_utf8(item.body?.data).ok()),
-                _ => None,
-            });
-        if copied.is_some() {
-            break;
-        }
     }
-    check(copied.as_deref() == Some("pasted"), || {
-        format!("the paste the page handed over reaches the triangle, which copied {copied:?}")
-    })?;
-    Ok("a page pasted into the app with the keyboard, in the formats it takes".to_owned())
+    Ok(
+        "a page delivered the paste for the app with the keyboard, in the formats it takes"
+            .to_owned(),
+    )
 }
 
 /// A paste the page delivers while the root's own dialog has the focus reaches its field: the

@@ -741,11 +741,6 @@ impl Platform {
                 }
             }
             HostCommand::OpenInspector => self.inspector_requested = Some(true),
-            HostCommand::StopHosting(_) => be_host_base::notices::refuse(
-                "be-host hosts no block under a root: stop hosting through the stack's instance \
-                 (its `core` command StopHosting)"
-                    .to_owned(),
-            ),
         }
     }
 

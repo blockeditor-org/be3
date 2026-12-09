@@ -2,7 +2,7 @@ use be_lib_geometry::pos2;
 use be_lib_ui_types::ClipItem;
 use be_sdk_root_testing::{ORIGIN, SCREEN_SIZE};
 
-use super::a_paste_an_editor_asks_for_is_read_for_it_and_lands_only_while_it_has_the_keyboard::ask_with_p;
+use super::a_paste_an_editor_asks_for_is_read_for_it_only_while_it_has_the_keyboard::ask_with_p;
 use super::*;
 
 /// What names the root's paste while it is open (`Root::awaited`).

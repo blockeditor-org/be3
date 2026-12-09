@@ -138,7 +138,7 @@ block is placed:
   Its gesture area is be-host's: the content area less the frame report's
   `floating` rects, read where the window has the pointer whichever layer the
   router handed the input to, so a gesture over a card is anchored on the
-  canvas. It follows `capabilities.pan` (`host.editor-of`'s `pan`), and on an
+  canvas. It follows `capabilities.pan` (`stack.editor-of`'s `pan`), and on an
   editor's `pan-drag` it cancels the press the editor held (a touch's `cancel`,
   or `pointers-cancelled` for the mouse) and pans until its release. A placed child without pan and zoom
   is scaled by the host instead: laid out at the assigned size and rendered at

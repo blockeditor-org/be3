@@ -4,9 +4,7 @@
 //! open it there (`Embedded::open_headless`), paces it with its own frames (`frame`), and lets
 //! go of it once the stack lists it no more, which stops its app. One whose app failed (its open
 //! refused, or it stopped) is let go of and told to the stack (`headless-failed`), which stops
-//! wanting it; it is not spawned again while the stack still lists it. A root that reaches the
-//! stack through its host runs none: the host runs its own until the root always reaches the
-//! instance (plans/host_as_platform_adapter.md, step 8).
+//! wanting it; it is not spawned again while the stack still lists it.
 
 use std::{
     cell::{Cell, RefCell},
@@ -21,7 +19,7 @@ use be_sdk_api::{SurfaceFormat, SurfaceSpec};
 use be_wasm_stack_api::HeadlessEditor;
 
 use crate::embedded::Embedded;
-use crate::stack::Reach;
+use crate::stack::Stack;
 
 /// What runs the headless editors' apps (`Headless`): the root's embedded apps, or a test's.
 pub(crate) trait Apps {
@@ -143,7 +141,7 @@ impl Apps for Embedding {
     }
 
     fn failed(&mut self, key: u64, why: String) {
-        let told = crate::stack::reach().headless_failed(key, why);
+        let told = crate::stack::reached(|stack| stack.headless_failed(key, why));
         be_wasm_ops::guest::spawn(async move {
             // A stack that stopped answering is let go of with its list.
             let _ = told.await;
@@ -157,20 +155,17 @@ thread_local! {
     static EPOCH: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Hears the headless editors the stack wants through `reach` from now on, ending the hearing
-/// before and letting go of its apps: those of the list heard through `reach` are spawned anew.
-pub(crate) fn hear_through(reach: Reach) {
+/// Hears the headless editors the stack's instance `stack` wants from now on, ending the hearing
+/// before and letting go of its apps: those of the list heard of `stack` are spawned anew.
+pub(crate) fn hear_through(stack: Stack) {
     let epoch = EPOCH.get() + 1;
     EPOCH.set(epoch);
     HEADLESS.with_borrow_mut(Headless::reset);
     crate::embedded::apps_changed();
-    if matches!(reach, Reach::Host) {
-        return;
-    }
     be_wasm_ops::guest::spawn(async move {
         let mut seen = 0;
-        while let Ok(heard) = reach.headless(seen).await {
-            if EPOCH.get() != epoch || !crate::stack::reaches_by(&reach) {
+        while let Ok(heard) = stack.headless(seen).await {
+            if EPOCH.get() != epoch || !crate::stack::reaches(&stack) {
                 return;
             }
             seen = heard.generation;

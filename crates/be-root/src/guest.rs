@@ -75,6 +75,14 @@ use panels::*;
 use session::*;
 use statistics::*;
 
+/// What the root shows of its host and of the block stack it reaches, each as last heard: the
+/// host's view (`host.core`), and the view of the stack's instance (`be3:stack`'s `core`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RootView {
+    pub host: HostView,
+    pub stack: CoreView,
+}
+
 #[derive(Clone)]
 struct Root {
     /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
@@ -112,8 +120,7 @@ struct Root {
     shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
     /// The host's notices, as it said last.
     host_notices: Rc<RefCell<Vec<Notice>>>,
-    /// The stack's instance's notices, as it said last, while the root reaches the stack through
-    /// it: through the host, none, its notices being the host's.
+    /// The stack's instance's notices, as it said last, while the root reaches it.
     stack_notices: Rc<RefCell<Vec<Notice>>>,
     /// Whether its host's changes are saved, as its host said last, which the toasts' document
     /// shows (the slow save's toast).
@@ -127,17 +134,14 @@ struct Root {
     /// root stores. An area's document is handed a signal of the whole view and splits off a
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
-    core: Rc<RefCell<HostView>>,
-    /// What the stack's instance shows the person, once the root reaches the stack through it
-    /// (`stack::Reach::Instance`), which `core` shows in place of its host's `host-view.stack`.
-    stack_core: Rc<RefCell<Option<CoreView>>>,
+    core: Rc<RefCell<RootView>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
-    core_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    core_shown: Rc<Cell<Option<Signal<RootView>>>>,
     /// Its accounts, while the block stack waits for the person to open or add one.
     onboarding: Rc<RefCell<Option<Onboarding>>>,
     /// The core's view its accounts show, while they show.
-    onboarding_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    onboarding_shown: Rc<Cell<Option<Signal<RootView>>>>,
     /// How many changes deleting this device's copy of the blocks would lose, as the stack the
     /// root reaches says (`saving.losing`), which the onboarding's failure card shows.
     onboarding_losing: Rc<Cell<Option<Signal<u32>>>>,
@@ -467,8 +471,7 @@ impl Root {
             saving: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
-            core: Rc::new(RefCell::new(HostView::default())),
-            stack_core: Rc::default(),
+            core: Rc::new(RefCell::new(RootView::default())),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
@@ -708,8 +711,7 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
-        // The host's writes to its settings go to whichever instance the root reaches then:
-        // through the host, which writes them itself, it hands none.
+        // The host's writes to its settings go to whichever instance the root reaches then.
         let guest = self.clone();
         be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_push();
@@ -807,8 +809,7 @@ impl Root {
     /// itself, relayed between them. A stack spawned again in place of one that stopped is
     /// reached the same way, the watches of the one before ending.
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
-        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
-        *self.stack_core.borrow_mut() = None;
+        be_sdk_root::stack::reach_through(stack.clone());
         self.stack_notices.borrow_mut().clear();
         self.show_notices();
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
@@ -861,7 +862,7 @@ impl Root {
     /// Shows the notices of the stack's instance `stack` beside its host's as each change of
     /// them comes, while the root reaches the stack through it.
     async fn hear_stack_notices(self, stack: be_sdk_root::stack::Stack) {
-        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+        let instance = stack.clone();
         let mut seen = 0;
         while let Ok(notices) = instance.notices(seen).await {
             if !be_sdk_root::stack::reaches(&stack) {
@@ -930,8 +931,7 @@ impl Root {
     fn ask_close(&self) {
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
-            let unsaved = be_sdk_root::stack::reach()
-                .saving(0)
+            let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
                 .await
                 .is_ok_and(|saving| saving.unsaved);
             match unsaved {
@@ -959,11 +959,12 @@ impl Root {
     /// stops answering, and shows it in its accounts and its dialog while they show it.
     async fn hear_core(self) {
         let mut seen = 0;
-        while let Ok(mut view) = host::core(seen).await {
-            seen = view.generation;
-            if let Some(stack) = &*self.stack_core.borrow() {
-                view.stack = stack.clone();
-            }
+        while let Ok(host) = host::core(seen).await {
+            seen = host.generation;
+            let view = RootView {
+                host,
+                ..self.core.borrow().clone()
+            };
             self.show_core(view);
         }
     }
@@ -971,15 +972,14 @@ impl Root {
     /// Keeps what the stack's instance `stack` shows the person as each change of it comes,
     /// while the root reaches the stack through it, in place of its host's `host-view.stack`.
     async fn hear_stack_core(self, stack: be_sdk_root::stack::Stack) {
-        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+        let instance = stack.clone();
         let mut seen = 0;
         while let Ok(shown) = instance.core(seen).await {
             if !be_sdk_root::stack::reaches(&stack) {
                 return;
             }
             seen = shown.generation;
-            *self.stack_core.borrow_mut() = Some(shown.clone());
-            let view = HostView {
+            let view = RootView {
                 stack: shown,
                 ..self.core.borrow().clone()
             };
@@ -989,7 +989,7 @@ impl Root {
 
     /// Keeps `view`, what the block stack shows the person, and shows it in its accounts and
     /// its dialog while they show it.
-    fn show_core(&self, view: HostView) {
+    fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
         self.menus_show(Some(&view), None);
         if let (Some(accounts), Some(shown)) = (
@@ -1795,7 +1795,7 @@ impl Root {
                         }
                     }
                     Asking::About => {
-                        let about = core.about.clone();
+                        let about = core.host.about.clone();
                         view! {
                             <AboutDialog about done={done} />
                         }
@@ -1984,7 +1984,9 @@ fn secret_asker(
         let wakes = wakes.clone();
         let closing = closing.clone();
         be_wasm_ops::guest::spawn(async move {
-            let mut made = pin!(be_sdk_root::stack::reach().make_secret(command));
+            let mut made = pin!(be_sdk_root::stack::reached(
+                |stack| stack.make_secret(command)
+            ));
             let mut closed = pin!(closing.closed());
             // The answer, or none once the dialog closed first: dropping the call cancels it.
             let answer = std::future::poll_fn(|context| {
@@ -2037,7 +2039,7 @@ impl PartialEq for Held {
 fn ask_core(command: CoreCommand) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = be_sdk_root::stack::reach().ask_core(command).await;
+        let _ = be_sdk_root::stack::reached(|stack| stack.ask_core(command)).await;
     });
 }
 
@@ -2056,7 +2058,7 @@ async fn hear_opened_links() {
 /// no instance yet (plans/host_as_platform_adapter.md, steps 5 and 6), where a page opens only within a
 /// press.
 async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
-    let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+    let instance = stack.clone();
     while let Ok(pages) = instance.sign_in_pages().await {
         if !be_sdk_root::stack::reaches(&stack) {
             return;
@@ -2097,8 +2099,8 @@ enum Wait {
 }
 
 /// What `view` waits for the person to do: none once an organization's blocks show.
-fn waits_for(view: &HostView) -> Option<Wait> {
-    if view.failure.is_some() {
+fn waits_for(view: &RootView) -> Option<Wait> {
+    if view.host.failure.is_some() {
         return Some(Wait::Failure);
     }
     match view.stack.waits_for {
@@ -2834,9 +2836,10 @@ async fn store_file(
             .map_err(|error| error.to_string())??;
         offset += chunk.len() as u64;
         let last = chunk.len() < DROPPED_CHUNK as usize || offset >= file.size;
-        let written = be_sdk_root::stack::reach()
-            .store_dropped(block.into(), writer, chunk, last)
-            .await??;
+        let written = be_sdk_root::stack::reached(|stack| {
+            stack.store_dropped(block.into(), writer, chunk, last)
+        })
+        .await??;
         if last {
             return written.ok_or_else(|| "the stack answered no part".to_owned());
         }

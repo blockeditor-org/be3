@@ -14,7 +14,7 @@
 //! each get their own.
 //!
 //! The host tells each placer how its children are as its own children's statuses
-//! (`be3:root`'s `host.show-children`): available once an editor shows the child, with what its
+//! (`be3:stack`'s `show-children`): available once an editor shows the child, with what its
 //! app's manifest says of that editor, or why the root shows nothing of it.
 //!
 //! An editor asks that a child take the keyboard in the child's placement (`keyboard-ask`), and
@@ -34,7 +34,7 @@
 //! Docks join across apps (guides/apps/children.md, Docks across apps) through one
 //! be-sdk-app-host `Docks` for every editor shown: a child placed in a dock tab's body is asked
 //! for its frame `docked`, what each app's docks say is heard once its placements are, and what
-//! the docks have for each editor is handed to the root's host (`be3:root`'s `host.dock`), which
+//! the docks have for each editor is handed to the stack's instance (`be3:stack`'s `dock`), which
 //! answers the editor's dock watch with it. A docked child stays open while the dock that hosts
 //! it keeps it, placed or not. The bodies of a joined dock's tabs and bars, which the outermost
 //! dock places as `ChildContent::DockTab`, are shown as the views of the editor that owns them,
@@ -59,7 +59,7 @@
 //!
 //! A picker, a rename form or an Export dialog is a dialog (`Shown::Dialog`), opened like a
 //! block's editor in the editor that runs it, its placer's own: what it tells the shell that
-//! its placer's status says, the root relays to the host (`host.tell-shell`).
+//! its placer's status says, the root relays to the stack's instance (`stack.tell-shell`).
 
 use std::{
     cell::{Cell, RefCell},
@@ -190,7 +190,7 @@ pub struct Children {
     /// What the root drew of each host panel placed said last (`show_panels`), by its place:
     /// what its placer is told of it, with the settle that follows.
     panel_reports: HashMap<(EditorInstanceId, ViewId, ChildId), PanelReport>,
-    /// What the host was told last of each view's children (`host.show-children`).
+    /// What the stack's instance was told last of each view's children (`stack.show-children`).
     told: HashMap<(EditorInstanceId, ViewId), Vec<ShownChild>>,
     /// The children placed active that were taken back (`revoke`): they are passive until placed
     /// other than active.
@@ -357,8 +357,8 @@ struct Editor {
     /// Whether it was last told it shows within an editor that presents
     /// (`Children::tell_presented`).
     presented: Cell<bool>,
-    /// The size it is laid out at, placed with an intrinsic size, as the host was told last
-    /// (`host.assign-size`).
+    /// The size it is laid out at, placed with an intrinsic size, as the stack's instance was told last
+    /// (`stack.assign-size`).
     told_size: Cell<Option<be_lib_geometry::Vec2>>,
     /// What its place asked of it in the settle under way, while placed.
     asks: RefCell<Option<PlaceAsk>>,
@@ -723,8 +723,8 @@ impl Editor {
         self.main.borrow().as_ref()?.frame.as_ref()?.content
     }
 
-    /// Tells the host the size it is laid out at, placed with an intrinsic size, once that
-    /// changed (`host.assign-size`), as be-host tells a child it lays out so.
+    /// Tells the stack's instance the size it is laid out at, placed with an intrinsic size, once that
+    /// changed (`stack.assign-size`), as be-host tells a child it lays out so.
     fn assign_size(&self, app: &Embedded, editor: EditorInstanceId, ask: &PlaceAsk) {
         let Some((size, _)) = placed_zoom(&ask.placement, self.pans()) else {
             return;
@@ -733,14 +733,16 @@ impl Editor {
             return;
         }
         self.told_size.set(Some(size));
-        let told = crate::stack::reach().assign_size(
-            app.instance(),
-            editor.0,
-            ViewSize {
-                width: size.x,
-                height: size.y,
-            },
-        );
+        let told = crate::stack::reached(|stack| {
+            stack.assign_size(
+                app.instance(),
+                editor.0,
+                ViewSize {
+                    width: size.x,
+                    height: size.y,
+                },
+            )
+        });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = told.await;
@@ -1948,9 +1950,9 @@ impl Children {
     }
 
     /// Hears what every app shown said of its docks, once what each placed is in (`settle`),
-    /// and hands the root's host what the docks have for each editor (`host.dock`), with the
+    /// and hands the stack's instance what the docks have for each editor (`stack.dock`), with the
     /// picks from a joined dock's tab menus and the asks for docked children's details, each
-    /// for the editor it names (`host.tell-editor`).
+    /// for the editor it names (`stack.tell-editor`).
     fn hear_docks(&self, parent: &Embedded, docks: &mut Docks) {
         let apps = self.every_app(parent);
         for app in &apps {
@@ -1966,11 +1968,9 @@ impl Children {
                 }
             }
             for (editor, updates) in updates {
-                let told = crate::stack::reach().dock(
-                    app.instance(),
-                    editor.0,
-                    be_wasm_ops::encode(&updates),
-                );
+                let told = crate::stack::reached(|stack| {
+                    stack.dock(app.instance(), editor.0, be_wasm_ops::encode(&updates))
+                });
                 be_wasm_ops::guest::spawn(async move {
                     // A host that stopped answering stops the root too.
                     let _ = told.await;
@@ -2109,7 +2109,7 @@ impl Children {
     }
 
     /// Hands each creation a placer committed (`commit-child`) to the editor its child runs,
-    /// through the host (`host.tell-shell`), which makes the block as be-host does, once that
+    /// through the stack's instance (`stack.tell-shell`), which makes the block as be-host does, once that
     /// editor opened: one asked for before keeps until then, and goes with its child.
     fn relay_commits(&mut self) {
         let commits = std::mem::take(&mut self.commits);
@@ -2370,12 +2370,9 @@ impl Children {
             if self.told.get(&(editor, view)) == Some(&children) {
                 continue;
             }
-            let told = crate::stack::reach().show_children(
-                self.instance,
-                editor.0,
-                view.0,
-                children.clone(),
-            );
+            let told = crate::stack::reached(|stack| {
+                stack.show_children(self.instance, editor.0, view.0, children.clone())
+            });
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = told.await;
@@ -3945,11 +3942,10 @@ enum Unopened {
     Failed(String),
 }
 
-/// Opens `shown`'s editor, for a preview only when `preview`, in the app the root's host names
-/// for it (`host.editor-of`): the one the root runs already, or one spawned for it.
+/// Opens `shown`'s editor, for a preview only when `preview`, in the app the stack's instance names
+/// for it (`stack.editor-of`): the one the root runs already, or one spawned for it.
 async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, Unopened> {
-    let editor = crate::stack::reach()
-        .editor_of(shown.clone())
+    let editor = crate::stack::reached(|stack| stack.editor_of(shown.clone()))
         .await
         .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
         .and_then(|editor| editor)

@@ -69,31 +69,13 @@ struct HostApplySettingsArgs
   1 kind
   2 held
 
-struct HostAskCoreArgs
-  1 command
-
 struct HostAskHostArgs
   1 command
 
-struct HostAssignSizeArgs
-  1 instance
-  2 editor
-  3 size
-
 struct HostBackgroundArgs
-
-struct HostBlockNamesArgs
-  1 blocks
-
-struct HostBlockTypesArgs
-  1 seen
 
 struct HostCloseAskedArgs
   1 seen
-
-struct HostCloseEditorArgs
-  1 instance
-  2 editor
 
 struct HostCloseWindowArgs
   1 window
@@ -110,7 +92,7 @@ enum HostCommand
   9 retired SwitchOrganization
   10 retired ConfirmDiscard
   11 retired CancelDiscard
-  12 StopHosting
+  12 retired StopHosting
   13 Restart
   14 DeleteClientDatabase
   15 Exit
@@ -131,29 +113,9 @@ struct HostDismissNoticeArgs
 struct HostDisplaysArgs
   1 seen
 
-struct HostDockArgs
-  1 instance
-  2 editor
-  3 updates
-
 struct HostDrawsArgs
 
-struct HostEditorAsksArgs
-  1 seen
-
-struct HostEditorOfArgs
-  1 shown
-
-struct HostFindBlocksArgs
-  1 text
-
 struct HostFontsArgs
-
-struct HostForwardArgs
-  1 instance
-  2 frames
-
-struct HostForwardedArgs
 
 struct HostInput
   1 surface
@@ -167,17 +129,6 @@ struct HostKeepPictureArgs
   5 height
   6 image
 
-struct HostKeepThumbnailArgs
-  1 placer
-  2 instance
-  3 surface
-  4 width
-  5 height
-  6 block
-  7 app
-  8 source
-  9 image
-
 struct HostLetGoDroppedArgs
   1 file
 
@@ -190,9 +141,6 @@ struct HostLockPowerArgs
   1 action
 
 struct HostLockSessionArgs
-
-struct HostMakeSecretArgs
-  1 command
 
 struct HostMemoryHistoryArgs
   1 seen
@@ -210,14 +158,6 @@ struct HostOfferThumbnailArgs
   1 placer
   2 image
   3 read
-
-struct HostOpenBlockArgs
-  1 opener
-  2 block
-
-struct HostOpenEditorArgs
-  1 instance
-  2 shown
 
 struct HostOpenPageArgs
   1 url
@@ -252,9 +192,6 @@ struct HostSaveFileArgs
   1 instance
   2 file
 
-struct HostSavingArgs
-  1 seen
-
 struct HostSetPushDeviceArgs
   1 instance
   2 on
@@ -263,17 +200,6 @@ struct HostSetShellArgs
   1 instance
 
 struct HostSettingsWritesArgs
-
-struct HostShowChildrenArgs
-  1 instance
-  2 editor
-  3 view
-  4 children
-
-struct HostShowPanelArgs
-  1 instance
-  2 editor
-  3 panel
 
 struct HostStackStartArgs
 
@@ -289,32 +215,17 @@ struct HostStatisticsArgs
 struct HostSyncPushArgs
   1 sync
 
-struct HostTellEditorArgs
-  1 instance
-  2 editor
-  3 event
-
-struct HostTellShellArgs
-  1 instance
-  2 editor
-  3 messages
-
-struct HostThumbnailArgs
-  1 placer
-  2 block
-  3 image
-
 struct HostUnlockArgs
   1 password
 
 struct HostView
   1 generation
-  2 stack
+  2 retired stack
   3 failure
   4 retired choosing_session
   5 retired sessions
   6 retired discarding
-  7 hosting
+  7 retired hosting
   8 retired showing
   9 about
   10 can_close
@@ -478,30 +389,30 @@ interface host
   12 lock_session
   13 unlock
   14 lock_power
-  15 saving
+  15 retired saving
   16 displays
   17 answer_display
   18 core
-  19 ask_core
-  20 make_secret
-  21 block_types
-  22 editor_of
-  23 find_blocks
-  24 block_names
-  25 open_block
-  26 open_editor
-  27 tell_shell
-  28 close_editor
-  29 forward
-  30 forwarded
-  31 show_children
-  32 tell_editor
-  33 show_panel
-  34 assign_size
-  35 dock
+  19 retired ask_core
+  20 retired make_secret
+  21 retired block_types
+  22 retired editor_of
+  23 retired find_blocks
+  24 retired block_names
+  25 retired open_block
+  26 retired open_editor
+  27 retired tell_shell
+  28 retired close_editor
+  29 retired forward
+  30 retired forwarded
+  31 retired show_children
+  32 retired tell_editor
+  33 retired show_panel
+  34 retired assign_size
+  35 retired dock
   36 ask_host
-  37 thumbnail
-  38 keep_thumbnail
+  37 retired thumbnail
+  38 retired keep_thumbnail
   39 retired forget_thumbnail
   40 open_page
   41 dismiss_notice
@@ -526,7 +437,7 @@ interface host
   60 withdraw_picture
   61 windows
   62 close_window
-  63 editor_asks
+  63 retired editor_asks
   64 read_data
   65 set_push_device
   66 push_asks

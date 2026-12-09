@@ -1,11 +1,11 @@
-//! The host's end of an app a root guest embeds
-//! (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md): the
-//! editors the host opens in it and serves as it serves an app of its own, over frames the root
-//! forwards (`be3:root`'s `host.forward`) and relays back (`host.forwarded`) unread. The root
+//! The stack's instance's end of an app a root guest embeds
+//! (decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): the
+//! editors the stack's instance opens in it and serves as it serves an app of its own, over frames the root
+//! forwards (`be3:stack`'s `forward`) and relays back (`stack.forwarded`) unread. The root
 //! runs the app itself (its hello, pacing, screens, input and presents); this end hears only what
 //! the app sends on the editors' ops and those under them, so it serves block calls, host
 //! services, the network, debug and the published interfaces with the app's manifest's rules,
-//! as `Runtime` does. Step 5 moves the block stack into the root and deletes this end.
+//! as `Runtime` does.
 
 use std::sync::Arc;
 
@@ -185,7 +185,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Takes what the dialog `instance` (a picker, a rename form or an Export dialog) told the
     /// shell that its placer's status says, as its root relays it (`be3:root`'s
-    /// `host.tell-shell`): the block it picked, its answer, whether it takes Escape itself and
+    /// `stack.tell-shell`): the block it picked, its answer, whether it takes Escape itself and
     /// whether it shows as a card, and, for any editor, what it copied. The block ids they name
     /// cross out of a checkout's local ids first, as a `Tell` be-host hears from its own apps'
     /// does.
@@ -379,7 +379,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     }
 
     /// Hands the editor `instance` the dock updates its root's docks made for it
-    /// (`be3:root`'s `host.dock`), which answer its `dock-watch` with the next `step`.
+    /// (`be3:stack`'s `dock`), which answer its `dock-watch` with the next `step`.
     pub fn dock(&mut self, instance: EditorInstanceId, updates: Vec<DockUpdate>) {
         self.wire.send(
             updates
