@@ -44,7 +44,7 @@ fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
         input: LayerInput::default(),
     };
     let mut layers = Vec::new();
-    children.layers(&screen(), placer, &mut layers);
+    children.layers(&screen(), placer, &mut layers, &mut Escaping::default());
     let at = |surface: Surface| {
         layers
             .iter()

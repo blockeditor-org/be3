@@ -72,10 +72,9 @@ pub mod stack;
 mod windows;
 
 pub use children::{
-    ALREADY_OPEN_ABOVE, Around, Children, KeyboardMove, NOT_SHOWN_YET, PanelPlace, PanelReport,
-    Spawning, child_screen, embed_pooled, framing_screen, main_screen, presented_layers,
-    preview_screen, preview_screen_of, program_popup_layers, release_pooled, set_host_popups,
-    set_window,
+    ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
+    PanelReport, Spawning, child_screen, embed_pooled, framing_screen, main_screen,
+    preview_screen, preview_screen_of, release_pooled, set_host_popups, set_window,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
