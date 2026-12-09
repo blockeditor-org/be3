@@ -189,7 +189,8 @@ pub struct Status {
     pub blocks: usize,
     pub wakes: u64,
     /// Open blocks with edits this device does not keep yet (neither a journal holds them nor
-    /// its kept edits, `refs::OpenEdits`), plus commands sent and not yet carried out and
+    /// its kept edits, `refs::OpenEdits`), plus commands sent and not yet carried out that may
+    /// change what the person made (not a held clock, `Command::changes_nothing`), and
     /// unfinished imports. A kept edit survives a restart and is not counted, though the server
     /// may not hold it yet (guides/blocks/host.md).
     pub unsaved: usize,
@@ -381,6 +382,9 @@ struct Stack {
     edited: u64,
     /// How many commands the page sent: those the worker has not finished are pending.
     sent: Arc<AtomicUsize>,
+    /// How many of them change nothing the person made (`Command::changes_nothing`), which
+    /// `Status::unsaved` leaves out of what is pending.
+    quiet_sent: AtomicUsize,
     /// Frames the host could not deliver yet (`keep_editor_frames`), by editor.
     // Each editor's undelivered frames as their view and bytes, a pair nothing else holds.
     #[allow(clippy::type_complexity)]
@@ -527,6 +531,17 @@ impl Stack {
         self.sent
             .load(Ordering::Acquire)
             .saturating_sub(self.view.done)
+    }
+
+    /// Those of them that may change what the person made: every one but those that change
+    /// nothing (`Command::changes_nothing`), such as the held clock sent every frame a stopped
+    /// clock moves on.
+    fn pending_changes(&self) -> usize {
+        let quiet = self
+            .quiet_sent
+            .load(Ordering::Acquire)
+            .saturating_sub(self.view.quiet_done);
+        self.pending().saturating_sub(quiet)
     }
 }
 
@@ -929,6 +944,7 @@ pub fn start(config: Config) {
         edits: Vec::new(),
         edited: 0,
         sent,
+        quiet_sent: AtomicUsize::new(0),
         kept_frames: std::collections::HashMap::new(),
         storage_watched: false,
         searches: std::collections::HashMap::new(),
@@ -1881,7 +1897,9 @@ pub fn escrow_warning() -> Option<String> {
 }
 
 pub fn status() -> Status {
-    let Some((shared, pending)) = with_stack(|stack| (stack.view(), stack.pending())) else {
+    let Some((shared, pending)) =
+        with_stack(|stack| (stack.view(), stack.pending_changes()))
+    else {
         return Status::default();
     };
     // A local account has no server to seal its replicas' edits for: only what its outbox holds
@@ -1954,9 +1972,16 @@ fn send(command: Command) {
     let Some(commands) = &stack.commands else {
         return;
     };
+    let quiet = command.changes_nothing();
     stack.sent.fetch_add(1, Ordering::AcqRel);
+    if quiet {
+        stack.quiet_sent.fetch_add(1, Ordering::AcqRel);
+    }
     if commands.send(command).is_err() {
         stack.sent.fetch_sub(1, Ordering::AcqRel);
+        if quiet {
+            stack.quiet_sent.fetch_sub(1, Ordering::AcqRel);
+        }
     }
 }
 

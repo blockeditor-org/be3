@@ -602,6 +602,12 @@ impl Command {
         ) || self.served()
     }
 
+    /// Whether it changes nothing the person made, so it is no change still on its way
+    /// (`Status::unsaved`): the held clock, sent every frame while a stopped clock moves on.
+    pub(super) fn changes_nothing(&self) -> bool {
+        matches!(self, Command::HoldClock(_))
+    }
+
     fn is_quick(&self) -> bool {
         matches!(
             self,
@@ -3251,12 +3257,13 @@ impl Ran<'_> {
             self.version(block, command).await;
             return true;
         }
+        let quiet = command.changes_nothing();
         let command = match self.peer.is_attached() {
             true => Some(command),
             false => refuse_offline(command, self.shared),
         };
         let Some(command) = command else {
-            self.done(false);
+            self.done_with(false, quiet);
             return false;
         };
         let sealed_owed = matches!(command, Command::SealOwed);
@@ -3382,7 +3389,7 @@ impl Ran<'_> {
                 .await
             }
         };
-        self.done(sealed_owed);
+        self.done_with(sealed_owed, quiet);
         applied
     }
 
@@ -3416,10 +3423,16 @@ impl Ran<'_> {
     }
 
     fn done(&self, sealed_owed: bool) {
+        self.done_with(sealed_owed, false);
+    }
+
+    /// `done`, for a command that changes nothing the person made if `quiet`.
+    fn done_with(&self, sealed_owed: bool, quiet: bool) {
         {
             let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.log_dropped();
             held.done += 1;
+            held.quiet_done += usize::from(quiet);
             let (unsealed, owing, undurable) = self.replicas.counts();
             held.unsealed_blocks = unsealed;
             held.owing = owing.len();

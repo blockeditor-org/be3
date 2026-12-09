@@ -341,6 +341,8 @@ pub struct Seen, delta SeenDelta {
     /// How many commands the worker has finished: those the page sent and it has not finished
     /// are pending (`Shared::pending`).
     pub done: usize,
+    /// How many of them change nothing the person made (`Command::changes_nothing`).
+    pub quiet_done: usize,
     /// Why the block type modules have yet to settle (`Modules::unsettled`): empty once they
     /// have.
     pub typing: Vec<String>,
