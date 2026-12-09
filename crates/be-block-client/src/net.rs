@@ -2,7 +2,8 @@
 //! (be3:capabilities): the same WebSockets, through
 //! `HTTPS_PROXY` and trusting `tls_config`'s roots, and the same requests, as this crate's own
 //! connections make, to whatever URL and with whatever headers the instance gives
-//! (decisions/plugins_are_trusted_for_now.md). Each runs on one runtime of the process's.
+//! (decisions/plugins_are_trusted_for_now.md). Each runs on one runtime of the process's, or,
+//! dialing (`Native::dialing`), over connections a dialer makes, on the runtime it is given.
 
 use std::sync::LazyLock;
 
@@ -23,9 +24,35 @@ static RUNTIME: LazyLock<Result<tokio::runtime::Runtime, String>> = LazyLock::ne
         .map_err(|error| format!("the network's runtime could not start: {error}"))
 });
 
-/// The network as this process reaches it natively.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Native;
+/// The network as this process reaches it natively, or over connections a dialer makes
+/// (`dialing`).
+#[derive(Clone, Default)]
+pub struct Native {
+    dialing: Option<(crate::Dial, tokio::runtime::Handle)>,
+}
+
+impl Native {
+    /// Every socket and request over a connection `dial` makes, whatever its URL's host, run on
+    /// `runtime`: a server in process, reached over streams in memory on the runtime the
+    /// deterministic test host polls (plans/a_deterministic_test_host.md, The server inside).
+    pub fn dialing(dial: crate::Dial, runtime: tokio::runtime::Handle) -> Self {
+        Self {
+            dialing: Some((dial, runtime)),
+        }
+    }
+
+    /// The runtime its sockets and requests run on, and what dials their connections, if not
+    /// their hosts.
+    fn runtime(&self) -> Result<(tokio::runtime::Handle, Option<crate::Dial>), String> {
+        match &self.dialing {
+            Some((dial, runtime)) => Ok((runtime.clone(), Some(std::sync::Arc::clone(dial)))),
+            None => match &*RUNTIME {
+                Ok(runtime) => Ok((runtime.handle().clone(), None)),
+                Err(error) => Err(error.clone()),
+            },
+        }
+    }
+}
 
 type Sent = Box<dyn FnOnce(Result<(), String>) + Send>;
 
@@ -54,15 +81,15 @@ impl Net for Native {
         mut events: SocketEvents,
     ) -> Box<dyn Socket> {
         let (sending, mut outbound) = tokio::sync::mpsc::unbounded_channel::<(Vec<u8>, Sent)>();
-        let runtime = match &*RUNTIME {
-            Ok(runtime) => runtime,
+        let (runtime, dial) = match self.runtime() {
+            Ok(running) => running,
             Err(error) => {
-                events(SocketEvent::Opened(Err(error.clone())));
+                events(SocketEvent::Opened(Err(error)));
                 return Box::new(NativeSocket(sending));
             }
         };
         runtime.spawn(async move {
-            let opened = transport::native::socket(&url, &pairs(headers)).await;
+            let opened = transport::native::socket(&url, &pairs(headers), dial.as_ref()).await;
             let (mut writer, mut reader) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
@@ -77,6 +104,9 @@ impl Net for Native {
             events(SocketEvent::Opened(Ok(())));
             loop {
                 tokio::select! {
+                    // In a fixed order, so what the instance hears follows only from what
+                    // happened: what it sent goes before what it hears.
+                    biased;
                     sent = outbound.recv() => match sent {
                         Some((message, done)) => done(writer.send(message).await),
                         // Its instance let go of it: dropping the writer closes it.
@@ -106,9 +136,9 @@ impl Net for Native {
     }
 
     fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
-        let runtime = match &*RUNTIME {
-            Ok(runtime) => runtime,
-            Err(error) => return done(Err(Failure::Failed(error.clone()))),
+        let (runtime, dial) = match self.runtime() {
+            Ok(running) => running,
+            Err(error) => return done(Err(Failure::Failed(error))),
         };
         runtime.spawn(async move {
             let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
@@ -118,6 +148,7 @@ impl Net for Native {
                 &pairs(request.headers),
                 &request.body,
                 limit,
+                dial.as_ref(),
             )
             .await;
             done(match exchanged {

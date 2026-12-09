@@ -30,15 +30,16 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   installed programs and icons) only beui's types; `be-host-runtime` runs apps, and
   `be-host-audio` plays their sound, which be-host hands the runtime so that `be` links no audio library;
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
-  harness and host tests, and `be-host-sim` the deterministic test host, which alone of them
-  runs on `be-sim`.
+  harness and host tests.
 - `be-root-*`: the root be-host runs in place of its own UI (`be-root`), a guest on the apps'
   platform (guides/apps/runtime.md), and what it shares with be-host's own UI
   (`be-root-accounts-ui`, the account picker).
 - `be-block-*`: the block stack (guides/the_new_block_stack.md). `be-server-*`: the server and
   its account portal. `be-wasm-*`: running wasm guests.
 - `be-sim`: the deterministic test host's scheduler, which steps guests in rounds
-  (plans/a_deterministic_test_host.md); only tests and the test host (`be-host-sim`) use it.
+  (plans/a_deterministic_test_host.md), and `be-sim-host`, the test host, which runs a root on
+  be-host's runtime and its test server under them; only tests use them. They may use be-host's
+  crates, which may not use them, so nothing a host ships links tokio's `test-util`.
 - `be-lib-*`: libraries that know nothing of blocks, apps or beui. `be-lib-stable-hash` is the
   hash map to use where iteration order reaches output: be-tool-fix-rust-source
   (`hash_order.rs`) reports randomly seeded ones in the crates it lists. `be-lib-sha256` is

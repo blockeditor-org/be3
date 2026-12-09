@@ -364,6 +364,10 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - be-sim's `net::Echo` serves one be-wasm-sandbox-host test and gives be-sim its dependency on
   be-wasm-capabilities-api. Done when: it moves into that test, or goes once the server in process
   answers there.
+- be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
+  Done when: it asserts both.
+- be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
+  to the storage format. Done when: it reads the account through the stack, as the root does.
 
 
 ## 68. The server in process

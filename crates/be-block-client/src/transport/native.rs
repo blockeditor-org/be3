@@ -14,7 +14,6 @@ use tokio::net::TcpStream;
 use tokio::time::Instant;
 use tokio_tungstenite::{
     Connector, MaybeTlsStream, WebSocketStream, client_async_tls_with_config,
-    connect_async_with_config,
     tungstenite::{Message, client::IntoClientRequest, protocol::WebSocketConfig},
 };
 
@@ -24,7 +23,25 @@ mod http;
 
 pub(crate) use http::{exchange, post_once, request};
 
-type Stream = WebSocketStream<MaybeTlsStream<TcpStream>>;
+/// A connection a socket or request runs over: TCP (through a proxy's tunnel or not), or one a
+/// `Dial` made.
+pub(crate) trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
+
+/// Makes each connection in place of reaching the URL's host, whatever it names: a stream in
+/// memory to a server in process (be-server's `listen::Dialer`), for the deterministic test host
+/// (plans/a_deterministic_test_host.md, The server inside). None once nothing listens.
+pub type Dial = Arc<dyn Fn() -> Option<tokio::io::DuplexStream> + Send + Sync>;
+
+/// A new connection `dial` made.
+fn dialed(dial: &Dial) -> Result<Box<dyn Io>, String> {
+    dial()
+        .map(|stream| Box::new(stream) as Box<dyn Io>)
+        .ok_or_else(|| "nothing listens where the network dials".to_owned())
+}
+
+type Stream = WebSocketStream<MaybeTlsStream<Box<dyn Io>>>;
 
 pub(crate) enum Writer {
     Socket(SplitSink<Stream, Message>),
@@ -114,14 +131,16 @@ async fn open(url: &str) -> Result<(Writer, Reader), String> {
         let (writer, reader) = http::connect(url).await?;
         return Ok((Writer::Channel(writer), Reader::Channel(reader)));
     }
-    socket(url, &[]).await
+    socket(url, &[], None).await
 }
 
 /// Opens a WebSocket to `url`, sending `headers` with its handshake as given, and the gateway's
-/// authorization in place of any of theirs, through `HTTPS_PROXY` for a `wss:` URL.
+/// authorization in place of any of theirs, through `HTTPS_PROXY` for a `wss:` URL, or over a
+/// connection `dial` makes.
 pub(crate) async fn socket(
     url: &str,
     headers: &[(String, String)],
+    dial: Option<&Dial>,
 ) -> Result<(Writer, Reader), String> {
     let config = WebSocketConfig {
         max_frame_size: Some(MAX_FRAME_BYTES),
@@ -153,29 +172,31 @@ pub(crate) async fn socket(
     let target = request.uri().clone();
     let host = target.host().unwrap_or_default().to_owned();
     let secure = target.scheme_str() == Some("wss");
-    let socket = match proxy_for(&host).filter(|_| secure) {
-        Some(proxy) => {
+    let stream: Box<dyn Io> = match (dial, proxy_for(&host).filter(|_| secure)) {
+        (Some(dial), _) => dialed(dial)?,
+        (None, Some(proxy)) => {
             let port = target.port_u16().unwrap_or(443);
             let stream = tokio::time::timeout(TUNNEL_WAIT, tunnel(&proxy, &host, port))
                 .await
                 .map_err(|_| format!("the proxy at {proxy} did not open a tunnel in time"))??;
-            let (socket, _) = client_async_tls_with_config(
-                request,
-                stream,
-                Some(config),
-                Some(Connector::Rustls(Arc::new(tls_config()?))),
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-            socket
+            Box::new(stream)
         }
-        None => {
-            let (socket, _) = connect_async_with_config(request, Some(config), true)
+        (None, None) => {
+            let port = target.port_u16().unwrap_or(if secure { 443 } else { 80 });
+            let stream = TcpStream::connect((host.trim_matches(['[', ']']), port))
                 .await
-                .map_err(|error| error.to_string())?;
-            socket
+                .map_err(|error| format!("could not reach {host}: {error}"))?;
+            let _ = stream.set_nodelay(true);
+            Box::new(stream)
         }
     };
+    let connector = match secure {
+        true => Some(Connector::Rustls(Arc::new(tls_config()?))),
+        false => Some(Connector::Plain),
+    };
+    let (socket, _) = client_async_tls_with_config(request, stream, Some(config), connector)
+        .await
+        .map_err(|error| error.to_string())?;
     let (sink, source) = socket.split();
     Ok((Writer::Socket(sink), Reader::Socket(source)))
 }

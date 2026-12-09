@@ -8,13 +8,10 @@ license.workspace = true
 [dependencies]
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
-bytes.workspace = true
-futures-util = { workspace = true, features = ["default"] }
-http.workspace = true
-hyper = { workspace = true, features = ["client", "http1"] }
-hyper-util = { workspace = true, features = ["tokio"] }
-tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "test-util", "time"] }
-tokio-tungstenite.workspace = true
+tokio = { workspace = true, features = ["rt", "test-util", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

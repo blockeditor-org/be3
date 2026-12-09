@@ -27,7 +27,11 @@ mod palette;
 mod pieces;
 mod presenter;
 mod previews;
+mod root;
 use be_host_blocks::published;
+#[cfg(not(target_arch = "wasm32"))]
+pub use root::{RootStart, start_root};
+pub use root::{nanos, root_fonts, root_manifest};
 mod runtime;
 #[cfg(not(target_arch = "wasm32"))]
 mod surface;

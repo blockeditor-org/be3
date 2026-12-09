@@ -5,7 +5,7 @@
 //! staged as be-host stages them, from the bundle `BE_BUNDLE` names.
 //!
 //! What the root may grant its instances: the network, as streams to the server
-//! (`be_sim::net::Memory` dialing `Server::dialer`); timers on the virtual clock; the staged
+//! (be-block-client's `net::Native::dialing` `Server::dialer`); timers on the virtual clock; the staged
 //! apps' type modules; and directories under a temporary directory of the host's own
 //! (`granted`), one per name, as be-host grants them under its data directory.
 
@@ -39,7 +39,7 @@ pub const WINDOW: WindowSize = WindowSize {
 };
 
 /// How a test host runs.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct Setup {
     /// How each round runs its steps.
     pub run: Run,
@@ -47,6 +47,9 @@ pub struct Setup {
     pub schedule: Schedule,
     /// What the server draws its ids and secrets from.
     pub seed: u64,
+    /// The platform's published interfaces the root grants an app whose manifest names them,
+    /// as be-host grants them (be-host-blocks' `platform_grant`); none unless set.
+    pub platform: Option<be_wasm_root_host::Platform>,
 }
 
 impl Default for Setup {
@@ -55,6 +58,7 @@ impl Default for Setup {
             run: Run::OneAtATime,
             schedule: Schedule::Canonical,
             seed: 1,
+            platform: None,
         }
     }
 }
@@ -68,6 +72,8 @@ pub struct SimHost {
     rounds: Rounds,
     /// What the root said through its host (`be3:root`'s `open-page`), in order.
     pages: Vec<(String, bool)>,
+    /// The network the root grants.
+    net: be_block_client::net::Native,
     /// The virtual clock's time since the host started.
     now: Duration,
     /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
@@ -100,46 +106,38 @@ impl SimHost {
             ..Options::default()
         });
         let directory =
-            Directory(std::env::temp_dir().join(format!("be-host-sim-{}", uuid::Uuid::new_v4())));
+            Directory(std::env::temp_dir().join(format!("be-sim-host-{}", uuid::Uuid::new_v4())));
         let granted = directory.0.join("granted");
         std::fs::create_dir_all(&granted)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
 
-        let apps = be_host_stack::discovery::apps();
-        let manifest = apps
-            .manifests()
-            .iter()
-            .find(|manifest| manifest.identity.id == app)
-            .cloned()
-            .ok_or_else(|| format!("no staged app has the id {app}: {:?}", apps.errors()))?;
-        // A stand-in for the host's device, which takes their work and draws nothing: what the
-        // root and its apps paint is asked of them.
-        let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
-        let host = be_wasm_host::Host::new(device.clone(), queue.clone())?;
-        let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
-        let dialer = {
+        let dial: be_block_client::Dial = {
             let server = server.clone();
             Arc::new(move || server.dialer().connect())
         };
-        let root = Root::start(
-            module,
-            Box::new(be_host_runtime::staged_app),
-            Some((device, queue)),
+        let net = be_block_client::net::Native::dialing(dial, runtime);
+        let root = be_host_runtime::start_root(
+            app,
+            be_host_runtime::RootStart {
+                // A stand-in for the host's device, which takes their work and draws nothing:
+                // what the root and its apps paint is asked of them.
+                display: Some(wgpu::Device::noop(&wgpu::DeviceDescriptor::default())),
+                granted,
+                net: Arc::new(net.clone()),
+                platform: setup.platform,
+                stack_start: None,
+            },
         )?
-        .with_fonts(be_sdk_api::ops::encode(&be_host_runtime::bundled_fonts()))
-        .with_capabilities(be_wasm_sandbox_host::Capabilities {
-            net: Some(Arc::new(be_sim::net::Memory::new(dialer, runtime))),
-            files: Some(granted),
-            type_modules: Some(Arc::new(be_host_runtime::staged_type_module)),
-            platform: None,
-        })
         .paced(Arc::new(rounds.clone()));
-        let base = Instant::now();
+        // The clock guests read starts where the monotonic clock WASI reads them counts from, so
+        // what they read is the virtual clock's time, not the wall's.
+        let base = be_wasm_host::Clock::origin();
         let mut host = Self {
             root,
             server,
             rounds,
             pages: Vec::new(),
+            net,
             now: Duration::ZERO,
             base,
             directory,
@@ -154,7 +152,7 @@ impl SimHost {
         self.now += FRAME;
         self.root.hold_clock(Some(self.base + self.now));
         self.rounds.polled().advance_to(self.now);
-        let nanos = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        let nanos = be_host_runtime::nanos;
         let wall = Duration::from_millis(u64::try_from(STARTS_AT).unwrap_or_default()) + self.now;
         let done = self.root.frame(
             FrameRequest {
@@ -249,6 +247,11 @@ impl SimHost {
     /// The host's own directory.
     pub fn directory(&self) -> &Path {
         &self.directory.0
+    }
+
+    /// The network the root grants its instances: streams in memory to the server.
+    pub fn net(&self) -> &be_block_client::net::Native {
+        &self.net
     }
 
     /// The server in process.

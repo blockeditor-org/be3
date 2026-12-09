@@ -22,8 +22,6 @@ use beui::styled::*;
 use super::SHOWN;
 
 /// What the root is told when it asks for a device the window has none of.
-const NO_DEVICE: &str = "the window has no GPU renderer (BEUI_RENDERER=none)";
-use super::serving::fonts;
 
 /// What the window shows of the root's frames: the surfaces of the last, drawn into the document
 /// as one drawing.
@@ -249,26 +247,16 @@ pub(super) fn start(
     let display = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
         .map(|gpu| (gpu.device.clone(), gpu.queue.clone()));
-    let manifest = super::root_manifest(app)?;
-    // Loaded as an app is, linked against the libraries it names, which every app on this
-    // device shares one compile of; but stepped inline on the window's thread, never on a
-    // thread of its own.
-    let host = match display.clone() {
-        Some((device, queue)) => be_wasm_host::Host::new(device, queue)?,
-        None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
-    };
-    let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
-    let mut started =
-        Root::start(module, Box::new(be_host_runtime::staged_app), display)?.with_fonts(fonts());
-    if let Some(stack_start) = stack_start {
-        started = started.with_stack_start(stack_start);
-    }
-    let started = started.with_capabilities(be_wasm_root_host::Capabilities {
-        net: Some(Arc::new(be_block_client::net::Native)),
-        files: Some(granted),
-        type_modules: Some(Arc::new(be_host_runtime::staged_type_module)),
-        platform: Some(platform(root)),
-    });
+    let started = be_host_runtime::start_root(
+        app,
+        be_host_runtime::RootStart {
+            display,
+            granted,
+            net: Arc::new(be_block_client::net::Native::default()),
+            platform: Some(platform(root)),
+            stack_start,
+        },
+    )?;
     let waker = setup.waker.clone();
     started.on_wake(move || waker.wake());
     Ok(started)

@@ -3,6 +3,7 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT, STARTS_STACK
 use super::*;
 
 mod a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it;
+mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_and_its_app_give_the_same_trace_one_at_a_time_and_in_parallel;
 
 /// The root built on be-sdk-root (crates/be-sdk-root-testing), staged as an app.

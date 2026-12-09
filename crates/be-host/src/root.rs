@@ -96,7 +96,6 @@ use be_sdk_api::{
     InteractionMode, PreviewImage, ResizeMode, ViewId, app::EditorEvent, shell_types::ShellMessage,
 };
 use be_sdk_app_host::pacing::FrameClock;
-use be_sdk_manifest::AppManifest;
 use be_wasm_root_api::OpenedEditor;
 use be_wasm_root_api::{FrameRequest, Notice, StatisticRow, WindowSize};
 use be_wasm_root_host::EditorOpening;
@@ -147,7 +146,7 @@ const GRANTED_FILES: &str = "granted";
 /// shows the host's own UI in place of the default.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn staged(app: &str) -> bool {
-    root_manifest(app).is_ok()
+    be_host_runtime::root_manifest(app).is_ok()
 }
 
 /// The environment variable that has be-root spawn the block stack's instance and reach the
@@ -1382,27 +1381,4 @@ enum Taken {
     Files(be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree, in the root's ids.
     Act(be_sdk_api::accessibility::ActionRequest),
-}
-
-/// The manifest of the staged app `app`, which must say it is a root.
-fn root_manifest(app: &str) -> Result<Arc<AppManifest>, String> {
-    let apps = be_host_stack::discovery::apps();
-    let manifest = apps
-        .manifests()
-        .iter()
-        .find(|manifest| manifest.identity.id == app)
-        .cloned()
-        .ok_or_else(|| {
-            let mut why = format!("no staged app has the id {app}");
-            for error in apps.errors() {
-                why.push_str(&format!("; {error}"));
-            }
-            why
-        })?;
-    if !manifest.root {
-        return Err(format!(
-            "{app} is an app, not a root: its manifest does not say \"root\": true"
-        ));
-    }
-    Ok(manifest)
 }

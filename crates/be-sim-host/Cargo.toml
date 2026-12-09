@@ -1,25 +1,25 @@
 [package]
-name = "be-host-sim"
+name = "be-sim-host"
 description = "The deterministic test host: a root, its instances and apps stepped in rounds on a virtual clock, with be-server in process"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-block-client = { path = "../be-block-client" }
 be-host-runtime = { path = "../be-host-runtime" }
 be-host-server = { path = "../be-host-server" }
-be-host-stack = { path = "../be-host-stack" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-be-sdk-api = { path = "../be-sdk-api" }
 be-sim = { path = "../be-sim" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
-be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }
 
 [dev-dependencies]
+be-block-protocol = { path = "../be-block-protocol" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-sdk-root-testing = { path = "../be-sdk-root-testing" }
 

@@ -39,6 +39,8 @@ pub use refs::{
 pub use share_links::ScopeOffer;
 #[cfg(not(target_arch = "wasm32"))]
 pub use transport::tls_config;
+#[cfg(not(target_arch = "wasm32"))]
+pub use transport::native::Dial;
 
 pub fn socket_url(server_url: &str) -> String {
     let base = match server_url.split_once("://") {
