@@ -643,6 +643,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             Forwarded::with_host(
                 &app,
                 InstanceHost::new(
+                    instance,
                     Rc::clone(&self.raised),
                     Rc::clone(&self.hosting),
                     self.services.clone(),
@@ -873,7 +874,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         let (services, shared) = (self.services.clone(), self.shared.clone());
         self.headless
             .open(&mut self.served, instance, key, client, &catalog, |app| {
-                Forwarded::with_host(app, InstanceHost::new(raised, hosting, services, shared))
+                Forwarded::with_host(
+                    app,
+                    InstanceHost::new(instance, raised, hosting, services, shared),
+                )
             })
     }
 

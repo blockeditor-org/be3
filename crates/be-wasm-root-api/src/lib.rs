@@ -571,6 +571,10 @@ pub mod host {
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
+        /// Reads the staged data of the app the host runs in the root's `instance`: its listing
+        /// for no `path`, else the file `path` among its files, or why not. An instance the host
+        /// runs no app in is refused.
+        async fn read_data(instance: u64, path: Option<String>) -> Result<Vec<u8>, String>;
         /// The catalog of the host's own block stack, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other
         /// generation, such as 0. A root that reaches the stack through its

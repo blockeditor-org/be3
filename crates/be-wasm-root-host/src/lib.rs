@@ -59,6 +59,18 @@ pub struct FileAsk {
     pub kind: FileAskKind,
 }
 
+/// A read of an app's staged data the root asked of the host for the stack's instance
+/// (`host.read-data`), which the host answers (`Root::answer_data_read`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataRead {
+    /// What `answer_data_read` names it by.
+    pub id: u64,
+    /// The app the host runs in the root's instance named.
+    pub app: String,
+    /// The file among the app's data files, or none for its listing.
+    pub path: Option<String>,
+}
+
 /// What a `FileAsk` asks, in the app protocol's encoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileAskKind {
@@ -250,6 +262,12 @@ struct Core<G> {
     file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
     /// The id the next file dialog is asked by.
     next_file: u64,
+    /// The reads of staged data the root asked for that the host has not taken yet.
+    data_reads: Vec<DataRead>,
+    /// The root's `host.read-data` calls the host has yet to answer, by the id it answers them
+    /// by, which counts on from the file dialogs' (`next_file`).
+    data_replies:
+        std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_root_api::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
@@ -601,6 +619,8 @@ impl<G: Inline> Core<G> {
             shell: None,
             file_replies: std::collections::BTreeMap::new(),
             next_file: 0,
+            data_reads: Vec::new(),
+            data_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
             secret_requests: Vec::new(),
@@ -1110,6 +1130,20 @@ impl<G: Inline> Core<G> {
             return false;
         };
         reply.send(&mut self.connection, &answer);
+        true
+    }
+
+    /// The reads of staged data the root asked for since the last call, oldest first.
+    fn take_data_reads(&mut self) -> Vec<DataRead> {
+        std::mem::take(&mut self.data_reads)
+    }
+
+    /// Answers the read of staged data `id` with `read`. Whether the root still waited for it.
+    fn answer_data_read(&mut self, id: u64, read: Result<Vec<u8>, String>) -> bool {
+        let Some(reply) = self.data_replies.remove(&id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &read);
         true
     }
 
@@ -1954,6 +1988,22 @@ impl<G: Inline> Core<G> {
                 file,
                 reply,
             } => self.ask_file(instance, FileAskKind::Save(file), reply),
+            host::embed::Call::ReadData {
+                instance,
+                path,
+                reply,
+            } => match self.app_of(instance) {
+                Some(app) => {
+                    self.next_file += 1;
+                    let id = self.next_file;
+                    self.data_reads.push(DataRead { id, app, path });
+                    self.data_replies.insert(id, reply);
+                }
+                None => reply.send(
+                    &mut self.connection,
+                    &Err(format!("the host runs no app in the instance {instance}")),
+                ),
+            },
             // One call waits at a time, as `settings-writes`.
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),

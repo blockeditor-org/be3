@@ -285,6 +285,9 @@ pub struct RootShell {
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
+    /// The reads of staged data the root asked for its stack's instance's editors, once read,
+    /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
+    data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
     /// Whether the root's frames showed something yet, which lets Android's splash screen go
     /// (`MainActivity.rootShown`).
     #[cfg(target_os = "android")]
@@ -459,6 +462,7 @@ impl RootShell {
             shell_named_by: None,
             session_shows: false,
             file_dialogs: Default::default(),
+            data_read: Default::default(),
             #[cfg(target_os = "android")]
             splash_gone: false,
             passes: beui::native::FrameTimes::default(),
@@ -525,6 +529,31 @@ impl RootShell {
             |filter, deliver| be_host_base::host::pick_file(filter, deliver),
             |file, deliver| be_host_base::host::save_file(file, deliver),
         );
+    }
+
+    /// Reads each app's staged data the root asked for (`host.read-data`), as be-host's own
+    /// editors' are read (`discovery::read_data`), and answers the root that asked those read.
+    fn relay_data_reads(&mut self) {
+        let Some(root) = self.root.as_mut() else {
+            return;
+        };
+        let started = self.roots_started;
+        let read = std::mem::take(&mut *self.data_read.lock().unwrap_or_else(|held| held.into_inner()));
+        for (asked_of, id, read) in read {
+            if asked_of == started {
+                root.answer_data_read(id, read);
+            }
+        }
+        for ask in root.take_data_reads() {
+            let data_read = std::sync::Arc::clone(&self.data_read);
+            be_host_stack::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
+                data_read
+                    .lock()
+                    .unwrap_or_else(|held| held.into_inner())
+                    .push((started, ask.id, read));
+                be_host_base::host::wake();
+            });
+        }
     }
 
     /// Tells the root what happened to the app, which it tells the stack's instance it reaches
@@ -1072,6 +1101,7 @@ impl beui::native::Program for RootShell {
         // platform's parts take it in the core's frame.
         self.relay_published();
         self.relay_file_dialogs();
+        self.relay_data_reads();
         self.core.frame();
         // The display settings' preferences (the theme among them) over the system's, as
         // be-host's own UI applies them (`Shell::update`): the root is told them as resolved.

@@ -450,6 +450,20 @@ impl Root {
         }
     }
 
+    /// The reads of an app's staged data the root asked for since the last call
+    /// (`host.read-data`), oldest first, which the host answers (`answer_data_read`).
+    pub fn take_data_reads(&mut self) -> Vec<crate::DataRead> {
+        self.core.take_data_reads()
+    }
+
+    /// Answers the read of staged data `id` with `read`. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_data_read(&mut self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.core.answer_data_read(id, read) {
+            self.bell.ring();
+        }
+    }
+
     /// Whether the root waits to hear what happens to the app next (`host.lifecycle`), having
     /// heard all there was.
     pub fn lifecycle_waits(&self) -> bool {

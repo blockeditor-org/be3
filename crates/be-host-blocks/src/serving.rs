@@ -267,6 +267,16 @@ pub trait ServingHost {
     fn file_saver(&self, instance: EditorInstanceId) -> FileSaver;
     /// Opens a link in the person's browser, for the editor `instance`.
     fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String>;
+    /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-stack's
+    /// `discovery::read_data`): its listing for no `path`, else the file `path` among its files,
+    /// or why not.
+    fn read_data(
+        &self,
+        app_id: &str,
+        instance: EditorInstanceId,
+        path: Option<String>,
+        deliver: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
+    );
     /// What the picker `instance` opens as picks from (`opening-kind.picker`).
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker;
     /// What the Export dialog `instance` runs, once asked (`opening-kind.export`).

@@ -204,6 +204,8 @@ pub fn first_that<T>(
 /// asks of its root (`Services`).
 #[derive(Default)]
 pub struct InstanceHost {
+    /// The root's instance its editors run in, which names their app to the root's host.
+    instance: u64,
     /// Where what its editors raise goes, for the stack to act on (`act`).
     raised: Raised,
     hosting: Hosting,
@@ -212,16 +214,18 @@ pub struct InstanceHost {
 }
 
 impl InstanceHost {
-    /// A host whose editors' raises go to `raised`, which tells them what `hosting` says this
-    /// device hosts, and whose editors ask the platform through `services`, all of which its
-    /// `StackEditors` holds.
+    /// A host of the editors in the root's `instance` whose raises go to `raised`, which tells
+    /// them what `hosting` says this device hosts, and whose editors ask the platform through
+    /// `services`, all of which its `StackEditors` holds.
     pub fn new(
+        instance: u64,
         raised: Raised,
         hosting: Hosting,
         services: crate::instance_services::Services,
         shared: Shared,
     ) -> Self {
         Self {
+            instance,
             raised,
             hosting,
             services,
@@ -265,6 +269,23 @@ impl ServingHost for InstanceHost {
     fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String> {
         self.services.open_link(instance, url);
         Ok(())
+    }
+
+    /// Asked of the root (`be3:stack`'s `services`), whose host reads it from what it staged: a
+    /// guest fetches no app.
+    fn read_data(
+        &self,
+        app_id: &str,
+        _: EditorInstanceId,
+        path: Option<String>,
+        deliver: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
+    ) {
+        let (instance, app) = (self.instance, app_id.to_owned());
+        be_wasm_ops::guest::spawn(async move {
+            let read = be_wasm_stack_api::services::guest::read_data(instance, app, path).await;
+            deliver(read.unwrap_or_else(|error| Err(format!("the root answered {error:?}"))));
+            be_host_base::host::wake();
+        });
     }
 
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker {

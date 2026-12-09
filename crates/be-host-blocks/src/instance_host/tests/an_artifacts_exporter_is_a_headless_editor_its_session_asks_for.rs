@@ -71,6 +71,7 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
             Forwarded::with_host(
                 app,
                 InstanceHost::new(
+                    0,
                     Raised::default(),
                     Hosting::default(),
                     Default::default(),

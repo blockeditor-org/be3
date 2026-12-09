@@ -405,19 +405,18 @@ const DATA: &str = "data";
 const DATA_INDEX: &str = "index.json";
 const DATA_FILES: &str = "files";
 
-pub fn data_listing(app_id: &str, deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    staged(app_id, DATA_INDEX, deliver);
-}
-
-pub fn data(
+/// Reads the staged data of `app_id`: its listing (`data/APP/index.json`) for no `path`, else
+/// the file `path` among its files, which must be a plain relative path.
+pub fn read_data(
     app_id: &str,
-    path: &str,
+    path: Option<&str>,
     deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) {
-    if !plain(path) {
-        return deliver(Err(format!("{path:?} is not a plain relative path")));
+    match path {
+        None => staged(app_id, DATA_INDEX, deliver),
+        Some(path) if !plain(path) => deliver(Err(format!("{path:?} is not a plain relative path"))),
+        Some(path) => staged(app_id, &format!("{DATA_FILES}/{path}"), deliver),
     }
-    staged(app_id, &format!("{DATA_FILES}/{path}"), deliver);
 }
 
 fn staged(

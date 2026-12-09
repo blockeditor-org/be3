@@ -354,7 +354,7 @@ state (`PushDeviceWatch`) is the host's, which only it publishes.
 
 What an editor asks of its host that only the platform does goes through
 `ServingHost`: picking and saving a file, opening a link, copying and pasting,
-reporting a failure. be-host's runtimes do it themselves (be-host-runtime's
+reporting a failure, reading the app's staged data. be-host's runtimes do it themselves (be-host-runtime's
 `Outside`). The block stack's instance does none of it itself
 (be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
 which its root shows, and a paste its root reads for the editor's view as it
@@ -365,8 +365,11 @@ naming the root's instance its editor runs in and the app the stack opened the
 editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard once its editor
-rendered every representation it offered (`host.copy`), and a file picked or
-saved (`host.pick-file`, `host.save-file`). The instance asks it for what an
+rendered every representation it offered (`host.copy`), a file picked or
+saved (`host.pick-file`, `host.save-file`), and the app's staged data read
+(`list-data`, `read-data`; `host.read-data`, which the host reads with
+be-host-stack's `discovery::read_data`, as its own editors' are: a guest fetches
+no app). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
 export saved, an import picked), each step (`StackEditors::ask_platform`, from
 `instance_services::Services`). The host works out the app a dialog is for from

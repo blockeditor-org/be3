@@ -1774,7 +1774,8 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
 pub const MAX_SERVICE_REQUESTS: usize = 64;
 
 /// What the stack's instance asks of the platform for the editors it serves, which only the
-/// platform does: a file picked or saved, a link opened, a copy put on the clipboard. Its root
+/// platform does: a file picked or saved, a link opened, a copy put on the clipboard, an app's
+/// staged data read. Its root
 /// serves it on the instance's own channel, doing each with its own host, as an interface a
 /// spawner hands its child (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md),
 /// each call answered when done. Every call names the root's instance the asking editor runs in,
@@ -1804,6 +1805,14 @@ pub mod services {
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
         async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);
+        /// Reads the app's staged data, which a guest cannot fetch itself: its listing for no
+        /// `path`, else the file `path` among its files, or why not (be-sdk-api's
+        /// `host-services.list-data` and `read-data`).
+        async fn read_data(
+            instance: u64,
+            app: String,
+            path: Option<String>,
+        ) -> Result<Vec<u8>, String>;
     }
 }
 

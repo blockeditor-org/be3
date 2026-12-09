@@ -44,6 +44,7 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
         Forwarded::with_host(
             app,
             InstanceHost::new(
+                0,
                 Raised::default(),
                 Hosting::default(),
                 Default::default(),

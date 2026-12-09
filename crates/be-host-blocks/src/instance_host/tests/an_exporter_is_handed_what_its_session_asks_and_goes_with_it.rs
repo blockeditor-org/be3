@@ -101,6 +101,7 @@ impl Instance {
                 Forwarded::with_host(
                     app,
                     InstanceHost::new(
+                        0,
                         Raised::default(),
                         Hosting::default(),
                         Default::default(),

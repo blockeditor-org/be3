@@ -24,7 +24,7 @@ use be_host_base::{
     host,
     platform::http::{AbortFlag, Aborted},
 };
-use be_host_stack::{discovery, revisions};
+use be_host_stack::revisions;
 use be_sdk_app_host::wire::Service;
 
 type Visit<'a> = dyn FnMut(&mut [u8; 16]) + 'a;
@@ -901,18 +901,26 @@ impl Serving {
             }
             Call::ListData { reply } => {
                 let answering = self.answering(instance, reply);
-                discovery::data_listing(&self.app_id, move |index| {
-                    answering.send_or_fail(index.and_then(|index| {
-                        serde_json::from_slice(&index)
-                            .map_err(|error| format!("the data index is {error}"))
-                    }));
-                });
+                host.read_data(
+                    &self.app_id,
+                    instance,
+                    None,
+                    Box::new(move |index| {
+                        answering.send_or_fail(index.and_then(|index| {
+                            serde_json::from_slice(&index)
+                                .map_err(|error| format!("the data index is {error}"))
+                        }));
+                    }),
+                );
             }
             Call::ReadData { reply, path } => {
                 let answering = self.answering(instance, reply);
-                discovery::data(&self.app_id, &path, move |body| {
-                    answering.send_or_fail(body)
-                });
+                host.read_data(
+                    &self.app_id,
+                    instance,
+                    Some(path),
+                    Box::new(move |body| answering.send_or_fail(body)),
+                );
             }
         }
     }

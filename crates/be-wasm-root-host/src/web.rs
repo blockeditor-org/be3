@@ -609,6 +609,20 @@ impl Root {
         }
     }
 
+    /// The reads of an app's staged data the root asked for since the last call
+    /// (`host.read-data`), oldest first, which the host answers (`answer_data_read`).
+    pub fn take_data_reads(&self) -> Vec<crate::DataRead> {
+        self.shared.core.borrow_mut().take_data_reads()
+    }
+
+    /// Answers the read of staged data `id` with `read`. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_data_read(&self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.shared.core.borrow_mut().answer_data_read(id, read) {
+            ring(self.shared.id);
+        }
+    }
+
     /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
     /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
     pub fn tell_lifecycle(&self, change: be_wasm_root_api::Lifecycle) {

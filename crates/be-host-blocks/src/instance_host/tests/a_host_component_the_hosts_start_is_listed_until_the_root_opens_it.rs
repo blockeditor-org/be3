@@ -37,6 +37,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
         Forwarded::with_host(
             app,
             InstanceHost::new(
+                0,
                 Raised::default(),
                 Hosting::default(),
                 Default::default(),

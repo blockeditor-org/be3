@@ -346,7 +346,7 @@ impl Stack {
     /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
-    /// at once. Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
+    /// at once, and the app's staged data read (`host.read-data`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
         // A call naming an instance that does not run the app it says is refused: the root
@@ -355,7 +355,8 @@ impl Stack {
             services::Call::PickFile { instance, app, .. }
             | services::Call::SaveFile { instance, app, .. }
             | services::Call::OpenLink { instance, app, .. }
-            | services::Call::Copy { instance, app, .. } => (*instance, app.clone()),
+            | services::Call::Copy { instance, app, .. }
+            | services::Call::ReadData { instance, app, .. } => (*instance, app.clone()),
         };
         if !crate::embedded::runs(instance, &app) {
             let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
@@ -405,6 +406,18 @@ impl Stack {
                     let copied = host::copy(items).await;
                     Box::new(move |connection: &mut Connection| match copied {
                         Ok(()) => reply.send(connection, &()),
+                        Err(error) => reply.fail(connection, error),
+                    })
+                }
+                services::Call::ReadData {
+                    instance,
+                    path,
+                    reply,
+                    ..
+                } => {
+                    let read = host::read_data(instance, path).await;
+                    Box::new(move |connection: &mut Connection| match read {
+                        Ok(read) => reply.send(connection, &read),
                         Err(error) => reply.fail(connection, error),
                     })
                 }

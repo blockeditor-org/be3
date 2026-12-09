@@ -98,6 +98,16 @@ impl ServingHost for Outside {
         be_host_base::platform::open_link(url)
     }
 
+    fn read_data(
+        &self,
+        app_id: &str,
+        _: EditorInstanceId,
+        path: Option<String>,
+        deliver: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
+    ) {
+        be_host_stack::discovery::read_data(app_id, path.as_deref(), deliver);
+    }
+
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker {
         let picker = crate::picker_request(instance).unwrap_or_default();
         be_sdk_api::OpenPicker {
