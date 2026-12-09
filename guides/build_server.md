@@ -99,7 +99,7 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   written (linked binaries and rlibs, nearly all the bytes, shrink to a third, and compressing as an upload arrives
   costs it no time); each action result as `ac/XX/HASH-SIZE`; and an index of them in `index.sqlite`: each blob's
   last use, and each result's outputs and slot. The index is written once a second, and a crash loses at most that
-  second, since startup also adds any blob file the index lacks. It evicts once the files fill 490 GB (`--max-gb`),
+  second, since startup also adds any blob file the index lacks. It evicts once the files fill 450 GB (`--max-gb`),
   and the worker keeps a file cache of its own of 60 GB (`/var/lib/buildbarn/worker/cache`).
   - **Eviction keeps what will be asked for again.** An action's *slot* is its Command, with the contents of the
     `@` files it names (rustc's flags), and with the content hashes in its `buck-out` paths masked: the prelude

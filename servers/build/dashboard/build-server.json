@@ -1255,7 +1255,7 @@
    "id": 24,
    "type": "timeseries",
    "title": "Cache by tier",
-   "description": "What re-storage holds on disk, by tier, against the size it evicts down to; the line is what was used inside the window, which eviction keeps for clients' sake. Blobs of 64 KiB and more are compressed: the dashed line is what all of it would take uncompressed.",
+   "description": "What re-storage holds on disk, by tier, against the size it evicts down to; the line is what was used inside the window, which eviction keeps for clients' sake. Blobs of 64 KiB and more are compressed, so these are compressed sizes.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -1313,34 +1313,6 @@
        {
         "id": "custom.fillOpacity",
         "value": 0
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "G"
-      },
-      "properties": [
-       {
-        "id": "custom.stacking",
-        "value": {
-         "mode": "none"
-        }
-       },
-       {
-        "id": "custom.fillOpacity",
-        "value": 0
-       },
-       {
-        "id": "custom.lineStyle",
-        "value": {
-         "fill": "dash",
-         "dash": [
-          10,
-          10
-         ]
-        }
        }
       ]
      }
@@ -1409,15 +1381,6 @@
      },
      "expr": "re_storage_max_bytes",
      "legendFormat": "size"
-    },
-    {
-     "refId": "G",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     },
-     "expr": "re_storage_blob_bytes",
-     "legendFormat": "uncompressed"
     }
    ]
   },

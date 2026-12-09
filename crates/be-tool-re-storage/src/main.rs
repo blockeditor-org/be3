@@ -19,7 +19,7 @@ Usage:
                       server runs no actions
   --metrics ADDR      Where Prometheus scrapes the metrics (default: 127.0.0.1:9980)
   --max-gb N          Evict once the blobs fill more than N GB on disk, where
-                      the larger ones are compressed (default: 490)
+                      the larger ones are compressed (default: 450)
   --keep-versions N   How many of each output's newest versions are kept with
                       what nothing replaces (default: 1)
   --window-hours N    Keep every blob a client was told is held for N hours,
@@ -45,7 +45,7 @@ fn parse() -> Result<Options, String> {
     let mut listen = "127.0.0.1:50052".to_owned();
     let mut scheduler = None;
     let mut metrics = "127.0.0.1:9980".to_owned();
-    let mut max_gb = 490u64;
+    let mut max_gb = 450u64;
     let mut keep_versions = 1usize;
     let mut window_hours = 12u64;
     let mut stable_paths = Vec::new();
