@@ -221,6 +221,13 @@ impl Server {
         }
     }
 
+    /// Has the wall clock of the instances it grants timers follow `wall`, the host's wall
+    /// clock while a test pins it, else the system's (`be_wasm_host::Clock::pin_wall`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
+        self.clock.pin_wall(wall);
+    }
+
     /// When each sleep of the instances it granted timers falls due on its clock, soonest first:
     /// while the host holds it, those only the host moving it fires.
     #[cfg(not(target_arch = "wasm32"))]

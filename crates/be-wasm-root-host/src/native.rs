@@ -168,6 +168,12 @@ impl Root {
         self.core.sandbox.hold_clock(at);
     }
 
+    /// Has the wall clock of the instances the root granted timers follow `wall`, the host's
+    /// while a test pins it (`Server::pin_wall_clock`).
+    pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
+        self.core.sandbox.pin_wall_clock(wall);
+    }
+
     /// When each sleep of the instances the root granted timers falls due, soonest first
     /// (`Server::pending_sleeps`).
     pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
