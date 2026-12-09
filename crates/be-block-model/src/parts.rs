@@ -22,7 +22,7 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
-use be_block_store::{ChunkerConfig, Hash, LoadedPart, PartRef, split};
+use be_block_store::{ChunkerConfig, Hash, LoadedPart, PartRef, first_chunk};
 use uuid::Uuid;
 
 use crate::{
@@ -136,9 +136,11 @@ impl DocumentPart {
     }
 }
 
-pub(crate) fn split_document(document: Stored) -> DocumentPart {
+/// Splits `document` into parts, cutting its long byte strings by what `chunks` kept of their
+/// last cut, which it keeps of this one.
+pub(crate) fn split_document(document: Stored, chunks: &mut Chunks) -> DocumentPart {
     let mut children = Vec::new();
-    let root = shrink(document, &mut children);
+    let root = shrink(document, &mut children, chunks);
     DocumentPart::new(&root.value, children)
 }
 
@@ -210,13 +212,14 @@ fn object_id(entries: &[(Stored, Stored)]) -> Option<&[u8]> {
 
 /// Moves what is too large in `value` into parts, pushed onto `out`, and
 /// returns what is left.
-fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
+fn shrink(value: Stored, out: &mut Vec<DocumentPart>, chunks: &mut Chunks) -> Left {
     match value {
         Stored::Bytes(bytes) if bytes.len() > MAX => {
             let whole = header_len(bytes.len()) + bytes.len();
-            let parts = split(&bytes, BYTES)
+            let parts = chunks
+                .cut(bytes)
                 .into_iter()
-                .map(|range| DocumentPart::new(&Stored::Bytes(bytes[range].to_vec()), Vec::new()))
+                .map(|(_, part)| part)
                 .collect();
             let (value, size) = splice(parts, out);
             Left { value, size, whole }
@@ -229,7 +232,7 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
             let size = header_len(text.len()) + text.len();
             Left::same(Stored::Text(text), size)
         }
-        Stored::Array(items) => array(items, out),
+        Stored::Array(items) => array(items, out, chunks),
         Stored::Map(entries) => {
             let id = object_id(&entries).is_some();
             let mut children = Vec::new();
@@ -238,8 +241,8 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
             let entries: Vec<(Stored, Stored)> = entries
                 .into_iter()
                 .map(|(key, value)| {
-                    let key = shrink(key, &mut children);
-                    let value = shrink(value, &mut children);
+                    let key = shrink(key, &mut children, chunks);
+                    let value = shrink(value, &mut children, chunks);
                     size += key.size + value.size;
                     whole += key.whole + value.whole;
                     (key.value, value.value)
@@ -264,7 +267,7 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
             }
         }
         Stored::Tag(tag, inner) => {
-            let inner = shrink(*inner, out);
+            let inner = shrink(*inner, out, chunks);
             Left {
                 value: Stored::Tag(tag, Box::new(inner.value)),
                 size: header(tag) + inner.size,
@@ -278,7 +281,7 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
     }
 }
 
-fn array(items: Vec<Stored>, out: &mut Vec<DocumentPart>) -> Left {
+fn array(items: Vec<Stored>, out: &mut Vec<DocumentPart>, chunks: &mut Chunks) -> Left {
     let count = items.len();
     let mut size = header_len(count);
     let mut whole = size;
@@ -289,7 +292,7 @@ fn array(items: Vec<Stored>, out: &mut Vec<DocumentPart>) -> Left {
             _ => None,
         };
         let mut children = Vec::new();
-        let left = shrink(item, &mut children);
+        let left = shrink(item, &mut children, chunks);
         size += left.size;
         whole += left.whole;
         shrunk.push((left, key, children));
@@ -585,17 +588,107 @@ pub(crate) fn saved(stored: &be_block_store::Stored) -> HashMap<Hash, PartRef> {
 /// The parts a `Text` field of these bytes is saved in, in order (`shrink`): each one's range
 /// of the bytes and its hash, which names it in `saved`. None for bytes short enough to stay in
 /// the part that holds the field.
-pub(crate) fn text_parts(bytes: &[u8]) -> Vec<(std::ops::Range<usize>, Hash)> {
+pub(crate) fn text_parts(
+    bytes: Vec<u8>,
+    chunks: &mut Chunks,
+) -> Vec<(std::ops::Range<usize>, Hash)> {
     if bytes.len() <= MAX {
         return Vec::new();
     }
-    split(bytes, BYTES)
+    chunks
+        .cut(bytes)
         .into_iter()
-        .map(|range| {
-            let hash = Hash::of(&encode(&Stored::Bytes(bytes[range.clone()].to_vec())));
-            (range, hash)
-        })
+        .map(|(range, part)| (range, part.hash))
         .collect()
+}
+
+/// The long byte strings a document's parts were last cut from, most recent first, with the
+/// parts they were cut into: the next cut of an edit of one keeps the parts before the edit and
+/// those after it whose start still matches, so it chunks and hashes only around the edit.
+#[derive(Default)]
+pub(crate) struct Chunks {
+    recent: Vec<Cut>,
+}
+
+/// The cuts `Chunks` keeps: enough for the long texts of most documents.
+const RECENT: usize = 8;
+
+struct Cut {
+    bytes: Vec<u8>,
+    parts: Vec<(std::ops::Range<usize>, DocumentPart)>,
+}
+
+impl Chunks {
+    /// The parts `bytes` is cut into, each with its range of them, as `split` cuts them.
+    fn cut(&mut self, bytes: Vec<u8>) -> Vec<(std::ops::Range<usize>, DocumentPart)> {
+        // The cut sharing the most of its start and end with `bytes`, most likely its own.
+        let nearest = (0..self.recent.len()).max_by_key(|&index| {
+            let (prefix, suffix) = shared(&self.recent[index].bytes, &bytes);
+            prefix + suffix
+        });
+        let parts = match nearest {
+            Some(index) => recut(&self.recent.remove(index), &bytes),
+            None => recut(&Cut { bytes: Vec::new(), parts: Vec::new() }, &bytes),
+        };
+        self.recent.insert(0, Cut { bytes, parts: parts.clone() });
+        self.recent.truncate(RECENT);
+        parts
+    }
+}
+
+/// How many bytes `old` and `new` share at their start, and at their end after that.
+fn shared(old: &[u8], new: &[u8]) -> (usize, usize) {
+    let prefix = old.iter().zip(new).take_while(|(old, new)| old == new).count();
+    let suffix = old[prefix..]
+        .iter()
+        .rev()
+        .zip(new[prefix..].iter().rev())
+        .take_while(|(old, new)| old == new)
+        .count();
+    (prefix, suffix)
+}
+
+/// `new` cut into parts, keeping `old`'s parts where its cut holds: those before the bytes that
+/// changed (a chunk's end depends only on its own bytes, but the last ends with the bytes), and
+/// those from the first chunk after them that starts where one of `old`'s did.
+fn recut(old: &Cut, new: &[u8]) -> Vec<(std::ops::Range<usize>, DocumentPart)> {
+    let (prefix, suffix) = shared(&old.bytes, new);
+    if prefix == old.bytes.len() && prefix == new.len() {
+        return old.parts.clone();
+    }
+    let last = old.parts.len().saturating_sub(1);
+    let mut parts: Vec<_> = old
+        .parts
+        .iter()
+        .enumerate()
+        .take_while(|(index, (range, _))| *index < last && range.end <= prefix)
+        .map(|(_, part)| part.clone())
+        .collect();
+    let mut start = parts.last().map_or(0, |(range, _)| range.end);
+    while start < new.len() {
+        if start >= new.len() - suffix {
+            let at = start + old.bytes.len() - new.len();
+            if let Ok(index) = old.parts.binary_search_by_key(&at, |(range, _)| range.start) {
+                parts.extend(old.parts[index..].iter().map(|(range, part)| {
+                    (range.start - at + start..range.end - at + start, part.clone())
+                }));
+                return parts;
+            }
+        }
+        let end = start + first_chunk(&new[start..], BYTES);
+        #[cfg(test)]
+        CHUNKED.with(|chunked| chunked.set(chunked.get() + 1));
+        let part = DocumentPart::new(&Stored::Bytes(new[start..end].to_vec()), Vec::new());
+        parts.push((start..end, part));
+        start = end;
+    }
+    parts
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many chunks of long byte strings this thread cut and hashed afresh.
+    pub(crate) static CHUNKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// What a document's parts were saved as once a save of `vault_parts` wrote them as `parts`

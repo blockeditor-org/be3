@@ -355,6 +355,9 @@ pub struct Document<R> {
     tree: Tree,
     references: OnceLock<references::Index>,
     saved: std::sync::Arc<std::collections::HashMap<be_block_store::Hash, be_block_store::PartRef>>,
+    /// How its long texts were last cut into parts, so the next cut costs the edit, not the
+    /// text; shared with its clones.
+    chunks: std::sync::Arc<std::sync::Mutex<parts::Chunks>>,
     root: PhantomData<fn() -> R>,
 }
 
@@ -370,6 +373,7 @@ impl<R: Model> Document<R> {
             tree,
             references: OnceLock::new(),
             saved: std::sync::Arc::default(),
+            chunks: std::sync::Arc::default(),
             root: PhantomData,
         }
     }
@@ -548,7 +552,7 @@ impl<R: Model> Document<R> {
     /// it. An unchanged object or stretch of text gives the same part each
     /// save, so a save stores only the parts on the path to what changed.
     pub fn to_parts(&self) -> DocumentPart {
-        parts::split_document(self.to_stored())
+        parts::split_document(self.to_stored(), &mut self.chunks())
     }
 
     /// `to_parts` as the vault saves them, handing back every part unchanged
@@ -569,6 +573,12 @@ impl<R: Model> Document<R> {
         let mut document = Self::from_bytes(&stored.bytes)?;
         document.saved = std::sync::Arc::new(parts::saved(stored));
         Ok(document)
+    }
+
+    fn chunks(&self) -> std::sync::MutexGuard<'_, parts::Chunks> {
+        self.chunks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn to_stored(&self) -> Stored {
@@ -613,7 +623,7 @@ impl<R: Model> Document<R> {
         let Some(text) = self.text(object, field) else {
             return Vec::new();
         };
-        parts::text_parts(&text.items())
+        parts::text_parts(text.items(), &mut self.chunks())
             .into_iter()
             .map(|(range, hash)| {
                 let part = self.saved.get(&hash).copied();
@@ -696,6 +706,7 @@ impl<R> Clone for Document<R> {
             tree: self.tree.clone(),
             references: self.references.clone(),
             saved: std::sync::Arc::clone(&self.saved),
+            chunks: std::sync::Arc::clone(&self.chunks),
             root: PhantomData,
         }
     }

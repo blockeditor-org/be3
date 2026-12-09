@@ -9,7 +9,7 @@ pub mod store;
 pub mod vault;
 pub mod written;
 
-pub use chunker::{ChunkerConfig, Splitter, split};
+pub use chunker::{ChunkerConfig, Splitter, first_chunk, split};
 pub use hash::Hash;
 pub use manifest::{
     ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, SavedPart, Stored, decode_value,

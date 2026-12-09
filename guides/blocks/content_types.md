@@ -238,7 +238,11 @@ a prolly tree does; byte strings (`Text`, `RichText`, a `Grid`'s cells) split
 by content-defined chunking. Encoding is deterministic, kept data included
 (its maps are written in canonical key order), so editing, inserting or
 removing a list object changes one part plus the parts on its path to the
-root, moving one changes two, and typing in a large `Text` changes one.
+root, moving one changes two, and typing in a large `Text` changes one. A
+`Document` (and its clones) keeps how it last cut its long byte strings
+(`parts::Chunks`), so the next cut, by `to_parts` or by `text_parts`, keeps
+the chunks before the bytes that changed and those after them that start
+where an old one did: it chunks and hashes only around the edit.
 
 `Document`'s `BlockContent::parts` saves each part with children or block
 references as a `Node` of its own bytes and then its children, listing the
