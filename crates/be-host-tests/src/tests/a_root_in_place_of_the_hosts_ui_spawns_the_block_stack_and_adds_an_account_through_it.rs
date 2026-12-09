@@ -53,7 +53,9 @@ fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_th
         "the stack's instance keeps the account the root added through it in the directory be-host granted it"
     );
     assert!(
-        HOST_ACCOUNTS.iter().all(|name| host.data_file(name).is_none()),
+        HOST_ACCOUNTS
+            .iter()
+            .all(|name| host.data_file(name).is_none()),
         "be-host keeps no accounts of its own under the root: the instance holds them"
     );
     host.close();
