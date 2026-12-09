@@ -240,6 +240,11 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
 - **`a_block_added_to_my_files_from_a_slow_server_stays_in_it`** (crates/be-host-tests). It
   timed out in a full host run in December 2026 waiting for an edit to be numbered, and passed
   on a rerun. Done when: it passes 100 stressed runs, or runs on the test host.
+- **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
+  (crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
+  painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
+  painting, and apart again on the second run. Done when: what places it a pixel differently
+  is found and the paintings hold over 100 runs.
 
 ## 61. Ops, awaited and standing
 
