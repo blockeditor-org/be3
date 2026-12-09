@@ -10,7 +10,7 @@ fn asked_editor(root: &mut Root, time: &mut u64) -> (u64, [u8; 16]) {
         .find_map(|_| {
             *time += 1;
             step(root, *time);
-            root.take_editor_asks()
+            root.take_editor_of_asks()
                 .into_iter()
                 .next()
                 .map(|(id, shown)| match shown {

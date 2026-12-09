@@ -325,10 +325,10 @@ impl Root {
         }
     }
 
-    /// Shows the root what the editors the host opened asked to close (`host.closing`), in
+    /// Shows the root what the editors the host opened asked to close (`host.editor-asks`), in
     /// place of what it showed. If the root waits on it and it changed, it is stepped for it.
-    pub fn show_closing(&mut self, shown: be_wasm_root_api::Closing) {
-        if self.core.show_closing(shown) {
+    pub fn show_editor_asks(&mut self, shown: be_wasm_root_api::EditorAsks) {
+        if self.core.show_editor_asks(shown) {
             self.bell.ring();
         }
     }
@@ -528,8 +528,8 @@ impl Root {
 
     /// The blocks the root asked the editor of since the last call (`host.editor-of`), each by
     /// the id `answer_editor` answers it by.
-    pub fn take_editor_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
-        self.core.take_editor_asks()
+    pub fn take_editor_of_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
+        self.core.take_editor_of_asks()
     }
 
     /// Answers the root's `host.editor-of` of `id`. If the root waited for it, it is stepped for

@@ -343,7 +343,7 @@ be-host-stack):
 ## 66. Closing through the root
 
 Left from plans/host_as_platform_adapter.md's step 4a (closing, be-host's `closing.rs`, the
-stack's `closing`):
+stack's `editor-asks`):
 - Under the root, `ask_close` counts the stack's instance's `saving.unsaved` with no flush, so an
   edit still on its way from an editor to the instance, or newer than the last count, is missed.
   Done when: forwarded edits reach the instance before the count (ordered or drained), with step 4.
@@ -452,11 +452,3 @@ Left from plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root
 - If the activity is recreated before the root's first frame, `rootShown()` invalidates whichever
   activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
   for an unrelated redraw. Done when: the release reaches the current activity.
-
-## 71. `Closing` is named for one of its fields
-
-be-wasm-stack-api's `Closing`, the standing answer of `closing`, also carries the shell's phone
-layout (`phone_layout`), which is not a close. Rename it, and its call, for what it is: what the
-editors the stack serves ask of the root (`EditorAsks`, `editor-asks`), and be-sdk-root's
-`relay_closing` with it. Done when: no name in the stack's API, be-sdk-root or be-host-blocks
-says closing for the phone layout.

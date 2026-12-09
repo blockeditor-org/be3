@@ -503,7 +503,7 @@ impl Root {
     }
 
     /// Lets go of the place showing the editor `editor` of the app it runs as `instance`, as the
-    /// stack asked (`be_sdk_root::stack::relay_closing`): among the children the session's
+    /// stack asked (`be_sdk_root::stack::relay_editor_asks`): among the children the session's
     /// editor places, any number of levels deep.
     pub(super) fn let_go_of_editor(&self, instance: u64, editor: u64) {
         let mut embedding = self.embedding.borrow_mut();

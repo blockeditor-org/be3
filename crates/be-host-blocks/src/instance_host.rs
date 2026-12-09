@@ -84,11 +84,11 @@ pub trait RaisedTargets {
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool;
     /// Whether `editor` is the session's editor, the shell.
     fn is_shell(&self, editor: (u64, u64)) -> bool;
-    /// The session's editor closed itself: the root closes the host (`closing`).
+    /// The session's editor closed itself: the root closes the host (`editor-asks`).
     fn close_session(&mut self);
     /// The editor `from` asked to close the editor showing `block`: one it placed, or any for
     /// the shell, as be-host lets its own (`may_close`), which the root lets go of the place
-    /// of (`closing`). Answers whether one was.
+    /// of (`editor-asks`). Answers whether one was.
     fn close_placed(&mut self, from: (u64, u64), block: Uuid) -> bool;
 }
 
