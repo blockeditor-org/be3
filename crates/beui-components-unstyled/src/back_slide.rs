@@ -1,3 +1,4 @@
+use be_lib_motion::{Spring, SpringMotion};
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 

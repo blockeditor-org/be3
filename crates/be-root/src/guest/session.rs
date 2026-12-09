@@ -213,6 +213,12 @@ impl Root {
                     )];
                     // An editor that presents is asked for its main view at the window's metrics.
                     be_sdk_root::set_window(screens[0].metrics);
+                    // The windows its apps open are kept on the displays of a desktop the session
+                    // shows (its editor hosts windows), else in the host's window.
+                    be_sdk_root::set_window_room(match hosted.hosts_windows {
+                        true => be_sdk_root::WindowRoom::Displays,
+                        false => be_sdk_root::WindowRoom::HostWindow,
+                    });
                     children.withdraw_chrome(&hosted.app, &mut screens);
                     hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();

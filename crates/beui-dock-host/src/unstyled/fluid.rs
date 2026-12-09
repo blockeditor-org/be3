@@ -4,6 +4,7 @@
 //! size they were laid out at until the drop commits, and the carried item is drawn the shape
 //! of where it would rest, gliding there on release. `DockState` is untouched until then.
 
+use be_lib_motion::{Spring, SpringMotion};
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
@@ -14,9 +15,7 @@ use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::window::WindowId;
-use beui_view::types::{
-    CanvasArrangement, Direction, Modifiers, Pos2, Rect, Spring, SpringMotion, Vec2,
-};
+use beui_view::types::{CanvasArrangement, Direction, Modifiers, Pos2, Rect, Vec2};
 
 use beui_dock_state::*;
 

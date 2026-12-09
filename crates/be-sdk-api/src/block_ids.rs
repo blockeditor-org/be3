@@ -34,8 +34,7 @@ impl ChildPlacements {
                         visit(self.instance, BlockIdRole::Existing, view_block);
                     }
                 }
-                ChildContent::WebView(_)
-                | ChildContent::Host(_)
+                ChildContent::Host(_)
                 | ChildContent::Window(_)
                 | ChildContent::Creation { .. }
                 | ChildContent::DockTab(_) => {}

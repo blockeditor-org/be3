@@ -4,7 +4,6 @@
 members = [
     "crates/be-app-audio",
     "crates/be-app-boat",
-    "crates/be-app-browser-tab",
     "crates/be-app-chat",
     "crates/be-app-checklist",
     "crates/be-app-database",
@@ -87,6 +86,7 @@ members = [
     "crates/be-lib-graphemes",
     "crates/be-lib-input-router",
     "crates/be-lib-layers",
+    "crates/be-lib-motion",
     "crates/be-lib-paint-accept",
     "crates/be-lib-prompt",
     "crates/be-lib-qr",
@@ -163,7 +163,6 @@ members = [
     "crates/be-tool-wayland-window",
     "crates/be-type-audio",
     "crates/be-type-boat",
-    "crates/be-type-browser-tab",
     "crates/be-type-bundle",
     "crates/be-type-chat",
     "crates/be-type-checklist",

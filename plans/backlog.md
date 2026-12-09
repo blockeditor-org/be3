@@ -216,6 +216,9 @@ Each fails a whole `./scripts/verify` when it flakes.
   December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
   or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
   200 runs.
+- **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (crates/be-host-stack).
+  It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
+  the test passes 200 runs.
 - **`an_edit_made_offline_is_lacking_until_the_drain_publishes_it`** (crates/be-host-stack). It
   failed a verify in December 2026 at line 43, `count_of(block)` being `Some(2)` where `Some(5)` was
   expected right after the editor's mirror stopped lacking: it seems to read the server's count
@@ -539,3 +542,19 @@ nothing, even when the app woke after that frame: an async answer that arrives a
 use `settle_until` instead (be-sdk-beui's `an_image_whose_payload_arrives_late_shows_it`). In the
 real host a wake asks for a frame. Done when: `settle` runs until no frame is asked for and no wake
 is pending, and the tests that worked around it use `settle`.
+
+## 80. A picked file is read whole into host memory
+
+A file a person picks for an app (`host.pick-file`) streams into its editor's block a chunk a
+step, as a dropped one does, but the platform's picker reads all of it into memory first
+(beui's `PickedFile` holds bytes), where a native drop hands over its path. Done when: a native
+pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
+drop keep the browser's `File` rather than its bytes.
+
+## 81. A second whole-text rewrite by another client never lands
+
+In be-host-runtime's naming test, a `TextBlock::rewrite` of a text another client had already
+rewritten stayed owed ("edits owed: 1") until the test timed out after 60 s, where an insert at 0
+landed at once (found removing web views, which made the test use a text block). It may be
+rewrite's replace over a text already rewritten, or the stack reading a stale `content()`. Done
+when: the cause is found, and a be-host-stack test rewrites one text from two clients in turn.

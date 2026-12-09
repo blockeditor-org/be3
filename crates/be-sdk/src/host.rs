@@ -24,7 +24,7 @@ use be_sdk_api::{
     ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FileSave, FitArea,
     HostPanel, HostView, HostWindowId, LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView,
     PerformanceMeasurement, RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange,
-    ViewId, ViewPlacement, Watched, WebViewCommand, WebViewEvent, WebViewId,
+    ViewId, ViewPlacement, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -411,7 +411,6 @@ impl Drop for PerformanceMeasurementGuard {
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 enum Identity {
     Block([u8; 16]),
-    WebView(WebViewId),
     Host(HostPanel),
     Window(HostWindowId),
     Creation([u8; 16], String),
@@ -426,7 +425,6 @@ impl Identity {
     fn of(content: &ChildContent) -> Self {
         match content {
             ChildContent::Block { block_id, .. } => Self::Block(*block_id),
-            ChildContent::WebView(web_view) => Self::WebView(*web_view),
             ChildContent::Host(panel) => Self::Host(*panel),
             ChildContent::Window(window) => Self::Window(*window),
             ChildContent::Creation { editor, template } => {
@@ -528,7 +526,6 @@ pub enum Pushed {
     Audio,
     Focus,
     Catalog,
-    WebView,
     Shows,
     Version,
     Members,
@@ -550,14 +547,13 @@ pub enum Pushed {
 }
 
 impl Pushed {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 18] = [
         Self::Peers,
         Self::Histories,
         Self::Artifacts,
         Self::Audio,
         Self::Focus,
         Self::Catalog,
-        Self::WebView,
         Self::Shows,
         Self::Version,
         Self::Members,
@@ -671,8 +667,6 @@ pub struct EditorHost {
     child_statuses: Rc<RefCell<HashMap<ChildId, ChildStatus>>>,
     plays_audio: Rc<Cell<bool>>,
     audio_status: Rc<RefCell<AudioStatus>>,
-    web_view_commands: Rc<RefCell<Vec<(WebViewId, WebViewCommand)>>>,
-    web_view_events: Rc<RefCell<Vec<(WebViewId, WebViewEvent)>>>,
     presenting: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
@@ -2475,52 +2469,6 @@ impl EditorHost {
     pub fn read_data(&self, path: impl Into<String>) -> Asked<Result<Vec<u8>, Failure>> {
         let path = path.into();
         Asked::of(self.ask(|| host_services::read_data(path)))
-    }
-
-    /// No host shows web views yet: be-host answers every open with a failure, which the
-    /// editor shows in the view's place.
-    pub fn open_web_view(&self, web_view: WebViewId, url: impl Into<String>) {
-        self.command_web_view(web_view, WebViewCommand::Open(url.into()));
-    }
-
-    pub fn load_web_view(&self, web_view: WebViewId, url: impl Into<String>) {
-        self.command_web_view(web_view, WebViewCommand::Load(url.into()));
-    }
-
-    pub fn reload_web_view(&self, web_view: WebViewId) {
-        self.command_web_view(web_view, WebViewCommand::Reload);
-    }
-
-    pub fn close_web_view(&self, web_view: WebViewId) {
-        self.command_web_view(web_view, WebViewCommand::Close);
-    }
-
-    pub fn focus_host(&self, web_view: WebViewId) {
-        self.command_web_view(web_view, WebViewCommand::FocusHost);
-    }
-
-    fn command_web_view(&self, web_view: WebViewId, command: WebViewCommand) {
-        self.web_view_commands
-            .borrow_mut()
-            .push((web_view, command));
-    }
-
-    pub fn take_web_view_events(&self, web_view: WebViewId) -> Vec<WebViewEvent> {
-        let mut events = self.web_view_events.borrow_mut();
-        let (taken, kept) = std::mem::take(&mut *events)
-            .into_iter()
-            .partition(|(id, _)| *id == web_view);
-        *events = kept;
-        taken.into_iter().map(|(_, event)| event).collect()
-    }
-
-    pub fn take_web_view_commands(&self) -> Vec<(WebViewId, WebViewCommand)> {
-        std::mem::take(&mut self.web_view_commands.borrow_mut())
-    }
-
-    pub fn push_web_view_event(&self, web_view: WebViewId, event: WebViewEvent) {
-        self.web_view_events.borrow_mut().push((web_view, event));
-        self.push(Pushed::WebView);
     }
 
     pub fn request_frame_in(&self, delay: Duration) {

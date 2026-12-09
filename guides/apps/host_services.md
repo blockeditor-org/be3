@@ -121,8 +121,6 @@ Notes on particular calls:
   `ensure_edit_kind`): that names no one. It is not airtight: such an app can
   still copy what it reads into a block it makes and open that one to everyone
   inside at View.
-- Web views can be placed (`SubregionContent::WebView`) but no host shows one
-  yet: every open fails, and the editor shows that in its place.
 - A revision preview is a temporary, read-only block: the host isolates it
   from live updates and rejects edits from it and its nested editors.
   `preview_revision` answers a `RevisionPreview` (the `revision-preview`
@@ -470,7 +468,7 @@ app asks (`Instances::hosting`):
   closing an editor, artifacts, and a fork, checkout, branch, pull or push
   (which find or place blocks of their own) are not;
 - of the host services, only its app's own data (`list-data`, `read-data`);
-- no shell message but a failure report, no web view, no `open-url`, and no
+- no shell message but a failure report, no `open-url`, and no
   gpu. A fetch is the manifest's `network` as for any instance. It is how a
 hosted block's host runs (guides/blocks/hosted.md), in be-host or headless in
 `be` (guides/apps/runtime.md, "Headless").

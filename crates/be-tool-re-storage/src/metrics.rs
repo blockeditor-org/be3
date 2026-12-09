@@ -36,8 +36,8 @@ pub struct Metrics {
     pub preloaded_bytes: AtomicU64,
     /// Results dropped because an output was evicted.
     pub results_dropped: AtomicU64,
-    pub evicted_blobs: [AtomicU64; 3],
-    pub evicted_bytes: [AtomicU64; 3],
+    pub evicted_blobs: [AtomicU64; 4],
+    pub evicted_bytes: [AtomicU64; 4],
     /// Blobs evicted inside the window, because the disk held nothing older.
     pub evicted_inside_window: AtomicU64,
 }
@@ -124,7 +124,7 @@ impl Metrics {
             "Action results dropped because an output they name was evicted.",
             &[("", get(&self.results_dropped))],
         );
-        let tiers = |values: &[AtomicU64; 3]| -> Vec<(String, u64)> {
+        let tiers = |values: &[AtomicU64; 4]| -> Vec<(String, u64)> {
             TIERS
                 .iter()
                 .map(|tier| {
@@ -146,7 +146,7 @@ impl Metrics {
             &mut out,
             "counter",
             "re_storage_evicted_bytes_total",
-            "Bytes evicted, by tier.",
+            "Bytes on disk evicted, by tier.",
             tiers(&self.evicted_bytes),
         );
         counter(
@@ -169,13 +169,13 @@ impl Metrics {
         gauge(
             &mut out,
             "re_storage_bytes",
-            "Bytes held, by tier.",
+            "Bytes held on disk, by tier.",
             &per_tier(&|tier| state.bytes[tier as usize]),
         );
         gauge(
             &mut out,
             "re_storage_window_bytes",
-            "Bytes held that were used inside the window, by tier: what eviction keeps for clients' sake.",
+            "Bytes held on disk that were used inside the window, by tier: what eviction keeps for clients' sake.",
             &per_tier(&|tier| state.window_bytes[tier as usize]),
         );
         gauge(
@@ -189,6 +189,12 @@ impl Metrics {
             "re_storage_max_bytes",
             "The bytes eviction keeps the store under.",
             &[(String::new(), state.max_bytes)],
+        );
+        gauge(
+            &mut out,
+            "re_storage_blob_bytes",
+            "The size of every blob held as clients see it, uncompressed: re_storage_bytes before compression.",
+            &[(String::new(), state.blob_bytes)],
         );
         gauge(
             &mut out,

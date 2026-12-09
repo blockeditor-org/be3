@@ -53,9 +53,7 @@
 //! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
 //! room, and a view's occluders give their presses to the placer.
 //!
-//! A web view is the one kind of child the root shows nothing of yet
-//! (plans/host_as_platform_adapter.md, step 17b): its placer hears it is unavailable
-//! (`NOT_SHOWN_YET`). The press that promotes a child is replayed in it (`handoff`).
+//! The press that promotes a child is replayed in it (`handoff`).
 //!
 //! A picker, a rename form or an Export dialog is a dialog (`Shown::Dialog`), opened like a
 //! block's editor in the editor that runs it, its placer's own: what it tells the shell that
@@ -1587,12 +1585,6 @@ impl Children {
                     } else {
                         self.unresolved_bodies.push((placements.instance, child));
                     }
-                    continue;
-                }
-                // A web view is its editor's own, which says in its place that it fails, as
-                // under be-host (be-host-runtime's `drive_web_views`, through the host's
-                // `Forwarded`): the root shows nothing of it and says nothing of it.
-                if matches!(placement.content, ChildContent::WebView(_)) {
                     continue;
                 }
                 // A host panel the root draws itself, its own surface where it is placed, as

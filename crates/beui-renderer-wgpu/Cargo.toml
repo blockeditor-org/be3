@@ -39,6 +39,7 @@ objc2-quartz-core.workspace = true
 web-sys = { workspace = true, optional = true, features = ["HtmlCanvasElement", "HtmlElement"] }
 
 [dev-dependencies]
+be-lib-motion = { path = "../be-lib-motion" }
 beui-devtools = { path = "../beui-devtools" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 be-tool-bench = { path = "../be-tool-bench" }

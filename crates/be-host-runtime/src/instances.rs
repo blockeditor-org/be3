@@ -1198,9 +1198,6 @@ impl Instances {
         self.serving.note_menu_pick(instance)
     }
 
-    pub(super) fn drive_web_views(&mut self) -> Vec<Outbound> {
-        self.serving.drive_web_views()
-    }
 
     /// Asks the instance to render representation `format` of its copy
     /// `serial`; an `InstanceEvent::Rendered` with the request answers.
@@ -1352,9 +1349,6 @@ impl Instances {
     }
 
     pub(super) fn shell_call(&mut self, call: ShellCall) -> bool {
-        if matches!(call, ShellCall::WebViewNew { .. }) {
-            return self.serving.web_view_new(call);
-        }
         let Some(instance) = calls::instance_of(&call) else {
             self.serving
                 .services

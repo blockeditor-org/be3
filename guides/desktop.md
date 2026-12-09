@@ -32,8 +32,7 @@ places is a `Surface::Host` layer of the root's, which `RootShell` configures to
 and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). What the
 root's router delivers to a window's layer comes back with the root's frame (`frame-done.host-input`)
 and reaches the compositor as the window's view would catch it (`DesktopHost::deliver`). The root
-floats the app windows the desktop opens (be-sdk-root's `floating.rs`; what it still lacks is
-plans/host_as_platform_adapter.md, step 19).
+floats the app windows the desktop opens (be-sdk-root's `floating.rs`).
 
 To run it headless: `./scripts/buck run //crates/be-host:dev -- --desktop`, then drive it
 (guides/running/drive.md). The host test `the_desktop_shell_opens_and_closes_cleanly`
@@ -199,7 +198,8 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   to it (`fitted`), except a `WindowLevel::Fullscreen` window (the dock's fullscreen), which covers
   the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
   where its grip can be reached follows the pointer on a rubber band, and let go, springs back from
-  there at the speed it was moving (be-sdk-root's `floating::Sprung`). Keeping only changes where a window shows
+  there at the speed it was moving (be-sdk-root's `floating::Sprung`, on be-lib-motion's `Band`);
+  a move or resize follows only the pointer that pressed the window. Keeping only changes where a window shows
   (`Stacked::show_at`), never where it is wanted (`Stacked::wanted`, set by the user's and the app's
   moves): a window pushed in by a smaller or unplugged display goes back once there is room. Its
   `host-place` is the wanted place, which the dock saves with the window (`dock-window.placed`) and

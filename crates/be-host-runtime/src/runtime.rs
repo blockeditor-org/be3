@@ -447,14 +447,6 @@ impl Runtime {
         self.pump();
     }
 
-    fn begin_frame(&mut self, pass: u64) {
-        if self.error.is_some() || self.pass + 1 < pass {
-            return;
-        }
-        let messages = self.instances.drive_web_views();
-        self.send_for_frame(messages);
-    }
-
     fn ask(&mut self, pass: u64) -> bool {
         if self.instances.has_mounted() || self.instances.has_hosts() {
             self.begin_pass(pass);
@@ -1426,7 +1418,6 @@ fn finish_steps(runtimes: &mut HashMap<String, Runtime>) {
 }
 
 pub fn poll() {
-    let pass = host::pass();
     HOST.with(|host| {
         let mut host = host.borrow_mut();
         if host::clock_stopped() {
@@ -1441,7 +1432,6 @@ pub fn poll() {
                 runtime.taking_in = true;
                 runtime.pump();
                 runtime.taking_in = false;
-                runtime.begin_frame(pass);
             });
         }
         let grabbed = host

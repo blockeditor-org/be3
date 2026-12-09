@@ -112,8 +112,7 @@ An edit names an object by its `ObjectId`, never a position, so two people
 removing "the second item" remove the same one. A helper that creates an
 object returns its id. Editors key their rows on those ids, which keeps a row
 alive across an edit to its neighbour (guides/reactive.md). A helper that
-reads the current content takes `&self`. `BrowserTab::replace`
-(`crates/be-type-browser-tab`) shows an update writing only changed fields.
+reads the current content takes `&self`.
 
 ## 4. References
 

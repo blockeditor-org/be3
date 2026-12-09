@@ -885,17 +885,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-app-browser-tab"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-browser-tab",
- "beui",
- "uuid",
-]
-
-[[package]]
 name = "be-app-chat"
 version = "0.1.0"
 dependencies = [
@@ -1867,7 +1856,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-sdk-worker",
  "be-sdk-worker-echo",
- "be-type-browser-tab",
  "be-type-checklist",
  "be-type-database",
  "be-type-example-counter",
@@ -2215,6 +2203,13 @@ dependencies = [
  "be-lib-ui-types",
  "postcard",
  "serde",
+]
+
+[[package]]
+name = "be-lib-motion"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
 ]
 
 [[package]]
@@ -2586,6 +2581,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-input-router",
  "be-lib-layers",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "be-lib-ui-types",
  "be-sdk-api",
@@ -3168,6 +3164,7 @@ dependencies = [
  "tonic-prost",
  "tracing",
  "tracing-subscriber",
+ "zstd",
 ]
 
 [[package]]
@@ -3238,17 +3235,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-type-browser-tab"
-version = "0.1.0"
-dependencies = [
- "be-block-commit",
- "be-block-content",
- "be-block-model",
- "be-sdk-type-guest",
- "uuid",
-]
-
-[[package]]
 name = "be-type-bundle"
 version = "0.1.0"
 dependencies = [
@@ -3256,7 +3242,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-type-audio",
  "be-type-boat",
- "be-type-browser-tab",
  "be-type-chat",
  "be-type-checklist",
  "be-type-database",
@@ -4014,6 +3999,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-datetime",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "beui-components-unstyled",
  "beui-core",
@@ -4032,6 +4018,7 @@ dependencies = [
  "accesskit",
  "be-lib-datetime",
  "be-lib-graphemes",
+ "be-lib-motion",
  "be-lib-rank",
  "be-lib-stable-hash",
  "beui-reactive",
@@ -4088,6 +4075,7 @@ dependencies = [
 name = "beui-demo"
 version = "0.1.0"
 dependencies = [
+ "be-lib-motion",
  "be-lib-stable-hash",
  "be-sdk-test",
  "be-tool-bench",
@@ -4130,6 +4118,7 @@ name = "beui-dock-host"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "beui-components-styled",
  "beui-components-unstyled",
@@ -4196,6 +4185,7 @@ name = "beui-host"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "be-tool-bench",
  "beui",
@@ -4500,6 +4490,7 @@ name = "beui-renderer-wgpu"
 version = "0.1.0"
 dependencies = [
  "be-lib-layers",
+ "be-lib-motion",
  "be-lib-stable-hash",
  "be-tool-bench",
  "beui-components-unstyled",

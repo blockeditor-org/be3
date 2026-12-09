@@ -1,7 +1,6 @@
 use be_block_content::presence::{PresenceKind, UserActive, pick_free_color};
 use be_lib_geometry::{Pos2, Rect, Vec2, vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::WebViewCommand;
 use be_sdk_api::accesskit::{ActionRequest, NodeId, TreeUpdate};
 use be_sdk_api::debug::debug::guest as debug;
 use be_sdk_api::ops::guest::{Sender, spawn};
@@ -12,7 +11,7 @@ use be_sdk_api::{
     ChildPlacements, ChildStatus, DockMessage, DockTabPath, EditorInstanceId, Failure, FrameChrome,
     FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS, MenuEntry, Occluder, ParentView,
     ScreenPlacement, ScreenRequest, ScreenWindow, TimedInput, View, ViewId, ViewPlacement,
-    ViewSize, ViewportMetrics, WebViewId,
+    ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -50,7 +49,6 @@ pub struct EditorSession {
     sent_card: bool,
     audio_watched: bool,
     docks_watched: bool,
-    web_views: HashMap<WebViewId, Rc<shell::WebView>>,
     link: crate::link::Link,
     asks: Vec<be_sdk_api::WindowRequest>,
 }
@@ -182,7 +180,6 @@ impl EditorSession {
             sent_card: false,
             audio_watched: false,
             docks_watched: false,
-            web_views: HashMap::default(),
             link: crate::link::Link::default(),
             asks: Vec::new(),
         }
@@ -605,9 +602,6 @@ impl EditorSession {
         if self.host.plays_audio() {
             self.watch_audio();
         }
-        for (web_view, command) in self.host.take_web_view_commands() {
-            self.command_web_view(web_view, command);
-        }
         flush(instance, &mut tell);
         for opening in self.host.take_watch_openings() {
             opening(&self.host, instance);
@@ -658,50 +652,6 @@ impl EditorSession {
                 host.receive_dock_updates(updates);
             }
         });
-    }
-
-    fn command_web_view(&mut self, web_view: WebViewId, command: WebViewCommand) {
-        match command {
-            WebViewCommand::Open(url) => {
-                let instance = self.instance;
-                let shown = Rc::new(crate::asked::asking(Some(instance), || {
-                    shell::WebView::new(instance, web_view, url)
-                }));
-                let watched = Rc::downgrade(&shown);
-                let host = self.host.clone();
-                spawn(async move {
-                    while let Some(shown) = watched.upgrade() {
-                        let next = shown.next_events();
-                        drop(shown);
-                        let Ok(events) = next.await else {
-                            break;
-                        };
-                        for event in events {
-                            host.push_web_view_event(web_view, event);
-                        }
-                    }
-                });
-                self.web_views.insert(web_view, shown);
-            }
-            WebViewCommand::Load(url) => {
-                if let Some(shown) = self.web_views.get(&web_view) {
-                    shown.load(url).detach();
-                }
-            }
-            WebViewCommand::Reload => {
-                if let Some(shown) = self.web_views.get(&web_view) {
-                    shown.reload().detach();
-                }
-            }
-            WebViewCommand::FocusHost => {
-                if let Some(shown) = self.web_views.get(&web_view) {
-                    shown.focus_host().detach();
-                }
-            }
-            WebViewCommand::Close => {
-                self.web_views.remove(&web_view);
-            }
-        }
     }
 
     fn report_stopped(&mut self, tell: &mut Vec<ShellMessage>) {

@@ -88,7 +88,6 @@ web-sys = { workspace = true, features = [
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-testing = { path = "../be-host-testing" }
-be-type-browser-tab = { path = "../be-type-browser-tab" }
 be-type-checklist = { path = "../be-type-checklist" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-database = { path = "../be-type-database" }

@@ -19,6 +19,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -39,6 +40,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -59,6 +61,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -79,6 +82,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -99,6 +103,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -119,6 +124,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -139,6 +145,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -159,6 +166,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -179,6 +187,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -199,6 +208,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",
@@ -219,6 +229,7 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-lib-datetime:be-lib-datetime",
                 "//crates/be-lib-graphemes:be-lib-graphemes",
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-lib-rank:be-lib-rank",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
                 "//crates/beui-reactive:beui-reactive",

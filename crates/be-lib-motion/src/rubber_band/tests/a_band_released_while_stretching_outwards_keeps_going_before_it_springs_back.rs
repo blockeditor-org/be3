@@ -3,7 +3,7 @@ use std::time::Duration;
 use super::*;
 
 fn released(moving: bool) -> Band {
-    let start = Instant::now();
+    let start = Duration::ZERO;
     let frame = Duration::from_millis(16);
     let dimensions = vec2(1000.0, 600.0);
     let mut band = Band::new(PULL);

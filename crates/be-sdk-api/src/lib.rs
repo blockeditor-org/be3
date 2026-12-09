@@ -763,7 +763,6 @@ pub mod types {
             view_block: Option<BlockId>,
             editor: Option<EditorId>,
         },
-        WebView(crate::WebViewId),
         Host(HostPanel),
         Window(crate::HostWindowId),
         Creation {
@@ -1338,8 +1337,8 @@ pub mod types {
 
     /// A host component opening on a block (the manifest's `hosts`): no frame,
     /// no view and no input, attached to the block's replica as an editor is.
-    /// Host services that need a person or a screen (a picker, a dialog, a
-    /// web view, the clipboard) refuse it, and it gets no gpu.
+    /// Host services that need a person or a screen (a picker, a dialog, the
+    /// clipboard) refuse it, and it gets no gpu.
     #[derive(
         Clone,
         Copy,
@@ -3289,20 +3288,6 @@ pub mod shell_types {
         pub error: Option<String>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum WebViewEvent {
-        Navigate(String),
-        Finished(String),
-        Push(String),
-        Replace(String),
-        Title(String),
-        History(i32),
-        NewWindow(String),
-        Address(String),
-        Failed(String),
-    }
-
     /// The menu of one of the editor's views, replacing the one it sent for
     /// that view before. The menu of the view that holds the editor's
     /// content is its frame's (a placer reads it as `child-status.menu`);
@@ -3467,7 +3452,6 @@ pub mod shell {
     pub use super::shell_types::Catalog;
     pub use super::shell_types::ChildStatus;
     pub use super::shell_types::ShellMessage;
-    pub use super::shell_types::WebViewEvent;
 
     /// The status of the audio the editor plays, watched like preferences once
     /// it plays any.
@@ -3476,21 +3460,6 @@ pub mod shell {
         #[constructor]
         fn new(instance: crate::EditorInstanceId);
         async fn next(&self) -> AudioStatus;
-    }
-
-    /// A web view the editor shows at a child it places; dropping it closes it.
-    #[resource]
-    pub trait WebView {
-        #[constructor]
-        fn new(instance: crate::EditorInstanceId, id: crate::WebViewId, url: String);
-        async fn load(&self, url: String);
-        async fn reload(&self);
-        async fn focus_host(&self);
-        /// The events since the last answer, in order. A title, address or
-        /// failure right after one of its own kind replaces it, and at most
-        /// 256 events wait: past that the oldest goes.
-        #[standing]
-        async fn next_events(&self) -> Vec<WebViewEvent>;
     }
 
     /// The statuses of the children an editor placed. `next` answers with every
@@ -6561,7 +6530,7 @@ pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, AudioCommand, AudioSource, AudioStatus, Catalog, ChildPreview,
     CreationProgress, DialogAnswer, DialogStatus, DropAction, EditorDescriptor, ExporterDescriptor,
-    FitArea, OfferedClipItem, PreviewImage, Stopped, TemplateDescriptor, ViewChange, WebViewEvent,
+    FitArea, OfferedClipItem, PreviewImage, Stopped, TemplateDescriptor, ViewChange,
 };
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
@@ -6675,7 +6644,7 @@ pub use docking::{
     DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING, dock_prefix,
     dock_prefix_block,
 };
-pub use watch::{Encoded, WAITING_WEB_VIEW_EVENTS, Watch};
+pub use watch::{Encoded, Watch};
 
 pub const MAX_COLLECTION_ITEMS: usize = 1024;
 pub const MAX_MENU_DEPTH: usize = 8;
@@ -7098,22 +7067,6 @@ pub struct ChildId(pub u64);
     Clone,
     Copy,
     Debug,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
-#[schema(unfrozen)]
-pub struct WebViewId(pub u32);
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
     Default,
     Hash,
     PartialEq,
@@ -7284,8 +7237,7 @@ impl ChildContent {
     pub fn block_id(&self) -> Option<[u8; 16]> {
         match self {
             Self::Block { block_id, .. } => Some(*block_id),
-            Self::WebView(_)
-            | Self::Host(_)
+            Self::Host(_)
             | Self::Window(_)
             | Self::Creation { .. }
             | Self::ArtifactSettings { .. }
@@ -7319,15 +7271,6 @@ pub fn starts_anew(open: ops::MethodId) -> bool {
 }
 
 pub use blocks::MetadataEntries;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WebViewCommand {
-    Open(String),
-    Load(String),
-    Reload,
-    FocusHost,
-    Close,
-}
 
 impl Insets {
     pub fn between(outer: Rect, inner: Rect) -> Self {

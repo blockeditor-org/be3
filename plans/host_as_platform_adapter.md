@@ -132,8 +132,7 @@ Each frame the root returns, for each OS window, its layers in z-order (`be-lib-
 `LayerList`): a surface handle, a 2D affine transform, a clip (a rectangle or rounded rectangle),
 an opacity, whether it is shown, and its input areas. The surfaces are the root's own
 (`Surface::Root`), each instance's screens and anchored views (`Screen`, `Anchored`, named by the
-root's `instance` handle), surfaces the host owns such as program windows (`Host`), and later web
-documents (iframes).
+root's `instance` handle), surfaces the host owns such as program windows (`Host`).
 
 - **Only the host composites app surfaces.** No guest reads another instance's pixels: on the web
   it could not, since each app worker has its own GPU device. A guest gets back only windows the
@@ -172,14 +171,6 @@ and drop between surfaces as a session the router owns.
 
 After a resize, input is routed against the list drawn at the old size until the next frame
 draws, though a press already held still reaches its holder.
-
-A future note, for real web views as cross-origin iframes: a parent can neither intercept nor
-deliver again an event inside one, so an iframe gets the real events the user started (which the
-browser grants rights from: fullscreen, the clipboard, sound) only if the page itself routes to it
-by the layer list's areas rather than relaying copies through `postMessage`. A focused iframe then
-keeps its keys, so the root's chords reach it only once the user presses outside it. An iframe in a
-pan-and-zoom editor sits under a shield the host lays over it, which a tap lifts and a press
-outside puts back.
 
 ## The sandbox API
 
@@ -283,23 +274,6 @@ Each step lands on its own.
       `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
-17. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
-    be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as
-    nothing (`NOT_SHOWN_YET`), and an editor's `web-view.new` fails (`web_view_new`). It needs a web view the host owns
-    and draws into a surface of its own, opened as the editor asks (`ShellCall::WebViewNew`) and
-    answered with its events, and placed by `Children::layers` as a program window is
-    (`Surface::Host` at its place, within its clip, taking the presses there, the keyboard by
-    `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
-    types into it.
-
-19. **Floating windows under the root.** be-sdk-root's `floating.rs`:
-    - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
-      the root asks children without windows: ask them with windows, so the root floats them as
-      its own (`HostView::Window`), as be-host's desktop floats every dock window.
-    - The springs that pull a moved window to the displays' edges and other windows (`Spring`), and
-      a gesture held by the pointer that began it (the own UI's `Gesture::pointer`): any pointer's
-      moves follow it.
-    - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:

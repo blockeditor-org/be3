@@ -19,7 +19,7 @@ fn every_movement_comes_to_rest_where_it_is_going() {
 
         // A spring rests by pixel distances, so it is let go a long way off.
         let spring = movement.spring();
-        let mut motion = crate::reactive::SpringMotion::new(1000.0, 0.0);
+        let mut motion = be_lib_motion::SpringMotion::new(1000.0, 0.0);
         let mut frames = 0;
         while motion.moving() {
             assert!(

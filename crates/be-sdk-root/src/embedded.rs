@@ -329,6 +329,9 @@ struct State {
     /// The move or resize of one of them under way, which follows the main window's pointer
     /// until it is released (`Embedded::follow_held`).
     held: Option<floating::Held>,
+    /// The band a window moved past where its grip can be reached is pulled on, and springs
+    /// back on once let go.
+    spring: floating::Sprung,
     /// Where each screen keeps the windows opened from it, as its last layout's frame report
     /// said (`frame-report.work-area`).
     work_areas: HashMap<ScreenId, Insets>,
@@ -590,8 +593,11 @@ impl Embedded {
         let Some(held) = state.held else {
             return false;
         };
-        // Whichever pointer pressed it, a mouse, a finger or a pen, as be-host's desktop follows
-        // every pointer's phases.
+        // Only the pointer that pressed it, a mouse, a finger or a pen, as be-host's desktop
+        // follows a gesture's own pointer: another's input goes where it would have.
+        if !held.follows(input) {
+            return false;
+        }
         match input {
             Input::PointerMoved(at)
             | Input::Touch {
@@ -604,17 +610,30 @@ impl Embedded {
                 pos: at,
                 ..
             } => {
-                if floating::drag(&mut state.floating, held, *at) {
+                let areas = state.window_areas();
+                let now = state.now;
+                let state = &mut *state;
+                if floating::drag(
+                    &mut state.floating,
+                    held,
+                    *at,
+                    &mut state.spring,
+                    &areas,
+                    now,
+                ) {
                     state.ask_moved();
                     state.wake();
                 }
                 true
             }
-            // Released, it is kept within its work area again, and a move or resize asked for
-            // later starts from a press of its own.
+            // Released, a window moved springs back from where it was let go, and is then kept
+            // within its work area again; a move or resize asked for later starts from a press
+            // of its own.
             input if ends(input) => {
                 state.held = None;
                 state.pressed = None;
+                let now = state.now;
+                state.spring.release(now);
                 state.ask_screens();
                 state.wake();
                 false
@@ -795,6 +814,7 @@ impl Embedded {
             floating: Vec::new(),
             pressed: None,
             held: None,
+            spring: floating::Sprung::default(),
             pointer: Pos2::ZERO,
             work_areas: HashMap::default(),
             failure: None,
@@ -1083,6 +1103,7 @@ impl Embedded {
                 state.forward();
             }
             state.take_in(Vec::new(), false);
+            state.spring_back();
             state.failed_session();
             state.flush();
             // Asked to describe its screens while the root's host asks for the root's tree, and
@@ -1142,12 +1163,17 @@ impl Embedded {
         if state.failure.is_some() || state.held() {
             return Wants::default();
         }
-        let wants = wants(
+        let mut wants = wants(
             state.run.session.state(),
             state.draws(),
             &state.run.pacing,
             state.now,
         );
+        // A window springing back is stepped a frame later, as an animation asks for frames.
+        if state.spring.moving() {
+            let springing = state.now.saturating_add(SPRING_FRAME);
+            wants.next = Some(wants.next.map_or(springing, |next| next.min(springing)));
+        }
         match state.read_owed().is_empty() {
             true => Wants {
                 // What it owes is what `owes` words, so the two agree.
@@ -1796,8 +1822,13 @@ impl Embedded {
                     phase: PenPhase::Down(_),
                     ..
                 }
-        ) && let pointer = state.pointer
-            && let Some(pressed) = floating::press(&mut state.floating, screen, pointer)
+        ) && let at = state.pointer
+            && let Some(pressed) = floating::press(
+                &mut state.floating,
+                screen,
+                at,
+                floating::Pointer::of(&input),
+            )
         {
             state.pressed = Some(pressed);
         }
@@ -2084,27 +2115,57 @@ impl State {
         self.ask_kept(false);
     }
 
+    /// Steps a window springing back, let go past where its grip can be reached, on to this
+    /// frame: it is asked for where it moved to, and once it comes to rest, kept within its
+    /// work area again.
+    fn spring_back(&mut self) {
+        if !self.spring.moving() {
+            return;
+        }
+        let areas = self.window_areas();
+        let moved = self.spring.step(&mut self.floating, &areas, self.now);
+        match self.spring.settling() {
+            Some(_) if moved => self.ask_moved(),
+            Some(_) => {}
+            None => self.ask_screens(),
+        }
+    }
+
     /// Keeps each window but the one held within its opener's work area
     /// (`floating::keep_in_work_areas`).
     fn keep_windows(&mut self) {
-        let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
-        let work = |opener: be_sdk_api::ViewRef| {
-            let request = self.asked.iter().chain(&windows).find(|request| {
+        let areas = self.window_areas();
+        // One held, or springing back once let go, shows where the pointer took it.
+        let moving = self.held.map(|held| held.view()).or(self.spring.settling());
+        floating::keep_in_work_areas(&mut self.floating, moving, &areas);
+    }
+
+    /// The work area of the view `opener` its last report said (`frame-report.work-area`), in
+    /// the root's window's points, among the screens asked for and the `windows` it floats.
+    fn work_area(&self, opener: be_sdk_api::ViewRef, windows: &[ScreenRequest]) -> Option<Rect> {
+        let request =
+            self.asked.iter().chain(windows).find(|request| {
                 (request.instance, request.view) == (opener.instance, opener.view)
             })?;
-            let insets = self.work_areas.get(&request.screen)?;
-            let origin = request.anchor_space?.to_host.origin;
-            let size = request.metrics.logical;
-            Some(Rect::from_min_max(
-                pos2(origin.x + insets.left, origin.y + insets.top),
-                pos2(
-                    origin.x + size.x - insets.right,
-                    origin.y + size.y - insets.bottom,
-                ),
-            ))
-        };
-        let moving = self.held.map(|held| held.view());
-        floating::keep_in_work_areas(&mut self.floating, moving, work);
+        let insets = self.work_areas.get(&request.screen)?;
+        let origin = request.anchor_space?.to_host.origin;
+        let size = request.metrics.logical;
+        Some(Rect::from_min_max(
+            pos2(origin.x + insets.left, origin.y + insets.top),
+            pos2(
+                origin.x + size.x - insets.right,
+                origin.y + size.y - insets.bottom,
+            ),
+        ))
+    }
+
+    /// Each floated window's displays with their work areas (`floating::areas_of`), in order.
+    fn window_areas(&self) -> Vec<Vec<(Rect, Rect)>> {
+        let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
+        self.floating
+            .iter()
+            .map(|window| floating::areas_of(window, self.work_area(window.opener(), &windows)))
+            .collect()
     }
 
     fn ask_kept(&mut self, keep: bool) {
@@ -2431,9 +2492,12 @@ impl State {
                     self.pressed,
                     self.pointer,
                 );
-                // A press starts one move or resize: the next asks from where it then is.
-                if held.is_some() {
-                    self.held = held;
+                // A press starts one move or resize: the next asks from where it then is. A move
+                // grabs the window where it is drawn, on the band of one springing back.
+                if let Some(mut held) = held {
+                    let areas = self.window_areas();
+                    self.spring.grab(&mut self.floating, &mut held, &areas);
+                    self.held = Some(held);
                     self.pressed = None;
                 }
                 if changed {
@@ -3292,6 +3356,9 @@ fn ends(input: &Input) -> bool {
             | Input::Focus(false)
     )
 }
+
+/// How long after a frame a window springing back is stepped again: a frame at 60 Hz.
+const SPRING_FRAME: Duration = Duration::from_micros(16_667);
 
 /// The pixels per point a screen is painted at.
 fn raster(placement: &ScreenPlacement) -> f32 {

@@ -3,6 +3,7 @@
 //! `pastes` and `on_paste`, `on_select`, `on_open`, `on_edit`), and its drags (`reorder`,
 //! `on_drag_start`, the api's `drag_over` and `drag_end`).
 
+use be_lib_motion::Spring;
 use std::cell::RefCell;
 use std::hash::Hash;
 

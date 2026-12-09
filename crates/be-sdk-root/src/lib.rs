@@ -64,6 +64,7 @@ mod camera;
 mod children;
 mod embedded;
 mod floating;
+pub use floating::{WindowRoom, set_window_room};
 mod handoff;
 pub mod headless;
 mod intercept;

@@ -1,7 +1,7 @@
 use super::*;
 
-/// The curves of `styled::Movement::Rubber` and `Movement::Pull` (copied: this
-/// crate is below styled).
+/// The curves of beui's `styled::Movement::Rubber` and `Movement::Pull` (copied: this crate
+/// is below beui).
 const RUBBER: Spring = Spring {
     stiffness: 180.0,
     damping: 26.832_815,

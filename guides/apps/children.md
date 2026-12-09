@@ -8,7 +8,7 @@ the child should behave.
 ## Subregion and ChildBlock
 
 `<Subregion placed={Some(content)}>` reserves a rectangle and asks the host to
-fill it with a `SubregionContent`: a block's editor, a web view, a host panel,
+fill it with a `SubregionContent`: a block's editor, a host panel,
 a program window, a template being made, an artifact's settings, a picker or
 a rename form. `<ChildBlock>` is the `Subregion` for a block. It reserves its
 space with beui's `Embed` node, and the framework turns the rect and clip
@@ -232,9 +232,8 @@ icon, raises, bell, minimizes, full screen ask, notice), available to the shell
 (the session's editor) alone; a `close-child` of one the root carries out itself,
 asking its host to close the window (`host.close-window`). What
 any editor it embeds copies (`shell-message.copy`) it relays the same way, and
-the host puts it on the clipboard as it does an app's of its own. Web
-views are not there yet (no host has a web view backend): a child of another kind the placer hears is
-unavailable.
+the host puts it on the clipboard as it does an app's of its own. A child of
+another kind the placer hears is unavailable.
 
 ## Drawing order
 

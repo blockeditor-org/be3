@@ -7,10 +7,8 @@ use be_sdk_api::app::DialogRequest;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::{OpError, Outcome};
-use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::{
     ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId, PerformanceMeasurement,
-    WebViewEvent,
 };
 use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
 use std::sync::Arc;
@@ -379,23 +377,6 @@ impl Serving {
         self.watches_published(open)
     }
 
-    /// Answers each web view an instance asked for that it cannot be shown one yet.
-    pub fn drive_web_views(&mut self) -> Vec<Outbound> {
-        let mut messages = Vec::new();
-        for (instance, entry) in &mut self.blocks {
-            for web_view in entry.state.unshown_web_views.drain(..) {
-                messages.push(Outbound::Editor(
-                    *instance,
-                    EditorCall::WebViewEvent {
-                        web_view,
-                        event: WebViewEvent::Failed("be-host can't show web pages yet.".to_owned()),
-                    },
-                ));
-            }
-        }
-        messages
-    }
-
     /// One `be3:debug` call: performance measurements, a simulated access level, or what
     /// the host does not support. Whether it changed what the host shows.
     pub fn debug_call(&mut self, instance: EditorInstanceId, call: DebugCall) -> bool {
@@ -494,40 +475,6 @@ impl Serving {
                 y: size.y,
             }),
         )]
-    }
-
-    /// An instance asks for a web view (`shell.web-view-new`), which the host cannot show yet:
-    /// it hears so at the next pass (`drive_web_views`). A host component, which shows nothing,
-    /// is refused, as is any other shell call. Whether it changed what the host shows.
-    pub fn web_view_new(&mut self, call: ShellCall) -> bool {
-        let Some(instance) = be_sdk_app_host::calls::instance_of(&call) else {
-            self.services
-                .answers
-                .push(call.refuse(OpError::Unsupported));
-            return false;
-        };
-        let Some(served) = self.blocks.get_mut(&instance) else {
-            self.services.answers.push(call.refuse(OpError::Canceled));
-            return false;
-        };
-        match call {
-            ShellCall::WebViewNew { .. } if matches!(served.role, InstanceRole::Host(..)) => {
-                self.services
-                    .answers
-                    .push(call.refuse(OpError::Unsupported));
-                false
-            }
-            ShellCall::WebViewNew { id, .. } => {
-                served.state.unshown_web_views.push(id);
-                true
-            }
-            call => {
-                self.services
-                    .answers
-                    .push(call.refuse(OpError::Unsupported));
-                false
-            }
-        }
     }
 
     /// Whether `instance` said it presents (`shell-message.present`).
