@@ -1872,7 +1872,7 @@ impl Children {
                     // Its size once offered to the placer, which the host is asked for here.
                     picture: child.picture().map(|picture| {
                         let instance = hosted.as_ref().map(|(app, _)| app.instance());
-                        pictures::named(self.instance, instance, picture)
+                        pictures::named(self.instance, child.child.0, instance, picture)
                     }),
                     intrinsic: child.intrinsic(),
                     menu: child.frame_menu(&self.frame_revoked),

@@ -5,6 +5,11 @@
 //! pictures each placer holds, and withdraws one once no child of that placer names it
 //! (`host.withdraw-picture`). A placer is told a picture's size once it was offered
 //! (`preview-picture.offered`), so its status says it is an image only once it can import it.
+//!
+//! A live preview's picture is new with each frame its editor presents. While the new one is
+//! being offered, its child goes on naming the one offered before, so its placer keeps drawing
+//! that rather than waiting on every present; the old one is withdrawn once the new one is
+//! answered, or the child falls back to waiting if it could not be offered.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -13,13 +18,13 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_root_api::{PictureSize, PreviewPicture};
 
 /// How far offering a picture to a placer got.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Offer {
     /// The host was asked to offer it.
     Asking,
     /// It was offered, at this size.
     Offered(PictureSize),
-    /// The host could not: shown as waiting until the root names another.
+    /// The host could not.
     Failed,
 }
 
@@ -27,10 +32,15 @@ enum Offer {
 struct Pictures {
     /// Each picture a placer's app (by its instance) holds or was asked to, by the image's id.
     offered: HashMap<(u64, u64), Offer>,
-    /// Those the children told in this settle name (`named`), which `settle` keeps.
+    /// The picture each child was last told as offered, by its placer's instance and the child,
+    /// which it names while the one after is being offered.
+    shown: HashMap<(u64, u64), PreviewPicture>,
+    /// The pictures the children told since the last `settle` name, which it keeps.
     named: HashSet<(u64, u64)>,
-    /// The live previews' pictures named in this settle that were not offered yet: the instance
-    /// presenting it, its surface, the placer's instance and the image.
+    /// The children told since the last `settle`, whose `shown` it keeps.
+    children: HashSet<(u64, u64)>,
+    /// The live previews' pictures named since the last `settle` that were not asked for yet:
+    /// the instance presenting it, its surface, the placer's instance and the image.
     wanted: Vec<(u64, u32, u64, u64)>,
 }
 
@@ -38,46 +48,92 @@ thread_local! {
     static PICTURES: RefCell<Pictures> = RefCell::new(Pictures::default());
 }
 
-/// The picture `picture` that a child of `placer`'s app names, shown in `instance` (a live
-/// preview's editor), with its size once offered: one not offered yet is offered with the next
-/// `settle`.
-pub(super) fn named(placer: u64, instance: Option<u64>, picture: PreviewPicture) -> PreviewPicture {
+/// The picture `picture` that the child `child` of `placer`'s app shows, presented in `instance`
+/// (a live preview's editor), as its placer is told it: with its size once offered, else the
+/// picture offered for the child before, while this one is being offered. One not asked for yet
+/// is offered with the next `settle`.
+pub(super) fn named(
+    placer: u64,
+    child: u64,
+    instance: Option<u64>,
+    picture: PreviewPicture,
+) -> PreviewPicture {
     let key = (placer, picture.image);
     PICTURES.with_borrow_mut(|pictures| {
         pictures.named.insert(key);
-        let offered = match pictures.offered.get(&key) {
-            Some(Offer::Offered(size)) => Some(*size),
-            Some(Offer::Asking | Offer::Failed) => None,
+        pictures.children.insert((placer, child));
+        let offer = pictures.offered.get(&key).copied();
+        match offer {
+            Some(Offer::Offered(size)) => {
+                let told = PreviewPicture {
+                    offered: Some(size),
+                    ..picture
+                };
+                pictures.shown.insert((placer, child), told);
+                return told;
+            }
+            Some(Offer::Failed) => {
+                pictures.shown.remove(&(placer, child));
+                return PreviewPicture {
+                    offered: None,
+                    ..picture
+                };
+            }
+            Some(Offer::Asking) => {}
             None => {
                 if let (Some(instance), Some(surface)) = (instance, picture.surface) {
                     pictures
                         .wanted
                         .push((instance, surface, placer, picture.image));
                 }
-                None
             }
-        };
-        PreviewPicture { offered, ..picture }
+        }
+        // Being offered: the one offered before, if any, until this one is answered.
+        match pictures.shown.get(&(placer, child)).copied() {
+            Some(before) => {
+                pictures.named.insert((placer, before.image));
+                before
+            }
+            None => PreviewPicture {
+                offered: None,
+                ..picture
+            },
+        }
     })
 }
 
 /// A kept thumbnail the host offered to `placer`'s app as `image`, `width` by `height` pixels,
 /// as it answered for it.
 pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {
-    let size = PictureSize { width, height };
     PICTURES.with_borrow_mut(|pictures| {
+        let size = PictureSize { width, height };
         pictures.offered.insert((placer, image), Offer::Offered(size));
         // Named from now until the children are next told, which name it.
         pictures.named.insert((placer, image));
     });
 }
 
-/// After every view's children were told: asks the host to offer the live previews' pictures
-/// named and not offered yet, waking the root (`wake`) as each is, and withdraws those no child
-/// names any more.
-pub(super) fn settle(wake: &Rc<dyn Fn()>) {
-    let (wanted, gone) = PICTURES.with_borrow_mut(|pictures| {
+/// What the host answered of offering `image` to `placer`'s app: its size, or none.
+fn answered(placer: u64, image: u64, offered: Option<PictureSize>) {
+    PICTURES.with_borrow_mut(|pictures| {
+        // Withdrawn meanwhile: its answer is for nothing.
+        if let Some(offer) = pictures.offered.get_mut(&(placer, image)) {
+            *offer = match offered {
+                Some(size) => Offer::Offered(size),
+                None => Offer::Failed,
+            };
+        }
+    });
+}
+
+/// What `settle` does once every view's children were told: the pictures to ask the host to
+/// offer, now asked for, and those no child names any more, now forgotten, to withdraw.
+#[allow(clippy::type_complexity)]
+fn settled() -> (Vec<(u64, u32, u64, u64)>, Vec<(u64, u64)>) {
+    PICTURES.with_borrow_mut(|pictures| {
         let named = std::mem::take(&mut pictures.named);
+        let children = std::mem::take(&mut pictures.children);
+        pictures.shown.retain(|child, _| children.contains(child));
         let gone: Vec<(u64, u64)> = pictures
             .offered
             .keys()
@@ -92,7 +148,14 @@ pub(super) fn settle(wake: &Rc<dyn Fn()>) {
             pictures.offered.insert((*placer, *image), Offer::Asking);
         }
         (wanted, gone)
-    });
+    })
+}
+
+/// After every view's children were told: asks the host to offer the live previews' pictures
+/// named and not asked for yet, waking the root (`wake`) as each is answered, and withdraws
+/// those no child names any more.
+pub(super) fn settle(wake: &Rc<dyn Fn()>) {
+    let (wanted, gone) = settled();
     for (placer, image) in gone {
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
@@ -103,16 +166,11 @@ pub(super) fn settle(wake: &Rc<dyn Fn()>) {
         let wake = Rc::clone(wake);
         be_wasm_ops::guest::spawn(async move {
             let offered = host::offer_picture(instance, surface, placer, image).await;
-            PICTURES.with_borrow_mut(|pictures| {
-                // Withdrawn meanwhile: its answer is for nothing.
-                if let Some(offer) = pictures.offered.get_mut(&(placer, image)) {
-                    *offer = match offered {
-                        Ok(Some(size)) => Offer::Offered(size),
-                        Ok(None) | Err(_) => Offer::Failed,
-                    };
-                }
-            });
+            answered(placer, image, offered.ok().flatten());
             wake();
         });
     }
 }
+
+#[cfg(test)]
+mod tests;

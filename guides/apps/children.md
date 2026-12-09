@@ -115,11 +115,16 @@ and the layer that had the keyboard gets it back.
 A child placed as a preview runs its editor too, asked for its preview view the
 size of its place (`preview_screen`, capped as be-host caps a preview), but it
 is a picture, not a layer: the root names one for each frame the editor presents
-that view (`shown-child.picture`: the surface and an image id), and the host
-offers the placer's app a copy of that surface under the id
-(`Sandbox::offer_surface`, `offer_pictures` in be-host's `root/serving.rs`) and
-tells it `ChildPreview::Image`, which be-sdk-beui draws as it does under
-be-host, withdrawing each image the root no longer names. The root's paintings
+that view (`shown-child.picture`: the surface and an image id). The root holds
+which pictures each placer's app has (be-sdk-root's `children::pictures`): it
+asks the host to offer a copy of that surface under the id
+(`host.offer-picture`), tells its size once offered
+(`preview-picture.offered`), keeps naming the picture offered before while a
+new one is offered, so a re-presented preview never shows as waiting, and
+withdraws each picture no child names (`host.withdraw-picture`). The host only
+copies the pixels between instances on the GPU (`Sandbox::offer_surface`, be-host's
+`serve_thumbnails`). be-host-blocks' `child_status` words `ChildPreview::Image`
+from `offered`, which be-sdk-beui draws as it does under be-host. The root's paintings
 put the preview's own painting where the placer drew the image
 (`Children::pictures`, `with_pictures` in be-root). A present lists the screens
 painted while their view still waited for something it shows

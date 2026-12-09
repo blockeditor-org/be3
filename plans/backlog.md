@@ -416,3 +416,12 @@ Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `di
 - be-host's `root/serving.rs` `shown_editor` and the instance's `stack_editors.rs` `opening`
   choose the same editors; they merge as serving.rs moves into the stack's instance
   (plans/host_as_platform_adapter.md, step 4).
+- `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
+  trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
+  it, or it settles once per root frame.
+- When a session ends or fails, its offered pictures and kept pixels linger until the next
+  settle. Done when: they go with it.
+- A stale `offer-picture` answer can mark an image named again as offered. Done when: each offer
+  carries a generation the answer must match.
+- The web answers every `offer-picture` with none, a round trip per present. Done when: the root
+  knows whether its host passes pictures and asks only where it does.
