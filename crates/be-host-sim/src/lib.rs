@@ -1,0 +1,271 @@
+//! The deterministic test host (plans/a_deterministic_test_host.md, The test host): a root
+//! (be-root, or a test's) stepped inline on the test's thread, the instances and apps it spawns
+//! stepped in be-sim's rounds, and be-server in process, polled by those rounds over streams in
+//! memory, all on one virtual clock that moves only when the test draws a frame. The apps are
+//! staged as be-host stages them, from the bundle `BE_BUNDLE` names.
+//!
+//! What the root may grant its instances: the network, as streams to the server
+//! (`be_sim::net::Memory` dialing `Server::dialer`); timers on the virtual clock; the staged
+//! apps' type modules; and directories under a temporary directory of the host's own
+//! (`granted`), one per name, as be-host grants them under its data directory.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use be_host_server::testing::{Options, Server, Transport};
+use be_sim::{Polled, Rounds, Run, Schedule, Stepped};
+use be_wasm_root_api::{FrameDone, FrameRequest, WindowSize};
+use be_wasm_root_host::Root;
+
+/// How far the virtual clock moves for each frame.
+pub const FRAME: Duration = Duration::from_millis(16);
+
+/// How many rounds may run between two frames, past which the host fails: a count, so the bound
+/// does not depend on how fast the machine runs them.
+const ROUNDS: usize = 10_000;
+
+/// The moment the virtual clock starts at, in milliseconds since the epoch: what the server's
+/// time of day and the root's wall clock read at the host's first frame.
+pub const STARTS_AT: i64 = 1_750_000_000_000;
+
+/// The window the root draws in: one, of this size, a pixel to a point.
+pub const WINDOW: WindowSize = WindowSize {
+    width: 1024.0,
+    height: 768.0,
+    pixels_per_point: 1.0,
+};
+
+/// How a test host runs.
+#[derive(Clone, Copy, Debug)]
+pub struct Setup {
+    /// How each round runs its steps.
+    pub run: Run,
+    /// Which steps the rounds hold back.
+    pub schedule: Schedule,
+    /// What the server draws its ids and secrets from.
+    pub seed: u64,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            run: Run::OneAtATime,
+            schedule: Schedule::Canonical,
+            seed: 1,
+        }
+    }
+}
+
+/// The test host: one root, its rounds and the server, on one virtual clock.
+pub struct SimHost {
+    // Fields drop in order: the root and its instances first, then the server, then the rounds
+    // and the runtime they poll, and the directory last.
+    root: Root,
+    server: Server,
+    rounds: Rounds,
+    /// What the root said through its host (`be3:root`'s `open-page`), in order.
+    pages: Vec<(String, bool)>,
+    /// The virtual clock's time since the host started.
+    now: Duration,
+    /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
+    /// read held (`Root::hold_clock`).
+    base: Instant,
+    directory: Directory,
+}
+
+/// The host's own temporary directory, deleted when it goes.
+struct Directory(PathBuf);
+
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl SimHost {
+    /// Starts the staged app `app` as the root, as be-host's `--root=APP` does.
+    pub fn root(app: &str, setup: Setup) -> Result<Self, String> {
+        let rounds = Rounds::scheduled(setup.run, setup.schedule);
+        rounds.poll(Polled::new());
+        let runtime = rounds.polled().handle().clone();
+        let server = Server::with(Options {
+            starts_at: Some(STARTS_AT),
+            transport: Transport::Memory {
+                runtime: runtime.clone(),
+                seed: setup.seed,
+            },
+            ..Options::default()
+        });
+        let directory =
+            Directory(std::env::temp_dir().join(format!("be-host-sim-{}", uuid::Uuid::new_v4())));
+        let granted = directory.0.join("granted");
+        std::fs::create_dir_all(&granted)
+            .map_err(|error| format!("the host's directory could not be made: {error}"))?;
+
+        let apps = be_host_stack::discovery::apps();
+        let manifest = apps
+            .manifests()
+            .iter()
+            .find(|manifest| manifest.identity.id == app)
+            .cloned()
+            .ok_or_else(|| format!("no staged app has the id {app}: {:?}", apps.errors()))?;
+        // A stand-in for the host's device, which takes their work and draws nothing: what the
+        // root and its apps paint is asked of them.
+        let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+        let host = be_wasm_host::Host::new(device.clone(), queue.clone())?;
+        let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
+        let dialer = {
+            let server = server.clone();
+            Arc::new(move || server.dialer().connect())
+        };
+        let root = Root::start(
+            module,
+            Box::new(be_host_runtime::staged_app),
+            Some((device, queue)),
+        )?
+        .with_fonts(be_sdk_api::ops::encode(&be_host_runtime::bundled_fonts()))
+        .with_capabilities(be_wasm_sandbox_host::Capabilities {
+            net: Some(Arc::new(be_sim::net::Memory::new(dialer, runtime))),
+            files: Some(granted),
+            type_modules: Some(Arc::new(be_host_runtime::staged_type_module)),
+            platform: None,
+        })
+        .paced(Arc::new(rounds.clone()));
+        let base = Instant::now();
+        let mut host = Self {
+            root,
+            server,
+            rounds,
+            pages: Vec::new(),
+            now: Duration::ZERO,
+            base,
+            directory,
+        };
+        host.root.hold_clock(Some(base));
+        Ok(host)
+    }
+
+    /// Moves the virtual clock on by a frame, and draws one: the root steps inline, between
+    /// rounds of its instances and the server's polls, until it answers.
+    pub fn frame(&mut self) -> Result<FrameDone, String> {
+        self.now += FRAME;
+        self.root.hold_clock(Some(self.base + self.now));
+        self.rounds.polled().advance_to(self.now);
+        let nanos = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        let wall = Duration::from_millis(u64::try_from(STARTS_AT).unwrap_or_default()) + self.now;
+        let done = self.root.frame(
+            FrameRequest {
+                time: nanos(self.now),
+                wall_clock: nanos(wall),
+                utc_offset: 0,
+                preferences: Default::default(),
+                window: WINDOW,
+                describe: false,
+                phone: false,
+                held: None,
+                presents_late: false,
+                clock_stopped: true,
+            },
+            self.base + self.now + FRAME,
+        )?;
+        self.pages.extend(self.root.take_pages());
+        self.run_rounds()?;
+        Ok(done)
+    }
+
+    /// Runs rounds until none is left to run: what the root's instances do between its frames,
+    /// as natively they run on their threads while the host waits for its next frame. What they
+    /// produced reaches the root as it steps through the next frame.
+    fn run_rounds(&mut self) -> Result<(), String> {
+        for _ in 0..ROUNDS {
+            let ran = self.rounds.round()?;
+            if ran == 0 && !self.rounds.wanted() {
+                return Ok(());
+            }
+        }
+        Err(format!(
+            "the root's instances still had steps to run after {ROUNDS} rounds between two frames"
+        ))
+    }
+
+    /// Hands the root `key` pressed and let go, as the window's input.
+    pub fn key(&mut self, key: be_lib_ui_types::Key) -> Result<(), String> {
+        use be_lib_ui_types::input::{Input, Keystroke};
+        let stroke = |pressed| {
+            Input::Key(Keystroke {
+                key: Some(key),
+                pressed,
+                ..Keystroke::default()
+            })
+            .into()
+        };
+        self.root.input(
+            None,
+            be_lib_ui_types::input::encode(&[stroke(true), stroke(false)]),
+        )
+    }
+
+    /// Draws frames until the root said `page` through its host, up to `frames` of them.
+    pub fn wait_page(&mut self, page: &str, frames: usize) -> Result<(), String> {
+        for _ in 0..frames {
+            if self.said(page) {
+                return Ok(());
+            }
+            self.frame()?;
+        }
+        match self.said(page) {
+            true => Ok(()),
+            false => {
+                let mut stepped = std::collections::BTreeMap::<String, usize>::new();
+                for step in self.rounds.trace() {
+                    *stepped.entry(step.guest).or_default() += 1;
+                }
+                Err(format!(
+                    "the root did not say {page:?} within {frames} frames; it said {:?}, and its instances stepped {stepped:?}",
+                    self.pages
+                ))
+            }
+        }
+    }
+
+    /// Whether the root said `page` through its host.
+    pub fn said(&self, page: &str) -> bool {
+        self.pages.iter().any(|(said, _)| said == page)
+    }
+
+    /// What the root said through its host so far, in order.
+    pub fn pages(&self) -> &[(String, bool)] {
+        &self.pages
+    }
+
+    /// The directory the root grants its instances directories under, one per name.
+    pub fn granted(&self) -> PathBuf {
+        self.directory.0.join("granted")
+    }
+
+    /// The host's own directory.
+    pub fn directory(&self) -> &Path {
+        &self.directory.0
+    }
+
+    /// The server in process.
+    pub fn server(&self) -> &Server {
+        &self.server
+    }
+
+    /// The steps the rounds ran so far, in order.
+    pub fn trace(&self) -> Vec<Stepped> {
+        self.rounds.trace()
+    }
+
+    /// The virtual clock's time since the host started.
+    pub fn now(&self) -> Duration {
+        self.now
+    }
+}
+
+#[cfg(test)]
+mod tests;

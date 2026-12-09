@@ -64,6 +64,7 @@ members = [
     "crates/be-host-runtime",
     "crates/be-host-server",
     "crates/be-host-services",
+    "crates/be-host-sim",
     "crates/be-host-stack",
     "crates/be-host-stack-guest-testing",
     "crates/be-host-stack-instance",

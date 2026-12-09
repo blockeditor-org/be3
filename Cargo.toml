@@ -114,6 +114,7 @@ members = [
     "crates/be-host-services",
     "crates/be-host-programs",
     "crates/be-host-server",
+    "crates/be-host-sim",
     "crates/be-host-stack",
     "crates/be-host-stack-guest-testing",
     "crates/be-host-stack-instance",

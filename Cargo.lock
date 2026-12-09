@@ -1928,6 +1928,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-sim"
+version = "0.1.0"
+dependencies = [
+ "be-host-runtime",
+ "be-host-server",
+ "be-host-stack",
+ "be-lib-ui-types",
+ "be-sdk-api",
+ "be-sdk-root-testing",
+ "be-sim",
+ "be-wasm-host",
+ "be-wasm-root-api",
+ "be-wasm-root-host",
+ "be-wasm-sandbox-host",
+ "uuid",
+ "wgpu",
+]
+
+[[package]]
 name = "be-host-stack"
 version = "0.1.0"
 dependencies = [
@@ -2870,7 +2889,13 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-host",
+ "bytes",
+ "futures-util",
+ "http",
+ "hyper",
+ "hyper-util",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
