@@ -313,7 +313,7 @@ impl Document {
                 crate::window::WindowFit::Size(size) => {
                     let size = size.min(max).max(Vec2::splat(1.0));
                     if self.windows.fitted.insert(window, size) != Some(size) {
-                        self.arena.invalidate_node(overlay);
+                        self.refitted(window, overlay);
                     }
                     continue;
                 }
@@ -343,7 +343,20 @@ impl Document {
                 .min(max)
                 .max(Vec2::splat(1.0));
             if self.windows.fitted.insert(window, size) != Some(size) {
-                self.arena.invalidate_node(overlay);
+                self.refitted(window, overlay);
+            }
+        }
+    }
+
+    /// `window` took a new size fitting what it holds: it is laid out again at it, and so is each
+    /// overlay open in it, which places itself in the window's viewport rather than in its parent
+    /// (one filling the window, one centred in it), as a resize of the document's own viewport
+    /// does for every open overlay (`relay_for_viewport`).
+    fn refitted(&mut self, window: WindowId, overlay: NodeOf<OverlayNode>) {
+        self.arena.invalidate_node(overlay);
+        for open in self.open_overlays() {
+            if open != overlay && self.window_of(open.id()) == window {
+                self.arena.invalidate_node(open);
             }
         }
     }

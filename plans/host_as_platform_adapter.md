@@ -313,13 +313,6 @@ Each step lands on its own.
     dock nested in a window the root floats, fix it there and move the test.
 
 14. **Own-UI host tests to the root: the rest.**
-    - `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`: under the root, painted
-      without a GPU (`BEUI_RENDERER=none`), the dialog shows whole, but the workspace's picker
-      card fills only the height it had before it grew to the dialog's (108 of 155 points): its
-      painting is 155 points tall and punches its child at its new size, yet the card's own
-      fill comes from a beui output laid out at the old size, so the files show through the
-      card's margins below it. Find why the picker's view is not laid out again at its new
-      size without a GPU, then move the test.
     The own UI's twins of root tests (`..._in_the_hosts_own_ui`,
     `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
     `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`) go with step 16 rather than
