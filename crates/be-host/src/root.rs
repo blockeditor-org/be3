@@ -1554,8 +1554,8 @@ impl beui::native::Program for RootShell {
         // (`host::wake`): the repaints it asks for, which its own UI's frames answer, are not
         // the root's, which asks for its own (`next`).
         let output = be_host_base::host::finish();
-        // What an editor the root embeds copied, which the root relays to its host as its shell
-        // would hear it (`host.tell-shell`): on the clipboard as be-host's own frame puts it.
+        // What an editor the stack's instance serves copied, which its shell would hear: on the
+        // clipboard as be-host's own frame puts it.
         if let Some(copied) = output.copied {
             context.requests().copy(crate::frame::app_clip(copied));
         }

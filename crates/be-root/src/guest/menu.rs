@@ -94,7 +94,7 @@ pub(super) enum MenuShape {
 /// has be-host's test id.
 #[component]
 pub(super) fn HostMenu(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     saving: Signal<SavingState>,
     want: Callback<Asking>,
     /// Closes the host, asking the person about unsaved changes first (`Root::ask_close`).
@@ -152,21 +152,13 @@ pub(super) fn HostMenu(
     let company = create_memo(move || core.with(|view| view.stack.company));
     let served = create_memo(move || core.with(|view| !view.stack.local));
     let administrator = create_memo(move || core.with(|view| view.stack.administrator));
-    let can_close = create_memo(move || core.with(|view| view.can_close));
+    let can_close = create_memo(move || core.with(|view| view.host.can_close));
     let escrow_warning = create_memo(move || {
         core.with(|view| view.stack.escrow_warning.clone().unwrap_or_default())
     });
     let warned = create_memo(move || !escrow_warning.with(String::is_empty));
-    // The blocks kept hosting: the stack's instance's, which it stops (`stop-hosting`), and,
-    // for a root that reaches the stack through its host, the host's.
-    let hosting = create_memo(move || {
-        core.with(|view| {
-            let instance = view.stack.hosting.iter().map(|kept| (kept.clone(), true));
-            // plans/host_as_platform_adapter.md, step 8: remove
-            let host = view.hosting.iter().map(|kept| (kept.clone(), false));
-            instance.chain(host).collect::<Vec<(HostedBlock, bool)>>()
-        })
-    });
+    // The blocks kept hosting, the stack's instance's, which it stops (`stop-hosting`).
+    let hosting = create_memo(move || core.with(|view| view.stack.hosting.clone()));
     let items = view! {
         <MenuItem
             @test_id={"host.menu.status".to_owned()}
@@ -195,23 +187,17 @@ pub(super) fn HostMenu(
         </Show>
         <ForEach
             value={hosting}
-            key={|kept: &(HostedBlock, bool)| kept.0.block}
-        >|kept: ReadSignal<(HostedBlock, bool)>|
+            key={|kept: &HostedBlock| kept.block}
+        >|kept: ReadSignal<HostedBlock>|
             <MenuItem
-                @test_id={kept.with_untracked(|(kept, _)| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
-                label={move || kept.with(|(kept, _)| format!("Stop hosting {}", kept.name))}
+                @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
+                label={move || kept.with(|kept| format!("Stop hosting {}", kept.name))}
                 glyph=ICON_RADIO_TOWER
-                detail={move || kept.with(|(kept, _)| match kept.now {
+                detail={move || kept.with(|kept| match kept.now {
                     true => "Hosting here now".to_owned(),
                     false => "Kept here, standing by".to_owned(),
                 })}
-                on_click={move || {
-                    let (kept, instance) = kept.with_untracked(Clone::clone);
-                    match instance {
-                        true => command(CoreCommand::StopHosting(kept.block)),
-                        false => host_command(HostCommand::StopHosting(kept.block)),
-                    }
-                }}
+                on_click={move || command(CoreCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
             />
         </ForEach>
         <Show value={served}>

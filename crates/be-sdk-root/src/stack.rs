@@ -502,20 +502,10 @@ mod tests;
 /// What a call of the stack answers, once it does, or why it could not be asked.
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, String>>>>;
 
-/// Where the root reaches the block stack: its host, which serves the stack's calls on
-/// `be3:root` until the root spawns the stack itself, or the stack's instance the root spawned.
-/// Two ways only until the root always spawns it (plans/host_as_platform_adapter.md, step 8),
-/// which takes the host's way away. Each call starts as it is made, so calls go out in the
-/// order they are made whichever way they go.
-#[derive(Clone, Default)]
-pub enum Reach {
-    #[default]
-    Host,
-    Instance(Stack),
-}
-
 thread_local! {
-    static REACH: RefCell<Reach> = RefCell::default();
+    /// The stack's instance the root reaches the block stack through: none until it spawned one
+    /// (`reach_through`).
+    static REACH: RefCell<Option<Stack>> = const { RefCell::new(None) };
     /// Whether a hurried stretch is under way, as the host last told (`relay_lifecycle`).
     static HURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What the host last told of the device (`Lifecycle::Rest`, `Lifecycle::PushDevice`,
@@ -524,21 +514,33 @@ thread_local! {
     static DEVICE: RefCell<Vec<be_wasm_stack_api::Lifecycle>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Where the root reaches the block stack now: its host until `reach_through` says otherwise.
-pub fn reach() -> Reach {
+/// The stack's instance the root reaches now, if it spawned one yet (`reach_through`).
+pub fn reach() -> Option<Stack> {
     REACH.with_borrow(Clone::clone)
 }
 
-/// Reaches the block stack through `reach` from now on: set before anything asks the stack,
+/// Asks the stack's instance the root reaches with `call`, or answers why it cannot: the root
+/// spawned none yet. Each call starts as it is made, so calls go out in the order they are made.
+pub fn reached<T: 'static>(call: impl FnOnce(&Stack) -> Answer<T>) -> Answer<T> {
+    match reach() {
+        Some(stack) => call(&stack),
+        None => Box::pin(async { Err(NO_STACK.to_owned()) }),
+    }
+}
+
+/// Why a call of the stack made before the root spawned its instance is not answered.
+pub const NO_STACK: &str = "the root reaches no block stack's instance yet";
+
+/// Reaches the block stack through the instance `stack` from now on: set before anything asks it,
 /// since what was asked already stays with the way it went, and set again for an instance
 /// spawned in place of one, whose watches the root then starts afresh (`relay_settings`). The
 /// instance reached before is let go of: every call of it waiting, and every call after, fails
 /// as though it stopped, so the watches of it end and let go of it, and it is dropped once the
 /// root lets go of its own handles.
-pub fn reach_through(reach: Reach) {
-    let before = REACH.replace(reach.clone());
-    crate::embedded::hear_catalog_through(reach.clone());
-    crate::headless::hear_through(reach);
+pub fn reach_through(stack: Stack) {
+    let before = REACH.replace(Some(stack.clone()));
+    crate::embedded::hear_catalog_through(stack.clone());
+    crate::headless::hear_through(stack);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too.
     change_in_step(|relay| relay.reach_epoch += 1);
@@ -546,41 +548,26 @@ pub fn reach_through(reach: Reach) {
     if HURRIED.get() {
         heard.push(be_wasm_stack_api::Lifecycle::Hurried);
     }
-    if !heard.is_empty() {
-        let reached = self::reach();
+    if !heard.is_empty()
+        && let Some(reached) = self::reach()
+    {
         be_wasm_ops::guest::spawn(async move {
             for change in heard {
                 let _ = reached.lifecycle(change).await;
             }
         });
     }
-    if let Reach::Instance(before) = before
+    if let Some(before) = before
         && !reaches(&before)
     {
         before.fail("the root reaches the stack through another instance".to_owned());
     }
 }
 
-/// Whether the root reaches the stack the way `reach` does still: through its host, or the
-/// same instance.
-pub(crate) fn reaches_by(reach: &Reach) -> bool {
-    match reach {
-        Reach::Host => matches!(self::reach(), Reach::Host),
-        Reach::Instance(stack) => reaches(stack),
-    }
-}
-
 /// Whether the root reaches the stack through the instance `stack` still, not another spawned
 /// in its place: a watch of an instance ends once it does not.
 pub fn reaches(stack: &Stack) -> bool {
-    matches!(reach(), Reach::Instance(now) if Rc::ptr_eq(&now.0, &stack.0))
-}
-
-/// A watch the host answers in its own calls instead (what the stack shows the person, in its
-/// `host-view`; the stack's notices, among its own; the sign-in pages it opens itself), which
-/// through it never answers.
-fn answered_by_the_host<T: 'static>() -> Answer<T> {
-    Box::pin(std::future::pending())
+    reach().is_some_and(|now| Rc::ptr_eq(&now.0, &stack.0))
 }
 
 /// The host's answer to a call it started, a call it could not answer being why.
@@ -602,108 +589,65 @@ pub struct Keep {
     pub source: Vec<u8>,
 }
 
-impl Reach {
+impl Stack {
     /// Whether the person's changes are saved, once it differs from the generation `seen`.
     pub fn saving(&self, seen: u64) -> Answer<SavingState> {
-        match self {
-            Self::Host => hosted(host::saving(seen)),
-            Self::Instance(stack) => stack.ask(|connection| stack::saving(connection, seen)),
-        }
+        self.ask(|connection| stack::saving(connection, seen))
     }
 
     /// What the stack shows the person, once it differs from the generation `seen`: the stack's
-    /// own view, which the root shows in place of its host's `host-view.stack`. Through the
-    /// host it never answers, the host-view carrying it.
+    /// own view, which the root shows beside its host's (`host-view`).
     pub fn core(&self, seen: u64) -> Answer<CoreView> {
-        match self {
-            Self::Host => answered_by_the_host(),
-            Self::Instance(stack) => stack.ask(|connection| stack::core(connection, seen)),
-        }
+        self.ask(|connection| stack::core(connection, seen))
     }
 
     /// The stack's notices, once they differ from those of the generation `seen`, which the root
-    /// shows beside its host's own. Through the host it never answers: the host's notices are
-    /// the stack's too.
+    /// shows beside its host's own.
     pub fn notices(&self, seen: u64) -> Answer<ShownNotices> {
-        match self {
-            Self::Host => answered_by_the_host(),
-            Self::Instance(stack) => stack.ask(|connection| stack::notices(connection, seen)),
-        }
+        self.ask(|connection| stack::notices(connection, seen))
     }
 
-    /// The person dismissed the stack's notice `id` (`notices`), or did what it offered. Through
-    /// the host there is none, its notices being the host's.
+    /// The person dismissed the stack's notice `id` (`notices`), or did what it offered.
     pub fn dismiss_notice(&self, id: u64) -> Answer<()> {
-        match self {
-            Self::Host => Box::pin(async { Ok(()) }),
-            Self::Instance(stack) => stack.ask(|connection| stack::dismiss_notice(connection, id)),
-        }
+        self.ask(|connection| stack::dismiss_notice(connection, id))
     }
 
     /// The browser sign-in pages the stack asked to open since this was last answered, oldest
     /// first, once there are some, which the root opens through its host's `open-page` as
-    /// sign-in pages. Through the host it never answers: the host opens them itself.
+    /// sign-in pages.
     pub fn sign_in_pages(&self) -> Answer<Vec<String>> {
-        match self {
-            Self::Host => answered_by_the_host(),
-            Self::Instance(stack) => stack.ask(stack::sign_in_pages),
-        }
+        self.ask(stack::sign_in_pages)
     }
 
     /// `kind` as the stack holds it, once it differs from the generation `seen`, which the root
-    /// hands its host to apply. Through the host it never answers: the host applies what it
-    /// holds itself.
+    /// hands its host to apply.
     pub fn held_settings(&self, kind: SettingsKind, seen: u64) -> Answer<HeldLayers> {
-        match self {
-            Self::Host => answered_by_the_host(),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::held_settings(connection, kind, seen))
-            }
-        }
+        self.ask(|connection| stack::held_settings(connection, kind, seen))
     }
 
     /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
-    /// Through the host there is nothing to write: it writes its settings itself, so none is
-    /// handed to the root, and one that were would be refused.
     pub fn write_settings(
         &self,
         kind: SettingsKind,
         writes: Vec<SettingsWrite>,
     ) -> Answer<Result<(), String>> {
-        match self {
-            // The host writes its settings itself, and hands none to write.
-            Self::Host => Box::pin(async { Err("the host writes its settings itself".to_owned()) }),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::write_settings(connection, kind, writes))
-            }
-        }
+        self.ask(|connection| stack::write_settings(connection, kind, writes))
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
     pub fn lifecycle(&self, change: be_wasm_stack_api::Lifecycle) -> Answer<()> {
-        match self {
-            // The host tells its own stack itself.
-            Self::Host => Box::pin(async { Ok(()) }),
-            Self::Instance(stack) => stack.ask(|connection| stack::lifecycle(connection, change)),
-        }
+        self.ask(|connection| stack::lifecycle(connection, change))
     }
 
     /// The catalog of the apps staged on this device, once it differs from the generation
     /// `seen`, to which the root adds its host's program editors.
     pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => hosted(host::block_types(seen)),
-            Self::Instance(stack) => stack.ask(|connection| stack::block_types(connection, seen)),
-        }
+        self.ask(|connection| stack::block_types(connection, seen))
     }
 
     /// The blocks quick open offers for `text`, once the stack's search index answered it.
     pub fn find_blocks(&self, text: String) -> Answer<Vec<be_wasm_stack_api::OpenableBlock>> {
-        match self {
-            Self::Host => hosted(host::find_blocks(text)),
-            Self::Instance(stack) => stack.ask(|connection| stack::find_blocks(connection, text)),
-        }
+        self.ask(|connection| stack::find_blocks(connection, text))
     }
 
     /// Opens `block` as the editor `opener` names asked to, or as the session's editor would for
@@ -713,17 +657,11 @@ impl Reach {
         opener: Option<be_wasm_stack_api::OpenedIn>,
         block: be_wasm_stack_api::OpenableBlock,
     ) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::open_block(opener, block)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::open_block(connection, opener, block))
-            }
-        }
+        self.ask(|connection| stack::open_block(connection, opener, block))
     }
 
     /// Writes the next chunk of a file dropped on an editor of `block` into a part of the block
-    /// (`stack.store-dropped`), answered once sealed, the `last` with the part. Only the
-    /// stack's instance stores one: until the root spawns it, a drop lands nothing.
+    /// (`stack.store-dropped`), answered once sealed, the `last` with the part.
     pub fn store_dropped(
         &self,
         block: be_wasm_ops::ids::BlockId,
@@ -731,17 +669,7 @@ impl Reach {
         chunk: Vec<u8>,
         last: bool,
     ) -> Answer<Result<Option<Vec<u8>>, String>> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => Box::pin(async {
-                Ok(Err(
-                    "a dropped file is stored only through the stack's instance".to_owned(),
-                ))
-            }),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::store_dropped(connection, block, writer, chunk, last))
-            }
-        }
+        self.ask(|connection| stack::store_dropped(connection, block, writer, chunk, last))
     }
 
     /// How the block `block`, placed as a preview by an editor in the root's `placer` instance,
@@ -753,17 +681,11 @@ impl Reach {
         block: be_wasm_ops::ids::BlockId,
         image: u64,
     ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => hosted(host::thumbnail(placer, block, image)),
-            Self::Instance(stack) => {
-                let read = stack.ask(|connection| stack::thumbnail(connection, block));
-                Box::pin(async move {
-                    let read = read.await?;
-                    hosted(host::offer_thumbnail(placer, image, read)).await
-                })
-            }
-        }
+        let read = self.ask(|connection| stack::thumbnail(connection, block));
+        Box::pin(async move {
+            let read = read.await?;
+            hosted(host::offer_thumbnail(placer, image, read)).await
+        })
     }
 
     /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
@@ -774,59 +696,43 @@ impl Reach {
         keep: Keep,
         image: u64,
     ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => hosted(host::keep_thumbnail(
-                keep.placer,
-                keep.instance,
-                keep.surface,
-                keep.width,
-                keep.height,
-                keep.block,
-                keep.app,
-                keep.source,
-                image,
-            )),
-            Self::Instance(stack) => {
-                let stack = stack.clone();
-                let picture = hosted(host::keep_picture(
-                    keep.placer,
-                    keep.instance,
-                    keep.surface,
-                    keep.width,
-                    keep.height,
-                    image,
-                ));
-                Box::pin(async move {
-                    let picture = match picture.await? {
-                        Ok(picture) => picture,
-                        Err(why) => return Ok(Err(why)),
-                    };
-                    let (width, height) = (picture.width, picture.height);
-                    let written = stack.ask(|connection| {
-                        stack::keep_thumbnail(
-                            connection,
-                            keep.block,
-                            keep.app.clone(),
-                            keep.source.clone(),
-                            width,
-                            height,
-                            picture.picture,
-                        )
-                    });
-                    be_wasm_ops::guest::spawn(async move {
-                        let _ = written.await;
-                    });
-                    Ok(Ok(be_wasm_root_api::KeptThumbnail {
-                        width,
-                        height,
-                        current: true,
-                        app: keep.app,
-                        source: keep.source,
-                    }))
-                })
-            }
-        }
+        let stack = self.clone();
+        let picture = hosted(host::keep_picture(
+            keep.placer,
+            keep.instance,
+            keep.surface,
+            keep.width,
+            keep.height,
+            image,
+        ));
+        Box::pin(async move {
+            let picture = match picture.await? {
+                Ok(picture) => picture,
+                Err(why) => return Ok(Err(why)),
+            };
+            let (width, height) = (picture.width, picture.height);
+            let written = stack.ask(|connection| {
+                stack::keep_thumbnail(
+                    connection,
+                    keep.block,
+                    keep.app.clone(),
+                    keep.source.clone(),
+                    width,
+                    height,
+                    picture.picture,
+                )
+            });
+            be_wasm_ops::guest::spawn(async move {
+                let _ = written.await;
+            });
+            Ok(Ok(be_wasm_root_api::KeptThumbnail {
+                width,
+                height,
+                current: true,
+                app: keep.app,
+                source: keep.source,
+            }))
+        })
     }
 
     /// The names of `blocks`, in their order, as the stack's graph holds them.
@@ -834,74 +740,41 @@ impl Reach {
         &self,
         blocks: Vec<be_wasm_ops::ids::BlockId>,
     ) -> Answer<Vec<Option<String>>> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => hosted(host::block_names(blocks)),
-            Self::Instance(stack) => stack.ask(|connection| stack::block_names(connection, blocks)),
-        }
+        self.ask(|connection| stack::block_names(connection, blocks))
     }
 
     /// Does what the person asked.
     pub fn ask_core(&self, command: CoreCommand) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::ask_core(command)),
-            Self::Instance(stack) => stack.ask(|connection| stack::ask_core(connection, command)),
-        }
+        self.ask(|connection| stack::ask_core(connection, command))
     }
 
     /// Makes the secret `command` asks for: dropping the answer before it comes cancels it.
     pub fn make_secret(&self, command: SecretCommand) -> Answer<Option<CoreSecret>> {
-        match self {
-            Self::Host => hosted(host::make_secret(command)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::make_secret(connection, command))
-            }
-        }
+        self.ask(|connection| stack::make_secret(connection, command))
     }
 
     /// The editor that shows `shown`, or why none does.
     pub fn editor_of(&self, shown: Shown) -> Answer<Result<EditorApp, String>> {
-        match self {
-            Self::Host => hosted(host::editor_of(shown)),
-            Self::Instance(stack) => stack.ask(|connection| stack::editor_of(connection, shown)),
-        }
+        self.ask(|connection| stack::editor_of(connection, shown))
     }
 
     /// Opens `shown`'s editor in the app the root spawned as `instance`.
     pub fn open_editor(&self, instance: u64, shown: Shown) -> Answer<Result<OpenedEditor, String>> {
-        match self {
-            Self::Host => hosted(host::open_editor(instance, shown)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::open_editor(connection, instance, shown))
-            }
-        }
+        self.ask(|connection| stack::open_editor(connection, instance, shown))
     }
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::tell_shell(instance, editor, messages)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
-            }
-        }
+        self.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
     }
 
     /// What the editors the stack serves asked to close (`EditorAsks`), once it differs from the
     /// generation `seen`.
     pub fn editor_asks(&self, seen: u64) -> Answer<EditorAsks> {
-        match self {
-            Self::Host => hosted(host::editor_asks(seen)),
-            Self::Instance(stack) => stack.ask(|connection| stack::editor_asks(connection, seen)),
-        }
+        self.ask(|connection| stack::editor_asks(connection, seen))
     }
 
     pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::close_editor(instance, editor)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::close_editor(connection, instance, editor))
-            }
-        }
+        self.ask(|connection| stack::close_editor(connection, instance, editor))
     }
 
     /// The app the root spawned as `instance` stopped: the stack lets go of every editor it
@@ -909,63 +782,33 @@ impl Reach {
     /// (as an app's last `Embedded` is dropped with the executor). The host hears it of the
     /// sandbox itself.
     pub fn let_go(&self, instance: u64) {
-        match self {
-            Self::Host => {}
-            Self::Instance(stack) => stack.tell(|connection| stack::let_go(connection, instance)),
-        }
+        self.tell(|connection| stack::let_go(connection, instance))
     }
 
     /// The frames the app the root spawned as `instance` sent for the stack.
     pub fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::forward(instance, frames)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::forward(connection, instance, frames))
-            }
-        }
+        self.ask(|connection| stack::forward(connection, instance, frames))
     }
 
     /// The editors the stack wants run with no view, once they differ from the generation
-    /// `seen`: none through the host, which runs its host components itself until the root
-    /// always reaches the instance (plans/host_as_platform_adapter.md, step 8).
+    /// `seen`.
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => answered_by_the_host(),
-            Self::Instance(stack) => stack.ask(|connection| stack::headless(connection, seen)),
-        }
+        self.ask(|connection| stack::headless(connection, seen))
     }
 
     /// Opens the headless editor `key` in the app the root spawned as `instance`.
     pub fn open_headless(&self, instance: u64, key: u64) -> Answer<Result<OpenedEditor, String>> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => {
-                Box::pin(async { Ok(Err("the host runs no headless editors".to_owned())) })
-            }
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::open_headless(connection, instance, key))
-            }
-        }
+        self.ask(|connection| stack::open_headless(connection, instance, key))
     }
 
     /// Tells the stack the headless editor `key` failed, for `why`.
     pub fn headless_failed(&self, key: u64, why: String) -> Answer<()> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => Box::pin(async { Ok(()) }),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::headless_failed(connection, key, why))
-            }
-        }
+        self.ask(|connection| stack::headless_failed(connection, key, why))
     }
 
     /// What the stack sent the apps the root spawned since the last call, once it sent some.
     pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
-        match self {
-            Self::Host => hosted(host::forwarded()),
-            Self::Instance(stack) => stack.ask(stack::forwarded),
-        }
+        self.ask(stack::forwarded)
     }
 
     pub fn show_children(
@@ -975,48 +818,23 @@ impl Reach {
         view: u64,
         children: Vec<ShownChild>,
     ) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::show_children(instance, editor, view, children)),
-            Self::Instance(stack) => stack.ask(|connection| {
-                stack::show_children(connection, instance, editor, view, children)
-            }),
-        }
+        self.ask(|connection| stack::show_children(connection, instance, editor, view, children))
     }
 
     pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::tell_editor(instance, editor, event)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::tell_editor(connection, instance, editor, event))
-            }
-        }
+        self.ask(|connection| stack::tell_editor(connection, instance, editor, event))
     }
 
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::show_panel(instance, editor, panel)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::show_panel(connection, instance, editor, panel))
-            }
-        }
+        self.ask(|connection| stack::show_panel(connection, instance, editor, panel))
     }
 
     pub fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::assign_size(instance, editor, size)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::assign_size(connection, instance, editor, size))
-            }
-        }
+        self.ask(|connection| stack::assign_size(connection, instance, editor, size))
     }
 
     pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
-        match self {
-            Self::Host => hosted(host::dock(instance, editor, updates)),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::dock(connection, instance, editor, updates))
-            }
-        }
+        self.ask(|connection| stack::dock(connection, instance, editor, updates))
     }
 }
 
@@ -1029,7 +847,7 @@ impl Reach {
 pub fn relay_settings(stack: &Stack) {
     for kind in [SettingsKind::Display, SettingsKind::Input] {
         // Its calls of the instance fail once it is let go of, which ends it.
-        let instance = Reach::Instance(stack.clone());
+        let instance = stack.clone();
         be_wasm_ops::guest::spawn(async move {
             let mut seen = 0;
             while let Ok(held) = instance.held_settings(kind, seen).await {
@@ -1053,7 +871,7 @@ pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(writes) = host::settings_writes().await {
             for kind in writes {
-                match reach().write_settings(kind.kind, kind.writes).await {
+                match reached(|stack| stack.write_settings(kind.kind, kind.writes)).await {
                     Ok(Ok(())) => {}
                     Ok(Err(why)) | Err(why) => refused(why),
                 }
@@ -1073,8 +891,11 @@ pub fn relay_push() {
         while let Ok(asks) = host::push_asks().await {
             for ask in asks {
                 be_wasm_ops::guest::spawn(async move {
-                    until_in_step(|_| matches!(reach(), Reach::Instance(_))).await;
-                    let answer = push(&reach(), ask.ask).await;
+                    until_in_step(|_| reach().is_some()).await;
+                    let answer = match reach() {
+                        Some(stack) => push(&stack, ask.ask).await,
+                        None => unreachable!("the root reaches an instance once it reached one"),
+                    };
                     // A host that stopped hears nothing more.
                     let _ = host::answer_push(ask.id, answer).await;
                 });
@@ -1096,12 +917,7 @@ pub fn relay_push_sync() {
     };
     let mut connected = false;
     follow(
-        |reach, seen| match reach {
-            Reach::Instance(stack) => {
-                Some(stack.ask(|connection| stack::in_step(connection, seen)))
-            }
-            Reach::Host => None,
-        },
+        |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |in_step| in_step.generation,
         move |heard| match heard {
             Heard::Reached(_) => connected = false,
@@ -1116,10 +932,7 @@ pub fn relay_push_sync() {
     );
     let mut accounts = None;
     follow(
-        |reach, seen| match reach {
-            Reach::Instance(_) => Some(reach.core(seen)),
-            Reach::Host => None,
-        },
+        |stack, seen| Some(stack.core(seen)),
         |core| core.generation,
         move |heard| match heard {
             Heard::Reached(_) => accounts = None,
@@ -1135,17 +948,9 @@ pub fn relay_push_sync() {
     );
 }
 
-/// How the stack `reach` answers a push ask of the host's.
-async fn push(reach: &Reach, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root_api::PushAnswer {
+/// How the stack's instance `stack` answers a push ask of the host's.
+async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root_api::PushAnswer {
     use be_wasm_root_api::{PushAnswer, PushAskKind};
-    const NONE: &str = "the root reaches no block stack's instance";
-    let Reach::Instance(stack) = reach else {
-        return match ask {
-            PushAskKind::Key => PushAnswer::Key(Err(NONE.to_owned())),
-            PushAskKind::Open(_) => PushAnswer::Shown(None),
-            _ => PushAnswer::Done(Err(NONE.to_owned())),
-        };
-    };
     let flat = |answer: Result<Result<(), String>, String>| answer.and_then(|done| done);
     match ask {
         PushAskKind::Key => PushAnswer::Key(stack.ask(stack::push_key).await.and_then(|key| key)),
@@ -1206,14 +1011,14 @@ pub fn relay_lifecycle() {
                     Lifecycle::Background | Lifecycle::Foreground => {}
                 }
                 // An instance gone hears nothing more; the next one reached hears what comes.
-                let _ = reach().lifecycle(change).await;
+                let _ = reached(|stack| stack.lifecycle(change)).await;
             }
         }
     });
 }
 
 /// Answers `be3:root`'s `stack-state.in-step`, which every root built on be-sdk-root exports:
-/// which stack the root reaches and what drive waits on of its instance (`Reach::in_step`), once
+/// which stack the root reaches and what drive waits on of its instance (`Stack::in_step`), once
 /// it differs from the generation `seen`, the root's own counting, as a watch answers. One task
 /// relays it for the root's life, starting its watch afresh as the root reaches another stack; an
 /// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
@@ -1294,20 +1099,14 @@ fn publish_in_step(instance: Option<InStep>) {
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change (`follow`): none while it reaches its host, which reads its own stack
-/// itself.
+/// publishing each change (`follow`): none while it reaches no instance yet.
 fn relay_in_step() {
     follow(
-        |reach, seen| match reach {
-            Reach::Host => None,
-            Reach::Instance(stack) => {
-                Some(stack.ask(|connection| stack::in_step(connection, seen)))
-            }
-        },
+        |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |said| said.generation,
         |heard| match heard {
-            Heard::Reached(Reach::Host) => publish_in_step(None),
-            Heard::Reached(Reach::Instance(_)) => {}
+            Heard::Reached(None) => publish_in_step(None),
+            Heard::Reached(Some(_)) => {}
             Heard::Said(said) => publish_in_step(Some(said)),
             Heard::Failed(why) => publish_in_step(Some(InStep {
                 generation: 0,
@@ -1329,8 +1128,9 @@ fn relay_in_step() {
 
 /// What a watch `follow` follows heard of the stack the root reaches.
 pub enum Heard<T> {
-    /// The root reaches this stack from now on: what was heard of the last is over.
-    Reached(Reach),
+    /// The root reaches this instance from now on, or none yet: what was heard of the last is
+    /// over.
+    Reached(Option<Stack>),
     /// The watch's value, once it differs from the last heard.
     Said(T),
     /// The stack did not answer, and is not asked again until the root reaches another.
@@ -1340,11 +1140,10 @@ pub enum Heard<T> {
 /// Follows a watch of the stack the root reaches, for the root's life: `ask` asks it for the
 /// value once it differs from the generation `seen` (none where the stack has no such watch),
 /// `generation` reads a value's, and `heard` hears each, and each stack reached. It starts
-/// afresh, from generation 0, as the root reaches another stack (`InStepRelay::reach_epoch`), so
-/// a watch asked of the host before the root reached its instance does not wait on the host
-/// for good, and an answer of a stack no longer reached is never heard.
+/// afresh, from generation 0, as the root reaches another instance (`InStepRelay::reach_epoch`),
+/// waiting while it reaches none, so an answer of an instance no longer reached is never heard.
 pub fn follow<T: 'static>(
-    ask: impl Fn(&Reach, u64) -> Option<Answer<T>> + 'static,
+    ask: impl Fn(&Stack, u64) -> Option<Answer<T>> + 'static,
     generation: impl Fn(&T) -> u64 + 'static,
     mut heard: impl FnMut(Heard<T>) + 'static,
 ) {
@@ -1353,6 +1152,10 @@ pub fn follow<T: 'static>(
             let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
             let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
             heard(Heard::Reached(reach.clone()));
+            let Some(reach) = reach else {
+                changed().await;
+                continue;
+            };
             let mut seen = 0;
             loop {
                 let Some(mut asked) = ask(&reach, seen) else {
@@ -1385,7 +1188,7 @@ pub fn follow<T: 'static>(
     });
 }
 
-/// Does what the editors of the stack the root reaches asked to close (`Reach::editor_asks`), for
+/// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
 /// whose place the root lets go of. It starts afresh as the root reaches another stack, whose

@@ -12,16 +12,15 @@
 //! - `OwnSurface` is a surface of the root's own, which it draws on the host's device as an app
 //!   draws its screens and names in its layer list as `Surface::Root`, below, between or above
 //!   the screens it embeds.
-//! - `Embedded::spawn_block` embeds a block's editor its host opens and serves until the root
-//!   reaches the stack's instance
-//!   (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md): `be3:root`'s
-//!   `host.editor-of` names the app, `host.open-editor` opens the editor, and everything the app
-//!   sends under it the root forwards (`host.forward`) and relays what the host answers
-//!   (`host.forwarded`), as be-wasm-ops frames it never reads.
+//! - `Embedded::spawn_block` embeds a block's editor the stack's instance opens and serves
+//!   (decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): `be3:stack`'s
+//!   `editor-of` names the app, `stack.open-editor` opens the editor, and everything the app
+//!   sends under it the root forwards (`stack.forward`) and relays what the stack's instance answers
+//!   (`stack.forwarded`), as be-wasm-ops frames it never reads.
 //! - `Children` shows the block children the editors of an embedded app place: each is its
-//!   block's editor, opened by the host in the one app running its staged app
+//!   block's editor, opened by the stack's instance in the one app running its staged app
 //!   (`Embedded::open_editor`) and composited where it was placed, with its own children
-//!   likewise; the host tells each placer how they are (`host.show-children`).
+//!   likewise; the stack's instance tells each placer how they are (`stack.show-children`).
 //! - `Embedding` holds the `Embedded`s and `Windows`: what is routed to an app's screen reaches
 //!   the app as `AppCall::Input`, in the screen's points; what lands on the root's own surfaces
 //!   the root gets back. What its apps ask of their windows (a cursor shape, the pointer lock,
@@ -42,8 +41,8 @@
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
 //!
-//! An app it embeds copies through its host (`shell-message.copy`, which the root relays as its
-//! shell would) and has pastes read for it by the root: the paste shortcut routed to one of its
+//! An app it embeds copies through the stack's instance (`shell-message.copy`, which the root
+//! relays as its shell would) and has pastes read for it by the root: the paste shortcut routed to one of its
 //! screens, or a paste one of its editors asks for (`shell-message.paste`) while a screen of it
 //! has the keyboard, reads the clipboard through the root's own `host.paste` in the formats
 //! that screen's window takes (`Embedded::paste_shortcut`). What it brings reaches that screen
@@ -826,8 +825,8 @@ impl Embedding {
     /// (`Windows::take_dragged`): the view of an app's editor under the pointer that takes a
     /// drag (`Embedded::drop_site`) hears it there (`editor-event.drag`), with what the keys held
     /// make of a drop, and once the pointer is released over it, that it was dropped there; the
-    /// view it left, or that Escape put it down over, hears it left. Its host sends each what
-    /// the root tells it (`host.tell-editor`).
+    /// view it left, or that Escape put it down over, hears it left. The stack's instance sends each what
+    /// the root tells it (`stack.tell-editor`).
     fn carry(&mut self) {
         for dragged in self.windows.take_dragged() {
             let Some(carried) = self.carried.as_ref() else {
