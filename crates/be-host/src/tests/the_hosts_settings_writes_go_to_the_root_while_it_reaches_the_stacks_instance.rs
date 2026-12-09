@@ -23,7 +23,11 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
     assert_eq!(theme(&core), None, "the write waits for the root's frame");
     let mut handed = Vec::new();
     core.drain_display_writes(Some(&mut |writes| handed.push(writes)));
-    assert_eq!(theme(&core), None, "the host applies nothing it handed the root");
+    assert_eq!(
+        theme(&core),
+        None,
+        "the host applies nothing it handed the root"
+    );
     let [writes] = handed.as_slice() else {
         panic!("one write goes to the root, not {handed:?}");
     };

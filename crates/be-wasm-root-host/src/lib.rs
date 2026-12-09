@@ -1918,12 +1918,10 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::Closing { seen, reply } => {
-                match seen == self.closing.generation {
-                    true => self.closing_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.closing),
-                }
-            }
+            host::embed::Call::Closing { seen, reply } => match seen == self.closing.generation {
+                true => self.closing_watchers.push(reply),
+                false => reply.send(&mut self.connection, &self.closing),
+            },
             host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
                 true => self.close_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.close_asked),

@@ -1027,23 +1027,22 @@ pub fn executor<
 /// Defined by the stack's instance, which says them (`be3:stack`).
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
-    ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
-    MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview,
-    SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
+    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation,
+    InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole,
+    MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
+    RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea,
+    SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
+    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
+    ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
-    HostSettingsBlocks, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
-    LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
-    ThumbnailAnswer, ViewRect,
+    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostSettingsBlocks,
+    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
+    MemoryPoint, PowerAction, ProgramEditors, StatisticRow, ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;

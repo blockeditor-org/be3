@@ -11,11 +11,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
-    HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock, OpenedEditor, PushEndpoint,
-    PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
-    StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
+    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor,
+    HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
+    OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
+    SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
+    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -590,7 +591,11 @@ impl Stack {
             self.with_core(|core| core.ask_to_leave(block));
         }
         let mut held = self.0.relayed.borrow_mut();
-        held.extend(relayed.into_iter().filter(|app| !app.frames.is_empty() || app.broke.is_some()));
+        held.extend(
+            relayed
+                .into_iter()
+                .filter(|app| !app.frames.is_empty() || app.broke.is_some()),
+        );
         if held.is_empty() {
             return false;
         }

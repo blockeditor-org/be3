@@ -2783,11 +2783,12 @@ impl Children {
             return true;
         }
         self.shown.iter().any(|child| {
-            child
-                .editor
-                .nested
-                .borrow_mut()
-                .let_go_in(instance, editor, embedding, docks.as_deref_mut())
+            child.editor.nested.borrow_mut().let_go_in(
+                instance,
+                editor,
+                embedding,
+                docks.as_deref_mut(),
+            )
         })
     }
 

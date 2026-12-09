@@ -766,7 +766,12 @@ impl Root {
     /// protocol, for `why` (`host.forwarded`'s `broke`): it stops the app. If the root waited for
     /// what its host relays, it is stepped for it.
     pub fn relay_broken(&self, instance: u64, why: String) {
-        if self.shared.core.borrow_mut().relay(instance, Vec::new(), Some(why)) {
+        if self
+            .shared
+            .core
+            .borrow_mut()
+            .relay(instance, Vec::new(), Some(why))
+        {
             ring(self.shared.id);
         }
     }

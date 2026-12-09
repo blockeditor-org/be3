@@ -11,7 +11,11 @@ fn an_editor_closes_what_it_placed_and_the_shell_any_preferring_one_nothing_plac
 
     assert_eq!(closed(canvas), Some(on_canvas), "what it placed");
     assert_eq!(closed(shell), Some(tab), "the shell's own tab first");
-    assert_eq!(closed(on_canvas), None, "an editor that placed none of them closes none");
+    assert_eq!(
+        closed(on_canvas),
+        None,
+        "an editor that placed none of them closes none"
+    );
     assert_eq!(
         closed_by(shell, Some(shell), &'b', [(on_canvas, 'b')], placer_of),
         Some(on_canvas),

@@ -319,12 +319,12 @@ impl StackEditors {
             asking.set(asking.get() + 1);
             be_wasm_ops::guest::spawn(async move {
                 let answer = match asked {
-                    Asked::PickFile(filter) => {
-                        Some(services::pick_file(instance, app, be_sdk_api::ops::encode(&filter)).await)
-                    }
-                    Asked::SaveFile(file) => {
-                        Some(services::save_file(instance, app, be_sdk_api::ops::encode(&file)).await)
-                    }
+                    Asked::PickFile(filter) => Some(
+                        services::pick_file(instance, app, be_sdk_api::ops::encode(&filter)).await,
+                    ),
+                    Asked::SaveFile(file) => Some(
+                        services::save_file(instance, app, be_sdk_api::ops::encode(&file)).await,
+                    ),
                     Asked::OpenLink(url) => {
                         let _ = services::open_link(instance, app, url).await;
                         None

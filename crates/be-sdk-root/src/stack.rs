@@ -21,10 +21,10 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep, OpenedEditor,
-    RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
-    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
-    stack::embed as stack,
+    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
+    SettingsWrite, Shown, ShownChild, ShownNotices, StartConfig, ViewSize,
+    services::embed::Call as services_call, stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).

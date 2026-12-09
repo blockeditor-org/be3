@@ -1897,8 +1897,7 @@ pub fn escrow_warning() -> Option<String> {
 }
 
 pub fn status() -> Status {
-    let Some((shared, pending)) =
-        with_stack(|stack| (stack.view(), stack.pending_changes()))
+    let Some((shared, pending)) = with_stack(|stack| (stack.view(), stack.pending_changes()))
     else {
         return Status::default();
     };

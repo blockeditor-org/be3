@@ -1,6 +1,6 @@
 use be_wasm_root_api::{
-    AccountRow, CoreCommand, CoreView, CoreWait, HostView, HostedBlock, Refusal,
-    SetAside, UnsentEdit,
+    AccountRow, CoreCommand, CoreView, CoreWait, HostView, HostedBlock, Refusal, SetAside,
+    UnsentEdit,
 };
 
 use super::*;

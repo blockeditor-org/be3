@@ -8,11 +8,7 @@ struct AboutHost
 
 struct CoreFailure
   1 message
-  2 unsaved
-
-enum DiscardReason
-  1 SwitchOrganization
-  2 Close
+  2 retired unsaved
 
 struct DisplayQuestion
   1 round
@@ -84,9 +80,15 @@ struct HostBlockNamesArgs
 struct HostBlockTypesArgs
   1 seen
 
+struct HostCloseAskedArgs
+  1 seen
+
 struct HostCloseEditorArgs
   1 instance
   2 editor
+
+struct HostClosingArgs
+  1 seen
 
 enum HostCommand
   1 retired OpenSignInPage
@@ -97,9 +99,9 @@ enum HostCommand
   6 retired NewSession
   7 retired UseProfile
   8 retired NewProfile
-  9 SwitchOrganization
-  10 ConfirmDiscard
-  11 CancelDiscard
+  9 retired SwitchOrganization
+  10 retired ConfirmDiscard
+  11 retired CancelDiscard
   12 StopHosting
   13 Restart
   14 DeleteClientDatabase
@@ -281,7 +283,7 @@ struct HostView
   3 failure
   4 retired choosing_session
   5 retired sessions
-  6 discarding
+  6 retired discarding
   7 hosting
   8 retired showing
   9 about
@@ -441,6 +443,8 @@ interface host
   53 save_file
   54 set_shell
   55 draws
+  56 close_asked
+  57 closing
 
 interface input
   1 deliver
