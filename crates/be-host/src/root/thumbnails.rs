@@ -116,4 +116,3 @@ fn offer(root: &Root, placer: u64, image: u64, rgba: &[u8], width: u32, height: 
     super::painting::keep_pixels(image, rgba, width, height);
     true
 }
-

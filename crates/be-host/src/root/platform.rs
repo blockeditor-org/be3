@@ -13,8 +13,7 @@ use be_host_base::notices;
 use be_host_runtime::nanos;
 use be_lib_ui_types::ClipItem;
 use be_wasm_root_api::{
-    AboutHost, CoreFailure, DisplayQuestion, HostCommand, HostView, Notice, SettingsKind,
-    StatisticRow,
+    AboutHost, CoreFailure, DisplayQuestion, HostView, Notice, SettingsKind, StatisticRow,
 };
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
@@ -22,7 +21,8 @@ use be_wasm_root_host::Root;
 use beui::Clip;
 use std::{cell::RefCell, rc::Rc};
 
-use crate::HostCore;
+use super::RootCore;
+use crate::host_platform::Platform as HostCore;
 
 /// What the root was last shown of the platform.
 #[derive(Default)]
@@ -228,46 +228,19 @@ pub(super) fn show_program_editors(
 /// (`host.open-page`), its commands of the host (`ask-host`) as be-host's own UI sends them
 /// (`UiCommand`), and the settings the host applies itself as the stack the root reaches holds
 /// them (`apply-settings`).
-pub(super) fn serve_host(core: &mut HostCore, root: &mut Root, context: &beui::native::Context) {
+pub(super) fn serve_host(core: &mut RootCore, root: &mut Root, context: &beui::native::Context) {
     for (page, sign_in) in root.take_pages() {
         core.open_root_page(&page, sign_in);
     }
     for command in root.take_host_commands() {
-        // The root asked the person about the changes not saved yet: the close it sends
-        // (`UiCommand::CloseApp`) asks the login session's power still, but not again about
-        // them (`closing::close_answer`).
-        if command == HostCommand::Close {
-            core.discard_answered = true;
-        }
-        for command in host_command(command) {
-            core.command(context, command);
-        }
+        core.ask_host(context, command);
     }
+    let platform: &mut HostCore = core;
     for (kind, held) in root.take_applied_settings() {
         match kind {
-            SettingsKind::Display => core.display.apply_held(&core.host_state, held),
-            SettingsKind::Input => core.input.apply_held(&core.host_state, held),
+            SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
+            SettingsKind::Input => platform.input.apply_held(&platform.host_state, held),
         }
-    }
-}
-
-/// What be-host's own UI sends for the root's `command` of the host itself: what the root asks
-/// the person to confirm first, it asks and confirms in one.
-fn host_command(command: HostCommand) -> Vec<crate::ui::UiCommand> {
-    use crate::ui::UiCommand as Ui;
-    match command {
-        HostCommand::CycleTheme => vec![Ui::CycleTheme],
-        HostCommand::StopHosting(block) => vec![Ui::StopHosting(uuid::Uuid::from_bytes(block))],
-        HostCommand::Restart => vec![Ui::Restart],
-        HostCommand::DeleteClientDatabase => vec![
-            Ui::AskErrorAction(crate::ui::ErrorAction::DeleteClientDatabase),
-            Ui::ConfirmErrorAction,
-        ],
-        HostCommand::Exit => vec![Ui::Exit],
-        // Through `HostCore::close_requested`, which asks the login session's power: closing the
-        // window outright would exit without logging out.
-        HostCommand::Close => vec![Ui::CloseApp],
-        HostCommand::OpenInspector => vec![Ui::OpenInspector],
     }
 }
 

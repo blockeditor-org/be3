@@ -154,3 +154,61 @@ impl crate::HostCore {
         Ok((app, editor, opened))
     }
 }
+
+impl crate::HostCore {
+    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's as its own
+    /// Open browser does (`open_page`), any other as an app's link, which a notice offers where
+    /// the browser blocked it, and why it could not open one a notice says.
+    pub(super) fn open_root_page(&mut self, url: &str, sign_in: bool) {
+        if sign_in {
+            self.open_page(url);
+        } else if let Err(error) = be_host_base::platform::open_link(url) {
+            be_host_base::notices::report(error);
+        }
+    }
+
+    /// Does the root's command of the host itself (`ask-host`) as be-host's own UI sends it
+    /// (`UiCommand`).
+    pub(super) fn ask_host(
+        &mut self,
+        context: &beui::native::Context,
+        command: be_wasm_root_api::HostCommand,
+    ) {
+        // The root asked the person about the changes not saved yet: the close it sends
+        // (`UiCommand::CloseApp`) asks the login session's power still, but not again about
+        // them (`closing::close_answer`).
+        if command == be_wasm_root_api::HostCommand::Close {
+            self.discard_answered = true;
+        }
+        for command in host_command(command) {
+            self.command(context, command);
+        }
+    }
+
+    /// Dismisses the host's notice `id`, an account's on the server too.
+    pub(super) fn dismiss_notice(&mut self, id: u64) {
+        self.stack.dismiss_notice(id);
+    }
+}
+
+/// What be-host's own UI sends for the root's `command` of the host itself: what the root asks
+/// the person to confirm first, it asks and confirms in one.
+fn host_command(command: be_wasm_root_api::HostCommand) -> Vec<crate::ui::UiCommand> {
+    use crate::ui::UiCommand as Ui;
+    match command {
+        be_wasm_root_api::HostCommand::CycleTheme => vec![Ui::CycleTheme],
+        be_wasm_root_api::HostCommand::StopHosting(block) => {
+            vec![Ui::StopHosting(uuid::Uuid::from_bytes(block))]
+        }
+        be_wasm_root_api::HostCommand::Restart => vec![Ui::Restart],
+        be_wasm_root_api::HostCommand::DeleteClientDatabase => vec![
+            Ui::AskErrorAction(crate::ui::ErrorAction::DeleteClientDatabase),
+            Ui::ConfirmErrorAction,
+        ],
+        be_wasm_root_api::HostCommand::Exit => vec![Ui::Exit],
+        // Through `HostCore::close_requested`, which asks the login session's power: closing the
+        // window outright would exit without logging out.
+        be_wasm_root_api::HostCommand::Close => vec![Ui::CloseApp],
+        be_wasm_root_api::HostCommand::OpenInspector => vec![Ui::OpenInspector],
+    }
+}

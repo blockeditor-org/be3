@@ -4,7 +4,7 @@ use super::*;
 fn a_crash_report_does_not_leave_a_dev_run_busy() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
     let mut core = HostCore::with_state(
-        state,
+        host_platform::Platform::new(state),
         AccountStore::open(":memory:").expect("the accounts open"),
     )
     .expect("the app starts");

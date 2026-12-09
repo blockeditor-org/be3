@@ -392,9 +392,6 @@ impl beui::native::painting::Paints for Painted {
                 Some((layer.clone(), Cow::Borrowed(painting)))
             })
             .collect();
-        Some(beui_root_painting::compose(
-            &painted,
-            super::painting::kept,
-        ))
+        Some(beui_root_painting::compose(&painted, super::painting::kept))
     }
 }
