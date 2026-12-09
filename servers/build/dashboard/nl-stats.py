@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS journal_position (
 """
 
 WORKER_UNIT = "bb-worker.service"
+# How often, following bb-worker's log, what it counted is written.
+SAVE_EVERY = 5.0
 # In an ExecuteResponse bb-worker logs: the RequestMetadata's invocation and the POSIXResourceUsage's times, which
 # protobuf's JSON leaves out when zero.
 INVOCATION = re.compile(r'"toolInvocationId":"([0-9a-f-]{36})"')
@@ -188,8 +190,9 @@ def count_executions(follow):
     if follow:
         command.append("--follow")
     batch, cursor = {}, None
-    # Following, each action is stored as it comes; catching up, in batches.
-    batch_size = 1 if follow else 2000
+    # Catching up, in batches; following, every few seconds, so the dashboard's reads seldom wait on a write.
+    batch_size = 2000
+    saved = time.monotonic()
     pending = 0
 
     def save():
@@ -220,9 +223,10 @@ def count_executions(follow):
             batch[build] = (cpu_total + cpu, slot_total + slot, count + 1)
             cursor = entry["__CURSOR"]
             pending += 1
-            if pending >= batch_size:
+            if pending >= batch_size or (follow and time.monotonic() - saved >= SAVE_EVERY):
                 save()
                 pending = 0
+                saved = time.monotonic()
         if batch:
             save()
 

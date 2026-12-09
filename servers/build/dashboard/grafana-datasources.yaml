@@ -14,3 +14,6 @@ datasources:
     type: frser-sqlite-datasource
     jsonData:
       path: /var/lib/nl-stats/builds.db
+      # Read-only, as the plugin's default is, and waiting up to 10 s for nl-stats.py's writes instead of failing a
+      # panel with SQLITE_BUSY.
+      pathOptions: "_pragma=query_only(1)&_pragma=busy_timeout(10000)"
