@@ -149,7 +149,7 @@ fn start(module: &[u8]) -> Root {
     Root::start(
         app,
         Box::new(staged),
-        Some((device, queue)),
+        Some(be_wasm_host::Display::ready(device, queue)),
         be_wasm_host::Clock::default(),
     )
     .expect("the root starts")
@@ -174,7 +174,7 @@ fn embedding_unpaced() -> Root {
     Root::start(
         app,
         Box::new(staged),
-        Some((device, queue)),
+        Some(be_wasm_host::Display::ready(device, queue)),
         be_wasm_host::Clock::default(),
     )
     .expect("the root starts")

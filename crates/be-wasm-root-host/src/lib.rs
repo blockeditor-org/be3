@@ -1249,6 +1249,20 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.lock_powers)
     }
 
+    /// Steps the root, and serves what it asks, until it waits on what has not come: what it
+    /// does as it starts goes out with no frame asked, as before its host's window exists.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn prepare(&mut self) -> Result<(), String> {
+        self.guest.step()?;
+        self.received()?;
+        loop {
+            self.serve();
+            if !self.step()? {
+                return Ok(());
+            }
+        }
+    }
+
     /// Asks the root for a frame for `request`, drawn by `deadline`, or says why the root drew
     /// nothing since it stopped.
     fn begin(&mut self, request: FrameRequest, deadline: Instant) -> Result<(), String> {

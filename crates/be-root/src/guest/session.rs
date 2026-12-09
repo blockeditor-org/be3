@@ -320,12 +320,16 @@ impl Root {
     }
 
     /// Starts the apps its host says were in use last time (`host.warm-apps`) ahead of their
-    /// first use, as be-host warmed them: each links on its own thread while the workspace
-    /// loads, and idles in the pool until an editor of it opens (`be_sdk_root::warm_app`).
+    /// first use, as be-host warmed them: each links on its own thread while the window opens
+    /// and the workspace loads, and idles in the pool until an editor of it opens
+    /// (`be_sdk_root::warm_app`). They are told the host's fonts, which it asks for first.
     pub(super) async fn warm_apps(self) {
         let Ok(apps) = host::warm_apps().await else {
             return;
         };
+        if apps.is_empty() || self.load_fonts().await.is_err() {
+            return;
+        }
         let spawning = self.spawning();
         let mut embedding = self.embedding.borrow_mut();
         for app in apps {

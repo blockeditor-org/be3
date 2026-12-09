@@ -7,6 +7,7 @@
 mod cache;
 pub mod capabilities;
 mod clock;
+mod display;
 mod dylink;
 pub(crate) mod engine;
 mod gauge;
@@ -52,6 +53,7 @@ pub use be_wasm_dylink::library_file_name;
 pub use be_wasm_gpu_host::{Imports, copy_texture};
 pub use cache::{cache_code_in, persist};
 pub use clock::Clock;
+pub use display::Display;
 pub use engine::keep_compiled;
 pub use gauge::memories;
 pub use interrupt::Interrupter;
@@ -127,10 +129,16 @@ impl Host {
         Self::with(Devices::Given(device, queue), Flavor::App)
     }
 
-    pub fn awaiting(
-        device: impl Fn() -> Result<(wgpu::Device, wgpu::Queue), String> + Send + Sync + 'static,
-    ) -> Result<Self, String> {
-        Self::with(Devices::Awaited(Arc::new(device)), Flavor::App)
+    /// A host whose apps draw on `display`: at once if it is connected, else once an app
+    /// reaches the gpu, which waits on its own thread until it is.
+    pub fn drawing(display: Display) -> Result<Self, String> {
+        match display.device() {
+            Some((device, queue)) => Self::new(device, queue),
+            None => Self::with(
+                Devices::Awaited(Arc::new(move || display.wait())),
+                Flavor::App,
+            ),
+        }
     }
 
     pub fn on_demand(

@@ -1,0 +1,67 @@
+//! The device the apps a host loads draw on, which may come after they load: a host starts its
+//! apps before its window, and the GPU with it, exist (decisions/host_startup_overlaps_app_loading.md).
+
+use std::sync::{Arc, Condvar, Mutex};
+
+/// The host's device as the apps it loads draw on it (`Host::drawing`): given now
+/// (`Display::ready`), or once the window that has it exists (`Display::pending`, `connect`).
+/// An app that reaches the gpu before then waits on its own thread until it is connected, or
+/// is told why there is none (`fail`). Clones share the one device.
+#[derive(Clone, Default)]
+pub struct Display(Arc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    device: Mutex<Option<Result<(wgpu::Device, wgpu::Queue), String>>>,
+    connected: Condvar,
+}
+
+impl Display {
+    /// A display on `device`, which apps draw on at once.
+    pub fn ready(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let display = Self::pending();
+        display.connect(device, queue);
+        display
+    }
+
+    /// A display whose device comes later (`connect`).
+    pub fn pending() -> Self {
+        Self::default()
+    }
+
+    /// Gives it `device`, which the apps waiting on it then draw on. A display already
+    /// connected, or failed, keeps what it had.
+    pub fn connect(&self, device: wgpu::Device, queue: wgpu::Queue) {
+        self.settle(Ok((device, queue)));
+    }
+
+    /// Says it has no device, for `why`: each app that reaches the gpu is told so.
+    pub fn fail(&self, why: String) {
+        self.settle(Err(why));
+    }
+
+    fn settle(&self, device: Result<(wgpu::Device, wgpu::Queue), String>) {
+        let mut held = self.0.device.lock().unwrap_or_else(|held| held.into_inner());
+        if held.is_none() {
+            *held = Some(device);
+            self.0.connected.notify_all();
+        }
+    }
+
+    /// Its device, if it was connected yet.
+    pub fn device(&self) -> Option<(wgpu::Device, wgpu::Queue)> {
+        let held = self.0.device.lock().unwrap_or_else(|held| held.into_inner());
+        held.as_ref().and_then(|device| device.as_ref().ok().cloned())
+    }
+
+    /// Its device, waiting until it is connected, or why it has none.
+    pub(crate) fn wait(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
+        let held = self.0.device.lock().unwrap_or_else(|held| held.into_inner());
+        let held = self
+            .0
+            .connected
+            .wait_while(held, |device| device.is_none())
+            .unwrap_or_else(|held| held.into_inner());
+        held.clone().expect("connected")
+    }
+}

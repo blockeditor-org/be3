@@ -151,6 +151,8 @@ fn start(
     });
     let origin = be_wasm_host::Clock::origin();
     beui::reactive::pin_wall_clock(Some((origin, seams.wall)));
+    // As be-host's window does, before the window's setup (`root::run`).
+    shell.start_before_window();
     let mut stepped = crate::root::headless(shell, seams.window, seams.screen, Some(origin));
     stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();
