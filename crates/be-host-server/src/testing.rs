@@ -170,6 +170,8 @@ impl Server {
     pub fn with(options: Options) -> Self {
         let directory = std::env::temp_dir().join(format!("be3-test-server-{}", Uuid::new_v4()));
         let mut config = crate::embedded_config(options.push);
+        // A device may begin a browser sign-in, which waits for a browser no test opens.
+        config.allow_login = true;
         if let Some(burst) = options.host_message_burst {
             config.host_message_burst = burst;
         }

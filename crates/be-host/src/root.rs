@@ -1551,6 +1551,10 @@ impl beui::native::Program for RootShell {
         Some(self.stack_running())
     }
 
+    fn opened(&self) -> Option<Vec<String>> {
+        be_host_base::platform::opened_pages()
+    }
+
     /// The topmost of the root's layers under `at` in its last layer list, and each that placed
     /// it, innermost first: where each shows in the window and its surface. It reads the layers
     /// alone, not the claims, cameras and captures the root's router also weighs.

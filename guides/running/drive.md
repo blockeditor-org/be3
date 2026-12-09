@@ -143,6 +143,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `running` lists what the program runs (`Program::running`): under be-host's root, each editor
   the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
   which a test reads to see an editor closed or which editors share an app.
+- `opened` lists the pages the program was asked to open in a browser (a browser sign-in's, an
+  app's link), which a test's in-process be-host keeps rather than opens
+  (`be_host_base::platform::keep_opened_pages`).
 
 ## Targets
 

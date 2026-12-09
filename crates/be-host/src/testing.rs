@@ -60,6 +60,7 @@ struct Gone(u64);
 impl Drop for Gone {
     fn drop(&mut self) {
         be_host_base::host::forget(self.0);
+        be_host_base::platform::forget_opened_pages(self.0);
         be_host_base::watches::forget();
         be_host_base::shell::enter(be_host_base::shell::PROCESS);
         RUNNING.with(|running| running.set(false));
@@ -117,6 +118,8 @@ fn start(
     let shell = be_host_base::shell::fresh();
     be_host_base::shell::enter(shell);
     let gone = Gone(shell);
+    // The pages it is asked to open are kept for drive's `opened`, not opened in a browser.
+    be_host_base::platform::keep_opened_pages();
     // As be-host's `main` does: watches and other standing ops never hold up settle.
     be_host_base::ops::install_op_kinds();
     let mut core =
