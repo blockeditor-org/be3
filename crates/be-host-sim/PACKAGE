@@ -34,6 +34,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },
@@ -57,6 +58,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },
@@ -80,6 +82,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },
@@ -103,6 +106,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },
@@ -126,6 +130,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },
@@ -149,6 +154,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },
@@ -172,6 +178,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
+                "//crates/be-sdk-root:be-sdk-root",
             ],
             "test_features": [],
         },

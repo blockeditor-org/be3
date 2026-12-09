@@ -20,6 +20,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }
 
 [dev-dependencies]
+be-sdk-root = { path = "../be-sdk-root" }
 be-sdk-root-testing = { path = "../be-sdk-root-testing" }
 
 [lints]
