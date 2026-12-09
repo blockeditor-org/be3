@@ -632,6 +632,26 @@ impl Embedded {
             .collect()
     }
 
+    /// The layers of the windows it opened that ask for the keyboard
+    /// (`window-requests.wants-keyboard`), as its last layouts said, bottom first.
+    pub fn windows_wanting_keyboard(&self) -> Vec<LayerId> {
+        let screens: Vec<ScreenId> = self
+            .state
+            .borrow()
+            .floating
+            .iter()
+            .map(|window| window.screen)
+            .collect();
+        screens
+            .into_iter()
+            .filter(|screen| {
+                self.screen_window(*screen)
+                    .is_some_and(|(_, requests)| requests.wants_keyboard)
+            })
+            .map(|screen| self.layer_id(screen))
+            .collect()
+    }
+
     /// What the app paints its screens with now, as it answers a host's `paintings` for its
     /// tests (be-sdk-api's `ScreenPaintings`, encoded): none for an app that does not run, or
     /// that the root let go of, even while it waits for the answer (`let_go`).

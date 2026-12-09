@@ -155,6 +155,10 @@ pub struct Embedding {
     /// The anchored views that ask for the keyboard (`anchored-placement.keyboard`), while
     /// their apps keep them open.
     keyed: Vec<Keyed>,
+    /// The windows apps opened that ask for the keyboard and were given it, each in its window
+    /// with the layer that had it before, which takes it back once the window no longer asks
+    /// (`key_windows`).
+    wanting: Vec<(Option<u64>, LayerId, Option<LayerId>)>,
     /// The trees of the root's own surfaces, by surface, with the serial of the surface each
     /// is of, as `describe` last grafted them.
     own_trees: be_lib_stable_hash::HashMap<u32, (u64, be_sdk_app_host::accessibility::Graft)>,
@@ -278,6 +282,7 @@ impl Embedding {
             dropped: Vec::new(),
             pointers: Vec::new(),
             keyed: Vec::new(),
+            wanting: Vec::new(),
             own_trees: Default::default(),
             grafted: Default::default(),
             host_input: Vec::new(),
@@ -720,6 +725,48 @@ impl Embedding {
                 }
             }
         }
+    }
+
+    /// Gives the keyboard to each window an app opened that asks for it
+    /// (`window-requests.wants-keyboard`, a settings window, a dialog) once it shows, the
+    /// latest to ask taking it, as be-host's own UI has a view that wants the keyboard take it;
+    /// once one no longer asks or goes, the layer that had the keyboard before takes it back,
+    /// if nothing has it then. Answers what the root's own surfaces hear of it.
+    fn key_windows(&mut self) -> Vec<Delivery> {
+        let asking: Vec<LayerId> = self
+            .apps
+            .iter()
+            .flat_map(Embedded::windows_wanting_keyboard)
+            .collect();
+        let mut told = Vec::new();
+        for (window, layer, before) in std::mem::take(&mut self.wanting) {
+            if asking.contains(&layer) && self.windows.layer(window, layer).is_some() {
+                self.wanting.push((window, layer, before));
+                continue;
+            }
+            let lost = self
+                .windows
+                .focused(window)
+                .is_none_or(|focused| focused.id == layer);
+            if lost
+                && let Some(before) =
+                    before.filter(|before| self.windows.layer(window, *before).is_some())
+            {
+                told.extend(self.windows.focus(window, Some(before)));
+            }
+        }
+        for layer in asking {
+            if self.wanting.iter().any(|(_, held, _)| *held == layer) {
+                continue;
+            }
+            let Some(window) = self.windows.window_of(layer) else {
+                continue;
+            };
+            let before = self.windows.focused(window).map(|focused| focused.id);
+            self.wanting.push((window, layer, before));
+            told.extend(self.windows.focus(window, Some(layer)));
+        }
+        told
     }
 
     /// Gives the keyboard as the anchored views that ask for it open and close, as be-host does
@@ -1547,6 +1594,7 @@ impl Embedding {
         told.extend(self.lift());
         self.carry();
         told.extend(self.key_anchored());
+        told.extend(self.key_windows());
         self.follow_interceptor();
         let apps = &self.apps;
         told.extend(self.windows.lock(|layer| {
