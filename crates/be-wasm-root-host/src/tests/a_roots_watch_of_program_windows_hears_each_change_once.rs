@@ -51,7 +51,11 @@ fn a_roots_watch_of_program_windows_hears_each_change_once() {
 
     woken.store(0, Ordering::Relaxed);
     root.show_windows(Vec::new());
-    assert_eq!(woken.load(Ordering::Relaxed), 0, "the same windows wake no one");
+    assert_eq!(
+        woken.load(Ordering::Relaxed),
+        0,
+        "the same windows wake no one"
+    );
     assert_eq!(heard(&mut root), (1.0, 0.0), "nor answer the watch");
 
     root.show_windows(vec![program_window(7, "Terminal")]);
@@ -60,12 +64,20 @@ fn a_roots_watch_of_program_windows_hears_each_change_once() {
         1,
         "a change answers the watch waiting on it, which wakes the root's host"
     );
-    assert_eq!(heard(&mut root), (2.0, 1.0), "the watch hears the change once");
+    assert_eq!(
+        heard(&mut root),
+        (2.0, 1.0),
+        "the watch hears the change once"
+    );
 
     woken.store(0, Ordering::Relaxed);
     root.show_windows(vec![program_window(7, "Terminal")]);
     assert_eq!(woken.load(Ordering::Relaxed), 0);
-    assert_eq!(heard(&mut root), (2.0, 1.0), "the same window again is no change");
+    assert_eq!(
+        heard(&mut root),
+        (2.0, 1.0),
+        "the same window again is no change"
+    );
 
     root.show_windows(vec![program_window(7, "Terminal: ~/src")]);
     assert_eq!(

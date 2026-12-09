@@ -835,19 +835,22 @@ impl Embedded {
 
     /// The program window `editor` placed as its child `child` (`ChildContent::Window`), if it
     /// placed one so.
-    pub(crate) fn placed_window(&self, editor: EditorInstanceId, child: be_sdk_api::ChildId) -> Option<u64> {
+    pub(crate) fn placed_window(
+        &self,
+        editor: EditorInstanceId,
+        child: be_sdk_api::ChildId,
+    ) -> Option<u64> {
         let state = self.state.borrow();
         let placements = state
             .placed
             .iter()
             .find(|placements| placements.instance == editor)?;
-        placements
-            .children
-            .iter()
-            .find_map(|placed| match (placed.child == child, &placed.content) {
+        placements.children.iter().find_map(|placed| {
+            match (placed.child == child, &placed.content) {
                 (true, be_sdk_api::ChildContent::Window(window)) => Some(window.0),
                 _ => None,
-            })
+            }
+        })
     }
 
     /// What its editors told the shell around them that the root acts on since the last call, in

@@ -2024,8 +2024,8 @@ impl Children {
                     // (`host.close-window`), as be-host closes one for its shell alone; a close
                     // of any other child is nothing yet.
                     ShellMessage::CloseChild(child) => {
-                        let by_shell = app.instance() == parent.instance()
-                            && self.placer_of(editor).is_none();
+                        let by_shell =
+                            app.instance() == parent.instance() && self.placer_of(editor).is_none();
                         if by_shell && let Some(window) = app.placed_window(editor, child) {
                             be_wasm_ops::guest::spawn(async move {
                                 // A host that stopped answering stops the root too.
