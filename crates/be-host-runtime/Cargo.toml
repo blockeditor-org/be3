@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 be-wasm-panic = { path = "../be-wasm-panic" }
-be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
@@ -16,11 +15,10 @@ be-block-graph = { path = "../be-block-graph" }
 # on the components (decisions/beui_facade_excludes_the_engine.md).
 beui = { path = "../beui-documents", package = "beui-documents" }
 beui-font-skrifa = { path = "../beui-font-skrifa" }
-beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
+be-host-audio = { path = "../be-host-audio" }
 be-host-base = { path = "../be-host-base" }
 be-host-blocks = { path = "../be-host-blocks" }
 be-host-stack = { path = "../be-host-stack" }
-be-lib-layers = { path = "../be-lib-layers" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
@@ -29,17 +27,6 @@ be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
-image = { workspace = true, features = [
-    "bmp",
-    "gif",
-    "ico",
-    "jpeg",
-    "png",
-    "pnm",
-    "tga",
-    "tiff",
-    "webp",
-] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
@@ -50,8 +37,6 @@ wgpu.workspace = true
 # browser. The browser runs the same wasm in a worker of its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-wasm-host = { path = "../be-wasm-host" }
-be-wasm-root-api = { path = "../be-wasm-root-api" }
-be-wasm-root-host = { path = "../be-wasm-root-host" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys.workspace = true

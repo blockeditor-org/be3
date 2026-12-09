@@ -254,9 +254,9 @@ impl SimHost {
         let granted = seams.directory().join("granted");
         std::fs::create_dir_all(&granted)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
-        let root = be_host_runtime::start_root(
+        let root = be_host::start_root(
             app,
-            be_host_runtime::RootStart {
+            be_host::RootStart {
                 // A stand-in for the host's device, which takes their work and draws nothing:
                 // what the root and its apps paint is asked of them.
                 display: Some({
@@ -295,7 +295,7 @@ impl SimHost {
         self.now += FRAME;
         self.root.hold_clock(Some(self.base + self.now));
         self.seams.rounds.polled().advance_to(self.now);
-        let nanos = be_host_runtime::nanos;
+        let nanos = be_host::nanos;
         let wall = WALL + self.now;
         let done = self.root.frame(
             FrameRequest {

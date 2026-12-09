@@ -55,14 +55,21 @@ be-block-protocol = { path = "../be-block-protocol" }
 be-block-session = { path = "../be-block-session" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }
-be-host-desktop = { path = "../be-host-desktop" }
+# The sound of the apps the root embeds (src/root/audio.rs).
 be-host-audio = { path = "../be-host-audio" }
+be-host-desktop = { path = "../be-host-desktop" }
 be-host-blocks = { path = "../be-host-blocks" }
 be-host-core = { path = "../be-host-core" }
-be-host-runtime = { path = "../be-host-runtime" }
 be-host-stack = { path = "../be-host-stack" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
+# The root's staged apps and type modules, as its sandbox spawns them (src/root/start.rs).
+be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
+# The fonts the host bundles, which it tells its root.
+beui-font-skrifa = { path = "../beui-font-skrifa" }
+# A thumbnail's picture, kept as PNG (src/root/thumbnails/pictures.rs).
+image = { workspace = true, features = ["png"] }
 be-block-type-host = { path = "../be-block-type-host" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 futures-util = { workspace = true, features = ["default", "io"] }

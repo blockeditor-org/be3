@@ -1,7 +1,6 @@
 //! Runs the runtime with no beui: no window, no presenter and no gpu, stepping the apps when they
 //! wake rather than when a display asks for a frame (guides/apps/runtime.md, "Headless"). `be` runs
-//! host components this way; be-host, driven by beui, starts each frame the same way
-//! (`begin_host_frame`).
+//! host components this way.
 
 use std::{
     sync::{Arc, Condvar, Mutex, PoisonError},
@@ -11,9 +10,8 @@ use std::{
 use be_host_base::host::{self, Frame};
 
 /// Starts a host frame: what the block stack's worker handed over since the last one, then the
-/// frame's clock and the letters waiting for it. Every frame of the runtime begins here, under
-/// beui or headless.
-pub fn begin_host_frame(frame: Frame) {
+/// frame's clock and the letters waiting for it.
+fn begin_host_frame(frame: Frame) {
     #[cfg(not(target_arch = "wasm32"))]
     if frame.clock_stopped {
         be_host_stack::finish_commands(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);

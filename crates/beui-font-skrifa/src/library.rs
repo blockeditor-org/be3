@@ -103,6 +103,30 @@ impl FontSources {
         sources
     }
 
+    /// These sources as the whole set of fonts a host tells an app or a root (be3:ui's
+    /// `font-role`), each with the role its list names: what `of_faces` reads back.
+    pub fn to_fonts(&self) -> be_lib_ui_types::Fonts {
+        let faces = [
+            (FontRole::Text, &self.proportional),
+            (FontRole::Monospace, &self.monospace),
+            (FontRole::Fallback, &self.fallback),
+            (FontRole::Icons, &self.icons),
+        ]
+        .into_iter()
+        .flat_map(|(role, fonts)| {
+            fonts.iter().map(move |font| be_lib_ui_types::FontFace {
+                role,
+                index: font.index,
+                data: font.bytes.to_vec(),
+            })
+        })
+        .collect();
+        be_lib_ui_types::Fonts {
+            replace: true,
+            faces,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.proportional.is_empty()
             && self.monospace.is_empty()

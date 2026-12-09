@@ -242,7 +242,7 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
 - Resident is `RssAnon + RssFile + RssShmem` from `/proc/self/status`. Shared is mostly the `wl_shm`
   buffers of Wayland programs' windows, which their own processes count too.
 - An app's wasm memory never shrinks, so it is that app's peak heap
-  (`be_host_runtime::wasm_memories`, kept by be-wasm-host after each call into the guest).
+  (`be_wasm_host::memories`, kept by be-wasm-host after each call into the guest).
 - `malloc heap, free` is what glibc holds and has not given back (`mallinfo2`). If it grows
   while nothing leaks, the allocator is fragmenting, not leaking.
 - A leak shows as a line that keeps rising while the computer is idle, or that steps up at each
