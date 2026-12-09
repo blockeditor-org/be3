@@ -31,12 +31,6 @@ pub const NOTICE_HOLD: i64 = 7 * 86_400_000;
 /// records, not yet taken.
 pub const MAX_LETTERS_FROM_ONE: i64 = 16;
 
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64)
-}
-
 fn kind(letter: &Letter) -> &'static str {
     match letter {
         Letter::Notice(_) => "notice",
@@ -98,7 +92,7 @@ pub(crate) fn leave(
             from.map(|from| from.to_string()).unwrap_or_default(),
             kind(letter),
             encoded,
-            now()
+            crate::outside::current().system_milliseconds()
         ],
     )?;
     if let Letter::Notice(_) = letter {
@@ -108,7 +102,7 @@ pub(crate) fn leave(
                 AND id NOT IN (
                     SELECT id FROM mailbox WHERE account_id = ?1 AND kind = 'notice'
                     ORDER BY id DESC LIMIT ?2)",
-            params![to.to_string(), MAX_ACCOUNT_NOTICES, now() - NOTICE_HOLD],
+            params![to.to_string(), MAX_ACCOUNT_NOTICES, crate::outside::current().system_milliseconds() - NOTICE_HOLD],
         )?;
     }
     Ok(())
@@ -178,7 +172,7 @@ impl ServerStore {
             let Some((kind, created)) = found else {
                 return Ok(false);
             };
-            if kind == "notice" && created > now() - NOTICE_HOLD {
+            if kind == "notice" && created > crate::outside::current().system_milliseconds() - NOTICE_HOLD {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
                     "a notice stays on every device for its first week".into(),

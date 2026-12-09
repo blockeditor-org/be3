@@ -30,7 +30,7 @@ async fn a_closed_server_also_refuses_browser_registration_and_login() {
     }
     assert!(harness.mail.0.lock().unwrap().is_empty());
     // A right code, asked for while the server was open, signs nothing in once it is closed.
-    let attempt = crate::new_secret();
+    let attempt = crate::outside::Outside::SYSTEM.secret();
     let mailed = store
         .request_code(CodeRequest {
             purpose: CodePurpose::SignIn,

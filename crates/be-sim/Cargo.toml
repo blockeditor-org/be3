@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+tokio = { workspace = true, features = ["rt", "test-util", "time"] }
 
 [lints]
 workspace = true

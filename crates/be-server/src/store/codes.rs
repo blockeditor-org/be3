@@ -165,9 +165,7 @@ fn new_code() -> String {
     let limit = (256 / CODE_ALPHABET.len() * CODE_ALPHABET.len()) as u8;
     let mut code = String::with_capacity(CODE_LENGTH);
     while code.len() < CODE_LENGTH {
-        rand::rngs::OsRng
-            .try_fill_bytes(&mut bytes)
-            .expect("the operating system has entropy");
+        crate::outside::current().fill(&mut bytes);
         for byte in bytes.iter().filter(|byte| **byte < limit) {
             if code.len() < CODE_LENGTH {
                 code.push(CODE_ALPHABET[*byte as usize % CODE_ALPHABET.len()] as char);
@@ -241,7 +239,7 @@ pub(crate) fn make_account(
     email: Option<&str>,
     name: &str,
 ) -> Result<Uuid, ServerError> {
-    let account = Uuid::new_v4();
+    let account = crate::outside::current().uuid();
     database.execute(
         "INSERT INTO accounts (id, email, display_name) VALUES (?1, ?2, ?3)",
         params![account.to_string(), email, name],
@@ -330,7 +328,7 @@ pub(crate) fn add_email_identity(
 ) -> Result<(), ServerError> {
     database.execute(
         "INSERT INTO identities (id, account_id, kind, subject, created) VALUES (?1, ?2, 'email', ?3, ?4)",
-        params![Uuid::new_v4().to_string(), account, email, now()],
+        params![crate::outside::current().uuid().to_string(), account, email, now()],
     )?;
     Ok(())
 }
@@ -590,7 +588,7 @@ impl ServerStore {
         request: CodeRequest<'_>,
         config: crate::ServerConfig,
     ) -> Result<EnteredCode, ServerError> {
-        let attempt = crate::new_secret();
+        let attempt = crate::outside::current().secret();
         let address = request.address;
         let mailed = self
             .request_code(CodeRequest {

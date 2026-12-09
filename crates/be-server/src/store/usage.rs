@@ -300,7 +300,7 @@ impl ServerStore {
         // are written on the blocking pool, after the quota is reserved and outside the lock.
         // Should the write fail, the reservations stay unconfirmed until they are collected.
         let store = self.objects().clone();
-        let hashes = crate::store::blocking(move || {
+        let hashes = crate::store::blocking(self.outside(), move || {
             let hashes = store.put_many(&objects)?;
             store.sync()?;
             Ok(hashes)
@@ -361,7 +361,7 @@ impl ServerStore {
             return Ok(());
         }
         let store = self.objects().clone();
-        let arrived = crate::store::blocking(move || {
+        let arrived = crate::store::blocking(self.outside(), move || {
             let hashes: Vec<Hash> = unconfirmed.iter().map(|(hash, _)| *hash).collect();
             let mut arrived = Vec::new();
             for ((hash, bytes), length) in unconfirmed.iter().zip(store.len_many(&hashes)) {
@@ -423,7 +423,7 @@ impl ServerStore {
         let transaction = be_block_sqlite_schema::write_transaction(database)?;
         let payer = payer_of(&transaction, identity.account)?;
         let account = identity.account.to_string();
-        let now = be_block_commit::now_milliseconds();
+        let now = crate::outside::current().commit_milliseconds();
         let mut pending = 0;
         let mut new_to_organization = 0;
         let mut seen = BTreeSet::new();
@@ -515,7 +515,7 @@ impl ServerStore {
     /// starts. Answers how many objects it deleted.
     pub async fn collect_uploads(&self) -> Result<usize, ServerError> {
         let grace = i64::try_from(self.limits.upload_grace.as_millis()).unwrap_or(i64::MAX);
-        let cutoff = be_block_commit::now_milliseconds().saturating_sub(grace);
+        let cutoff = self.outside().commit_milliseconds().saturating_sub(grace);
         let mut deleted = self.collect_holds().await?;
         loop {
             let (freed, more) = self

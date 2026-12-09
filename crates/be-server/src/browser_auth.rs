@@ -44,11 +44,13 @@ pub(crate) struct Sessions {
     forms: Mutex<Bounded<Form>>,
     /// A new sign-in's interval (`ServerConfig::sign_in_poll_interval`).
     interval: Duration,
+    /// What codes and tokens are drawn from.
+    outside: crate::outside::Outside,
 }
 
 impl Default for Sessions {
     fn default() -> Self {
-        Self::polled_every(POLL_INTERVAL)
+        Self::polled_every(POLL_INTERVAL, crate::outside::Outside::SYSTEM)
     }
 }
 
@@ -227,7 +229,7 @@ fn invalid(message: &str) -> ServerError {
 }
 
 impl Sessions {
-    pub(crate) fn polled_every(interval: Duration) -> Self {
+    pub(crate) fn polled_every(interval: Duration, outside: crate::outside::Outside) -> Self {
         Self {
             pending: Mutex::new(Bounded::new(
                 LIMIT,
@@ -236,15 +238,16 @@ impl Sessions {
             )),
             forms: Mutex::new(Bounded::new(LIMIT, FORMS_PER_ADDRESS, FORMS_PER_NETWORK)),
             interval,
+            outside,
         }
     }
 
     /// Begins a browser sign-in from `address`: its code, its secret, the fewest seconds between
     /// polls and the seconds it lasts.
     pub(crate) fn begin(&self, address: IpAddr) -> (String, String, Duration, Duration) {
-        let random = Uuid::new_v4().simple().to_string();
+        let random = self.outside.uuid().simple().to_string();
         let code = format!("{}-{}-{}", &random[..4], &random[4..8], &random[8..12]);
-        let secret = crate::new_secret();
+        let secret = self.outside.secret();
         self.pending.lock().unwrap().insert(
             code.clone(),
             Pending {
@@ -310,7 +313,7 @@ impl Sessions {
         ceremony: Option<crate::passkeys::Ceremony>,
     ) -> String {
         let mut forms = self.forms.lock().unwrap();
-        let token = crate::new_secret();
+        let token = self.outside.secret();
         forms.insert(
             token.clone(),
             Form {
