@@ -281,7 +281,16 @@ pub struct Stepped<A: Program = Showing> {
     /// Whether each frame moves the stopped clock on by `FRAME_INTERVAL`; else only drive moves
     /// it (`clock_moved_by_drive_alone`).
     frames_move_clock: bool,
+    /// Whether frames the program asks for between commands run before the next command, as a
+    /// window's event loop runs them (`frames_between_commands`), and the wake count the last
+    /// frame began at.
+    between_commands: bool,
+    framed_wakes: u64,
 }
+
+/// How many frames run between two commands at most (`frames_between_commands`): a program
+/// that animates asks for one every frame.
+const BETWEEN_COMMANDS: usize = 16;
 
 /// What the last frame painted said, kept from every frame however it was painted.
 #[derive(Default)]
@@ -427,7 +436,17 @@ impl<A: Program + 'static> Stepped<A> {
             wakes,
             recording: Recording::default(),
             frames_move_clock: true,
+            between_commands: false,
+            framed_wakes: 0,
         }
+    }
+
+    /// Runs the frames the program asks for between commands before the next one, as a
+    /// window's event loop runs a frame when the program is woken or asks for one at once: a
+    /// program in process then takes in, before a command, what a thread of its own told it
+    /// meanwhile, as one in a process of its own does. drive's `step on` still holds them.
+    pub fn frames_between_commands(&mut self) {
+        self.between_commands = true;
     }
 
     /// Has the stopped clock move only as drive moves it, as drive's `clock stop` says (its
@@ -592,6 +611,7 @@ impl<A: Program + 'static> Stepped<A> {
 
     fn paint(&mut self) {
         self.painted = true;
+        self.framed_wakes = self.wakes.count();
         if self.frames_move_clock {
             self.runner.context().advance_clock(FRAME_INTERVAL);
         }
@@ -703,6 +723,14 @@ impl<A: Program + 'static> Stepped<A> {
         );
         if !self.painted {
             self.paint();
+        }
+        if self.between_commands {
+            for _ in 0..BETWEEN_COMMANDS {
+                if self.wakes.count() == self.framed_wakes && !self.seen.repaint {
+                    break;
+                }
+                self.paint();
+            }
         }
         let owned = words.iter().map(|word| (*word).to_owned()).collect();
         let answered = ask(&self.inbox, owned);
