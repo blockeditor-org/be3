@@ -347,3 +347,15 @@ stack's `closing`):
   answers the root's discard question and sees be-host exit.
 - `Root::stop_instance` is only used by a test: an end-to-end test of `relay_broken` needs the
   testing root to have the host open an editor. Done when: such a fixture, and `stop_instance` gone.
+
+## 67. Rounds
+
+Left from plans/a_deterministic_test_host.md's steps on rounds and the root under them (be-sim,
+be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
+- The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
+  an instance the root spawns from one of them runs unpaced. Done when: every call into the root
+  under `sim` is paced, with a test.
+- `Rounds::round() -> usize` and `Pacer::round() -> Result<bool, String>` share a name and mean
+  different things. Done when: one is renamed (the trait's to `step_round`, say).
+- `Stepped.joined` is recorded but read by nothing. Done when: read by Seeds, or removed.
+
