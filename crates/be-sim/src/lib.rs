@@ -49,22 +49,41 @@ impl Schedule {
         match self {
             Self::Canonical => 0,
             Self::Seeded(seed) => {
-                let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-                let named = seed
-                    .to_le_bytes()
-                    .into_iter()
-                    .chain(guest.bytes())
-                    .chain([0])
-                    .chain(method.bytes())
-                    .chain(call.to_le_bytes());
-                for byte in named {
-                    hash ^= u64::from(byte);
-                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-                }
-                u64::from(hash % 3 == 0)
+                u64::from(hash(seed, guest, method, call) % 3 == 0)
             }
         }
     }
+
+    /// How many rounds the `frame`th frame (from 1) of a spawner that steps between rounds may
+    /// run before its deadline passes: none on the canonical schedule; under a seed, none for
+    /// half the frames, by a hash of the seed and the frame's number, and one to three rounds
+    /// for the rest.
+    pub fn frame_rounds(self, frame: u64) -> Option<usize> {
+        match self {
+            Self::Canonical => None,
+            Self::Seeded(seed) => {
+                let hashed = hash(seed, "frame", "", frame);
+                (hashed % 2 == 0).then(|| 1 + (hashed / 2 % 3) as usize)
+            }
+        }
+    }
+}
+
+/// A hash of a seed and a stable name for a decision (FNV-1a), never a draw from one stream.
+fn hash(seed: u64, guest: &str, method: &str, call: u64) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let named = seed
+        .to_le_bytes()
+        .into_iter()
+        .chain(guest.bytes())
+        .chain([0])
+        .chain(method.bytes())
+        .chain(call.to_le_bytes());
+    for byte in named {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 /// How a round runs the steps it picked.
@@ -111,6 +130,10 @@ struct State {
     calls: std::collections::BTreeMap<(String, String), u64>,
     /// The holds the rounds made so far, asked for or seeded, in order (`Rounds::holds_made`).
     made: Vec<Hold>,
+    /// Whether what it holds lands within the frame that held it (`Pacer::hold_within_frame`).
+    within_frame: bool,
+    /// How many frames its spawners began (`Pacer::frame_rounds`), which seeds name each by.
+    frames: u64,
 }
 
 struct Guest {
@@ -149,6 +172,8 @@ impl Rounds {
                 holds: Vec::new(),
                 calls: std::collections::BTreeMap::new(),
                 made: Vec::new(),
+                within_frame: false,
+                frames: 0,
             }),
             changed: Condvar::new(),
             polled: Mutex::new(None),
@@ -187,6 +212,12 @@ impl Rounds {
     /// order: what a test holds (`Pacer::hold`) to make a seeded run's again.
     pub fn holds_made(&self) -> Vec<Hold> {
         self.0.lock().made.clone()
+    }
+
+    /// Whether what a step produced is held back to a later round.
+    pub fn holding(&self) -> bool {
+        let state = self.0.lock();
+        state.guests.iter().any(|guest| guest.holding(state.round))
     }
 
     /// Whether some guest has a step to run, or what a step produced is held back to a later
@@ -402,6 +433,50 @@ impl Pacer for Rounds {
 
     fn hold(&self, hold: Hold) -> Result<(), String> {
         self.0.lock().holds.push(hold);
+        Ok(())
+    }
+
+    fn frame_rounds(&self) -> Option<usize> {
+        let mut state = self.0.lock();
+        state.frames += 1;
+        match state.within_frame {
+            true => None,
+            false => state.schedule.frame_rounds(state.frames),
+        }
+    }
+
+    /// Within the frame, what is held is released now, at its end, with no step run for it:
+    /// it reaches the spawner before its next frame, as it would have had the hold been shorter
+    /// than the frame, and nothing else moves on sooner than the canonical schedule moves it.
+    fn frame_done(&self) -> Result<(), String> {
+        let wakes: Vec<Wake> = {
+            let mut state = self.0.lock();
+            if !state.within_frame {
+                return Ok(());
+            }
+            let round = state.round;
+            state
+                .guests
+                .iter_mut()
+                .filter(|guest| guest.holding(round))
+                .map(|guest| {
+                    for due in &mut guest.releases {
+                        *due = (*due).min(round);
+                    }
+                    Arc::clone(&guest.released_wake)
+                })
+                .collect()
+        };
+        self.0.changed.notify_all();
+        be_wasm_guest_host::bell::ring();
+        for wake in wakes {
+            wake();
+        }
+        Ok(())
+    }
+
+    fn hold_within_frame(&self, within: bool) -> Result<(), String> {
+        self.0.lock().within_frame = within;
         Ok(())
     }
 

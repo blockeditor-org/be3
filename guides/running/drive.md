@@ -328,6 +328,11 @@ The root holds back an app of its own the same way (`frame-request.held`).
 root path in process, `be_host::testing`): the CALLth call of METHOD (`package/interface#method`)
 the app APP starts reaches what it called ROUNDS rounds late, and what APP sends after it waits
 behind it (be-sim's `Hold`). A program that steps nothing in rounds refuses it.
+Under a seed a frame may also have a deadline in rounds, past which what is held lands in a later
+frame, as a slow thread's answer does natively. `drive holds within-frame` keeps what is held
+within the frame that held it instead (no frame has a deadline in rounds, and what a frame held is
+released as it ends), for a test that counts frames (be-sim-host's `Setup::within_frame`);
+`drive holds across-frames` turns it off.
 
 A driven program takes shortcuts a person never sees so that it settles sooner: be-host seals
 edits at once instead of after the usual pause (`Drive::hurried`). `drive hurry off` turns

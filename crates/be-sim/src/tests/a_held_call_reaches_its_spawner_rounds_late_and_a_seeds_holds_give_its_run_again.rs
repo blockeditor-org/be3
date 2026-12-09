@@ -1,44 +1,5 @@
 use super::*;
 
-/// The method the caller's calls are of, of no interface the test lists: named in hex.
-const METHOD: be_wasm_ops::MethodId = 0x7777;
-
-/// A guest that starts a call of `METHOD` in each step, its start among them.
-struct Caller(be_wasm_ops::OpId);
-
-impl Caller {
-    fn call(&mut self) -> Produced<Infallible> {
-        self.0 += 1;
-        let frame = be_wasm_ops::encode_frame(&be_wasm_ops::Frame::Start {
-            op: self.0,
-            parent: None,
-            method: METHOD,
-            args: Vec::new(),
-        });
-        Produced::sent(vec![frame], StepTime::default())
-    }
-}
-
-impl Runnable for Caller {
-    type Presented = Infallible;
-
-    fn start(&mut self) -> Result<Produced<Infallible>, String> {
-        Ok(self.call())
-    }
-
-    fn step(&mut self, _frames: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
-        Ok(self.call())
-    }
-
-    fn take_wake(&mut self) -> bool {
-        false
-    }
-
-    fn on_wake(&self, _wake: Wake) {}
-
-    fn stop(&mut self) {}
-}
-
 /// The rounds in which the spawner took each call of two callers asked for a step every round,
 /// by caller, with the holds the rounds made.
 fn taken(run: Run, schedule: Schedule, holds: &[Hold]) -> (Vec<(u64, String, usize)>, Vec<Hold>) {
@@ -48,23 +9,7 @@ fn taken(run: Run, schedule: Schedule, holds: &[Hold]) -> (Vec<(u64, String, usi
     }
     let names = ["a", "b"];
     let mut callers: Vec<_> = paced(Arc::new(rounds.clone()), || {
-        names
-            .iter()
-            .map(|name| {
-                let waiting = Arc::new(AtomicBool::new(false));
-                let channel = spawn(
-                    Spawn {
-                        name: (*name).to_owned(),
-                        wake: Arc::new(|| {}),
-                        waiting: Arc::clone(&waiting),
-                        interrupt: Box::new(|| {}),
-                    },
-                    || Ok(Caller(0)),
-                )
-                .expect("the guest's thread starts");
-                Worker::new(channel, waiting)
-            })
-            .collect()
+        names.iter().map(|name| caller(name)).collect()
     });
     let mut heard = Vec::new();
     for round in 1..=12 {

@@ -52,6 +52,10 @@ pub struct Setup {
     pub schedule: Schedule,
     /// Calls the rounds hold back besides (`Hold`, as a seeded run that failed printed them).
     pub holds: Vec<be_sim::Hold>,
+    /// Whether what the rounds hold back lands within the frame that held it (drive's
+    /// `holds within-frame`), for a test that counts frames: a seed then reorders only what
+    /// lands within each frame, and gives no frame a deadline in rounds.
+    pub within_frame: bool,
     /// What the server draws its ids and secrets from.
     pub seed: u64,
     /// The platform's published interfaces the root grants an app whose manifest names them,
@@ -68,6 +72,7 @@ impl Default for Setup {
             run: Run::OneAtATime,
             schedule: seeded().map_or(Schedule::Canonical, Schedule::Seeded),
             holds: Vec::new(),
+            within_frame: false,
             seed: 1,
             platform: None,
             stack_start: None,
@@ -112,6 +117,7 @@ impl Seams {
         for hold in &setup.holds {
             be_wasm_guest_host::thread::Pacer::hold(&rounds, hold.clone())?;
         }
+        be_wasm_guest_host::thread::Pacer::hold_within_frame(&rounds, setup.within_frame)?;
         rounds.poll(Polled::new());
         let runtime = rounds.polled().handle().clone();
         let server = Server::with(Options {

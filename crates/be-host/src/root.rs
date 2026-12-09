@@ -1503,6 +1503,17 @@ impl beui::native::Program for RootShell {
         ))
     }
 
+    /// Has what the root's apps' calls are held back by land within the frame, under a test's
+    /// rounds alone (`Sim`).
+    fn hold_within_frame(&mut self, within: bool) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(sim) = &self.sim {
+            return sim.pacer.hold_within_frame(within);
+        }
+        let _ = within;
+        Err("holds: be-host steps its apps in rounds only in process, under a test".to_owned())
+    }
+
     /// The frames be-host's own apps and the root's ran since last asked, by app, which
     /// `drive frames` reports beside the window's, and how often a host frame stepped the root.
     fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
