@@ -18,10 +18,12 @@ fn frames_for_a_key(host: &mut HostTest, key: &str) -> u32 {
     counted.saturating_sub(DRIVES_OWN)
 }
 
-/// Each key renames the block, which the files and the tab show, in the same frames every run:
-/// in process, what an app answers lands in the rounds of the frame it answers in.
+/// Each key renames the block, which the files and the tab show, in the same two frames every
+/// run and under every seed: in process, what an app answers lands in the rounds of the frame it
+/// answers in. Under a seed without its holds within the frame, a held answer lands a frame
+/// late, and some key takes 3 frames (under each of 40 seeds tried).
 #[test]
-fn a_keystroke_into_a_text_settles_in_five_frames_or_fewer() {
+fn a_keystroke_into_a_text_settles_in_two_frames_under_every_seed() {
     let mut host = HostTest::start(Options::default());
     // Under a seed (`stress --seeds`), what its rounds hold back lands within the frame that
     // held it, so the count holds under every seed (plans/a_deterministic_test_host.md, Seeds).
@@ -35,15 +37,12 @@ fn a_keystroke_into_a_text_settles_in_five_frames_or_fewer() {
     host.run(&["step", "on"]);
     // Each key renames the block, which the files and the tab show. An answer the host gives an
     // app is stepped through the root in the frame the app asked (`RootShell::frame`), not a
-    // frame later: 6 or 7 frames a key before, 3 to 5 with it.
+    // frame later.
     let counts: Vec<u32> = ["!", "?", "!"]
         .into_iter()
         .map(|key| frames_for_a_key(&mut host, key))
         .collect();
-    assert!(
-        counts.iter().all(|frames| *frames <= 5),
-        "frames for each keystroke until settled: {counts:?}"
-    );
+    assert_eq!(counts, [2, 2, 2], "frames for each keystroke until settled");
     host.wait("Notes!?!");
     host.run(&["step", "off"]);
     host.run(&["clock", "run"]);
