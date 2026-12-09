@@ -530,7 +530,13 @@ impl Root {
             .app
             .overlay_layers(session_screen(hosted.editor), &layer)
             .into_iter()
-            .map(|overlay| (hosted.app.clone(), session_screen(hosted.editor), overlay.id));
+            .map(|overlay| {
+                (
+                    hosted.app.clone(),
+                    session_screen(hosted.editor),
+                    overlay.id,
+                )
+            });
         std::iter::once((hosted.app.clone(), session_screen(hosted.editor), layer.id))
             .chain(windows)
             .chain(children.screens())
