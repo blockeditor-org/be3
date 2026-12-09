@@ -223,7 +223,9 @@ keeps showing what it held, so, like sending the outbox and asking the server fo
 revisions, it counts as unsynced instead (below), and a connection that silently stops answering
 does not hold up `settle` with it. Every other request the block client sends the server
 keeps the host busy, named, until it is answered or the connection is declared lost (its ping
-unanswered, about 25 s after a silent drop), as does a task of the block store's yet to start
+unanswered, about 25 s after a silent drop: under the root, on the frame clock the stack's instance
+keeps time by, which a stopped clock's `pause` never moves while the host is busy, so run the clock
+to see it declared lost), as does a task of the block store's yet to start
 and send its own; requests started inside `be_block_client::out_of_step` (what keeps the device
 in step with what it holds already: sending the outbox, reading listings, revisions and trees
 again, a summary read again, catching up redactions and log heads) count as unsynced instead. A command that needs the server still runs in the
