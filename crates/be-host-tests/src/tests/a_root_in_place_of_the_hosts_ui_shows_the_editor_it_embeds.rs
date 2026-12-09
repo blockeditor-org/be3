@@ -11,7 +11,14 @@ const WIDTH: f32 = 1100.0;
 
 #[test]
 fn a_root_in_place_of_the_hosts_ui_shows_the_editor_it_embeds() {
-    let mut host = HostTest::root(ROOT);
+    let mut host = HostTest::root(
+        ROOT,
+        Options {
+            // It reads what the root and the triangle draw, on the window's device.
+            gpu: true,
+            ..Options::default()
+        },
+    );
     // The root owes frames until the triangle presented its screen.
     host.run(&["settle"]);
     let (width, height, rgba) = host.shot();

@@ -40,11 +40,7 @@ fn lands_a_file_dropped_from_outside_on_a_canvas() {
     let file = folder.join("Red.png");
     std::fs::write(&file, PNG).expect("the test writes the image it drops");
     let path = file.to_string_lossy().into_owned();
-    let mut host = HostTest::start(Options {
-        // The dropped image shows as a preview, a texture.
-        gpu: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
