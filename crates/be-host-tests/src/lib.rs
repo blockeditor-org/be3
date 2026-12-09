@@ -214,11 +214,33 @@ impl HostTest {
         Self::join(account, FILES)
     }
 
+    /// Starts a device of `account` as [`HostTest::device`] does, returning once it shows
+    /// `ready` rather than its My files: for a test of what it shows on its way there, such as
+    /// a fault of the server's ([`Server::refuse`]) stopping it.
+    pub fn device_until(account: &Account, ready: &str) -> Self {
+        Self::join(account, ready)
+    }
+
     /// Starts another device of this one's account, as [`HostTest::device`] does, and pairs it
     /// with this one, as a person adding a device does: the new device shows a code, which is
     /// typed into this one. It returns once the new device shows its My files.
     pub fn another_device(&mut self) -> Self {
-        let account = self.joined("another_device").account.clone();
+        let (mut other, code) = self.unpaired_device();
+        self.wait("Add a device");
+        self.click("TextInput \"Code\"");
+        self.type_text(&code);
+        self.click("Button \"Approve\"");
+        self.gone("Add a device");
+        other.wait(FILE_TREE);
+        other
+    }
+
+    /// Starts another device of this one's account, as [`HostTest::another_device`] does, up to
+    /// the code it shows to pair: the device and its code. This one asks whether to add it
+    /// (`Add a device`) as the new one asks, which a test answers, or holds unanswered while
+    /// this one is busy.
+    pub fn unpaired_device(&mut self) -> (Self, String) {
+        let account = self.joined("unpaired_device").account.clone();
         let mut other = Self::join(&account, SHOW_A_CODE);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
@@ -228,13 +250,7 @@ impl HostTest {
             .find(|word| pairing_code(word))
             .unwrap_or_else(|| other.fail("the new device shows no pairing code"))
             .to_owned();
-        self.wait("Add a device");
-        self.click("TextInput \"Code\"");
-        self.type_text(&code);
-        self.click("Button \"Approve\"");
-        self.gone("Add a device");
-        other.wait(FILE_TREE);
-        other
+        (other, code)
     }
 
     /// Closes the host, failing unless it exits cleanly, and starts it again on the data it

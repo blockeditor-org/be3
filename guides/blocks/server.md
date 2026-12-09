@@ -1359,7 +1359,8 @@ the web build.
 - One fixture serves every test of the block stack and of what runs on it. Its
   server, `be_host_server::testing::Server`, is be-server on data of its own
   with accounts (`account`, `token`), a fault relay per device (`relay`,
-  `offline`, `slow`), push options, a smaller host-channel burst for a test of
+  `offline`, `slow`, and `refuse`, which ends a connection on a request it matches by method
+  and arguments, over TCP and in memory alike), push options, a smaller host-channel burst for a test of
   `slow-down` (`Options::host_message_burst`), and a listener that stops and starts again
   at its address (`stop`, `start_again`); be-host's host tests sign each host in
   as a device of one of its accounts. The harness,
