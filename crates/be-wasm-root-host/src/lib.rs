@@ -199,6 +199,10 @@ struct Core<G> {
     next_paste: u64,
     /// Whether the host delivers the paste shortcut as a paste itself (`host.paste-shortcut`).
     paste_shortcut: bool,
+    /// Whether the host has the platform's share sheet (`host.share-sheet`).
+    share_sheet: bool,
+    /// What the root shared (`host.share`), each clip's items, until the host takes them.
+    shares: Vec<Vec<Vec<u8>>>,
     /// Whether the host draws: whether the root and its apps have a display (`host.draws`).
     draws: bool,
     /// Whether the host runs the root without a UI (`host.background`).
@@ -455,6 +459,8 @@ impl<G: Inline> Core<G> {
             pasting: Vec::new(),
             next_paste: 0,
             paste_shortcut: false,
+            share_sheet: false,
+            shares: Vec::new(),
             draws,
             background: false,
             stack_start: None,
@@ -672,6 +678,12 @@ impl<G: Inline> Core<G> {
     /// each on its clipboard in turn, so the last stays.
     fn take_copies(&mut self) -> Vec<Vec<Vec<u8>>> {
         std::mem::take(&mut self.copies)
+    }
+
+    /// What the root shared since the last call (`host.share`), oldest first, each clip's items
+    /// as `take_copies`' are, for the host to hand its platform's share sheet.
+    fn take_shares(&mut self) -> Vec<Vec<Vec<u8>>> {
+        std::mem::take(&mut self.shares)
     }
 
     /// The pastes the root asked for since the last call (`host.paste`), oldest first: each its
@@ -1788,6 +1800,13 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::PasteShortcut { reply } => {
                 reply.send(&mut self.connection, &self.paste_shortcut);
+            }
+            host::embed::Call::ShareSheet { reply } => {
+                reply.send(&mut self.connection, &self.share_sheet);
+            }
+            host::embed::Call::Share { items, reply } => {
+                self.shares.push(items);
+                reply.send(&mut self.connection, &());
             }
             host::embed::Call::Draws { reply } => {
                 reply.send(&mut self.connection, &self.draws);

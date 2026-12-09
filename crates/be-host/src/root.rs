@@ -876,6 +876,8 @@ impl RootShell {
             self.core.drain_display_writes(None);
             return;
         };
+        // Whether the window has a share sheet, which the root asks before its first frame.
+        root.set_share_sheet(context.requests().has_share_sheet());
         for link in self.opened_links.drain(..) {
             root.open_link(be_wasm_root_api::host::Password::from(link));
         }

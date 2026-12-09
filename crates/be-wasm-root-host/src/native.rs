@@ -251,6 +251,12 @@ impl Root {
         self
     }
 
+    /// Whether the host has the platform's share sheet (`host.share-sheet`), as its window's
+    /// runner finds before each frame: false until set, as a native window has none.
+    pub fn set_share_sheet(&mut self, sheet: bool) {
+        self.core.share_sheet = sheet;
+    }
+
     /// What the block stack's instance starts with, on a host that grants it what it needs
     /// (`host.stack-start`): none unless set, so the root reaches its host's stack.
     pub fn with_stack_start(mut self, config: be_wasm_root_api::StartConfig) -> Self {
@@ -687,6 +693,12 @@ impl Root {
     /// each on its clipboard in turn, so the last stays.
     pub fn take_copies(&mut self) -> Vec<Vec<Vec<u8>>> {
         self.core.take_copies()
+    }
+
+    /// What the root shared since the last call (`host.share`), oldest first: each clip's items
+    /// as `take_copies`' are, for the platform's share sheet.
+    pub fn take_shares(&mut self) -> Vec<Vec<Vec<u8>>> {
+        self.core.take_shares()
     }
 
     /// The pastes the root asked for since the last call (`host.paste`), oldest first: each its

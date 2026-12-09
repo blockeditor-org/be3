@@ -288,7 +288,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`Root::take_pastes`), reads from its clipboard and answers by id, in a
   later frame if its platform is slow (`Root::answer_paste`); `host.paste-shortcut`
   says whether the host delivers Ctrl+V as a paste itself, as a web page does
-  (`Root::with_paste_shortcut`), so the root does not ask again; such a host
+  (`Root::with_paste_shortcut`), so the root does not ask again; `host.share-sheet`
+  says whether the host's window has a share sheet, as its runner finds before
+  each frame (`Root::set_share_sheet`), and `host.share` hands it a clip's items,
+  which the host takes after the frame (`Root::take_shares`); such a host
   reads its paste event as the formats the focused surface takes, which
   `frame-done.pastes` says. The host trusts its root with the clipboard as it
   trusts no app: an app it embeds never calls these itself, and the root reads

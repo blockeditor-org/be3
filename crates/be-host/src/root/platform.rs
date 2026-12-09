@@ -445,8 +445,8 @@ pub(super) fn shown_notices() -> Vec<Notice> {
         .collect()
 }
 
-/// Puts what `root` copied on the window's clipboard, the last copy staying, and reads the
-/// clipboard for each paste it asked for, whose answer `pasted` keeps until the next frame hands
+/// Puts what `root` copied on the window's clipboard, the last copy staying, hands what it
+/// shared to the window's share sheet, and reads the clipboard for each paste it asked for, whose answer `pasted` keeps until the next frame hands
 /// it over (`Root::answer_paste`). A copied item that cannot be read is left out, and a copy
 /// with none that can be read changes nothing.
 pub(super) fn clipboard(
@@ -462,6 +462,15 @@ pub(super) fn clipboard(
         // A copy none of whose items can be read leaves the clipboard as it was.
         if !items.is_empty() {
             context.requests().copy(Clip::items(items));
+        }
+    }
+    for items in root.take_shares() {
+        let items: Vec<ClipItem> = items
+            .iter()
+            .filter_map(|item| be_sdk_api::ops::decode::<ClipItem>(item))
+            .collect();
+        if !items.is_empty() {
+            context.requests().share(Clip::items(items));
         }
     }
     for (id, formats) in root.take_pastes() {

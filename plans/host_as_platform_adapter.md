@@ -303,12 +303,6 @@ Each step lands on its own.
      root's placement is right on its own terms, not by matching the own UI, which step 16 deletes.
    - Add a test of a program window that minimized itself coming back from its chip.
 
-21. **What `be3:root` lacks for text and the clipboard.** be-wasm-root-api, be-wasm-root-host,
-    be-sdk-root, be-sdk-beui-root, be-host's `src/root.rs`:
-    - Invite member offers no Share: a `host.share` call for the platform's share sheet.
-    - Intercepted chords are the same in every window (`Embedding::intercept`); they become per
-      window with step 23.
-
 22. **The lock under the root.** be-root, be-wasm-root-api, be-host's `src/root/platform.rs`:
     `frame-done` marks a frame locked, and the host shows nothing new after a resume or a lock
     request until one comes; the login session's "drawn twice" before a suspend counts such frames,

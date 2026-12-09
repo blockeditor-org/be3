@@ -451,6 +451,15 @@ pub mod host {
         /// ask `paste` for it, or it would paste twice. The same every call: a
         /// root asks once.
         async fn paste_shortcut() -> bool;
+        /// Whether the host has the platform's share sheet (the web's
+        /// `navigator.share`), which `share` hands a clip to: a root shows a
+        /// Share control only where it does. The same every call: a root asks
+        /// once.
+        async fn share_sheet() -> bool;
+        /// Hands `items` to the platform's share sheet, where `share-sheet`
+        /// says it has one: representations of the same content, richest
+        /// first, as `copy` takes them. It answers at once.
+        async fn share(items: Vec<Vec<u8>>);
         /// Whether the host draws: false for one with no GPU (be-host under
         /// `BEUI_RENDERER=none`, as its tests run), which gives the root and the
         /// apps it spawns no device, so a `be3:gpu` call stops them, and shows
