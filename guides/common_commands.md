@@ -15,11 +15,13 @@ reaches the program.
 # the desktop shell in a window
 ./scripts/buck run //crates/be-host:native -- --desktop
 
-# the host in the VR simulator: its windows as panels in a 3D scene, in a window
-BEUI_LAYERS=space ./scripts/buck run //crates/be-host:native
+# beui's demo in the VR simulator: its windows as panels in a 3D scene, in a window; be-host
+# offers no Space until the root does (plans/host_as_platform_adapter.md, step 30)
+BEUI_LAYERS=space ./scripts/buck run //crates/beui-demo:native
 
-# the host on an OpenXR headset (SteamVR or Monado running); the window is the headset's mirror
-BEUI_LAYERS=xr ./scripts/buck run //crates/be-host:native
+# beui's demo on an OpenXR headset (SteamVR or Monado running); the window is the headset's
+# mirror
+BEUI_LAYERS=xr ./scripts/buck run //crates/beui-demo:native
 
 # the desktop as a login session on this machine's displays, from a virtual terminal with no
 # other display server on it (Linux)
@@ -62,9 +64,9 @@ source ~/.cache/be3/dev/env
 # session
 ./scripts/buck run //crates/be-host:native -- --dev-workspace
 
-# the VR simulator headless, with drive taps under space and the host: `drive --into=space ...`
+# the VR simulator headless, with drive taps under space and the demo: `drive --into=space ...`
 # walks and clicks through space, `drive xr left|right ...` works a headset's controllers
-BEUI_LAYERS=space ./scripts/buck run //crates/be-host:dev
+BEUI_LAYERS=space ./scripts/buck run //crates/beui-demo:dev
 
 # the host's web build in a headless Chromium (guides/running/web.md)
 ./scripts/buck run //crates/be-host:web-dev
@@ -98,7 +100,7 @@ An agent shows a visual change with a painting (guides/testing_a_gui.md).
 | `./scripts/verify` | rustc's check pass over the first-party targets on Linux x86_64 nothing else compiles, autofixes, lints, tests and app tests; `--check` writes nothing, `--lint`, `--tests`, `--app-tests` run one part, `--thorough` the thorough tests it leaves out (guides/buck2.md, What verify builds); every run also brings `third-party/sysroot/packages.bzl` up to date with `third-party/sysroot/BUCK` |
 | `./scripts/buck bxl --keep-going //buck/dev/verify.bxl:main -- --host linux_x86_64 --part tests` | one part of what `./scripts/verify` builds, without reading it afterwards: `lint`, `tests`, `app-tests`, `thorough` (guides/buck2.md, What verify builds) |
 | `./scripts/ci` | what CI runs: `./scripts/verify` and crates/be-tool-bootstrap's release (guides/bootstrap.md), and `--previews BASE OUT` the paint previews |
-| `./scripts/test adding [--update]` | the tests whose full names contain `adding` (or a module path such as `media::tests`), in every crate. A path matches inside other crates' paths too (`desktop::tests` also runs be-host's `compositor::desktop::tests`), so name the crate's target (next row) to run one crate's |
+| `./scripts/test adding [--update]` | the tests whose full names contain `adding` (or a module path such as `media::tests`), in every crate. A path matches inside other crates' paths too (`desktop::tests` also runs other crates' `desktop::tests`), so name the crate's target (next row) to run one crate's |
 | `./scripts/test //crates/be-app-desktop:test [adding] [--update]` | one crate's tests, or those of them whose names contain `adding`; `--update` accepts their paintings |
 | `./scripts/buck run //crates/be-host:native` | the host, with every app beside it |
 | `./scripts/buck run //crates/be-tool-cli:dev -- ARGS` | `be`, with every app's manifest and type module staged beside it and the modules of the apps with a host component (`HOST_APPS` in its BUCK) and those `-c be3.apps=NAME,...` names; `:terminal-host` stages the manifests and type modules alone, `:native` nothing (guides/apps/runtime.md, "Headless") |

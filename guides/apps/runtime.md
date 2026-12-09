@@ -628,7 +628,7 @@ share one. The pass draws again only where the list's damage against last frame'
 which is what `Renderer::scissors` reports and the e-paper display reads. Paintings are
 unchanged: they come from `Paints`, not from the GPU. On the web `layers::frame` makes the
 frame's list (Apps on the page in guides/running/web.md) and the page applies it as CSS. The
-host's input goes through beui's forwarding catchers (`AppView`), which route by
+host's input goes through beui's forwarding catchers, which route by
 `be-lib-input-router`'s rules over beui's hit test; the list's own hit test is not used yet.
 
 ## Frames and pacing
@@ -854,12 +854,8 @@ mailboxes handed to `be_host_runtime::listen` for that instance or for every
 instance; nothing in be-host polls per instance for it. A mailbox hears it when its
 desk delivers: be-host delivers the frame's mail in the document after
 `be_host_runtime::poll`, so an owner acts in the frame the app spoke and may touch
-the document (focus, a drag). The compositor acts on what needs no view (actions,
-drags, child menu picks, view changes, which wait for the instance's camera until
-it closes); `compositor::hear` gives a component its instance's events,
-`compositor::own_frame` makes one frame the one that acts on details and leaving,
-and `HostCore::instance_heard` takes focus, artifact watches and children's commits.
-An instance's last event is `Closed`.
+the document (focus, a drag); be-host's `src/frame.rs` hears the clip renders it
+asked for (`InstanceEvent::Rendered`). An instance's last event is `Closed`.
 
 ### Late answers and idle editors
 

@@ -324,13 +324,6 @@ Each step lands on its own.
       of `HostActions`), and be-root's `panel_glyph` with be-sdk-shell's `panel_icon`.
       be-root-accounts-ui's `AccountsScreen` and `ErrorText` move into a crate named for the
       root.
-    - Space stays in beui-demo until step 30, and guides/common_commands.md,
-      guides/running/drive.md and guides/beui/space.md say so.
-    - Rewrite decisions/pan_and_zoom_camera_belongs_to_the_host.md,
-      decisions/beui_product_specific_components_live_in_the_product.md (`LockScreen`,
-      `KeepChanges` and the notices live in be-root),
-      decisions/app_frames_split_into_layout_and_present.md (the root runs the rounds) and
-      decisions/host_startup_overlaps_app_loading.md (with step 25).
     Touches be-host, be-host-runtime, be-host-core, be-root, be-sdk-shell.
 
 17. **Children under the root.** In two parts, each an agent session of its own.
@@ -459,8 +452,8 @@ Each step lands on its own.
       `compose` makes of a layer whose surface is smaller than its fill.
 
 25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
-    - `HostCore::warm_apps` runs only under the own UI, so no app is compiled ahead of its first
-      use: the root, or the host for it, warms the apps in use.
+    - Nothing warms an app ahead of its first use since `HostCore::warm_apps` went with the own
+      UI: the root, or the host for it, warms the apps in use.
     - The root stops idle apps, as be-host-runtime's runtime stops an app with no editor open once
       unused for a while; the host enforces hard memory limits and reports memory pressure.
     - The host starts the root before its window, as it starts a restored workspace's apps

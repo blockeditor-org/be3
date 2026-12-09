@@ -20,3 +20,7 @@ November 2026: every guest now runs on V8 and precompilation was removed (decisi
 so there are no `.cwasm` files to map: V8 compiles each module as it loads, and each library once
 per process. Mapping compiled code is superseded; warming the apps before the window and GPU
 still stands.
+
+December 2026: the warming was be-host's own UI's (`HostCore::warm_apps`) and went with it;
+plans/host_as_platform_adapter.md, step 25, has the root, or the host for it, warm the apps in
+use, and the host start the root before its window.

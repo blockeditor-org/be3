@@ -4,7 +4,8 @@ Space (`crates/beui-layer-space`) is a beui `Layer` that shows a program's
 windows as panels in a first-person 3D scene. It is both the VR simulator,
 which runs on any wgpu adapter with a mouse and keyboard, and the scene an
 OpenXR headset shows through `crates/beui-layer-xr`. `BEUI_LAYERS=space` stacks
-the simulator over any native or headless (`:dev`) run; `BEUI_LAYERS=xr` uses a
+the simulator over a beui program's native or headless (`:dev`) run, beui-demo's for now: be-host
+offers no Space until its root does (plans/host_as_platform_adapter.md, step 30); `BEUI_LAYERS=xr` uses a
 headset instead and falls back to the simulator while there is none. Layers in
 general, `LayerView` and `RunOptions` are in [programs](programs.md); windows,
 `WindowRequest` and `WindowReport` in [docking](docking.md). What remains to

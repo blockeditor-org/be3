@@ -84,7 +84,7 @@ thread that may not share the mailbox's memory (the web's workers) sends through
 value is dropped with an error. On the web only the page makes mailboxes, so an `Across` there
 is its mailbox's number and travels to a worker in the bytes it starts from (serde). Dropping the `Mailbox` drops whatever is still on its way. A
 handler that needs `&mut` state its owner holds is made on a `host::Desk<C>` and runs when the owner
-calls `desk.deliver(&mut c)` (`HostCore`'s requests, logind, `Programs`, `ScreenLock`).
+calls `desk.deliver(&mut c)` (the platform's hand-overs and logind, `Programs`, `ScreenLock`).
 
 The host keeps what it knows of each window in be-host-desktop's `KnownWindow` and publishes only
 its `listed()` part, from an effect (`desktop_host::publish_windows`) over the platform's windows
@@ -210,7 +210,7 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   moved, on every display it overlaps.
 - The shell's view draws its surface, every child it places (the tabs docked in its own dock)
   and its marks over them (`frame-report.marks`: a splitter's line and reach) under the
-  windows, and only its overlays (menus, scrims) above them, for drawing and input (`AppView`).
+  windows, and only its overlays (menus, scrims) above them, for drawing and input.
 - A raised dock bar (`bar_level` `Raised`) is a floating layer above windows; a bar popped into its
   own window opens at `WindowLevel::Above`. A fullscreen window drops bars to `Normal`.
 - The pointer crosses display windows with a press held (beui's cross-window rules) and between the
