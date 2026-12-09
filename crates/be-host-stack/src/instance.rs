@@ -30,11 +30,12 @@ pub const DATA: &str = "/data";
 pub struct Stack(Rc<Served>);
 
 /// What the core starts with (`Core::start`): the dev workspace to open, the class a device
-/// profile it makes for this device takes, and whether the session's editor is the desktop
-/// shell.
+/// profile it makes for this device takes and the name it and the session take, as the host
+/// names the device, and whether the session's editor is the desktop shell.
 pub struct CoreStart {
     pub dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
     pub device: be_wasm_stack_api::DeviceClass,
+    pub device_name: String,
     pub desktop: bool,
 }
 
@@ -728,13 +729,15 @@ fn answer_secret(served: &Served, id: u64, secret: Option<CoreSecret>) -> bool {
 
 impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
-        let (device, desktop) = (config.device, config.desktop);
+        let (device, desktop, device_name) =
+            (config.device, config.desktop, config.device_name.clone());
         let dev_workspace = start(config);
         self.0.editors.borrow_mut().start(desktop);
         self.with_core(|core| {
             core.start(CoreStart {
                 dev_workspace,
                 device,
+                device_name,
                 desktop,
             });
         });
@@ -1189,6 +1192,7 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
         dev_workspace,
         device: _,
         desktop: _,
+        device_name: _,
         apps,
         build,
         utc_offset,

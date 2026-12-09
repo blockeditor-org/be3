@@ -1608,7 +1608,9 @@ impl HostCore {
     /// The block of the session this device shows, made with what it needs (My files, Unfiled,
     /// this device's profile) if it has not been yet.
     fn ensure_session(&mut self) -> Option<Uuid> {
-        self.stack.ensure_session(device_class())
+        let class = device_class();
+        self.stack
+            .ensure_session(class, be_host_core::root_settings::device_name(class))
     }
 
     /// The app and editor that show `shown`'s block in a root, and the block as it is opened:

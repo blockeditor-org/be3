@@ -18,6 +18,7 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
+        device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),

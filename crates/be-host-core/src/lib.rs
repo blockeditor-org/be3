@@ -336,18 +336,19 @@ impl StackState {
 
     /// The session this device shows of the organization open, made with the account's files
     /// and a device profile of `class` first where they are not yet: none until the settings
-    /// at the root are read. A profile it set up is kept for the host to show
+    /// at the root are read, each named `name`, as the host names the device
+    /// (`root_settings::device_name`). A profile it set up is kept for the host to show
     /// (`set_up_profile`).
-    pub fn ensure_session(&mut self, class: be_block::DeviceClass) -> Option<Uuid> {
+    pub fn ensure_session(&mut self, class: be_block::DeviceClass, name: &str) -> Option<Uuid> {
         let settings = self.ensure_settings();
         self.root_settings.ensure_my_files();
         self.root_settings.ensure_unfiled();
         settings?;
-        self.root_settings.ensure_profile(self.client, class)?;
+        self.root_settings.ensure_profile(self.client, class, name)?;
         if let Some(profile) = self.root_settings.take_set_up() {
             self.set_up_profile = Some(profile);
         }
-        self.root_settings.ensure_session(self.client, class)
+        self.root_settings.ensure_session(self.client, name)
     }
 
     /// Makes an invitation to the organization open, which the Invite member dialog shows.

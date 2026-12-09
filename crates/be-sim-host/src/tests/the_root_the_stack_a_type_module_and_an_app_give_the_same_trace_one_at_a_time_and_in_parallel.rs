@@ -11,6 +11,7 @@ fn staged_start() -> be_wasm_root_api::StartConfig {
         build,
         utc_offset: 0,
         desktop: false,
+        device_name: "Desktop".to_owned(),
     }
 }
 

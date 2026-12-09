@@ -252,6 +252,13 @@ Each step lands on its own.
    what it can (the previews' pictures, `children::pictures`; program windows' states,
    `children::windows`).
 
+   Still open with the variable set:
+   - The dock's focus after a block is added through the Files (`add_to_my_files`, 18 host
+     tests' grip beside the Files tab): beui-dock-host applies a content focus (`ChildFocused`,
+     `content_focused`) at once but inserts a tab in a later reconcile, so which pane ends
+     focused depends on when each reaches the workspace. Order them in the dock host by
+     construction, and say how in guides/beui/docking.md.
+
    Then drop the variable. be-host natively under the root runs a host of the platform's parts alone (its
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
    services, the login session, statistics, the clipboard, `open-page`): no `StackState`,

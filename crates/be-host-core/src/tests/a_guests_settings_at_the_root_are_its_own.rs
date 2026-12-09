@@ -32,7 +32,7 @@ fn a_guests_settings_at_the_root_are_its_own() {
     state.ensure_settings().expect("the settings are made");
     assert!(be_host_stack::guest(), "the account is said to be a guest");
     be_host_stack::set_guest(false);
-    state.ensure_session(be_block::DeviceClass::Desktop);
+    state.ensure_session(be_block::DeviceClass::Desktop, "Desktop");
     assert!(
         be_host_stack::guest(),
         "opening a session says so too, before it makes anything"

@@ -30,6 +30,8 @@ pub struct InstanceCore {
     running: bool,
     /// The kind of device it runs on, which a device profile it makes takes (`start`).
     device: be_block::DeviceClass,
+    /// The name its host gives the device, which a device profile and session it makes take.
+    device_name: String,
     /// What the block stack changed since the last `run`.
     changes: be_host_stack::ChangeWatch,
 }
@@ -52,6 +54,7 @@ impl InstanceCore {
             pages: Vec::new(),
             running: false,
             device: be_block::DeviceClass::Desktop,
+            device_name: be_block::DeviceClass::Desktop.name().to_owned(),
             changes: be_host_stack::ChangeWatch::new(),
         }))
     }
@@ -113,7 +116,7 @@ impl InstanceCore {
             state.ensure_settings();
         } else {
             state.showing = state
-                .ensure_session(self.device)
+                .ensure_session(self.device, &self.device_name)
                 .filter(|session| be_host_stack::node(*session).is_some());
         }
     }
@@ -209,10 +212,12 @@ impl Core for InstanceCore {
         let be_host_stack::instance::CoreStart {
             dev_workspace,
             device,
+            device_name,
             desktop,
         } = start;
         self.running = true;
         self.device = be_host_stack::device_class::from_stack(device);
+        self.device_name = device_name;
         // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
         if desktop {
             self.stack.root_settings =

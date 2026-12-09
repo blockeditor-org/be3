@@ -1544,6 +1544,9 @@ pub mod stack {
         /// Whether the session's editor is the desktop shell (be-host's `--desktop`), which shows
         /// the windows its programs open as a desktop's own.
         pub desktop: bool,
+        /// The name the device profile and session it makes for this device take, as its host
+        /// names the device ("Desktop", "Phone", or "Browser" on the web).
+        pub device_name: String,
         /// The apps staged on this device.
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
