@@ -1167,6 +1167,18 @@ impl Embedded {
         )
     }
 
+    /// Whether its editor `editor` has a view anchored (a menu or a popover it opened), as its
+    /// last frame said.
+    pub fn anchors(&self, editor: EditorInstanceId) -> bool {
+        let state = self.state.borrow();
+        state.anchored.keys().any(|screen| {
+            state
+                .painted
+                .get(screen)
+                .is_some_and(|painted| painted.instance == editor)
+        })
+    }
+
     pub fn anchored(&self) -> Vec<AnchoredView> {
         let state = self.state.borrow();
         let mut anchored: Vec<(&ScreenId, &Hanging)> = state.anchored.iter().collect();
