@@ -260,10 +260,10 @@ impl StackState {
         self.agent_created = None;
     }
 
-    /// Starts taking a new phrase, unless the account is a local one: it has no server, and so
-    /// no phrase to replace, its key kept on the device, and no menu offers one.
+    /// Starts taking a new phrase, unless the account signed in is a local one: it has no
+    /// server, and so no phrase to replace, its key kept on the device, and no menu offers one.
     pub fn new_recovery_phrase(&mut self) {
-        if self.account.server != ServerLocation::Local {
+        if !(self.signed_in && self.account.server == ServerLocation::Local) {
             self.keys.replace_recovery();
         }
     }

@@ -273,7 +273,6 @@ pub(super) fn HostMenu(
             glyph=ICON_ARROW_LEFT_RIGHT
             on_click={move || command(CoreCommand::SwitchOrganization)}
         />
-        // A local account has no server, and so no phrase: its key is kept on the device.
         <Show value={served}>
             <MenuItem
                 @test_id={"host.menu.recovery-phrase".to_owned()}

@@ -219,6 +219,7 @@ mod a_move_refused_to_an_editor_drops_only_the_move;
 mod a_new_device_opens_a_company_organization_from_the_pin_in_the_accounts_block;
 mod a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_administer;
 mod a_new_phrase_leaves_the_old_one_unable_to_read_the_accounts_next_commit;
+mod a_new_phrase_on_an_account_that_never_made_its_account_block_seals_that_blocks_key_too;
 mod a_new_phrase_too_large_for_one_write_goes_in_parts;
 mod a_notification_is_sealed_in_the_one_format;
 mod a_notification_opens_only_for_the_blocks_members;
@@ -1737,4 +1738,3 @@ async fn server_journal(
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
 }
-mod a_new_phrase_on_an_account_that_never_made_its_account_block_seals_that_blocks_key_too;
