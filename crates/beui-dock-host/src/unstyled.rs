@@ -347,7 +347,9 @@ struct State {
     keyboard_after_move: StoredCell<Option<TabId>>,
     /// The floating windows the focus is in.
     focused_windows: Signal<Vec<SurfaceId>>,
-    keyboard: ReadSignal<bool>,
+    /// Whether the dock's window has the keyboard (`use_window_keyboard`): another window of its
+    /// document taking it (a dialog of the same app) leaves what the dock's tabs held.
+    keyboard: Memo<bool>,
     bar_panels: Stored<BarPanels>,
     bodies: Stored<RefCell<HashMap<LeafId, (NodeRef, NodeRef)>>>,
     bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
@@ -1659,6 +1661,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                 _ => None,
             })
     });
+    let dock_body = NodeRef::new();
     let dock = State {
         state,
         windows: store(RefCell::default()),
@@ -1715,7 +1718,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         content_keyboard: StoredCell::new(None),
         keyboard_after_move: StoredCell::new(None),
         focused_windows: create_signal(Vec::new()),
-        keyboard: use_document_keyboard(),
+        keyboard: use_window_keyboard(move || dock_body.try_get()),
         bar_panels: store(RefCell::default()),
         bodies: store(RefCell::default()),
         bar_windows: store(RefCell::default()),
@@ -1741,7 +1744,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         icon_sidebar_width,
         rect: dock_rect,
         outer: outer.read_only(),
-        dock_body: NodeRef::new(),
+        dock_body,
         dock_pane: NodeRef::new(),
         opens: opens_windows(),
         home: use_window(),

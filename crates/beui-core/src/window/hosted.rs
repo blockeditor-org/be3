@@ -474,6 +474,7 @@ impl Document {
                 WindowReport::Closed(window) => {
                     if self.windows.host_focused == Some(*window) {
                         self.windows.host_focused = None;
+                        self.input.keyboard_window.set(None);
                     }
                     self.windows.closed_by_host.insert(*window);
                     self.windows.asked.retain(|asked| asked != window);
@@ -500,6 +501,9 @@ impl Document {
                             self.windows.host_focused = None;
                         }
                         false => {}
+                    }
+                    if self.input.keyboard_window.get_untracked() != self.windows.host_focused {
+                        self.input.keyboard_window.set(self.windows.host_focused);
                     }
                     if !self.window_focused(*window, *focused) {
                         unfocused.extend(node);
@@ -669,6 +673,20 @@ impl Document {
     /// same place is the one that had the keyboard, where its first (a scroll view around the
     /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
     /// window with nothing kept does.
+    /// Whether the window `window` has the keyboard: the document has it, and in a document whose
+    /// host places its windows, the host said it is that window (`WindowReport::Focused`), not
+    /// another or none yet. Another window of the document taking the keyboard (a dialog of the
+    /// same app) is not this one's.
+    pub fn window_has_keyboard(&self, window: WindowId) -> bool {
+        if !self.input.keyboard.get_untracked() {
+            return false;
+        }
+        match self.windows.host_focused {
+            Some(focused) => focused == window,
+            None => !self.windows.placed.get_untracked(),
+        }
+    }
+
     /// The node within `root` that `root`'s window holds the focus at, as an OS window remembers
     /// its own: the focused node while the keyboard is in that window, else the one it kept when
     /// the keyboard went to another window (`Focused { focused: false }`), which it gets back
