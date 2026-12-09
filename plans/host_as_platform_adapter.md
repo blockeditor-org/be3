@@ -320,11 +320,8 @@ Each step lands on its own.
       reads a file dropped on the window (the own UI landed none), and the rest of what only
       `HostCore`, `src/ui` and `src/compositor` used in be-host-runtime, be-host-core,
       be-host-blocks, be-host-base and beui.
-    - be-root's copies go to one: `SlowSave` and the memory graph, be-root's `host_rows` (a copy
-      of `HostActions`), and be-root's `panel_glyph` with be-sdk-shell's `panel_icon`.
-      be-root-accounts-ui's `AccountsScreen` and `ErrorText` move into a crate named for the
-      root.
-    Touches be-host, be-host-runtime, be-host-core, be-root, be-sdk-shell.
+      What the root still uses moves to where the root needs it.
+    Touches be-host, be-host-runtime, be-host-core, be-host-blocks, be-host-base.
 
 17. **Children under the root.** In two parts, each an agent session of its own.
 
