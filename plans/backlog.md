@@ -277,13 +277,18 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
 - No test at `Children::layers`' level holds that a passive child above its placer is hit nowhere
   and an active one keeps its occluders' cut-outs, which `layers` silently undid before. Done when:
   such a test.
-- In `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`, the inner canvas's
-  ToolBar `measure(pill)` reads none for one effect run when the outer canvas's dock windows close
-  in the same app's document, which be-app-infinite-canvas's `toolbar.rs` guards by keeping the
-  last size while open. The root keeps asking the inner's tabs throughout (logged), so the cause is
-  in beui's layout of a document whose other windows close in the same frame. Done when: fixed
-  there, the guard deleted, and a test closes one `DockedTabs`' windows while another's stay
-  placed.
+- The inner canvas's tool bar is built twice across a joined dock's hand-over
+  (`a_canvas_in_a_canvas_*`), and both builds write one `size`: the first (`build_bar_panel` for
+  the outer dock's foreign bar, kept in beui-dock-host's `KeepAlive` as `Held::Bar`) loses its
+  place as the outer canvas's tab windows close and is never placed or disposed again, while the
+  second comes through beui-dock's `place_foreign` or the bars link (hosting.rs's `DockBodies`).
+  The first's `measure(pill)` reads none and sets the size to zero for a frame, which
+  be-app-infinite-canvas's `toolbar.rs` guards by keeping the last size. Fixes, likeliest first:
+  (a) a foreign bar keeps its one built panel across the hand-over; (b) a `Held::Bar` panel no
+  longer declared leaves the `KeepAlive`; (c) a kept, unshown panel's effects pause
+  (`provide_kept_shown` only advises). Done when: fixed, the guard deleted, and a test of two
+  joined `Docking`s where the outer closes one `DockedTabs`' windows finds the inner bar built
+  once and measured throughout.
 - `Embedded::dismissing` loses an editor only on `HandlesDismiss(false)`. Done when: pruned as the
   editor closes, as the other per-editor maps are.
 - be-lib-layers' `WindowLayers::placed_at` builds a `Vec` of every placer on each pointer move,
