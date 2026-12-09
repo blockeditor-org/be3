@@ -95,4 +95,18 @@ async fn a_relay_gets_results_with_their_trees_and_preloads_what_builds_asked_fo
     // A build asking for it again makes it one to preload.
     store.get_result(&action).await.expect("held");
     assert_eq!(preload(&channel).await.len(), 1);
+    // The result given most recently comes first, though it was stored first.
+    let other = super::action(&store, &["ld"]).await;
+    store
+        .put_result(other, &result_with(file))
+        .await
+        .expect("stored");
+    clock.set(1300);
+    store.get_result(&action).await.expect("held");
+    let order: Vec<_> = preload(&channel)
+        .await
+        .iter()
+        .map(|sent| sent.action_digest.clone())
+        .collect();
+    assert_eq!(order, vec![Some(action.digest()), Some(other.digest())]);
 }
