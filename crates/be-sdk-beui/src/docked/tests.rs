@@ -1,4 +1,5 @@
 use super::*;
 mod a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root;
+mod a_dock_its_host_lets_go_of_forgets_its_tabs_windows;
 mod a_groups_title_travels_to_the_host_and_back;
 mod a_saved_layout_keeps_a_bars_deeper_pane_and_slot;

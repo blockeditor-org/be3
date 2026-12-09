@@ -354,8 +354,7 @@ Each step lands on its own.
    - Files dropped from outside: a drop on a tab's body is placed by the main view's scale
      (be-sdk's `editor_state`), as a block dragged there is.
    - An editor first laid out undocked and later moved into a dock tab's body keeps its undocked
-     frame (be-sdk-beui's `DockedTabs::key`), under the own UI too; a dock whose host withdraws it
-     for good keeps its tabs' windows until its editor goes.
+     frame (be-sdk-beui's `DockedTabs::key`), under the own UI too.
 
    17c. **The apps the children share, and their tests.** be-sdk-root's `children.rs` (`Pool`)
    and be-root's `guest/session.rs`:
