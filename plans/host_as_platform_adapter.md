@@ -340,17 +340,29 @@ Each step lands on its own.
     decisions/host_startup_overlaps_app_loading.md (with step 25). Touches be-host, be-host-tests,
     be-root, be-sdk-shell.
 
-17. **A dropped file streams into a blob.** be-host's `src/root.rs`, be-host-runtime's
-    `input.rs`, be-wasm-root-api, be-sdk-root, be-sdk: a file dropped from outside is read whole on
-    the frame's thread (`read_dropped`, called from the host's `file_drag`) and its bytes copied
-    through the root's memory into the app's, as be-host's own views read it today, so a large file
-    stalls the frame and can exhaust a wasm memory. No cap: a size limit is an arbitrary product
-    limit. Instead the host reads it off the frame's thread into a blob as it streams, and the drop
-    carries the blob (its id, name, size and type) rather than the bytes, through `input.drag-files`
-    and the app's `DragOver` (be-sdk's `FileDrop`), which an editor reads or adopts as it does any
-    blob; the drop lands once the blob is written, and a file that cannot be read is left out as
-    today. Done when a host test drops a file larger than a wasm memory's comfortable share and the
-    editor makes a block of it with no frame missing its deadline.
+17. **Children under the root.** In two parts, each an agent session of its own.
+
+   17a. **A dropped file streams into a blob.** be-host's `src/root.rs`, be-host-runtime's
+   `input.rs`, be-wasm-root-api, be-sdk-root, be-sdk: a file dropped from outside is read whole on
+   the frame's thread (`read_dropped`, called from the host's `file_drag`) and its bytes copied
+   through the root's memory into the app's, as be-host's own views read it today, so a large file
+   stalls the frame and can exhaust a wasm memory. No cap: a size limit is an arbitrary product
+   limit. Instead the host reads it off the frame's thread into a blob as it streams, and the drop
+   carries the blob (its id, name, size and type) rather than the bytes, through `input.drag-files`
+   and the app's `DragOver` (be-sdk's `FileDrop`), which an editor reads or adopts as it does any
+   blob; the drop lands once the blob is written, and a file that cannot be read is left out as
+   today. Done when a host test drops a file larger than a wasm memory's comfortable share and the
+   editor makes a block of it with no frame missing its deadline.
+
+   17b. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
+   be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as
+   nothing (`NOT_SHOWN_YET`), and an editor's `web-view.new` fails (`web_view_new`), under the
+   root as under be-host's own UI, which shows none either. It needs a web view the host owns
+   and draws into a surface of its own, opened as the editor asks (`ShellCall::WebViewNew`) and
+   answered with its events, and placed by `Children::layers` as a program window is
+   (`Surface::Host` at its place, within its clip, taking the presses there, the keyboard by
+   `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
+   types into it.
 
 18. **Anchored views under the root.** be-sdk-root's `lib.rs` and be-sdk-app-host's `anchored.rs`:
     `blocks-owner` (a modal anchored view keeping input from its owner) is not honoured; a view that
