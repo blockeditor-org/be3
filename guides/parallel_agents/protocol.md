@@ -26,6 +26,9 @@ branch; the rest is here. Where this differs from AGENTS.md, this wins.
 - Send it only when the task is finished or blocked, never as a progress note.
 - It says: the branch, its commits, which tests ran and how they came out, anything left undone,
   and anything noticed for the backlog.
+- A message from the coordinator can arrive mid-task, interrupting the turn. Do what it says
+  about the work in progress (finish the current step first, unless it says to switch), and
+  answer it in the next report, not with a report of its own.
 - The coordinator's answer carries review fixes or the next task. A branch stays the builder's
   until it lands: fixes and rebases onto the integration branch come back to it.
 
