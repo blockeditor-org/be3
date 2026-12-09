@@ -273,6 +273,7 @@ enum Lifecycle
   3 Hurried
   4 Unhurried
   5 Rest
+  6 PushDevice
 
 struct Lifecycle#Rest
   1 away
@@ -368,6 +369,12 @@ struct ProfileRow
   2 name
   3 current
 
+enum PushDeviceState
+  1 Unsupported
+  2 Off
+  3 On
+  4 Denied
+
 struct PushEndpoint
   1 service
   2 address
@@ -451,6 +458,11 @@ struct ServicesSaveFileArgs
   1 instance
   2 file
   3 app
+
+struct ServicesSetPushDeviceArgs
+  1 instance
+  2 app
+  3 on
 
 struct SessionKind
   1 id
@@ -769,6 +781,7 @@ interface services
   3 open_link
   4 copy
   5 read_data
+  6 set_push_device
 
 interface stack
   1 start

@@ -268,6 +268,12 @@ struct Core<G> {
     /// by, which counts on from the file dialogs' (`next_file`).
     data_replies:
         std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
+    /// The switches of the device's notifications the root asked for that the host has not
+    /// taken yet, each by the id it answers it by (which counts on from `next_file`) and on.
+    push_asks: Vec<(u64, bool)>,
+    /// The root's `host.set-push-device` calls the host has yet to answer, by their id.
+    push_replies:
+        std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_root_api::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
@@ -624,6 +630,8 @@ impl<G: Inline> Core<G> {
             next_file: 0,
             data_reads: Vec::new(),
             data_replies: std::collections::BTreeMap::new(),
+            push_asks: Vec::new(),
+            push_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
             secret_requests: Vec::new(),
@@ -1147,6 +1155,21 @@ impl<G: Inline> Core<G> {
             return false;
         };
         reply.send(&mut self.connection, &read);
+        true
+    }
+
+    /// The switches of the device's notifications the root asked for since the last call, by
+    /// the id each is answered by, oldest first.
+    fn take_push_asks(&mut self) -> Vec<(u64, bool)> {
+        std::mem::take(&mut self.push_asks)
+    }
+
+    /// Answers the switch `id` with how the host did it. Whether the root still waited for it.
+    fn answer_push_ask(&mut self, id: u64, set: Result<(), String>) -> bool {
+        let Some(reply) = self.push_replies.remove(&id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &set);
         true
     }
 
@@ -2001,6 +2024,22 @@ impl<G: Inline> Core<G> {
                     let id = self.next_file;
                     self.data_reads.push(DataRead { id, app, path });
                     self.data_replies.insert(id, reply);
+                }
+                None => reply.send(
+                    &mut self.connection,
+                    &Err(format!("the host runs no app in the instance {instance}")),
+                ),
+            },
+            host::embed::Call::SetPushDevice {
+                instance,
+                on,
+                reply,
+            } => match self.app_of(instance) {
+                Some(_) => {
+                    self.next_file += 1;
+                    let id = self.next_file;
+                    self.push_asks.push((id, on));
+                    self.push_replies.insert(id, reply);
                 }
                 None => reply.send(
                     &mut self.connection,

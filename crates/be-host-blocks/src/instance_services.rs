@@ -1,7 +1,7 @@
 //! What the editors the block stack's instance serves ask of their host that only the platform
 //! does (guides/apps/host_services.md, "Platform services through the root"), directly or behind
 //! another call of theirs (an export saved, an import picked): picking and saving a file, opening
-//! a link and copying, which the instance asks its root to do with its own host, a call of its
+//! a link, copying and turning the device's notifications on or off, which the instance asks its root to do with its own host, a call of its
 //! own each (`be3:stack`'s `services`, which the root serves the instance), the root's instance
 //! the editor runs in naming its app to the host. A pick or save the root answers reaches the
 //! editor that asked; at most one of them waits per editor, and another asked meanwhile is
@@ -19,6 +19,8 @@ use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 enum Answering {
     Pick(Box<dyn FnOnce(FilePick)>),
     Save(Box<dyn FnOnce(FileSave) + Send>),
+    /// The device's notifications turned on or off.
+    Push(Box<dyn FnOnce(Result<(), String>)>),
 }
 
 impl Answering {
@@ -27,6 +29,7 @@ impl Answering {
         match self {
             Self::Pick(deliver) => deliver(Err(why.to_owned())),
             Self::Save(deliver) => deliver(FileSave::Failed(why.to_owned())),
+            Self::Push(deliver) => deliver(Err(why.to_owned())),
         }
     }
 
@@ -35,7 +38,13 @@ impl Answering {
         match self {
             Self::Pick(deliver) => deliver(Ok(None)),
             Self::Save(deliver) => deliver(FileSave::Cancelled),
+            Self::Push(deliver) => deliver(Err("its editor closed".to_owned())),
         }
+    }
+
+    /// Whether it holds its editor's one dialog (`hold_dialog`).
+    fn dialog(&self) -> bool {
+        matches!(self, Self::Pick(_) | Self::Save(_))
     }
 }
 
@@ -61,6 +70,8 @@ pub enum Asked {
     OpenLink(String),
     /// What it copied, every representation rendered.
     Copy(Vec<be_sdk_api::ClipItem>),
+    /// The device's notifications turned on or off.
+    SetPushDevice(bool),
 }
 
 #[derive(Default)]
@@ -149,6 +160,36 @@ impl Services {
     /// one it asked before that the root has not taken yet.
     pub fn open_link(&self, editor: EditorInstanceId, url: &str) {
         self.push(editor, Asked::OpenLink(url.to_owned()));
+    }
+
+    /// The editor `editor` asks to turn this device's notifications on or off, answered once the
+    /// root's host did, or why not.
+    pub fn set_push_device(
+        &self,
+        editor: EditorInstanceId,
+        on: bool,
+        deliver: Box<dyn FnOnce(Result<(), String>)>,
+    ) {
+        let mut queue = self.queue.borrow_mut();
+        queue.next += 1;
+        let id = queue.next;
+        queue.waiting.insert(id, (editor, Answering::Push(deliver)));
+        queue.asked.push((id, editor, Asked::SetPushDevice(on)));
+        let refused = self.bound(&mut queue);
+        drop(queue);
+        for answering in refused {
+            answering.refuse(TOO_MANY);
+        }
+    }
+
+    /// Answers the switch of notifications `id` with how the root's host did it.
+    pub fn answer_push(&self, id: u64, set: Result<(), String>) {
+        let answering = self.let_go(&mut self.queue.borrow_mut(), id);
+        match answering {
+            Some(Answering::Push(deliver)) => deliver(set),
+            Some(other) => other.refuse("the host answered another call"),
+            None => {}
+        }
     }
 
     /// The editor `editor` copied `offer`, which is rendered (`take_offer`, `copying`) and then
@@ -268,13 +309,15 @@ impl Services {
             .collect()
     }
 
-    /// Lets go of the pick or save `id` that waits, if one does, freeing its editor's dialog.
+    /// Lets go of the ask `id` that waits, if one does, freeing its editor's dialog if it held it.
     fn let_go(&self, queue: &mut Queue, id: u64) -> Option<Answering> {
         let (editor, answering) = queue.waiting.remove(&id)?;
-        self.dialogs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&editor);
+        if answering.dialog() {
+            self.dialogs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&editor);
+        }
         Some(answering)
     }
 
@@ -350,6 +393,7 @@ impl Services {
                     FileSave::Failed("the host's answer did not decode".to_owned())
                 }),
             ),
+            push @ Answering::Push(_) => push.refuse("the host answered another call"),
         }
         true
     }

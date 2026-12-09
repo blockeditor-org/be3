@@ -474,6 +474,21 @@ impl Root {
         }
     }
 
+    /// The switches of the device's notifications the root asked for since the last call
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
+    /// (`answer_push_ask`).
+    pub fn take_push_asks(&mut self) -> Vec<(u64, bool)> {
+        self.core.take_push_asks()
+    }
+
+    /// Answers the switch `id` with how the host did it. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_push_ask(&mut self, id: u64, set: Result<(), String>) {
+        if self.core.answer_push_ask(id, set) {
+            self.bell.ring();
+        }
+    }
+
     /// Whether the root waits to hear what happens to the app next (`host.lifecycle`), having
     /// heard all there was.
     pub fn lifecycle_waits(&self) -> bool {

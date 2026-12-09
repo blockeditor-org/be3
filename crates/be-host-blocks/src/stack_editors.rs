@@ -503,6 +503,14 @@ impl StackEditors {
                         let _ = services::copy(instance, app, items).await;
                         None
                     }
+                    Asked::SetPushDevice(on) => {
+                        let set = services::set_push_device(instance, app, on).await;
+                        answered.answer_push(
+                            id,
+                            set.unwrap_or_else(|error| Err(format!("the root answered {error:?}"))),
+                        );
+                        None
+                    }
                 };
                 asking.set(asking.get() - 1);
                 match answer {

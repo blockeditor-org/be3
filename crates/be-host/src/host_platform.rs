@@ -6,7 +6,6 @@
 //! instance (`RootShell`).
 
 use std::path::PathBuf;
-#[cfg(target_os = "linux")]
 use std::rc::Rc;
 
 use be_block::DisplaySettings;
@@ -92,8 +91,9 @@ pub(crate) struct Platform {
     rest: Rc<std::cell::Cell<(bool, bool)>>,
     /// What the platform told of the device (its rest) since its holder last passed it on to
     /// the block stack it runs (`take_told`): be-host's own, or the instance the root reaches.
-    #[cfg(target_os = "linux")]
     told: Rc<std::cell::RefCell<Vec<Lifecycle>>>,
+    /// Whether the device shows notifications, as it last told (`take_told`).
+    push_told: be_host_base::push_device::PushDevice,
     /// Whether a be-host started after this one asked it to open the dev workspace, which
     /// be-host's own UI does in its next frame.
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -145,8 +145,8 @@ impl Platform {
             battery: None,
             #[cfg(target_os = "linux")]
             rest: Rc::default(),
-            #[cfg(target_os = "linux")]
             told: Rc::default(),
+            push_told: Default::default(),
             #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
             dev_workspace_handed: false,
         }
@@ -448,12 +448,14 @@ impl Platform {
     }
 
     /// What the platform told of the device since this was last asked, oldest first, for its
-    /// holder to tell the block stack it runs.
+    /// holder to tell the block stack it runs: its rest, and whether it shows notifications
+    /// once that changed (the handler the platform installed keeps it, `push_device`).
     pub(crate) fn take_told(&mut self) -> Vec<Lifecycle> {
-        #[cfg(target_os = "linux")]
-        return self.told.take();
-        #[cfg(not(target_os = "linux"))]
-        Vec::new()
+        let push = be_host_base::push_device::state();
+        if std::mem::replace(&mut self.push_told, push) != push {
+            self.told.borrow_mut().push(Lifecycle::PushDevice(push));
+        }
+        self.told.take()
     }
 
     #[cfg(target_os = "linux")]

@@ -264,6 +264,16 @@ impl ServingHost for InstanceHost {
         self.services.saver(instance)
     }
 
+    /// Asked of the root, whose host's platform turns them on or off.
+    fn set_push_device(
+        &self,
+        instance: EditorInstanceId,
+        on: bool,
+        deliver: Box<dyn FnOnce(Result<(), String>)>,
+    ) {
+        self.services.set_push_device(instance, on, deliver);
+    }
+
     /// Asked of the root, which opens it as an app's link: why it could not reaches the person
     /// as its host's notice, so the editor hears it opened.
     fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String> {

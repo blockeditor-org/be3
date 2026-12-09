@@ -575,6 +575,10 @@ pub mod host {
         /// for no `path`, else the file `path` among its files, or why not. An instance the host
         /// runs no app in is refused.
         async fn read_data(instance: u64, path: Option<String>) -> Result<Vec<u8>, String>;
+        /// Turns this device's notifications on or off for an editor in the root's `instance`,
+        /// which the platform does: answered once done, or why not (a platform that cannot show
+        /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
+        async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
         /// The catalog of the host's own block stack, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other
         /// generation, such as 0. A root that reaches the stack through its

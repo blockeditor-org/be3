@@ -1,3 +1,4 @@
 use super::*;
 
+mod the_platform_tells_whether_the_device_shows_notifications_once_it_changes;
 mod the_roots_close_goes_through_the_hosts_own_close;

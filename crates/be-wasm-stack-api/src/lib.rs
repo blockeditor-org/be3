@@ -662,6 +662,24 @@ pub mod types {
         /// bother no one (the search index's idle compaction): whether the person is away, and
         /// whether it runs on mains power. Until told, the stack takes both as true.
         Rest { away: bool, on_power: bool },
+        /// Whether this device shows the account's notifications, as its platform says
+        /// (Settings' push switch shows it): until told, it cannot.
+        PushDevice(PushDeviceState),
+    }
+
+    /// Whether a device shows the account's notifications (`Lifecycle::PushDevice`).
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PushDeviceState {
+        /// Its platform cannot show them.
+        #[default]
+        Unsupported,
+        /// It can, and they are off.
+        Off,
+        /// They are on.
+        On,
+        /// The person refused them in the platform's own settings.
+        Denied,
     }
 
     /// A kind of settings the host applies itself, which the stack holds a
@@ -1816,6 +1834,10 @@ pub mod services {
         async fn save_file(instance: u64, app: String, file: Vec<u8>) -> Vec<u8>;
         /// Opens `url` in the person's browser, as an app's link. It answers at once.
         async fn open_link(instance: u64, app: String, url: String);
+        /// Turns this device's notifications on or off (`be3:account`'s push switch), which the
+        /// platform does: answered once done, or why not. Whether they are on comes back as
+        /// `Lifecycle::PushDevice`.
+        async fn set_push_device(instance: u64, app: String, on: bool) -> Result<(), String>;
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
         async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);
@@ -1839,10 +1861,10 @@ pub use types::{
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview,
-    ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
-    ViewSize, WindowIcon, WindowMenuAsk, WindowState,
+    PushDeviceState, PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal,
+    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
+    SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
+    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
+    ShownNotification, ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState,
+    ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
 };
