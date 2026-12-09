@@ -8,8 +8,7 @@ fn accounts(host: &mut HostTest) {
 }
 
 #[test]
-fn signs_in_to_a_server_through_the_browser_and_opens_an_account()
-{
+fn signs_in_to_a_server_through_the_browser_and_opens_an_account() {
     // An account opens back in its last organization, or choosing one. Adding one on a
     // server, its address and gateway token typed, waits for the person to sign in in their
     // browser, whose page opens, and Open browser opens again; Escape stops the sign-in.
