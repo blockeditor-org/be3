@@ -205,8 +205,7 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   (`Stacked::show_at`), never where it is wanted (`Stacked::wanted`, set by the user's and the app's
   moves): a window pushed in by a smaller or unplugged display goes back once there is room. Its
   `host-place` is the wanted place, which the dock saves with the window (`dock-window.placed`) and
-  reopens it at, so a layout saved meanwhile keeps it too. be-host's own window shrinks by its own
-  rule (`clamped`; decisions/a_host_window_and_a_desktop_window_shrink_by_different_rules.md).
+  reopens it at, so a layout saved meanwhile keeps it too.
 - A window is drawn on the display holding most of it, at that display's raster scale; while it is
   moved, on every display it overlaps.
 - The shell's view draws its surface, every child it places (the tabs docked in its own dock)
@@ -218,9 +217,7 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   shell's views by the protocol's `over`, so a tab dragged from one window lands on another's bar
   on any display.
 
-A windowed or headless `--desktop` is one display, be-host's window. In be-host's own window with no
-desktop (`OverlaidWindows`), windows are kept reachable inside it (`desktop::reachable`,
-`carried`, `clamped`).
+A windowed or headless `--desktop` is one display, be-host's window.
 
 App tests use be-sdk-test's `BeuiTest::show_on_displays`, which hosts the views and windows as
 be-host does: input in desktop points (`desk_press`, `desk_drag`, `desk_moves`, and `click`,
