@@ -13,7 +13,9 @@ mod a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it
 mod a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_ask;
 mod a_frame_past_its_deadline_draws_without_the_child_it_waits_for;
 mod a_frame_waits_for_its_child_and_shows_it;
+mod a_paced_app_awaits_its_pipeline_and_map_on_lavapipe_alike_one_at_a_time_in_parallel_and_over_seeds;
 mod a_paste_an_editor_asks_for_is_read_for_it_and_lands_only_while_it_has_the_keyboard;
+mod a_root_paced_after_it_loaded_draws_alike_on_lavapipe_one_at_a_time_in_parallel_and_over_seeds;
 mod a_root_built_on_the_library_shows_the_editor_it_embeds;
 mod a_root_draws_its_own_surface_on_the_hosts_device;
 mod a_root_names_what_its_child_presented_only_by_handle;
@@ -253,6 +255,69 @@ fn window() -> be_wasm_root_api::WindowSize {
 
 /// Far enough off that a child that answers at all answers before it.
 const PATIENT: Duration = Duration::from_secs(60);
+
+/// The guest that awaits its gpu across its steps (be-wasm-guest-paced-gpu).
+const PACED_GPU: &[u8] = include_bytes!(env!("PACED_GPU_WASM"));
+
+/// A device on lavapipe, Mesa's software Vulkan, which draws what it is asked to.
+fn lavapipe() -> (wgpu::Device, wgpu::Queue) {
+    let instance = wgpu::Instance::default();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .expect("the test has lavapipe");
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+        .expect("lavapipe gives a device")
+}
+
+/// The pixels of `size` at the top left of `texture` on `device`, row by row, four bytes each.
+fn read_back(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    size: (u32, u32),
+) -> Vec<u8> {
+    let row = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("read back"),
+        size: u64::from(row * size.1),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(size.1),
+            },
+        },
+        wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+        result.expect("the read back maps");
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("the device finishes its work");
+    let mapped = buffer
+        .slice(..)
+        .get_mapped_range()
+        .expect("the read back is mapped");
+    mapped
+        .chunks(row as usize)
+        .flat_map(|line| &line[..(size.0 * 4) as usize])
+        .copied()
+        .collect()
+}
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Vec<LayerId> {
