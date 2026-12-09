@@ -148,10 +148,15 @@ test (Rust, in process)
   `STEP_TIMEOUT` is still interrupted on wall time, which only fails the test. V8's own threads
   (concurrent GC, tier-up) change timing, not what a guest computes.
 - **The server inside.** Its ready tasks and the bytes in its streams are the scheduler's state
-  too, so nothing about it is counted by hand. tokio's `select!` picks a branch at random unless it
-  is `biased;`, its runtime's seed is set only under `tokio_unstable`, and a `HashMap`'s order
-  differs between runs: wherever one decides an order a client can see (pushes to several devices),
-  the server fixes it.
+  too, so nothing about it is counted by hand. Built: be-host-server's test `Server` with
+  `Reach::Memory` runs be-server over streams in memory (`be_server::listen::memory`) on a
+  be-sim `Polled` runtime, current-thread with its time paused, which `Rounds::poll` has each
+  round poll until nothing is ready before its guests step, and whose clock only
+  `Polled::advance_to` moves. Its server is seeded (`be_server::outside::Outside::seeded`): its
+  ids and secrets come from the seed, its time of day from that clock, and its file work runs in
+  place on the polling thread. Its `select!`s are `biased;` and the hub and session registry keep
+  their clients in ordered maps, so what a client is sent follows from what happened. Devices
+  dial it through `Server::dialer`.
 - **Paintings.** be-host composes a window's painting from display lists the root's surfaces and
   its apps' screens painted (`src/root/painting.rs`, `decode` and `compose`), not from pixels read
   back. That code moves to a crate both hosts use, so a painting is the same under either. The GPU
@@ -175,27 +180,17 @@ test (Rust, in process)
 
 7. **Capabilities on the scheduler.**
    Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
-   a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
-   8's server, each answer a completion the scheduler delivers. Done when: every capability answer (a sleep, a socket's message, a fetch, a sandbox host's
+   a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to the
+   server in process (The server inside), each answer a completion the scheduler delivers. Done when: every capability answer (a sleep, a socket's message, a fetch, a sandbox host's
    answer to its guest) reaches a guest only through the scheduler, which `sim` relies on to tell
    that nothing can answer a frame; and a test with
    be-wasm-capabilities-testing sleeps on the virtual clock, which only advancing wakes, and opens
    a socket that echoes through an in-memory peer. Touches be-wasm-host, be-sim.
 
-8. **be-server in process.**
-   be-server's accept loop (`serve_with_mail`) takes connections from a source the caller gives: a
-   TCP listener as today, or in-memory streams (`tokio::io::duplex`) with no peer address. The test
-   host runs it on a current-thread tokio runtime with paused time, which the scheduler polls until
-   nothing is ready and whose clock it moves with its own. The store's `spawn_blocking` calls
-   (SQLite, `store.rs`) run inline under it. Fix the orders a client can see (The test host, The
-   server inside). Done when: a test signs in and syncs a block over in-memory streams with no
-   thread but the test's, and two runs send the client the same bytes. Touches be-server,
-   be-host-server (its `testing` server takes either source), be-sim.
-
 9. **The test host.**
-   Depends on: steps 5, 6, 7 and 8.
+   Depends on: steps 5 and 7.
    A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with step 7's
-   capabilities and step 8's server, composes its paintings with the code moved out of be-host's
+   capabilities and the server in process, composes its paintings with the code moved out of be-host's
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account

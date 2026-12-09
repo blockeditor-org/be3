@@ -1375,6 +1375,22 @@ the web build.
   a test of what the host does while it is out of reach, and the harness makes
   a block from another device under a folder the host never lists
   (`block_out_of_sight`) for a test of a create the server refuses.
+- A server in process: `serve_with_mail` accepts from any `be_server::Listener`, a
+  tokio `TcpListener` or `listen::memory`'s streams in memory (a `Dialer` connects,
+  with no peer address: such a connection counts as loopback). The test `Server`
+  takes either (`Options::reach`): `Reach::Memory` runs it on a be-sim `Polled`
+  runtime, current-thread with its time paused, which the test or its rounds
+  (`Rounds::poll`) poll until nothing is ready, and whose clock only moves when
+  moved (plans/a_deterministic_test_host.md, The server inside). Such a server
+  is seeded (`ServerConfig::outside`, `outside::Outside::seeded`): what it draws
+  (ids, tokens, secrets, keys) comes from the seed and its time of day from
+  tokio's clock, so two runs send a client the same bytes. The store's jobs run
+  with the store's `Outside` as the current one (`outside::current`, read by
+  `portal::now` and every id and secret a job makes; async code reads
+  `store.outside()`), and a seeded store runs its file work in place rather than
+  on tokio's blocking pool. Keep a new source of randomness or time on
+  `Outside`, a `select!` that decides what a client is sent `biased;`, and an
+  index of clients whose order decides a fan-out ordered.
 - `crates/be-block-fault-relay` sits between a client and a server and can
   `stall`, `stall_at_next_request`, `cut`, `hold_new` or `jam_at_next_request`
   connections, go `offline` (cut them and refuse new ones until it is back), and `count` the calls the client starts (method ids are

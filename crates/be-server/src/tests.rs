@@ -142,8 +142,8 @@ mod a_rotation_missing_one_blocks_key_is_refused_whole;
 mod a_seal_by_the_old_build_after_a_new_build_started_over_trims_nothing;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
-mod a_server_in_process_signs_in_and_syncs_a_block_the_same_every_run;
 mod a_secret_derived_from_the_servers_own_is_hkdf_of_it;
+mod a_server_in_process_signs_in_and_syncs_a_block_the_same_every_run;
 mod a_server_without_a_portal_answers_its_pages_as_json;
 mod a_session_hands_the_lease_over_without_a_merge;
 mod a_session_started_again_counts_its_membership_past_the_one_before;
@@ -1992,7 +1992,9 @@ async fn connect(
         .expect("a test connects to an address")
         .to_string();
     let stream = tokio::net::TcpStream::connect(address).await?;
-    Ok(client_async(request, Box::new(stream) as Box<dyn Io>).await?.0)
+    Ok(client_async(request, Box::new(stream) as Box<dyn Io>)
+        .await?
+        .0)
 }
 
 /// The greeting of a one-shot call, or of a client that signs in with the request's

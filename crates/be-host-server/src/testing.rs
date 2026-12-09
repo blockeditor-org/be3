@@ -142,8 +142,13 @@ pub struct Account {
 
 /// The test's own handle on the server's data in `directory`.
 fn open(directory: &Path, outside: be_server::outside::Outside) -> be_server::ServerStore {
-    be_server::ServerStore::open_with(directory, be_server::store::StorageLimits::DEFAULT, None, outside)
-        .unwrap_or_else(|error| panic!("the test server's data could not be set up: {error}"))
+    be_server::ServerStore::open_with(
+        directory,
+        be_server::store::StorageLimits::DEFAULT,
+        None,
+        outside,
+    )
+    .unwrap_or_else(|error| panic!("the test server's data could not be set up: {error}"))
 }
 
 impl Server {
@@ -415,3 +420,6 @@ impl Server {
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+#[cfg(test)]
+mod tests;

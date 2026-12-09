@@ -1276,7 +1276,9 @@ impl Drop for Ending {
         let store = self.store.clone();
         let outside = store.outside().clone();
         drop(spawn_blocking(&outside.clone(), move || {
-            if let Err(error) = crate::outside::scoped(&outside, || Ending::end(&store, &held, false)) {
+            if let Err(error) =
+                crate::outside::scoped(&outside, || Ending::end(&store, &held, false))
+            {
                 tracing::error!(%error, "rolling back a batch let go of failed");
             }
         }));

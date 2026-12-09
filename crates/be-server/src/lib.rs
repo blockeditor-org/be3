@@ -22,11 +22,11 @@ use std::{
 
 use be_block_protocol::{ErrorCode, Greeting, Hello, MAX_FRAME_BYTES, embed, hello, read_hello};
 use be_wasm_ops::Incoming;
-pub use listen::Listener;
 use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
 };
+pub use listen::Listener;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::{Notify, Semaphore, mpsc},
@@ -46,11 +46,11 @@ pub mod keys;
 pub mod limits;
 pub mod listen;
 pub mod log;
-pub mod outside;
 mod notifications;
 pub mod objects;
 pub mod oidc;
 mod organization;
+pub mod outside;
 mod passkeys;
 pub mod push;
 pub mod retention;
