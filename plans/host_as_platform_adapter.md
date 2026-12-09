@@ -316,9 +316,6 @@ Each step lands on its own.
 25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
     - The host enforces hard memory limits and reports memory pressure to the root, which stops
       idle apps sooner under it (it stops them after `IDLE_TIMEOUT` already).
-    - The host starts the root before its window, as it starts a restored workspace's apps
-      (decisions/host_startup_overlaps_app_loading.md), so the root can spawn them meanwhile;
-      until the window and the GPU exist, the root can only spawn and link apps.
 
 26. **The editor as a grant.** Write the design note
     decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
