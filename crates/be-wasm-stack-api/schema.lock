@@ -224,6 +224,7 @@ struct InStep
   3 unsynced
   4 connected
   5 running
+  6 on_server
 
 struct Invitation
   1 organization

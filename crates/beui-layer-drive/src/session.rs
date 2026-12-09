@@ -855,7 +855,9 @@ impl Session {
         };
         match &active.phase {
             Phase::Input { steps, .. } if !steps.is_empty() => Some(Duration::ZERO),
-            Phase::Pausing { .. } if stopped && (self.quiet || self.outside) => Some(Duration::ZERO),
+            Phase::Pausing { .. } if stopped && (self.quiet || self.outside) => {
+                Some(Duration::ZERO)
+            }
             Phase::Pausing { .. } if stopped => None,
             Phase::Pausing { until } => Some(until.saturating_duration_since(now)),
             Phase::Syncing

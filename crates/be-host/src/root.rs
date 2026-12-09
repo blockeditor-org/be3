@@ -1043,7 +1043,6 @@ impl RootShell {
             .is_some_and(|instance| instance.on_server)
     }
 
-
     fn stack_out_of_step(&self) -> Vec<String> {
         match self.reached_instance() {
             Some(instance) => instance.unsynced.clone(),
@@ -1366,7 +1365,6 @@ impl beui::native::Program for RootShell {
         let (rest, behind) = self.busy_parts();
         rest.is_empty() && !behind.is_empty() && self.stack_on_server()
     }
-
 
     /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
     fn out_of_step(&self) -> Option<Vec<String>> {
