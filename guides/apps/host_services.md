@@ -370,7 +370,9 @@ editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard once its editor
 rendered every representation it offered (`host.copy`), a file picked or
-saved (`host.pick-file`, `host.save-file`), the device's notifications turned
+saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
+editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, so an
+import the stack makes of one reads it back, `be_host_stack::read_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
 (`list-data`, `read-data`; `host.read-data`, which the host reads with

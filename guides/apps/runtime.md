@@ -229,7 +229,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   off the frame's thread) into the stack (`stack.store-dropped`), which seals
   it as a part of the block of the editor it was dropped on, held by that
   block's open replica; the editor then hears it as a `be3/stored-files` clip
-  (be-sdk's `DroppedFile`) and makes a block of the part (`Blob::stored`).
+  (be-sdk's `StoredFile`) and makes a block of the part (`Blob::stored`). A
+  file picked for an editor (`Host::pick_file`) goes the same way: the host
+  keeps what its platform picked by an id (`host.pick-file`), and the root
+  streams it into the block of the editor that picked it, or of its nearest
+  placer for an editor of no block (a creation's dialog), before answering
+  the pick (be-sdk-root's `stack::store_file`); beui's own picker, which hands
+  over the bytes, is refused under an app.
   The new block's first write reseals the part under its own key a piece a
   step of the stack's (`resealed` in be-host-stack's worker, awaiting
   be-wasm-ops' `guest::next_step`), so no step of the stack's grows with the

@@ -326,28 +326,14 @@ Each step lands on its own.
       root.
     Touches be-host, be-host-runtime, be-host-core, be-root, be-sdk-shell.
 
-17. **Children under the root.** In two parts, each an agent session of its own.
-
-   17a. **An app's picked file streams into the store.** be-sdk's file picks
-   (`Host::pick_file`, relayed through the root's `host.pick-file`) still hand an editor the
-   picked file's bytes,
-   read whole and copied through the root's memory into the app's, as a dropped file was before
-   it went by an id. Read a picked file as a dropped one is read (`host.read-dropped` and
-   `stack.store-dropped`): staged as a part of the picking editor's block under that block's key,
-   pinned in its open replica, and handed to the editor as a stored file (be-sdk's
-   `DroppedFile`), whose child's first write reseals it under its own key a piece a step.
-   Done when a host test picks a file of 32 MiB into a canvas with the stack's and the root's
-   longest steps within a small factor of a small file's.
-
-   17b. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
-   be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as
-   nothing (`NOT_SHOWN_YET`), and an editor's `web-view.new` fails (`web_view_new`), under the
-   root as under be-host's own UI, which shows none either. It needs a web view the host owns
-   and draws into a surface of its own, opened as the editor asks (`ShellCall::WebViewNew`) and
-   answered with its events, and placed by `Children::layers` as a program window is
-   (`Surface::Host` at its place, within its clip, taking the presses there, the keyboard by
-   `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
-   types into it.
+17. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
+    be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as
+    nothing (`NOT_SHOWN_YET`), and an editor's `web-view.new` fails (`web_view_new`). It needs a web view the host owns
+    and draws into a surface of its own, opened as the editor asks (`ShellCall::WebViewNew`) and
+    answered with its events, and placed by `Children::layers` as a program window is
+    (`Surface::Host` at its place, within its clip, taking the presses there, the keyboard by
+    `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
+    types into it.
 
 19. **Floating windows under the root.** be-sdk-root's `floating.rs`:
     - Windows of a child's app (an editor placed in the session) are drawn in its own views, since

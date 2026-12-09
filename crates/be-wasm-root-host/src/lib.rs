@@ -917,8 +917,8 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.file_asks)
     }
 
-    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` encoded.
-    /// Whether the root still waited for it.
+    /// Answers the save dialog `id` with `answer`, its `FileSave` encoded. Whether the root
+    /// still waited for it.
     fn answer_save(&mut self, id: u64, answer: Vec<u8>) -> bool {
         let Some(reply) = self.file_replies.remove(&id) else {
             return false;

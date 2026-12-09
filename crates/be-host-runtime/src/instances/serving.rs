@@ -81,15 +81,15 @@ impl ServingHost for Outside {
         be_host_base::notices::report(message);
     }
 
-    /// A file is picked only under the root, which stores it in the editor's block: be-host's
-    /// own UI, which plan step 16 deletes, picks none.
+    /// A file is picked only under the root, which stores it in the editor's block: the apps
+    /// be-host runs itself pick none.
     fn pick_file(
         &self,
         _: EditorInstanceId,
         _: be_sdk_api::FileFilter,
         deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     ) {
-        deliver(Err("be-host's own UI picks no file".to_owned()));
+        deliver(Err("a file is picked only for an editor the root runs".to_owned()));
     }
 
     /// The handler the platform installed turns them on or off (`push_device::set`).
