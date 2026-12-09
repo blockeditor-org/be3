@@ -76,7 +76,7 @@ pub use children::{
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
-    next_document, phone, set_clock, set_describing, set_drive, set_phone, set_preferences,
+    next_document, now, phone, set_clock, set_describing, set_drive, set_phone, set_preferences,
     staged_apps, tell_editor, told_catalog, when_apps_change,
 };
 pub use own::OwnSurface;

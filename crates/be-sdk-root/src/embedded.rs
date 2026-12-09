@@ -3112,6 +3112,11 @@ pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
 }
 
+/// The frame clock's time, as the root's frame last said (`set_clock`).
+pub fn now() -> Duration {
+    CLOCK.get().0
+}
+
 thread_local! {
     /// The person's preferences as the root's frame last said (`set_preferences`).
     static PREFERENCES: Cell<Preferences> = Cell::new(Preferences::default());

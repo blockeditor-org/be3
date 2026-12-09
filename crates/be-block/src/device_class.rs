@@ -15,6 +15,30 @@ pub enum DeviceClass {
     EpaperTablet,
 }
 
+/// As the block stack's instance is told it (`be3:stack`'s `start`).
+impl From<DeviceClass> for be_wasm_stack_api::DeviceClass {
+    fn from(class: DeviceClass) -> Self {
+        match class {
+            DeviceClass::Desktop => Self::Desktop,
+            DeviceClass::Phone => Self::Phone,
+            DeviceClass::Tablet => Self::Tablet,
+            DeviceClass::EpaperTablet => Self::EpaperTablet,
+        }
+    }
+}
+
+/// As the block stack's instance hears it (`be3:stack`'s `start`).
+impl From<be_wasm_stack_api::DeviceClass> for DeviceClass {
+    fn from(class: be_wasm_stack_api::DeviceClass) -> Self {
+        match class {
+            be_wasm_stack_api::DeviceClass::Desktop => Self::Desktop,
+            be_wasm_stack_api::DeviceClass::Phone => Self::Phone,
+            be_wasm_stack_api::DeviceClass::Tablet => Self::Tablet,
+            be_wasm_stack_api::DeviceClass::EpaperTablet => Self::EpaperTablet,
+        }
+    }
+}
+
 impl DeviceClass {
     pub const ALL: [Self; 4] = [Self::Desktop, Self::Phone, Self::Tablet, Self::EpaperTablet];
 

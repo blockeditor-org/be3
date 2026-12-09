@@ -359,7 +359,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     };
     if let Some(app) = root {
         core.under_root = true;
-        return root::run(app, core, None, options).await;
+        return root::run(app, core, options).await;
     }
     beui_host_window::run_program(options, Shell::new(core)).await
 }

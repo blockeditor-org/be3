@@ -211,7 +211,7 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 /// A surface of the root's own the size of the window that beui draws its lock screen on.
 pub const LOCK_SURFACE: u32 = 8;
 
-/// The key that makes the root spawn the block stack's instance (`STACK_APP`) with its grants
+/// The key that makes the root spawn the block stack's instance (`be_sdk_root::stack::STAGED_APP`) with its grants
 /// and start it, which it holds from then on, add a local account through it (`STACK_ACCOUNT`)
 /// and open the account's organization, whose block stack the instance then runs: intercepted
 /// wherever the focus is.
@@ -244,12 +244,6 @@ pub const PROGRAM_EDITOR: &str = "A program the host lists";
 
 /// The page the root opens through its host once an instance it reached before is dropped.
 pub const STACK_LET_GO: &str = "stack-let-go";
-
-/// The block stack's instance as a staged app (crates/be-host-stack-instance).
-pub const STACK_APP: &str = "be3.stack";
-
-/// Its entry point's name among the staged files.
-pub const STACK_ENTRY: &str = "stack.wasm";
 
 /// The local account the root adds through the stack once it started it, reaching the stack
 /// through the instance (`be_sdk_root::stack::Reach::Instance`): the instance keeps it in its

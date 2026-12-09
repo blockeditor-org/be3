@@ -156,7 +156,28 @@ struct Answering {
     waker: Option<Waker>,
 }
 
+/// How long an instance must have run, on the frame clock, for another to be spawned in its
+/// place once it stops (`respawns`).
+pub const RESPAWN_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Whether a root spawns another instance in place of one that started at `started` and
+/// stopped at `stopped`, on the frame clock: not one that stopped within `RESPAWN_AFTER` of
+/// starting, as the next would most likely stop the same way, over and over.
+pub fn respawns(started: std::time::Duration, stopped: std::time::Duration) -> bool {
+    stopped.saturating_sub(started) >= RESPAWN_AFTER
+}
+
+/// The block stack's instance as it is staged (crates/be-host-stack-instance): the id its
+/// manifest gives it, and its entry point among the staged files.
+pub const STAGED_APP: &str = "be3.stack";
+pub const STAGED_ENTRY: &str = "stack.wasm";
+
 impl Stack {
+    /// Spawns the staged block stack's instance (`STAGED_APP`), as `spawn` does.
+    pub fn spawn_staged() -> Self {
+        Self::spawn(STAGED_APP, STAGED_ENTRY)
+    }
+
     /// Spawns the staged app `app`'s module `module`, the block stack's instance, with its
     /// grants, hearing what it sends from then on.
     pub fn spawn(app: &str, module: &str) -> Self {
