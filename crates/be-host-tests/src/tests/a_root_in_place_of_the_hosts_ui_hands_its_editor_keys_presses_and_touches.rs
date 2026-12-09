@@ -31,7 +31,14 @@ fn lit(channel: u8) -> bool {
 
 #[test]
 fn a_root_in_place_of_the_hosts_ui_hands_its_editor_keys_presses_and_touches() {
-    let mut host = HostTest::root(ROOT);
+    let mut host = HostTest::root(
+        ROOT,
+        Options {
+            // It reads what the root and the triangle draw, on the window's device.
+            gpu: true,
+            ..Options::default()
+        },
+    );
     host.run(&["settle"]);
     let (clear, background) = corner(&mut host);
     assert!(

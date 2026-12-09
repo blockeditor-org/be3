@@ -1298,7 +1298,7 @@ fn outside_any_transaction(store: &ServerStore, database: &Connection) {
 
 /// Runs file work (SQLite, objects on disk), with `outside` its current one, on tokio's
 /// blocking pool, or in place for a server a test runs in process (`Outside::in_place`), which
-/// a test polls on one thread (plans/a_deterministic_test_host.md, The server inside): work on
+/// a test polls on one thread (guides/test_host.md, The server inside): work on
 /// another would finish when that thread's timing says.
 pub(crate) async fn blocking<R: Send + 'static>(
     outside: &Outside,

@@ -37,7 +37,7 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
 - `be-block-*`: the block stack (guides/the_new_block_stack.md). `be-server-*`: the server and
   its account portal. `be-wasm-*`: running wasm guests.
 - `be-sim`: the deterministic test host's scheduler, which steps guests in rounds
-  (plans/a_deterministic_test_host.md), and `be-sim-host`, the test host, which runs a root on
+  (guides/test_host.md), and `be-sim-host`, the test host, which runs a root on
   be-host's runtime and its test server under them; only tests use them. They may use be-host's
   crates, which may not use them, so nothing a host ships links tokio's `test-util`.
 - `be-lib-*`: libraries that know nothing of blocks, apps or beui. `be-lib-stable-hash` is the

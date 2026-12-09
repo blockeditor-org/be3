@@ -351,8 +351,8 @@ Each step lands on its own.
 
 19. **Floating windows under the root.** be-sdk-root's `floating.rs`:
     - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
-      the root asks children without windows; an `at-pointer` window opens at the pointer the main
-      window saw last.
+      the root asks children without windows: ask them with windows, so the root floats them as
+      its own (`HostView::Window`), as be-host's desktop floats every dock window.
     - The springs that pull a moved window to the displays' edges and other windows (`Spring`), and
       a gesture held by the pointer that began it (the own UI's `Gesture::pointer`): any pointer's
       moves follow it.
@@ -420,7 +420,9 @@ Each step lands on its own.
     a window per display, floats dock tabs out and lets popups escape their window, and opens
     offscreen windows the host composites into a texture. With them, a lock layer per window or
     display, each its size; a floating window kept within the work area of the display it is on,
-    not the view it opened from; intercepted chords per window; and files dragged from outside
+    not the view it opened from; an `at-pointer` window opened at the pointer as the window it was
+    last seen in saw it, in desktop points (`Opener::pointer` is noted only for the main window in
+    `Root::input`); intercepted chords per window; and files dragged from outside
     named by the window they are over (beui's `Incoming::FileDrag`, `Program::file_drag` and
     be-host's `Taken::Files` name none, so the host hands the root every drag as its main
     window's). be3:root's frame names

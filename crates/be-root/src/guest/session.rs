@@ -442,6 +442,8 @@ impl Root {
         for (request, layer) in hosted.app.window_layers() {
             children.layers(&request, layer, &mut layers);
         }
+        // And those its children's editors opened, over them.
+        children.window_layers(&mut layers);
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);

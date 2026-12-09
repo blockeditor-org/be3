@@ -1,5 +1,5 @@
-//! be-host's root path run in process for a test (plans/a_deterministic_test_host.md, steps 11
-//! and 12): `be_host::testing`'s `RootShell`, each on a thread of its own, its instances in
+//! be-host's root path run in process for a test (guides/test_host.md,
+//! The test host): `be_host::testing`'s `RootShell`, each on a thread of its own, its instances in
 //! be-sim's rounds and its server in memory (be-sim-host's `Seams`), which drive's commands reach
 //! without a socket. A test's devices share one world: the rounds and the server. They are
 //! stepped in turn: while a command runs on one, each frame it runs is followed by a frame of
@@ -28,7 +28,7 @@ const WINDOW: (f32, f32) = (1100.0, 720.0);
 const SCREEN: (f32, f32) = (1440.0, 900.0);
 
 /// The staged app be-host runs as its root by default.
-const ROOT: &str = "be3.root";
+pub(crate) const ROOT: &str = "be3.root";
 
 /// How many frames another device runs at most for each frame of a command: those it asks
 /// for, as it would on its own.
@@ -139,7 +139,15 @@ impl InProcess {
             token: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, workspace)
+        Self::open(world, net, None, ROOT, Some(workspace))
+    }
+
+    /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
+    /// root the staged app `app` (`--root=APP`).
+    pub(crate) fn root(app: &str) -> Result<Self, String> {
+        let world = World::new()?;
+        let net = world.seams.net().clone();
+        Self::open(world, net, None, app, None)
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
@@ -153,14 +161,15 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), workspace)
+        Self::open(world, net, Some(link), ROOT, Some(workspace))
     }
 
     fn open(
         world: Rc<World>,
         net: be_block_client::net::Native,
         link: Option<Arc<be_host_server::testing::Link>>,
-        workspace: be_wasm_root_api::DevWorkspace,
+        app: &str,
+        workspace: Option<be_wasm_root_api::DevWorkspace>,
     ) -> Result<Self, String> {
         let data_dir = world.directory();
         let opening = Opening {
@@ -168,6 +177,7 @@ impl InProcess {
             net,
             pacer: world.seams.pacer(),
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
+            app: app.to_owned(),
             workspace,
             others: Arc::clone(&world.hosts),
         };
@@ -221,7 +231,7 @@ impl InProcess {
         let words = words.iter().map(|word| (*word).to_owned()).collect();
         match self.worker.ask(Job::Request(words, frames))? {
             Answer::Reply(reply) => reply,
-            Answer::Done(_) => Err("the host answered no reply".to_owned()),
+            Answer::Done(_) | Answer::Exited(_) => Err("the host answered no reply".to_owned()),
         }
     }
 
@@ -237,14 +247,21 @@ impl InProcess {
     }
 
     /// Waits for it to exit on its own, as it does once its root stopped.
+    /// Waits for it to exit on its own, and answers why its root stopped, as a process's log
+    /// says it, or nothing.
     pub(crate) fn exits(self) -> Result<String, String> {
-        self.done(Job::Exits(self.frames)).map(|()| String::new())
+        match self.worker.ask(Job::Exits(self.frames))? {
+            Answer::Exited(exited) => exited,
+            _ => Err("the host answered something other than its exit".to_owned()),
+        }
     }
 
     fn done(&self, job: Job) -> Result<(), String> {
         match self.worker.ask(job)? {
             Answer::Done(done) => done,
-            Answer::Reply(_) => Err("the host answered a reply".to_owned()),
+            Answer::Reply(_) | Answer::Exited(_) => {
+                Err("the host answered something other than done".to_owned())
+            }
         }
     }
 
@@ -275,7 +292,10 @@ struct Opening {
     net: be_block_client::net::Native,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
-    workspace: be_wasm_root_api::DevWorkspace,
+    /// The staged app the root is (`--root=APP`).
+    app: String,
+    /// The dev workspace it opens; none for no account.
+    workspace: Option<be_wasm_root_api::DevWorkspace>,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
@@ -283,7 +303,7 @@ impl Opening {
     fn open(&self) -> Result<be_host::testing::InProcess, String> {
         let advance = Arc::clone(&self.advance);
         let mut host = be_host::testing::root(be_host::testing::Seams {
-            app: ROOT.to_owned(),
+            app: self.app.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
             pacer: Arc::clone(&self.pacer),
@@ -293,7 +313,7 @@ impl Opening {
             wall: be_sim_host::WALL,
             window: beui::vec2(WINDOW.0, WINDOW.1),
             screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
-            dev_workspace: Some(self.workspace.clone()),
+            dev_workspace: self.workspace.clone(),
         })?;
         // While a command runs on it, every other host runs the frames it wants beside it.
         let others = Arc::clone(&self.others);
@@ -317,6 +337,8 @@ enum Job {
 enum Answer {
     Reply(Result<Reply, String>),
     Done(Result<(), String>),
+    /// Why its root stopped, once it exited.
+    Exited(Result<String, String>),
 }
 
 /// A host's thread, which runs it as the jobs it is handed say: one at a time, from the test's
@@ -421,8 +443,10 @@ fn run(
                 Some(mut closing) => closing.close(frames),
                 None => Err("the host is not running".to_owned()),
             }),
-            Job::Exits(frames) => Answer::Done(match host.take() {
-                Some(mut exiting) => exiting.exits(frames),
+            Job::Exits(frames) => Answer::Exited(match host.take() {
+                Some(mut exiting) => exiting
+                    .exits(frames)
+                    .map(|()| exiting.why_stopped().unwrap_or_default()),
                 None => Err("the host is not running".to_owned()),
             }),
         };

@@ -30,7 +30,7 @@ impl Drop for EmbeddedServer {
 
 /// A server at `url` taking connections in memory (`be_server::listen::memory`), on `runtime`:
 /// a current-thread runtime the caller polls, as be-sim's `Polled`, which runs its store's work
-/// in place (plans/a_deterministic_test_host.md, The server inside). Answers how to dial it.
+/// in place (guides/test_host.md, The server inside). Answers how to dial it.
 pub fn start_in_memory(
     runtime: &tokio::runtime::Handle,
     url: &str,

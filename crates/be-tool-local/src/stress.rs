@@ -53,7 +53,7 @@ const OUTPUT: &str = "target/stress";
 ///
 /// `--seeds N` runs the tests whose names contain NAME, the host tests (which run in process) or
 /// else the test host's own (crates/be-sim-host), once under each of the seeds 1 to N (be-sim-host's `SEED`), each holding calls back a round
-/// as that seed says (plans/a_deterministic_test_host.md, Seeds), and says for each seed that
+/// as that seed says (guides/test_host.md, Seeds), and says for each seed that
 /// failed which calls it held, as a test holds them again (be-sim-host's `Setup::holds`).
 pub fn main(arguments: Vec<String>) -> ExitCode {
     match run(arguments) {

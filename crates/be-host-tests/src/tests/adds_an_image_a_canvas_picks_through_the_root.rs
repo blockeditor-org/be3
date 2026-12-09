@@ -10,11 +10,7 @@ fn adds_an_image_a_canvas_picks_through_the_root() {
     let file = folder.join("Red.png");
     std::fs::write(&file, PNG).expect("the test writes the image it picks");
     let path = file.to_string_lossy().into_owned();
-    let mut host = HostTest::start(Options {
-        // The picked image shows as a preview, a texture.
-        gpu: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);

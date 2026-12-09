@@ -188,7 +188,7 @@ pub(crate) fn another_root_pass(
     served && passes < ROOT_PASSES && now + work < deadline
 }
 
-/// What runs be-host's root path under `sim` (plans/a_deterministic_test_host.md, The test
+/// What runs be-host's root path under `sim` (guides/test_host.md, The test
 /// host; `crate::testing`): the root's instances step in `pacer`'s rounds, which each host frame
 /// runs until none is left before each pass of the root, in place of waiting on their threads
 /// (`Root::finish_app_steps`); whether the root is passed again depends on what serving sent it

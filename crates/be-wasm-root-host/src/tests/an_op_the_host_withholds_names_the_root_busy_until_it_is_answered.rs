@@ -11,7 +11,7 @@ const PASTE: &str = "the root awaits its host's answer to be3:root/host#paste";
 /// An op the root started of its host is open from its start until its answer, as the frames
 /// between them say: while the host withholds its answer to the paste the triangle asked for,
 /// `Root::awaited`, which a host reports as busy, names it by who waits on whom and the method,
-/// and once the host answers it is gone (plans/a_deterministic_test_host.md, Settled, from the
+/// and once the host answers it is gone (guides/test_host.md, Settled, from the
 /// executor).
 #[test]
 fn an_op_the_host_withholds_names_the_root_busy_until_it_is_answered() {

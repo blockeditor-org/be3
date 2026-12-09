@@ -1,4 +1,4 @@
-//! The deterministic test host's seams (plans/a_deterministic_test_host.md, The test host):
+//! The deterministic test host's seams (guides/test_host.md, The test host):
 //! be-sim's rounds, which the instances a root spawns step in, and be-server in process, polled
 //! by those rounds over streams in memory, a temporary directory, and one virtual clock that
 //! moves only when the test draws a frame (`Seams`). be-host's root path runs on them in process

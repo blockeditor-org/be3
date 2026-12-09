@@ -31,7 +31,7 @@ impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
 
 /// Makes each connection in place of reaching the URL's host, whatever it names: a stream in
 /// memory to a server in process (be-server's `listen::Dialer`), for the deterministic test host
-/// (plans/a_deterministic_test_host.md, The server inside). None once nothing listens.
+/// (guides/test_host.md, The server inside). None once nothing listens.
 pub type Dial = Arc<dyn Fn() -> Option<tokio::io::DuplexStream> + Send + Sync>;
 
 /// A new connection `dial` made.

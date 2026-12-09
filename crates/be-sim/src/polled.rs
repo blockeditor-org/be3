@@ -1,4 +1,4 @@
-//! A tokio runtime the scheduler polls (plans/a_deterministic_test_host.md, The server inside):
+//! A tokio runtime the scheduler polls (guides/test_host.md, The server inside):
 //! be-server, or anything else async, run on the test's own thread, polled until nothing in it
 //! is ready, on a clock that moves only when the scheduler moves it.
 //!

@@ -4,7 +4,7 @@ use super::*;
 fn a_root_that_describes_a_tree_that_is_not_one_stops_be_host_with_it() {
     // The root's own update to its tree that AccessKit would reject stops the root, as any of
     // its failures does, and be-host exits saying why, rather than panicking in AccessKit.
-    let mut host = HostTest::root("be3.root-testing");
+    let mut host = HostTest::root("be3.root-testing", Options::default());
     host.run(&["settle"]);
     host.key("F7");
     let log = host.stops();

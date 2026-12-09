@@ -398,11 +398,46 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
 - A group fails as a whole and keeps none of its paintings, and a painting that changed reruns
   the whole group (`_again` in buck/dev/test.bzl), so groups stay small.
 
+### The test host or be-host
+
+A host test runs on the test host, be-host's root path in process (below), unless it is about
+what the test host leaves out (guides/test_host.md). Ask for a be-host
+process only for that:
+
+- `Options::gpu`: the window's pixels (`shot`), what a texture holds (a kept thumbnail's, a
+  program window's), or a lost device. A preview's texture paints without a GPU, as the same
+  shape, so a test of previews needs none.
+- `Options::desktop`: the desktop, its compositor and program windows (Wayland, X11).
+- `Options::space`: the VR simulator.
+- `Options::own_ui`: be-host's own UI, until plans/host_as_platform_adapter.md removes it.
+
+A root other than be-root (`HostTest::root(APP, Options::default())`) and a host with no
+account (`signed_out`) run on the test host too. A test that fails on the test host and passes
+on be-host has found a bug, in the program or the test host: fix it there rather than moving
+the test back.
+
+On the test host, guests step in rounds. Every instance with a step to run steps, on a thread
+of its own; what each sends meanwhile waits at the round's barrier and is delivered once all
+have returned, in a fixed order. The root steps between rounds, on the test's thread. The
+server runs in memory on a runtime the rounds poll, and the clock is virtual: only drive
+moves it (`pause`, `synced`, `clock run`). verify runs one canonical schedule, so a test does
+the same every run. `stress NAME --seeds N` explores others, each seed holding some calls back
+a round as a slow thread would (Debugging, below). To make a race a test of its own, hold what
+it needs held:
+
+- a call: drive's `hold GUEST METHOD CALL ROUNDS`, with `holds within-frame` first in a test
+  that counts frames;
+- an app: `hold APP`, which hears nothing it sends until `hold off`;
+- the device's storage or clipboard: `store hold` and `pastes hold`, until `store now` and
+  `pastes now` (guides/running/drive.md);
+- the network: the test server's `slow`, `stall`, `offline` and `unreachable`
+  (`HostTest::offline`, `unreachable`).
+
 ### In process, and devices of one account
 
 A host test that asks for no GPU or desktop (`HostTest::start` with the
 default `Options`, and every device) runs be-host's root path in process
-(crates/be-host-tests/src/in_process.rs, plans/a_deterministic_test_host.md): `be_host::testing`
+(crates/be-host-tests/src/in_process.rs, guides/test_host.md): `be_host::testing`
 on be-sim-host's seams, each host on a thread of its own, its instances in be-sim's rounds, drive's
 commands reaching it without a socket, so it does the same every run. A command's timeout is a
 count of frames, and before each command a host runs the frames it was woken for, as an event
@@ -493,7 +528,7 @@ Debugging:
   with a `.why` beside it (`rasterize`, then compare the pictures).
 - A race between apps: `stress NAME --seeds N` runs the host tests whose names contain NAME, or
   else be-sim-host's own, once under each seed 1 to N (`BE_SIM_SEED`), each holding some calls
-  back a round as a slow thread would (plans/a_deterministic_test_host.md, Seeds). A failing
+  back a round as a slow thread would (guides/test_host.md, Seeds). A failing
   seed prints the calls it held as `GUEST METHOD CALL ROUNDS`; drive's
   `hold GUEST METHOD CALL ROUNDS` lines in the test hold them again on the canonical schedule,
   which fails it again (the order within a round, which the seed also changed, is not kept). A

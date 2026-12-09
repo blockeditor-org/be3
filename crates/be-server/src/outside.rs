@@ -1,6 +1,6 @@
 //! What the server takes from outside itself: randomness (ids, secrets, tokens, keys) and the
 //! time of day. A deployed server takes both from the system; a server a test runs in process
-//! (plans/a_deterministic_test_host.md, The server inside) takes them from a seed and from
+//! (guides/test_host.md, The server inside) takes them from a seed and from
 //! tokio's clock, which the test moves, so two runs send a client the same bytes.
 //!
 //! The store holds its server's (`ServerStore::outside`), and its jobs run with it as the

@@ -10,13 +10,19 @@ const LARGE: usize = 32 << 20;
 const SMALL: usize = 4 << 20;
 
 /// How many times the small drop's longest step the large one's may take, the stack's
-/// instance's and the root's: what varies from run to run on a busy machine, well under the
-/// eight times a step that held the whole large file would take.
+/// instance's: what varies from run to run on a busy machine, well under the eight times a step
+/// that held the whole large file would take.
 const STEP_FACTOR: f64 = 4.0;
 
-/// Below this a step is short whatever the drop (the root's, which relays a piece at a time),
-/// so the factor is not taken of less.
-const SHORT_STEP_MS: f64 = 25.0;
+/// The most the root's and the stack's linear memories may grow by as the large file lands: a
+/// few chunks, where holding the file at once would grow them by all of it. The root's steps
+/// are short either way (it relays a piece at a time), so its memory says what its time
+/// cannot on a busy machine: that no message carried the file.
+const RELAYED: u64 = (LARGE / 4) as u64;
+
+/// The names `drive memory` gives the root's and the stack's instance's linear memories.
+const ROOT: &str = "wasm";
+const STACK: &str = "be3.stack";
 
 /// How many times the large file's size the host's resident memory may grow by as it lands:
 /// the image editor holds the bytes it decodes, and what carried them there a copy or two.
@@ -27,8 +33,9 @@ fn a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones
     // A file dropped from outside goes by an id, never its bytes: the root reads it a chunk at
     // a time off the frame's thread into the stack, which seals it as a part of the canvas's
     // block; the canvas makes an image of that part, whose new block reseals it a chunk a step,
-    // and the image editor reads it a piece at a time. So the stack's and the root's longest
-    // steps are those of a file of one chunk, however large the file. Each image is a PNG of
+    // and the image editor reads it a piece at a time. So the stack's longest step is that of a
+    // file of one chunk, however large the file, and neither the stack nor the root holds more
+    // than a few chunks of it. Each image is a PNG of
     // one pixel with zeros after its end, which it ignores, cut into chunks of the store's
     // largest.
     let folder = std::env::temp_dir().join(format!("be3-large-dropped-{}", std::process::id()));
@@ -42,11 +49,7 @@ fn a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones
     };
     let small = write("Small.png", SMALL);
     let large = write("Large.png", LARGE);
-    let mut host = HostTest::start(Options {
-        // The dropped image shows as a preview, a texture.
-        gpu: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
@@ -71,31 +74,33 @@ fn a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones
             before + 1,
             "the dropped file lands on the canvas as a card of its own"
         );
-        let longest = |name| longest(&frames, name);
-        (longest("be3.stack"), longest("root passes"), frames)
+        (longest(&frames, STACK), frames)
     };
-    let (small_stack, small_root, small_frames) = drop_file(&mut host, &small);
-    let before = resident(&mut host);
-    let (large_stack, large_root, large_frames) = drop_file(&mut host, &large);
-    let grown = resident(&mut host).saturating_sub(before);
+    let (small_stack, small_frames) = drop_file(&mut host, &small);
+    let before = memory(&mut host);
+    let (large_stack, large_frames) = drop_file(&mut host, &large);
+    let after = memory(&mut host);
+    let grown = |name: &str| after(name).saturating_sub(before(name));
     let memory = host.run(&["memory"]);
     let measured = format!(
         "the small file's frames:\n{small_frames}the large file's:\n{large_frames}resident \
          memory grew {} MiB:\n{memory}",
-        grown >> 20
+        grown("resident") >> 20
     );
-    for (what, small, large) in [
-        ("the stack's instance", small_stack, large_stack),
-        ("the root", small_root, large_root),
-    ] {
+    assert!(
+        large_stack <= small_stack * STEP_FACTOR,
+        "the stack's instance's longest step stores a chunk, not the file: {large_stack} ms for \
+         the large file, {small_stack} ms for the small one\n{measured}"
+    );
+    for (what, name) in [("the root", ROOT), ("the stack's instance", STACK)] {
         assert!(
-            large <= small.max(SHORT_STEP_MS) * STEP_FACTOR,
-            "{what}'s longest step stores a chunk, not the file: {large} ms for the large \
-             file, {small} ms for the small one\n{measured}"
+            grown(name) <= RELAYED,
+            "{what} holds a few chunks of the file at most: its memory grew by {} MiB\n{measured}",
+            grown(name) >> 20
         );
     }
     assert!(
-        grown <= MEMORY_FACTOR * LARGE as u64,
+        grown("resident") <= MEMORY_FACTOR * LARGE as u64,
         "the host holds a few copies of the file at most\n{measured}"
     );
     host.close();
@@ -113,12 +118,25 @@ fn longest(frames: &str, name: &str) -> f64 {
         .unwrap_or_else(|| panic!("drive times {name}'s steps:\n{frames}"))
 }
 
-/// The host's resident memory, in bytes (drive's `memory`).
-fn resident(host: &mut HostTest) -> u64 {
+/// What drive's `memory` reads now: the bytes `name` holds, the host's `resident` memory or a
+/// guest's linear memory, summed over the guests of that name.
+fn memory(host: &mut HostTest) -> impl Fn(&str) -> u64 + use<> {
     let memory = host.run(&["memory"]);
-    memory
-        .lines()
-        .find_map(|line| line.strip_prefix("resident "))
-        .and_then(|bytes| bytes.trim().parse().ok())
-        .unwrap_or_else(|| panic!("drive reads the host's resident memory:\n{memory}"))
+    move |name| {
+        let held: Vec<u64> = memory
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix(name)?
+                    .strip_prefix(' ')?
+                    .trim()
+                    .parse()
+                    .ok()
+            })
+            .collect();
+        assert!(
+            !held.is_empty(),
+            "drive reads the memory of {name}:\n{memory}"
+        );
+        held.iter().sum()
+    }
 }

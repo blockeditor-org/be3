@@ -3,7 +3,7 @@
 //! (be-wasm-interface) lists them in each interface's `METHODS`, so a host relaying a frame
 //! finds the kind of the op it starts from the method it names.
 
-/// How an op a method starts counts toward settled (plans/a_deterministic_test_host.md,
+/// How an op a method starts counts toward settled (guides/test_host.md,
 /// Settled, from the executor).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum OpKind {
