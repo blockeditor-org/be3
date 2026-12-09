@@ -1,11 +1,10 @@
-use be_host_runtime::ChildCommit;
 use be_sdk_api::{BlockLocation, ChildId, CreationProgress};
 
-use crate::editors::step_creation;
+use super::*;
 
 #[test]
 fn a_creation_that_failed_tries_again_once_committed_again() {
-    let commit = || ChildCommit {
+    let commit = || ChildCreation {
         child: ChildId(1),
         parent: BlockLocation::Block([7; 16]),
         name: None,

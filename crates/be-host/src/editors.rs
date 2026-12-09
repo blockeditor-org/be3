@@ -59,8 +59,6 @@ pub enum Chrome {
     None,
 }
 
-type CreateOptions = Box<dyn Fn() -> Box<dyn PendingCreation>>;
-
 /// An artifact's session as be-host runs it (be-host-blocks' `ArtifactSession`, polled with
 /// its registry), with the settings dialog be-host's own UI shows of it.
 pub(super) trait ArtifactSettings:
@@ -75,9 +73,6 @@ pub(super) trait ArtifactSettings:
     fn close_dialog(&mut self);
 }
 
-/// Why the creation `name` could not make its block, as both of be-host's hosts word it.
-pub(crate) use be_host_blocks::creations::step_creation;
-
 pub(crate) trait PendingCreation {
     fn region(&self, registry: &EditorRegistry, client_id: Uuid) -> Option<HostedView>;
     fn source(&self) -> app::InstanceSource;
@@ -89,14 +84,6 @@ pub(crate) trait PendingCreation {
     fn name(&self) -> &'static str;
     /// Makes its block once committed: none while it works on it, or why it could not.
     fn create(&mut self) -> Result<Option<Uuid>, String>;
-}
-
-pub(crate) struct TemplateEntry {
-    pub(crate) target: app::CreationTarget,
-    /// The app whose editor makes it.
-    #[cfg(not(target_os = "android"))]
-    app: Arc<AppManifest>,
-    create: CreateOptions,
 }
 
 /// A block as an editor opens it.
@@ -123,7 +110,7 @@ pub struct EditorRegistry {
     /// (be-host-blocks' `dialogs`).
     manifests: Vec<Arc<AppManifest>>,
     editors: Vec<RegisteredEditor>,
-    templates: Vec<TemplateEntry>,
+    templates: be_host_blocks::creations::Templates,
     types: HashMap<Uuid, be_sdk_api::BlockTypeDescriptor>,
     app_block_types: Arc<AppCatalog>,
     /// The host component of each hosted block type (guides/blocks/hosted.md, "Hosting").
@@ -139,7 +126,7 @@ impl EditorRegistry {
         let mut registry = Self {
             manifests: manifests.clone(),
             editors: Vec::new(),
-            templates: Vec::new(),
+            templates: be_host_blocks::creations::Templates::of(&manifests),
             types: be_host_stack::discovery::block_types(&manifests),
             app_block_types: Arc::new(AppCatalog::of(&manifests)),
             hosted: crate::hosting::HostedTypes::of(&manifests),
@@ -148,15 +135,6 @@ impl EditorRegistry {
             for editor in &manifest.editors {
                 registry.register_editor(manifest, editor);
             }
-        }
-        for (app, target) in be_host_blocks::creations::Templates::of(&manifests).iter() {
-            let (app, target) = (Arc::clone(app), *target);
-            registry.templates.push(TemplateEntry {
-                target,
-                #[cfg(not(target_os = "android"))]
-                app: Arc::clone(&app),
-                create: Box::new(move || Box::new(app::AppCreation::new(Arc::clone(&app), target))),
-            });
         }
         registry
     }
@@ -281,24 +259,17 @@ impl EditorRegistry {
         &self,
         editor: Uuid,
         template: &str,
-    ) -> Option<(Arc<AppManifest>, app::CreationTarget)> {
-        let entry = self
-            .templates
-            .iter()
-            .find(|entry| entry.target.editor == editor && entry.target.template == template)?;
-        Some((Arc::clone(&entry.app), entry.target))
+    ) -> Option<(Arc<AppManifest>, be_host_blocks::creations::CreationTarget)> {
+        self.templates.find(editor, template)
     }
 
     pub(crate) fn create(
         &self,
         editor: Uuid,
         template: &str,
-    ) -> Option<(app::CreationTarget, Box<dyn PendingCreation>)> {
-        let entry = self
-            .templates
-            .iter()
-            .find(|entry| entry.target.editor == editor && entry.target.template == template)?;
-        Some((entry.target, (entry.create)()))
+    ) -> Option<(be_host_blocks::creations::CreationTarget, Box<dyn PendingCreation>)> {
+        let (app, target) = self.templates.find(editor, template)?;
+        Some((target, Box::new(app::AppCreation::new(app, target))))
     }
 
     pub fn open(&self, id: Uuid, block_type: Uuid) -> AppEditor {

@@ -302,10 +302,6 @@ impl HostChild {
     }
 }
 
-/// A creation's commit its placer sent (`commit-child`): its `parent` is resolved when the block
-/// is made (`app_graph::parent_of`), so a commit to Unfiled waits until the account's Unfiled
-/// exists.
-pub type ChildCommit = be_sdk_api::shell_types::ChildCreation;
 
 #[derive(Clone, Debug)]
 pub struct PickerRequest {

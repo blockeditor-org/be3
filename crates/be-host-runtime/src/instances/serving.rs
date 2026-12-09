@@ -8,7 +8,7 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::network::embed::Call as NetworkCall;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
-use be_sdk_api::shell_types::{ChildCreation, ClipOffer};
+use be_sdk_api::shell_types::ClipOffer;
 use be_sdk_app_host::wire::Service;
 use uuid::Uuid;
 
@@ -47,15 +47,7 @@ impl ServingHost for Outside {
             ServedEvent::Focused(focus) => InstanceEvent::Focused(focus),
             ServedEvent::ChildDismissed(child) => InstanceEvent::ChildDismissed(child),
             ServedEvent::ChildClosed(child) => InstanceEvent::ChildClosed(child),
-            ServedEvent::ChildCommitted(ChildCreation {
-                child,
-                parent,
-                name,
-            }) => InstanceEvent::ChildCommitted(crate::ChildCommit {
-                child,
-                parent,
-                name,
-            }),
+            ServedEvent::ChildCommitted(commit) => InstanceEvent::ChildCommitted(commit),
             ServedEvent::Closed => InstanceEvent::Closed,
             ServedEvent::KeyboardWithdrawn => InstanceEvent::KeyboardAsked(None),
             ServedEvent::Created(created) => InstanceEvent::Created(created),

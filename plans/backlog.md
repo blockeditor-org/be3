@@ -406,3 +406,9 @@ Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `di
 - be-root's `run_stack` respawns an instance that ran 30 s or more; nothing can stop the instance
   from a host test. Done when: a be-sdk-root-testing key makes the instance trap, and a host
   test sees one respawn.
+- `creations::Templates::of` leaks each template's id and name (`Box::leak`) every time the apps
+  staged change, since `InstanceRole::Creation` names its template by `&'static str`. Have the
+  role take an `Arc<str>` and drop the leak.
+- be-host's `root/serving.rs` `shown_editor` and the instance's `stack_editors.rs` `opening`
+  choose the same editors; they merge as serving.rs moves into the stack's instance
+  (plans/host_as_platform_adapter.md, step 4).

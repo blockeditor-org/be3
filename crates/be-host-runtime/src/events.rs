@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use be_sdk_api::ViewChange;
 
-use crate::{BlockDrag, ChildCommit, EditorAction};
+use crate::{BlockDrag, EditorAction};
 use be_host_blocks::serving::Focus;
 
 /// Something an instance did, for whichever owner in the host acts on it.
@@ -47,7 +47,7 @@ pub enum InstanceEvent {
     /// The person asked to close a child it placed.
     ChildClosed(ChildId),
     /// The person created the block of a creation dialog it placed.
-    ChildCommitted(ChildCommit),
+    ChildCommitted(be_sdk_api::shell_types::ChildCreation),
     /// Its answer to `render_clip`'s `request`: none when it rendered nothing or is gone.
     Rendered {
         request: u64,

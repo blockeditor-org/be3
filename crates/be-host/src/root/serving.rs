@@ -663,7 +663,7 @@ pub(super) enum Shows {
     Block(crate::editors::Opened),
     /// A dialog an editor placed, as be-host-blocks' `dialogs` chose its editor.
     Dialog(be_host_blocks::dialogs::Dialog),
-    Creation(crate::editors::app::CreationTarget),
+    Creation(be_host_blocks::creations::CreationTarget),
 }
 
 /// The app and editor that run what the root's child shows, and how it is opened: a block's

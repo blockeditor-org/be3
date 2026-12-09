@@ -28,7 +28,8 @@ use crate::ui::HostPanelSurface;
 use be_host_blocks::serving::HostChildStatus;
 use be_host_desktop::host_item::{HostItem, HostItemFace};
 use be_host_desktop::window_body::WindowStatus;
-use be_host_runtime::{ChildCommit, HostChild, HostContent};
+use be_host_runtime::{HostChild, HostContent};
+use be_sdk_api::shell_types::ChildCreation;
 use beui::{Align, Direction, Placement};
 
 const CHILD_UNAVAILABLE: &str = "the block is already open above this editor";
@@ -41,7 +42,7 @@ pub(crate) struct State {
     parents: RefCell<HashMap<Uuid, Uuid>>,
     creations: RefCell<HashMap<CreationKey, CreationChild>>,
     pickers: RefCell<HashMap<CreationKey, AppPicker>>,
-    commits: RefCell<HashMap<(Uuid, ChildId), ChildCommit>>,
+    commits: RefCell<HashMap<(Uuid, ChildId), ChildCreation>>,
     settings_children: RefCell<HashMap<(Uuid, ChildId), Uuid>>,
     settings_shown: RefCell<HashMap<CreationKey, Uuid>>,
     settings_status: RefCell<Option<(Uuid, f32, DialogStatus)>>,
@@ -70,7 +71,7 @@ const TWIN_KEYS: u64 = 0x7477_696e_0000_0000;
 
 struct CreationChild {
     creation: Box<dyn PendingCreation>,
-    commit: Option<ChildCommit>,
+    commit: Option<ChildCreation>,
     progress: Option<CreationProgress>,
 }
 
@@ -433,7 +434,7 @@ impl Editors {
         };
     }
 
-    pub(crate) fn commit_creations(&self, parent: Uuid, commits: Vec<ChildCommit>) {
+    pub(crate) fn commit_creations(&self, parent: Uuid, commits: Vec<ChildCreation>) {
         let state = self.0.value();
         let mut creations = state.creations.borrow_mut();
         for commit in commits {
@@ -586,7 +587,7 @@ impl Editors {
             let name = child.creation.name();
             let creation = &mut child.creation;
             changed |=
-                crate::editors::step_creation(name, &mut child.commit, &mut child.progress, || {
+                be_host_blocks::creations::step_creation(name, &mut child.commit, &mut child.progress, || {
                     creation.create()
                 });
         }
