@@ -38,6 +38,7 @@ web-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+be-sim = { path = "../be-sim" }
 be-host-base = { path = "../be-host-base" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
