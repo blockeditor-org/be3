@@ -128,6 +128,14 @@ pub trait Program: std::any::Any {
         ))
     }
 
+    /// Whether what it holds back under a test's rounds lands within the frame that held it
+    /// (`drive holds within-frame`, `across-frames`), for a test that counts frames. A program
+    /// that steps nothing in rounds refuses it.
+    fn hold_within_frame(&mut self, within: bool) -> Result<(), String> {
+        let _ = within;
+        Err("holds: the program steps nothing in rounds, so it holds no calls".to_owned())
+    }
+
     /// What the program runs, one line each, that drive's `running` lists: `None` for a
     /// program with nothing of its own to list (be-host names each editor its root opened).
     fn running(&self) -> Option<Vec<String>> {

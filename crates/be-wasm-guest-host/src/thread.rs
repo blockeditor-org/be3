@@ -53,6 +53,30 @@ pub trait Pacer: Send + Sync {
     fn hold(&self, hold: Hold) -> Result<(), String> {
         Err(format!("hold {hold}: this pacer holds no calls"))
     }
+
+    /// A frame of a spawner that steps between rounds begins: how many rounds may run in it
+    /// before its deadline passes, as natively a frame waits for its guests only until its
+    /// deadline and what lands later waits for the next frame; none for a frame whose deadline
+    /// passes only once nothing is left to run.
+    fn frame_rounds(&self) -> Option<usize> {
+        None
+    }
+
+    /// The spawner's frame is done, before it answers: a pacer that keeps its holds within the
+    /// frame (`hold_within_frame`) releases what it held back now, stepping nothing for it.
+    fn frame_done(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Whether what it holds back lands within the frame that held it (drive's
+    /// `holds within-frame`): no frame then has a deadline in rounds, and what each held is
+    /// released once no guest is ready to step, or as it ends (`frame_done`), for a test that
+    /// counts frames. A pacer that holds
+    /// nothing refuses it.
+    fn hold_within_frame(&self, within: bool) -> Result<(), String> {
+        let _ = within;
+        Err("this pacer holds no calls".to_owned())
+    }
 }
 
 /// A call a `Pacer` holds back: the `call`th call (from 1) that the guests named `guest` started

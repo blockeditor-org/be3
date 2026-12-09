@@ -60,6 +60,9 @@ pub const USAGE: &str = "Session:
   hold APP METHOD CALL ROUNDS  under a test's rounds (be-host in process), hold back the CALLth call
                             of METHOD (package/interface#method) the app APP starts: it reaches what
                             it called ROUNDS rounds late, and what APP sends after it waits behind it
+  holds within-frame / holds across-frames  under a test's rounds, have what is held back land
+                            within the frame that held it, and no frame end early, for a test that
+                            counts frames; or let a seed's frame deadlines leave it for a later frame
   step on / step off        with the clock stopped, run no frame between commands, so each command
                             runs only its own frames; or run the frames the program asks for
   frames                    how many frames ran since the last frames, and the longest one's wall time:
@@ -195,7 +198,7 @@ enum Kind {
 
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
-        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "step"
+        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "holds" | "step"
         | "frames" | "record" | "close" | "synced" | "offline" | "network" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
@@ -1477,6 +1480,19 @@ impl Session {
                     other => return Err(format!("present takes late or now, not {other}")),
                 };
                 frame.context.drive().set_presents_late(self.presents_late);
+                Ok(Started::Phase(Phase::Settling { before: None }))
+            }
+            "holds" => {
+                let within = match argument(0)? {
+                    "within-frame" => true,
+                    "across-frames" => false,
+                    other => {
+                        return Err(format!(
+                            "holds takes within-frame or across-frames, not {other}"
+                        ));
+                    }
+                };
+                frame.program.hold_within_frame(within)?;
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hold" if arguments.len() == 4 => {

@@ -895,8 +895,10 @@ impl Root {
     /// step a round, and so on. A compile the root asked for runs on a thread of its own, outside
     /// the rounds, so the frame waits for it before each time the root steps: the root takes in
     /// its answer at the first step after it asked, however fast it compiled. Once a round runs nothing and none is left to run, the frame's
-    /// deadline passes, as nothing more could arrive before it; once that too leaves the root
-    /// waiting, nothing can answer it, and the frame fails naming what it waits on.
+    /// deadline passes, as nothing more could arrive before it, or sooner, once as many rounds
+    /// ran as a seed gave the frame (`Pacer::frame_rounds`); once that too leaves the root
+    /// waiting, nothing can answer it, and the frame fails naming what it waits on. A frame
+    /// drawn lets the pacer keep its holds within it (`Pacer::frame_done`) before it answers.
     fn frame_in_rounds(
         &mut self,
         pacer: &dyn be_wasm_guest_host::thread::Pacer,
@@ -907,6 +909,9 @@ impl Root {
         let far = Instant::now() + Duration::from_secs(24 * 60 * 60);
         self.core.begin(request, far)?;
         self.waited = Duration::ZERO;
+        // A seed may give it a deadline in rounds, past which what lands waits for the next
+        // frame, as a slow thread's answer does natively.
+        let deadline = pacer.frame_rounds();
         let mut rounds = 0;
         loop {
             if !self
@@ -919,8 +924,17 @@ impl Root {
                     .fail_frame("a compile the root asked for ran past its time".to_owned());
             }
             match self.core.advance(None) {
-                Progress::Drawn(drawn) => return self.drawn(drawn),
+                Progress::Drawn(drawn) => {
+                    let drawn = pacer.frame_done().and(drawn);
+                    return self.drawn(drawn);
+                }
                 Progress::Pending { .. } => {
+                    if deadline.is_some_and(|deadline| rounds >= deadline)
+                        && !self.core.deadline_passed()
+                    {
+                        self.core.pass_deadline();
+                        continue;
+                    }
                     rounds += 1;
                     if rounds > SIM_ROUNDS {
                         return self.core.fail_frame(format!(
