@@ -825,7 +825,11 @@ pub(crate) fn monotonic() -> u64 {
 /// What `clock` reads to the guest `wasi` answers, in nanoseconds.
 fn now(wasi: &Wasi, clock: u32) -> u64 {
     match clock {
-        REALTIME => nanoseconds(Ok(SystemTime::now())),
+        REALTIME => wasi
+            .clock
+            .as_ref()
+            .and_then(Clock::wall)
+            .unwrap_or_else(|| nanoseconds(Ok(SystemTime::now()))),
         _ => wasi.clock.as_ref().map_or_else(monotonic, Clock::now),
     }
 }
