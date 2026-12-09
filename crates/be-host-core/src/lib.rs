@@ -1180,17 +1180,15 @@ impl StackState {
         self.resume_organization();
     }
 
-    /// Marks the run clean in the account store while the block stack is settled with nothing
-    /// unsaved, and running again once it has work (an edit not saved yet, a request or a
-    /// command under way), writing only when that changes: a run that ends while it is marked
-    /// running, however it ends, starts the next on the account list (`open`). Whoever runs the
-    /// stack calls it as the stack changes (be-host's frame, the instance's steps).
-    pub fn keep_clean_mark(&mut self) {
-        if !self.signed_in {
-            return;
+    /// Marks the run clean in the account store while the block stack is `settled`
+    /// (`stack_settled`), and running again once it is not, writing only when that changes: a
+    /// run that ends while it is marked running, however it ends, starts the next on the account
+    /// list (`open`). Whoever runs the stack calls it as the stack changes (be-host's frame, the
+    /// instance's steps).
+    pub fn keep_clean_mark(&mut self, settled: bool) {
+        if self.signed_in {
+            self.mark_clean(settled);
         }
-        let settled = be_host_stack::status().unsaved == 0 && be_host_stack::busy(false).is_empty();
-        self.mark_clean(settled);
     }
 
     /// The run ended having saved what it held (it stopped, closed or restarts), after which the
@@ -1312,6 +1310,14 @@ impl StackState {
             Err(refused) => self.pairing_refused.insert(from, refused),
         };
     }
+}
+
+/// Whether the block stack this process runs is settled with nothing unsaved, as
+/// `StackState::keep_clean_mark` takes it: it has no work of its own (an edit not saved yet, a
+/// command or a type module under way); a request that only waits on the server is none.
+pub fn stack_settled() -> bool {
+    be_host_stack::status().unsaved == 0
+        && (be_host_stack::busy(false).is_empty() || be_host_stack::busy_on_server(false))
 }
 
 #[cfg(test)]

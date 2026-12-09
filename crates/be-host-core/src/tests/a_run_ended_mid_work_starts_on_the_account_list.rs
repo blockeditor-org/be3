@@ -45,10 +45,11 @@ fn a_run_ended_mid_work_starts_on_the_account_list() {
     );
     drop(after);
 
-    // This run settles with nothing unsaved (no block stack runs), then ends without a word.
+    // This run works, settles with nothing unsaved, then ends without a word.
     ended_settled();
     let mut settled = StackState::open(store()).expect("the stack's state opens");
-    settled.keep_clean_mark();
+    settled.keep_clean_mark(false);
+    settled.keep_clean_mark(true);
     drop(settled);
     let reopened = StackState::open(store()).expect("the stack's state opens");
     assert!(
@@ -58,8 +59,12 @@ fn a_run_ended_mid_work_starts_on_the_account_list() {
     assert_eq!(reopened.account.id, account.id);
     drop(reopened);
 
-    // That run opened it and ended before it settled: the next starts on the list again.
+    // This one settles, then has work again as it ends.
+    let mut working = StackState::open(store()).expect("the stack's state opens");
+    working.keep_clean_mark(true);
+    working.keep_clean_mark(false);
+    drop(working);
     let next = StackState::open(store()).expect("the stack's state opens");
-    assert!(!next.signed_in, "the run it opened never settled");
+    assert!(!next.signed_in, "the run had work again as it ended");
     let _ = std::fs::remove_dir_all(&dir);
 }

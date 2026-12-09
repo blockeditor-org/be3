@@ -1961,7 +1961,7 @@ impl HostCore {
             self.stack.showing = None;
             self.root_session_pending = false;
         }
-        self.stack.keep_clean_mark();
+        self.stack.keep_clean_mark(be_host_core::stack_settled());
         self.watch_shell();
         self.deliver_letters();
         if !self.under_root {

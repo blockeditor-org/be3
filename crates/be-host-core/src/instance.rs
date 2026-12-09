@@ -66,7 +66,7 @@ impl InstanceCore {
             self.hear();
             self.run();
             if self.stack.events.is_empty() {
-                self.stack.keep_clean_mark();
+                self.stack.keep_clean_mark(crate::stack_settled());
                 return;
             }
         }
