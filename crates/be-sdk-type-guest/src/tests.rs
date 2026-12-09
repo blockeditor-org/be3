@@ -272,7 +272,7 @@ impl crate::BlobFile for Bytes {
     const FILE_EXTENSIONS: &'static [&'static str] = &[];
     const MIME_TYPES: &'static [&'static str] = &[];
 
-    fn header(name: &str, _: &[u8]) -> String {
+    fn header(name: &str) -> String {
         name.to_owned()
     }
 

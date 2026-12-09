@@ -1762,6 +1762,25 @@ pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
     Some(source.content_type)
 }
 
+/// Writes the next chunk of a file dropped on an editor of `block`, which `writer` numbers,
+/// into a part of the block, pinned while the block's replica is open: `reply` hears once it is
+/// sealed, and for the `last` with the part (`Replicas::write_dropped`).
+pub fn store_dropped(
+    block: Uuid,
+    writer: u64,
+    chunk: Vec<u8>,
+    last: bool,
+    reply: impl FnOnce(Result<Option<be_block_store::PartRef>, String>) + Send + 'static,
+) {
+    send(Command::StoreDropped {
+        block,
+        writer,
+        chunk,
+        last,
+        reply: replies::expect_or(reply, || Err(replies::NO_STACK.to_owned())),
+    });
+}
+
 pub fn replace(block: Uuid, content_type: Uuid, content: be_block_store::WrittenContent) {
     send(Command::Replace {
         block,

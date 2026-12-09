@@ -1027,6 +1027,24 @@ impl stack::Guest for Stack {
         })
     }
 
+    fn store_dropped(
+        &self,
+        block: [u8; 16],
+        writer: u64,
+        chunk: Vec<u8>,
+        last: bool,
+    ) -> LocalFuture<Result<Option<Vec<u8>>, String>> {
+        answered(&self.0, |reply| {
+            crate::store_dropped(Uuid::from_bytes(block), writer, chunk, last, move |stored| {
+                reply(stored.map(|part| {
+                    part.map(|part| {
+                        be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(&part)
+                    })
+                }));
+            });
+        })
+    }
+
     fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {
         if let Some(found) = self.0.editors.borrow_mut().find_blocks(&text) {
             return Box::pin(async move { found });

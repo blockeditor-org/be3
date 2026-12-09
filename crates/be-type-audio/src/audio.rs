@@ -31,7 +31,7 @@ impl BlobFile for AudioFile {
 
     /// Its media type by its extension; one with none of its extensions is taken as MP3, the
     /// commonest.
-    fn header(name: &str, _: &[u8]) -> AudioHeader {
+    fn header(name: &str) -> AudioHeader {
         let media_type = match Self::FILE_EXTENSIONS.contains(&extension(name).as_str()) {
             true => media_type_of(name),
             false => "audio/mpeg",

@@ -43,7 +43,7 @@ use uuid::Uuid;
 pub(crate) mod reach;
 
 pub use reach::OUTSIDE_REACH;
-pub use reach::Reach;
+use reach::Reach;
 
 use crate::{
     Host,
@@ -614,33 +614,55 @@ pub(crate) async fn write_part<S: be_block_store::ObjectStore>(
     }
 }
 
-/// Writes a part of `block` from `chunks` as they come, sealed a chunk at a time under the
-/// block's key (`Peer::part_writer`), so no more than a chunk of it is held: a file dropped on
-/// an editor of the block, which the host streams in. The part it answers stays pinned from the
-/// vault's collection in `reach`, the reach of the block's open replica (`Replicas::reach`),
-/// as a part its module wrote is (`Reach::hand_written`), until a commit of the block that
-/// names it is sealed or the replica goes. A child the editor makes of it reuses it, which
-/// reseals it under the child's own key at its first write (`Vault::write`). The feed ending
-/// with no byte answers an encoding error.
-pub async fn write_held<S: be_block_store::ObjectStore>(
-    peer: &Peer<S>,
+/// A chunk of a file dropped on an editor of a block (`Replicas::write_dropped`), answered once
+/// sealed: with none, or with the part the file was written as for the last.
+pub struct DroppedChunk {
+    pub bytes: Vec<u8>,
+    pub last: bool,
+    pub answer: Box<dyn FnOnce(Result<Option<be_block_store::PartRef>, String>) + Send>,
+}
+
+/// Writes a file dropped on an editor of `block` into a part of it from `chunks`, sealed a
+/// chunk at a time under the block's key (`Peer::part_writer`), so no more than a chunk of it
+/// is held. The part stays pinned from the vault's collection in `reach`, the reach of the
+/// block's open replica, as a part its module wrote is (`Reach::hand_written`), until a commit
+/// of the block that names it is sealed or the replica goes. A child the editor makes of it
+/// reuses it, which reseals it under the child's own key as the child's first content is
+/// written (`Vault::write_part`). The feed ending before its last chunk lets go of what it
+/// sealed, which the vault's collection takes.
+async fn write_dropped<S: be_block_store::ObjectStore>(
+    peer: Arc<Peer<S>>,
     block: Uuid,
-    reach: &Mutex<Reach>,
-    mut chunks: UnboundedReceiver<Vec<u8>>,
-) -> Result<be_block_store::PartRef, ClientError> {
-    let mut writer = peer.part_writer(block).await?;
+    reach: Arc<Mutex<Reach>>,
+    mut chunks: UnboundedReceiver<DroppedChunk>,
+) {
+    let mut writer = peer.part_writer(block).await;
     while let Some(chunk) = chunks.recv().await {
-        writer.write(&chunk)?;
+        if let Ok(writing) = &mut writer
+            && let Err(error) = writing.write(&chunk.bytes)
+        {
+            writer = Err(error.into());
+        }
+        if !chunk.last {
+            (chunk.answer)(match &writer {
+                Ok(_) => Ok(None),
+                Err(error) => Err(error.to_string()),
+            });
+            continue;
+        }
+        let finished = writer.and_then(|writer| {
+            let written = writer.finish()?;
+            let part = written.part().ok_or_else(|| {
+                ClientError::Encoding("a dropped file needs at least one byte".to_owned())
+            })?;
+            reach
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .hand_written(part, written);
+            Ok(part)
+        });
+        return (chunk.answer)(finished.map(Some).map_err(|error| error.to_string()));
     }
-    let written = writer.finish()?;
-    let part = written
-        .part()
-        .ok_or_else(|| ClientError::Encoding("a part needs at least one byte".to_owned()))?;
-    reach
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .hand_written(part, written);
-    Ok(part)
 }
 
 pub enum Io {
@@ -1585,6 +1607,9 @@ pub struct Replicas<H: Host> {
     /// The part writers replicas made (`host.part-writer`), by the writer's op: each feeds a
     /// task of its own that holds its `Peer::part_writer` (`write_part`).
     writers: HashMap<(usize, OpId), PartWriting>,
+    /// Files dropped on editors of open blocks being written into parts of them, by the writer
+    /// the asker numbered, each fed to a task of its own (`write_dropped`).
+    dropping: HashMap<u64, (Uuid, UnboundedSender<DroppedChunk>)>,
     pending: Vec<Io>,
     relaying: usize,
     /// Parts of blocks' stored forms read for their replicas (`Call::ReadPart`) and not
@@ -1750,6 +1775,7 @@ impl<H: Host> Replicas<H> {
             left_blocks: HashMap::new(),
             unsealing: HashMap::new(),
             searching: HashSet::new(),
+            dropping: HashMap::new(),
             searched: HashSet::new(),
             showing: HashMap::new(),
             locked: HashSet::new(),
@@ -2404,9 +2430,42 @@ impl<H: Host> Replicas<H> {
 
     /// The reach of `block`'s open replica (`Open::reach`): what holds a part written for it
     /// beside its module's (`write_held`).
-    pub fn reach(&self, block: Uuid) -> Option<Arc<Mutex<Reach>>> {
+    pub(crate) fn reach(&self, block: Uuid) -> Option<Arc<Mutex<Reach>>> {
         let (_, open) = self.replica_of(block)?;
         Some(Arc::clone(&open.reach))
+    }
+
+    /// Writes the next chunk of a file dropped on an editor of `block`, which `writer` numbers,
+    /// into a part of the block (`write_dropped`): its first starts the part, and its last
+    /// answers it, pinned in the block's open replica's reach. A block with no open replica
+    /// holds nothing that would keep the part, so its chunks are refused; so are those of a
+    /// writer whose block's replica went meanwhile.
+    pub fn write_dropped(&mut self, peer: &Arc<Peer<H::Store>>, block: Uuid, writer: u64, chunk: DroppedChunk) {
+        self.dropping
+            .retain(|_, (block, feed)| self.blocks.contains_key(block) && !feed.is_closed());
+        let feed = match self.dropping.get(&writer) {
+            Some((held, feed)) if *held == block => feed.clone(),
+            Some(_) => {
+                return (chunk.answer)(Err("a writer writes one block's part".to_owned()));
+            }
+            None => {
+                let Some(reach) = self.reach(block) else {
+                    return (chunk.answer)(Err(
+                        "a dropped file is written only for an open block".to_owned()
+                    ));
+                };
+                let (feed, fed) = unbounded_channel();
+                H::spawn(write_dropped(Arc::clone(peer), block, reach, fed));
+                self.dropping.insert(writer, (block, feed.clone()));
+                feed
+            }
+        };
+        if chunk.last {
+            self.dropping.remove(&writer);
+        }
+        if let Err(refused) = feed.send(chunk) {
+            (refused.0.answer)(Err("the dropped file's writer stopped".to_owned()));
+        }
     }
 
     /// How many part writers are open, each holding a task.
