@@ -204,15 +204,18 @@ fn HostMenu(
                 on_click={move || pick(UiCommand::OpenInvitations)}
             />
         </Show>
-        <MenuItem
-            @test_id={"host.menu.agents".to_owned()}
-            separated={move || !served.get() && !company.get() && !administrator.get()}
-            label="Agents"
-            glyph=ICON_BOT
-            on_click={move || pick(UiCommand::OpenAgents)}
-        />
+        // A local account has no server, which agents sign in to.
+        <Show value={served}>
+            <MenuItem
+                @test_id={"host.menu.agents".to_owned()}
+                label="Agents"
+                glyph=ICON_BOT
+                on_click={move || pick(UiCommand::OpenAgents)}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.switch-session".to_owned()}
+            separated={move || !served.get() && !company.get() && !administrator.get()}
             label="Sessions and profiles"
             glyph=ICON_LAYOUT_PANEL_LEFT
             on_click={move || pick(UiCommand::SwitchSession)}
