@@ -621,7 +621,9 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.cursor = cursor_icon;
     }
 
-    pub(crate) fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
+    /// Shows `image` as the window's cursor in place of its icon, as a program's own cursor
+    /// shows over its window; `None` shows the icon.
+    pub fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
         self.inner.windows.window.borrow_mut().cursor_image = image;
     }
 

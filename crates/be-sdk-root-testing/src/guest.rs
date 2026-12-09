@@ -1406,6 +1406,7 @@ impl frames::exports::Guest for Root {
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
+                cursor_window: requests.cursor_window,
                 pointer_locked: requests.pointer_locked,
                 fullscreen: false,
                 accessibility: match root.invalid_tree.take() {

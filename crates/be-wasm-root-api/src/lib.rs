@@ -856,6 +856,10 @@ pub mod frames {
         /// (be-lib-ui-types' `CursorIcon::name`): the surface's under the
         /// pointer. One the host does not know shows the default arrow.
         pub cursor: String,
+        /// The program window the pointer is over, by the handle the layer
+        /// list names its surface with: the host shows the cursor the program
+        /// asks for in place of `cursor`.
+        pub cursor_window: Option<u64>,
         /// Whether the pointer is locked to the host's one window, hidden and
         /// held in place with its moves reported as motion: while the focused
         /// surface holds the lock.

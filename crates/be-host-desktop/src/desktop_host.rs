@@ -196,6 +196,13 @@ pub trait DesktopHost {
     ) {
     }
 
+    /// The cursor the program showing `window` asks for while the pointer is over it, which a
+    /// host that composites it itself (`place_windows`) shows there: a shape, and the image a
+    /// program drew for it, if it drew one.
+    fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
+        (beui::CursorIcon::Default, None)
+    }
+
     /// Why the desktop is not settled, if it is not (a program window shown has yet to draw
     /// what it was configured to), which a host waits out as it waits for its own UI.
     fn busy() -> Option<String> {
