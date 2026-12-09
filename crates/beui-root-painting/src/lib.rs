@@ -7,7 +7,8 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use be_lib_layers::{Layer, Surface};
 use beui_paint_format::{
-    Content, Frame, Painting, Pixels, Placement, Primitive, ScreenPaintings, preview_key, previewed,
+    Content, Frame, Group, Painting, Pixels, Placement, Primitive, ScreenPaintings, preview_key,
+    previewed,
 };
 
 /// The kept thumbnails `primitives` draw, by image.
@@ -72,12 +73,17 @@ pub fn compose(
         // What of it shows: its layer's clip.
         let shown = layer.transform.bounds(layer.clip);
         let clip = [shown.min.x, shown.min.y, shown.max.x, shown.max.y];
-        primitives.extend(painting.placed(Placement {
+        let placed = painting.placed(Placement {
             source: [0.0, 0.0, 1.0, 1.0],
             corners,
             clip,
             corner_radius: layer.corner_radius,
-        }));
+        });
+        // At its layer's opacity, as one group, as the window composites the surface.
+        match layer.opacity < 1.0 {
+            true => primitives.extend(Group::primitive(layer.opacity.max(0.0), placed)),
+            false => primitives.extend(placed),
+        }
         for (key, pixels) in &painting.textures {
             textures.entry(*key).or_insert_with(|| pixels.clone());
         }
@@ -99,3 +105,6 @@ pub fn compose(
         textures,
     }
 }
+
+#[cfg(test)]
+mod tests;
