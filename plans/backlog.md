@@ -230,6 +230,11 @@ Each fails a whole `./scripts/verify` when it flakes.
   unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
   when: what the close waits on is found, and the test passes 100 stressed runs.
 ## 61. Ops, awaited and standing
+- **`typing_after_adding_notes_reaches_the_notes`** (crates/be-host-tests, `gpu: true`). It
+  failed a verify in December 2026 at start, "the spawner awaits be3.workspace-ui's answer to
+  be3:app/app#draw" for 120 s, and passed 12 stressed runs after. The web host tests show the
+  same unanswered draw (step 6's GL polling lead). Done when: why a draw goes unanswered is found
+  natively too, and the test passes 100 stressed runs.
 
 Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
 - A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
