@@ -299,6 +299,9 @@ struct State {
     /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
     /// as its last layout's frame report said (`frame-report.floating`).
     floats: HashMap<ScreenId, Vec<Rect>>,
+    /// What each screen's overlays paint, less its marks, in its points, as its last layout's
+    /// frame report said (`frame-report.floating-painted`): drawn over the windows it opens.
+    overlays: HashMap<ScreenId, Vec<Rect>>,
     /// Where each screen takes a press while modifiers are held, ahead of the children it
     /// places, in its points, as its last layout's frame report said (`frame-report.claims`).
     claims: HashMap<ScreenId, Vec<be_sdk_api::PressClaim>>,
@@ -781,6 +784,7 @@ impl Embedded {
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
+            overlays: HashMap::default(),
             claims: HashMap::default(),
             laid_views: HashMap::default(),
             backdrops: HashMap::default(),
@@ -963,6 +967,41 @@ impl Embedded {
             .get(&screen)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Its screen `screen`'s overlays (its dock's bars, its panels) drawn again over the windows
+    /// it opens, as be-host draws a view's overlays over its windows and its marks under them
+    /// (`frame-report.floating-painted`): `base`, the screen's layer, clipped to each. Each takes
+    /// presses where it shows, but for the holes the children under it show through, so a press
+    /// on a bar a window is carried over reaches the screen; it leaves the keyboard where it is.
+    pub fn overlay_layers(&self, screen: ScreenId, base: &Layer) -> Vec<Layer> {
+        let state = self.state.borrow();
+        let Some(placement) = state.painted.get(&screen) else {
+            return Vec::new();
+        };
+        let raster = raster(placement);
+        state
+            .overlays
+            .get(&screen)
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(at, painted)| {
+                let clip = painted.scaled(raster).intersect(base.clip);
+                clip.is_positive().then(|| Layer {
+                    id: overlay_layer(base.id, at),
+                    clip,
+                    // Its holes, where the children placed under it show, stay the children's.
+                    input: LayerInput {
+                        focuses: false,
+                        placer: None,
+                        claims: Vec::new(),
+                        ..base.input.clone()
+                    },
+                    ..base.clone()
+                })
+            })
+            .collect()
     }
 
     /// The view the editor was handed when it last laid out the screen its surface `surface`
@@ -2332,6 +2371,7 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
+                self.overlays.retain(|screen, _| laid_out(screen));
                 self.claims.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
@@ -2406,6 +2446,15 @@ impl State {
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
+                    self.overlays.insert(
+                        report.screen,
+                        report
+                            .floating_painted
+                            .iter()
+                            .filter(|painted| !report.marks_painted.contains(painted))
+                            .copied()
+                            .collect(),
+                    );
                     self.claims.insert(
                         report.screen,
                         report
@@ -3242,6 +3291,15 @@ fn screen_layer(instance: u64, screen: ScreenId) -> LayerId {
     LayerId(std::hash::BuildHasher::hash_one(
         &be_lib_stable_hash::State::default(),
         ("screen", instance, screen.0),
+    ))
+}
+
+/// The layer drawing the `at`th overlay of the screen `screen_layer` shows
+/// (`Embedded::overlay_layers`): hashed from both under a tag of its own.
+fn overlay_layer(screen_layer: LayerId, at: usize) -> LayerId {
+    LayerId(std::hash::BuildHasher::hash_one(
+        &be_lib_stable_hash::State::default(),
+        ("overlay", screen_layer.0, at),
     ))
 }
 

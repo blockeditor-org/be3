@@ -431,12 +431,23 @@ impl Root {
         };
         // The host panels its children place, which the root draws itself.
         children.show_panels(&self.settle_panels(children.panels()));
+        let session_layer = layer.id;
         let mut layers = Vec::new();
         children.layers(
             &screen(hosted.editor, self.window.get(), hosted.hosts_windows),
             layer,
             &mut layers,
         );
+        // Its overlays as the children it placed left its layer, cut where they show.
+        let overlays = layers
+            .iter()
+            .find(|layer| layer.id == session_layer)
+            .map(|layer| {
+                hosted
+                    .app
+                    .overlay_layers(session_screen(hosted.editor), layer)
+            })
+            .unwrap_or_default();
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
@@ -444,6 +455,9 @@ impl Root {
         }
         // And those its children's editors opened, over them.
         children.window_layers(&mut layers);
+        // Its overlays (the desktop's bars), over them, as be-host draws a view's overlays over
+        // the windows it opens: a window carried over a bar passes under it.
+        layers.extend(overlays);
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
@@ -512,9 +526,15 @@ impl Root {
             .window_layers()
             .into_iter()
             .map(|(request, layer)| (hosted.app.clone(), request.screen, layer.id));
+        let overlays = hosted
+            .app
+            .overlay_layers(session_screen(hosted.editor), &layer)
+            .into_iter()
+            .map(|overlay| (hosted.app.clone(), session_screen(hosted.editor), overlay.id));
         std::iter::once((hosted.app.clone(), session_screen(hosted.editor), layer.id))
             .chain(windows)
             .chain(children.screens())
+            .chain(overlays)
             .chain(anchored)
             .collect()
     }
