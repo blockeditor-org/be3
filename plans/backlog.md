@@ -229,6 +229,19 @@ Each fails a whole `./scripts/verify` when it flakes.
   asked to close", be-host's log ending at "closing asks the root, which counts what is
   unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
   when: what the close waits on is found, and the test passes 100 stressed runs.
+- **`:root-shown-again-web-host-test`'s `drive synced`** (crates/be-host web-test). In December
+  2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
+  edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
+  nothing in the outbox and no error. A console trace in the path hides it (0 in 13 runs with
+  every step between the page and its workers traced, 0 in 10 with the instance's submits, their
+  answers and the sequenced entries it heard traced, every online submit answered `Held` and the
+  answer reaching the module), so it is a race in timing; the suspect is the replica's own entry
+  arriving while it joins or reopens (parked while `joining`, or answered for an epoch it no
+  longer has). Done when: an in-memory trace of the replica's last events, dumped only by drive's
+  busy reason once `synced` waits past its usual time, names what it waited on, and the test
+  passes 30 fresh runs (`./scripts/test` serves a passing run from the cache, so each needs a new
+  input).
+
 ## 61. Ops, awaited and standing
 
 Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
