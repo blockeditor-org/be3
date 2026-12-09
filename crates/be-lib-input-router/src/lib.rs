@@ -179,8 +179,10 @@ pub struct Router<T> {
     keys: Vec<(Key, Option<T>)>,
     carry: Option<Carry<T>>,
     /// The modifiers each surface last heard held, as be-host's `Replay` keeps them for each
-    /// view: one not listed heard none. A surface pressed, or scrolled, while it heard others
-    /// hears the ones held first (`restate`), whether or not it has the keyboard.
+    /// view: one not listed heard none. A surface that takes the keyboard, or is pressed or
+    /// scrolled, while it heard others hears the ones held first (`restate`), whether or not it
+    /// has the keyboard; what it heard stays through losing the keyboard, so one that lost it
+    /// with Ctrl held hears Ctrl let go before its next press. Forgotten only with the surface.
     heard: Vec<(T, Modifiers)>,
 }
 
@@ -420,9 +422,6 @@ impl<T: Copy + Eq + Debug> Router<T> {
         match input {
             Input::Focus(focused) => {
                 if !focused {
-                    if let Some(had) = self.focused {
-                        self.heard.retain(|(held, _)| *held != had);
-                    }
                     self.unlock_into(&mut out);
                     self.end_gesture();
                     // Every surface lets go of the keys it held when the window loses the
@@ -1011,14 +1010,15 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 target: had,
                 input: Input::Focus(false),
             });
-            // What it heard was for while it had the keyboard.
-            self.heard.retain(|(held, _)| *held != had);
         }
         if let Some(target) = target {
             out.push(Routed::Input {
                 target,
                 input: Input::Focus(true),
             });
+            // It hears the modifiers held as it takes the keyboard, as be-host's `Replay` tells
+            // a view gaining it.
+            self.restate(target, out);
         }
     }
 

@@ -379,8 +379,9 @@ Each step lands on its own.
       actions do not, and the files show through below): drawn, and painted with a GPU, it is
       whole. Find why the painting keeps the old height, then move the test.
     The own UI's twins of root tests (`..._in_the_hosts_own_ui`,
-    `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`) go with
-    step 16 rather than moving.
+    `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
+    `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`) go with step 16 rather than
+    moving.
 
 15. **The web on the root alone.** Depends on step 6.
     - `:web-dist` stages be-root, and `web_host_test` signs in under the root rather than on the

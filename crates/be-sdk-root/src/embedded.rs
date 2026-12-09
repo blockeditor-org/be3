@@ -846,13 +846,13 @@ impl Embedded {
         self.state.borrow().used.get(&screen).copied()
     }
 
-    /// The size its editor `editor`'s content wants, as it last told the shell.
     /// Whether `editor`, shown as a dialog, said it answers a dismissal itself
     /// (`HandlesDismiss`).
     pub(crate) fn handles_dismiss(&self, editor: EditorInstanceId) -> bool {
         self.state.borrow().dismissing.contains(&editor)
     }
 
+    /// The size its editor `editor`'s content wants, as it last told the shell.
     pub fn intrinsic(&self, editor: EditorInstanceId) -> Option<be_lib_geometry::Vec2> {
         self.state.borrow().intrinsics.get(&editor).copied()
     }

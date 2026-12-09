@@ -2,7 +2,7 @@ use super::*;
 
 /// What the host says of each update to its tree the triangle publishes when a digit key asks
 /// (be-app-example-triangle's `Broken`): its key and why the update is not a tree.
-const BROKEN: [(&str, &str); 4] = [
+pub(super) const BROKEN: [(&str, &str); 4] = [
     ("1", "node 1 lists node 2 as a child twice"),
     ("2", "node 3 is a text run without a value"),
     ("3", "node 3 is its own ancestor"),
@@ -10,7 +10,7 @@ const BROKEN: [(&str, &str); 4] = [
 ];
 
 /// Makes a triangle named `name` in My files, which opens it, and gives it the keyboard.
-fn open_triangle(host: &mut HostTest, name: &str) {
+pub(super) fn open_triangle(host: &mut HostTest, name: &str) {
     start_adding_to_my_files(host, "Triangle");
     host.key("ctrl+a");
     host.type_text(name);
@@ -22,7 +22,7 @@ fn open_triangle(host: &mut HostTest, name: &str) {
 /// Presses `key` on the triangle, which describes its screen in an update that is not a tree,
 /// and waits for the host to stop it for it: its frame says why in place of the triangle, and a
 /// toast says it stopped.
-fn break_triangle(host: &mut HostTest, key: &str, why: &str) {
+pub(super) fn break_triangle(host: &mut HostTest, key: &str, why: &str) {
     let why = format!("it described its screen in an accessibility tree that is not one: {why}");
     host.key(key);
     host.wait(&format!("Label value=\"{why}\""));
