@@ -2057,6 +2057,7 @@ dependencies = [
  "be-wasm-guest-host",
  "be-wasm-ops",
  "be-wasm-root-api",
+ "be-wasm-sandbox-api",
  "be-wasm-stack-api",
  "beui",
  "beui-core",

@@ -283,10 +283,26 @@ Each step lands on its own.
    the root (counted under `root`, `sent_inline`) answers `frame` with 1.7 and 2.7 KB, its
    layer list and input method area sent only when they change (`frame-done.layers`,
    `ImeShown`): the rest is that settling a key into the long text takes about twice the
-   frames. The stack's `forwarded`
-   is 7.3 KB in both. Done when: that test asserts none grows with the
-   block. Touches
+   frames when they run freely; under `step on`, which the test measures with, a key takes
+   the same frames into both (2 each), which it asserts. Between the root and the stack's instance it is flat too: the stack's `forwarded` 7.3
+   KB, its `in-step` 2.9 KB and the root's `instance.send` 10.3 KB in both, and `core` sends
+   nothing a key. What is left of the step is the instance building the whole `CoreView` (and
+   `be_host_stack::unsent()`) and comparing it at every step, and a change of one area
+   sending them all. Done when: the instance builds an area of the core view only once
+   what it shows changed, and sends it as a watch of its own. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
+
+9e. **Seal a long text incrementally.** A save hands back the parts that did not change
+    (`BlockContent::saved`), but finding them costs the whole text: `Document::to_parts`
+    re-encodes the document and content-chunks and hashes all of it at every seal, and search
+    (`Document::text_parts`) chunks and hashes the text again, so a seal of a text of a
+    megabyte costs that much CPU in its type module, which free-running frames show as about
+    twice the frames a key takes to settle. Keep a `Text` field's chunk boundaries and part
+    hashes with the document, and after an edit re-chunk only from the boundary before it to
+    the first boundary after it that matches the old ones (content-defined boundaries depend
+    only on nearby bytes), so a seal and a reindex cost the edit, not the text. Done when:
+    sealing after a keystroke into a text of a megabyte chunks and hashes about one part.
+    Touches be-block-model (`parts.rs`), be-type-text.
 
 10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
     Android's push receiver asks the stack's instance through it (`android_push::ask`): through
