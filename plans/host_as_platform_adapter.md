@@ -374,13 +374,6 @@ Each step lands on its own.
    `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
    types into it.
 
-18. **Anchored views under the root.** be-sdk-root's `embedded.rs` and be-sdk-app-host's
-    `anchored.rs`: a view an app anchored does not follow its owner's view when that moved (a
-    scroll, a pan) since the app laid it out, as be-host-runtime's `anchor_shift` moves it; move
-    that shift into be-sdk-app-host for both. Done when: a host test opens a menu, scrolls its
-    owner before the app's next layout and sees the menu move with it, and one closes an editor
-    while a view it anchored is open.
-
 19. **Floating windows under the root.** be-sdk-root's `floating.rs`:
     - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
       the root asks children without windows; an `at-pointer` window opens at the pointer the main
