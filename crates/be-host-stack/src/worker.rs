@@ -907,6 +907,10 @@ pub struct Shared {
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
     pub(crate) not_yet: HashSet<Uuid>,
+    /// The blocks whose replica is open and has joined its session (`Replicas::joined_blocks`),
+    /// as the last pass left them: what a test waits for before it takes the connection away.
+    #[cfg(test)]
+    pub(crate) joined: HashSet<Uuid>,
     /// The moments on the stack's clock at which the page's waits on the worker's answers give
     /// up (`wait_for_answer`), while they wait: what a test moves a manual clock past
     /// (`tests::wait_out`).
@@ -2006,9 +2010,14 @@ impl Session<'_> {
             #[cfg(test)]
             {
                 let not_yet = self.replicas.not_yet_blocks();
+                let joined = self.replicas.joined_blocks();
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if held.not_yet != not_yet {
                     held.not_yet = not_yet;
+                    held.progressed += 1;
+                }
+                if held.joined != joined {
+                    held.joined = joined;
                     held.progressed += 1;
                 }
             }

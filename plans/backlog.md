@@ -455,3 +455,13 @@ Left from plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root
 - If the activity is recreated before the root's first frame, `rootShown()` invalidates whichever
   activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
   for an unrelated redraw. Done when: the release reaches the current activity.
+
+## 73. A replica cut off before its late join shows nothing it keeps as sending
+
+A replica that opened on what this device held because its join was still out past
+`EARLY_OPEN` (be-block-type-host's `join_later`) and whose connection then goes, before the join
+answers, keeps what an editor appends but never tells the editor it is kept: the editor shows no
+message as sending until it reconnects. Seen in
+`a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat` under load,
+which now waits for the join first (`Shared::joined`). Done when: a be-host-stack test that cuts
+the connection while a late join is out sees an append reported as kept at once.

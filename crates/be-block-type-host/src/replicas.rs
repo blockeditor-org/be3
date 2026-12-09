@@ -3947,6 +3947,16 @@ impl<H: Host> Replicas<H> {
         self.not_yet.contains_key(&block)
     }
 
+    /// Every block whose replica is open and has joined its session: what a test waits for
+    /// before it takes the connection away.
+    pub fn joined_blocks(&self) -> std::collections::HashSet<Uuid> {
+        self.open
+            .values()
+            .filter(|open| !open.joining && !open.made_up)
+            .map(|open| open.block)
+            .collect()
+    }
+
     /// Every block whose replica waits so (`not_yet`).
     pub fn not_yet_blocks(&self) -> std::collections::HashSet<Uuid> {
         self.not_yet.keys().copied().collect()
