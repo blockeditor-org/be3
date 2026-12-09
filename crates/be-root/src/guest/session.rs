@@ -29,9 +29,12 @@ use be_wasm_root_api::ShownBlock;
 use super::{CoreCommand, Root, Window, ask_core, host, waits_for};
 use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 
-/// The screen the root asks of the editor of the block its session shows: the window, under
-/// everything else it shows.
-pub(super) const SESSION_SCREEN: ScreenId = ScreenId(1);
+/// The screen the root asks of the editor `editor` of the block its session shows: the window,
+/// under everything else it shows. Its app may run the session's children too (be-sdk-root's
+/// pool), whose screens are numbered by their editors as this is.
+pub(super) fn session_screen(editor: EditorInstanceId) -> ScreenId {
+    be_sdk_root::main_screen(editor)
+}
 
 /// Tells the host the instance the session's editor runs in, or that none does: it alone holds
 /// the shell's published watches and calls, and the desktop's programs own their windows' input
@@ -138,7 +141,7 @@ impl Root {
             {
                 let mut embedding = self.embedding.borrow_mut();
                 children.release(&mut embedding);
-                embedding.remove(hosted.app.instance());
+                be_sdk_root::release_pooled(&hosted.app, &mut embedding);
                 self.let_go_panels();
                 name_shell(None);
             }
@@ -190,7 +193,7 @@ impl Root {
                         reload: hosted.app.started(),
                     };
                     children.release(&mut embedding);
-                    embedding.remove(hosted.app.instance());
+                    be_sdk_root::release_pooled(&hosted.app, &mut embedding);
                     self.let_go_panels();
                     name_shell(None);
                     *state = Showing::Failed(failure);
@@ -204,7 +207,7 @@ impl Root {
                     // An editor that presents is asked for its main view at the window's metrics.
                     be_sdk_root::set_window(screens[0].metrics);
                     children.withdraw_chrome(&hosted.app, &mut screens);
-                    hosted.app.show(screens);
+                    hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();
                     children.settle(&hosted.app, &[*block], &mut embedding, &spawning, time);
                     children.tell_focus(&hosted.app, hosted.editor);
@@ -324,7 +327,7 @@ impl Root {
         name_shell(spawned.as_ref().ok().map(|hosted| hosted.app.instance()));
         session.state = match spawned {
             Ok(hosted) => {
-                self.embedding.borrow_mut().embed(hosted.app.clone());
+                be_sdk_root::embed_pooled(&hosted.app, &mut self.embedding.borrow_mut());
                 Showing::Running(hosted)
             }
             Err(SpawnFailure { name, why }) => Showing::Failed(Failure {
@@ -349,7 +352,7 @@ impl Root {
             Some(Session {
                 state: Showing::Running(hosted),
                 ..
-            }) => hosted.app.backdrop(SESSION_SCREEN).map(|color| {
+            }) => hosted.app.backdrop(session_screen(hosted.editor)).map(|color| {
                 beui::color::Color32::from_rgba_unmultiplied(
                     color.red,
                     color.green,
@@ -401,7 +404,7 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted.app.layer(SESSION_SCREEN, pos2(0.0, 0.0)) else {
+        let Some(layer) = hosted.app.layer(session_screen(hosted.editor), pos2(0.0, 0.0)) else {
             return Vec::new();
         };
         // The host panels its children place, which the root draws itself.
@@ -471,7 +474,7 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted.app.layer(SESSION_SCREEN, pos2(0.0, 0.0)) else {
+        let Some(layer) = hosted.app.layer(session_screen(hosted.editor), pos2(0.0, 0.0)) else {
             return Vec::new();
         };
         let anchored = anchored(hosted, children)
@@ -482,7 +485,7 @@ impl Root {
             .window_layers()
             .into_iter()
             .map(|(request, layer)| (hosted.app.clone(), request.screen, layer.id));
-        std::iter::once((hosted.app.clone(), SESSION_SCREEN, layer.id))
+        std::iter::once((hosted.app.clone(), session_screen(hosted.editor), layer.id))
             .chain(windows)
             .chain(children.screens())
             .chain(anchored)
@@ -639,7 +642,7 @@ impl Root {
 fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequest {
     let (pixel_width, pixel_height) = window.whole();
     ScreenRequest {
-        screen: SESSION_SCREEN,
+        screen: session_screen(editor),
         instance: editor,
         view: ViewId::MAIN,
         placement: ViewPlacement::Parent(ParentView::Main),
