@@ -347,10 +347,6 @@ Each step lands on its own.
 
    17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
    be-host-blocks' `forwarded.rs`:
-   - Creation dialogs: their height (be-host's `CREATION_DIALOG_HEIGHT`, `view_size`) and an
-     Export dialog's are not in the child's status; dismissing one (`dismiss-child`,
-     `dismiss_creations`) is not relayed; no test makes a block through one (an image's import).
-     A dialog no app runs is worded as a block's.
    - Files dropped from outside: a `FileDrag` names no window, so a drop on a window other than the
      main one does not land; the files are read whole on the frame's thread and copied through the
      root's memory with no cap; a drop on a tab's body is placed by the main view's scale (be-sdk's
