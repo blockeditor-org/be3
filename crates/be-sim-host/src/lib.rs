@@ -5,7 +5,7 @@
 //! staged as be-host stages them, from the bundle `BE_BUNDLE` names.
 //!
 //! What the root may grant its instances: the network, as streams to the server
-//! (be-block-client's `net::Native::dialing` `Server::dialer`); timers on the virtual clock; the staged
+//! (be-block-client's `net::Native::dialing` `Server::connect`); timers on the virtual clock; the staged
 //! apps' type modules; and directories under a temporary directory of the host's own
 //! (`granted`), one per name, as be-host grants them under its data directory.
 
@@ -117,7 +117,7 @@ impl SimHost {
 
         let dial: be_block_client::Dial = {
             let server = server.clone();
-            Arc::new(move || server.dialer().connect())
+            Arc::new(move || server.connect())
         };
         let net = be_block_client::net::Native::dialing(dial, runtime);
         let root = be_host_runtime::start_root(

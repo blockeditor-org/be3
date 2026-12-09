@@ -21,7 +21,7 @@ fn a_server_in_memory_makes_accounts_and_answers_a_dialed_connection_on_the_test
             });
             let account = server.account("One");
             assert!(!server.token(account.id).is_empty());
-            let mut stream = server.dialer().connect().expect("the server listens");
+            let mut stream = server.connect().expect("the server listens");
             let answer = rounds
                 .polled()
                 .run(async move {

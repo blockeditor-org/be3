@@ -185,6 +185,14 @@ impl Server {
         }
     }
 
+    /// Has the instances it grants timers sleep on and read `clock`, which its spawner shares
+    /// (the root guest's own, `be_wasm_root_host::Root::start`), rather than one of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.clock = clock;
+        self
+    }
+
     /// Serves an instance the root granted the sandbox: it spawns only the type modules
     /// `type_modules` finds, since its loader finds no app and it compiles nothing.
     pub fn for_type_modules(wake: Wake, type_modules: TypeModules) -> Self {
