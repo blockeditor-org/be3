@@ -79,9 +79,10 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   every result a client was given within the window, each with its Trees and small stdout and stderr, the most
   recently given first, up to 256 MB before gzip (17,000 results, 15 MB gzipped, in 3 s for one branch's builds;
   42,000 and 217 MB before gzip with agents on several), which the storage relay asks for as it starts (`-preload`, with the token
-  the bootstrap passes it) or else at buck2's first lookup, and again after an hour; and `Relay/GetActionResult`
-  answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for an
-  hour; re-storage counts everything it sends as used, which keeps it for its window, and the relay forgets a
+  the bootstrap passes it) or else at buck2's first lookup, and again after 20 minutes; and `Relay/GetActionResult`
+  answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for 20
+  minutes (`resultsFor`), so that with buck2's hour after it a result's outputs stay inside the window; re-storage
+  counts everything it sends as used, which keeps it for its window, and the relay forgets a
   result with any blob the server says it lacks. A fresh checkout's cache-warm `./scripts/verify` at 160 ms took
   47 s before and 21 s with them, its lookups answered in under a millisecond. A server without them answers
   UNIMPLEMENTED and the relay makes the standard calls. re-storage takes 4,096 calls at once on a connection, since a
@@ -114,9 +115,9 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
     deploy's third-party outputs for each platform stay however long ago they were last used, and are a small part
     of the whole (about 6 GB compressed for Linux). Evicting a blob drops every result naming it, so a result answers
     only while all its outputs are held, and buck2 runs the action again otherwise.
-  - **What a client was told is held stays 12 hours** (`--window-hours`). buck2 trusts FindMissingBlobs' answers
-    that long, and the outputs of a result it was given for hours, and then sends an Execute naming them without
-    asking again. Every answer that a blob is held, every read and every result returned marks the blob used, and
+  - **What a client was told is held stays 90 minutes** (`--window-minutes`). buck2 trusts FindMissingBlobs' answers,
+    and the outputs of a result it was given, for `cas_ttl_secs` (an hour, `.buckconfig`), and then sends an Execute
+    naming them without asking again; the window adds the relay's 20 minutes and some room. The three move together. Every answer that a blob is held, every read and every result returned marks the blob used, and
     eviction takes nothing used within the window while anything older is left. When nothing is, it takes the first
     tier's least recently used blob there, so what goes is most often an output a newer build replaced, and counts
     it on the dashboard; that is when a daemon can fail with `Record not found`. Agents building on several branches
@@ -197,7 +198,7 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   window (Storage, above), or when its cache was emptied by hand. Two layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
   NOT_FOUND, it forgets the blobs the server named (or, when it named none, all it remembered), logging `forgot ...`
   with the digests and why. buck2's daemon does not: it keeps its own record of what `FindMissingBlobs` answered for
-  12 hours (fixed in its gRPC client; no buckconfig option bounds it), never forgets on a refused `Execute`, and so
+  `cas_ttl_secs` (an hour), never forgets on a refused `Execute`, and so
   never asks the relay again or uploads; buck2's restarter (on in .buckconfig) does not count that refusal as
   corrupt state. buck2 exits 3 for it, as for an action that failed, so `./scripts/buck` tells the two apart by the
   relay's log: when a run exits 3 and the log gained a `forgot` line during it, it runs `buck2 kill` and tries again,
