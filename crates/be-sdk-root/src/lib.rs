@@ -76,7 +76,7 @@ mod windows;
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
     PanelReport, Spawning, child_screen, embed_pooled, framing_screen, main_screen, preview_screen,
-    preview_screen_of, release_pooled, set_host_popups, set_window, stop_idle_apps,
+    preview_screen_of, release_pooled, set_host_popups, set_window, stop_idle_apps, apps_in_use, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,

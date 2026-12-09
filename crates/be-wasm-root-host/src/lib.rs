@@ -227,6 +227,8 @@ struct Core<G> {
     /// What the block stack's instance starts with, where the host grants it
     /// (`host.stack-start`).
     stack_start: Option<be_wasm_root_api::StartConfig>,
+    /// The apps the root starts ahead of their first use (`host.warm-apps`).
+    warm_apps: Vec<be_wasm_root_api::WarmApp>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
     watching_statistics: bool,
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
@@ -487,6 +489,7 @@ impl<G: Inline> Core<G> {
             draws,
             background: false,
             stack_start: None,
+            warm_apps: Vec::new(),
             watching_statistics: false,
             statistics: HostStatistics {
                 generation: 1,
@@ -1878,6 +1881,9 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::StackStart { reply } => {
                 reply.send(&mut self.connection, &self.stack_start);
+            }
+            host::embed::Call::WarmApps { reply } => {
+                reply.send(&mut self.connection, &self.warm_apps);
             }
             host::embed::Call::Paste { formats, reply } => {
                 let id = self.next_paste;
