@@ -78,6 +78,13 @@ impl be_host_stack::instance::Core for FakeCore {
 
     fn start(&mut self, _: be_host_stack::instance::CoreStart) {}
 
+    fn settings_layers(
+        &self,
+        _: be_wasm_stack_api::SettingsKind,
+    ) -> Option<be_block_content::Layers> {
+        None
+    }
+
     fn stop(&mut self) {}
 }
 

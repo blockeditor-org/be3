@@ -2384,18 +2384,20 @@ impl HostCore {
         }
     }
 
-    /// Sends the writes to the display settings queued under a root (`write_display`): to
-    /// `instance` while the root reaches the stack's instance, which holds them and has the host
-    /// apply what it holds (`apply-settings`), else to the host's own stack, applied at once.
+    /// Applies the writes to the display settings queued under a root (`write_display`) at
+    /// once, as the host's own stack takes them, and sends them on to `instance` too while the
+    /// root reaches the stack's instance, which holds them in the account's layers and has the
+    /// host apply what it holds (`apply-settings`): a layer with no block keeps them on the
+    /// device alone.
     fn drain_display_writes(
         &mut self,
         mut instance: Option<&mut dyn FnMut(Vec<be_wasm_root_api::SettingsWrite>)>,
     ) {
         for writes in std::mem::take(&mut self.display_writes) {
-            match instance.as_deref_mut() {
-                Some(instance) => instance(be_host_core::held_settings::encode_writes(writes)),
-                None => self.display.commit(&self.host_state, writes),
+            if let Some(instance) = instance.as_deref_mut() {
+                instance(be_host_core::held_settings::encode_writes(writes.clone()));
             }
+            self.display.commit(&self.host_state, writes);
         }
     }
 

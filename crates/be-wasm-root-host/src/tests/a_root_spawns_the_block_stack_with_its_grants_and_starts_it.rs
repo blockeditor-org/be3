@@ -11,7 +11,7 @@ use be_sdk_root_testing::{
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{
-    LayerSettings, Lifecycle, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite,
+    LayerSettings, Lifecycle, SettingsKind, SettingsLayer, SettingsWrite, StartConfig,
 };
 
 use super::*;
@@ -133,6 +133,17 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             Err(format!("{app} has no type module here"))
         })),
         ..Default::default()
+    })
+    // A tablet's profile, unlike a computer's, holds display settings of its own, so the
+    // instance holds a block for this device's layer of them.
+    .with_stack_start(StartConfig {
+        dev_workspace: None,
+        device: be_wasm_root_api::DeviceClass::Tablet,
+        device_name: "Tablet".to_owned(),
+        desktop: false,
+        apps: Vec::new(),
+        build: None,
+        utc_offset: 0,
     });
     let mut root = sim.pace(root);
     let (wake, woken) = mpsc::channel();
@@ -287,17 +298,6 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         assert!(root.tell_lifecycle(change), "the root takes {change:?}");
     }
 
-    let none = SettingsBlocks {
-        every_device: None,
-        this_device: None,
-    };
-    root.show_settings_blocks(
-        SettingsBlocks {
-            every_device: None,
-            this_device: Some([9; 16]),
-        },
-        none,
-    );
     let applied = |theme_now: ThemeKind| {
         move |root: &mut Root| {
             root.take_applied_settings()

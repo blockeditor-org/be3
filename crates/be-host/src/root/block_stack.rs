@@ -12,7 +12,7 @@
 
 use be_wasm_root_api::{
     AboutHost, CoreCommand, CoreFailure, CoreSecret, HostCommand, HostView, HostedBlock,
-    SavingState, SecretCommand, SettingsBlocks, SettingsKind,
+    SavingState, SecretCommand, SettingsKind,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
@@ -54,10 +54,6 @@ impl BlockStack {
         );
         root.show_core(view(core));
         root.show_saving(saving());
-        root.show_settings_blocks(
-            settings_blocks(core.display.blocks()),
-            settings_blocks(core.input.blocks()),
-        );
         for (kind, held) in root.take_applied_settings() {
             match kind {
                 SettingsKind::Display => core.display.apply_held(&core.host_state, held),
@@ -114,14 +110,6 @@ fn saving() -> SavingState {
         unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
         losing: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
         sync: status.sync_state(),
-    }
-}
-
-/// The blocks of `layers` as `be3:root` names them.
-fn settings_blocks(layers: be_block_content::Layers) -> SettingsBlocks {
-    SettingsBlocks {
-        every_device: layers.every_device.map(Uuid::into_bytes),
-        this_device: layers.this_device.map(Uuid::into_bytes),
     }
 }
 

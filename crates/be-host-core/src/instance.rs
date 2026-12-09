@@ -7,12 +7,12 @@ use std::path::Path;
 
 use be_block::DisplaySettings;
 use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Layers};
+use be_block_content::{BlockContent, Layers, Root};
 use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings};
 use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
-use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsBlocks, SettingsKind, SettingsWrite};
+use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
 use crate::held_settings::{HeldSettings, Kind, LayerContents};
@@ -200,6 +200,21 @@ impl Core for InstanceCore {
         }
     }
 
+    /// As be-host reads them for its own stack (`sync_local_settings`).
+    fn settings_layers(&self, kind: SettingsKind) -> Option<Layers> {
+        if !self.running {
+            return Some(Layers::default());
+        }
+        let settings = &self.stack.root_settings;
+        settings.loaded().then(|| {
+            let content_type = match kind {
+                SettingsKind::Display => DisplaySettings::CONTENT_TYPE,
+                SettingsKind::Input => InputSettings::CONTENT_TYPE,
+            };
+            settings.layers(content_type, self.stack.client)
+        })
+    }
+
     fn sign_in_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
     }
@@ -255,11 +270,7 @@ impl Default for InstanceSettings {
 }
 
 impl Settings for InstanceSettings {
-    fn hold(&mut self, kind: SettingsKind, blocks: SettingsBlocks) {
-        let layers = Layers {
-            every_device: blocks.every_device.map(Uuid::from_bytes),
-            this_device: blocks.this_device.map(Uuid::from_bytes),
-        };
+    fn hold(&mut self, kind: SettingsKind, layers: Layers) {
         match kind {
             SettingsKind::Display => self.display.held.set_layers(layers),
             SettingsKind::Input => self.input.held.set_layers(layers),
