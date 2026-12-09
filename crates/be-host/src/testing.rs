@@ -89,7 +89,9 @@ impl DerefMut for InProcess {
 /// clock is pinned to `seams.wall` there.
 pub fn root(seams: Seams) -> Result<InProcess, String> {
     if RUNNING.with(|running| running.replace(true)) {
-        return Err("a be-host already runs in process on this thread: run another on its own".into());
+        return Err(
+            "a be-host already runs in process on this thread: run another on its own".into(),
+        );
     }
     let shell = be_host_base::shell::fresh();
     be_host_base::shell::enter(shell);
