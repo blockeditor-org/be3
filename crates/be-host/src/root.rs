@@ -371,8 +371,10 @@ fn publish_tree(
         be_sdk_app_host::accessibility::Placing {
             title: None,
             area,
-            origin: area.min.to_vec2(),
-            scale: 1.0,
+            transform: be_sdk_api::accesskit::Affine::translate((
+                area.min.x.into(),
+                area.min.y.into(),
+            )),
         },
         true,
         !context.accessibility().known(document),

@@ -190,11 +190,52 @@ impl Area {
     }
 }
 
+/// Where a layer that `LayerInput::hit` says is hit is not: the place of a child that takes the
+/// presses there, shown through it, in its pixels. A convex quad (a child's place, turned as
+/// it is drawn) within `clip`, but where `occluders`, the layer's own over the child, are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hole {
+    /// Its corners in order around it, either way.
+    pub corners: [Pos2; 4],
+    pub clip: Rect,
+    pub occluders: Vec<Rect>,
+}
+
+impl Hole {
+    /// An upright hole, as big as `rect`.
+    pub fn upright(rect: Rect) -> Self {
+        Self {
+            corners: Affine::IDENTITY.corners(rect),
+            clip: rect,
+            occluders: Vec::new(),
+        }
+    }
+
+    pub fn contains(&self, point: Pos2) -> bool {
+        if !self.clip.contains(point) || self.occluders.iter().any(|rect| rect.contains(point)) {
+            return false;
+        }
+        // Inside a convex quad, the point is on the same side of each of its edges.
+        let sides = (0..4).map(|index| {
+            let (from, to) = (self.corners[index], self.corners[(index + 1) % 4]);
+            (to - from).x * (point - from).y - (to - from).y * (point - from).x
+        });
+        let (mut left, mut right) = (false, false);
+        for side in sides {
+            left |= side < 0.0;
+            right |= side > 0.0;
+        }
+        !(left && right)
+    }
+}
+
 /// How a layer takes input (plans/host_as_platform_adapter.md, Input).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayerInput {
     /// Where a pointer lands on it.
     pub hit: Area,
+    /// Where it is not hit though `hit` says so.
+    pub holes: Vec<Hole>,
     /// Where its placer's camera takes wheel, pinch and pan-drag first.
     pub gestures: Area,
     /// Whether it captures presses, as a scrim or a popup does: a press anywhere outside it goes
@@ -214,6 +255,7 @@ impl Default for LayerInput {
     fn default() -> Self {
         Self {
             hit: Area::Whole,
+            holes: Vec::new(),
             gestures: Area::Nowhere,
             captures: false,
             focuses: true,
@@ -266,7 +308,11 @@ impl Layer {
         self.shown
             && self
                 .local(at)
-                .is_some_and(|local| self.clip.contains(local) && self.input.hit.contains(local))
+                .is_some_and(|local| {
+                    self.clip.contains(local)
+                        && self.input.hit.contains(local)
+                        && !self.input.holes.iter().any(|hole| hole.contains(local))
+                })
     }
 
     /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the

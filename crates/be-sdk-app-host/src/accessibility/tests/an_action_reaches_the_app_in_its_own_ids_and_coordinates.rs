@@ -1,4 +1,4 @@
-use be_sdk_api::accesskit::{TextPosition, TextSelection};
+use be_sdk_api::accesskit::{Point, TextPosition, TextSelection};
 
 use super::*;
 
@@ -20,8 +20,7 @@ fn an_action_reaches_the_app_in_its_own_ids_and_coordinates() {
         Placing {
             title: Some("Text"),
             area: Rect::from_min_size(pos2(100.0, 50.0), vec2(200.0, 100.0)),
-            origin: vec2(100.0, 50.0),
-            scale: 2.0,
+            transform: Affine::translate((100.0, 50.0)) * Affine::scale(2.0),
         },
         true,
         true,

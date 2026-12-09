@@ -1,4 +1,4 @@
-use be_lib_geometry::{Rect, Vec2, pos2, vec2};
+use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
     AppIdentity, EditorInstanceId, FontFace, Hello, ScreenId, ScreenLayout, ScreenPlacement,
     SurfaceSupport, ViewId,
@@ -106,8 +106,7 @@ fn grafted_nodes(graft: &mut Graft) -> usize {
     let placing = Placing {
         title: Some("Demo"),
         area: Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0)),
-        origin: Vec2::ZERO,
-        scale: 1.0,
+        transform: be_sdk_api::accesskit::Affine::IDENTITY,
     };
     graft.grafted(placing, true, false).nodes.len()
 }

@@ -1486,7 +1486,8 @@ impl Embedded {
         Some(graft.grafted(
             Placing {
                 title: name.as_deref().filter(|_| titled),
-                scale: placing.scale * raster,
+                transform: placing.transform
+                    * be_sdk_api::accesskit::Affine::scale(raster.into()),
                 ..placing
             },
             focused,

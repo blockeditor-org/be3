@@ -5,10 +5,10 @@
 //! takes the actions the host is asked for back to the app's ids and coordinates
 //! (`Graft::app_request`). It knows no GUI framework: the host puts the pane under its own tree.
 
-use be_lib_geometry::{Rect, Vec2};
+use be_lib_geometry::Rect;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{
-    Action, ActionData, ActionRequest, Affine, Node, NodeId, Point, Rect as AccessRect, Role,
+    Action, ActionData, ActionRequest, Affine, Node, NodeId, Rect as AccessRect, Role,
     TreeUpdate,
 };
 
@@ -42,10 +42,9 @@ pub struct Placing<'a> {
     pub title: Option<&'a str>,
     /// The pane's bounds, where the screen shows (its rect clipped), in host coordinates.
     pub area: Rect,
-    /// Where the screen's origin is drawn, in host coordinates.
-    pub origin: Vec2,
-    /// How much larger the screen is drawn than its app lays it out (its zoom).
-    pub scale: f32,
+    /// From the screen's coordinates, as its app lays it out, to the host's: where its origin
+    /// is drawn, at its zoom and turned as it is drawn.
+    pub transform: Affine,
 }
 
 /// One screen's tree, grafted into the host's: what the app has described of it, and the host
@@ -65,7 +64,7 @@ pub struct Graft {
     restructured: bool,
     /// The tree's order and its runs, while its shape holds (`order`).
     order: Option<Order>,
-    placed: Option<(Option<String>, Rect, Vec2, f32)>,
+    placed: Option<(Option<String>, Rect, Affine)>,
 }
 
 /// The tree as sent, worked out once a shape (`Graft::order`): each node's index in preorder and
@@ -515,10 +514,9 @@ impl Graft {
         let Placing {
             title,
             area,
-            origin,
-            scale,
+            transform,
         } = placing;
-        let placed = (title.map(str::to_owned), area, origin, scale);
+        let placed = (title.map(str::to_owned), area, transform);
         let moved = self.placed.as_ref() != Some(&placed);
         self.placed = Some(placed);
         let restructured = std::mem::take(&mut self.restructured);
@@ -557,7 +555,7 @@ impl Graft {
         }
         sent.sort_unstable_by_key(|id| id.0);
         for id in sent {
-            let node = self.translate(id, origin, scale);
+            let node = self.translate(id, transform);
             nodes.push((self.host(id), node));
         }
         let focus = self
@@ -609,22 +607,18 @@ impl Graft {
                 Some(ActionData::SetTextSelection(selection))
             }
             Some(ActionData::ScrollToPoint(point)) => {
-                let (origin, scale) = self
+                let placed = self
                     .placed
                     .as_ref()
-                    .map_or((Vec2::ZERO, 1.0), |(_, _, origin, scale)| (*origin, *scale));
-                let scale = f64::from(scale);
-                Some(ActionData::ScrollToPoint(Point::new(
-                    (point.x - f64::from(origin.x)) / scale,
-                    (point.y - f64::from(origin.y)) / scale,
-                )))
+                    .map_or(Affine::IDENTITY, |(_, _, transform)| *transform);
+                Some(ActionData::ScrollToPoint(placed.inverse() * point))
             }
             data => data,
         };
         Some(request)
     }
 
-    fn translate(&mut self, id: NodeId, origin: Vec2, scale: f32) -> Node {
+    fn translate(&mut self, id: NodeId, placed: Affine) -> Node {
         let mut node = self.nodes[&id].clone();
         let children: Vec<NodeId> = node
             .children()
@@ -747,11 +741,7 @@ impl Graft {
         node.clear_tree_id();
         if Some(id) == self.root {
             let local = node.transform().copied().unwrap_or(Affine::IDENTITY);
-            node.set_transform(
-                Affine::translate((origin.x.into(), origin.y.into()))
-                    * Affine::scale(scale.into())
-                    * local,
-            );
+            node.set_transform(placed * local);
             node.set_role(Role::GenericContainer);
             node.clear_label();
         }

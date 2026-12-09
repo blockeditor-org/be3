@@ -51,8 +51,7 @@ fn labels(instances: &mut Instances) -> (Vec<String>, Vec<String>) {
         Placing {
             title: Some("App"),
             area: Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0)),
-            origin: Vec2::ZERO,
-            scale: 1.0,
+            transform: be_sdk_api::accesskit::Affine::IDENTITY,
         },
         true,
         true,
