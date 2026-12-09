@@ -29,8 +29,8 @@ struct FakeCore {
 }
 
 impl be_host_stack::instance::Core for FakeCore {
-    fn view(&self) -> be_wasm_stack_api::CoreView {
-        be_wasm_stack_api::CoreView::default()
+    fn view(&mut self) -> Option<be_wasm_stack_api::CoreView> {
+        Some(be_wasm_stack_api::CoreView::default())
     }
 
     fn ask(&mut self, _: be_wasm_stack_api::CoreCommand) {

@@ -1971,6 +1971,12 @@ pub fn status() -> Status {
     }
 }
 
+/// The unsent edits as the stack holds them, whose part is the same (`Part::same`) until they
+/// change: a caller rebuilds what it shows of them (`unsent`) only then.
+pub fn unsent_part() -> Option<Part<Vec<be_block_client::UnsentBlock>>> {
+    with_seen(|shared| shared.unsent.clone())
+}
+
 /// The block a person knows `unsent`'s edits by: the block it belongs to when its parent holds
 /// it by metadata (its search index, its thumbnail), which shows as no block of its own.
 fn unsent_row(unsent: &be_block_client::UnsentBlock) -> Uuid {
