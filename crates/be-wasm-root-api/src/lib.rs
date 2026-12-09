@@ -38,9 +38,27 @@ pub mod host {
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
+    use be_wasm_stack_api::types::WindowState;
     use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
+
+    /// The program windows the host shows (`host.windows`), each by its id with what it says of
+    /// itself; the generation counts each change.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ProgramWindows {
+        pub generation: u64,
+        pub windows: Vec<ProgramWindow>,
+    }
+
+    /// A program window the host shows, by its id.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ProgramWindow {
+        pub id: u64,
+        pub state: WindowState,
+    }
 
     /// One row of the host's statistics, as its debug panels show them: a
     /// heading naming the rows under it, or a measurement's latest value,
@@ -698,6 +716,15 @@ pub mod host {
         /// `keep-thumbnail` or `keep-picture` answered), which no preview shows
         /// any more: the root says which pictures each app holds.
         async fn withdraw_picture(placer: u64, image: u64);
+        /// The program windows the host shows, each by its id with what it says of itself
+        /// (`window-state`), once they differ from those of the generation `seen`: at once for
+        /// any other generation, such as 0. The root words a window child's status from it
+        /// (`shown-child.window`).
+        #[standing]
+        async fn windows(seen: u64) -> ProgramWindows;
+        /// Asks the program showing the window `window` to close it, as its placer asked
+        /// (`shell-message.close-child`): it goes from `windows` once it closed.
+        async fn close_window(window: u64);
         /// The frames for the host of the app the root spawned as `instance`, in
         /// the order it sent them: be-wasm-ops frames, each as it encoded it.
         /// The host ignores those for an instance it opened no editor in, and
@@ -1053,17 +1080,18 @@ pub use be_wasm_stack_api::{
     HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
-    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, StagedApp, StartConfig,
-    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
+    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, Reauthenticating,
+    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
+    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownNotices, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig, StoredThumbnail,
+    SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostSettingsBlocks,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, PowerAction, ProgramEditors, StatisticRow, ThumbnailAnswer, ViewRect,
+    MemoryPoint, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows, StatisticRow,
+    ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;

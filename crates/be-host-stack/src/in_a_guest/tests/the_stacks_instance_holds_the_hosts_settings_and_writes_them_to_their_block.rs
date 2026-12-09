@@ -113,6 +113,7 @@ fn started(directory: PathBuf) -> Served {
     let config = StartConfig {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,

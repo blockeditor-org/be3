@@ -18,6 +18,7 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
     let config = StartConfig {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),

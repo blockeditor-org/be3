@@ -735,6 +735,7 @@ async fn stack_config() -> StartConfig {
         _ => StartConfig {
             dev_workspace: None,
             device: be_wasm_stack_api::DeviceClass::Desktop,
+            desktop: false,
             apps: Vec::new(),
             build: None,
             utc_offset: 0,

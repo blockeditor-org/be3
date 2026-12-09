@@ -86,7 +86,8 @@ use be_sdk_api::{
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_root_api::{
-    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ViewSize,
+    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview,
+    ShownWindow, ViewSize,
 };
 use uuid::Uuid;
 
@@ -1644,7 +1645,10 @@ impl Children {
                         ShownChild {
                             child: child.0,
                             shows: None,
-                            window: Some(window.0),
+                            window: Some(ShownWindow {
+                                id: window.0,
+                                state: windows::state(window.0, &settling.spawning.wake),
+                            }),
                             shown_in: None,
                             active: takes_input(placement.mode),
                             error: None,
@@ -3987,6 +3991,7 @@ impl Future for All {
 }
 
 mod pictures;
+mod windows;
 mod thumbnails;
 
 #[cfg(test)]

@@ -509,6 +509,21 @@ impl Root {
         }
     }
 
+    /// Shows the root the program windows the host shows (`host.windows`), each by its id with
+    /// what it says of itself, in place of those it showed: the host calls it each frame, and
+    /// the root hears only a change.
+    pub fn show_windows(&self, windows: Vec<be_wasm_root_api::ProgramWindow>) {
+        if self.shared.core.borrow_mut().show_windows(windows) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// The windows the root asked to close since the last call (`host.close-window`), which
+    /// the host asks their programs to close.
+    pub fn take_window_closes(&self) -> Vec<u64> {
+        self.shared.core.borrow_mut().take_window_closes()
+    }
+
     /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
     /// it showed (its `generation` is ignored: the root counts the changes). If the root waits on
     /// it and it changed, it is stepped for it.

@@ -2546,16 +2546,39 @@ impl State {
                     }
                     continue;
                 }
+                // A close of a program window it placed, which the root asks the host for
+                // (`host.close-window`); a close of any other child is nothing yet.
+                ShellMessage::CloseChild(child) => {
+                    let window = self.placed.iter().find_map(|placements| {
+                        (placements.instance == instance)
+                            .then(|| {
+                                placements.children.iter().find_map(|placed| {
+                                    match (placed.child == child, &placed.content) {
+                                        (true, be_sdk_api::ChildContent::Window(window)) => {
+                                            Some(window.0)
+                                        }
+                                        _ => None,
+                                    }
+                                })
+                            })
+                            .flatten()
+                    });
+                    if let Some(window) = window {
+                        be_wasm_ops::guest::spawn(async move {
+                            // A host that stopped answering stops the root too.
+                            let _ = host::close_window(window).await;
+                        });
+                    }
+                    continue;
+                }
                 // What a dialog's placer's status says (its pick, its answer, whether it takes
                 // Escape itself or shows as a card), which its host words that status from, the
                 // settings an artifact's settings view edited, which its host applies once its
-                // placer commits it, and a close of a child, which its host acts on for a
-                // program window (`shown-child.window`). What an artifact's exporter, a headless
-                // editor the root runs, says it makes or why making it failed, which its host
-                // tells the editors watching the artifact. And what it copied, which its host
-                // puts on the clipboard as be-host's own shell does.
-                ShellMessage::CloseChild(_)
-                | ShellMessage::Copy(_)
+                // placer commits it. What an artifact's exporter, a headless editor the root runs,
+                // says it makes or why making it failed, which its host tells the editors watching
+                // the artifact. And what it copied, which its host puts on the clipboard as
+                // be-host's own shell does.
+                ShellMessage::Copy(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)

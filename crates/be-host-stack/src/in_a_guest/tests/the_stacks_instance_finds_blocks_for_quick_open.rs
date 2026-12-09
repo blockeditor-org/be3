@@ -18,6 +18,7 @@ fn the_stacks_instance_finds_blocks_for_quick_open() {
     let config = StartConfig {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),

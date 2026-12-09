@@ -29,6 +29,15 @@ pub const DATA: &str = "/data";
 #[derive(Clone)]
 pub struct Stack(Rc<Served>);
 
+/// What the core starts with (`Core::start`): the dev workspace to open, the class a device
+/// profile it makes for this device takes, and whether the session's editor is the desktop
+/// shell.
+pub struct CoreStart {
+    pub dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+    pub device: be_wasm_stack_api::DeviceClass,
+    pub desktop: bool,
+}
+
 /// The session's block and the editor it opens in, the shell, which views the block itself.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Shell {
@@ -142,13 +151,8 @@ pub trait Core {
     fn dismiss_notice(&mut self, id: u64);
     /// Starts the block stack for the account and organization the person has open, and from
     /// then on for whichever they open (`start`), until `stop`: the account's token and identity
-    /// stay with the core. With `dev_workspace`, the dev workspace opens. A device profile it
-    /// makes for this device is of `device`'s class.
-    fn start(
-        &mut self,
-        dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
-        device: be_wasm_stack_api::DeviceClass,
-    );
+    /// stay with the core. `CoreStart` says what it opens first and how.
+    fn start(&mut self, start: CoreStart);
     /// Starts no block stack from now on (`stop`), which the instance stops.
     fn stop(&mut self);
     /// The session's block, once listed (`core-view`'s `showing`): its editor is the shell.
@@ -717,9 +721,15 @@ fn answer_secret(served: &Served, id: u64, secret: Option<CoreSecret>) -> bool {
 
 impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
-        let device = config.device;
+        let (device, desktop) = (config.device, config.desktop);
         let dev_workspace = start(config);
-        self.with_core(|core| core.start(dev_workspace, device));
+        self.with_core(|core| {
+            core.start(CoreStart {
+                dev_workspace,
+                device,
+                desktop,
+            });
+        });
         Box::pin(async {})
     }
 
@@ -1170,6 +1180,7 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
     let StartConfig {
         dev_workspace,
         device: _,
+        desktop: _,
         apps,
         build,
         utc_offset,

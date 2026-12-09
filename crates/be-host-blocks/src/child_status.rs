@@ -31,7 +31,14 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
     pub will_show: Option<&'a EditorManifest>,
     /// How far a creation's block got.
     pub creation: Option<CreationProgress>,
+    /// Whether its placer is the session's editor, the shell, which alone places program
+    /// windows.
+    pub by_shell: bool,
 }
+
+/// Said of a program window placed by an editor other than the shell, which alone places them,
+/// or one its host tells nothing of, as a host with no desktop.
+pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window";
 
 /// The status of `child`: available once an editor shows it, with what its app's manifest says
 /// of that editor. A preview is available at once: waiting while its editor opens, then shown in
@@ -42,6 +49,9 @@ pub fn child_status<H: ServingHost + Default>(
     child: &ShownChild,
     facts: ChildFacts<'_, H>,
 ) -> HostChildStatus {
+    if let Some(window) = &child.window {
+        return window_status(child, window, facts.by_shell);
+    }
     let manifest = facts.shown.map(|(manifest, ..)| manifest);
     let described = manifest.or(facts.will_show);
     let preview = match child.preview {
@@ -125,6 +135,58 @@ pub fn child_status<H: ServingHost + Default>(
         fullscreen: false,
         notice: None,
         menu_asked: None,
+    }
+}
+
+/// The status of a program window `child` shows (`shown-child.window`), as a desktop's own shell
+/// hears it: worded from what the window says of itself, available to the shell alone, once its
+/// host tells of it.
+fn window_status(
+    child: &ShownChild,
+    window: &be_wasm_stack_api::ShownWindow,
+    by_shell: bool,
+) -> HostChildStatus {
+    let state = window.state.as_ref().filter(|_| by_shell);
+    let available = state.is_some();
+    HostChildStatus {
+        child: ChildId(child.child),
+        available,
+        intrinsic: state
+            .and_then(|state| state.intrinsic)
+            .map(|size| be_lib_geometry::Vec2::new(size.width, size.height)),
+        active: available && child.active,
+        interaction: InteractionMode::Preview,
+        capabilities: EditorCapabilities::default(),
+        resize: ResizeMode::None,
+        error: (!available).then(|| WINDOW_UNAVAILABLE.to_owned()),
+        menu: Vec::new(),
+        creation: None,
+        preview: ChildPreview::Hosted,
+        dialog: DialogStatus::default(),
+        picked: None,
+        card: false,
+        title: state.map(|state| state.title.clone()),
+        icon: state
+            .and_then(|state| state.icon.as_ref())
+            .map(|icon| be_sdk_api::Picture {
+                width: icon.width,
+                height: icon.height,
+                rgba: icon.rgba.clone(),
+            }),
+        group: state
+            .map(|state| state.group.clone())
+            .filter(|group| !group.is_empty()),
+        raised: state.map_or(0, |state| state.raised),
+        rung: state.map_or(0, |state| state.rung),
+        minimized: state.map_or(0, |state| state.minimized),
+        fullscreen: state.is_some_and(|state| state.fullscreen),
+        notice: state.and_then(|state| state.notice.clone()),
+        menu_asked: state
+            .and_then(|state| state.menu_asked)
+            .map(|ask| be_sdk_api::MenuAsk {
+                asked: ask.asked,
+                at: be_lib_geometry::pos2(ask.x, ask.y),
+            }),
     }
 }
 

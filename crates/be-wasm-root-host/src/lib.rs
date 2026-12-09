@@ -195,6 +195,13 @@ struct Core<G> {
     saving: be_wasm_root_api::SavingState,
     /// The root's `host.saving` calls waiting for it to change from what they saw.
     saving_watchers: Vec<Reply<be_wasm_root_api::SavingState, be_wasm_ops::wire::Schema>>,
+    /// The program windows the host shows, which `host.windows` answers: the generation counts
+    /// each change.
+    windows: be_wasm_root_api::ProgramWindows,
+    /// The root's `host.windows` calls waiting for them to change from what they saw.
+    window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows, be_wasm_ops::wire::Schema>>,
+    /// The windows the root asked to close (`host.close-window`), until the host takes them.
+    window_closes: Vec<u64>,
     /// What the editors the host opened asked to close, which `host.closing` answers.
     closing: be_wasm_root_api::Closing,
     /// The root's `host.closing` calls waiting for it to change from what they saw.
@@ -566,6 +573,12 @@ impl<G: Inline> Core<G> {
                 sync: be_wasm_root_api::SyncState::Saved,
             },
             saving_watchers: Vec::new(),
+            windows: be_wasm_root_api::ProgramWindows {
+                generation: 1,
+                windows: Vec::new(),
+            },
+            window_watchers: Vec::new(),
+            window_closes: Vec::new(),
             closing: be_wasm_root_api::Closing {
                 generation: 1,
                 ..be_wasm_root_api::Closing::default()
@@ -937,6 +950,29 @@ impl<G: Inline> Core<G> {
             reply.send(&mut self.connection, &self.close_asked);
         }
         answered
+    }
+
+    /// Shows the root the program windows the host shows (`host.windows`), in place of those it
+    /// showed. Answers whether a root's call waited for them.
+    fn show_windows(&mut self, windows: Vec<be_wasm_root_api::ProgramWindow>) -> bool {
+        if windows == self.windows.windows {
+            return false;
+        }
+        self.windows = be_wasm_root_api::ProgramWindows {
+            generation: self.windows.generation + 1,
+            windows,
+        };
+        let watching = std::mem::take(&mut self.window_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.windows);
+        }
+        answered
+    }
+
+    /// The windows the root asked to close since the last call (`host.close-window`).
+    fn take_window_closes(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.window_closes)
     }
 
     /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
@@ -1767,6 +1803,14 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
+                        .window_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.window_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
                         .saving_watchers
                         .iter()
                         .position(|reply| reply.op() == op)
@@ -1984,6 +2028,14 @@ impl<G: Inline> Core<G> {
                 true => self.close_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.close_asked),
             },
+            host::embed::Call::Windows { seen, reply } => match seen == self.windows.generation {
+                true => self.window_watchers.push(reply),
+                false => reply.send(&mut self.connection, &self.windows),
+            },
+            host::embed::Call::CloseWindow { window, reply } => {
+                self.window_closes.push(window);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::Saving { seen, reply } => match seen == self.saving.generation {
                 true => self.saving_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.saving),

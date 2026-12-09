@@ -279,7 +279,10 @@ impl StackEditors {
         let mut worded = Vec::new();
         self.placed.word(
             views,
-            |_, child| {
+            |(instance, editor, _), child| {
+                let by_shell = served
+                    .get(&instance)
+                    .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
                 let shown = child.shown_in.as_ref().and_then(|shown| {
                     let opened = opened.get(&(shown.instance, shown.editor))?;
                     let forwarded = served.get(&shown.instance)?;
@@ -314,6 +317,7 @@ impl StackEditors {
                             .as_ref()
                             .and_then(|(app, id, _)| app.editor(id.into_bytes())),
                         creation,
+                        by_shell,
                     },
                 )
             },
@@ -586,9 +590,12 @@ impl be_host_stack::instance::Editors for StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<EditorApp, String>> {
         let chosen = self.chosen(shown, shell)?;
-        // Only the desktop shell's editor shows its windows as a desktop's own, and the stack
-        // opens no desktop.
-        Some(chosen.map(|(app, editor, _)| crate::apps::to_spawn(&app, editor, false)))
+        // The desktop shell's windows float on the desktop, when the session's editor is the
+        // desktop shell (`StartConfig`'s `desktop`).
+        let desktop = shell.is_some_and(|shell| shell.editor == be_block::DESKTOP_EDITOR);
+        Some(chosen.map(|(app, editor, _)| {
+            crate::apps::to_spawn(&app, editor, desktop && editor == be_block::DESKTOP_EDITOR)
+        }))
     }
 
     fn open_editor(

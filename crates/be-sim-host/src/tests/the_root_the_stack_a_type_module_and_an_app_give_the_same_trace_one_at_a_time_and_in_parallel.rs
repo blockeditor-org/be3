@@ -10,6 +10,7 @@ fn staged_start() -> be_wasm_root_api::StartConfig {
         apps,
         build,
         utc_offset: 0,
+        desktop: false,
     }
 }
 

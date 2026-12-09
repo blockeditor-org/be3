@@ -18,7 +18,6 @@ use be_host_runtime::EditorAction;
 pub(crate) use anchored::AnchoredViews;
 pub(crate) use app_view::{AppView, ChildView, ViewEditor};
 pub(crate) use desktop::DesktopPlace;
-pub(crate) use editors::with_window;
 pub(crate) use editors::{
     ConflictSurface, OwnedEditors, PanelReport, PresentingSurface, ShellDisplay, ShellSurface,
 };

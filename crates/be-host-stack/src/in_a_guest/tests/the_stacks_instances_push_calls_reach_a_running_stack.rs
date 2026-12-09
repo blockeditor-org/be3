@@ -18,6 +18,7 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     let config = StartConfig {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
         apps: Vec::new(),
         build: None,
         utc_offset: 0,

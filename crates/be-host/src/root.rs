@@ -86,14 +86,12 @@ use be_host_base::notices;
 use be_host_blocks::serving::HostChildStatus;
 use be_host_blocks::serving::{EditorBlock, InstanceRole};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
-use be_host_desktop::window_body::WindowStatus;
 use be_host_runtime::Forwarded;
 use be_lib_layers::LayerList;
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_sdk_api::{
-    ChildId, ChildPreview, DialogStatus, EditorCapabilities, EditorInstanceId, HostWindowId,
-    InteractionMode, ResizeMode, ViewId, app::EditorEvent, shell_types::ShellMessage,
+    EditorInstanceId, HostWindowId, ViewId, app::EditorEvent, shell_types::ShellMessage,
 };
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::OpenedEditor;
@@ -568,6 +566,7 @@ impl RootShell {
         Some(be_wasm_root_api::StartConfig {
             dev_workspace: self.dev_workspace.clone(),
             device: be_host_stack::device_class::to_stack(crate::device_class()),
+            desktop: self.core.desktop,
             apps,
             build,
             utc_offset: be_host_base::platform::utc_offset(),

@@ -1313,12 +1313,10 @@ pub mod types {
         /// new card by its `resize`).
         pub shows: Option<Shown>,
         /// The program window it shows, for a window child
-        /// (`child-content.window`): the host words its status from the
-        /// window (its title, icon, group, raises, bell, minimizes, full
-        /// screen ask, notice and menu ask), and closes it when its placer
-        /// asks to close the child (`shell-message.close-child`, which the
-        /// root relays with `tell-shell`).
-        pub window: Option<u64>,
+        /// (`child-content.window`), with what the window says of itself,
+        /// which its status is worded from. The root closes it when its
+        /// placer asks to close the child (`shell-message.close-child`).
+        pub window: Option<ShownWindow>,
         /// The editor that shows it, once the host opened it (`open-editor`)
         /// in an app the root spawned for it: none while that is under way,
         /// or when the root shows nothing of it.
@@ -1394,6 +1392,55 @@ pub mod types {
         /// Its editor draws no preview, so its placer draws the block's
         /// name in its place.
         Label,
+    }
+
+    /// A program window a child shows (`shown-child.window`): the host's id of it, and what it
+    /// says of itself as the host last told (`host.windows`), none while the host tells nothing
+    /// of it.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShownWindow {
+        pub id: u64,
+        pub state: Option<WindowState>,
+    }
+
+    /// What a program window says of itself, as its host keeps it: what its placer's status of
+    /// it says (the app protocol's `child-status`: title, icon, group, raises, bell, minimizes,
+    /// full screen, notice and menu ask), and the size its program asks for.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WindowState {
+        pub title: String,
+        pub icon: Option<WindowIcon>,
+        /// The program it belongs to, which its placer groups its windows by: empty for none.
+        pub group: String,
+        pub raised: u64,
+        pub rung: u64,
+        pub minimized: u64,
+        pub fullscreen: bool,
+        pub notice: Option<String>,
+        pub menu_asked: Option<WindowMenuAsk>,
+        /// The size its program asks for, in points, once it asked one.
+        pub intrinsic: Option<ViewSize>,
+    }
+
+    /// A program window's icon, as RGBA pixels.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WindowIcon {
+        pub width: u32,
+        pub height: u32,
+        pub rgba: Vec<u8>,
+    }
+
+    /// A program window's ask for its tab's menu (the app protocol's `menu-ask`): counting up with
+    /// each ask, and where, in the window's points.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WindowMenuAsk {
+        pub asked: u64,
+        pub x: f32,
+        pub y: f32,
     }
 
     /// A size in a view's points.
@@ -1485,6 +1532,9 @@ pub mod stack {
         pub dev_workspace: Option<DevWorkspace>,
         /// The kind of device it runs on.
         pub device: DeviceClass,
+        /// Whether the session's editor is the desktop shell (be-host's `--desktop`), which shows
+        /// the windows its programs open as a desktop's own.
+        pub desktop: bool,
         /// The apps staged on this device.
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
@@ -1767,11 +1817,11 @@ pub use types::{
     HeldLayers, HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification,
-    ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
-    ViewSize,
+    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, PushEndpoint,
+    PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks,
+    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview,
+    ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize, WindowIcon, WindowMenuAsk, WindowState,
 };

@@ -205,13 +205,18 @@ impl Core for InstanceCore {
         self.stack.dismiss_notice(id);
     }
 
-    fn start(
-        &mut self,
-        dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
-        device: be_wasm_stack_api::DeviceClass,
-    ) {
+    fn start(&mut self, start: be_host_stack::instance::CoreStart) {
+        let be_host_stack::instance::CoreStart {
+            dev_workspace,
+            device,
+            desktop,
+        } = start;
         self.running = true;
         self.device = be_host_stack::device_class::from_stack(device);
+        // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
+        if desktop {
+            self.stack.root_settings = crate::root_settings::RootSettings::new(be_block::DESKTOP_EDITOR);
+        }
         self.stack.resume_organization();
         if let Some(dev) = dev_workspace {
             self.stack.open_dev_workspace(dev.server, dev.token);

@@ -286,22 +286,6 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         let Some(messages) = be_sdk_api::ops::decode::<Vec<ShellMessage>>(&messages) else {
             continue;
         };
-        // The program windows the shell placed that it asks to close, as be-host's own shell
-        // closes them (`close_children`); a close of any other child is the root's.
-        let (closes, messages): (Vec<_>, Vec<_>) = messages
-            .into_iter()
-            .partition(|message| matches!(message, ShellMessage::CloseChild(_)));
-        for close in closes {
-            if let ShellMessage::CloseChild(child) = close {
-                close_window(
-                    core,
-                    &editors.placed.shown,
-                    served,
-                    (instance, editor),
-                    child,
-                );
-            }
-        }
         let Some(forwarded) = served.get_mut(&instance) else {
             continue;
         };
@@ -351,14 +335,6 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         .retain(|(instance, ..), _| served.contains_key(instance));
     if told {
         views = editors.placed.shown.keys().copied().collect();
-    }
-    // The views placing program windows whose statuses changed since they were last worded.
-    if core.desktop {
-        views.extend(windows_restated(
-            &editors.placed.shown,
-            served,
-            &mut editors.windows,
-        ));
     }
     serve_thumbnails(root, &editors.thumbnails);
     let opened = &editors.opened;
@@ -765,9 +741,6 @@ pub(super) struct Editors {
     /// again once a dialog among them told the shell something, and what a show request climbs
     /// to find its handler.
     pub(super) placed: be_host_blocks::child_status::Placed,
-    /// The statuses of the program windows each view places, as they were last worded: a view
-    /// is worded again once one of its windows' changes.
-    pub(super) windows: HashMap<(u64, u64, u64), Vec<Option<WindowStatus>>>,
     /// The settings artifact settings children accepted, by the artifact, for the host to apply
     /// (`HostCore::store_artifact_settings`).
     pub(super) artifact_applies: Vec<(Uuid, Vec<u8>)>,
@@ -898,77 +871,6 @@ pub(super) fn step_creations(
             continue;
         };
         changed |= creation.step(forwarded, EditorInstanceId(*editor), created.take_latest());
-    }
-    changed
-}
-
-/// Closes the program window the child `child` of `placer` (the root's instance and the editor)
-/// shows, as be-host's own shell closes one (`close_children`): only the shell places windows.
-pub(super) fn close_window(
-    core: &crate::HostCore,
-    shown: &HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
-    served: &Served,
-    placer: (u64, u64),
-    child: ChildId,
-) {
-    let (instance, editor) = placer;
-    let by_shell = served
-        .get(&instance)
-        .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
-    if !core.desktop || !by_shell {
-        return;
-    }
-    let window = shown
-        .iter()
-        .filter(|((at, by, _), _)| (*at, *by) == placer)
-        .flat_map(|(_, children)| children)
-        .find(|shown| shown.child == child.0)
-        .and_then(|shown| shown.window);
-    if let Some(window) = window {
-        Host::close(HostWindowId(window));
-    }
-}
-
-/// What a program window's status says to its placer, as the host keeps it: its status less
-/// the size it was last drawn at, which its placer hears nothing of.
-pub(super) fn window_status(window: u64) -> Option<WindowStatus> {
-    Host::window_status(HostWindowId(window)).map(|status| WindowStatus {
-        drawn: beui::Vec2::ZERO,
-        ..status
-    })
-}
-
-/// The views of the shell placing program windows whose statuses changed since they were last
-/// worded, which it notes as worded; it forgets the views no longer shown.
-pub(super) fn windows_restated(
-    shown: &HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
-    served: &Served,
-    worded: &mut HashMap<(u64, u64, u64), Vec<Option<WindowStatus>>>,
-) -> Vec<(u64, u64, u64)> {
-    worded.retain(|view, _| shown.contains_key(view));
-    let mut changed = Vec::new();
-    for (view, children) in shown {
-        // Only the shell hears its windows' statuses.
-        let (instance, editor, _) = *view;
-        if !served
-            .get(&instance)
-            .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)))
-        {
-            continue;
-        }
-        let statuses: Vec<_> = children
-            .iter()
-            .filter_map(|child| child.window)
-            .map(window_status)
-            .collect();
-        if statuses.is_empty() {
-            worded.remove(view);
-            continue;
-        }
-        if worded.get(view) != Some(&statuses) {
-            worded.insert(*view, statuses);
-            changed.push(*view);
-        }
     }
     changed
 }
@@ -1156,9 +1058,6 @@ pub(super) fn child_status(
     child: &be_wasm_root_api::ShownChild,
     by_shell: bool,
 ) -> HostChildStatus {
-    if let Some(window) = child.window {
-        return window_child_status(core, child, window, by_shell);
-    }
     let shown_in = child.shown_in.as_ref();
     let open = shown_in.and_then(|shown| {
         let opened = opened.get(&(shown.instance, shown.editor))?;
@@ -1196,53 +1095,9 @@ pub(super) fn child_status(
                 .as_ref()
                 .and_then(|(app, editor, _)| app.editor(editor.into_bytes())),
             creation,
+            by_shell,
         },
     )
-}
-
-/// Said of a program window placed by an editor other than the shell, which alone places them,
-/// or under a host with no desktop.
-pub(super) const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window";
-
-/// The status of a program window an editor the root embeds placed (`shown-child.window`), as
-/// be-host's own shell hears it: worded from the window's (`with_window`), available to the
-/// shell alone, under a desktop.
-pub(super) fn window_child_status(
-    core: &crate::HostCore,
-    child: &be_wasm_root_api::ShownChild,
-    window: u64,
-    by_shell: bool,
-) -> HostChildStatus {
-    let available = core.desktop && by_shell;
-    let mut status = HostChildStatus {
-        child: ChildId(child.child),
-        available,
-        intrinsic: None,
-        active: available && child.active,
-        interaction: InteractionMode::Preview,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
-        error: (!available).then(|| WINDOW_UNAVAILABLE.to_owned()),
-        menu: Vec::new(),
-        creation: None,
-        preview: ChildPreview::Hosted,
-        dialog: DialogStatus::default(),
-        picked: None,
-        card: false,
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
-    };
-    if available && let Some(shown) = window_status(window) {
-        crate::compositor::with_window(&mut status, shown);
-    }
-    status
 }
 
 /// Opens the editor `opening` asks for in the app the root's instance runs, which must be the

@@ -4,7 +4,8 @@
 //! (`host.displays`). The lock is the login session's (`login_session::ScreenLock`, PAM), which
 //! The root starts as be-host's own UI does: in a login session and under `--desktop`. Its
 //! triggers lock it as under be-host's own UI (idle, logind, a suspend, Quick settings' Lock),
-//! and Super+L through the root (`host.lock-session`), which takes every key.
+//! and Super+L through the root (`host.lock-session`), which takes every key. And the program
+//! windows the desktop host shows (`host.windows`, `host.close-window`).
 
 use std::time::Duration;
 
@@ -38,6 +39,7 @@ impl Platform {
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
         self.due = None;
         self.serve_lock(core, root, on_roots);
+        serve_windows(core, root);
         let revert = serve_displays(core, root, on_roots);
         self.need(revert.map(|at| at.saturating_sub(host_now)));
     }
@@ -207,3 +209,57 @@ fn nanos(at: Duration) -> u64 {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
+
+/// Closes the program windows the root asked to (`host.close-window`), and shows it each window
+/// the desktop host shows with what it says of itself (`host.windows`), which the root hears
+/// only once it changed. None without a desktop.
+fn serve_windows(core: &HostCore, root: &mut Root) {
+    use be_host_desktop::desktop_host::{DesktopHost, Host};
+    for window in root.take_window_closes() {
+        if core.desktop {
+            Host::close(be_sdk_api::HostWindowId(window));
+        }
+    }
+    let windows = match core.desktop {
+        true => Host::listed(&[])
+            .into_iter()
+            .filter_map(|window| {
+                let status = Host::window_status(window.id)?;
+                Some(be_wasm_root_api::ProgramWindow {
+                    id: window.id.0,
+                    state: window_state(status),
+                })
+            })
+            .collect(),
+        false => Vec::new(),
+    };
+    root.show_windows(windows);
+}
+
+/// What a program window says of itself, as the desktop host keeps it, as `be3:root` carries it.
+fn window_state(status: be_host_desktop::window_body::WindowStatus) -> be_wasm_root_api::WindowState {
+    let intrinsic = status.intrinsic();
+    be_wasm_root_api::WindowState {
+        title: status.title,
+        icon: status.icon.map(|icon| be_wasm_root_api::WindowIcon {
+            width: icon.width,
+            height: icon.height,
+            rgba: icon.rgba,
+        }),
+        group: status.group,
+        raised: status.raised,
+        rung: status.rung,
+        minimized: status.minimized,
+        fullscreen: status.fullscreen,
+        notice: status.notice,
+        menu_asked: status.menu.map(|ask| be_wasm_root_api::WindowMenuAsk {
+            asked: ask.asked,
+            x: ask.at.x,
+            y: ask.at.y,
+        }),
+        intrinsic: intrinsic.map(|size| be_wasm_root_api::ViewSize {
+            width: size.x,
+            height: size.y,
+        }),
+    }
+}
