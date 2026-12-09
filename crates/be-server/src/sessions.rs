@@ -489,9 +489,14 @@ impl SessionRegistry {
     }
 
     /// Holds the registry while `client` holds the lease of `block`'s session, from a job on the
-    /// store's blocking pool; none when it does not hold it.
+    /// store's blocking pool; none when it does not hold it. A server in process runs that job in
+    /// place, on its runtime's thread, where waiting on a lock would panic and nothing else runs
+    /// meanwhile to hold it: there it is free, and taken at once.
     pub fn holding(&self, block: Place, client: ClientId) -> Option<Holding> {
-        let sessions = Arc::clone(&self.sessions).blocking_lock_owned();
+        let sessions = match Arc::clone(&self.sessions).try_lock_owned() {
+            Ok(sessions) => sessions,
+            Err(_) => Arc::clone(&self.sessions).blocking_lock_owned(),
+        };
         sessions
             .sessions
             .get(&block)

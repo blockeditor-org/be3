@@ -15,6 +15,9 @@ const FRAMES_PER_SECOND: u64 = 120;
 /// The window's size in points, as `SIZE` gives a host in a process of its own.
 const WINDOW: (f32, f32) = (1100.0, 720.0);
 
+/// The screen's size in points, as drive gives a headless host (be-tool-drive's `SCREEN`).
+const SCREEN: (f32, f32) = (1440.0, 900.0);
+
 /// The staged app be-host runs as its root by default.
 const ROOT: &str = "be3.root";
 
@@ -23,22 +26,22 @@ pub(crate) struct InProcess {
     // The host goes first, then its seams.
     host: Option<be_host::testing::InProcess>,
     seams: be_sim_host::Seams,
-    /// The dev workspace it opens: an account on the seams' server, signed in.
+    /// The dev workspace it opens.
     workspace: be_wasm_root_api::DevWorkspace,
     /// How many frames a command may run before it is given up (`set_timeout`).
     frames: usize,
 }
 
 impl InProcess {
-    /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` does, on
-    /// seams of its own.
+    /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
+    /// server's address does, on seams of its own.
     pub(crate) fn start() -> Result<Self, String> {
         let seams = be_sim_host::Seams::new(&be_sim_host::Setup::default())?;
-        let server = seams.server();
-        let account = server.account("Dev");
+        // As `--dev-workspace` with no server's address: the stack's own dev workspace, on no
+        // test server.
         let workspace = be_wasm_root_api::DevWorkspace {
-            server: Some(server.url()),
-            token: Some(server.token(account.id)),
+            server: None,
+            token: None,
         };
         let mut started = Self {
             host: None,
@@ -60,6 +63,7 @@ impl InProcess {
             advance: Box::new(self.seams.advance()),
             wall: be_sim_host::WALL,
             window: beui::vec2(WINDOW.0, WINDOW.1),
+            screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
             dev_workspace: Some(self.workspace.clone()),
         })?;
         self.host = Some(host);
