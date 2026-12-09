@@ -529,6 +529,7 @@ impl Embedded {
             state.presenting.close(editor);
             state.views.remove(&editor);
         }
+        crate::audio::close(self.instance, editor);
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -2826,6 +2827,11 @@ impl State {
                     self.wake();
                     continue;
                 }
+                // Sound it plays, which the root's host plays (`audio`).
+                ShellMessage::PlayAudio(command) => {
+                    crate::audio::play(self.instance.op(), instance, &command);
+                    continue;
+                }
                 // A paste it asks for, read for its screen that has the keyboard (`ask_paste`).
                 ShellMessage::Paste => {
                     if let Some(screen) = self.keyboard_screen(instance) {
@@ -3053,6 +3059,8 @@ impl State {
         }
         self.failure.get_or_insert(failure);
         self.opening.clear();
+        // Its sound stops with it.
+        crate::audio::close_app(self.instance.op());
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();

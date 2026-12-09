@@ -84,6 +84,7 @@ pub trait Editors {
         shell: Option<Shell>,
     );
     fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>);
+    fn audio_status(&mut self, instance: u64, editor: u64, status: Vec<u8>);
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
     fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
@@ -1406,6 +1407,14 @@ impl stack::Guest for Stack {
             .editors
             .borrow_mut()
             .tell_editor(instance, editor, event);
+        Box::pin(async {})
+    }
+
+    fn audio_status(&self, instance: u64, editor: u64, status: Vec<u8>) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .audio_status(instance, editor, status);
         Box::pin(async {})
     }
 

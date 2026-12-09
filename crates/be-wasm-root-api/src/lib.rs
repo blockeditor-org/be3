@@ -125,6 +125,26 @@ pub mod host {
     /// once checked (be-wasm-password's `Password`, never printed).
     pub type Password = be_wasm_password::Password;
 
+    /// How the players the root asked for play (`host.audio`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AudioStatuses {
+        /// Which change of them this is, which the next `audio` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// Each player the host holds, by its number, with how it plays:
+        /// be-sdk-api's `AudioStatus` in be-wasm-ops' encoding.
+        pub players: Vec<PlayerStatus>,
+    }
+
+    /// How one player plays (`audio-statuses.players`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PlayerStatus {
+        pub player: u64,
+        pub status: Vec<u8>,
+    }
+
     /// The session's screen lock, which is the host's: the platform's (a
     /// login session's) to engage and to check a password against. The root
     /// only shows it.
@@ -440,6 +460,22 @@ pub mod host {
         /// root copies only what it has rendered: the host never asks it back for
         /// a representation. It answers at once.
         async fn copy(items: Vec<Vec<u8>>);
+        /// Plays sound for the player `player`, a number the root gives each
+        /// editor of an app it embeds that plays any: `command` is what the
+        /// editor told its shell (`shell-message.play-audio`, be-sdk-api's
+        /// `AudioCommand`) in be-wasm-ops' encoding, which the root relays as
+        /// it relays a copy. The host opens the player on its first command and
+        /// plays it as it plays its own apps' sound. It answers at once; how the
+        /// player is doing reaches `audio`.
+        async fn play_audio(player: u64, command: Vec<u8>);
+        /// The player `player` is done with: its editor closed or its app
+        /// stopped. The host stops it and forgets it. It answers at once.
+        async fn close_audio(player: u64);
+        /// How each player plays, once that differs from the generation `seen`,
+        /// as `notices` answers: the root hands each status to the editor that
+        /// plays, as its `audio-status-watch`.
+        #[standing]
+        async fn audio(seen: u64) -> AudioStatuses;
         /// The first of `formats` the platform's clipboard holds, as a
         /// `clip-item` in be-wasm-ops' encoding, or none when it holds none of
         /// them: what a paste brings, which the root hands the field that asked.
@@ -1030,7 +1066,7 @@ pub use be_wasm_stack_api::{
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
+    AboutHost, AudioStatuses, PlayerStatus, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
     KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,
     ProgramEditors, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
     StatisticRow, ThumbnailAnswer, ViewRect,
