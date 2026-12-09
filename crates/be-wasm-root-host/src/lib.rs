@@ -324,9 +324,12 @@ struct Core<G> {
     /// The editors the root closed (`host.close-editor`), by instance and editor, in order,
     /// until taken.
     closed_editors: Vec<(u64, u64)>,
-    /// The kept thumbnails the root let go of (`host.forget-thumbnail`): by its placer instance
-    /// and the image.
-    forgotten_thumbnails: Vec<(u64, u64)>,
+    /// The pictures the root withdrew (`host.withdraw-picture`): by its placer instance and the
+    /// image.
+    withdrawn_pictures: Vec<(u64, u64)>,
+    /// The pictures the root asked to offer (`host.offer-picture`), until the host takes them,
+    /// each answered by its id (`thumbnail_replies`).
+    picture_offers: Vec<PictureOffer>,
     /// What the dialogs the root opened told the shell that their placers' statuses say
     /// (`host.tell-shell`), by instance and editor, each encoded, in order, until taken.
     shell_tells: Vec<(u64, u64, Vec<u8>)>,
@@ -358,6 +361,16 @@ pub struct ThumbnailAsk {
     pub placer: u64,
     pub of: ThumbnailOf,
     /// The image the placer imports it as.
+    pub image: u64,
+}
+
+/// A picture the root asked the host to offer (`host.offer-picture`): a copy of what the surface
+/// `surface` of its `instance` shows, offered to its `placer` instance as `image`.
+pub struct PictureOffer {
+    pub id: u64,
+    pub instance: u64,
+    pub surface: u32,
+    pub placer: u64,
     pub image: u64,
 }
 
@@ -412,6 +425,8 @@ enum ThumbnailReply {
         source: Vec<u8>,
     },
     Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
+    /// `offer-picture`, answered with the picture's size, or none.
+    Offer(Reply<Option<be_wasm_root_api::PictureSize>, be_wasm_ops::wire::Schema>),
 }
 
 impl ThumbnailReply {
@@ -420,6 +435,7 @@ impl ThumbnailReply {
             Self::Show(reply) => reply.op(),
             Self::Keep { reply, .. } => reply.op(),
             Self::Picture(reply) => reply.op(),
+            Self::Offer(reply) => reply.op(),
         }
     }
 
@@ -428,6 +444,7 @@ impl ThumbnailReply {
             Self::Show(reply) => reply.fail(connection, error),
             Self::Keep { reply, .. } => reply.fail(connection, error),
             Self::Picture(reply) => reply.fail(connection, error),
+            Self::Offer(reply) => reply.fail(connection, error),
         }
     }
 }
@@ -617,7 +634,8 @@ impl<G: Inline> Core<G> {
             dock_updates: Vec::new(),
             assigned_sizes: Vec::new(),
             closed_editors: Vec::new(),
-            forgotten_thumbnails: Vec::new(),
+            withdrawn_pictures: Vec::new(),
+            picture_offers: Vec::new(),
             shell_tells: Vec::new(),
         };
         core.received()?;
@@ -1352,10 +1370,30 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.closed_editors)
     }
 
-    /// The kept thumbnails the root let go of since the last call (`host.forget-thumbnail`): by
-    /// its placer instance and the image.
-    fn take_forgotten_thumbnails(&mut self) -> Vec<(u64, u64)> {
-        std::mem::take(&mut self.forgotten_thumbnails)
+    /// The pictures the root withdrew since the last call (`host.withdraw-picture`): by its
+    /// placer instance and the image.
+    fn take_withdrawn_pictures(&mut self) -> Vec<(u64, u64)> {
+        std::mem::take(&mut self.withdrawn_pictures)
+    }
+
+    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
+    /// answered by its id with `answer_picture_offer`.
+    fn take_picture_offers(&mut self) -> Vec<PictureOffer> {
+        std::mem::take(&mut self.picture_offers)
+    }
+
+    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none. Answers
+    /// whether the root waited for it.
+    fn answer_picture_offer(
+        &mut self,
+        id: u64,
+        offered: Option<be_wasm_root_api::PictureSize>,
+    ) -> bool {
+        let Some(ThumbnailReply::Offer(reply)) = self.take_thumbnail_reply(id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &offered);
+        true
     }
 
     /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the
@@ -1685,6 +1723,7 @@ impl<G: Inline> Core<G> {
                         let (id, reply) = self.thumbnail_replies.remove(at);
                         self.thumbnail_asks.retain(|asked| asked.id != id);
                         self.thumbnail_keeps.retain(|asked| asked.id != id);
+                        self.picture_offers.retain(|asked| asked.id != id);
                         reply.fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
                         .editor_replies
@@ -2182,13 +2221,32 @@ impl<G: Inline> Core<G> {
                 self.closed_editors.push((instance, editor));
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::ForgetThumbnail {
+            host::embed::Call::WithdrawPicture {
                 placer,
                 image,
                 reply,
             } => {
-                self.forgotten_thumbnails.push((placer, image));
+                self.withdrawn_pictures.push((placer, image));
                 reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::OfferPicture {
+                instance,
+                surface,
+                placer,
+                image,
+                reply,
+            } => {
+                let id = self.next_editor;
+                self.next_editor += 1;
+                self.picture_offers.push(PictureOffer {
+                    id,
+                    instance,
+                    surface,
+                    placer,
+                    image,
+                });
+                self.thumbnail_replies
+                    .push((id, ThumbnailReply::Offer(reply)));
             }
             host::embed::Call::AssignSize {
                 instance,

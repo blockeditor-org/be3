@@ -1030,6 +1030,7 @@ impl Child {
         Some(PreviewPicture {
             surface: Some(surface),
             image: picture_id(app.instance(), screen, presents),
+            offered: None,
         })
     }
 
@@ -1393,6 +1394,7 @@ impl Children {
         self.tell_presented(parent, false);
         self.hear_told(parent, &mut docks);
         self.tell_all();
+        pictures::settle(&spawning.wake);
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
         sweep_apps(embedding);
@@ -1867,7 +1869,11 @@ impl Children {
                         Showing::Opening | Showing::Label | Showing::Shown { .. } => None,
                     },
                     preview: child.shown_preview(),
-                    picture: child.picture(),
+                    // Its size once offered to the placer, which the host is asked for here.
+                    picture: child.picture().map(|picture| {
+                        let instance = hosted.as_ref().map(|(app, _)| app.instance());
+                        pictures::named(self.instance, instance, picture)
+                    }),
                     intrinsic: child.intrinsic(),
                     menu: child.frame_menu(&self.frame_revoked),
                 });
@@ -3961,6 +3967,7 @@ impl Future for All {
     }
 }
 
+mod pictures;
 mod thumbnails;
 
 #[cfg(test)]

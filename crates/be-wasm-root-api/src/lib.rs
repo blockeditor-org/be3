@@ -37,6 +37,7 @@ pub mod host {
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
+    use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
@@ -681,10 +682,22 @@ pub mod host {
         /// `closing` answers.
         #[standing]
         async fn closing(seen: u64) -> Closing;
-        /// Lets go of the picture offered to the root's `placer` instance as
-        /// `image` (a kept thumbnail `thumbnail` or `keep-thumbnail` answered)
-        /// that no preview shows: the host withdraws it from that app.
-        async fn forget_thumbnail(placer: u64, image: u64);
+        /// Offers the root's `placer` instance, as `image`, a copy of what the
+        /// surface `surface` of the root's `instance` shows (a live preview's
+        /// editor's), which it imports by that id: its size, or none where it
+        /// could not be (no picture passes between instances on the web).
+        /// Answered once the host's next frame offered it.
+        async fn offer_picture(
+            instance: u64,
+            surface: u32,
+            placer: u64,
+            image: u64,
+        ) -> Option<PictureSize>;
+        /// Withdraws the picture offered to the root's `placer` instance as
+        /// `image` (by `offer-picture`, or as `thumbnail`, `offer-thumbnail`,
+        /// `keep-thumbnail` or `keep-picture` answered), which no preview shows
+        /// any more: the root says which pictures each app holds.
+        async fn withdraw_picture(placer: u64, image: u64);
         /// The frames for the host of the app the root spawned as `instance`, in
         /// the order it sent them: be-wasm-ops frames, each as it encoded it.
         /// The host ignores those for an instance it opened no editor in, and
@@ -1040,7 +1053,7 @@ pub use be_wasm_stack_api::{
     HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
+    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, Reauthenticating,
     RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
     SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
     SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,

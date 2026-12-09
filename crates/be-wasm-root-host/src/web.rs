@@ -812,9 +812,27 @@ impl Root {
         self.shared.core.borrow_mut().take_closed_editors()
     }
 
-    /// The kept thumbnails the root let go of since the last call (`host.forget-thumbnail`).
-    pub fn take_forgotten_thumbnails(&self) -> Vec<(u64, u64)> {
-        self.shared.core.borrow_mut().take_forgotten_thumbnails()
+    /// The pictures the root withdrew since the last call (`host.withdraw-picture`).
+    pub fn take_withdrawn_pictures(&self) -> Vec<(u64, u64)> {
+        self.shared.core.borrow_mut().take_withdrawn_pictures()
+    }
+
+    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
+    /// answered by its id with `answer_picture_offer`.
+    pub fn take_picture_offers(&self) -> Vec<crate::PictureOffer> {
+        self.shared.core.borrow_mut().take_picture_offers()
+    }
+
+    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
+    pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_root_api::PictureSize>) {
+        if self
+            .shared
+            .core
+            .borrow_mut()
+            .answer_picture_offer(id, offered)
+        {
+            ring(self.shared.id);
+        }
     }
 
     /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the

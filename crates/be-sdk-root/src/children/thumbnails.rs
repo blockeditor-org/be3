@@ -13,7 +13,6 @@ use be_wasm_root_api::EditorApp;
 use be_wasm_root_api::PreviewPicture;
 use be_wasm_root_api::Shown;
 use be_wasm_root_api::ThumbnailAnswer;
-use be_wasm_root_api::host::guest as host;
 
 use crate::stack::Keep;
 
@@ -124,6 +123,7 @@ pub(super) fn picture(child: &Child) -> Option<PreviewPicture> {
     Some(PreviewPicture {
         surface: None,
         image,
+        offered: None,
     })
 }
 
@@ -205,6 +205,11 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
         }
         let image = next_image(placer);
         let answer = crate::stack::reach().thumbnail(placer, block, image).await;
+        // The host offered a kept one as it answered: the placer holds it until no child of it
+        // names it (`pictures`).
+        if let Ok(ThumbnailAnswer::Kept(kept)) = &answer {
+            super::pictures::kept(placer, image, kept.width, kept.height);
+        }
         let Some(held) = editor.upgrade() else {
             return;
         };
@@ -506,13 +511,14 @@ fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
         let image = next_image(keep.placer);
         let placer = keep.placer;
         let kept = crate::stack::reach().keep_thumbnail(keep, image).await;
+        // The host offered it as it answered: the placer holds it until no child of it names
+        // it, which is at once for one placed live meanwhile, or whose place went (`pictures`).
+        if let Ok(Ok(kept)) = &kept {
+            super::pictures::kept(placer, image, kept.width, kept.height);
+        }
         let kept = matches!(kept, Ok(Ok(_))).then_some(image);
-        let shown = editor
-            .upgrade()
-            .is_some_and(|editor| kept_as(&editor, kept));
-        // Placed live meanwhile, or its place went: the picture offered for it shows nowhere.
-        if !shown && let Some(image) = kept {
-            let _ = host::forget_thumbnail(placer, image).await;
+        if let Some(editor) = editor.upgrade() {
+            kept_as(&editor, kept);
         }
         wake();
     });

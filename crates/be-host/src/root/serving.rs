@@ -359,37 +359,16 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             &mut editors.windows,
         ));
     }
-    views.extend(editors.unpictured.drain());
-    serve_thumbnails(root, &mut editors.pictures, &editors.thumbnails);
-    offer_pictures(root, &editors.placed.shown, &mut editors.pictures);
-    let (opened, pictures, unpictured) =
-        (&editors.opened, &editors.pictures, &mut editors.unpictured);
+    serve_thumbnails(root, &editors.thumbnails);
+    let opened = &editors.opened;
     let mut statuses = Vec::new();
     editors.placed.word(
         views,
-        |(instance, editor, view), child| {
+        |(instance, editor, _), child| {
             let by_shell = served
                 .get(&instance)
                 .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
-            let mut status = child_status(core, opened, served, child, by_shell);
-            // A preview's picture, once offered to this placer.
-            if let Some(picture) = &child.picture
-                && status.preview == ChildPreview::Waiting
-            {
-                match pictures.get(&(instance, picture.image)) {
-                    Some(offered) => {
-                        status.preview = ChildPreview::Image(PreviewImage {
-                            image: picture.image,
-                            width: offered.size[0],
-                            height: offered.size[1],
-                        });
-                    }
-                    None => {
-                        unpictured.insert((instance, editor, view));
-                    }
-                }
-            }
-            status
+            child_status(core, opened, served, child, by_shell)
         },
         |view, worded| statuses.push((view, worded)),
     );
@@ -794,14 +773,8 @@ pub(super) struct Editors {
     /// Places blocks were opened at (a search hit's), held until an editor showing the block
     /// is open.
     pub(super) reveals: be_host_blocks::reveals::Reveals,
-    /// The pictures of previews offered to the apps placing them (`shown-child.picture`, and
-    /// kept thumbnails, `host.thumbnail`), by the placer's instance and the image.
-    pub(super) pictures: HashMap<(u64, u64), Offered>,
     /// Reads and writes of thumbnails the block stack has yet to answer, and its answers.
     pub(super) thumbnails: Thumbnails,
-    /// The views a preview's picture could not be offered to yet, worded again each frame
-    /// until it is.
-    pub(super) unpictured: HashSet<(u64, u64, u64)>,
 }
 
 /// Each editor the root opened, as drive's `running` lists it: its app's id and its block, or
@@ -999,21 +972,6 @@ pub(super) fn windows_restated(
     changed
 }
 
-/// A picture offered to the app placing a preview: a copy of the preview's surface, or a
-/// block's kept thumbnail.
-pub(super) struct Offered {
-    /// Its size in pixels.
-    pub(super) size: [u32; 2],
-    /// Whether the root has named it in a child's status (`shown-child.picture`).
-    pub(super) named: bool,
-    /// The frames it has been offered, which one never named is let go after.
-    pub(super) unnamed_for: u32,
-}
-
-/// How many frames a thumbnail offered before the root names it waits to be named: one whose
-/// child went meanwhile is withdrawn after.
-const UNNAMED_THUMBNAIL_FRAMES: u32 = 120;
-
 /// The thumbnails the root asked to show that the block stack has yet to read.
 #[derive(Default)]
 pub(super) struct Thumbnails {
@@ -1042,14 +1000,22 @@ fn thumbnail_read(answer: be_host_stack::thumbnails::Answered) -> ThumbnailRead 
 /// the block stack's read of a block's thumbnail, and `host.offer-thumbnail` from the read the
 /// root made of the stack's instance, offering its picture to the placer's app;
 /// `host.keep-thumbnail` by reading the surface back, encoding it and writing it, and
-/// `host.keep-picture` by reading it back and encoding it for the root to keep.
-pub(super) fn serve_thumbnails(
-    root: &mut Root,
-    pictures: &mut HashMap<(u64, u64), Offered>,
-    thumbnails: &Thumbnails,
-) {
+/// `host.keep-picture` by reading it back and encoding it for the root to keep. And the
+/// pictures the root offers and withdraws (`host.offer-picture`, `host.withdraw-picture`): the
+/// root says which pictures each app holds, and the host copies their pixels.
+pub(super) fn serve_thumbnails(root: &mut Root, thumbnails: &Thumbnails) {
     use be_host_stack::thumbnails::Asked;
-    use be_wasm_root_api::{KeptPicture, KeptThumbnail, ThumbnailAnswer};
+    use be_wasm_root_api::{KeptPicture, KeptThumbnail, PictureSize, ThumbnailAnswer};
+    for offer in root.take_picture_offers() {
+        let offered = root
+            .offer_surface(offer.instance, offer.surface, offer.placer, offer.image)
+            .map(|[width, height]| PictureSize { width, height });
+        root.answer_picture_offer(offer.id, offered);
+    }
+    for (placer, image) in root.take_withdrawn_pictures() {
+        root.withdraw(placer, image);
+        super::painting::forget_pixels(image);
+    }
     use be_wasm_root_host::ThumbnailOf;
     let mut read = Vec::new();
     for ask in root.take_thumbnail_asks() {
@@ -1102,7 +1068,7 @@ pub(super) fn serve_thumbnails(
         };
         let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
             |(rgba, width, height)| {
-                offer(root, pictures, ask.placer, ask.image, rgba, *width, *height)
+                offer(root, ask.placer, ask.image, rgba, *width, *height)
             },
         );
         let answer = match offered {
@@ -1141,7 +1107,6 @@ pub(super) fn serve_thumbnails(
         };
         if !offer(
             root,
-            pictures,
             keep.placer,
             keep.image,
             &rgba,
@@ -1183,7 +1148,6 @@ pub(super) fn serve_thumbnails(
 /// keeping its pixels for the paintings that draw it. Answers whether it was offered.
 fn offer(
     root: &Root,
-    pictures: &mut HashMap<(u64, u64), Offered>,
     placer: u64,
     image: u64,
     rgba: &[u8],
@@ -1194,72 +1158,7 @@ fn offer(
         return false;
     }
     super::painting::keep_pixels(image, rgba, width, height);
-    pictures.insert(
-        (placer, image),
-        Offered {
-            size: [width, height],
-            named: false,
-            unnamed_for: 0,
-        },
-    );
     true
-}
-
-/// Offers each app placing a preview the picture the root names of it (`shown-child.picture`)
-/// that it was not offered yet, and withdraws those the root no longer names: each a copy of
-/// the surface showing the preview view, which the placer's app imports by the image's id.
-fn offer_pictures(
-    root: &mut Root,
-    shown: &HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
-    pictures: &mut HashMap<(u64, u64), Offered>,
-) {
-    let mut named: HashSet<(u64, u64)> = HashSet::new();
-    for ((placer, ..), children) in shown {
-        for child in children {
-            let Some(picture) = &child.picture else {
-                continue;
-            };
-            let key = (*placer, picture.image);
-            named.insert(key);
-            if let Some(offered) = pictures.get_mut(&key) {
-                offered.named = true;
-                continue;
-            }
-            // A kept thumbnail was offered as the host answered `host.thumbnail`.
-            let (Some(surface), Some(opened)) = (picture.surface, &child.shown_in) else {
-                continue;
-            };
-            if let Some(size) = root.offer_surface(opened.instance, surface, *placer, picture.image)
-            {
-                pictures.insert(
-                    key,
-                    Offered {
-                        size,
-                        named: true,
-                        unnamed_for: 0,
-                    },
-                );
-            }
-        }
-    }
-    let forgotten: HashSet<(u64, u64)> = root.take_forgotten_thumbnails().into_iter().collect();
-    pictures.retain(|(placer, image), offered| {
-        // A thumbnail offered before the root names it waits a while to be named, unless the
-        // root let go of it.
-        if forgotten.contains(&(*placer, *image)) && !named.contains(&(*placer, *image)) {
-            root.withdraw(*placer, *image);
-            super::painting::forget_pixels(*image);
-            return false;
-        }
-        let kept = named.contains(&(*placer, *image))
-            || (!offered.named && offered.unnamed_for < UNNAMED_THUMBNAIL_FRAMES);
-        offered.unnamed_for += 1;
-        if !kept {
-            root.withdraw(*placer, *image);
-            super::painting::forget_pixels(*image);
-        }
-        kept
-    });
 }
 
 /// The status of a child an editor the root embeds placed (`host.show-children`), as

@@ -47,8 +47,19 @@ pub fn child_status<H: ServingHost + Default>(
     let preview = match child.preview {
         ShownPreview::None => ChildPreview::Hosted,
         ShownPreview::Label => ChildPreview::Label,
-        // Its picture, once offered to its placer, says it is an image.
-        ShownPreview::View => ChildPreview::Waiting,
+        // Its picture, once offered to its placer (`preview-picture.offered`), says it is an
+        // image.
+        ShownPreview::View => match child
+            .picture
+            .and_then(|picture| Some((picture.image, picture.offered?)))
+        {
+            Some((image, offered)) => ChildPreview::Image(be_sdk_api::PreviewImage {
+                image,
+                width: offered.width,
+                height: offered.height,
+            }),
+            None => ChildPreview::Waiting,
+        },
     };
     let dialog_shown = matches!(child.shows, Some(Shown::Dialog(_)));
     let available = manifest.is_some()

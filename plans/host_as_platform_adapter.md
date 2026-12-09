@@ -248,12 +248,14 @@ Each step lands on its own.
    `Reach::Host`. be-host offers it only under `BE_STACK_INSTANCE` (`root::spawns_stack_instance`)
    until the instance serves the root's editors as `src/root/serving.rs` does. Each of these
    moves its part of `serving.rs` into be-host-blocks, which be-host's serving and the
-   instance's `StackEditors` both call (as be-host-blocks' `child_status`, `dialogs` and `creations` are), and is done when
+   instance's `StackEditors` both call (as be-host-blocks' `child_status`, `dialogs` and `creations` are; the root holds what it can, as it does the previews' pictures, `children::pictures`), and is done when
    the root's host tests it reaches pass with the variable set:
    - Artifacts: an artifact's editor shows its state Loading… (`be_root_shows_an_artifacts_settings`
      with the variable set): its states (`set_artifact_states`) or its exporter, a headless
      editor the root runs (`be3:stack`'s `headless`), do not reach it.
-   - Thumbnails and previews' pictures: `serve_thumbnails`, `offer_pictures`.
+   - drive's `running` lists the editors be-host's root serving opened (`serving::running`), so
+     under the instance it lists none (`a_closed_blocks_tile_in_large_icons_shows_its_thumbnail`
+     counts the canvas's editors by it): the stack's instance says which it opened.
    - Program windows: `window_child_status`, `windows_restated`, `close_window`.
 
    Then drop the variable. be-host natively under the root runs a host of the platform's parts alone (its

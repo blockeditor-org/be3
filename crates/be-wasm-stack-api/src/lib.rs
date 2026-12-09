@@ -1367,6 +1367,18 @@ pub mod types {
         /// The image the placer's app imports it as (`import-texture`), new
         /// for each frame the view is presented with.
         pub image: u64,
+        /// Its size once the host offered it to the placer's app, which may
+        /// import it from then on: none while it is being offered, or could
+        /// not be (`host.offer-picture`).
+        pub offered: Option<PictureSize>,
+    }
+
+    /// The size in pixels of a picture the host offered an app.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct PictureSize {
+        pub width: u32,
+        pub height: u32,
     }
 
     /// How the root shows a child placed as a preview (the app protocol's
@@ -1755,7 +1767,7 @@ pub use types::{
     HeldLayers, HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,
+    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, PushEndpoint,
     PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState,
     SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks,
     SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,

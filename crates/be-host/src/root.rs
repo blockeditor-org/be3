@@ -80,7 +80,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use be_host_base::notices;
 use be_host_blocks::serving::HostChildStatus;
@@ -93,7 +93,7 @@ use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_sdk_api::{
     ChildId, ChildPreview, DialogStatus, EditorCapabilities, EditorInstanceId, HostWindowId,
-    InteractionMode, PreviewImage, ResizeMode, ViewId, app::EditorEvent, shell_types::ShellMessage,
+    InteractionMode, ResizeMode, ViewId, app::EditorEvent, shell_types::ShellMessage,
 };
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::OpenedEditor;
