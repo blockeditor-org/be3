@@ -1,4 +1,5 @@
 use super::*;
 
+mod the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance;
 mod the_platform_tells_whether_the_device_shows_notifications_once_it_changes;
 mod the_roots_close_goes_through_the_hosts_own_close;

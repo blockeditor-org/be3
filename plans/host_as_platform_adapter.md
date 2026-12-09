@@ -42,10 +42,8 @@ be-sdk-root and be-sdk-beui-root. guides/apps/runtime.md says how the host runs 
 
 Where it stands:
 
-- be-root is be-host's default natively: `--root=APP` names another root and `--own-ui` runs
-  be-host's own UI (`src/ui`, `src/compositor`), which stays only for the host tests not yet moved
-  and goes with step 16. On the web the page runs be-root unless `?root=none` asks for the own UI.
-  Android runs be-root too.
+- be-host always runs a root: be-root, unless `--root=APP` (natively) or `?root=APP` (on the
+  web) names another. Android runs be-root too.
 - The root reaches the block stack through the stack's instance
   (`crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
@@ -59,10 +57,10 @@ app views and the children they place, anchored views, the desktop's floating wi
 (decisions/a_roots_camera_is_the_host_camera_for_its_editors.md), the palette, the focus and F6
 between surfaces, routing input (Input, below), pacing and settling its apps, grafting their
 accessibility trees, and every piece of the host's UI: the lock screen, onboarding and accounts,
-dialogs, toasts, the menu and the host panels. These moved; be-host's own copies of them in
-`src/ui` and `src/compositor` serve only `--own-ui` until step 16 deletes them.
+dialogs, toasts, the menu and the host panels. These moved, and be-host's own copies of them
+(`src/ui`, `src/compositor`) are gone.
 
-What be-host keeps once `src/ui` and `src/compositor` are gone:
+What be-host keeps:
 
 - The platform adapters: winit, DRM, Android and the web page, with window state, input
   normalization, the clipboard, IME and file drags. Today they are beui's runner
@@ -285,26 +283,18 @@ Each step lands on its own.
       `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
-16. **Delete be-host's own UI.** Delete `src/ui`,
-    `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
-    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`) (the own UI lands no file dropped on the window: be-host-runtime's `input.rs` no longer reads one), the own UI's twins of root tests (`..._in_the_hosts_own_ui`,
-    `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
-    `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`, each with its counterpart under
-    the root) and src/ui's component tests (`ui/tests`,
-    `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
-    `ui/organization/tests`, covered by be-root's). The counterparts drop their
-    `` prefix. be-root's copies go to one: `SlowSave` and the
-    memory graph, be-root's `host_rows` (a copy of `HostActions`), and be-root's `panel_glyph` with
-    be-sdk-shell's `panel_icon`. be-root-accounts-ui's `AccountsScreen` and `ErrorText` move into
-    a crate named for the root. be-host stops offering Space (`BEUI_LAYERS=space`) and its three
-    Space host tests go; Space stays in beui-demo until step 30, and guides/common_commands.md,
-    guides/running/drive.md and guides/beui/space.md say so. Rewrite:
-    decisions/pan_and_zoom_camera_belongs_to_the_host.md,
-    decisions/beui_product_specific_components_live_in_the_product.md (`LockScreen`,
-    `KeepChanges` and the notices live in be-root),
-    decisions/app_frames_split_into_layout_and_present.md (the root runs the rounds) and
-    decisions/host_startup_overlaps_app_loading.md (with step 25). Touches be-host, be-host-tests,
-    be-root, be-sdk-shell.
+16. **Delete be-host's own UI: the rest.** `src/ui`, `src/compositor`, `HostCore`, `--own-ui`,
+    `?root=none`, the own UI's tests and be-host's Space tests are gone; be-host always runs a
+    root. What is left:
+    - What only the own UI called in shared crates goes: be-host-runtime's `input.rs` no longer
+      reads a file dropped on the window (the own UI landed none), and the rest of what only
+      `HostCore`, `src/ui` and `src/compositor` used in be-host-runtime, be-host-core,
+      be-host-blocks, be-host-base and beui.
+    - be-root's copies go to one: `SlowSave` and the memory graph, be-root's `host_rows` (a copy
+      of `HostActions`), and be-root's `panel_glyph` with be-sdk-shell's `panel_icon`.
+      be-root-accounts-ui's `AccountsScreen` and `ErrorText` move into a crate named for the
+      root.
+    Touches be-host, be-host-runtime, be-host-core, be-root, be-sdk-shell.
 
 17. **Children under the root.** In two parts, each an agent session of its own.
 
@@ -420,8 +410,8 @@ Each step lands on its own.
       `compose` makes of a layer whose surface is smaller than its fill.
 
 25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
-    - `HostCore::warm_apps` runs only under the own UI, so no app is compiled ahead of its first
-      use: the root, or the host for it, warms the apps in use.
+    - Nothing warms an app ahead of its first use since `HostCore::warm_apps` went with the own
+      UI: the root, or the host for it, warms the apps in use.
     - The root stops idle apps, as be-host-runtime's runtime stops an app with no editor open once
       unused for a while; the host enforces hard memory limits and reports memory pressure.
     - The host starts the root before its window, as it starts a restored workspace's apps

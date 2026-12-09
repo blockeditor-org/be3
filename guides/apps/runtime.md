@@ -235,7 +235,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   be-wasm-ops' `guest::next_step`), so no step of the stack's grows with the
   file. Each leg wakes the next: the host relays what the root asked of it
   after the frame it asked in, as well as before the next, and answers it
-  once read. be-host's own UI lands no dropped file.
+  once read.
   The stepping is `Core`, shared with the
   browser's half (`web`), where the page may never wait: `Root::load` compiles the root with `WebAssembly.compile` and
   instantiates it on the page, answering its transport itself, and
@@ -380,17 +380,16 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   layer list names each as `Surface::Root(id)`, and `Root::own_surface`
   answers the texture it presented last, kept from each frame's presents and
   releases, so a surface configured afresh shows its last frame until it is
-  presented again. be-host runs a root in place
-  of its own UI (`crates/be-host/src/root.rs`), natively be-root unless
-  `--root=APP` names another or `--own-ui` asks for its own UI, which goes
-  with `src/ui` (plans/host_as_platform_adapter.md, step 16): the staged
+  presented again. be-host runs a root
+  (`crates/be-host/src/root.rs`), be-root unless `--root=APP` names
+  another: the staged
   app, whose manifest says `"root": true`, is loaded as an app is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
   (decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
   window's input as the platform delivered it, in points and with its time,
   which beui's document never hears (`Program::input`), asks it for a frame
-  by the deadline its own UI keeps (`FrameClock`), and again in the same host frame while
+  by the deadline it keeps (`FrameClock`), and again in the same host frame while
   serving it sent it something (`Root::host_sent`; up to `ROOT_PASSES`, never
   waiting on an app; drive's `frames` counts the passes), so an app's call is answered in the frame it asked and draws each
   `Surface::Screen` of its list from the texture `Root::surface` resolves, and
@@ -555,12 +554,12 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its host's statistics F3 opens and closes, as lines of text, and a bare lock
   screen while the session is locked: a fixture, nothing in it the product's, which be-wasm-root-host's tests run with the
   triangle on a stand-in device, and be-host's host test with `--root=APP`. be-root
-  (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md) is the root be-host is to
-  run in place of its own UI, worded and laid out as be-host's own (its `src/ui`) and filling
+  (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md) is the root be-host
+  runs by default, filling
   the window it is told of: the lock card and the host's panels its session places (the
   Performance panel with its memory graph) as a person sees them, the toasts and the slow save's toast,
   the question of keeping display settings, the block stack's onboarding and its dialogs, which
-  a menu at the window's top right opens as be-host's organization menu does, its entries
+  a menu at the window's top right opens, its entries
   following `core-view`'s organization, role and status fields; its own tests run it
   as be-wasm-root-host's run the fixture. A root is
   built as an app is (`app_module`, in the `wasi-guest` plan, linked against
@@ -582,11 +581,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 - **Traps.** A trap's backtrace is V8's stack (`--stack-trace-limit=100`);
   `BE3_PERF_MAP` turns on `--perf-basic-prof` (guides/performance.md).
 
-On the host, each view of an instance is a retained beui component, `AppView`
-(`crates/be-host/src/compositor/app_view.rs`), which mounts the screen, places
-it from the `Embed` it fills and forwards input to it; `editors.rs` builds
-tabs, takeovers, embedded children and previews from it. What an app sends
-reaches them as one revision signal per app. An `Embed`'s `on_place` hears a
+Under the root, be-sdk-root's `Embedded` shows each view of an instance and
+`Children` places what it embeds (guides/apps/children.md, Under a root). In beui, an `Embed`'s `on_place` hears a
 placement at once, but being unplaced only if the frame ends with it so: an
 `Embed` whose node moves to another parent in one frame (a kept panel dropped
 into another dock pane) is never heard unplaced, so its app neither hides nor
@@ -632,7 +628,7 @@ share one. The pass draws again only where the list's damage against last frame'
 which is what `Renderer::scissors` reports and the e-paper display reads. Paintings are
 unchanged: they come from `Paints`, not from the GPU. On the web `layers::frame` makes the
 frame's list (Apps on the page in guides/running/web.md) and the page applies it as CSS. The
-host's input goes through beui's forwarding catchers (`AppView`), which route by
+host's input goes through beui's forwarding catchers, which route by
 `be-lib-input-router`'s rules over beui's hit test; the list's own hit test is not used yet.
 
 ## Frames and pacing
@@ -814,11 +810,7 @@ the app restarts, and only the eight views of an app hidden last keep theirs
 On the web the kept frame is a canvas: the page hides a canvas whose surface the
 runtime retains (the app's layout or a kept frame) rather than removing it, with what the app's worker last drew
 into it, and a layer that shows that surface again takes it back (`Canvases` in
-be-host-runtime's `web/canvases.rs`); since under be-host's own UI the worker
-shows a present on its canvases as it makes it, the kept frame goes once the
-present that draws the view anew is taken in (`Shown::draws_presents`), and the
-canvas moves to the new surface, which its worker then draws into it. Under a
-root no worker draws into the page: each app's worker sends a picture of each
+be-host-runtime's `web/canvases.rs`). No worker draws into the page: each app's worker sends a picture of each
 present of a surface the page shows (the gpu shim's `export_surfaces`, an
 `ImageBitmap` in its step's report), which the root's sandbox keeps with the
 frames that carry the present, the root host hands over once it stepped the root
@@ -862,12 +854,8 @@ mailboxes handed to `be_host_runtime::listen` for that instance or for every
 instance; nothing in be-host polls per instance for it. A mailbox hears it when its
 desk delivers: be-host delivers the frame's mail in the document after
 `be_host_runtime::poll`, so an owner acts in the frame the app spoke and may touch
-the document (focus, a drag). The compositor acts on what needs no view (actions,
-drags, child menu picks, view changes, which wait for the instance's camera until
-it closes); `compositor::hear` gives a component its instance's events,
-`compositor::own_frame` makes one frame the one that acts on details and leaving,
-and `HostCore::instance_heard` takes focus, artifact watches and children's commits.
-An instance's last event is `Closed`.
+the document (focus, a drag); be-host's `src/frame.rs` hears the clip renders it
+asked for (`InstanceEvent::Rendered`). An instance's last event is `Closed`.
 
 ### Late answers and idle editors
 

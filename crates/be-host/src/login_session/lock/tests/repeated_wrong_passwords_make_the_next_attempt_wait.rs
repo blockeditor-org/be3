@@ -19,11 +19,10 @@ fn repeated_wrong_passwords_make_the_next_attempt_wait() {
         now += seconds(1);
     }
     assert_eq!(recorder.attempts.len(), FREE_ATTEMPTS as usize);
-    let state = lock.state(now);
-    assert!(state.busy, "the field waits out the delay");
     assert_eq!(
-        state.error.as_deref(),
-        Some("Too many attempts. Try again in 4 seconds.")
+        lock.retry_at(now),
+        Some(now + seconds(4)),
+        "the field waits out the delay"
     );
     assert_eq!(
         lock.submit(password("right"), now, &mut recorder),
@@ -33,7 +32,7 @@ fn repeated_wrong_passwords_make_the_next_attempt_wait() {
     assert_eq!(recorder.attempts.len(), FREE_ATTEMPTS as usize);
 
     now += seconds(4);
-    assert!(!lock.state(now).busy);
+    assert_eq!(lock.retry_at(now), None);
     deny(&mut lock, &mut recorder, now);
     assert_eq!(
         lock.wait(now),

@@ -61,6 +61,10 @@ pub(crate) struct Platform {
     pub(crate) data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) _handoffs: Option<host::Mailbox>,
+    /// Where the page hears of the changes to the host's files its worker could not keep
+    /// (`unkept`).
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) _unkept: Option<host::Mailbox>,
     pub(crate) error: Option<String>,
     pub(crate) inspector_requested: Option<bool>,
     #[cfg(target_os = "linux")]
@@ -94,10 +98,6 @@ pub(crate) struct Platform {
     told: Rc<std::cell::RefCell<Vec<Lifecycle>>>,
     /// Whether the device shows notifications, as it last told (`take_told`).
     push_told: be_host_base::push_device::PushDevice,
-    /// Whether a be-host started after this one asked it to open the dev workspace, which
-    /// be-host's own UI does in its next frame.
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    pub(crate) dev_workspace_handed: bool,
 }
 
 impl Platform {
@@ -121,6 +121,8 @@ impl Platform {
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
+            #[cfg(target_arch = "wasm32")]
+            _unkept: None,
             error: None,
             inspector_requested: None,
             #[cfg(target_os = "linux")]
@@ -147,8 +149,6 @@ impl Platform {
             rest: Rc::default(),
             told: Rc::default(),
             push_told: Default::default(),
-            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-            dev_workspace_handed: false,
         }
     }
 
@@ -369,18 +369,28 @@ impl Platform {
             .frame(&mut login_session::Live::of(self.login_session.as_ref()));
     }
 
+    /// Where the host's worker tells the page of each change to the host's files it could not
+    /// keep, which the person hears of as a notice. The platform keeps the mailbox
+    /// (`_unkept`) once it is made.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn unkept() -> (host::Mailbox, host::Post<crate::host_files::Unkept>) {
+        desk().mailbox(|_: &mut Platform, unkept: crate::host_files::Unkept| {
+            be_host_base::notices::report(format!(
+                "This device could not save {}: the page will undo it when it reloads ({}).",
+                unkept.what, unkept.error
+            ));
+        })
+    }
+
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn hear_handoffs(&mut self, instance: instance::Instance) {
         let (mailbox, post) = desk().mailbox(Self::handed_over);
         self._handoffs = Some(mailbox);
-        instance.serve(move |handoff| post.send(handoff));
+        instance.serve(move || post.send(()));
     }
 
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn handed_over(&mut self, handoff: instance::Handoff) {
-        // be-host's own UI opens the dev workspace in its next frame; a root's instance opened
-        // it as it started.
-        self.dev_workspace_handed |= handoff.dev_workspace;
+    fn handed_over(&mut self, (): ()) {
         host::raise_window();
         host::request_repaint();
     }
@@ -721,13 +731,10 @@ impl Platform {
                     self.error = Some(failed);
                 }
             }
-            // The host's worker keeps the host state on the web, which only be-host's own UI
-            // reaches (`?root=none`).
+            // The host's worker keeps the host state on the web, which it cannot delete yet.
             #[cfg(target_arch = "wasm32")]
             HostCommand::DeleteClientDatabase => be_host_base::notices::refuse(
-                "Under a root the page cannot delete this device's host state yet: open the \
-                 page with ?root=none and delete it there."
-                    .to_owned(),
+                "The page cannot delete this device's host state yet.".to_owned(),
             ),
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Exit => std::process::exit(1),

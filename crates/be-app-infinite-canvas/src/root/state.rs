@@ -1183,8 +1183,32 @@ impl CanvasState {
 
     /// Takes the first size the child of a card waiting in `Adding` told, as `sized`, or
     /// `None` where the card already has it, and writes it where `Adding` says. The group is
-    /// committed once its last card has its size.
+    /// committed once its last card has its size. A size the canvas cannot write now (its
+    /// content cannot be read) is not taken: the card keeps waiting, and the next autosize
+    /// tells it again.
     fn write_first_size(&self, id: Uuid, sized: Option<CanvasEntity>) {
+        let edit = match sized {
+            Some(sized) => match self.cells.value().content.read(|canvas| {
+                Canvas::edit_in(
+                    canvas,
+                    &InfiniteCanvasOperation::Update {
+                        entities: vec![sized],
+                    },
+                )
+                .0
+                .into_iter()
+                .collect::<Edit>()
+            }) {
+                Ok(edit) => Some(edit).filter(|edit| !edit.0.is_empty()),
+                Err(_) => {
+                    if let Some(held) = self.cells.value().placeholders.borrow_mut().get_mut(&id) {
+                        held.fitted = false;
+                    }
+                    return;
+                }
+            },
+            None => None,
+        };
         let content = self.content();
         let cells = self.cells.value();
         let (group, own, committed, done) = {
@@ -1209,11 +1233,7 @@ impl CanvasState {
             found
         };
         let open = !committed && content.gesture_open(group);
-        if let Some(sized) = sized
-            && let Some(edit) = self.edit_of(&[InfiniteCanvasOperation::Update {
-                entities: vec![sized],
-            }])
-        {
+        if let Some(edit) = edit {
             match (open, committed || !own) {
                 (true, _) => content.operate_in(group, edit),
                 // The canvas wrote something else first: a step of its own.

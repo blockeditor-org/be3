@@ -93,7 +93,6 @@ APPS = {
     "a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved": ["text"],
     "a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it": ["infinite-canvas", "text"],
     "a_tab_keeps_its_view_through_a_resize": ["example-pan-zoom"],
-    "a_tab_popped_out_in_space_is_a_panel_of_its_own": ["settings"],
     "a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret": ["text"],
     "a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard": ["text"],
     "a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up": ["text"],

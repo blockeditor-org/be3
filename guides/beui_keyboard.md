@@ -378,10 +378,8 @@ where the host shows the input method and its keyboard
 An app's paste is read for the app's view that has the keyboard, in the
 formats that view's window takes (`window-requests.pastes`): its own ask
 (`shell-message.paste`), or the paste shortcut routed to it unless its window
-takes the clipboard's keys itself (`clipboard-keys`). Under a root the root
-reads it through `host.paste` (`Embedded::paste_shortcut`), and under
-be-host's own UI be-host reads it (`be_host_runtime::paste_formats`). Either
-way what the read brings reaches that view only if it still has the keyboard
+takes the clipboard's keys itself (`clipboard-keys`). The root
+reads it through `host.paste` (`Embedded::paste_shortcut`), and what the read brings reaches that view only if it still has the keyboard
 when it lands (`paste_into`), and an editor without the keyboard has nothing
 read. A host that delivers the shortcut itself, as a page's browser does
 (`host.paste-shortcut`), reads its paste event in the formats

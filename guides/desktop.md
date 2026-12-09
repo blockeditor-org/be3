@@ -84,7 +84,7 @@ thread that may not share the mailbox's memory (the web's workers) sends through
 value is dropped with an error. On the web only the page makes mailboxes, so an `Across` there
 is its mailbox's number and travels to a worker in the bytes it starts from (serde). Dropping the `Mailbox` drops whatever is still on its way. A
 handler that needs `&mut` state its owner holds is made on a `host::Desk<C>` and runs when the owner
-calls `desk.deliver(&mut c)` (`HostCore`'s requests, logind, `Programs`, `ScreenLock`).
+calls `desk.deliver(&mut c)` (the platform's hand-overs and logind, `Programs`, `ScreenLock`).
 
 The host keeps what it knows of each window in be-host-desktop's `KnownWindow` and publishes only
 its `listed()` part, from an effect (`desktop_host::publish_windows`) over the platform's windows
@@ -168,21 +168,21 @@ arguments are not saved (decisions/kept_windows_store_no_program_arguments.md).
 overhangs the rect, fills with the theme's background what the buffer does not cover yet (a window
 being resized before the program draws the new size), says "Too small for" below the program's least size, and draws the "not
 responding" Wait and Force close. Window drawings paint (`Paints` on `WindowDraw`), so paintings and
-`drive paint` show what programs drew. be-host's `compositor/editors.rs` turns `close-child`,
-fullscreen and the keyboard into requests to the program.
+`drive paint` show what programs drew. The root asks the host to close a program window its
+session's editor placed (`close-child`, be-sdk-root's `children`, `host.close-window`).
 
 ## Displays
 
 The desktop is one space in points: the displays as arranged in Settings > Display, or side by
 side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rect` and `scale`.
 
-- Each display gets a window with its own view of the shell: display 0 the main view (`ui::Root`),
-  each further one a `HostView::Display(n)` of the same instance (`ui::SecondaryDisplay`). The
+- Each display gets a window with its own view of the shell: display 0 the main view,
+  each further one a `HostView::Display(n)` of the same instance. The
   desktop app draws in each a dock with that display's bars and its level display; the frame alone
   draws windows, pickers and toasts (`root.rs`, `DesktopRoot`).
 - The shell's views ask the host to show the windows they open (`windows` in the screen request),
-  so every dock window becomes a host window view (`HostView::Window`) placed in desktop points.
-  be-host keeps them in `compositor/desktop.rs`.
+  so every dock window becomes a host window view (`HostView::Window`) placed in desktop points,
+  which the root floats (be-sdk-root's `floating`).
 - The window manager without signals is the `be-sdk-window-stack` crate: window requests (`ask`),
   stacking (`raise`, `settle`), moves and resizes, work areas (`keep_in_work_areas`, `fitted`,
   `home`) and placement. be-host wraps it in signals, and be-sdk-test's desk runs it directly, so
@@ -194,9 +194,8 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   reports it per view (`frame-report.work-area`). A window keeps only its grip, the top-left corner
   where its handle is (`be_sdk_window_stack::KEPT`), on some display's work area (`reachable`), so
   it can always be grabbed again; the rest of it may hang off any edge or over any band.
-  be-lib-geometry's `Rect::grabbable` is that one rule, which be-host's own window
-  (`compositor/desktop.rs`, a grip of its handle's height) and beui-dock-host's floating windows
-  call too, each with its own grip. A window taller or wider than a work area a band insets shrinks
+  be-lib-geometry's `Rect::grabbable` is that one rule, which be-sdk-window-stack and beui-dock-host's floating windows
+  call, each with its own grip. A window taller or wider than a work area a band insets shrinks
   to it (`fitted`), except a `WindowLevel::Fullscreen` window (the dock's fullscreen), which covers
   the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
   where its grip can be reached follows the pointer on a rubber band, and let go, springs back from
@@ -211,7 +210,7 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   moved, on every display it overlaps.
 - The shell's view draws its surface, every child it places (the tabs docked in its own dock)
   and its marks over them (`frame-report.marks`: a splitter's line and reach) under the
-  windows, and only its overlays (menus, scrims) above them, for drawing and input (`AppView`).
+  windows, and only its overlays (menus, scrims) above them, for drawing and input.
 - A raised dock bar (`bar_level` `Raised`) is a floating layer above windows; a bar popped into its
   own window opens at `WindowLevel::Above`. A fullscreen window drops bars to `Normal`.
 - The pointer crosses display windows with a press held (beui's cross-window rules) and between the

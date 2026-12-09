@@ -41,7 +41,7 @@ What the executor cannot see is counted where it is:
   own timer (`Connection::awaited_requests`). Requests inside `be_block_client::out_of_step` (what
   reads again what the device holds) count as out of step, not busy; `synced` stays a question the
   stack answers.
-- **Native work be-host still does itself** (the block stack on the page, its own UI) keeps its
+- **Native work be-host still does itself** (the block stack on the page) keeps its
   `busy` lists.
 - **What comes from outside the process** (Wayland and X11 programs, the OS): `pause` before a
   `shot`.

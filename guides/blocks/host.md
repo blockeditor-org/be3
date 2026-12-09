@@ -932,14 +932,13 @@ index and search it locally.
   (`be_lib_search::fold`); an editor that supports no location ignores it.
 - **Apps** watch a search with `search-watch` (`Editor::search` in
   be-sdk-beui); the file tree's filter lists the hits under "In content", and
-  be-host's quick open (`found_blocks` in `compositor/palette.rs`) lists them
-  after the blocks whose names match.
+  quick open (be-host-blocks' `quick_open`, the stack's instance's `find-blocks`) lists them after the
+  blocks whose names match.
 
 ## Thumbnails
 
 A block's picture for the files' tiles and other previews, kept so showing a folder again
-starts no editor (decisions/a_thumbnail_is_a_block_its_block_holds.md). Only under a root:
-be-host's own UI draws every preview live.
+starts no editor (decisions/a_thumbnail_is_a_block_its_block_holds.md).
 
 - **The block.** A `be_block_graph::THUMBNAIL_TYPE` block under the block it pictures, named by
   its `THUMBNAIL` metadata, held like a search index: exactly its parent's access
@@ -1004,8 +1003,7 @@ Unlink and settings a dialog accepted act on the metadata (`regenerate`,
 access), though its editors show it read-only; a watched block the account may
 not read starts no session and is told no state. In the instance, making it
 again asked twice before the exporter is handed it is asked once, after any new
-settings. be-host runs the sessions in its runtime
-(`AppArtifact`, whose settings dialog is its own UI's); the block stack's
+settings. The block stack's
 instance runs each exporter as a headless editor its root opens
 (`InstanceArtifact`, `be3:stack`'s `headless`), as it runs host components.
 

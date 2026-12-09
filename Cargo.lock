@@ -1633,7 +1633,6 @@ dependencies = [
  "be-lib-qr",
  "be-lib-quoted-name",
  "be-lib-ui-types",
- "be-root-accounts-ui",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-manifest",

@@ -8,7 +8,6 @@ pub(crate) const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Trigger {
-    Shortcut,
     Menu,
     /// The root guest asked (`host.lock-session`): Super+L, or anything else of its own.
     Root,
@@ -20,7 +19,6 @@ pub(crate) enum Trigger {
 impl Trigger {
     fn reason(self) -> &'static str {
         match self {
-            Self::Shortcut => "Super+L",
             Self::Menu => "the power menu",
             Self::Root => "the root's asking",
             Self::Logind => "logind",
@@ -39,13 +37,6 @@ pub(crate) enum Verdict {
 
 pub(crate) trait Authenticate {
     fn start(&mut self, attempt: u64, password: Password);
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct LockState {
-    pub(crate) locked: bool,
-    pub(crate) busy: bool,
-    pub(crate) error: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -143,36 +134,12 @@ impl Lock {
             .filter(|retry| *retry > now)
             .map(|retry| retry - now)
     }
-
-    pub(crate) fn state(&self, now: Duration) -> LockState {
-        let waiting = self.wait(now);
-        let error = match waiting {
-            Some(wait) => Some(format!(
-                "Too many attempts. Try again in {}.",
-                seconds(wait)
-            )),
-            None => self.error.clone(),
-        };
-        LockState {
-            locked: self.locked,
-            busy: self.checking || waiting.is_some(),
-            error: error.filter(|_| self.locked),
-        }
-    }
 }
 
 fn penalty(failures: u32) -> Option<Duration> {
     let over = failures.checked_sub(FREE_ATTEMPTS)?;
     let doubled = FIRST_WAIT.saturating_mul(1 << over.min(16));
     Some(doubled.min(LONGEST_WAIT))
-}
-
-fn seconds(wait: Duration) -> String {
-    let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
-    match seconds {
-        1 => "1 second".to_owned(),
-        seconds => format!("{seconds} seconds"),
-    }
 }
 
 #[cfg(test)]

@@ -33,13 +33,10 @@ const FILE_TREE: &str = "#file-tree.filter";
 /// What a host running a root shows once it runs: the drawing of what the root shows
 /// (crates/be-host/src/root.rs).
 const ROOT_SHOWN: &str = "#root";
-/// be-host's own UI in place of the root, until it goes (plans/host_as_platform_adapter.md,
-/// step 16).
-const OWN_UI: &str = "--own-ui";
 
 /// be-host started headless with the dev workspace open, driven as `drive` drives it, for a test
 /// of what happens between editors (guides/testing_a_gui.md, 6). It runs be-root, as be-host
-/// does by default, unless [`Options::own_ui`] asks for be-host's own UI.
+/// does by default.
 ///
 /// The clock is stopped as the host starts, so time passes only with [`HostTest::pause`], which
 /// costs only the frames it runs; a closing menu or sheet stays until a pause as long as its
@@ -57,7 +54,6 @@ pub struct HostTest {
     crop: Option<String>,
     started: Instant,
     reported: Cell<bool>,
-    space: bool,
     /// Whether it runs the desktop (`--desktop`).
     desktop: bool,
     editors: Option<String>,
@@ -75,13 +71,6 @@ pub struct HostTest {
 pub struct Options {
     /// The desktop (`--desktop`) rather than the Files pane.
     pub desktop: bool,
-    /// The VR simulator (`BEUI_LAYERS=space`): the painting is the 3D view, targets and points
-    /// are the main panel's. It draws through lavapipe, since the 3D view is a texture. Only
-    /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
-    pub space: bool,
-    /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
-    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
-    pub own_ui: bool,
     /// A GPU renderer (lavapipe), whose device the root and its apps draw on, in a be-host
     /// process of its own: for a test that reads the window's pixels ([`HostTest::shot`]) or
     /// what a texture holds (a kept thumbnail, a program window's picture), or loses the device.
@@ -172,23 +161,20 @@ impl Host {
 impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
-        // What needs no GPU, desktop or own UI runs in process, the same every run.
-        if !(options.desktop || options.space || options.own_ui || options.gpu) {
+        // What needs no GPU or desktop runs in process, the same every run.
+        if !(options.desktop || options.gpu) {
             return Self::in_process();
         }
         let ready = match options.desktop {
             true => "Pane \"Desktop\"",
             false => FILES,
         };
-        let own_ui = options.own_ui || options.space;
-        let render = options.space || options.gpu;
-        let mut start = Self::program(options.space, render);
+        let mut start = Self::program(options.gpu);
         start.arguments = std::iter::once("--dev-workspace")
             .chain(options.desktop.then_some("--desktop"))
-            .chain(own_ui.then_some(OWN_UI))
             .map(str::to_owned)
             .collect();
-        Self::begin(start, ready, options.space, None)
+        Self::begin(start, ready, None)
     }
 
     /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
@@ -205,23 +191,16 @@ impl HostTest {
         if !options.gpu {
             return Self::root_in_process(app);
         }
-        let mut start = Self::program(false, true);
+        let mut start = Self::program(true);
         start.arguments = vec![format!("--root={app}")];
-        Self::begin(start, ROOT_SHOWN, false, None)
+        Self::begin(start, ROOT_SHOWN, None)
     }
 
     fn root_in_process(app: &str) -> Self {
         let started = Instant::now();
         let host = in_process::InProcess::root(app)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
-        Self::with_host(
-            Host::InProcess(host),
-            started,
-            ROOT_SHOWN,
-            false,
-            false,
-            None,
-        )
+        Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, None)
     }
 
     /// Starts a device of `account` on its test [`Server`], in a data directory of its own,
@@ -354,34 +333,21 @@ impl HostTest {
         let device = Device {
             account: account.clone(),
         };
-        Self::with_host(
-            Host::InProcess(host),
-            started,
-            ready,
-            false,
-            false,
-            Some(device),
-        )
+        Self::with_host(Host::InProcess(host), started, ready, false, Some(device))
     }
 
-    fn program(space: bool, render: bool) -> be_tool_drive::Start {
+    fn program(render: bool) -> be_tool_drive::Start {
         be_tool_drive::Start {
             program: std::env::var("BE_HOST")
                 .expect("BE_HOST names the host to test; run these through ./scripts/buck test //crates/be-host-tests:test"),
             size: SIZE.to_owned(),
             libraries: std::env::var("HOST_LIBRARIES").ok(),
-            space,
             render,
             ..be_tool_drive::Start::default()
         }
     }
 
-    fn begin(
-        start: be_tool_drive::Start,
-        ready: &str,
-        space: bool,
-        device: Option<Device>,
-    ) -> Self {
+    fn begin(start: be_tool_drive::Start, ready: &str, device: Option<Device>) -> Self {
         let started = Instant::now();
         let desktop = start
             .arguments
@@ -389,7 +355,7 @@ impl HostTest {
             .any(|argument| argument == "--desktop");
         let host = Driven::start(start)
             .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
-        Self::with_host(Host::Process(host), started, ready, space, desktop, device)
+        Self::with_host(Host::Process(host), started, ready, desktop, device)
     }
 
     /// Starts be-host's root path in process with the dev workspace open, in place of a process
@@ -398,14 +364,13 @@ impl HostTest {
         let started = Instant::now();
         let host = in_process::InProcess::start()
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
-        Self::with_host(Host::InProcess(host), started, FILES, false, false, None)
+        Self::with_host(Host::InProcess(host), started, FILES, false, None)
     }
 
     fn with_host(
         host: Host,
         started: Instant,
         ready: &str,
-        space: bool,
         desktop: bool,
         device: Option<Device>,
     ) -> Self {
@@ -417,7 +382,6 @@ impl HostTest {
             crop: None,
             started,
             reported: Cell::new(false),
-            space,
             desktop,
             programs: Vec::new(),
             editors: std::env::var("HOST_TEST_APPS").ok(),
@@ -806,9 +770,6 @@ impl HostTest {
             words.insert(0, "--no-settle");
         }
         words.extend(self.crop.as_deref());
-        if self.space {
-            words.extend(["in", "platform"]);
-        }
         // A replay writes the painting to the temporary directory, never where it is run from.
         let replayed = std::env::temp_dir().join("painted.paint");
         self.steps.push(line(&words).replacen(

@@ -69,6 +69,8 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
 mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod window;
@@ -229,13 +231,6 @@ pub(crate) const BE_ROOT: &str = "be3.root";
 /// the web it is a directory of the origin private file system beside be-host's own files.
 const GRANTED_FILES: &str = "granted";
 
-/// Whether the staged apps hold `app` as a root (`root_manifest`): a bundle that stages none
-/// shows the host's own UI in place of the default.
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn staged(app: &str) -> bool {
-    be_host_runtime::root_manifest(app).is_ok()
-}
-
 /// Runs `app`'s entry point as the root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error. The stack's instance the root spawns opens
 /// `dev_workspace`, and `opened_link`, the link the host was opened at.
@@ -247,8 +242,6 @@ pub(crate) async fn run(
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     core.under_root = true;
-    #[cfg(target_arch = "wasm32")]
-    push::run_under_root();
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
@@ -833,12 +826,13 @@ impl RootShell {
 
     /// What the root told the platform to do of its pushes since this was last asked
     /// (`host.sync-push`).
+    #[cfg(target_arch = "wasm32")]
     pub fn take_push_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
         self.push.take_syncs()
     }
 
     /// Runs it under `sim` (`Sim`): before the window starts it (`setup`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn simulated(&mut self, sim: Sim) {
         self.sim = Some(sim);
     }

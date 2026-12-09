@@ -5,12 +5,12 @@ use super::*;
 /// with no Reload, since nothing stopped that could start again.
 #[test]
 fn a_desktop_session_whose_app_is_not_staged_says_its_block_could_not_be_opened() {
-    let mut start = HostTest::program(false, false);
+    let mut start = HostTest::program(false);
     start.arguments = ["--dev-workspace", "--desktop"]
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let mut host = HostTest::begin(start, crate::ROOT_SHOWN, false, None);
+    let mut host = HostTest::begin(start, crate::ROOT_SHOWN, None);
     host.wait("Label value=\"no app edits the block's type\"");
     host.gone("#session.crashed.reload");
     host.crop("#session.crashed");

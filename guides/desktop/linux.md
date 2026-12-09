@@ -35,8 +35,8 @@ The parts:
 - `crates/be-host-desktop`: `desktop_host/linux.rs` implements `DesktopHost` over the compositor;
   `programs.rs` lists programs as block editors; `remap/linux.rs` holds the input remapper.
 - `crates/be-host-services`: everything on D-Bus (guides/desktop/linux_services.md).
-- `crates/be-host`: `src/compositor/` wires the compositor into the host's views
-  (`desktop.rs` window placement, `editors.rs` window children, `intercept.rs` global keys);
+- `crates/be-host`: `src/host_platform.rs` keeps the desktop's host, programs and remapper;
+  `src/root/window.rs` draws program windows among the root's surfaces;
   `src/login_session/` is install, logind, power, sleep and the lock;
   `src/display/` the displays.
 - `crates/beui-platform-drm`: the DRM/KMS and libinput platform (guides/beui/platforms.md).
@@ -44,11 +44,9 @@ The parts:
 ## Displays
 
 In a login session `beui-platform-drm` shows one window per display (guides/beui/platforms.md,
-Displays under beui-platform-drm), which be-host opens from the platform's `Displays` handle (`display/linux.rs`
-offers them to `display/shown.rs`; `ui::Displays` opens a window per display). The first display's
-window holds the host's whole UI (`ui::Root`); every display's window holds its own lock screen and
-display-settings prompt (`DisplayChrome`). Test ids repeat across display windows, so drive them
-with `drive click ID in WINDOW`. In a window or headless there is one display, be-host's window.
+Displays under beui-platform-drm), which be-host reads from the platform's `Displays` handle
+(`display/linux.rs`). Test ids repeat across display windows, so drive them with
+`drive click ID in WINDOW`. In a window or headless there is one display, be-host's window.
 
 **Scale.** Each display's scale is the one chosen in Settings > Display
 (`DisplaySettings::screen_scale_percents`, keyed by `HostDisplay::id` like its mode and rotation, handed to

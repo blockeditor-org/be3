@@ -103,7 +103,7 @@ after its app, holding the nodes its editor describes, so apps read like the hos
 controls. An app's anchored view (a menu or popover past its frame) is an untitled container
 beside its `Pane`, as is a dock bar of an app's tools.
 
-Under a root, which be-host runs natively unless `--own-ui` says otherwise, the tree past
+Under a root, which be-host always runs, the tree past
 be-host's window node is the root's (`frame-done.accessibility`):
 an untitled container for each layer it draws, in z-order, holding what its own surface
 describes or what the app on that screen does, so test ids and labels read as they do in be-host.
@@ -302,14 +302,11 @@ did meanwhile depends on how soon that command came. `drive step on` stops that:
 drive layer holds them, `Layer::holds_frames`), and a command that does not settle
 (`--no-settle`, `state`) runs one frame. What comes from outside the process (the server's
 answers, another device, a program in the desktop's compositor) still lands when it lands.
-Measured by recording each frame of opening a document on a phone under `present late`
-(`stress --apart`, 6 at a time on 4 cores): without `step on`, about 1 run in 5 recorded
-different frames (13 in 50 without the waits above, 9 in 50 with them); with it, all 200 runs
-did the same, 50 of them without the waits
-(`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`, then on
-be-host's own UI). Under a root, which also takes in what its apps send unasked only as its
-next frame starts while the clock is stopped (guides/apps/runtime.md), the same recording varied
-in 7 of 30 runs before that and in none of 50 after. Leave it off
+Measured by recording each frame of opening a document on a phone under `present late` with
+`step on` (`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`):
+the recording varied in 7 of 30 runs before the root took in what its apps send unasked only as
+its next frame starts while the clock is stopped (guides/apps/runtime.md), and in none of 50
+after. Leave it off
 where another device in the test needs this one between commands: a held device serves no
 hosted block, so a wait on the other device's side times out. `drive step off` lets frames run
 again. With the clock stopped:
@@ -375,8 +372,9 @@ them off, to time what a person waits for:
 With other layers in the stack, drive has a tap under each. Input still reaches the program by
 default; `--into=LAYER` sends it into that layer from below, as the platform's input would
 come: `drive --into=space click '"Save"'` clicks through space's projection wherever the panel
-is. Under `--into`, `X,Y` is that place's own pixels. `BEUI_LAYERS=space` on `:dev` runs
-`drive,space,drive` (guides/beui/space.md).
+is. Under `--into`, `X,Y` is that place's own pixels. `BEUI_LAYERS=space` on beui-demo's `:dev` runs
+`drive,space,drive` (guides/beui/space.md); be-host offers no Space until its root does
+(plans/host_as_platform_adapter.md, step 30).
 
 - `drive shot` takes the 3D view; `drive paint` still paints the program's own window flat.
 - Space's steering takes keys and motion from below: `drive --into=space keydown ctrl shift w`
