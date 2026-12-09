@@ -250,6 +250,17 @@ impl Core for InstanceCore {
         self.stack.ended_cleanly();
     }
 
+    fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage> {
+        be_host_stack::device_push::unseal(&self.stack.store, sealed, now)
+    }
+
+    fn keep_push_address(
+        &mut self,
+        address: Option<String>,
+    ) -> Result<be_host_stack::device_push::Registration, String> {
+        be_host_stack::device_push::keep_address(&self.stack.store, address)
+    }
+
     fn lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) {
         match change {
             be_wasm_stack_api::Lifecycle::Background => self.stack.ended_cleanly(),

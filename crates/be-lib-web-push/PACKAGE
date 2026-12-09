@@ -96,6 +96,30 @@ write_package_value("be3.cargo", {
             ],
             "test_features": [],
         },
+        "wasi": {
+            "binaries": {},
+            "deps": [
+                "//third-party/rust:p256-0.13.2",
+                "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:zeroize-1.9.0",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//third-party/rust:p256-0.13.2",
+                "//third-party/rust:ring-0.17.14",
+                "//third-party/rust:zeroize-1.9.0",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "windows-arm64": {
             "binaries": {},
             "deps": [

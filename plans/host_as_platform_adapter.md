@@ -253,7 +253,9 @@ Each step lands on its own.
    serves only `?root=none`). On the web a page opens only within a press, so the root drops the
    stack's sign-in pages there and the person presses Open browser. The root relays the host's
    push subscription and the pushes it receives to the instance's `push-key`, `register-push`,
-   `unregister-push` and `open-push`, and hands the notification each answers to the host. A tab's
+   `unregister-push` and `open-push` (`ReceivedPush::Opened`: the browser decrypts with the
+   subscription's keys it holds, so the page's pushes stay opened ones), and hands the
+   notification each answers to the host. A tab's
    close (`beforeunload`) must answer at once, which be-host answers from its own stack today
    (`RootShell::close_requested`): the root keeps the host told whether closing must ask the
    person (the instance's `saving`), so the page answers without waiting on the root. Delete
@@ -289,12 +291,14 @@ Each step lands on its own.
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
 10. **Without a UI.** An entry of the root that spawns only the stack
-    and starts no surface, for Android's push (`device_push::receiving`, its RFC 8291 decryption
-    moving into the stack) and background sync, run on Linux headless in a test; its memory is
-    measured and recorded here. Android's receiver is
-    compile-checked only. Under the root nothing writes be-host's own `accounts.sqlite3` any more,
-    which Android's receiver (`android_push.rs`, `state_in`) still reads for the push keys and
-    endpoint: they move to the instance's directory, which the receiver reads.
+    and starts no surface, for Android's push and background sync, run on Linux headless in a
+    test; its memory is measured and recorded here. Android's receiver is compile-checked only.
+    Under the root nothing writes be-host's own `accounts.sqlite3` any more, which Android's
+    receiver (`android_push.rs`, `state_in`) still reads for the push keys and endpoint: through
+    the entry, it hands the instance the distributor's address (`set-push-address`, which keeps
+    it beside keys the instance makes in its own directory and registers it) and each push's
+    sealed body (`open-push` with `ReceivedPush::Sealed`, which the instance decrypts), and its
+    native decryption (`device_push::receive`, `from_running_stack`, `from_refs`) goes.
 
 11. **A GPU device lost under the root.** `RootShell::renderer_replaced` stops the root, whose
     children drew on the lost device, so a lost device ends be-host natively, the whole login

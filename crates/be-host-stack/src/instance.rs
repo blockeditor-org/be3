@@ -14,7 +14,7 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeadlessEditor,
     HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
-    OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
+    OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames, SavingState, SecretCommand,
     SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
     StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
 };
@@ -177,6 +177,15 @@ pub trait Core {
     /// device, which `Settings` holds: none until they are read, and none of either once the
     /// stack stopped.
     fn settings_layers(&self, kind: SettingsKind) -> Option<be_block_content::Layers>;
+    /// The message a push sealed to this device's keys holds, or none for one to drop
+    /// (`device_push::unseal`): the keys and the pushes shown are the core's account store's.
+    fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage>;
+    /// Keeps the address a distributor gave this device for its pushes, or that it took it back,
+    /// answering what the server is to be told (`device_push::keep_address`).
+    fn keep_push_address(
+        &mut self,
+        address: Option<String>,
+    ) -> Result<crate::device_push::Registration, String>;
 }
 
 /// The settings the host applies itself, as the stack holds them (`held-settings`,
@@ -1083,8 +1092,31 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn open_push(&self, message: Vec<u8>) -> LocalFuture<Option<ShownNotification>> {
-        let Some(message) = be_block_protocol::PushMessage::decode(&message) else {
+    fn set_push_address(&self, address: Option<String>) -> LocalFuture<Result<(), String>> {
+        use crate::device_push::Registration;
+        let kept = self
+            .with_core(|core| core.keep_push_address(address))
+            .unwrap_or_else(|| Err("the stack's state did not open".to_owned()));
+        match kept {
+            Ok(Registration::Register(endpoint)) => answered(&self.0, |reply| {
+                crate::register_push_endpoint(endpoint, reply)
+            }),
+            Ok(Registration::Forget(address)) => answered(&self.0, |reply| {
+                crate::unregister_push_endpoint(address, reply)
+            }),
+            Ok(Registration::Nothing) => Box::pin(async { Ok(()) }),
+            Err(error) => Box::pin(async { Err(error) }),
+        }
+    }
+
+    fn open_push(&self, push: ReceivedPush) -> LocalFuture<Option<ShownNotification>> {
+        let message = match push {
+            ReceivedPush::Opened(message) => be_block_protocol::PushMessage::decode(&message),
+            ReceivedPush::Sealed(sealed) => self
+                .with_core(|core| core.unseal_push(&sealed, be_block_commit::now_milliseconds()))
+                .flatten(),
+        };
+        let Some(message) = message else {
             return Box::pin(async { None });
         };
         let opened = answered(&self.0, |reply| crate::open_push(message, reply));
