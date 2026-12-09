@@ -1737,3 +1737,4 @@ async fn server_journal(
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
 }
+mod a_new_phrase_on_an_account_that_never_made_its_account_block_seals_that_blocks_key_too;
