@@ -246,12 +246,19 @@ Each step lands on its own.
    `host.stack-start` (natively), calls `reach_instance`, and again for an instance spawned in
    place of one that stopped; on a host that cannot (the web until step 6) it stays on
    `Reach::Host`. be-host offers it only under `BE_STACK_INSTANCE` (`root::spawns_stack_instance`)
-   until the instance serves the root's editors as `src/root/serving.rs` does: it opens the
-   session's shell and the files pane, but its `StackEditors` still words no child statuses
-   (`child_status`: availability, previews and their pictures, program windows' statuses),
-   runs no dialogs (`Shown::Dialog`: pickers, rename, share, export), steps no creations
-   (`step_creations`) and serves no thumbnails; port each, run the root's host tests with the
-   variable set, then drop it. be-host natively under the root runs a host of the platform's parts alone (its
+   until the instance serves the root's editors as `src/root/serving.rs` does. Each of these
+   moves its part of `serving.rs` into be-host-blocks, which be-host's serving and the
+   instance's `StackEditors` both call (as be-host-blocks' `child_status` is), and is done when
+   the root's host tests it reaches pass with the variable set:
+   - Dialogs: `StackEditors::chosen` refuses `Shown::Dialog` (pickers, rename, share, export,
+     artifact settings: `shown_editor`).
+   - Creations: `step_creations`, and a creation's progress in its placer's status.
+   - Thumbnails and previews' pictures: `serve_thumbnails`, `offer_pictures`.
+   - Program windows: `window_child_status`, `windows_restated`, `close_window`.
+   - A dev workspace on a test server's account (`HostTest::device`): the instance signs in with
+     the token but the root shows no session (`Pane "Files"` never shows).
+
+   Then drop the variable. be-host natively under the root runs a host of the platform's parts alone (its
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
    services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
    `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,

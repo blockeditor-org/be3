@@ -39,9 +39,13 @@ pub struct StackEditors {
     session_closes: u64,
     /// The editors the shell or a placer closed, until the root closed them (`close_editor`).
     closing: Vec<(u64, u64)>,
-    /// What each editor it opened accepts of what editors ask the shell (its manifest's
-    /// `accepts`), by the root's instance and the editor: a block to show, a dialog.
-    accepts: HashMap<(u64, u64), Vec<be_sdk_manifest::ShellRequest>>,
+    /// The app and editor of each editor it opened, by the root's instance and the editor: what
+    /// it accepts of what editors ask the shell (a block to show, a dialog), and what its
+    /// placer's status of it says (its interaction, capabilities and resizing).
+    editor_apps: HashMap<(u64, u64), (Arc<AppManifest>, Uuid)>,
+    /// The children each view of an editor places, as the root last showed them
+    /// (`show_children`), by the root's instance, the editor and the view.
+    children: HashMap<(u64, u64, u64), Vec<ShownChild>>,
     /// Places blocks were opened at (a search hit's), until the editor showing them is open.
     reveals: crate::reveals::Reveals,
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
@@ -145,7 +149,9 @@ impl StackEditors {
     fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
         self.placers
             .retain(|child, placer| !gone(child) && !gone(placer));
-        self.accepts.retain(|key, _| !gone(key));
+        self.editor_apps.retain(|key, _| !gone(key));
+        self.children
+            .retain(|(instance, editor, _), _| !gone(&(*instance, *editor)));
     }
 
     /// Has the editor that handles show requests from `from` (the root's instance and the
@@ -181,9 +187,63 @@ impl StackEditors {
 
     /// Whether the editor `key` accepts `request` of what editors ask the shell.
     fn accepts_request(&self, key: &(u64, u64), request: be_sdk_manifest::ShellRequest) -> bool {
-        self.accepts
+        self.editor_apps
             .get(key)
-            .is_some_and(|accepts| accepts.contains(&request))
+            .and_then(|(app, editor)| app.editor(editor.into_bytes()))
+            .is_some_and(|manifest| manifest.accepts.contains(&request))
+    }
+
+    /// Tells the editor `placer` placing the view `view` how each child it places is, from what
+    /// the root last showed of them (be-host-blocks' `child_status`).
+    fn word_children(
+        &mut self,
+        (instance, editor, view): (u64, u64, u64),
+        shell: Option<be_host_stack::instance::Shell>,
+    ) {
+        if !self.served.contains_key(&instance) {
+            return;
+        }
+        let statuses = self
+            .children
+            .get(&(instance, editor, view))
+            .map(|children| {
+                children
+                    .iter()
+                    .map(|child| {
+                        let shown = child.shown_in.as_ref().and_then(|shown| {
+                            let key = (shown.instance, shown.editor);
+                            let (app, id) = self.editor_apps.get(&key)?;
+                            let forwarded = self.served.get(&shown.instance)?;
+                            let block = self.opened.get(&key).copied();
+                            Some((
+                                app.editor(id.into_bytes())?,
+                                block,
+                                forwarded,
+                                EditorInstanceId(shown.editor),
+                            ))
+                        });
+                        // Until its editor is open, the editor that will show it.
+                        let will_show = match (&shown, &child.shows) {
+                            (None, Some(Shown::Block(block))) => editor_of(block, shell).ok(),
+                            _ => None,
+                        };
+                        crate::child_status::child_status(
+                            child,
+                            crate::child_status::ChildFacts {
+                                shown,
+                                will_show: will_show
+                                    .as_ref()
+                                    .and_then(|(app, id, _)| app.editor(id.into_bytes())),
+                                creation: None,
+                            },
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(forwarded) = self.served.get_mut(&instance) {
+            forwarded.show_children(EditorInstanceId(editor), be_sdk_api::ViewId(view), statuses);
+        }
     }
 
     /// The session's editor, the one showing `showing` that nothing places.
@@ -445,10 +505,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.last_editor += 1;
         let opened = EditorInstanceId(self.last_editor);
         self.opened.insert((instance, opened.0), block.id);
-        if let Some(manifest) = app.editor(editor.into_bytes()) {
-            self.accepts
-                .insert((instance, opened.0), manifest.accepts.clone());
-        }
+        self.editor_apps
+            .insert((instance, opened.0), (Arc::clone(&app), editor));
         let catalog = Arc::new(AppCatalog::of(&be_host_stack::discovery::manifests()));
         let forwarded = self.served.entry(instance).or_insert_with(|| {
             Forwarded::with_host(
@@ -567,18 +625,30 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
     }
 
-    fn show_children(&mut self, instance: u64, editor: u64, _: u64, children: Vec<ShownChild>) {
+    fn show_children(
+        &mut self,
+        instance: u64,
+        editor: u64,
+        view: u64,
+        children: Vec<ShownChild>,
+        shell: Option<be_host_stack::instance::Shell>,
+    ) {
         // Which editor places which, as an editor's show request goes to the nearest placing it
-        // that shows blocks (`open_block`). The statuses of the children are be-host's to word
-        // (`child_status`) until the stack words them.
+        // that shows blocks (`open_block`).
         let placer = (instance, editor);
         self.placers.retain(|_, held| *held != placer);
-        for child in children {
-            if let Some(opened) = child.shown_in {
+        for child in &children {
+            if let Some(opened) = &child.shown_in {
                 self.placers
                     .insert((opened.instance, opened.editor), placer);
             }
         }
+        let shown = (instance, editor, view);
+        match children.is_empty() {
+            true => self.children.remove(&shown),
+            false => self.children.insert(shown, children),
+        };
+        self.word_children(shown, shell);
     }
 
     fn open_block(
