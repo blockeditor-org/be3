@@ -665,29 +665,20 @@ impl Seen {
     }
 
     /// Why the block store keeps a driver waiting, with `pending` commands not finished and the
-    /// search busy for `searching`. While the command running is `parked` on the clock (a
-    /// replica's open waiting out `EARLY_OPEN`), the commands, and the listings the worker has
-    /// yet to ask for between them, wait on the clock: they keep no driver waiting, as the
-    /// clock's due time says when they go on (`modules_due`, and the sleeps a guest's host
-    /// holds). A listing already asked for still does.
+    /// search busy for `searching`.
     pub(crate) fn busy_with(
         &self,
         hurried: bool,
         pending: usize,
-        parked: bool,
         searching: Option<&str>,
     ) -> Vec<String> {
-        let loading = match parked {
-            true => self.graph.loading_asked(),
-            false => self.graph.loading(),
-        };
         let mut reasons: Vec<String> = [
-            (
-                pending > 0 && !parked,
-                "the block store has commands to carry out",
-            ),
+            (pending > 0, "the block store has commands to carry out"),
             (self.uploading > 0, "the block store uploads files"),
-            (loading, "the block store loads the organization's graph"),
+            (
+                self.graph.loading(),
+                "the block store loads the organization's graph",
+            ),
         ]
         .into_iter()
         .filter_map(|(busy, reason)| busy.then_some(reason.to_owned()))

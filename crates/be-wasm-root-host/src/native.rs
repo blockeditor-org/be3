@@ -856,7 +856,9 @@ impl Root {
         // (`Server::pass_starts`), as be-host served the root between passes: so an answer of
         // the stack's never reaches an app part way through its frame, by how fast the stack ran.
         let core = &mut self.core;
-        core.unstepped |= core.sandbox.pass_starts(clock_stopped, &mut core.connection);
+        core.unstepped |= core
+            .sandbox
+            .pass_starts(clock_stopped, &mut core.connection);
         self.waited = Duration::ZERO;
         loop {
             let since = self.bell.rung();

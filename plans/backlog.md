@@ -237,6 +237,9 @@ plans/a_deterministic_test_host.md step 11 runs both in process under its test h
 - **`a_device_restarted_offline_catches_up_once_it_reconnects`** (crates/be-host-tests). It timed
   out in a verify in December 2026 with one edit waiting to be sent (unsealed, holding the lease),
   and passed alone. Done when: it runs on the test host with the server in process.
+- **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (crates/be-host-stack). It
+  failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
+  found, and it passes 200 runs.
 - **`an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened`**
   (crates/be-host-tests). It timed out in a verify in December 2026, just after the flip, with
   five edits in the outbox and the connection gone ("WebSocket protocol error: Handshake not
@@ -413,13 +416,13 @@ Left from plans/a_deterministic_test_host.md's server in process (be-server's `l
 ## 69. The root's editors, served from be-host-blocks
 
 Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `dialogs`,
-`artifacts`, `child_status`; be-host's `editors.rs`, `root/serving.rs`):
+`artifacts`, `child_status`; be-host's `editors.rs`, `root/own_stack/serving.rs`):
 - `dialogs::exporting` moves on to the next app when a type's first editor lacks the exporter,
   where `artifacts::artifact_editor` fails. Done when: one rule for both.
 - be-host's artifact error says "these blocks are not exported as …" without the type's display
   name (`artifacts.rs`). Done when: it names the type again.
 - `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
-  be-host-blocks. Done when: callers call be-host-blocks, or they go with `serving.rs`.
+  be-host-blocks. Done when: callers call be-host-blocks, or they go with `own_stack` (step 6).
 - `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
   one into the other. Done when: one type.
 - be-host's creation commit keeps the first `CommitChild` of a batch rather than the last. Done
@@ -430,9 +433,9 @@ Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `di
 - `creations::Templates::of` leaks each template's id and name (`Box::leak`) every time the apps
   staged change, since `InstanceRole::Creation` names its template by `&'static str`. Have the
   role take an `Arc<str>` and drop the leak.
-- be-host's `root/serving.rs` `shown_editor` and the instance's `stack_editors.rs` `opening`
-  choose the same editors; they merge as serving.rs moves into the stack's instance
-  (plans/host_as_platform_adapter.md, step 4).
+- be-host's `root/own_stack/serving.rs` `shown_editor` and the instance's `stack_editors.rs`
+  `opening` choose the same editors; be-host's goes with `own_stack`
+  (plans/host_as_platform_adapter.md, step 6).
 - `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
   trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
   it, or it settles once per root frame.
@@ -460,13 +463,12 @@ Left from plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root
   activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
   for an unrelated redraw. Done when: the release reaches the current activity.
 
-## 72. A stalled join holds every later command in the worker queue
+## 73. A replica cut off before its late join shows nothing it keeps as sending
 
-be-host-stack's worker carries out an editor's `attach` inline, and a replica that must join the
-server (`Replicas::open`) waits for the join or for `EARLY_OPEN` on the clock, whichever comes
-first. On a connection that silently stopped answering, the join never comes, so every command
-queued behind the attach waits until the clock moves past `EARLY_OPEN`: under a stopped clock,
-until a test pauses (`on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops`).
-Open a replica that must join beside the command loop, attaching its editors once it opens.
-Done when: a be-host-stack test sees a command queued behind such an attach carried out while
-the join is still unanswered.
+A replica that opened on what this device held because its join was still out past
+`EARLY_OPEN` (be-block-type-host's `join_later`) and whose connection then goes, before the join
+answers, keeps what an editor appends but never tells the editor it is kept: the editor shows no
+message as sending until it reconnects. Seen in
+`a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat` under load,
+which now waits for the join first (`Shared::joined`). Done when: a be-host-stack test that cuts
+the connection while a late join is out sees an append reported as kept at once.

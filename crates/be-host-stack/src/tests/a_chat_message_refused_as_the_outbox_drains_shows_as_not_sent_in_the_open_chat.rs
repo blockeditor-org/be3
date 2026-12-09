@@ -50,6 +50,12 @@ fn a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_cha
             .is_some_and(|node| node.access.can_edit())
     });
     let mut editor = Editor::<be_type_chat::ChatContent>::attach_as(chat, "be3.chat");
+    // Joined before the connection goes: a replica that opened on what this device held, its
+    // join out past `EARLY_OPEN`, joins later, and one cut off before it joined shows nothing
+    // it keeps as sending (plans/backlog.md).
+    wait_until("joined the chat's session", |held| {
+        held.joined.contains(&chat)
+    });
     editor.wait("was sent the chat", |_| true);
     let (_, read) = editor.mirror.read_log(0, 100);
     editor.send(read);

@@ -20,8 +20,8 @@ const HOST_ACCOUNTS: [&str; 2] = ["accounts.sqlite3", "accounts.sqlite3-wal"];
 /// the root spawns the block stack's instance with them, adds a local account through it and
 /// opens the account's organization, whose block stack the instance runs. drive's `synced`
 /// waits on the stack the root reaches (`stack-state.in-step`), the instance's once it reaches
-/// it, which be-host's own stack, with no workspace open, never is; and the instance keeps the
-/// account in the directory be-host granted it, not in be-host's own.
+/// it; and the instance keeps the account in the directory be-host granted it, be-host keeping
+/// no accounts of its own.
 #[test]
 fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it() {
     let mut host = HostTest::root(ROOT);
@@ -53,12 +53,10 @@ fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_th
         "the stack's instance keeps the account the root added through it in the directory be-host granted it"
     );
     assert!(
-        host.data_file(HOST_ACCOUNTS[0]).is_some(),
-        "be-host keeps accounts of its own beside the granted directory"
-    );
-    assert!(
-        !holds(&HOST_ACCOUNTS),
-        "be-host's own accounts do not hold the account the root added through the instance"
+        HOST_ACCOUNTS
+            .iter()
+            .all(|name| host.data_file(name).is_none()),
+        "be-host keeps no accounts of its own under the root: the instance holds them"
     );
     host.close();
 }

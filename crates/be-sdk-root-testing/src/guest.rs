@@ -596,8 +596,16 @@ impl Root {
                         None
                     }
                     Some(key) if key == RESPAWNS_STACK => {
-                        let stack = self.respawn_stack(be_sdk_root::stack::STAGED_ENTRY);
+                        // Replaced on purpose, the live instance stops first, ending its run
+                        // cleanly, so the one spawned in its place opens the account it had open
+                        // (`StackState::open`).
+                        let before = self.stack.borrow().clone();
+                        let root = self.clone();
                         be_wasm_ops::guest::spawn(async move {
+                            if let Some(before) = before {
+                                before.stop().await.expect("the live instance stops");
+                            }
+                            let stack = root.respawn_stack(be_sdk_root::stack::STAGED_ENTRY);
                             stack
                                 .start(stack_config().await)
                                 .await

@@ -60,6 +60,7 @@ mod a_child_added_while_its_folder_is_renamed_stays_in_it;
 mod a_child_moved_into_a_block_is_added_to_its_content;
 mod a_child_reordered_in_a_folder_is_listed_in_its_new_place;
 mod a_collapsed_folder_inside_a_shown_one_knows_it_has_something_to_expand;
+mod a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhile;
 mod a_command_that_needs_a_running_stack_is_refused_at_once_without_one;
 mod a_commit_in_one_checkout_is_brought_into_another;
 mod a_compaction_let_go_leaves_nothing_once_the_idle_host_collects;
@@ -71,7 +72,6 @@ mod a_copy_put_in_a_childs_place_is_made_before_the_answer;
 mod a_copy_whose_source_is_gone_puts_the_source_back;
 mod a_counter_lives_in_the_new_stack_and_survives_a_reconnect;
 mod a_data_directory_another_process_holds_is_refused;
-#[cfg(not(target_os = "android"))]
 mod a_debug_print_shows_no_phrase_or_invite_link;
 mod a_defined_index_keeps_the_host_busy_until_its_root_is_read_again;
 mod a_deleted_block_remembers_where_it_was_until_it_is_restored;
@@ -161,7 +161,6 @@ mod a_status_after_a_version_command_reads_nothing_the_command_read;
 mod a_stopped_clocks_frame_waits_for_no_command_held_for_the_server;
 mod a_sync_error_clears_once_nothing_waits_to_be_sent;
 mod a_take_returns_once_an_earlier_take_has_told_what_it_took;
-#[cfg(not(target_os = "android"))]
 mod a_terminal_host_answers_this_peer_through_the_blocks_session;
 mod a_terminal_host_takes_the_lease_of_a_session_this_peer_opened_first;
 mod a_terminal_hosts_be_is_the_deployments_or_one_built_here;
@@ -253,6 +252,8 @@ mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod who_hosts_a_block_this_device_left_is_not_taken;
+#[cfg(not(target_os = "android"))]
+#[cfg(not(target_os = "android"))]
 
 struct Editor<C: LiveEdit> {
     block: Uuid,

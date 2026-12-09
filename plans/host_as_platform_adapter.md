@@ -46,13 +46,13 @@ Where it stands:
   be-host's own UI (`src/ui`, `src/compositor`), which stays only for the host tests not yet moved
   and goes with step 16. On the web the page runs be-root unless `?root=none` asks for the own UI.
   Android runs be-root too.
-- The block stack still runs in be-host under the root: be-host's `HostCore` serves the root its
-  core and its editors through `be3:root` (`Reach::Host` in be-sdk-root's `stack.rs`;
-  decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md). The stack's
-  instance (`crates/be-host-stack-instance`, `be3:stack`) answers everything the root needs, and
-  be-sdk-root-testing's root runs it (`Reach::Instance`), also in be-host natively, which grants
-  its root the network, timers, files and type modules (`src/root/window.rs`; be-host-tests'
-  `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`), but be-root does not yet (steps 4 to 8).
+- Natively the root reaches the block stack through the stack's instance
+  (`crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
+  network, timers, files and type modules (`src/root/window.rs`), and be-host keeps the platform
+  alone (`src/host_platform.rs`). On the page the block stack still runs in be-host under the
+  root until step 6: be-host's `HostCore` serves the root its core and its editors through
+  `be3:root` (`Reach::Host` in be-sdk-root's `stack.rs`, be-host's `src/root/own_stack`;
+  decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
 
 ## What the host keeps, and what moved into the root
 
@@ -98,8 +98,8 @@ What be-host keeps once `src/ui` and `src/compositor` are gone:
   session.
 - Later, OpenXR (step 30).
 
-Until the switch (steps 4 and 6) it also keeps `HostCore`'s block stack, `Forwarded`,
-`src/root/block_stack.rs` and `src/root/serving.rs`; step 31b removes what is left of them.
+On the page, until step 6, it also keeps `HostCore`'s block stack and what serves the root from
+it (`src/root/own_stack`); step 31b removes what is left of them.
 
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the
@@ -250,24 +250,15 @@ Each step lands on its own.
    `host.stack-start` (natively), calls `reach_instance`, and again for an instance spawned in
    place of one that stopped; on a host that cannot (the web until step 6) it stays on
    `Reach::Host`. be-host offers it natively always. The instance serves the root's editors as
-   `src/root/serving.rs` does, through
+   be-host's `src/root/own_stack` does on the page, through
    be-host-blocks (`child_status`, `dialogs`, `creations`, `stack_editors`), and the root holds
    what it can (the previews' pictures, `children::pictures`; program windows' states,
    `children::windows`).
 
-   Left: be-host natively under the root runs a host of the platform's parts alone (its
-   state and the host-applied settings, displays, the lock and power, input devices, the desktop's
-   services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
-   `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,
-   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16.
-   Under the root be-host reports none of the in-process stack's busy reasons
-   (`be_host_stack::busy`, `Seen::busy_with`, `Shared::starting`): the instance's steps and its
-   awaited ops say what it does (plans/a_deterministic_test_host.md, Settled, from the
-   executor), and the server requests it awaits are its block client's.
-
-   Done when: the host tests under the root pass, the instance's data in its own directory;
-   guides/apps/runtime.md and guides/blocks/workspaces.md say where the accounts live. Touches
-   be-host (`src/root*`, `main.rs`), be-root, be-sdk-root, be-host-stack, be-host-core.
+   Left: a login session's rest (`Platform::run_rest`, locked or idle, on mains power) and
+   be-host's lifecycle still go to `be_host_stack::set_rest` and `be_host_stack::lifecycle`,
+   which natively under the root no stack hears: the root should tell the instance them
+   (`tell-lifecycle`), as it tells it Hurried.
 
 6. **The switch on the web.** be-root reaches the instance on the page as natively: the page
    offers `host.stack-start` (as natively `RootShell::stack_start`, with the apps staged on the
@@ -279,8 +270,14 @@ Each step lands on its own.
    `unregister-push` and `open-push`, and hands the notification each answers to the host. A tab's
    close (`beforeunload`) must answer at once, which be-host answers from its own stack today
    (`RootShell::close_requested`): the root keeps the host told whether closing must ask the
-   person (the instance's `saving`), so the page answers without waiting on the root. Done when:
-   the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `main.rs`), be-root.
+   person (the instance's `saving`), so the page answers without waiting on the root. Delete
+   what serves the root from be-host's own stack on the page, all web-only: `src/root/own_stack`
+   (with its `serving.rs` and `block_stack.rs`), its `mod` and the `own_stack` field and calls in
+   `src/root.rs`, the `cfg` on `RootShell`'s native `stack_*` methods there and `RootCore`, which
+   is then `Platform` alone, and the three `EditorRegistry` methods in `src/editors.rs` marked
+   for it. With them go `HostCore`'s branches for a root on the page (`under_root`): its
+   `instance_heard` arms, `run_stack_frame`'s, `root_session_pending`, `root_opens`,
+   `root_closes` and `root_dialogs`. Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `src/root*`, `main.rs`), be-root.
 
 8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on steps 4 and 6. be-root holds
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
@@ -313,7 +310,9 @@ Each step lands on its own.
     `push_device::set`): the instance installs no `push_device::Handler`, so it answers that this
     device cannot show notifications; the switch goes to the root and its host, which installs the
     handler (the web's and Android's), as the platform services do. Android's receiver is
-    compile-checked only.
+    compile-checked only. Under the root nothing writes be-host's own `accounts.sqlite3` any more,
+    which Android's receiver (`android_push.rs`, `state_in`) still reads for the push keys and
+    endpoint: they move to the instance's directory, which the receiver reads.
 
 11. **A GPU device lost under the root.** `RootShell::renderer_replaced` stops the root, whose
     children drew on the lost device, so a lost device ends be-host natively, the whole login
@@ -364,7 +363,7 @@ Each step lands on its own.
 
 16. **Delete be-host's own UI.** Depends on steps 13, 14 and 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
-    `HostTest::own_ui_device`, the own UI's twin tests and src/ui's component tests (`ui/tests`,
+    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`), the own UI's twin tests and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
     `ui/organization/tests`, covered by be-root's). The counterparts drop their
     `be_root_in_place_of_the_hosts_ui_` prefix. be-root's copies go to one: `SlowSave` and the

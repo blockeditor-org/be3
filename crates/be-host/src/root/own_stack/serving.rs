@@ -1,32 +1,21 @@
-//! What be-host serves the root natively and under `?root=` (`RootShell`) each frame, beside drawing it: the
-//! host's catalog, notices and statistics, and the editors the root's apps open, their blocks,
+//! What be-host serves the root from its own block stack on the page (`?root=`) each frame:
+//! the registry's catalog, and the editors the root's apps open, their blocks,
 //! children, quick open and the windows they show, which do not depend on where the root's
 //! frames are drawn.
 
-use be_wasm_root_api::ThumbnailRead;
-use beui::Clip;
-
 use super::*;
 
-/// The catalog a root was handed: the registry's block types, and the programs' editors as
-/// they are pushed to it.
+/// The catalog a root was handed: the registry's block types.
 #[derive(Default)]
-pub(super) struct HandedTypes {
-    types: Option<std::sync::Arc<be_host_blocks::serving::AppCatalog>>,
-    programs: be_host_base::program_editors::Hearing,
-}
+pub(super) struct HandedTypes(Option<std::sync::Arc<be_host_blocks::serving::AppCatalog>>);
 
 /// Hands the root the host's catalog once it changed since it was `handed` (`host.block-types`):
 /// the registry's block types, templates and editors, as be-host-runtime tells its own apps,
 /// which name and draw block types from it, and the apps it found staged, which the root's
-/// Running Apps lists; and the editors of the programs listed (`host.program-editors`), which
-/// the root adds to them.
+/// Running Apps lists.
 pub(super) fn show_block_types(core: &crate::HostCore, root: &mut Root, handed: &mut HandedTypes) {
-    if let Some(programs) = handed.programs.take() {
-        root.show_program_editors(be_sdk_api::ops::encode(&programs));
-    }
     let types = core.registry.app_block_types();
-    let same = (handed.types.as_ref()).is_some_and(|handed| std::sync::Arc::ptr_eq(handed, types));
+    let same = (handed.0.as_ref()).is_some_and(|handed| std::sync::Arc::ptr_eq(handed, types));
     if same {
         return;
     }
@@ -44,113 +33,7 @@ pub(super) fn show_block_types(core: &crate::HostCore, root: &mut Root, handed: 
         be_sdk_api::ops::encode(&types.debug_templates),
         apps,
     );
-    handed.types = Some(std::sync::Arc::clone(types));
-}
-
-/// Hands `root` the host's notices if they changed since the generation it was handed, `seen`.
-pub(super) fn show_notices(root: &mut Root, seen: &mut Option<u64>) {
-    let generation = notices::generation();
-    if *seen != Some(generation) {
-        *seen = Some(generation);
-        root.show_notices(shown_notices());
-    }
-}
-
-/// Hands `root` the host's statistics while it watches them (`host.watch-statistics`), and
-/// measures be-host's memory only then, writing it nowhere: the sampling thread parks while
-/// nothing watches and wakes the window for each sample while the root does, and each frame
-/// hands the root what changed.
-pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) {
-    let watching = root.watching_statistics();
-    #[cfg(target_os = "linux")]
-    {
-        if watching {
-            // Under a root it samples only while watched, and writes no file.
-            crate::memory::start_watched();
-        }
-        crate::memory::watch(watching);
-    }
-    if !watching {
-        *memory = None;
-        return;
-    }
-    // Cached by be-host-base for a quarter of a second, so cheap to ask each frame.
-    let performance = be_host_base::performance::rows()
-        .into_iter()
-        .map(statistic_row)
-        .collect();
-    // Read again only once a new sample came.
-    #[cfg(target_os = "linux")]
-    {
-        let generation = crate::memory::generation();
-        if memory
-            .as_ref()
-            .is_none_or(|shown| shown.generation != generation)
-        {
-            let view = crate::memory::view();
-            // The graph's minutes, which change only with a new sample, so only then.
-            let (points, now) = view
-                .as_ref()
-                .map(|view| {
-                    let points = view
-                        .points
-                        .iter()
-                        .map(|point| be_wasm_root_api::MemoryPoint {
-                            at: point.at,
-                            resident: point.usage.resident,
-                            anonymous: point.usage.anonymous,
-                            shared: point.usage.shared,
-                            wasm: point.usage.wasm,
-                        })
-                        .collect();
-                    (points, view.now)
-                })
-                .unwrap_or_default();
-            root.show_memory_history(points, now);
-            let (rows, file) = view
-                .map(|view| {
-                    let rows = view
-                        .rows
-                        .into_iter()
-                        .map(|memory| statistic_row(memory.row));
-                    (rows.collect(), view.file)
-                })
-                .unwrap_or_default();
-            *memory = Some(MemoryRows {
-                generation,
-                rows,
-                file,
-            });
-        }
-    }
-    let (rows, file) = memory
-        .as_ref()
-        .map(|shown| (shown.rows.clone(), shown.file.clone()))
-        .unwrap_or_default();
-    root.show_statistics(performance, rows, file);
-}
-
-/// The memory rows the root was last handed, and the sample they are of.
-pub(super) struct MemoryRows {
-    // Android allows dead code throughout be-host (main.rs).
-    #[cfg_attr(
-        not(any(target_os = "linux", target_os = "android")),
-        expect(dead_code, reason = "only Linux samples memory")
-    )]
-    generation: u64,
-    rows: Vec<StatisticRow>,
-    file: Option<String>,
-}
-
-/// One of be-host-base's performance rows, or a memory row, as `be3:root` carries it.
-pub(super) fn statistic_row(row: be_host_base::performance::PerformanceRow) -> StatisticRow {
-    StatisticRow {
-        heading: row.heading,
-        name: row.name,
-        current: row.current,
-        average: row.average,
-        peak: row.peak,
-    }
+    handed.0 = Some(std::sync::Arc::clone(types));
 }
 
 /// Serves the root the editors of the blocks it shows
@@ -340,7 +223,6 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
     if told {
         views = editors.placed.shown.keys().copied().collect();
     }
-    serve_thumbnails(root, &editors.thumbnails);
     let opened = &editors.opened;
     let mut statuses = Vec::new();
     editors.placed.word(
@@ -549,9 +431,9 @@ pub(super) fn quick_open(core: &crate::HostCore, root: &mut Root, editors: &mut 
             .values()
             .filter_map(|opened| opened.block)
             .collect();
-        let blocks = crate::compositor::quick_open_blocks(&open);
+        let blocks = quick_open_blocks(&open);
         for (id, text) in ready {
-            let found = crate::compositor::quick_open(&blocks, &text);
+            let found = blocks_found(&blocks, &text);
             root.answer_block_find(id, found.into_iter().map(openable).collect());
         }
     }
@@ -574,7 +456,9 @@ pub(super) fn quick_open(core: &crate::HostCore, root: &mut Root, editors: &mut 
 }
 
 /// A block quick open offers, as the root hears it.
-pub(super) fn openable(block: crate::compositor::OpenableBlock) -> be_wasm_root_api::OpenableBlock {
+pub(super) fn openable(
+    block: crate::compositor::palette::OpenableBlock,
+) -> be_wasm_root_api::OpenableBlock {
     be_wasm_root_api::OpenableBlock {
         block: block.id.into_bytes(),
         block_type: block.block_type.into_bytes(),
@@ -751,8 +635,6 @@ pub(super) struct Editors {
     /// Places blocks were opened at (a search hit's), held until an editor showing the block
     /// is open.
     pub(super) reveals: be_host_blocks::reveals::Reveals,
-    /// Reads and writes of thumbnails the block stack has yet to answer, and its answers.
-    pub(super) thumbnails: Thumbnails,
 }
 
 /// Each editor the root opened, as drive's `running` lists it.
@@ -870,179 +752,6 @@ pub(super) fn step_creations(
         changed |= creation.step(forwarded, EditorInstanceId(*editor), created.take_latest());
     }
     changed
-}
-
-/// The thumbnails the root asked to show that the block stack has yet to read.
-#[derive(Default)]
-pub(super) struct Thumbnails {
-    read: Arc<Mutex<Vec<(be_wasm_root_host::ThumbnailAsk, ThumbnailRead)>>>,
-}
-
-/// What the block stack read of a block's thumbnail, as the stack's instance answers it
-/// (`be3:stack`'s `thumbnail`).
-fn thumbnail_read(answer: be_host_stack::thumbnails::Answered) -> ThumbnailRead {
-    let be_host_stack::thumbnails::Answered::Read(Ok(read)) = answer else {
-        return ThumbnailRead::None(Vec::new());
-    };
-    let source = read.source.unwrap_or_default();
-    match read.kept {
-        Some(kept) => ThumbnailRead::Kept(be_wasm_root_api::StoredThumbnail {
-            picture: kept.picture,
-            current: kept.current,
-            app: kept.header.app,
-            source,
-        }),
-        None => ThumbnailRead::None(source),
-    }
-}
-
-/// Answers the root's thumbnail calls (guides/blocks/host.md, "Thumbnails"): `host.thumbnail` from
-/// the block stack's read of a block's thumbnail, and `host.offer-thumbnail` from the read the
-/// root made of the stack's instance, offering its picture to the placer's app;
-/// `host.keep-thumbnail` by reading the surface back, encoding it and writing it, and
-/// `host.keep-picture` by reading it back and encoding it for the root to keep. And the
-/// pictures the root offers and withdraws (`host.offer-picture`, `host.withdraw-picture`): the
-/// root says which pictures each app holds, and the host copies their pixels.
-pub(super) fn serve_thumbnails(root: &mut Root, thumbnails: &Thumbnails) {
-    use be_host_stack::thumbnails::Asked;
-    use be_wasm_root_api::{KeptPicture, KeptThumbnail, PictureSize, ThumbnailAnswer};
-    for offer in root.take_picture_offers() {
-        let offered = root
-            .offer_surface(offer.instance, offer.surface, offer.placer, offer.image)
-            .map(|[width, height]| PictureSize { width, height });
-        root.answer_picture_offer(offer.id, offered);
-    }
-    for (placer, image) in root.take_withdrawn_pictures() {
-        root.withdraw(placer, image);
-        super::painting::forget_pixels(image);
-    }
-    use be_wasm_root_host::ThumbnailOf;
-    let mut read = Vec::new();
-    for ask in root.take_thumbnail_asks() {
-        // Where no picture passes between instances (the web), every preview is drawn live.
-        if !root.passes_pictures() {
-            root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
-            continue;
-        }
-        let block = match &ask.of {
-            ThumbnailOf::Read(answered) => {
-                let answered = answered.clone();
-                read.push((ask, answered));
-                continue;
-            }
-            ThumbnailOf::Block(block) => Uuid::from_bytes(*block),
-        };
-        // An editor of it attached here, it is drawn live: what that shows may be ahead of any
-        // picture kept. (Not content still held: a replica closes some time after its last
-        // editor detaches, as a render's does once its picture is kept.)
-        if be_host_stack::editing(block) {
-            root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
-            continue;
-        }
-        let reads = Arc::clone(&thumbnails.read);
-        be_host_stack::thumbnails::request(block, Asked::Read, move |answer| {
-            reads
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push((ask, thumbnail_read(answer)));
-            be_host_base::host::wake();
-        });
-    }
-    read.extend(std::mem::take(
-        &mut *thumbnails
-            .read
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    ));
-    for (ask, read) in read {
-        let kept = match read {
-            ThumbnailRead::Live => {
-                root.answer_thumbnail(ask.id, ThumbnailAnswer::Live);
-                continue;
-            }
-            ThumbnailRead::None(source) => {
-                root.answer_thumbnail(ask.id, ThumbnailAnswer::None(source));
-                continue;
-            }
-            ThumbnailRead::Kept(kept) => kept,
-        };
-        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
-            |(rgba, width, height)| offer(root, ask.placer, ask.image, rgba, *width, *height),
-        );
-        let answer = match offered {
-            Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
-                width,
-                height,
-                current: kept.current,
-                app: kept.app,
-                source: kept.source,
-            }),
-            None => ThumbnailAnswer::None(kept.source),
-        };
-        root.answer_thumbnail(ask.id, answer);
-    }
-    // A picture to keep is offered to its placer at once, and written beside: shown as kept
-    // whether or not this account may write it for others (a reader without Edit).
-    for keep in root.take_thumbnail_keeps() {
-        let Some((rgba, width, height)) =
-            root.read_surface(keep.instance, keep.surface, keep.width, keep.height)
-        else {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be read".to_owned()),
-            );
-            continue;
-        };
-        // Encoded first: a picture offered and then not kept would be offered for nothing, and
-        // the root, told it was not kept, would never let go of it.
-        let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height)
-        else {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be encoded".to_owned()),
-            );
-            continue;
-        };
-        if !offer(root, keep.placer, keep.image, &rgba, width, height) {
-            root.answer_keep(
-                keep.id,
-                Err("the preview's picture could not be offered".to_owned()),
-            );
-            continue;
-        }
-        // Kept in be-host's own block stack, or by the root through the stack's instance.
-        if let Some(kept_as) = keep.kept_as {
-            be_host_stack::thumbnails::request(
-                Uuid::from_bytes(kept_as.block),
-                Asked::Write {
-                    source: kept_as.source,
-                    app: kept_as.app,
-                    width,
-                    height,
-                    picture: picture.clone(),
-                },
-                |_| {},
-            );
-        }
-        root.answer_keep(
-            keep.id,
-            Ok(KeptPicture {
-                width,
-                height,
-                picture,
-            }),
-        );
-    }
-}
-
-/// Offers the app `placer` a block's kept thumbnail, `rgba` of `width` by `height`, as `image`,
-/// keeping its pixels for the paintings that draw it. Answers whether it was offered.
-fn offer(root: &Root, placer: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-    if !root.offer_pixels(placer, image, rgba, width, height) {
-        return false;
-    }
-    super::painting::keep_pixels(image, rgba, width, height);
-    true
 }
 
 /// The status of a child an editor the root embeds placed (`host.show-children`), as
@@ -1202,45 +911,17 @@ pub(super) fn open_editor(
     })
 }
 
-/// The host's notices as `be3:root` carries them, oldest first.
-pub(super) fn shown_notices() -> Vec<Notice> {
-    notices::shown()
-        .into_iter()
-        .map(|notice| Notice {
-            id: notice.id,
-            failure: notice.failure(),
-            message: notice.message,
-            report: notice.report,
-            link: notice.link,
-        })
-        .collect()
+/// The blocks quick open offers by name before anything is typed, those `open` in an editor
+/// first.
+pub(super) fn quick_open_blocks(open: &[Uuid]) -> Vec<crate::compositor::palette::OpenableBlock> {
+    be_host_blocks::quick_open::graph_blocks(open, crate::compositor::palette::type_name)
 }
 
-/// Puts what `root` copied on the window's clipboard, the last copy staying, and reads the
-/// clipboard for each paste it asked for, whose answer `pasted` keeps until the next frame hands
-/// it over (`Root::answer_paste`). A copied item that cannot be read is left out, and a copy
-/// with none that can be read changes nothing.
-pub(super) fn clipboard(
-    context: &beui::native::Context,
-    root: &mut Root,
-    pasted: &Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
-) {
-    for items in root.take_copies() {
-        let items: Vec<ClipItem> = items
-            .iter()
-            .filter_map(|item| be_sdk_api::ops::decode::<ClipItem>(item))
-            .collect();
-        // A copy none of whose items can be read leaves the clipboard as it was.
-        if !items.is_empty() {
-            context.requests().copy(Clip::items(items));
-        }
-    }
-    for (id, formats) in root.take_pastes() {
-        let pasted = Rc::clone(pasted);
-        context
-            .requests()
-            .read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
-    }
+/// Quick open's blocks for what is `typed`, as be-host's own palette finds them (`found_blocks`),
+/// for an ask that cannot watch them (a root's `host.find-blocks`).
+pub(super) fn blocks_found(
+    blocks: &[crate::compositor::palette::OpenableBlock],
+    typed: &str,
+) -> Vec<crate::compositor::palette::OpenableBlock> {
+    be_host_blocks::quick_open::quick_open(blocks, typed, crate::compositor::palette::type_name)
 }
-
-pub(super) use be_host_runtime::nanos;

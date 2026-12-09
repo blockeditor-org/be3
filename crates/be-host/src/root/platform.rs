@@ -9,16 +9,24 @@
 
 use std::time::Duration;
 
-use be_wasm_root_api::DisplayQuestion;
+use be_host_base::notices;
+use be_host_runtime::nanos;
+use be_lib_ui_types::ClipItem;
+use be_wasm_root_api::{
+    AboutHost, CoreFailure, DisplayQuestion, HostView, Notice, SettingsKind, StatisticRow,
+};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
+use beui::Clip;
+use std::{cell::RefCell, rc::Rc};
 
-use crate::HostCore;
+use super::RootCore;
+use crate::host_platform::Platform;
 
 /// What the root was last shown of the platform.
 #[derive(Default)]
-pub(super) struct Platform {
+pub(super) struct Shown {
     /// Whether the root was shown the session locked before its last frame, which therefore
     /// drew its lock screen: the login session holds back a suspend until it has been drawn
     /// (`ScreenLock::note_drawn`).
@@ -30,10 +38,10 @@ pub(super) struct Platform {
     due: Option<Duration>,
 }
 
-impl Platform {
+impl Shown {
     /// After the root's frame at `time` (its frame clock's): does what it asked of the lock and
     /// the displays, then shows it both as they stand, which its next frame hears.
-    pub(super) fn serve(&mut self, core: &mut HostCore, root: &mut Root, time: Duration) {
+    pub(super) fn serve(&mut self, core: &mut Platform, root: &mut Root, time: Duration) {
         // The host's clock and the root's are the same frame clock from different origins.
         let host_now = be_host_base::host::now();
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
@@ -60,7 +68,7 @@ impl Platform {
     #[cfg(target_os = "linux")]
     fn serve_lock(
         &mut self,
-        core: &mut HostCore,
+        core: &mut Platform,
         root: &mut Root,
         on_roots: impl Fn(Duration) -> u64,
     ) {
@@ -117,7 +125,7 @@ impl Platform {
     #[cfg(not(target_os = "linux"))]
     fn serve_lock(
         &mut self,
-        _core: &mut HostCore,
+        _core: &mut Platform,
         root: &mut Root,
         _on_roots: impl Fn(Duration) -> u64,
     ) {
@@ -130,7 +138,7 @@ impl Platform {
 /// What the lock screen offers besides unlocking, as be-host's own lock screen does
 /// (`HostCore::lock_view`).
 #[cfg(target_os = "linux")]
-fn lock_powers(core: &HostCore) -> Vec<be_sdk_api::PowerAction> {
+fn lock_powers(core: &Platform) -> Vec<be_sdk_api::PowerAction> {
     let offered = core.power.availability();
     [
         be_sdk_api::PowerAction::Suspend,
@@ -180,10 +188,10 @@ fn sdk_power(action: PowerAction) -> be_sdk_api::PowerAction {
 
 /// Does how the root answered the displays' question, then shows it the question as it stands:
 /// asked while display settings that just changed wait to be kept, with when the host reverts
-/// them on the root's clock (`HostCore::run_display_prompt` reverts them then).
+/// them on the root's clock (`Platform::run_display_prompt` reverts them then).
 /// Answers when, on the host's clock, the host reverts the settings it asks about, if it asks.
 fn serve_displays(
-    core: &mut HostCore,
+    core: &mut Platform,
     root: &mut Root,
     on_roots: impl Fn(Duration) -> u64,
 ) -> Option<Duration> {
@@ -205,8 +213,201 @@ fn serve_displays(
     revert
 }
 
-fn nanos(at: Duration) -> u64 {
-    u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)
+/// Hands the root the editors of the programs listed (`host.program-editors`) once they
+/// changed, which it adds to the block types' editors.
+pub(super) fn show_program_editors(
+    root: &mut Root,
+    programs: &mut be_host_base::program_editors::Hearing,
+) {
+    if let Some(programs) = programs.take() {
+        root.show_program_editors(be_sdk_api::ops::encode(&programs));
+    }
+}
+
+/// Does what the root asked of the host itself since the last frame: the pages it opens
+/// (`host.open-page`), its commands of the host (`ask-host`) as be-host's own UI sends them
+/// (`UiCommand`), and the settings the host applies itself as the stack the root reaches holds
+/// them (`apply-settings`).
+pub(super) fn serve_host(core: &mut RootCore, root: &mut Root, context: &beui::native::Context) {
+    for (page, sign_in) in root.take_pages() {
+        core.open_root_page(&page, sign_in);
+    }
+    for command in root.take_host_commands() {
+        core.ask_host(context, command);
+    }
+    let platform: &mut Platform = core;
+    for (kind, held) in root.take_applied_settings() {
+        match kind {
+            SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
+            SettingsKind::Input => platform.input.apply_held(&platform.host_state, held),
+        }
+    }
+}
+
+/// What the root is shown of the host itself (`host.core`): its failure, its About and whether
+/// it closes. The block stack's part is the instance's, which the root reads there.
+pub(super) fn host_view(core: &Platform) -> HostView {
+    HostView {
+        generation: 0,
+        stack: Default::default(),
+        failure: core.error.as_ref().map(|message| CoreFailure {
+            message: message.clone(),
+        }),
+        hosting: Vec::new(),
+        about: AboutHost {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            build: crate::build().to_owned(),
+        },
+        // As be-host's own menu offers Close be-host: everywhere but a browser.
+        can_close: !cfg!(target_arch = "wasm32"),
+    }
+}
+
+/// Hands `root` the host's notices if they changed since the generation it was handed, `seen`.
+pub(super) fn show_notices(root: &mut Root, seen: &mut Option<u64>) {
+    let generation = notices::generation();
+    if *seen != Some(generation) {
+        *seen = Some(generation);
+        root.show_notices(shown_notices());
+    }
+}
+
+/// Hands `root` the host's statistics while it watches them (`host.watch-statistics`), and
+/// measures be-host's memory only then, writing it nowhere: the sampling thread parks while
+/// nothing watches and wakes the window for each sample while the root does, and each frame
+/// hands the root what changed.
+pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) {
+    let watching = root.watching_statistics();
+    #[cfg(target_os = "linux")]
+    {
+        if watching {
+            // Under a root it samples only while watched, and writes no file.
+            crate::memory::start_watched();
+        }
+        crate::memory::watch(watching);
+    }
+    if !watching {
+        *memory = None;
+        return;
+    }
+    // Cached by be-host-base for a quarter of a second, so cheap to ask each frame.
+    let performance = be_host_base::performance::rows()
+        .into_iter()
+        .map(statistic_row)
+        .collect();
+    // Read again only once a new sample came.
+    #[cfg(target_os = "linux")]
+    {
+        let generation = crate::memory::generation();
+        if memory
+            .as_ref()
+            .is_none_or(|shown| shown.generation != generation)
+        {
+            let view = crate::memory::view();
+            // The graph's minutes, which change only with a new sample, so only then.
+            let (points, now) = view
+                .as_ref()
+                .map(|view| {
+                    let points = view
+                        .points
+                        .iter()
+                        .map(|point| be_wasm_root_api::MemoryPoint {
+                            at: point.at,
+                            resident: point.usage.resident,
+                            anonymous: point.usage.anonymous,
+                            shared: point.usage.shared,
+                            wasm: point.usage.wasm,
+                        })
+                        .collect();
+                    (points, view.now)
+                })
+                .unwrap_or_default();
+            root.show_memory_history(points, now);
+            let (rows, file) = view
+                .map(|view| {
+                    let rows = view
+                        .rows
+                        .into_iter()
+                        .map(|memory| statistic_row(memory.row));
+                    (rows.collect(), view.file)
+                })
+                .unwrap_or_default();
+            *memory = Some(MemoryRows {
+                generation,
+                rows,
+                file,
+            });
+        }
+    }
+    let (rows, file) = memory
+        .as_ref()
+        .map(|shown| (shown.rows.clone(), shown.file.clone()))
+        .unwrap_or_default();
+    root.show_statistics(performance, rows, file);
+}
+
+/// The memory rows the root was last handed, and the sample they are of.
+pub(super) struct MemoryRows {
+    // Android allows dead code throughout be-host (main.rs).
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "android")),
+        expect(dead_code, reason = "only Linux samples memory")
+    )]
+    generation: u64,
+    rows: Vec<StatisticRow>,
+    file: Option<String>,
+}
+
+/// One of be-host-base's performance rows, or a memory row, as `be3:root` carries it.
+pub(super) fn statistic_row(row: be_host_base::performance::PerformanceRow) -> StatisticRow {
+    StatisticRow {
+        heading: row.heading,
+        name: row.name,
+        current: row.current,
+        average: row.average,
+        peak: row.peak,
+    }
+}
+
+/// The host's notices as `be3:root` carries them, oldest first.
+pub(super) fn shown_notices() -> Vec<Notice> {
+    notices::shown()
+        .into_iter()
+        .map(|notice| Notice {
+            id: notice.id,
+            failure: notice.failure(),
+            message: notice.message,
+            report: notice.report,
+            link: notice.link,
+        })
+        .collect()
+}
+
+/// Puts what `root` copied on the window's clipboard, the last copy staying, and reads the
+/// clipboard for each paste it asked for, whose answer `pasted` keeps until the next frame hands
+/// it over (`Root::answer_paste`). A copied item that cannot be read is left out, and a copy
+/// with none that can be read changes nothing.
+pub(super) fn clipboard(
+    context: &beui::native::Context,
+    root: &mut Root,
+    pasted: &Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
+) {
+    for items in root.take_copies() {
+        let items: Vec<ClipItem> = items
+            .iter()
+            .filter_map(|item| be_sdk_api::ops::decode::<ClipItem>(item))
+            .collect();
+        // A copy none of whose items can be read leaves the clipboard as it was.
+        if !items.is_empty() {
+            context.requests().copy(Clip::items(items));
+        }
+    }
+    for (id, formats) in root.take_pastes() {
+        let pasted = Rc::clone(pasted);
+        context
+            .requests()
+            .read_clipboard(formats, move |item| pasted.borrow_mut().push((id, item)));
+    }
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -242,7 +443,7 @@ pub(super) fn publish_windows() {
 /// Closes the program windows the root asked to (`host.close-window`), and shows it the windows
 /// the desktop host shows once they changed (`publish_windows`). None without a desktop.
 #[cfg(not(target_arch = "wasm32"))]
-fn serve_windows(core: &HostCore, root: &mut Root) {
+fn serve_windows(core: &Platform, root: &mut Root) {
     use be_host_desktop::desktop_host::{DesktopHost, Host};
     for window in root.take_window_closes() {
         if core.desktop {

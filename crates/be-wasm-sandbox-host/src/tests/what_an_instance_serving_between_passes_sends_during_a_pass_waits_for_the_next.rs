@@ -42,6 +42,9 @@ fn what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_nex
     pump.until(|_| heard.borrow().is_some());
     assert_eq!(
         heard.take(),
-        Some(vec![be_wasm_guest_echo::STARTED.to_vec(), b"hello".to_vec()])
+        Some(vec![
+            be_wasm_guest_echo::STARTED.to_vec(),
+            b"hello".to_vec()
+        ])
     );
 }

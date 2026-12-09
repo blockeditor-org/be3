@@ -17,6 +17,7 @@ mod display;
 mod editors;
 mod frame;
 mod host_files;
+mod host_platform;
 mod hosting;
 mod input;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -54,21 +55,18 @@ use be_block_content::Root;
 use be_block_graph::Access;
 use be_block_input::InputSettings;
 use be_block_protocol::OrganizationRole;
-use be_host_base::{host, host_state, notices, panic_guard, performance, platform};
+use be_host_base::{host, host_state, panic_guard, performance, platform};
 pub(crate) use be_host_blocks::transfers::name_of;
 use be_host_core::root_settings;
 use be_host_core::{Account, Joining, StackEvent, StackState, workspaces};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_host_runtime::{BlockOpen, EditorAction};
-#[cfg(target_os = "linux")]
-use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
 use be_host_stack::offline_choice;
 use be_sdk_api::{ArtifactAction, BlockCommand, HostPanel, ShellDialog};
 use be_sdk_manifest::ShellRequest;
 use beui::native::Document;
 use editors::{AppEditor, ArtifactSettings, EditorRegistry, app::InstanceSource};
 use host_state::{AccountStore, HostStateStore, SavedAccount, ServerLocation};
-use local_settings::SettingsSync;
 use surfaces::SurfaceId;
 use ui::{ErrorAction, HostUi, HostUiStore, UiCommand};
 use uuid::Uuid;
@@ -186,11 +184,14 @@ async fn run_host(
         },
         false => None,
     };
-    let mut core = HostCore::new(Some(data_dir)).map_err(|error| error.to_string())?;
-    if let Some(instance) = instance {
-        core.hear_handoffs(instance);
-    }
     if let Some(app) = arguments.root {
+        // Under a root be-host keeps the platform alone: the root reaches the block stack
+        // through the stack's instance it spawns.
+        let mut core =
+            host_platform::Platform::open(data_dir).map_err(|error| error.to_string())?;
+        if let Some(instance) = instance {
+            core.hear_handoffs(instance);
+        }
         // The stack's instance the root spawns opens it, signed in with the token.
         let dev_workspace = arguments
             .dev_workspace
@@ -210,6 +211,10 @@ async fn run_host(
             core.run_as_desktop();
         }
         return root::run(app, core, dev_workspace, native_options()).await;
+    }
+    let mut core = HostCore::new(Some(data_dir)).map_err(|error| error.to_string())?;
+    if let Some(instance) = instance {
+        core.hear_handoffs(instance);
     }
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]
@@ -384,7 +389,10 @@ fn android_main(android: beui_host_window::AndroidApp) {
         android_push::install(files.clone());
     }
     // be-root runs here as natively, from the apps the APK's assets stage beside it.
-    let exit_code = match HostCore::new(storage_root)
+    let exit_code = match storage_root
+        .or_else(storage_dir)
+        .ok_or_else(|| "the application-data directory is unavailable".to_owned())
+        .and_then(|data_dir| host_platform::Platform::open(data_dir).map_err(|e| e.to_string()))
         .map_err(|error| error.to_string())
         .and_then(|core| {
             // Android has no dev workspace for the stack's instance to open.
@@ -609,27 +617,41 @@ impl beui::native::Program for Shell {
         self.core.close_requested()
     }
 
+    /// Gone to the background, where it may be ended without a word, the run counts as ended
+    /// cleanly once the stack saved what it held, until it comes back (`StackState::open`).
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
-        be_host_stack::lifecycle(match change {
-            beui::native::Lifecycle::Background => be_wasm_root_api::Lifecycle::Background,
+        match change {
+            beui::native::Lifecycle::Background => {
+                be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Background);
+                if self.core.error.is_none() {
+                    self.core.stack.ended_cleanly();
+                }
+            }
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => be_wasm_root_api::Lifecycle::Foreground,
-        });
+            | beui::native::Lifecycle::NetworkChanged => {
+                be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Foreground);
+                self.core.stack.running_again();
+            }
+        }
     }
 
+    /// A clean exit, unless it shows a failure: the next start opens the account again.
     fn exiting(&mut self) {
         Host::exiting();
         be_host_runtime::exiting();
         self.core.stop_platform();
         be_host_stack::flush();
         be_host_stack::stop_and_wait();
+        if self.core.error.is_none() {
+            self.core.stack.ended_cleanly();
+        }
     }
 }
 
 struct HostCore {
-    /// The host's own state: the apps in use and the input and display settings (`host.sqlite3`).
-    host_state: HostStateStore,
+    /// What the host keeps of the platform, which a root's host keeps alone (host_platform.rs).
+    platform: host_platform::Platform,
     /// The block stack as the person deals with it: their accounts, organizations, keys and
     /// what they share (be-host-core).
     stack: StackState,
@@ -640,16 +662,6 @@ struct HostCore {
     #[cfg(target_arch = "wasm32")]
     host_files: Option<host_files::Jobs>,
 
-    #[cfg(not(target_arch = "wasm32"))]
-    login_session_mode: bool,
-    desktop: bool,
-    /// Whether a root guest shows the host in place of its own UI (`--root=APP`): the host
-    /// opens no editor of the session's own, which the root embeds (root.rs).
-    under_root: bool,
-    /// The host's writes to the display settings it applies itself under a root, until the
-    /// root's shell takes them at its next frame (`take_display_writes`) and sends them to the
-    /// stack the root reaches.
-    display_writes: Vec<DisplayWrites>,
     /// Whether the organization's blocks are open under a root but the stack does not list the
     /// session's block yet: the host is busy until it does, so the root shows it.
     root_session_pending: bool,
@@ -688,13 +700,6 @@ struct HostCore {
     /// children's commits, dismissals and closes.
     instance_events: Vec<be_host_runtime::Heard>,
     _instance_events: host::Mailbox,
-    ui_settings: Option<(beui::PreferenceLayer, u32, u32)>,
-    preferences: Option<beui::PreferenceLayer>,
-    scale: Option<f32>,
-    keyboard_share: Option<f32>,
-    input: SettingsSync<InputSettings>,
-    display: SettingsSync<DisplaySettings>,
-    display_round: Option<u64>,
     block_types: HashMap<Uuid, Uuid>,
     registry: Rc<EditorRegistry>,
     /// The host components this device runs (guides/blocks/hosted.md, "Hosting").
@@ -710,48 +715,12 @@ struct HostCore {
     about_open: bool,
     unsent_open: bool,
     discarding_unsent: Option<Uuid>,
-    programs: be_host_desktop::programs::Programs,
     /// Whether closing waits for the person to discard the changes not saved to this device yet,
     /// as be-host's own UI asks (`close_requested`); a root asks itself.
     close_discards: bool,
     /// Blocks opened at a place, which their editors are told once open (`reveal_opened`).
     reveals: be_host_blocks::reveals::Reveals,
-    /// Whether the person answered closing already (discarding what is not saved, or nothing to
-    /// discard): the next close asks them nothing more, and takes it, so a log out cancelled
-    /// asks again. The login session's power, whose log out closes the session's programs
-    /// first, is asked on every close all the same.
-    discard_answered: bool,
-    data_dir: PathBuf,
-    #[cfg(not(target_arch = "wasm32"))]
-    _handoffs: Option<host::Mailbox>,
-    error: Option<String>,
     pending_error_action: Option<ErrorAction>,
-    inspector_requested: Option<bool>,
-    #[cfg(target_os = "linux")]
-    login_session: Option<login_session::LoginSession>,
-    #[cfg(target_os = "linux")]
-    screen_lock: Option<login_session::ScreenLock>,
-    #[cfg(target_os = "linux")]
-    power: login_session::Power,
-    #[cfg(target_os = "linux")]
-    published_power: Option<be_sdk_api::PowerAvailability>,
-    #[cfg(target_os = "linux")]
-    media: Option<media::Media>,
-    #[cfg(target_os = "linux")]
-    notifications: Option<notifications::Notifications>,
-    #[cfg(target_os = "linux")]
-    screenshots: Option<screenshot::Screenshots>,
-    #[cfg(target_os = "linux")]
-    tray: Option<tray::Tray>,
-    #[cfg(target_os = "linux")]
-    wifi: Option<wifi::Wifi>,
-    /// UPower's word on mains power, for a login session's `rest` (`run_rest`).
-    #[cfg(target_os = "linux")]
-    battery: Option<battery::Battery>,
-    /// What a login session last told the stack of the device (`be_host_stack::set_rest`): not
-    /// on power until UPower answers, which it does at once when it is not there.
-    #[cfg(target_os = "linux")]
-    rest: Rc<std::cell::Cell<be_host_stack::Rest>>,
 }
 
 thread_local! {
@@ -876,6 +845,22 @@ fn stack_command(stack: &mut StackState, command: UiCommand) {
     }
 }
 
+/// What the host keeps of the platform, which its frames, the own UI and the root's serving
+/// read through the core.
+impl std::ops::Deref for HostCore {
+    type Target = host_platform::Platform;
+
+    fn deref(&self) -> &Self::Target {
+        &self.platform
+    }
+}
+
+impl std::ops::DerefMut for HostCore {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.platform
+    }
+}
+
 impl HostCore {
     /// The block stack's state's `resume_organization`, with what it asks of the host done.
     fn resume_organization(&mut self) {
@@ -890,6 +875,10 @@ impl HostCore {
     fn deliver_letters(&mut self) {
         be_host_core::desk().deliver_within(self, |core| &mut core.stack, HostCore::hear_stack);
         desk().deliver(self);
+        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+        if std::mem::take(&mut self.platform.dev_workspace_handed) {
+            self.open_dev_workspace(None, None);
+        }
     }
 
     /// Opens the browser sign-in's page at `url` in the person's browser, showing why it could
@@ -901,17 +890,6 @@ impl HostCore {
             return;
         }
         self.stack.book.error = platform::open_browser(url).err();
-    }
-
-    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's as its own
-    /// Open browser does (`open_page`), any other as an app's link, which a notice offers where
-    /// the browser blocked it, and why it could not open one a notice says.
-    fn open_root_page(&mut self, url: &str, sign_in: bool) {
-        if sign_in {
-            self.open_page(url);
-        } else if let Err(error) = platform::open_link(url) {
-            notices::report(error);
-        }
     }
 
     /// Does what the block stack's state asked of the host since it was last heard.
@@ -936,20 +914,19 @@ impl HostCore {
         let data_dir = storage_root
             .or_else(storage_dir)
             .ok_or_else(|| io::Error::other("application-data directory is unavailable"))?;
-        std::fs::create_dir_all(&data_dir)?;
-        panic_guard::report_in(&data_dir);
-        // V8's code cache is the process's: only its own be-host keeps it, not one a test runs
-        // beside it (`be_host_base::shell`).
-        if be_host_base::shell::current() == be_host_base::shell::PROCESS {
-            be_host_runtime::cache_code_in(data_dir.join("code-cache"));
-        }
-        let host_state = HostStateStore::open(data_dir.join(host_state::HOST_STATE_FILE))?;
+        Self::with_platform(host_platform::Platform::open(data_dir)?)
+    }
+
+    /// Over `platform`, with the accounts kept in its data directory.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn with_platform(
+        platform: host_platform::Platform,
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let data_dir = platform.data_dir.clone();
         let accounts = AccountStore::open(data_dir.join(host_state::ACCOUNTS_FILE))?;
-        let mut core = Self::with_state(host_state, accounts)?;
+        let mut core = Self::with_state(platform, accounts)?;
         core.stack.workspaces =
             workspaces::WorkspaceCache::open(&data_dir, core.stack.book.accounts());
-        core.programs.keep_files_in(data_dir.join("files"));
-        core.data_dir = data_dir;
         Ok(core)
     }
 
@@ -963,11 +940,12 @@ impl HostCore {
         jobs: Option<host_files::Jobs>,
         failures: Option<host::Mailbox>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let mut core = Self::with_state(host_state, accounts)?;
+        let mut core = Self::with_state(host_platform::Platform::new(host_state), accounts)?;
         core.host_files = jobs;
         core.host_files_failed = failures;
         core.stack.workspaces = workspaces;
         core.data_dir = PathBuf::from(WEB_DATA_DIR);
+        be_host_base::push_device::publish();
         Ok(core)
     }
 
@@ -975,31 +953,26 @@ impl HostCore {
     /// failed write), shown as a host error, as a write that fails in place is.
     #[cfg(target_arch = "wasm32")]
     fn host_files_failed(&mut self, unkept: host_files::Unkept) {
-        notices::report(format!(
+        be_host_base::notices::report(format!(
             "This device could not save {}: the page will undo it when it reloads ({}).",
             unkept.what, unkept.error
         ));
     }
 
     fn with_state(
-        host_state: HostStateStore,
+        platform: host_platform::Platform,
         store: AccountStore,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let stack = StackState::open(store)?;
         let registry = Rc::new(EditorRegistry::new());
         let editors = compositor::OwnedEditors::install(Rc::clone(&registry), stack.client);
         let mut core = Self {
-            host_state,
+            platform,
             stack,
             #[cfg(target_arch = "wasm32")]
             host_files_failed: None,
             #[cfg(target_arch = "wasm32")]
             host_files: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            login_session_mode: false,
-            desktop: false,
-            under_root: false,
-            display_writes: Vec::new(),
             root_session_pending: false,
             root_opens: Vec::new(),
             root_closes: Vec::new(),
@@ -1022,13 +995,6 @@ impl HostCore {
                 be_host_runtime::listen(None, post);
                 mailbox
             },
-            ui_settings: None,
-            preferences: None,
-            scale: None,
-            keyboard_share: None,
-            input: SettingsSync::default(),
-            display: SettingsSync::default(),
-            display_round: None,
             block_types: HashMap::new(),
             registry,
             hosts: hosting::Hosts::default(),
@@ -1039,265 +1005,19 @@ impl HostCore {
             about_open: false,
             unsent_open: false,
             discarding_unsent: None,
-            programs: be_host_desktop::programs::Programs::default(),
             close_discards: false,
             reveals: be_host_blocks::reveals::Reveals::default(),
-            discard_answered: false,
-            data_dir: PathBuf::new(),
-            #[cfg(not(target_arch = "wasm32"))]
-            _handoffs: None,
-            error: None,
             pending_error_action: None,
-            inspector_requested: None,
-            #[cfg(target_os = "linux")]
-            login_session: None,
-            #[cfg(target_os = "linux")]
-            screen_lock: None,
-            #[cfg(target_os = "linux")]
-            power: login_session::Power::default(),
-            #[cfg(target_os = "linux")]
-            published_power: None,
-            #[cfg(target_os = "linux")]
-            media: None,
-            #[cfg(target_os = "linux")]
-            notifications: None,
-            #[cfg(target_os = "linux")]
-            screenshots: None,
-            #[cfg(target_os = "linux")]
-            tray: None,
-            #[cfg(target_os = "linux")]
-            wifi: None,
-            #[cfg(target_os = "linux")]
-            battery: None,
-            #[cfg(target_os = "linux")]
-            rest: Rc::new(std::cell::Cell::new(be_host_stack::Rest {
-                away: false,
-                on_power: false,
-            })),
         };
         core.resume_organization();
-        be_host_base::push_device::publish();
         Ok(core)
     }
 
+    /// Runs as the desktop (`Platform::run_as_desktop`), the desktop shell the session's editor.
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     fn run_as_desktop(&mut self) {
-        self.run_desktop_shell();
-        #[cfg(target_os = "linux")]
-        {
-            memory::start();
-            self.start_screen_lock();
-            if self.notifications.is_none() {
-                self.notifications = Some(notifications::Notifications::start());
-            }
-            if self.tray.is_none() {
-                self.tray = Some(tray::Tray::start());
-            }
-            if self.screenshots.is_none() {
-                self.screenshots = Some(screenshot::Screenshots::start(
-                    be_host_desktop::desktop_host::screenshot,
-                ));
-            }
-        }
-    }
-
-    /// Makes the desktop shell the session's editor, its bars shown, without the desktop's OS
-    /// services, which `run_as_desktop` starts too.
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn run_desktop_shell(&mut self) {
-        self.desktop = true;
-        be_host_runtime::run_as_desktop(true);
+        self.platform.run_as_desktop();
         self.stack.root_settings = root_settings::RootSettings::new(be_block::DESKTOP_EDITOR);
-        be_host_base::watches::publish::<be_sdk_api::DesktopBarWatch>(&true);
-        #[cfg(windows)]
-        be_host_base::watches::publish::<be_sdk_api::SuperKeptWatch>(&true);
-    }
-
-    /// Starts what the host keeps of the platform once its window opened (the plan's What the
-    /// host keeps), under be-host's own UI and under a root alike: the input devices and the
-    /// displays, the login session on a seat it owns, and the settings each was left with.
-    fn start_platform(&mut self, setup: &beui::native::Setup) {
-        input::start(setup);
-        #[cfg(target_os = "linux")]
-        if let Some(problems) = setup.get::<beui_platform_drm::Problems>() {
-            problems.listen(notices::report);
-        }
-        #[cfg(target_os = "linux")]
-        if self.login_session.is_none() && login_session::owns_a_seat(setup) {
-            self.login_session = Some(login_session::LoginSession::start(
-                desk().mailbox(HostCore::logind_heard),
-            ));
-            self.power.log_in();
-            login_session::export_environment(Host::environment());
-        }
-        display::start(setup);
-        be_host_desktop::remap::load_cached(self.host_state.remapper().unwrap_or_else(|error| {
-            eprintln!("be-host: the input remapper kept for this session was not read: {error}");
-            None
-        }));
-        self.input.boot(&self.host_state);
-        self.display.boot(&self.host_state);
-        display::boot(&self.host_state);
-    }
-
-    /// Stops what `start_platform` and the desktop's OS services started, as the window closes.
-    fn stop_platform(&mut self) {
-        display::stop();
-        #[cfg(target_os = "linux")]
-        {
-            self.media = None;
-            self.notifications = None;
-            self.tray = None;
-            self.login_session = None;
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn start_screen_lock(&mut self) {
-        if self.screen_lock.is_none() {
-            self.screen_lock = Some(login_session::ScreenLock::start());
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn run_notifications(&mut self) {
-        if let Some(notifications) = &mut self.notifications {
-            notifications.frame();
-        }
-        if let Some(tray) = &mut self.tray {
-            tray.frame();
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn take_power_request(&mut self) {
-        self.run_media();
-        self.run_wifi();
-        display::run_epaper();
-        display::run_screen_input();
-        input::run_layout_requests();
-    }
-
-    #[cfg(target_os = "linux")]
-    fn request_power(&mut self, action: be_sdk_api::PowerAction, trigger: login_session::Trigger) {
-        match action {
-            be_sdk_api::PowerAction::Lock => {
-                if let Some(lock) = &mut self.screen_lock {
-                    lock.lock(trigger);
-                }
-            }
-            action => {
-                self.power.request(
-                    action,
-                    &mut login_session::Live::of(self.login_session.as_ref()),
-                );
-                host::request_repaint();
-            }
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn run_power(&mut self, locked: bool) {
-        let request = be_host_base::watches::take_calls(be_sdk_api::requested::power).pop();
-        if let Some(action) = request
-            && self
-                .published_power
-                .is_some_and(|power| power.allows(action))
-        {
-            self.request_power(action, login_session::Trigger::Menu);
-        }
-        for answer in be_host_base::watches::take_calls(be_sdk_api::requested::ending_answer) {
-            self.power.answer(answer);
-        }
-        let mut availability = self.power.availability();
-        availability.lock = !locked;
-        if self.published_power != Some(availability) {
-            self.published_power = Some(availability);
-            be_host_base::watches::publish::<be_sdk_api::PowerWatch>(&availability);
-        }
-        self.power
-            .frame(&mut login_session::Live::of(self.login_session.as_ref()));
-    }
-
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn hear_handoffs(&mut self, instance: instance::Instance) {
-        let (mailbox, post) = desk().mailbox(Self::handed_over);
-        self._handoffs = Some(mailbox);
-        instance.serve(move |handoff| post.send(handoff));
-    }
-
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn handed_over(&mut self, handoff: instance::Handoff) {
-        if handoff.dev_workspace {
-            self.open_dev_workspace(None, None);
-        }
-        host::raise_window();
-        host::request_repaint();
-    }
-
-    #[cfg(target_os = "linux")]
-    fn logind_heard(&mut self, event: login_session::LogindEvent) {
-        if let (Some(login_session), Some(lock)) = (&mut self.login_session, &mut self.screen_lock)
-        {
-            login_session.heard(event, lock, &mut self.power);
-        }
-        host::request_repaint();
-    }
-
-    #[cfg(target_os = "linux")]
-    fn run_screen_lock(&mut self) {
-        let Some(lock) = &mut self.screen_lock else {
-            // Without its lock the session still ends as it was
-            // asked to: its programs' windows closed first (`close_requested`).
-            self.power
-                .frame(&mut login_session::Live::of(self.login_session.as_ref()));
-            return;
-        };
-        lock.frame();
-        if Host::take_lock_due() {
-            lock.lock(login_session::Trigger::Idle);
-        }
-        if let Some(login_session) = &mut self.login_session {
-            login_session.frame(lock);
-        }
-        let locked = lock.locked();
-        self.run_rest(locked);
-        Host::set_locked(locked);
-        be_host_desktop::remap::set_locked(locked);
-        be_host_base::watches::publish::<be_sdk_api::ScreenLockedWatch>(&locked);
-        self.run_power(locked);
-    }
-
-    /// Tells the stack whether the device is at rest (`be_host_stack::Rest`): a login session's
-    /// person is away while its screen is locked or its screens are off for want of input, and
-    /// its power is UPower's, told as it changes. A windowed host tells nothing, so that work
-    /// waits on the stack's own idleness there.
-    #[cfg(target_os = "linux")]
-    fn run_rest(&mut self, locked: bool) {
-        if self.login_session.is_none() {
-            return;
-        }
-        let first = self.battery.is_none();
-        if first {
-            let rest = Rc::clone(&self.rest);
-            self.battery = Some(battery::Battery::start(move |on_power| {
-                let told = be_host_stack::Rest {
-                    on_power,
-                    ..rest.get()
-                };
-                rest.set(told);
-                be_host_stack::set_rest(told);
-            }));
-        }
-        let away = locked || Host::idle();
-        if first || self.rest.get().away != away {
-            let told = be_host_stack::Rest {
-                away,
-                ..self.rest.get()
-            };
-            self.rest.set(told);
-            be_host_stack::set_rest(told);
-        }
     }
 
     #[cfg(target_os = "linux")]
@@ -1321,38 +1041,6 @@ impl HostCore {
             .into_iter()
             .filter(|action| offered.allows(*action))
             .collect(),
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn run_media(&mut self) {
-        let requests = be_host_base::watches::take_calls(be_sdk_api::requested::media);
-        if self.media.is_none()
-            && (!requests.is_empty() || be_host_base::watches::watched::<be_sdk_api::MediaWatch>())
-        {
-            self.media = Some(media::Media::start());
-        }
-        let Some(media) = &mut self.media else {
-            return;
-        };
-        for request in requests {
-            media.request(request);
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn run_wifi(&mut self) {
-        let requests = be_host_base::watches::take_calls(be_sdk_api::requested::wifi);
-        if self.wifi.is_none()
-            && (!requests.is_empty() || be_host_base::watches::watched::<be_sdk_api::WifiWatch>())
-        {
-            self.wifi = Some(wifi::Wifi::start());
-        }
-        let Some(wifi) = &mut self.wifi else {
-            return;
-        };
-        for request in requests {
-            wifi.request(request);
         }
     }
 
@@ -1426,15 +1114,6 @@ impl HostCore {
         .collect()
     }
 
-    /// Whether the session is ending (be-host closing, logging out or powering off), which
-    /// waits for its programs' windows to close first.
-    fn session_ending(&self) -> bool {
-        #[cfg(target_os = "linux")]
-        return self.power.ending();
-        #[cfg(not(target_os = "linux"))]
-        false
-    }
-
     /// Signs in to the dev workspace's account: a local account, made on this device if there is
     /// none, or at `remote_url` with `token` when given (a test's server issues one per device of
     /// an account, crates/be-host-tests), and otherwise through the browser.
@@ -1501,28 +1180,6 @@ impl HostCore {
         self.discarding_unsent = None;
         self.close_discards = false;
         self.discard_answered = false;
-    }
-
-    /// Whether the window may close as far as the login session's power says: in a login
-    /// session its log out (or close) closes the session's programs first, and the window once
-    /// they did.
-    fn power_allows_close(&mut self) -> bool {
-        #[cfg(target_os = "linux")]
-        if !self
-            .power
-            .close(&mut login_session::Live::of(self.login_session.as_ref()))
-        {
-            host::request_repaint();
-            return false;
-        }
-        true
-    }
-
-    /// Holds the session open while the person is asked about changes not saved yet.
-    fn stay_open(&mut self) {
-        #[cfg(target_os = "linux")]
-        self.power.stay();
-        host::request_repaint();
     }
 
     /// Whether be-host's own UI closes now, else asks the person to discard the changes not
@@ -1608,49 +1265,6 @@ impl HostCore {
         let class = device_class();
         self.stack
             .ensure_session(class, be_host_core::root_settings::device_name(class))
-    }
-
-    /// The app and editor that show `shown`'s block in a root, and the block as it is opened:
-    /// the editor and view block its placement names, else the session's own editor for the
-    /// session's block, which it views (`view_block`), else its type's default editor. Why
-    /// not, when the block is not listed, the person may neither view nor join it, or no app
-    /// edits its type.
-    fn editor_of(
-        &self,
-        shown: &be_wasm_root_api::ShownBlock,
-    ) -> Result<
-        (
-            std::sync::Arc<be_sdk_manifest::AppManifest>,
-            Uuid,
-            editors::Opened,
-        ),
-        String,
-    > {
-        let block = Uuid::from_bytes(shown.block);
-        let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
-        // A block this account may only join opens its editor as a Join member, with no
-        // content, as under be-host's own UI (guides/blocks/hosted.md).
-        if !be_host_stack::access(block).can_join() {
-            return Err("the person may neither view nor join the block".to_owned());
-        }
-        let shell = match self.stack.showing == Some(block) {
-            true => self.stack.root_settings.session_editor(block),
-            false => None,
-        };
-        let named = shown.editor.map(Uuid::from_bytes);
-        let opened = editors::Opened {
-            id: block,
-            block_type: node.content_type,
-            view_block: match shown.view_block {
-                Some(view_block) => Some(Uuid::from_bytes(view_block)),
-                None => shell.map(|_| block),
-            },
-        };
-        let (app, editor) = self
-            .registry
-            .editor_app(opened, named.or(shell))
-            .ok_or("no app edits the block's type")?;
-        Ok((app, editor, opened))
     }
 
     fn ensure_shell(&mut self) -> Option<Uuid> {
@@ -2289,141 +1903,7 @@ impl HostCore {
     }
 
     fn frame(&mut self) {
-        if self.error.is_none()
-            && let Some(report) = panic_guard::take_previous()
-        {
-            self.crashed_before(report);
-        }
-        if self.error.is_none()
-            && let Some(report) = panic_guard::take()
-        {
-            self.crashed(report);
-        }
-        if self.error.is_none() {
-            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                self.run_frame();
-            }));
-            if caught.is_err() {
-                self.crashed(
-                    panic_guard::take().unwrap_or_else(|| "be-host stopped responding.".into()),
-                );
-            }
-        }
-        self.run_display_prompt();
-        #[cfg(target_os = "linux")]
-        self.run_screen_lock();
-    }
-
-    fn run_display_prompt(&mut self) {
-        let now = host::now();
-        let mut prompt = display::prompt(now);
-        if prompt == display::Prompt::Expired {
-            let edits = display::revert(&self.host_state, self.display.landing());
-            self.write_display(edits);
-            prompt = display::prompt(now);
-        }
-        self.display_round = match prompt {
-            display::Prompt::Asking { round, left } => {
-                host::request_repaint_after(left);
-                Some(round)
-            }
-            display::Prompt::Settled | display::Prompt::Expired => None,
-        };
-    }
-
-    /// Moves the theme setting on from the system's to light, dark and back, written to the
-    /// layer the Settings app would write it to; `sync_ui_settings` applies it as it applies
-    /// a change made there.
-    fn cycle_theme(&mut self) {
-        let setting = DisplaySettings::theme_setting();
-        let mut landing = self.display.landing();
-        let layer = setting.layer(&landing.this_device());
-        let next = match self
-            .display
-            .applied()
-            .and_then(|settings| setting.get(settings))
-        {
-            None => Some(beui::ThemeKind::Light),
-            Some(beui::ThemeKind::Light) => Some(beui::ThemeKind::Dark),
-            Some(_) => None,
-        };
-        let write = landing.write(layer, |own| setting.set(own, next));
-        self.write_display(vec![write]);
-    }
-
-    fn answer_display(&mut self, round: u64, keep: bool) {
-        let display::Prompt::Asking { round: asked, .. } = display::prompt(host::now()) else {
-            return;
-        };
-        if asked != round {
-            return;
-        }
-        let edits = match keep {
-            true => display::keep(&self.host_state, self.display.landing()),
-            false => display::revert(&self.host_state, self.display.landing()),
-        };
-        self.write_display(edits);
-        self.display_round = None;
-    }
-
-    /// Writes `writes` to the display settings: under a root, at its shell's next frame, to the
-    /// stack the root reaches (`drain_display_writes`); else to the host's own stack, applying
-    /// them at once.
-    fn write_display(&mut self, writes: DisplayWrites) {
-        match self.under_root {
-            true => {
-                self.display_writes.push(writes);
-                host::request_repaint();
-            }
-            false => self.display.commit(&self.host_state, writes),
-        }
-    }
-
-    /// Applies the writes to the display settings queued under a root (`write_display`) at
-    /// once, as the host's own stack takes them, and sends them on to `instance` too while the
-    /// root reaches the stack's instance, which holds them in the account's layers and has the
-    /// host apply what it holds (`apply-settings`): a layer with no block keeps them on the
-    /// device alone.
-    fn drain_display_writes(
-        &mut self,
-        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_root_api::SettingsWrite>)>,
-    ) {
-        for writes in std::mem::take(&mut self.display_writes) {
-            if let Some(instance) = instance.as_deref_mut() {
-                instance(be_host_core::held_settings::encode_writes(writes.clone()));
-            }
-            self.display.commit(&self.host_state, writes);
-        }
-    }
-
-    fn crashed(&mut self, report: String) {
-        let _ = self.stack.store.clear_active_account();
-        #[cfg(target_os = "linux")]
-        if self.login_session.is_some() {
-            panic_guard::persist(&report);
-            std::panic::resume_unwind(Box::new(panic_guard::summary(&report).to_owned()));
-        }
-        panic_guard::forget();
-        self.error = Some(report);
-    }
-
-    fn crashed_before(&mut self, report: String) {
-        #[cfg(target_os = "linux")]
-        if self.login_session.is_some() {
-            let summary = panic_guard::summary(&report);
-            let message = match summary.lines().skip(1).collect::<Vec<_>>().join(" ") {
-                message if message.is_empty() => summary.to_owned(),
-                message => message,
-            };
-            notices::report_with(
-                format!("The last session ended after an error: {message}"),
-                report,
-            );
-            return;
-        }
-        self.crashed(format!(
-            "be-host closed after this error the last time it ran.\n\n{report}"
-        ));
+        host_platform::guarded(self, |core| &mut core.platform, Self::run_frame);
     }
 
     fn instance_heard(&mut self, heard: be_host_runtime::Heard) {
@@ -2470,8 +1950,16 @@ impl HostCore {
         }
     }
 
+    /// A frame of the host: the platform's, with the block stack's between its beginning and
+    /// its end.
     fn run_frame(&mut self) {
-        performance::begin_frame();
+        self.platform.begin_frame();
+        self.run_stack_frame();
+        self.platform.end_frame();
+    }
+
+    /// The block stack's part of the host's frame.
+    fn run_stack_frame(&mut self) {
         // A root shows the session's block only while the organization's blocks are open: a
         // frame that returns before they are (signed out, no organization, locked, choosing a
         // session) leaves it none.
@@ -2479,17 +1967,13 @@ impl HostCore {
             self.stack.showing = None;
             self.root_session_pending = false;
         }
-        be_host_runtime::poll();
         self.watch_shell();
         self.deliver_letters();
-        #[cfg(target_os = "linux")]
-        self.run_notifications();
         if !self.under_root {
             self.warm_apps();
         }
         if !self.stack.signed_in {
             be_host_stack::stop();
-            performance::end_frame();
             return;
         }
         if self.stack.scheduled_organization_list {
@@ -2502,7 +1986,6 @@ impl HostCore {
         if self.stack.organization.is_none() {
             be_host_stack::stop();
             self.stack.load_organizations_if_needed();
-            performance::end_frame();
             return;
         }
         if self.stack.locked() {
@@ -2510,7 +1993,6 @@ impl HostCore {
             if !self.stack.organizations_loaded {
                 self.stack.load_organizations_if_needed();
             }
-            performance::end_frame();
             return;
         }
         let changes = self.stack_changes.take();
@@ -2522,7 +2004,6 @@ impl HostCore {
         self.stack.serve_open(&changes);
         // What it asked of the host in that (an organization a share link opened).
         self.hear_stack();
-        self.programs.frame();
         self.sync_be_stack();
         #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         {
@@ -2532,7 +2013,6 @@ impl HostCore {
         self.stack.load_organizations_if_needed();
         if self.stack.choosing_session {
             self.stack.ensure_settings();
-            performance::end_frame();
             return;
         }
         self.hosts.step(
@@ -2552,25 +2032,11 @@ impl HostCore {
                     .ensure_session()
                     .filter(|session| be_host_stack::node(*session).is_some());
                 self.root_session_pending = self.stack.showing.is_none();
-                // The desktop host runs under the root too (`RootShell`).
-                if self.desktop {
-                    Host::frame();
-                }
             }
-            _ => {
-                self.show_shell();
-                Host::frame();
-            }
-        }
-        #[cfg(target_os = "linux")]
-        {
-            self.take_power_request();
-            be_host_desktop::remap::frame(&self.host_state);
+            _ => self.show_shell(),
         }
         self.poll_artifacts();
         self.record_apps_in_use();
-        be_host_runtime::flush();
-        performance::end_frame();
     }
 
     fn warm_apps(&mut self) {
@@ -2632,7 +2098,7 @@ impl HostCore {
         if self.stack.account.server == ServerLocation::Local {
             platform::spawn_request(async move {
                 if !platform::keep_storage().await && tell {
-                    notices::refuse(STORAGE_NOT_KEPT.to_owned());
+                    be_host_base::notices::refuse(STORAGE_NOT_KEPT.to_owned());
                 }
             });
         }
@@ -2646,31 +2112,14 @@ impl HostCore {
     fn sync_local_settings(&mut self) {
         if self.stack.root_settings.loaded() {
             let settings = &self.stack.root_settings;
-            self.input
+            self.platform
+                .input
                 .set_layers(settings.layers(InputSettings::CONTENT_TYPE, self.stack.client));
-            self.display
+            self.platform
+                .display
                 .set_layers(settings.layers(DisplaySettings::CONTENT_TYPE, self.stack.client));
         }
-        self.input.sync(&self.host_state);
-        self.display.sync(&self.host_state);
-    }
-
-    fn sync_ui_settings(&mut self) {
-        let Some(settings) = self.display.applied() else {
-            return;
-        };
-        let shown = (
-            settings.preferences(),
-            settings.scale_percent(),
-            settings.keyboard_percent(),
-        );
-        if self.ui_settings == Some(shown) {
-            return;
-        }
-        self.ui_settings = Some(shown);
-        self.preferences = Some(shown.0);
-        self.scale = Some(settings.scale());
-        self.keyboard_share = Some(settings.keyboard_share());
+        self.platform.sync_settings();
     }
 
     fn command(&mut self, context: &beui::native::Context, command: UiCommand) {
@@ -3063,21 +2512,22 @@ impl HostCore {
         }
     }
 
+    /// Starts again on what is kept in its data directory: the platform as `Platform::restart`
+    /// starts it again, and the block stack's accounts.
     #[cfg(not(target_arch = "wasm32"))]
     fn restart(&mut self) {
         be_host_stack::stop();
-        match Self::new(Some(self.data_dir.clone())) {
+        // Restarting ends the run cleanly: the account opens again.
+        self.stack.ended_cleanly();
+        self.platform.restart();
+        let platform = std::mem::replace(
+            &mut self.platform,
+            host_platform::Platform::new(HostStateStore::placeholder()),
+        );
+        match Self::with_platform(platform) {
             Ok(mut fresh) => {
                 fresh.stack.root_settings =
                     root_settings::RootSettings::new(self.stack.root_settings.shell());
-                #[cfg(target_os = "linux")]
-                {
-                    fresh.login_session = self.login_session.take();
-                    fresh.screen_lock = self.screen_lock.take();
-                    fresh.media = self.media.take();
-                    fresh.wifi = self.wifi.take();
-                    fresh.notifications = self.notifications.take();
-                }
                 *self = fresh;
             }
             Err(error) => self.error = Some(error.to_string()),
@@ -3088,6 +2538,8 @@ impl HostCore {
     #[cfg(target_arch = "wasm32")]
     fn restart(&mut self) {
         be_host_stack::stop();
+        // Restarting ends the run cleanly: the account opens again.
+        self.stack.ended_cleanly();
         let host_state = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let accounts = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
         let workspaces = std::mem::take(&mut self.stack.workspaces);
@@ -3122,18 +2574,15 @@ impl HostCore {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn delete_client_database(&mut self) {
-        let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let _ = std::mem::replace(&mut self.stack.store, AccountStore::placeholder());
         // Each is deleted whether or not the other could be; the host starts again either way,
         // on what is left.
-        let mut failed = Vec::new();
-        for file in [host_state::HOST_STATE_FILE, host_state::ACCOUNTS_FILE] {
-            let path = self.data_dir.join(file);
-            if let Err(error) = std::fs::remove_file(&path)
-                && error.kind() != io::ErrorKind::NotFound
-            {
-                failed.push(format!("failed to delete {}: {error}", path.display()));
-            }
+        let mut failed: Vec<String> = self.platform.delete_host_state().into_iter().collect();
+        let path = self.data_dir.join(host_state::ACCOUNTS_FILE);
+        if let Err(error) = std::fs::remove_file(&path)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            failed.push(format!("failed to delete {}: {error}", path.display()));
         }
         self.restart();
         if !failed.is_empty() {

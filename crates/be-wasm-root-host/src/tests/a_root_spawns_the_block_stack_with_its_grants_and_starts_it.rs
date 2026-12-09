@@ -347,8 +347,9 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         &mut applied(ThemeKind::Light),
     );
 
-    // A live instance spawned in its place: the one before is let go of and dropped, and the
-    // new one's settings reach the host.
+    // A live instance spawned in its place: the one before stops, ending its run cleanly, is let
+    // go of and dropped, and the new one, opening the account the one before had open, has its
+    // settings reach the host.
     root.input(
         None,
         be_lib_ui_types::input::encode(&chord(RESPAWNS_STACK, Modifiers::NONE)),

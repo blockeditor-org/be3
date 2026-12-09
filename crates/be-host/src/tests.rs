@@ -1,6 +1,7 @@
 use super::*;
 #[allow(unused_imports)]
 use be_block_graph::BlockParent;
+use be_host_base::notices;
 #[allow(unused_imports)]
 use be_host_blocks::transfers::{RestoreTo, Restoring, SidebarDragSource, restore_to};
 mod a_crash_report_does_not_leave_a_dev_run_busy;
@@ -69,7 +70,7 @@ fn synced() {
 fn core() -> HostCore {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
     HostCore::with_state(
-        state,
+        host_platform::Platform::new(state),
         AccountStore::open(":memory:").expect("the accounts open"),
     )
     .expect("the app starts")
