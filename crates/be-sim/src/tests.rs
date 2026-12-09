@@ -10,6 +10,7 @@ use be_wasm_guest_host::{
 
 use super::*;
 
+mod a_guest_a_paced_guest_spawns_steps_in_the_same_rounds;
 mod guests_on_their_threads_give_the_same_trace_one_at_a_time_and_in_parallel;
 
 /// A guest that answers each frame it is handed with its name and the frame, and sometimes

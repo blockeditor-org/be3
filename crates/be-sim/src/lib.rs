@@ -88,6 +88,8 @@ struct State {
     round: u64,
     guests: Vec<Guest>,
     trace: Vec<Stepped>,
+    /// Whether `drive`'s thread is to stop.
+    stopping: bool,
 }
 
 struct Guest {
@@ -122,6 +124,7 @@ impl Rounds {
                 round: 0,
                 guests: Vec::new(),
                 trace: Vec::new(),
+                stopping: false,
             }),
             changed: Condvar::new(),
         }))
@@ -223,48 +226,50 @@ impl Rounds {
     /// `Driving` is dropped: for a spawner that waits on its guests as it would in production
     /// (be-wasm-root-host's root), rather than a test that runs each round itself.
     pub fn drive(&self) -> Driving {
-        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (rounds, stopping) = (self.clone(), Arc::clone(&stop));
+        self.0.lock().stopping = false;
+        let rounds = self.clone();
         let thread = std::thread::Builder::new()
             .name("be-sim rounds".to_owned())
-            .spawn(move || {
-                while !stopping.load(std::sync::atomic::Ordering::Acquire) {
-                    if rounds.wait_for_steps(Duration::from_millis(50)) && rounds.round().is_err() {
-                        break;
-                    }
-                }
-            })
+            .spawn(
+                move || {
+                    while rounds.wait_for_steps() && rounds.round().is_ok() {}
+                },
+            )
             .expect("the rounds' thread starts");
         Driving {
             rounds: self.clone(),
-            stop,
             thread: Some(thread),
         }
     }
 
-    /// Waits up to `timeout` for a guest to have a step to run; whether one has.
-    fn wait_for_steps(&self, timeout: Duration) -> bool {
+    /// Waits until a guest has a step to run (true) or the driving stops (false).
+    fn wait_for_steps(&self) -> bool {
         let inner = &self.0;
-        let deadline = Instant::now() + timeout;
         let mut state = inner.lock();
         loop {
+            if state.stopping {
+                return false;
+            }
             if state.guests.iter().any(Guest::ready) {
                 return true;
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return false;
-            }
-            state = inner
-                .changed
-                .wait_timeout(state, left)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
+            state = inner.wait(state);
         }
     }
 }
 
 impl Guest {
+    /// Takes what one step produced, or the end once it closed with nothing left.
+    fn take(&mut self) -> bool {
+        match self.released {
+            0 => self.closed,
+            _ => {
+                self.released -= 1;
+                true
+            }
+        }
+    }
+
     fn ready(&self) -> bool {
         self.wanted > 0 && !self.closed
     }
@@ -348,23 +353,17 @@ impl Gate for Place {
         self.with(|guest| guest.in_flight = guest.in_flight.saturating_sub(1));
     }
 
+    /// Once it closed and nothing it produced is left, the channel's end comes through, so its
+    /// spawner hears it stopped.
     fn take(&self) -> bool {
-        self.with(|guest| match guest.released {
-            0 => false,
-            _ => {
-                guest.released -= 1;
-                true
-            }
-        })
+        self.with(Guest::take)
     }
 
     fn take_within(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let mut state = self.inner.lock();
         loop {
-            let guest = &mut state.guests[self.at];
-            if guest.released > 0 {
-                guest.released -= 1;
+            if state.guests[self.at].take() {
                 return true;
             }
             let left = deadline.saturating_duration_since(Instant::now());
@@ -392,7 +391,6 @@ impl Gate for Place {
 /// Rounds running on their own thread (`Rounds::drive`), until dropped.
 pub struct Driving {
     rounds: Rounds,
-    stop: Arc<std::sync::atomic::AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -404,7 +402,7 @@ impl Driving {
 
 impl Drop for Driving {
     fn drop(&mut self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        self.rounds.0.lock().stopping = true;
         self.rounds.0.changed.notify_all();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
