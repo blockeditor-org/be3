@@ -62,6 +62,10 @@ mod statistics;
 
 use dialogs::*;
 use lock::*;
+
+/// A child that holds the keyboard, as its placer was told (`Session::follow_focus`): the
+/// root's instance and the editor placing it, and the child.
+type FocusedChild = (u64, be_sdk_api::EditorInstanceId, be_sdk_api::ChildId);
 use menu::*;
 use notices::*;
 use onboarding::*;
@@ -221,6 +225,9 @@ struct Root {
     /// The layer that had the keyboard when the root last told placers where it went
     /// (`follow_focus`).
     followed_focus: Rc<Cell<Option<LayerId>>>,
+    /// Which child each placer was last told holds the keyboard (`follow_focus`), while it
+    /// still does and nothing was pressed since.
+    focused_children: Rc<RefCell<Vec<FocusedChild>>>,
     /// The notice over the session's editor (`SessionNotice`), which beui draws, made on its
     /// first frame.
     session_notice: Rc<RefCell<Option<BeuiSurface>>>,
@@ -484,6 +491,7 @@ impl Root {
             session_rounds: Rc::default(),
             session_reload: Rc::default(),
             followed_focus: Rc::default(),
+            focused_children: Rc::default(),
             session_notice: Rc::default(),
             session_notice_shown: Rc::default(),
             waker,
@@ -2310,6 +2318,18 @@ impl input::exports::Guest for Root {
             .unwrap_or_default();
         self.heard(&routed.own);
         self.revoke_children(&routed.pressed);
+        // A press that took the keyboard tells the placers where it landed again, even in the
+        // child they were told of; one elsewhere (a dock's tab) leaves the keyboard's child
+        // untold.
+        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        if routed
+            .pressed
+            .iter()
+            .any(|pressed| !pressed.escape && Some(pressed.layer) == focused)
+        {
+            self.followed_focus.set(None);
+            self.focused_children.borrow_mut().clear();
+        }
         self.follow_focus();
         // What it asked of the dialog is done with the next frame, which this asks for.
         if self.asked.get().is_some() {

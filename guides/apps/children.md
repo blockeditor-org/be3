@@ -334,6 +334,15 @@ body or empty pane included) focuses what holds it and brings its window in
 front; `on_focus` is for anything more. A child that takes a press without the
 keyboard (one being presented) brings nothing forward.
 
+Under the root a placer hears `child-focused` (`Session::follow_focus`) when a press that
+takes the keyboard lands in its child, even the child it last heard of, and when the
+keyboard goes into another of its children, or back into one after leaving them. Layers
+coming and going inside one child (a picker its editor placed closing back to the editor)
+never tell its placer again. So each tell follows from a press or a move of the keyboard,
+and what an app does in answer to a press (opening a tab, which a dock focuses as it
+inserts it) reaches the placer after the tell, whenever each arrives: which pane ends
+focused follows the order things happened, not their timing.
+
 The other way, an editor asks that a child take the keyboard in the child's
 placement, never by a call: `ChildBlock` and `Subregion` take a `keyboard`
 count, which only grows, and each time it grows above the highest it reached
