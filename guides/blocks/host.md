@@ -876,7 +876,8 @@ index and search it locally.
   server as far as this device knows, once per head, so two devices never make
   the same merges and nothing is loaded for an index no write here moved. The
   pass also waits for the device to be at rest as the host tells it
-  (`be_host_stack::set_rest`, `Rest`): the person away and the device on mains
+  (`Lifecycle::Rest`, through `be_host_stack::lifecycle`; under a root the root relays
+  it to the stack's instance): the person away and the device on mains
   power. be-host's login session says away while its screen is locked or its
   screens are off for want of input (`DesktopHost::idle`), and reads power from
   UPower's `OnBattery` (`be_host_services::battery`); a host that

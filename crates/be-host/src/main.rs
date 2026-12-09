@@ -1904,6 +1904,10 @@ impl HostCore {
 
     fn frame(&mut self) {
         host_platform::guarded(self, |core| &mut core.platform, Self::run_frame);
+        // What the platform told of the device, to be-host's own stack.
+        for change in self.take_told() {
+            be_host_stack::lifecycle(change);
+        }
     }
 
     fn instance_heard(&mut self, heard: be_host_runtime::Heard) {

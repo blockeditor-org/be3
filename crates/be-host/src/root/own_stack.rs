@@ -108,6 +108,12 @@ impl RootShell {
     pub(super) fn unsaved_here() -> bool {
         be_host_stack::flush() != 0
     }
+
+    /// be-host's own stack hears what happened to the app itself: the root reaching it tells it
+    /// nothing (`Reach::lifecycle`).
+    pub(super) fn stack_lifecycle(change: be_wasm_root_api::Lifecycle) {
+        be_host_stack::lifecycle(change);
+    }
 }
 
 impl crate::HostCore {

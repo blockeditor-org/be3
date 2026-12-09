@@ -16,6 +16,7 @@ use be_host_base::{host, host_state, panic_guard};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
+use be_wasm_root_api::Lifecycle;
 use host_state::HostStateStore;
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -84,10 +85,15 @@ pub(crate) struct Platform {
     /// UPower's word on mains power, for a login session's `rest` (`run_rest`).
     #[cfg(target_os = "linux")]
     pub(crate) battery: Option<battery::Battery>,
-    /// What a login session last told the stack of the device (`be_host_stack::set_rest`): not
-    /// on power until UPower answers, which it does at once when it is not there.
+    /// What a login session last told the stack of the device (`Lifecycle::Rest`), whether the
+    /// person is away and whether it runs on mains power: not on power until UPower answers,
+    /// which it does at once when it is not there.
     #[cfg(target_os = "linux")]
-    pub(crate) rest: Rc<std::cell::Cell<be_host_stack::Rest>>,
+    rest: Rc<std::cell::Cell<(bool, bool)>>,
+    /// What the platform told of the device (its rest) since its holder last passed it on to
+    /// the block stack it runs (`take_told`): be-host's own, or the instance the root reaches.
+    #[cfg(target_os = "linux")]
+    told: Rc<std::cell::RefCell<Vec<Lifecycle>>>,
     /// Whether a be-host started after this one asked it to open the dev workspace, which
     /// be-host's own UI does in its next frame.
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -138,10 +144,9 @@ impl Platform {
             #[cfg(target_os = "linux")]
             battery: None,
             #[cfg(target_os = "linux")]
-            rest: Rc::new(std::cell::Cell::new(be_host_stack::Rest {
-                away: false,
-                on_power: false,
-            })),
+            rest: Rc::default(),
+            #[cfg(target_os = "linux")]
+            told: Rc::default(),
             #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
             dev_workspace_handed: false,
         }
@@ -413,7 +418,7 @@ impl Platform {
         self.run_power(locked);
     }
 
-    /// Tells the stack whether the device is at rest (`be_host_stack::Rest`): a login session's
+    /// Tells the stack whether the device is at rest (`Lifecycle::Rest`, through `take_told`): a login session's
     /// person is away while its screen is locked or its screens are off for want of input, and
     /// its power is UPower's, told as it changes. A windowed host tells nothing, so that work
     /// waits on the stack's own idleness there.
@@ -424,25 +429,31 @@ impl Platform {
         }
         let first = self.battery.is_none();
         if first {
-            let rest = Rc::clone(&self.rest);
+            let (rest, told) = (Rc::clone(&self.rest), Rc::clone(&self.told));
             self.battery = Some(battery::Battery::start(move |on_power| {
-                let told = be_host_stack::Rest {
-                    on_power,
-                    ..rest.get()
-                };
-                rest.set(told);
-                be_host_stack::set_rest(told);
+                let (away, _) = rest.get();
+                rest.set((away, on_power));
+                told.borrow_mut().push(Lifecycle::Rest { away, on_power });
+                host::request_repaint();
             }));
         }
         let away = locked || Host::idle();
-        if first || self.rest.get().away != away {
-            let told = be_host_stack::Rest {
-                away,
-                ..self.rest.get()
-            };
-            self.rest.set(told);
-            be_host_stack::set_rest(told);
+        let (was_away, on_power) = self.rest.get();
+        if first || was_away != away {
+            self.rest.set((away, on_power));
+            self.told
+                .borrow_mut()
+                .push(Lifecycle::Rest { away, on_power });
         }
+    }
+
+    /// What the platform told of the device since this was last asked, oldest first, for its
+    /// holder to tell the block stack it runs.
+    pub(crate) fn take_told(&mut self) -> Vec<Lifecycle> {
+        #[cfg(target_os = "linux")]
+        return self.told.take();
+        #[cfg(not(target_os = "linux"))]
+        Vec::new()
     }
 
     #[cfg(target_os = "linux")]

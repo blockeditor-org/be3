@@ -271,6 +271,11 @@ enum Lifecycle
   2 Foreground
   3 Hurried
   4 Unhurried
+  5 Rest
+
+struct Lifecycle#Rest
+  1 away
+  2 on_power
 
 enum MemberRole
   1 Administrator

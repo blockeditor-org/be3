@@ -1,6 +1,5 @@
 # A deterministic test host
 
-Depends on: plans/host_as_platform_adapter.md step 4 for `HostTest` in process (step 11 here).
 
 Two things, the first useful without the second:
 
@@ -81,7 +80,7 @@ What stays outside the executor:
   revisions, trees, summaries read again) count as out of step, not busy; `synced` stays a question the stack answers. A push
   stays `wait TEXT`.
 - **Native work be-host still does itself** until plans/host_as_platform_adapter.md moves it into
-  guests: the block stack until its step 4, its own UI until step 16. Their lists stay until
+  guests: the block stack on the page until its step 6, its own UI until step 16. Their lists stay until
   then. A native service the root calls is covered already: the root's op to it is open.
 - **What comes from outside the process:** Wayland and X11 programs, the OS. `pause` before a
   `shot`, as now.
@@ -242,7 +241,6 @@ the stack's instance and a type module in rounds, with no shell).
 ## Steps
 
 11. **`HostTest` in process.**
-    Depends on: plans/host_as_platform_adapter.md step 4.
     `HostTest` sends its commands (`driven().request`) to a `Stepped<RootShell>` in process
     rather than over drive's socket, for every host test that needs no GPU, `shot` or desktop.
     Done when: the two tests in plans/backlog.md item 60 pass in process 200 times under `stress`

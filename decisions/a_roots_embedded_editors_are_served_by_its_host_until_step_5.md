@@ -16,7 +16,7 @@ app's manifest's rules, as a `Runtime` serves an app of its own. Its connection 
 be-wasm-ops' `RELAYED_BIT`, so they never meet the root's own ops on the same app. The root
 therefore routes by op id alone (be-sdk-app-host's `Wire::take_forwarded` and
 `Wire::relay_forwarded`). The switch and `Reach::Host`'s removal delete the host's end
-(plans/host_as_platform_adapter.md, steps 4 and 8).
+(plans/host_as_platform_adapter.md: the switch natively, done, and steps 6 and 8).
 
 ## Why
 

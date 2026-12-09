@@ -147,7 +147,8 @@ mock does not signal properties it sets, so call its `EmitSignal` after flipping
 
 `src/battery.rs` follows UPower's `OnBattery` on the system bus (its `PropertiesChanged`) and
 reports whether the device is on mains power. It is no watch: be-host's login session starts it
-and hands each answer to the block stack (`be_host_stack::set_rest`; the person is away while the
-screen is locked or the screens are off), whose search index compacts only at rest
+and hands each answer to the block stack as a `Lifecycle::Rest` (`Platform::run_rest`; the person is
+away while the screen is locked or the screens are off): be-host's own stack, or under a root the
+stack's instance, which the root tells (`host.lifecycle`), whose search index compacts only at rest
 (guides/blocks/host.md, Search). The session counts as on battery until the first answer; with no
 system bus or no UPower that answer is "on power", at once.
