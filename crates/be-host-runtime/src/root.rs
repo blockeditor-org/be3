@@ -79,7 +79,8 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
         crate::staged_app(app, &manifest.entry_point)?.load(&host.with_clock(clock.clone()))?;
     let mut root =
         be_wasm_root_host::Root::start(module, Box::new(crate::staged_app), start.display, clock)?
-            .with_fonts(root_fonts());
+            .with_fonts(root_fonts())
+            .with_fallbacks(crate::fonts::root_fallbacks);
     if let Some(stack_start) = start.stack_start {
         root = root.with_stack_start(stack_start);
     }
