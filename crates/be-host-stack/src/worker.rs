@@ -6432,7 +6432,10 @@ fn note_signed_out(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
             _
         )
     ) {
-        shared.lock().unwrap_or_else(PoisonError::into_inner).signed_out = true;
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .signed_out = true;
     }
 }
 
