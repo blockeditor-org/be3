@@ -562,7 +562,7 @@ impl Root {
             return;
         };
         let shown =
-            be_sdk_root::stack::reach().show_panel(instance, editor, be_wasm_ops::encode(&panel));
+            be_sdk_root::stack::reached(|stack| stack.show_panel(instance, editor, be_wasm_ops::encode(&panel)));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = shown.await;

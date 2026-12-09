@@ -187,7 +187,7 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
     };
     let wake = std::rc::Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
-        let app = crate::stack::reach().editor_of(shown.clone()).await;
+        let app = crate::stack::reached(|stack| stack.editor_of(shown.clone())).await;
         let app = match app {
             Ok(Ok(app)) => app,
             Ok(Err(why)) => return fail(&editor, why, &wake),
@@ -204,7 +204,7 @@ pub(super) fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Durati
             return wake();
         }
         let image = next_image(placer);
-        let answer = crate::stack::reach().thumbnail(placer, block, image).await;
+        let answer = crate::stack::reached(|stack| stack.thumbnail(placer, block, image)).await;
         // The host offered a kept one as it answered: the placer holds it until no child of it
         // names it (`pictures`).
         if let Ok(ThumbnailAnswer::Kept(kept)) = &answer {
@@ -312,7 +312,7 @@ fn go_live(child: &Child, spawning: &Spawning, now: Duration) {
     };
     let wake = std::rc::Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
-        match crate::stack::reach().editor_of(shown.clone()).await {
+        match crate::stack::reached(|stack| stack.editor_of(shown.clone())).await {
             Ok(Ok(app)) => live(app, shown, &with, &editor, &wake).await,
             Ok(Err(why)) => fail(&editor, why, &wake),
             Err(error) => fail(
@@ -510,7 +510,7 @@ fn keep(editor: Weak<Editor>, keep: Keep, wake: std::rc::Rc<dyn Fn()>) {
     be_wasm_ops::guest::spawn(async move {
         let image = next_image(keep.placer);
         let placer = keep.placer;
-        let kept = crate::stack::reach().keep_thumbnail(keep, image).await;
+        let kept = crate::stack::reached(|stack| stack.keep_thumbnail(keep, image)).await;
         // The host offered it as it answered: the placer holds it until no child of it names
         // it, which is at once for one placed live meanwhile, or whose place went (`pictures`).
         if let Ok(Ok(kept)) = &kept {
