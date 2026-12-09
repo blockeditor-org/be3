@@ -307,15 +307,6 @@ Each step lands on its own.
     destroys the device (as be-wasm-gpu-host's tests do) and sees the session go on. Touches
     be-host's `src/root.rs`, be-wasm-root-host, be-wasm-sandbox-host.
 
-13. **Own-UI host tests to the root: a session's tabs on the desktop.**
-    `a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions` still runs
-    `Options::own_ui`. Under the root, a canvas opened from a desktop session's Files (Enter on its
-    row) shows as a desktop window of its own (`#desktop.windows.block.3`) over the session's,
-    rather than only as a tab of the session's editors pane, so a press on that pane's menu button
-    lands on the canvas's window and the menu lists none of the canvas's actions. Find where the
-    joined docks (be-sdk-root's `children.rs`, be-sdk-app-host's `Docks`) place a new tab of a
-    dock nested in a window the root floats, fix it there and move the test.
-
 14. **Own-UI host tests to the root: the rest.**
     The own UI's twins of root tests (`..._in_the_hosts_own_ui`,
     `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
@@ -336,7 +327,7 @@ Each step lands on its own.
     Touches be-host (`BUCK`, `src/root/page.rs`, `web-test/`), be-root, be-wasm-root-host's
     `web.rs`.
 
-16. **Delete be-host's own UI.** Depends on steps 13, 14 and 15. Delete `src/ui`,
+16. **Delete be-host's own UI.** Depends on steps 14 and 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
     `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`), the own UI's twin tests and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
