@@ -2,7 +2,8 @@ use super::*;
 
 /// A local account has no server to share through, so neither the files' section menu, a
 /// block's menu nor its tab's menu offers Share or the access it is viewed at, the files show
-/// no Shared with me, and the host menu offers no contacts or share links.
+/// no Shared with me, and the host menu offers no contacts, share links or new recovery phrase:
+/// it has no server, and its key is kept on the device.
 #[test]
 fn a_local_accounts_block_menus_offer_no_share() {
     let mut host = HostTest::start(Options::default());
@@ -23,6 +24,7 @@ fn a_local_accounts_block_menus_offer_no_share() {
     host.wait("#host.menu.status");
     host.gone("#host.menu.share-link");
     host.gone("#host.menu.contacts");
+    host.gone("#host.menu.recovery-phrase");
     host.key("Escape");
     host.gone("#host.menu.status");
     host.run(&["click", "TreeItem \"My files\"", "right"]);

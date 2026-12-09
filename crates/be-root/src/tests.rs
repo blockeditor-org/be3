@@ -92,23 +92,20 @@ fn offered() -> Vec<Option<Entry>> {
             rows.push(None);
         }
         rows.extend(view.stack.hosting.iter().chain(&view.hosting).map(|_| None));
-        rows.extend([Some(Entry::Contacts), Some(Entry::ShareLink)]);
+        if !view.stack.local {
+            rows.extend([Some(Entry::Contacts), Some(Entry::ShareLink)]);
+        }
         if view.stack.company {
             rows.push(Some(Entry::Invite));
         }
         if view.stack.administrator {
             rows.extend([Some(Entry::Members), Some(Entry::Invitations)]);
         }
-        rows.extend(
-            [
-                Entry::Agents,
-                Entry::Sessions,
-                Entry::SwitchOrganization,
-                Entry::NewRecoveryPhrase,
-                Entry::ManageAccounts,
-            ]
-            .map(Some),
-        );
+        rows.extend([Entry::Agents, Entry::Sessions, Entry::SwitchOrganization].map(Some));
+        if !view.stack.local {
+            rows.push(Some(Entry::NewRecoveryPhrase));
+        }
+        rows.push(Some(Entry::ManageAccounts));
         // The host's panels, as `HostPanel::ALL` lists them, which the session's editor shows.
         rows.extend(be_sdk_api::HostPanel::ALL.map(|_| None));
         rows
