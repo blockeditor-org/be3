@@ -11,7 +11,11 @@ be-block-protocol = { path = "../be-block-protocol" }
 be-block-store = { path = "../be-block-store" }
 beui-core = { path = "../beui-core" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
+be-host = { path = "../be-host" }
 be-host-server = { path = "../be-host-server" }
+be-sim-host = { path = "../be-sim-host" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+beui = { path = "../beui" }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 uuid = { workspace = true, features = ["default", "v4"] }
 be-tool-drive = { path = "../be-tool-drive" }
