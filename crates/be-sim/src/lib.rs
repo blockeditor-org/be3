@@ -6,10 +6,10 @@
 //! A guest's step depends only on its state and what it was handed, so a round's outcome is the
 //! same however its threads raced, and one at a time or in parallel give the same trace.
 //!
-//! Only the canonical schedule is built: every guest with a step steps each round, none is held
-//! back (Seeds). A seeded one would hold a guest back by a hash of the seed and a stable name for
+//! The canonical schedule steps every guest with a step each round (Seeds). A seeded one holds a
+//! guest's step back a round, as a slow thread would, by a hash of the seed and a stable name for
 //! the decision (the guest's name and its step's number, `Schedule::holds`), never a draw from
-//! one stream.
+//! one stream, so a change in one guest leaves the decisions about the others as they were.
 
 use std::{
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
@@ -27,13 +27,29 @@ pub enum Schedule {
     /// Every guest with a step steps each round.
     #[default]
     Canonical,
+    /// A step waits one round when a hash of the seed, the guest's name and the step's number
+    /// says so (one in three).
+    Seeded(u64),
 }
 
 impl Schedule {
-    /// Whether the step `step` of the guest named `guest` waits a round: never, canonically.
-    pub fn holds(self, _guest: &str, _step: u64) -> bool {
+    /// Whether the step `step` of the guest named `guest` waits a round.
+    pub fn holds(self, guest: &str, step: u64) -> bool {
         match self {
             Self::Canonical => false,
+            Self::Seeded(seed) => {
+                let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+                let named = seed
+                    .to_le_bytes()
+                    .into_iter()
+                    .chain(guest.bytes())
+                    .chain(step.to_le_bytes());
+                for byte in named {
+                    hash ^= u64::from(byte);
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                hash % 3 == 0
+            }
         }
     }
 }
@@ -90,15 +106,21 @@ struct Guest {
     released: u64,
     /// Steps run, its start the first.
     steps: u64,
+    /// The step the schedule held back a round, which the next round runs.
+    held: Option<u64>,
     closed: bool,
 }
 
 impl Rounds {
     pub fn new(run: Run) -> Self {
+        Self::scheduled(run, Schedule::Canonical)
+    }
+
+    pub fn scheduled(run: Run, schedule: Schedule) -> Self {
         Self(Arc::new(Inner {
             state: Mutex::new(State {
                 run,
-                schedule: Schedule::Canonical,
+                schedule,
                 round: 0,
                 guests: Vec::new(),
                 trace: Vec::new(),
@@ -118,21 +140,29 @@ impl Rounds {
         self.0.lock().guests.iter().any(Guest::ready)
     }
 
-    /// Runs one round: every guest with a step to run (and that the schedule does not hold back)
-    /// steps once, and what each produced is released at the barrier, once every step returned.
-    /// Answers how many steps it ran.
-    pub fn round(&self) -> usize {
+    /// Runs one round: every guest with a step to run (and that the schedule does not hold back,
+    /// a step at most one round) steps once, and what each produced is released at the barrier,
+    /// once every step returned. Answers how many steps it ran, or why it gave up: a step that
+    /// ran past `STEP_TIMEOUT` of wall time, which only fails the test.
+    pub fn round(&self) -> Result<usize, String> {
         let inner = &self.0;
         let mut state = inner.lock();
         state.round += 1;
         let round = state.round;
         let schedule = state.schedule;
-        let picked: Vec<usize> = (0..state.guests.len())
-            .filter(|&at| {
-                let guest = &state.guests[at];
-                guest.ready() && !schedule.holds(&guest.name, guest.steps + 1)
-            })
-            .collect();
+        let mut picked = Vec::new();
+        for at in 0..state.guests.len() {
+            let guest = &mut state.guests[at];
+            if !guest.ready() {
+                continue;
+            }
+            let next = guest.steps + 1;
+            if guest.held != Some(next) && schedule.holds(&guest.name, next) {
+                guest.held = Some(next);
+                continue;
+            }
+            picked.push(at);
+        }
         for &at in &picked {
             let guest = &mut state.guests[at];
             guest.wanted -= 1;
@@ -156,11 +186,24 @@ impl Rounds {
                 guest.in_flight += 1;
             }
             inner.changed.notify_all();
-            while group.iter().any(|&at| {
+            let give_up = Instant::now() + be_wasm_guest_host::STEP_TIMEOUT;
+            while let Some(&at) = group.iter().find(|&&at| {
                 let guest = &state.guests[at];
                 guest.in_flight > 0 && !guest.closed
             }) {
-                state = inner.wait(state);
+                let left = give_up.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(format!(
+                        "{}'s step in round {round} ran past {} s",
+                        state.guests[at].name,
+                        be_wasm_guest_host::STEP_TIMEOUT.as_secs()
+                    ));
+                }
+                state = inner
+                    .changed
+                    .wait_timeout(state, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
             }
         }
         // The barrier: what the round's steps produced reaches their spawners, in join order.
@@ -176,7 +219,7 @@ impl Rounds {
         for wake in wakes {
             wake();
         }
-        picked.len()
+        Ok(picked.len())
     }
 
     /// Runs rounds on a thread of its own whenever a guest has a step to run, until the
@@ -187,11 +230,11 @@ impl Rounds {
         let rounds = self.clone();
         let thread = std::thread::Builder::new()
             .name("be-sim rounds".to_owned())
-            .spawn(move || {
-                while rounds.wait_for_steps() {
-                    rounds.round();
-                }
-            })
+            .spawn(
+                move || {
+                    while rounds.wait_for_steps() && rounds.round().is_ok() {}
+                },
+            )
             .expect("the rounds' thread starts");
         Driving {
             rounds: self.clone(),
@@ -245,6 +288,11 @@ impl Inner {
 }
 
 impl Pacer for Rounds {
+    fn round(&self) -> Result<bool, String> {
+        let ran = Rounds::round(self)?;
+        Ok(ran > 0 || self.wanted())
+    }
+
     fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate> {
         let mut state = self.0.lock();
         state.guests.push(Guest {
@@ -255,6 +303,7 @@ impl Pacer for Rounds {
             in_flight: 0,
             released: 0,
             steps: 0,
+            held: None,
             closed: false,
         });
         self.0.changed.notify_all();
