@@ -17,7 +17,7 @@ fn the_root_the_stack_and_its_app_give_the_same_trace_one_at_a_time_and_in_paral
     assert!(
         one_at_a_time
             .iter()
-            .any(|stepped| stepped.guest == be_sdk_root_testing::STACK_APP),
+            .any(|stepped| stepped.guest == be_sdk_root::stack::STAGED_APP),
         "the stack's instance stepped in the rounds"
     );
     for _ in 0..3 {
