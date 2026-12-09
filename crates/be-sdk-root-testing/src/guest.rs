@@ -36,7 +36,8 @@ use crate::{
     APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_STATISTICS, ORIGIN, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR,
+    OPENS_STATISTICS, ORIGIN, PICKED, PICKS_FILE, PROGRAM_EDITOR, SAVED, SAVED_FILE, SAVED_TEXT,
+    SAVES_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR,
     ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE,
     SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO,
     STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE,
@@ -500,6 +501,66 @@ impl Root {
         app.clone()
     }
 
+    /// The instance the triangle runs in, once it was spawned, for which it asks its host's file
+    /// dialogs as an editor's are asked for.
+    fn app_instance(&self) -> Option<u64> {
+        self.app.borrow().as_ref().map(Embedded::instance)
+    }
+
+    /// Asks its host to pick a file for the triangle (`PICKS_FILE`) and says what was picked
+    /// (`PICKED`).
+    fn pick_file(&self) {
+        let instance = self.app_instance();
+        be_wasm_ops::guest::spawn(async move {
+            let said = match instance {
+                None => "no app to pick for".to_owned(),
+                Some(instance) => {
+                    let filter = be_sdk_api::ops::encode(&be_lib_ui_types::FileFilter::default());
+                    let answer = host::pick_file(instance, filter).await.ok();
+                    match answer
+                        .as_deref()
+                        .and_then(be_sdk_api::ops::decode::<be_lib_ui_types::FilePick>)
+                    {
+                        Some(Ok(Some(file))) => format!("{}:{}", file.name, file.data.len()),
+                        Some(Ok(None)) => "none".to_owned(),
+                        Some(Err(why)) => why,
+                        None => "no answer".to_owned(),
+                    }
+                }
+            };
+            let _ = say(format!("{PICKED}{said}")).await;
+        });
+    }
+
+    /// Asks its host where to save `SAVED_FILE` for the triangle (`SAVES_FILE`) and says how it
+    /// went (`SAVED`).
+    fn save_file(&self) {
+        let instance = self.app_instance();
+        be_wasm_ops::guest::spawn(async move {
+            let said = match instance {
+                None => "no app to save for".to_owned(),
+                Some(instance) => {
+                    let file = be_sdk_api::ops::encode(&be_lib_ui_types::SavedFile {
+                        name: SAVED_FILE.to_owned(),
+                        mime_type: "text/plain".to_owned(),
+                        data: SAVED_TEXT.as_bytes().to_vec(),
+                    });
+                    let answer = host::save_file(instance, file).await.ok();
+                    match answer
+                        .as_deref()
+                        .and_then(be_sdk_api::ops::decode::<be_lib_ui_types::FileSave>)
+                    {
+                        Some(be_lib_ui_types::FileSave::Saved) => "saved".to_owned(),
+                        Some(be_lib_ui_types::FileSave::Cancelled) => "cancelled".to_owned(),
+                        Some(be_lib_ui_types::FileSave::Failed(why)) => why,
+                        None => "no answer".to_owned(),
+                    }
+                }
+            };
+            let _ = say(format!("{SAVED}{said}")).await;
+        });
+    }
+
     /// Hands its beui documents what landed on their surfaces: its strip of text, its toasts
     /// and its dialog. What landed on its own layer, the compositor, opens the dialog (F2,
     /// which it intercepts) or closes it (Escape, which it intercepts while the dialog is open,
@@ -542,6 +603,14 @@ impl Root {
                                 .await
                                 .expect("the stack spawned again starts");
                         });
+                        None
+                    }
+                    Some(key) if key == PICKS_FILE => {
+                        self.pick_file();
+                        None
+                    }
+                    Some(key) if key == SAVES_FILE => {
+                        self.save_file();
                         None
                     }
                     Some(key) if key == LOCKS_SESSION => {
@@ -813,7 +882,8 @@ fn invalid_tree() -> Vec<u8> {
 /// The chords the root takes ahead of the focus, while the session is not locked: F2, which
 /// opens the dialog, F3, which opens and closes the statistics panel, F4, which locks the
 /// session, F6, which starts the block stack, F7, which describes an invalid tree, F8, which
-/// loses the stack, F9, which spawns it again, and Escape while the dialog is open but the focus
+/// loses the stack, F9, which spawns it again, F10 and F12, which ask for file dialogs, and
+/// Escape while the dialog is open but the focus
 /// is outside it. With the focus in the dialog, Escape is its document's, which closes it once
 /// nothing in it (a popup) took the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
@@ -826,6 +896,8 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
         KeyChord::new(LOSES_STACK, Modifiers::NONE),
         KeyChord::new(RESPAWNS_STACK, Modifiers::NONE),
+        KeyChord::new(PICKS_FILE, Modifiers::NONE),
+        KeyChord::new(SAVES_FILE, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));

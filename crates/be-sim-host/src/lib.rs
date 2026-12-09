@@ -80,6 +80,8 @@ pub struct Seams {
     server: Server,
     rounds: Rounds,
     net: be_block_client::net::Native,
+    /// How many connections to the server the network opened.
+    connections: Arc<std::sync::atomic::AtomicUsize>,
     directory: Directory,
 }
 
@@ -102,15 +104,24 @@ impl Seams {
             Directory(std::env::temp_dir().join(format!("be-sim-host-{}", uuid::Uuid::new_v4())));
         std::fs::create_dir_all(&directory.0)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
+        let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let dial: be_block_client::Dial = {
             let server = server.clone();
-            Arc::new(move || server.connect())
+            let connections = Arc::clone(&connections);
+            Arc::new(move || {
+                let connected = server.connect();
+                if connected.is_some() {
+                    connections.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                connected
+            })
         };
         let net = be_block_client::net::Native::dialing(dial, runtime);
         Ok(Self {
             server,
             rounds,
             net,
+            connections,
             directory,
         })
     }
@@ -134,6 +145,11 @@ impl Seams {
     /// The network a root grants its instances: streams in memory to the server.
     pub fn net(&self) -> &be_block_client::net::Native {
         &self.net
+    }
+
+    /// How many connections to the server the network opened so far.
+    pub fn connections(&self) -> usize {
+        self.connections.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The server in process.

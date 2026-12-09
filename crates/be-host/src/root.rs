@@ -328,7 +328,7 @@ pub struct RootShell {
     in_step: Option<be_wasm_root_api::StackInStep>,
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`).
     #[cfg(not(target_arch = "wasm32"))]
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -604,7 +604,9 @@ impl RootShell {
     /// stack.
     #[cfg(not(target_arch = "wasm32"))]
     fn stack_start(&self) -> Option<be_wasm_root_api::StartConfig> {
-        if !spawns_stack_instance() {
+        // A dev workspace is set only for a root that spawns the instance: `run`'s, or a test's
+        // (`crate::testing`).
+        if !spawns_stack_instance() && self.dev_workspace.is_none() {
             return None;
         }
         let (build, apps) = be_host_stack::types::staged_for_instance();
@@ -1093,6 +1095,10 @@ impl beui::native::Program for RootShell {
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
         self.frame(context, time, rect);
+        // The file dialogs the root asked for in its frame open with this host frame, whose end
+        // opens them (`be_host_base::host::finish`): left for the next, nothing would say that
+        // one is owed, so a settle would answer before the dialog opened.
+        self.relay_file_dialogs();
         self.document.show(context, rect);
         if self.core.desktop {
             Host::after(context, &mut self.document);
