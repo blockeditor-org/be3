@@ -29,10 +29,15 @@ struct State {
     /// The bytes from the server held back while answers are held (`hold_answers`).
     held: watch::Sender<u64>,
     counters: Mutex<Vec<Counter>>,
+    /// Which requests end the connection they come on (`refuse`).
+    refusing: Mutex<Option<Refused>>,
     /// How long each read from the server waits before it goes on to the client
     /// (`delay_answers`).
     answer_delay: Mutex<std::time::Duration>,
 }
+
+/// The requests a test's network refuses, by method and encoded arguments (`Relay::refuse`).
+pub type Refused = std::sync::Arc<dyn Fn(be_wasm_ops::MethodId, &[u8]) -> bool + Send + Sync>;
 
 /// What a counter counts: the calls whose method and encoded arguments it matches.
 type Counter = (
@@ -85,6 +90,7 @@ impl Relay {
             heard: watch::Sender::new(0),
             held: watch::Sender::new(0),
             counters: Mutex::new(Vec::new()),
+            refusing: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
         });
         runtime.spawn(accept(listener, Arc::clone(&state)));
@@ -205,6 +211,17 @@ impl Relay {
         let _ = held.wait_for(|held| *held > bytes).await;
     }
 
+    /// Ends each connection on which a client sends a request `refused` matches, before it
+    /// reaches the server, as a network that drops it: the client's call fails as its
+    /// connection goes. `None` refuses nothing again.
+    pub fn refuse(&self, refused: Option<Refused>) {
+        *self
+            .state
+            .refusing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = refused;
+    }
+
     pub fn count(
         &self,
         counted: impl Fn(be_wasm_ops::MethodId, &[u8]) -> bool + Send + 'static,
@@ -310,7 +327,7 @@ async fn pump(
     heard: Option<&State>,
 ) {
     let mut buffer = vec![0u8; 64 * 1024];
-    let mut frames = Frames::default();
+    let mut frames = Requests::default();
     let holding = match heard {
         Some(_) => &link.holding_requests,
         None => &link.holding_answers,
@@ -399,7 +416,18 @@ async fn pump(
                 }
             }
             state.heard.send_modify(|heard| *heard += read as u64);
-            let messages = frames.messages_in(&buffer[..read]);
+            let messages = frames.heard(&buffer[..read]);
+            let refused = state
+                .refusing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(refused) = refused
+                && messages.iter().any(|(method, args)| refused(*method, args))
+            {
+                link.cut.send_replace(true);
+                return;
+            }
             if !messages.is_empty() {
                 let counters = state
                     .counters
@@ -472,14 +500,17 @@ enum Woke {
 
 const RECEIVE_BUFFER: u32 = 64 * 1024;
 
+/// The requests a client sends over a connection to be-server, read from its bytes as they come:
+/// past the WebSocket upgrade, each call a frame starts.
 #[derive(Default)]
-struct Frames {
+pub struct Requests {
     upgraded: bool,
     unread: Vec<u8>,
 }
 
-impl Frames {
-    fn messages_in(&mut self, bytes: &[u8]) -> Vec<(be_wasm_ops::MethodId, Vec<u8>)> {
+impl Requests {
+    /// The calls `bytes` complete, each its method and encoded arguments.
+    pub fn heard(&mut self, bytes: &[u8]) -> Vec<(be_wasm_ops::MethodId, Vec<u8>)> {
         self.unread.extend_from_slice(bytes);
         if !self.upgraded {
             let Some(end) = self
