@@ -275,10 +275,6 @@ Each step lands on its own.
     - Background sync has no caller until a platform schedules one.
 
 
-20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
-    and `src/root.rs`:
-   - Add a test of a program window that minimized itself coming back from its chip.
-
 23. **The root opens OS windows and offscreen windows.** The root has the host's one window today.
     `be3:root` gains window requests and reports (`WindowRequests`, `WindowReports`): the root opens
     a window per display, floats dock tabs out and lets popups escape their window, and opens

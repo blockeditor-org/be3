@@ -77,6 +77,7 @@ APPS = {
     "a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab": ["example-beui-gallery"],
     "a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck": ["infinite-canvas", "presentation", "text"],
     "a_press_outside_a_menu_and_its_submenu_closes_both_and_reaches_what_it_landed_on": ["example-block-debug", "text"],
+    "a_program_window_that_minimized_itself_comes_back_from_its_chip": ["desktop"],
     "a_programs_popup_shows_and_takes_presses_past_its_window": ["desktop"],
     "a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost": ["settings"],
     "a_root_in_place_of_the_hosts_ui_hands_its_editor_keys_presses_and_touches": ["example-triangle", "//crates/be-sdk-root-testing"],
