@@ -222,6 +222,10 @@ pub mod host {
         /// Whether the person can close the host from its menu (`close`), as
         /// they can but in a browser, which closes its tab instead.
         pub can_close: bool,
+        /// Whether the host keeps what this device holds in a browser's storage,
+        /// which clearing the site's data, or a private window, deletes: a local
+        /// account made there lives there alone.
+        pub kept_in_browser: bool,
     }
 
     /// What the person asked of the host itself, beside its block stack

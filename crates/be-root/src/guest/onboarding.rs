@@ -918,6 +918,15 @@ pub(super) fn AddAccountDialog(
 ) -> NodeId {
     let signing = create_memo(move || core.with(|view| view.stack.signing_in.clone()));
     let error = create_memo(move || core.with(|view| view.stack.account_error.clone()));
+    // Where a local account lives: on the web, only in this browser's storage, which clearing
+    // the site's data or a private window loses with no phrase to recover it (guides/hosting.md,
+    // Local accounts and the default server).
+    let kept = create_memo(move || match core.with(|view| view.kept_in_browser) {
+        true => "Your data stays in this browser only. Clearing this site's data, or a private \
+                 window, deletes the account and everything in it. You only need a display name."
+            .to_owned(),
+        false => "Your data stays on this device. You only need a display name.".to_owned(),
+    });
     let added = create_memo(move || {
         core.with(|view| {
             view.stack
@@ -1132,9 +1141,7 @@ pub(super) fn AddAccountDialog(
                         <List spacing=Space::Xl>
                             <Show value={local}>
                                 <List spacing=Space::Xl>
-                                    <Text style=TextStyle::PARAGRAPH>
-                                        "Your data stays on this device. You only need a display name."
-                                    </Text>
+                                    <Text style=TextStyle::PARAGRAPH>{kept}</Text>
                                     <List spacing=Space::Sm>
                                         <Text style=TextStyle::CAPTION>"Display name"</Text>
                                         <TextInput

@@ -320,6 +320,7 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         },
         // As be-host's own menu offers Close be-host: everywhere but a browser.
         can_close: !cfg!(target_arch = "wasm32"),
+        kept_in_browser: cfg!(target_arch = "wasm32"),
     }
 }
 
