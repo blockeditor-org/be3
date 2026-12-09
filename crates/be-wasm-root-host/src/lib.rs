@@ -1469,6 +1469,21 @@ impl<G: Inline> Core<G> {
         }
     }
 
+    /// Whether the frame being drawn passed its deadline (`pass_deadline`).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn deadline_passed(&self) -> bool {
+        self.drawing.as_ref().is_none_or(|drawing| drawing.passed)
+    }
+
+    /// Ends the frame being drawn with `why` it cannot be (`finish`), as the frame's answer.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn fail_frame(&mut self, why: String) -> Result<FrameDone, String> {
+        match self.finish(Err(why)) {
+            Progress::Drawn(drawn) => drawn,
+            _ => unreachable!("finishing a frame draws it"),
+        }
+    }
+
     /// Ends the frame being drawn with `drawn`: every `deadline` call of it answers, and a root
     /// that failed draws nothing again.
     fn finish(&mut self, drawn: Result<FrameDone, String>) -> Progress {

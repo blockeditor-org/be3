@@ -699,9 +699,22 @@ impl Modules {
         self.modules[module].generation
     }
 
+    /// Resolves once a module has something for the host. Under a pacer (a test's rounds,
+    /// `be_wasm_guest_host::thread::paced`), the host steps between rounds: waiting runs one, and
+    /// resolves at once unless nothing ran and nothing is left to run.
     pub fn notified(&self) -> impl Future<Output = ()> + 'static {
         let notify = Arc::clone(&self.notify);
-        async move { notify.notified().await }
+        #[cfg(not(target_arch = "wasm32"))]
+        let pacer = be_wasm_guest_host::thread::pacer();
+        async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(pacer) = pacer
+                && pacer.round().unwrap_or_else(|why| panic!("{why}"))
+            {
+                return;
+            }
+            notify.notified().await
+        }
     }
 
     pub async fn ready(&mut self) {

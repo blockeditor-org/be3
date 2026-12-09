@@ -57,7 +57,7 @@ fn a_guest_a_paced_guest_spawns_steps_in_the_same_rounds() {
     });
     let mut heard = Vec::new();
     for round in 0..8 {
-        rounds.round();
+        rounds.round().expect("the round runs");
         assert_eq!(parent.poll(), None);
         heard.extend(parent.take_received());
         assert_eq!(parent.queue(vec![format!("{round}").into_bytes()]), None);
