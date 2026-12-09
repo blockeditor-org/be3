@@ -874,11 +874,6 @@ pub mod frames {
         /// name) asks it to: the root then answers it (`frame-done`'s
         /// `accessibility`), and asks the apps it embeds to describe theirs.
         pub describe: bool,
-        /// Whether the root's shell, the session's own editor, said it lays out
-        /// as on a phone (`set-phone-layout`): the root tells every app it
-        /// embeds with its frame (`frame-spec.phone`), as be-host tells its
-        /// own.
-        pub phone: bool,
         /// The staged app (by its id) whose instances' frames the root takes
         /// in nothing of, counting them settled, until this names it no longer,
         /// then all of it in order: as though it were slow to answer

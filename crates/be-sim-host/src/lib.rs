@@ -166,7 +166,6 @@ impl SimHost {
                 preferences: Default::default(),
                 window: WINDOW,
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: true,

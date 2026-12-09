@@ -1210,6 +1210,8 @@ pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + '
             let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
             let mut seen = 0;
             let mut session_closes = None;
+            // The stack reached afresh has said nothing of its shell's layout yet.
+            crate::embedded::set_phone(false);
             loop {
                 let mut asked = reach.closing(seen);
                 let mut moved = Box::pin(changed());
@@ -1232,6 +1234,7 @@ pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + '
                     session();
                 }
                 session_closes = Some(closing.session_closes);
+                crate::embedded::set_phone(closing.phone_layout);
                 for editor in closing.editors {
                     let_go(editor.instance, editor.editor);
                 }

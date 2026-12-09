@@ -41,6 +41,7 @@ struct Closing
   1 generation
   2 session_closes
   3 editors
+  4 phone_layout
 
 struct ContactCard
   1 name

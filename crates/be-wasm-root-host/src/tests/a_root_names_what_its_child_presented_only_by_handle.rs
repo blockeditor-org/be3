@@ -12,7 +12,6 @@ fn a_root_names_what_its_child_presented_only_by_handle() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,

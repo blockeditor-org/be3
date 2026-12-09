@@ -879,6 +879,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         be_wasm_stack_api::Closing {
             generation: 0,
             session_closes: self.session_closes,
+            phone_layout: self.served.values().any(Forwarded::phone_layout),
             editors: self
                 .closing
                 .iter()

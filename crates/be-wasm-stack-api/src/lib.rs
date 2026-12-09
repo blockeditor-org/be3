@@ -1286,7 +1286,9 @@ pub mod types {
     /// What the editors the stack serves asked to close (the app protocol's
     /// `close-editor`), which the root does: the session's editor closing
     /// itself closes the host as the root's own Close does, and an editor the
-    /// shell or its placer closed goes from the place showing it.
+    /// shell or its placer closed goes from the place showing it. With it,
+    /// how the session's editor lays out, which the root tells every app it
+    /// embeds.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Closing {
@@ -1300,6 +1302,10 @@ pub mod types {
         /// the places of; each goes from here once the root closed it
         /// (`close-editor`).
         pub editors: Vec<OpenedIn>,
+        /// Whether the session's editor, the shell, said it lays out as on a
+        /// phone (`set-phone-layout`): the root tells every app it embeds
+        /// with its frame (`frame-spec.phone`), as be-host tells its own.
+        pub phone_layout: bool,
     }
 
     /// A child an editor the host opened placed (the app protocol's

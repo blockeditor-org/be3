@@ -13,7 +13,6 @@ fn a_frame_waits_for_its_child_and_shows_it() {
                     preferences: Default::default(),
                     window: window(),
                     describe: false,
-                    phone: false,
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
