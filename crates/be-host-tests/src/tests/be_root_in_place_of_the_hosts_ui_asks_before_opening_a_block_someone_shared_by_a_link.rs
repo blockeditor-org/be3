@@ -46,6 +46,8 @@ fn be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_b
     host.snapshot("be_root_asks_before_opening_a_block_someone_shared_by_a_link");
     host.key("Enter");
     host.wait("#host.share-link.opened");
+    host.crop("Dialog \"Open a share link\"");
+    host.snapshot("be_root_shows_what_a_share_link_opened");
     host.key("Escape");
     host.pause(500);
     host.gone("Dialog \"Open a share link\"");
