@@ -21,5 +21,9 @@ fn an_editor_still_places_what_its_other_views_place_once_one_is_shown_anew() {
         Some(&workspace),
         "the Files tab's view still places the file tree"
     );
-    assert_eq!(placed.placers.get(&canvas), None, "the canvas is placed no more");
+    assert_eq!(
+        placed.placers.get(&canvas),
+        None,
+        "the canvas is placed no more"
+    );
 }

@@ -233,11 +233,12 @@ APART_ENV, GROUPS = host_test_apps(APPS)
 # and runs that command many times at once, with the environment below.
 cargo_test(
     apart_env = APART_ENV,
-    groups = GROUPS,
     env = HOST_TEST_ENVIRONMENT,
+    groups = GROUPS,
     paints = True,
     run_apart = True,
-    run_env = HOST_TEST_ENVIRONMENT | {
+    run_env = HOST_TEST_ENVIRONMENT
+    | {
         "BE3_V8_FLAGS": TEST_V8_FLAGS,
         "BE_BUNDLE": "$(location :host-with-all)",
         "BE_HOST": "$(location //crates/be-host:bin)",

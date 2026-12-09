@@ -83,7 +83,11 @@ impl InProcess {
         self.request_frames(words, frames)
     }
 
-    pub(crate) fn request_within(&mut self, words: &[&str], timeout: Duration) -> Result<Reply, String> {
+    pub(crate) fn request_within(
+        &mut self,
+        words: &[&str],
+        timeout: Duration,
+    ) -> Result<Reply, String> {
         self.request_frames(words, frames(timeout))
     }
 

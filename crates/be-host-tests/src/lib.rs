@@ -377,7 +377,15 @@ impl HostTest {
         let own_ui = start.arguments.iter().any(|argument| argument == OWN_UI);
         let host = Driven::start(start)
             .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
-        Self::with_host(Host::Process(host), started, ready, space, desktop, own_ui, device)
+        Self::with_host(
+            Host::Process(host),
+            started,
+            ready,
+            space,
+            desktop,
+            own_ui,
+            device,
+        )
     }
 
     /// Starts be-host's root path in process with the dev workspace open, in place of a process
