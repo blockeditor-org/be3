@@ -36,8 +36,9 @@
 //!   screen of the view it hangs from, which takes it back once it closes; a press closes what
 //!   be-sdk-app-host's `anchored::dismissed_by_press` says (`input-batch.dismissed`), as be-host
 //!   does. While one that blocks its owner shows (`anchored-placement.blocks-owner`, a menu or a
-//!   modal dialog), the view it hangs from and every layer placed within it take no pointer and
-//!   no keyboard from a press (`Root::blocked`).
+//!   modal dialog), every layer placed within the view it hangs from takes no pointer and no
+//!   keyboard from a press, the view's own document shutting presses out itself
+//!   (`Root::blocked`).
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
 //!
@@ -581,18 +582,19 @@ impl Embedding {
 
     /// The layers in `window` a view an app anchored that blocks its owner
     /// (`anchored-placement.blocks-owner`, a menu or a modal dialog) keeps the pointer from while
-    /// it shows: the layer showing the view its chain hangs from and every layer placed within
-    /// it, any number of levels deep, as be-host's own UI covers that view and its children
-    /// while one is open. The anchored views themselves take it as ever. Taken before a press
-    /// closes the view, so the press that closes it reaches nothing under it either; nor does a
-    /// press there give them the keyboard (`Root::drew`).
+    /// it shows: every layer placed within the view its chain hangs from, any number of levels
+    /// deep, as be-host's own UI covers that view's children while one is open. The view itself
+    /// still hears presses, which its document shuts out itself, a dimmed sheet's outside press
+    /// closing it; the anchored views take them as ever. Taken before a press closes the view,
+    /// so the press that closes it reaches nothing placed under it either; nor does a press
+    /// there give those layers the keyboard (`Root::drew`).
     fn blocked(&self, window: Option<u64>) -> Vec<LayerId> {
         self.blocked_in(self.windows.layers(window))
     }
 
     /// `blocked` among the layers `drawn` of one window.
     fn blocked_in(&self, drawn: &[Layer]) -> Vec<LayerId> {
-        let mut blocked = Vec::new();
+        let mut owners = Vec::new();
         for app in &self.apps {
             for chain in anchored_chains(app.anchored()) {
                 let blocks = chain.views.iter().any(|view| {
@@ -600,17 +602,21 @@ impl Embedding {
                         && drawn.iter().any(|layer| layer.id == view.layer.id)
                 });
                 if blocks && let Some(screen) = app.screen_of(chain.editor, chain.parent) {
-                    blocked.push(app.layer_id(screen));
+                    owners.push(app.layer_id(screen));
                 }
             }
         }
+        let mut blocked: Vec<LayerId> = Vec::new();
         // Each pass takes the layers the last placed: no deeper than there are layers.
         for _ in 0..drawn.len() {
             let placed: Vec<LayerId> = drawn
                 .iter()
                 .filter(|layer| {
                     !blocked.contains(&layer.id)
-                        && layer.input.placer.is_some_and(|placer| blocked.contains(&placer))
+                        && !owners.contains(&layer.id)
+                        && layer.input.placer.is_some_and(|placer| {
+                            owners.contains(&placer) || blocked.contains(&placer)
+                        })
                 })
                 .map(|layer| layer.id)
                 .collect();
