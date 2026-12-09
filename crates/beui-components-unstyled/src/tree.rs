@@ -1,3 +1,4 @@
+use be_lib_motion::Spring;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;

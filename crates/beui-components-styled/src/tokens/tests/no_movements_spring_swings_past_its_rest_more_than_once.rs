@@ -1,5 +1,5 @@
 use super::*;
-use beui_view::reactive::SpringMotion;
+use be_lib_motion::SpringMotion;
 
 /// No motion rings: let go at rest, moving away from where it rests, or thrown hard towards
 /// it, a movement's spring passes its rest at most once and lands there on the way back.

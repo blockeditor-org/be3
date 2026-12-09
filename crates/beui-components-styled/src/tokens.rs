@@ -1,5 +1,6 @@
 use beui_view::reactive::into_prop_via;
-use beui_view::reactive::{Easing, Spring};
+use be_lib_motion::Spring;
+use beui_view::reactive::Easing;
 use beui_view::types::Corners;
 use beui_view::types::{Extent, Sides};
 

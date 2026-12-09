@@ -51,7 +51,6 @@ pub mod press;
 pub mod progress;
 pub mod reorder;
 pub mod roving;
-pub mod rubber_band;
 pub mod scroll;
 pub mod scrollbar;
 pub mod search_list;

@@ -6,7 +6,7 @@ use beui_view::native_api::{build, draw_gpu};
 /// `styled::Movement::Rubber` (copied: this crate does not link styled).
 #[allow(dead_code)]
 fn plain_scroll() -> beui_components_unstyled::ScrollStyle {
-    beui_components_unstyled::ScrollStyle::new(beui_view::reactive::Spring {
+    beui_components_unstyled::ScrollStyle::new(be_lib_motion::Spring {
         stiffness: 180.0,
         damping: 26.832_815,
     })

@@ -3,6 +3,7 @@
 //! over the rows says where the gap goes (`Parting::part`), as a tree or a tile grid does
 //! for a drag the host carries. `Reorder` is built on it.
 
+use be_lib_motion::{Spring, SpringMotion};
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::hash::Hash;

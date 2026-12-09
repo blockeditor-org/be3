@@ -9,6 +9,7 @@ name = "demo"
 path = "src/main.rs"
 
 [dependencies]
+be-lib-motion = { path = "../be-lib-motion" }
 beui = { path = "../beui" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 beui-text-editor-core = { path = "../beui-text-editor-core" }

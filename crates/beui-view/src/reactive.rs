@@ -9,8 +9,7 @@ use crate::types::{
 };
 
 pub use crate::animation::{
-    Animation, AnimationFrame, Easing, Fling, Motion, Spring, SpringMotion, Velocity,
-    create_animation, motion, tween,
+    Animation, AnimationFrame, Easing, Fling, Motion, Velocity, create_animation, motion, tween,
 };
 pub use crate::colors::{color_scheme, define_colors, resolve_color};
 pub use crate::component_ref::ComponentRef;

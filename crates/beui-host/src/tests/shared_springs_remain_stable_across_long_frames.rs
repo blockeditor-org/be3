@@ -1,4 +1,6 @@
-use crate::reactive::{Easing, Spring, SpringMotion, tween};
+use be_lib_motion::{Spring, SpringMotion};
+
+use crate::reactive::{Easing, tween};
 
 /// A spring moves the same whatever the frame rate, passing its rest within a step included:
 /// one long step lands where many short ones do.

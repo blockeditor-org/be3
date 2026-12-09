@@ -3,7 +3,8 @@ use std::cell::Cell;
 use beui_view::measure::{measure, scrolled_by};
 use beui_view::primitives::Frame;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, Measured, Pos2, Spring, SpringMotion, Vec2};
+use be_lib_motion::{Spring, SpringMotion};
+use beui_view::types::{Direction, Measured, Pos2, Vec2};
 
 /// Where a held glide is drawn: its resting top-left corner at `at`, in window
 /// coordinates, moved along one axis only if `along` is given.

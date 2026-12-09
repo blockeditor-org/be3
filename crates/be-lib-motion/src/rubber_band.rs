@@ -2,16 +2,16 @@
 mod tests;
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use std::time::Duration;
 
-use beui_view::types::{Pos2, Vec2, vec2};
+use be_lib_geometry::{Pos2, Vec2, vec2};
+
+use crate::Spring;
 
 const RUBBER_BAND_FACTOR: f32 = 0.55;
 const VELOCITY_WINDOW: f32 = 0.08;
 const GLIDE_FRICTION: f32 = 9.0;
 pub const MINIMUM_VELOCITY: f32 = 5.0;
-
-pub use beui_view::reactive::Spring;
 
 fn reach(dimension: f32) -> f32 {
     dimension.max(1.0) * RUBBER_BAND_FACTOR
@@ -67,12 +67,14 @@ pub fn bounce(stretch: &mut f32, velocity: &mut f32, elapsed: f32, spring: Sprin
     0.0
 }
 
+/// A rubber band a dragged thing is pulled past its limit on, which springs it back once let
+/// go. Its times are on the caller's clock: a `Duration` from any start the caller keeps.
 pub struct Band {
     pub offset: Vec2,
     velocity: Vec2,
     held: bool,
-    stepped: Instant,
-    samples: VecDeque<(Instant, Pos2)>,
+    stepped: Duration,
+    samples: VecDeque<(Duration, Pos2)>,
     spring: Spring,
 }
 
@@ -82,7 +84,7 @@ impl Band {
             offset: Vec2::ZERO,
             velocity: Vec2::ZERO,
             held: false,
-            stepped: beui_view::reactive::now(),
+            stepped: Duration::ZERO,
             samples: VecDeque::new(),
             spring,
         }
@@ -104,7 +106,7 @@ impl Band {
         distance: Vec2,
         dimensions: Vec2,
         banding: bool,
-        now: Instant,
+        now: Duration,
     ) {
         self.offset = match banding {
             true => vec2(
@@ -118,13 +120,13 @@ impl Band {
             && self
                 .samples
                 .front()
-                .is_some_and(|(when, _)| now.duration_since(*when).as_secs_f32() > VELOCITY_WINDOW)
+                .is_some_and(|(when, _)| now.saturating_sub(*when).as_secs_f32() > VELOCITY_WINDOW)
         {
             self.samples.pop_front();
         }
     }
 
-    pub fn release(&mut self, now: Instant) {
+    pub fn release(&mut self, now: Duration) {
         self.held = false;
         self.stepped = now;
         self.velocity = match self.offset == Vec2::ZERO {
@@ -134,15 +136,15 @@ impl Band {
         self.samples.clear();
     }
 
-    fn measured_velocity(&self, now: Instant) -> Vec2 {
+    fn measured_velocity(&self, now: Duration) -> Vec2 {
         let (Some((first, from)), Some((last, to))) = (self.samples.front(), self.samples.back())
         else {
             return Vec2::ZERO;
         };
-        if now.duration_since(*last).as_secs_f32() > VELOCITY_WINDOW {
+        if now.saturating_sub(*last).as_secs_f32() > VELOCITY_WINDOW {
             return Vec2::ZERO;
         }
-        let elapsed = last.duration_since(*first).as_secs_f32();
+        let elapsed = last.saturating_sub(*first).as_secs_f32();
         if elapsed <= f32::EPSILON {
             return Vec2::ZERO;
         }
@@ -160,7 +162,7 @@ impl Band {
 
     pub fn step(
         &mut self,
-        now: Instant,
+        now: Duration,
         position: &mut Pos2,
         limit: impl Fn(Pos2) -> Pos2,
         banding: bool,
@@ -168,7 +170,7 @@ impl Band {
         if !self.moving() {
             return false;
         }
-        let elapsed = now.duration_since(self.stepped).as_secs_f32();
+        let elapsed = now.saturating_sub(self.stepped).as_secs_f32();
         self.stepped = now;
         let mut raw = *position;
         for (offset, velocity, raw) in [
