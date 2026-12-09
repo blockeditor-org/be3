@@ -88,8 +88,8 @@ struct State {
     round: u64,
     guests: Vec<Guest>,
     trace: Vec<Stepped>,
-    /// Whether `drive`'s thread is to stop.
-    stopping: bool,
+    /// Whether a round is running: rounds run one at a time, on the spawner's thread.
+    rounding: bool,
 }
 
 struct Guest {
@@ -124,7 +124,7 @@ impl Rounds {
                 round: 0,
                 guests: Vec::new(),
                 trace: Vec::new(),
-                stopping: false,
+                rounding: false,
             }),
             changed: Condvar::new(),
         }))
@@ -144,7 +144,26 @@ impl Rounds {
     /// a step at most one round) steps once, and what each produced is released at the barrier,
     /// once every step returned. Answers how many steps it ran, or why it gave up: a step that
     /// ran past `STEP_TIMEOUT` of wall time, which only fails the test.
+    /// Rounds run one at a time, from the spawner's thread: a second caller while one runs (a
+    /// guest's own thread among them, which the round would wait on) is refused.
     pub fn round(&self) -> Result<usize, String> {
+        {
+            let mut state = self.0.lock();
+            if state.rounding {
+                return Err(
+                    "a round is already running: rounds run one at a time, from the spawner's \
+                     thread, never from a guest's"
+                        .to_owned(),
+                );
+            }
+            state.rounding = true;
+        }
+        let ran = self.run_round();
+        self.0.lock().rounding = false;
+        ran
+    }
+
+    fn run_round(&self) -> Result<usize, String> {
         let inner = &self.0;
         let mut state = inner.lock();
         state.round += 1;
@@ -221,41 +240,6 @@ impl Rounds {
         }
         Ok(picked.len())
     }
-
-    /// Runs rounds on a thread of its own whenever a guest has a step to run, until the
-    /// `Driving` is dropped: for a spawner that waits on its guests as it would in production
-    /// (be-wasm-root-host's root), rather than a test that runs each round itself.
-    pub fn drive(&self) -> Driving {
-        self.0.lock().stopping = false;
-        let rounds = self.clone();
-        let thread = std::thread::Builder::new()
-            .name("be-sim rounds".to_owned())
-            .spawn(
-                move || {
-                    while rounds.wait_for_steps() && rounds.round().is_ok() {}
-                },
-            )
-            .expect("the rounds' thread starts");
-        Driving {
-            rounds: self.clone(),
-            thread: Some(thread),
-        }
-    }
-
-    /// Waits until a guest has a step to run (true) or the driving stops (false).
-    fn wait_for_steps(&self) -> bool {
-        let inner = &self.0;
-        let mut state = inner.lock();
-        loop {
-            if state.stopping {
-                return false;
-            }
-            if state.guests.iter().any(Guest::ready) {
-                return true;
-            }
-            state = inner.wait(state);
-        }
-    }
 }
 
 impl Guest {
@@ -330,8 +314,15 @@ impl Place {
 }
 
 impl Gate for Place {
+    /// Wakes its spawner too, as a step its own host asked for (`HostSteps`) is one only the
+    /// spawner's next round runs.
     fn wanted(&self) {
-        self.with(|guest| guest.wanted += 1);
+        let wake = self.with(|guest| {
+            guest.wanted += 1;
+            Arc::clone(&guest.released_wake)
+        });
+        be_wasm_guest_host::bell::ring();
+        wake();
     }
 
     fn enter(&self) {
@@ -385,28 +376,6 @@ impl Gate for Place {
             guest.wanted = 0;
             guest.in_flight = 0;
         });
-    }
-}
-
-/// Rounds running on their own thread (`Rounds::drive`), until dropped.
-pub struct Driving {
-    rounds: Rounds,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Driving {
-    pub fn rounds(&self) -> &Rounds {
-        &self.rounds
-    }
-}
-
-impl Drop for Driving {
-    fn drop(&mut self) {
-        self.rounds.0.lock().stopping = true;
-        self.rounds.0.changed.notify_all();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
