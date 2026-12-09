@@ -1,7 +1,8 @@
 use super::*;
 
 #[test]
-fn be_root_in_place_of_the_hosts_ui_warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase() {
+fn be_root_in_place_of_the_hosts_ui_warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase()
+ {
     // A member the server added, whom no invitation signed in, cannot verify the
     // organization's escrow key, which the host menu says. Its New recovery phrase asks the
     // block stack for one; while the accounts show, no menu does.

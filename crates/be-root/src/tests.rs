@@ -361,4 +361,3 @@ fn taken(root: &mut Root) -> Vec<Asked> {
     let host = root.take_host_commands().into_iter().map(Asked::Host);
     core.chain(host).collect()
 }
-
