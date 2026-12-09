@@ -598,6 +598,11 @@ impl RootShell {
         self.clock_held = context.clock_stopped().then(|| context.now());
         self.held = context.drive().held();
         root.hold_clock(self.clock_held);
+        // Their wall clock, which commits are stamped with, is the host's while a test pins it.
+        #[cfg(not(target_arch = "wasm32"))]
+        root.pin_wall_clock(
+            beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
+        );
         // The host's writes to the settings it applies itself go to the stack the root reaches:
         // its instance's through the root (`settings-writes`), else the host's own.
         let reaches_instance = self

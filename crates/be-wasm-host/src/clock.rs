@@ -48,6 +48,9 @@ struct Timers {
     running: bool,
     /// How many of `due` were canceled since it was last compacted (`cancel`).
     canceled: usize,
+    /// Where its host's wall clock stood, since the epoch, when the clock read the first
+    /// number, while the host pins it (`pin_wall`).
+    wall: Option<(u64, Duration)>,
 }
 
 struct Due {
@@ -133,6 +136,24 @@ impl Clock {
         for fire in fired {
             fire();
         }
+    }
+
+    /// Has the wall clock WASI reads to its instances follow `wall`, the host's wall clock while
+    /// a test pins it (drive's headless host), running on from there as this clock moves;
+    /// `None` lets it read the system's again. A block stack an instance runs stamps its
+    /// commits with it, which a server on the test's clock would refuse from the system's.
+    pub fn pin_wall(&self, wall: Option<Duration>) {
+        let mut timers = self.lock();
+        timers.wall = wall.map(|wall| (timers.now(), wall));
+    }
+
+    /// Where the wall clock stands, in nanoseconds since the epoch, while its host pins it
+    /// (`pin_wall`).
+    pub(crate) fn wall(&self) -> Option<u64> {
+        let mut timers = self.lock();
+        let (at, wall) = timers.wall?;
+        let since = timers.now().saturating_sub(at);
+        Some(u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX).saturating_add(since))
     }
 
     /// The instant the monotonic clock WASI reads to guests counts its nanoseconds from.
