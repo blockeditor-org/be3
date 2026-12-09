@@ -310,8 +310,9 @@ impl ServingHost for InstanceHost {
         String::new()
     }
 
+    /// Its editors run in the root, which draws the one palette (`root.palette`).
     fn host_draws_palette(&self) -> bool {
-        false
+        true
     }
 
     fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere {
