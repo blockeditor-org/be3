@@ -2884,6 +2884,7 @@ dependencies = [
  "be-block-protocol",
  "be-host-runtime",
  "be-host-server",
+ "be-host-stack",
  "be-lib-ui-types",
  "be-sdk-root",
  "be-sdk-root-testing",
