@@ -37,7 +37,10 @@ pub(crate) struct DockedTabs {
     revision: OwnedTrigger,
     slot: RefCell<Option<DockHostSlot>>,
     bars: RefCell<Option<Rc<dyn DockHostLink>>>,
-    kept: Rc<Cell<bool>>,
+    /// Whether the editor's dock kept itself in the frame (`saved::keeper`): it has one, so its
+    /// frame is built again as the host docks or undocks it (`key`). A dock shown only after the
+    /// frame was first built (its block loading) says so then, which `key` hears.
+    kept: OwnedSignal<bool>,
     built: Cell<Option<bool>>,
     asking: OwnedSignal<Option<TabId>>,
     windows: RefCell<HashMap<u64, beui::WindowId>>,
@@ -52,7 +55,7 @@ impl Default for DockedTabs {
             revision: OwnedTrigger::new(),
             slot: RefCell::default(),
             bars: RefCell::default(),
-            kept: Rc::default(),
+            kept: OwnedSignal::new(false),
             built: Cell::new(None),
             asking: OwnedSignal::new(None),
             windows: RefCell::default(),
@@ -75,7 +78,7 @@ impl DockedTabs {
         host: &EditorHost,
         editor: Editor,
     ) {
-        provide_context(saved::keeper(host.clone(), editor, Rc::clone(&self.kept)));
+        provide_context(saved::keeper(host.clone(), editor, self.kept.handle()));
         beui::dock::provide_dock_chrome(editor.chrome_shown());
         self.built.set(Some(docked));
         match docked {

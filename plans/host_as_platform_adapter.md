@@ -347,12 +347,7 @@ Each step lands on its own.
     decisions/host_startup_overlaps_app_loading.md (with step 25). Touches be-host, be-host-tests,
     be-root, be-sdk-shell.
 
-17. **Children under the root.** In three parts, each an agent session of its own.
-
-   17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
-   be-host-blocks' `forwarded.rs`:
-   - An editor first laid out undocked and later moved into a dock tab's body keeps its undocked
-     frame (be-sdk-beui's `DockedTabs::key`), under the own UI too.
+17. **Children under the root.** In two parts, each an agent session of its own.
 
    17c. **The apps the children share, and their tests.** be-sdk-root's `children.rs` (`Pool`)
    and be-root's `guest/session.rs`:
