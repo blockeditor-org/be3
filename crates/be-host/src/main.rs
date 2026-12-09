@@ -433,6 +433,9 @@ struct Shell {
     /// Whether the last frame was hurried (`Drive::hurried`), which `busy` needs: only then
     /// does the host seal what its blocks owe at once.
     hurried: bool,
+    /// Whether a driver holds the device's storage (`drive store hold`), as the stack was last
+    /// told (`Lifecycle::SavesHeld`).
+    saves_held: bool,
 }
 
 impl Shell {
@@ -474,6 +477,7 @@ impl Shell {
             view: view.expect("the view store is created while the document is built"),
             core,
             hurried: false,
+            saves_held: false,
         }
     }
 }
@@ -506,6 +510,10 @@ impl beui::native::Program for Shell {
         self.hurried = context.drive().hurried();
         if self.hurried {
             be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+        }
+        let held = context.drive().store_held();
+        if std::mem::replace(&mut self.saves_held, held) != held {
+            be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::SavesHeld(held));
         }
         if context.input(|input| {
             input

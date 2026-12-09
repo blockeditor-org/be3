@@ -276,6 +276,7 @@ enum Lifecycle
   4 Unhurried
   5 Rest
   6 PushDevice
+  7 SavesHeld
 
 struct Lifecycle#Rest
   1 away

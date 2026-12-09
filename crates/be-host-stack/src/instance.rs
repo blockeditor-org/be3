@@ -1137,7 +1137,8 @@ impl stack::Guest for Stack {
             Lifecycle::Background
             | Lifecycle::Foreground
             | Lifecycle::Rest { .. }
-            | Lifecycle::PushDevice(_) => {}
+            | Lifecycle::PushDevice(_)
+            | Lifecycle::SavesHeld(_) => {}
         }
         crate::lifecycle(change);
         Box::pin(async {})

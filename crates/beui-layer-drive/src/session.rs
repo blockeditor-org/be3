@@ -201,10 +201,9 @@ enum Kind {
 
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
-        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "holds" | "step"
-        | "frames" | "record" | "close" | "synced" | "offline" | "network" | "lose-gpu" => {
-            Kind::Session
-        }
+        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "hold"
+        | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline" | "network"
+        | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
@@ -1516,6 +1515,20 @@ impl Session {
                 };
                 frame.context.drive().set_hurried(!self.unhurried);
                 Ok(Started::Phase(Phase::Settling { before: None }))
+            }
+            "store" => {
+                let held = match argument(0)? {
+                    "hold" => true,
+                    "now" => false,
+                    other => return Err(format!("store takes hold or now, not {other}")),
+                };
+                frame.context.drive().set_store_held(held);
+                match held {
+                    // What it holds never settles: it returns at once, the next frame telling
+                    // the program.
+                    true => Ok(Started::Done(Reply::Text(String::new()))),
+                    false => Ok(Started::Phase(Phase::Settling { before: None })),
+                }
             }
             "present" => {
                 self.presents_late = match argument(0)? {

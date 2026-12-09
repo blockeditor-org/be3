@@ -3065,6 +3065,29 @@ async fn yielded() {
     .await;
 }
 
+/// Whether the device's storage is held (`Lifecycle::SavesHeld`), as a slow disk holds it: the
+/// worker takes no command in meanwhile, so what is sent it waits, unsaved (`Status::unsaved`).
+fn saves_held() -> &'static tokio::sync::watch::Sender<bool> {
+    static HELD: std::sync::OnceLock<tokio::sync::watch::Sender<bool>> = std::sync::OnceLock::new();
+    HELD.get_or_init(|| tokio::sync::watch::Sender::new(false))
+}
+
+/// Holds the device's storage, or releases it (drive's `store hold`, `store now`).
+pub(crate) fn hold_saves(held: bool) {
+    saves_held().send_replace(held);
+}
+
+/// Whether the device's storage is held now.
+pub(crate) fn saves_are_held() -> bool {
+    *saves_held().borrow()
+}
+
+/// Waits until the device's storage is not held.
+async fn saves_released() {
+    let mut held = saves_held().subscribe();
+    let _ = held.wait_for(|held| !*held).await;
+}
+
 async fn wait(
     commands: &mut Commands,
     line: &mut Line,
@@ -3078,7 +3101,12 @@ async fn wait(
     let command = std::pin::pin!(async {
         match stopping {
             true => std::future::pending().await,
-            false => match commands.recv().await {
+            false => match async {
+                saves_released().await;
+                commands.recv().await
+            }
+            .await
+            {
                 Some(command) => Woken::Command(command),
                 None => Woken::Stopped,
             },
