@@ -244,9 +244,17 @@ APPS = {
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
 }
 
+# The host tests that stay costly however they are written, which run under
+# `./scripts/verify --thorough` (guides/buck2.md, Thorough tests), with what one
+# run costs.
+THOROUGH = [
+    # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
+    "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
+]
+
 cargo_library()
 
-APART_ENV, GROUPS = host_test_apps(APPS)
+APART_ENV, GROUPS = host_test_apps(APPS, THOROUGH)
 
 # To reproduce a flake that shows only under load, run
 # `./scripts/buck run //crates/be-tool-local:bin -- stress NAME`
