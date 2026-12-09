@@ -180,7 +180,7 @@ impl Root {
         named.sort_unstable();
         named.dedup();
         if !named.is_empty() {
-            let asked = be_sdk_root::stack::reach().block_names(named.clone());
+            let asked = be_sdk_root::stack::reached(|stack| stack.block_names(named.clone()));
             let names = Rc::clone(&names);
             let waker = self.waker.clone();
             be_wasm_ops::guest::spawn(async move {
@@ -456,7 +456,7 @@ impl Root {
         }
         // The block chosen opens as the editor that asked for quick open asked to.
         if let Some(Run::Open(block)) = run {
-            let opened = be_sdk_root::stack::reach().open_block(from, block);
+            let opened = be_sdk_root::stack::reached(|stack| stack.open_block(from, block));
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = opened.await;
@@ -519,7 +519,7 @@ impl Root {
             blocks.found.borrow_mut().take();
             let stop = Rc::new(Stop::default());
             blocks.finding = Some(Rc::clone(&stop));
-            let finding = be_sdk_root::stack::reach().find_blocks(typed);
+            let finding = be_sdk_root::stack::reached(|stack| stack.find_blocks(typed));
             let found = Rc::clone(&blocks.found);
             let waker = self.waker.clone();
             be_wasm_ops::guest::spawn(async move {

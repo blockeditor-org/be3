@@ -273,16 +273,16 @@ pub const PROGRAM_EDITOR: &str = "A program the host lists";
 pub const STACK_LET_GO: &str = "stack-let-go";
 
 /// The local account the root adds through the stack once it started it, reaching the stack
-/// through the instance (`be_sdk_root::stack::Reach::Instance`): the instance keeps it in its
+/// through the instance (`be_sdk_root::stack::reach_through`): the instance keeps it in its
 /// own directory (`STACK_FILES`).
 pub const STACK_ACCOUNT: &str = "Kept by the stack";
 
 /// The page the root opens through its host, followed by the account's name, once the view the
-/// stack's instance shows (`Reach::core`) lists the account it added: what a test reads of it.
+/// stack's instance shows (`Stack::core`) lists the account it added: what a test reads of it.
 pub const CORE_SHOWS: &str = "core-shows:";
 
 /// The page the root opens through its host once a notice of the stack's instance reaches it
-/// (`Reach::notices`), and the one once that notice, dismissed, goes.
+/// (`Stack::notices`), and the one once that notice, dismissed, goes.
 pub const NOTICE_SHOWN: &str = "notice-shown";
 pub const NOTICE_GONE: &str = "notice-gone";
 

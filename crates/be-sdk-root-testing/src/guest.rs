@@ -211,19 +211,18 @@ impl Root {
                 .expect("the stack starts");
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
-            be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+            be_sdk_root::stack::reach_through(stack.clone());
             // The settings the host applies itself go between it and the instance.
             be_sdk_root::stack::relay_settings(&stack);
-            let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
+            let added = be_sdk_root::stack::reached(|stack| stack.ask_core(CoreCommand::AddAccount(
                 NewAccount::Local(STACK_ACCOUNT.to_owned()),
-            ));
+            )));
             added.await.expect("the stack takes the account");
-            // What the instance shows reaches the root (`Reach::core`): once it lists the
+            // What the instance shows reaches the root (`Stack::core`): once it lists the
             // account, the root says so through its host, which a test reads.
             let mut seen = 0;
             loop {
-                let view = be_sdk_root::stack::reach()
-                    .core(seen)
+                let view = be_sdk_root::stack::reached(|stack| stack.core(seen))
                     .await
                     .expect("the stack shows its view");
                 seen = view.generation;
@@ -237,8 +236,7 @@ impl Root {
             // stack itself, the account's secrets staying with it.
             let mut seen = 0;
             let organization = loop {
-                let view = be_sdk_root::stack::reach()
-                    .core(seen)
+                let view = be_sdk_root::stack::reached(|stack| stack.core(seen))
                     .await
                     .expect("the stack shows its view");
                 seen = view.generation;
@@ -249,14 +247,13 @@ impl Root {
                 }
             };
             let opened =
-                be_sdk_root::stack::reach().ask_core(CoreCommand::OpenOrganization(organization));
+                be_sdk_root::stack::reached(|stack| stack.ask_core(CoreCommand::OpenOrganization(organization)));
             opened.await.expect("the stack takes the command");
             // The instance makes the account's files, a device profile and a session for this
             // device, and shows the session once its stack lists the session's block.
             let mut seen = 0;
             let showing = loop {
-                let view = be_sdk_root::stack::reach()
-                    .core(seen)
+                let view = be_sdk_root::stack::reached(|stack| stack.core(seen))
                     .await
                     .expect("the stack shows its view");
                 seen = view.generation;
@@ -271,8 +268,7 @@ impl Root {
             };
             let _ = say(SESSION_SHOWN.to_owned()).await;
             // The instance names the session's block, as the graph holds it.
-            let names = be_sdk_root::stack::reach()
-                .block_names(vec![showing])
+            let names = be_sdk_root::stack::reached(|stack| stack.block_names(vec![showing]))
                 .await
                 .expect("the stack names blocks");
             if let [Some(name)] = names.as_slice() {
@@ -280,14 +276,13 @@ impl Root {
             }
 
             // A contact link on an account with no server is refused with a notice of the
-            // instance's, which reaches the root (`Reach::notices`); once dismissed, it goes.
+            // instance's, which reaches the root (`Stack::notices`); once dismissed, it goes.
             let link = Password::from("a contact link".to_owned());
-            let asked = be_sdk_root::stack::reach().ask_core(CoreCommand::OpenContactLink(link));
+            let asked = be_sdk_root::stack::reached(|stack| stack.ask_core(CoreCommand::OpenContactLink(link)));
             asked.await.expect("the stack takes the command");
             let mut seen = 0;
             let notice = loop {
-                let notices = be_sdk_root::stack::reach()
-                    .notices(seen)
+                let notices = be_sdk_root::stack::reached(|stack| stack.notices(seen))
                     .await
                     .expect("the stack shows its notices");
                 seen = notices.generation;
@@ -296,11 +291,10 @@ impl Root {
                 }
             };
             let _ = say(NOTICE_SHOWN.to_owned()).await;
-            let dismissed = be_sdk_root::stack::reach().dismiss_notice(notice.id);
+            let dismissed = be_sdk_root::stack::reached(|stack| stack.dismiss_notice(notice.id));
             dismissed.await.expect("the stack lets the notice go");
             loop {
-                let notices = be_sdk_root::stack::reach()
-                    .notices(seen)
+                let notices = be_sdk_root::stack::reached(|stack| stack.notices(seen))
                     .await
                     .expect("the stack shows its notices");
                 seen = notices.generation;
@@ -318,7 +312,7 @@ impl Root {
         let stack = be_sdk_root::stack::Stack::spawn(be_sdk_root::stack::STAGED_APP, module);
         let before = self.stack.borrow_mut().replace(stack.clone());
         *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
-        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+        be_sdk_root::stack::reach_through(stack.clone());
         be_sdk_root::stack::relay_settings(&stack);
         stack
     }

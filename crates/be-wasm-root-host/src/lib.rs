@@ -1985,12 +1985,6 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Fonts { reply } => {
                 reply.send(&mut self.connection, &self.fonts);
             }
-            host::embed::Call::BlockTypes { seen, reply } => {
-                match seen == self.block_types.generation {
-                    true => self.block_types_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.block_types),
-                }
-            }
             host::embed::Call::ProgramEditors { seen, reply } => {
                 match seen == self.program_editors.generation {
                     true => self.program_editors_watchers.push(reply),
@@ -2047,10 +2041,6 @@ impl<G: Inline> Core<G> {
                 true => self.core_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.core),
             },
-            host::embed::Call::AskCore { command, reply } => {
-                self.core_commands.push(command);
-                reply.send(&mut self.connection, &());
-            }
             host::embed::Call::AskHost { command, reply } => {
                 self.host_commands.push(command);
                 reply.send(&mut self.connection, &());
@@ -2147,12 +2137,6 @@ impl<G: Inline> Core<G> {
                     &std::mem::take(&mut self.opened_links),
                 ),
             },
-            host::embed::Call::MakeSecret { command, reply } => {
-                let id = self.next_secret;
-                self.next_secret += 1;
-                self.secret_requests.push((id, command));
-                self.secret_replies.push((id, reply));
-            }
             host::embed::Call::AnswerDisplay { round, keep, reply } => {
                 // An answer to a round no longer asked (answered, withdrawn, or one the root
                 // never saw) is dropped here, so the host hears only answers to its question.
@@ -2161,12 +2145,6 @@ impl<G: Inline> Core<G> {
                     self.display_answers.push((round, keep));
                 }
                 reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::EditorAsks { seen, reply } => {
-                match seen == self.editor_asks.generation {
-                    true => self.editor_asks_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.editor_asks),
-                }
             }
             host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
                 true => self.close_watchers.push(reply),
@@ -2180,10 +2158,6 @@ impl<G: Inline> Core<G> {
                 self.window_closes.push(window);
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::Saving { seen, reply } => match seen == self.saving.generation {
-                true => self.saving_watchers.push(reply),
-                false => reply.send(&mut self.connection, &self.saving),
-            },
             host::embed::Call::LockSession { reply } => {
                 self.lock_asked = true;
                 reply.send(&mut self.connection, &());
@@ -2201,49 +2175,6 @@ impl<G: Inline> Core<G> {
             host::embed::Call::LockPower { action, reply } => {
                 self.lock_powers.push(action);
                 reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::BlockNames { blocks, reply } => {
-                let id = self.next_editor;
-                self.next_editor += 1;
-                self.name_asks.push((id, blocks));
-                self.name_replies.push((id, reply));
-            }
-            host::embed::Call::FindBlocks { text, reply } => {
-                let id = self.next_editor;
-                self.next_editor += 1;
-                self.block_finds.push((id, text));
-                self.block_found.push((id, reply));
-            }
-            host::embed::Call::OpenBlock {
-                opener,
-                block,
-                reply,
-            } => {
-                self.block_opens.push((opener, block));
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::EditorOf { shown, reply } => {
-                let id = self.next_editor;
-                self.next_editor += 1;
-                self.editor_of_asks.push((id, shown));
-                self.editor_replies.push((id, EditorReply::Of(reply)));
-            }
-            host::embed::Call::Thumbnail {
-                placer,
-                block,
-                image,
-                reply,
-            } => {
-                let id = self.next_editor;
-                self.next_editor += 1;
-                self.thumbnail_asks.push(ThumbnailAsk {
-                    id,
-                    placer,
-                    of: ThumbnailOf::Block(block),
-                    image,
-                });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Show(reply)));
             }
             host::embed::Call::OfferThumbnail {
                 placer,
@@ -2286,137 +2217,6 @@ impl<G: Inline> Core<G> {
                 self.thumbnail_replies
                     .push((id, ThumbnailReply::Picture(reply)));
             }
-            host::embed::Call::KeepThumbnail {
-                placer,
-                instance,
-                surface,
-                width,
-                height,
-                block,
-                app,
-                source,
-                image,
-                reply,
-            } => {
-                let id = self.next_editor;
-                self.next_editor += 1;
-                self.thumbnail_keeps.push(ThumbnailKeep {
-                    id,
-                    placer,
-                    instance,
-                    surface,
-                    width,
-                    height,
-                    kept_as: Some(KeptAs {
-                        block,
-                        app: app.clone(),
-                        source: source.clone(),
-                    }),
-                    image,
-                });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Keep { reply, app, source }));
-            }
-            host::embed::Call::OpenEditor {
-                instance,
-                shown,
-                reply,
-            } => {
-                let id = self.next_editor;
-                self.next_editor += 1;
-                self.openings.push(EditorOpening {
-                    id,
-                    instance,
-                    app: self.app_of(instance),
-                    shown,
-                });
-                self.editor_replies.push((id, EditorReply::Open(reply)));
-            }
-            host::embed::Call::Forward {
-                instance,
-                frames,
-                reply,
-            } => {
-                match self
-                    .forwarded
-                    .iter_mut()
-                    .find(|(forwarded, _)| *forwarded == instance)
-                {
-                    Some((_, held)) => held.extend(frames),
-                    None => self.forwarded.push((instance, frames)),
-                }
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::Forwarded { reply } => match self.relaying.is_empty() {
-                true => {
-                    if let Some(earlier) = self.relay_watcher.replace(reply) {
-                        earlier.fail(&mut self.connection, OpError::Canceled);
-                    }
-                }
-                false => reply.send(&mut self.connection, &std::mem::take(&mut self.relaying)),
-            },
-            host::embed::Call::ShowChildren {
-                instance,
-                editor,
-                view,
-                children,
-                reply,
-            } => {
-                self.shown_children.retain(|shown| {
-                    (shown.instance, shown.editor, shown.view) != (instance, editor, view)
-                });
-                self.shown_children.push(ShownChildren {
-                    instance,
-                    editor,
-                    view,
-                    children,
-                });
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::TellEditor {
-                instance,
-                editor,
-                event,
-                reply,
-            } => {
-                self.editor_events.push((instance, editor, event));
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::ShowPanel {
-                instance,
-                editor,
-                panel,
-                reply,
-            } => {
-                self.panel_shows.push((instance, editor, panel));
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::Dock {
-                instance,
-                editor,
-                updates,
-                reply,
-            } => {
-                self.dock_updates.push((instance, editor, updates));
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::TellShell {
-                instance,
-                editor,
-                messages,
-                reply,
-            } => {
-                self.shell_tells.push((instance, editor, messages));
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::CloseEditor {
-                instance,
-                editor,
-                reply,
-            } => {
-                self.closed_editors.push((instance, editor));
-                reply.send(&mut self.connection, &());
-            }
             host::embed::Call::WithdrawPicture {
                 placer,
                 image,
@@ -2443,15 +2243,6 @@ impl<G: Inline> Core<G> {
                 });
                 self.thumbnail_replies
                     .push((id, ThumbnailReply::Offer(reply)));
-            }
-            host::embed::Call::AssignSize {
-                instance,
-                editor,
-                size,
-                reply,
-            } => {
-                self.assigned_sizes.push((instance, editor, size));
-                reply.send(&mut self.connection, &());
             }
             host::embed::Call::PasteShortcut { reply } => {
                 reply.send(&mut self.connection, &self.paste_shortcut);

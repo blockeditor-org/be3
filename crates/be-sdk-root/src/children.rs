@@ -733,14 +733,14 @@ impl Editor {
             return;
         }
         self.told_size.set(Some(size));
-        let told = crate::stack::reach().assign_size(
+        let told = crate::stack::reached(|stack| stack.assign_size(
             app.instance(),
             editor.0,
             ViewSize {
                 width: size.x,
                 height: size.y,
             },
-        );
+        ));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = told.await;
@@ -1966,11 +1966,11 @@ impl Children {
                 }
             }
             for (editor, updates) in updates {
-                let told = crate::stack::reach().dock(
+                let told = crate::stack::reached(|stack| stack.dock(
                     app.instance(),
                     editor.0,
                     be_wasm_ops::encode(&updates),
-                );
+                ));
                 be_wasm_ops::guest::spawn(async move {
                     // A host that stopped answering stops the root too.
                     let _ = told.await;
@@ -2370,12 +2370,12 @@ impl Children {
             if self.told.get(&(editor, view)) == Some(&children) {
                 continue;
             }
-            let told = crate::stack::reach().show_children(
+            let told = crate::stack::reached(|stack| stack.show_children(
                 self.instance,
                 editor.0,
                 view.0,
                 children.clone(),
-            );
+            ));
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = told.await;
@@ -3948,8 +3948,7 @@ enum Unopened {
 /// Opens `shown`'s editor, for a preview only when `preview`, in the app the root's host names
 /// for it (`host.editor-of`): the one the root runs already, or one spawned for it.
 async fn open(shown: Shown, preview: bool, with: &SpawnWith) -> Result<Hosted, Unopened> {
-    let editor = crate::stack::reach()
-        .editor_of(shown.clone())
+    let editor = crate::stack::reached(|stack| stack.editor_of(shown.clone()))
         .await
         .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
         .and_then(|editor| editor)

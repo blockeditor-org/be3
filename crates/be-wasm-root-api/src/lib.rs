@@ -14,35 +14,18 @@ pub use be_wasm_ops as ops;
 /// (plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
-    use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::stack::StartConfig;
-    use be_wasm_stack_api::types::BlockCatalog;
-    use be_wasm_stack_api::types::CoreCommand;
-    use be_wasm_stack_api::types::CoreSecret;
-    use be_wasm_stack_api::types::CoreView;
-    use be_wasm_stack_api::types::EditorApp;
-    use be_wasm_stack_api::types::EditorAsks;
-    use be_wasm_stack_api::types::HostedBlock;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::Lifecycle;
-    use be_wasm_stack_api::types::OpenableBlock;
-    use be_wasm_stack_api::types::OpenedEditor;
-    use be_wasm_stack_api::types::OpenedIn;
     use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::PushEndpoint;
     use be_wasm_stack_api::types::ReceivedPush;
-    use be_wasm_stack_api::types::RelayedFrames;
-    use be_wasm_stack_api::types::SavingState;
-    use be_wasm_stack_api::types::SecretCommand;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
-    use be_wasm_stack_api::types::Shown;
-    use be_wasm_stack_api::types::ShownChild;
     use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ShownNotification;
     use be_wasm_stack_api::types::ThumbnailRead;
-    use be_wasm_stack_api::types::ViewSize;
     use be_wasm_stack_api::types::WindowState;
 
     /// The program windows the host shows (`host.windows`), each by its id with what it says of
@@ -198,25 +181,17 @@ pub mod host {
         pub build: String,
     }
 
-    /// What the root is shown of the host and its block stack: the stack's view (`stack`), and
-    /// what only the host knows, beside it.
+    /// What the root is shown of the host itself, beside the block stack its instance shows
+    /// (`be3:stack`'s `core`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct HostView {
         /// Which change of it this is, which the next `core` call names as
         /// `seen`: never 0.
         pub generation: u64,
-        /// What the block stack shows the person; its `generation` is the
-        /// stack's own, which the root does not read.
-        pub stack: CoreView,
         /// The host's failure, while it has failed: the root shows it in
         /// place of what the stack waits for.
         pub failure: Option<CoreFailure>,
-        /// The blocks this device keeps hosting with no editor open, oldest
-        /// first. A root that reaches the stack through its instance reads
-        /// `core-view.hosting` instead.
-        // plans/host_as_platform_adapter.md, step 8: remove
-        pub hosting: Vec<HostedBlock>,
         /// What the host is, as its About says it.
         pub about: AboutHost,
         /// Whether the person can close the host from its menu (`close`), as
@@ -236,11 +211,6 @@ pub mod host {
         /// Switch the host's theme to the next of following the system's, light and
         /// dark, on this device.
         CycleTheme,
-        /// Stop hosting a block this device keeps hosting with no editor open.
-        /// A root that reaches the stack through its instance asks it instead
-        /// (`core-command.stop-hosting`).
-        // plans/host_as_platform_adapter.md, step 8: remove
-        StopHosting(BlockId),
         /// Start the block stack again after it failed.
         Restart,
         /// Delete this device's copy of the blocks, losing the changes not
@@ -539,11 +509,6 @@ pub mod host {
         /// The person chose `action` on the lock screen, which the host does if
         /// the session is locked and offers it.
         async fn lock_power(action: PowerAction);
-        /// Whether the person's changes are saved, once it differs from the
-        /// generation `seen`, as `notices` answers: at once for any other
-        /// generation, such as 0.
-        #[standing]
-        async fn saving(seen: u64) -> SavingState;
         /// How many times the host was asked to close (its window's close, a
         /// login session's log out), once it differs from `seen`: the root
         /// asks the person to discard the changes not saved yet, if any
@@ -566,23 +531,6 @@ pub mod host {
         /// other generation, such as 0.
         #[standing]
         async fn core(seen: u64) -> HostView;
-        /// The person asked `command` of the block stack, which the host does. It
-        /// answers at once; what changes reaches `core`. A command naming what
-        /// the view no longer lists (it went while the person was asked) changes
-        /// nothing: a block, an account, a contact by its account, a pairing
-        /// request by its id, or a block to leave that `leaving` no longer
-        /// names. A secret in it (`add-account`'s gateway token)
-        /// is zeroed once decoded, as `unlock`'s password is. It answers at once.
-        async fn ask_core(#[secret] command: CoreCommand);
-        /// The person asked `command` of the block stack, which makes a secret:
-        /// answered once it is made, with the secret, handed over this once and
-        /// never in `core`, or with nothing if making it failed, why reaching
-        /// `core`. Cancelled before the host took it, it is never made; after,
-        /// the host may have made it by then, and a secret the root no longer
-        /// waits for is lost for good. One that cannot be had again (an agent's
-        /// credentials) the host undoes, removing the agent it just made, and
-        /// says so in `agents`' error.
-        async fn make_secret(command: SecretCommand) -> Option<CoreSecret>;
         /// The person asked `command` of the host itself, which it does. It
         /// answers at once; what changes reaches `core`. A command naming what
         /// `core` no longer lists (a session, a profile, a hosted block) changes
@@ -663,47 +611,12 @@ pub mod host {
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
-        /// The catalog of the host's own block stack, once it differs from the
-        /// generation `seen`, as `notices` answers: at once for any other
-        /// generation, such as 0. A root that reaches the stack through its
-        /// instance asks it instead (`be3:stack`'s `block-types`), until the
-        /// root always does (plans/host_as_platform_adapter.md, step 8).
-        #[standing]
-        async fn block_types(seen: u64) -> BlockCatalog;
         /// The editors of the programs the host lists, once they differ from
         /// the generation `seen`, as `notices` answers: the root adds them to
         /// the stack's catalog it tells every app it embeds, which reads its
         /// block types' names and icons from it.
         #[standing]
         async fn program_editors(seen: u64) -> ProgramEditors;
-        /// The editor that shows `shown`, or why none does: no app edits its
-        /// block's type, or the person may not view it.
-        async fn editor_of(shown: Shown) -> Result<EditorApp, String>;
-        /// How the block `block`, placed as a preview by an editor in the
-        /// root's `placer` instance, is shown: drawn live, from its kept
-        /// thumbnail (offered to `placer` as `image`, which it imports as it
-        /// does any preview's picture), or with none kept.
-        async fn thumbnail(placer: u64, block: BlockId, image: u64) -> ThumbnailAnswer;
-        /// Keeps as the block `block`'s thumbnail the preview view the editor of
-        /// `app` painted of it from `source` (as `thumbnail` answered before the
-        /// drawing began), with nothing left to load: the `width` by `height`
-        /// pixels at the top left of the surface `surface` of the root's
-        /// `instance`, which may be larger than its painting. A painting larger
-        /// than a thumbnail is refused. It is shared with the block's other
-        /// readers where this account may edit it. Answers the picture, offered to
-        /// the root's `placer` instance as `image`, which the preview shows from
-        /// then on with no editor open, or why it was not kept.
-        async fn keep_thumbnail(
-            placer: u64,
-            instance: u64,
-            surface: u32,
-            width: u32,
-            height: u32,
-            block: BlockId,
-            app: String,
-            source: Vec<u8>,
-            image: u64,
-        ) -> Result<KeptThumbnail, String>;
         /// How the block whose thumbnail the root read through the stack's
         /// instance (`read`, its `thumbnail`) is shown, placed as a preview by an
         /// editor in the root's `placer` instance, as `thumbnail` answers for
@@ -724,53 +637,6 @@ pub mod host {
             height: u32,
             image: u64,
         ) -> Result<KeptPicture, String>;
-        /// The blocks quick open offers for `text`, as be-host's own palette
-        /// finds them: those the host holds whose names match it, those open in
-        /// an editor first, then the search index's hits in content, once the
-        /// index answered; every block it holds, by name, for no text.
-        async fn find_blocks(text: String) -> Vec<OpenableBlock>;
-        /// The names of `blocks`, in order, as the host holds them: none for one
-        /// it holds no name of. The root names an editor's rows in its palette
-        /// after its block, as be-host's own palette does.
-        async fn block_names(blocks: Vec<BlockId>) -> Vec<Option<String>>;
-        /// Opens `block` as the editor `opener` names asked to (its `open-block`
-        /// action), or as the session's editor would for none: the host has the
-        /// nearest editor placing it that shows blocks show it, as it routes an
-        /// editor's own.
-        async fn open_block(opener: Option<OpenedIn>, block: OpenableBlock);
-        /// Opens `shown`'s editor in the app the root spawned as `instance` (the
-        /// op of its sandbox `instance` resource), which must run the app that
-        /// `editor-of` names for it, and may run others the host opened there.
-        /// The host serves what the editor asks of it from then on (blocks, host services, the network, debug and the
-        /// published interfaces), as it serves an app of its own, until the app
-        /// stops: everything the app sends on the editor's ops and on those it
-        /// starts under them the root forwards (`forward`), and what the host
-        /// answers (`forwarded`) it sends the app unread. The host's ops carry
-        /// be-wasm-ops' `RELAYED_BIT`, so they never meet the root's.
-        async fn open_editor(instance: u64, shown: Shown) -> Result<OpenedEditor, String>;
-        /// Hands the host what the editor `editor`, opened in the root's
-        /// `instance`, told the shell that the host acts on (be-sdk-api's
-        /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog
-        /// (`shown.dialog`), what its placer's status says: the block it picked
-        /// (`picked`), its answer (`close-dialog`), whether it takes Escape
-        /// itself (`handles-dismiss`), and whether it shows as a card
-        /// (`show-card`); for any editor, a program window it placed it asks to
-        /// close (`close-child`, of a child whose `shown-child.window` names it),
-        /// and what it copied (`copy`), which the host puts on the clipboard.
-        /// The root acts on the rest itself, and the host drops any other.
-        async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
-        /// Closes the editor `editor` the host opened in the root's `instance`:
-        /// the host stops serving it, drops what it held for it, and closes it in
-        /// the app (the app protocol's `close`), which keeps running its other
-        /// editors. The root calls it once no place shows the editor.
-        async fn close_editor(instance: u64, editor: u64);
-        /// What the editors the host opened ask of the root (`EditorAsks`): the
-        /// closes they asked for and how the shell lays out, once it differs from
-        /// the generation `seen`, which a root that reaches the stack through its
-        /// host does (until step 8), as the stack's instance's `editor-asks`
-        /// answers.
-        #[standing]
-        async fn editor_asks(seen: u64) -> EditorAsks;
         /// Offers the root's `placer` instance, as `image`, a copy of what the
         /// surface `surface` of the root's `instance` shows (a live preview's
         /// editor's), which it imports by that id: its size, or none where it
@@ -796,51 +662,6 @@ pub mod host {
         /// Asks the program showing the window `window` to close it, as its placer asked
         /// (`shell-message.close-child`): it goes from `windows` once it closed.
         async fn close_window(window: u64);
-        /// The frames for the host of the app the root spawned as `instance`, in
-        /// the order it sent them: be-wasm-ops frames, each as it encoded it.
-        /// The host ignores those for an instance it opened no editor in, and
-        /// stops serving an instance's editors, dropping what it held for them,
-        /// once the instance stopped or the root let go of it.
-        async fn forward(instance: u64, frames: Vec<Vec<u8>>);
-        /// What the host sent the apps the root spawned since the last call,
-        /// each app's in order: be-wasm-ops frames, each as the host encoded it.
-        /// Answered once there are some.
-        #[standing]
-        async fn forwarded() -> Vec<RelayedFrames>;
-        /// The children the editor `editor`, opened in the root's `instance`,
-        /// placed in its view `view` (a `view-id`), as the root shows them now:
-        /// every one, each time any changed. The host tells the editor each
-        /// child's status from it (the app protocol's `child-status`, with what
-        /// the manifest of the app shown in it says), until the next call for
-        /// that view; a child left out it no longer reports.
-        async fn show_children(instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
-        /// Tells the editor `editor`, opened in the root's `instance`, what the
-        /// root saw that the app protocol says as an `editor-event` (be-sdk-api's
-        /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
-        /// updates): the keyboard went into a child it placed (`child-focused`),
-        /// a child asked for its details (`child-details`), the person picked
-        /// from a menu of its that a dock or a placer showed (`menu-pick`), or a
-        /// block is dragged over one of its views (`drag`). The host sends it as
-        /// it sends its own editors those, and drops any other.
-        async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
-        /// Asks an editor the host opened in an app the root spawned to show one of the host's
-        /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
-        /// encoding), as be-host asks its shell when its menu opens one: the root asks the
-        /// editor showing its session's block. The host drops a panel it cannot read.
-        async fn show_panel(instance: u64, editor: u64, panel: Vec<u8>);
-        /// Tells the editor `editor`, opened in the root's `instance`, the size
-        /// it is laid out at as a child placed with an intrinsic size
-        /// (`child-placement.intrinsic`), which the root draws at its place's
-        /// zoom: the app protocol's `editor-event.resized`, as be-host tells a
-        /// child it lays out so. The root calls it once the size changed.
-        async fn assign_size(instance: u64, editor: u64, size: ViewSize);
-        /// Hands the editor `editor`, opened in the root's `instance`, the dock
-        /// updates the root's docks made for it (guides/apps/children.md, Docks
-        /// across apps), in order: the app protocol's `list<dock-update>`
-        /// (be-sdk-api's `DockUpdate`) in be-wasm-ops' encoding
-        /// (`be_wasm_ops::encode`), as `fonts` is. The host answers the editor's
-        /// `dock-watch` with them, as it does those of its own docks.
-        async fn dock(instance: u64, editor: u64, updates: Vec<u8>);
     }
 }
 
