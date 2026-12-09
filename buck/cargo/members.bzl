@@ -260,6 +260,7 @@ members = [
     "crates/beui-reactive",
     "crates/beui-reactive-macros",
     "crates/beui-renderer-wgpu",
+    "crates/beui-root-painting",
     "crates/beui-runner",
     "crates/beui-tests",
     "crates/beui-text-editor-core",
