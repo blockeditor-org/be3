@@ -26,7 +26,10 @@ pub(super) fn set_output(output: AudioOutput) {
     let _ = OUTPUT.set(output);
 }
 
-pub(super) fn open(changed: Box<dyn Fn() + Send + Sync>) -> Box<dyn AudioPlayer> {
+/// Opens a player on the output be-host installed, or one that says there is none: an app's,
+/// or one a root asks for an app it embeds (`be3:root`'s `host.play-audio`). `changed` is
+/// called whenever its status changes, from any thread.
+pub fn open(changed: Box<dyn Fn() + Send + Sync>) -> Box<dyn AudioPlayer> {
     match OUTPUT.get() {
         Some(output) => output(changed),
         None => Box::new(Silent {

@@ -60,6 +60,7 @@
 //! (be-sdk-root-testing); both families may link be-sdk. A root draws its own surfaces with
 //! beui through be-sdk-beui-root, beside this.
 
+mod audio;
 mod camera;
 mod children;
 mod embedded;

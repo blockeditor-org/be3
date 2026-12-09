@@ -7,7 +7,7 @@ use uuid::Uuid;
 use be_sdk_app_host::{calls, sent, session, wire};
 
 mod audio;
-pub use audio::AudioPlayer;
+pub use audio::{AudioPlayer, open as open_audio};
 pub(crate) use audio::AudioOutput;
 mod backend;
 mod description;

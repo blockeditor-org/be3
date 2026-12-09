@@ -363,5 +363,8 @@ leave it trapped.
 
 `editor.audio()` changes only when playback starts, pauses, seeks, ends or
 fails; the editor advances the position on its own clock. `be`, which has no
-audio output, answers a play with an error. The host decodes only by media type, so an editor loads its bytes again after its content
+audio output, answers a play with an error. Under the root, the root relays a
+play to its host (`be3:root`'s `host.play-audio`), which plays it, and hands
+the stack's instance how it plays (`host.audio`, `stack.audio-status`), which
+answers the editor's status watch. The host decodes only by media type, so an editor loads its bytes again after its content
 changes.
