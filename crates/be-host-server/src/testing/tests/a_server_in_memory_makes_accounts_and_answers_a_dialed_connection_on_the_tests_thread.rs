@@ -11,11 +11,13 @@ fn a_server_in_memory_makes_accounts_and_answers_a_dialed_connection_on_the_test
         .map(|_| {
             let rounds = be_sim::Rounds::new(be_sim::Run::OneAtATime);
             rounds.poll(be_sim::Polled::new());
+            let ticks = rounds.polled().ticks();
             let server = Server::with(Options {
                 starts_at: Some(1_750_000_000_000),
                 transport: Transport::Memory {
                     runtime: rounds.polled().handle().clone(),
                     seed: 7,
+                    ticks,
                 },
                 ..Options::default()
             });

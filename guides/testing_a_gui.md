@@ -331,7 +331,7 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   has caught up with it, say) happens as it does when an app falls behind
   (`a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`).
 - Every host test runs be-root, as be-host does natively, unless it asks for be-host's own UI
-  (`Options::own_ui`, `HostTest::own_ui_device`), which a test whose root counterpart is still
+  (`Options::own_ui`), which a test whose root counterpart is still
   to come does until `src/ui` goes (plans/host_as_platform_adapter.md, step 16). It paints
   without a GPU (`BEUI_RENDERER=none`): be-host tells the root it does not draw
   (`be3:root`'s `host.draws`), the root and its apps get no device and draw nothing, each app
@@ -400,12 +400,20 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
 - A group fails as a whole and keeps none of its paintings, and a painting that changed reruns
   the whole group (`_again` in buck/dev/test.bzl), so groups stay small.
 
-### Devices of one account
+### In process, and devices of one account
 
-`HostTest::start` has each host embed a private server. A test of what happens between devices
-(sync, going offline, restarting) owns one instead: `server()`, the block-stack tests' `Server`
-(`be_host_server::testing`) on the test's clock, runs be-server in the test's process on a
-directory of its own, and hosts join it as devices, each through a fault relay of its own.
+A host test that asks for no GPU, desktop, VR simulator or own UI (`HostTest::start` with the
+default `Options`, and every device) runs be-host's root path in process
+(crates/be-host-tests/src/in_process.rs, plans/a_deterministic_test_host.md): `be_host::testing`
+on be-sim-host's seams, each host on a thread of its own, its instances in be-sim's rounds, drive's
+commands reaching it without a socket, so it does the same every run. A command's timeout is a
+count of frames, and before each command a host runs the frames it was woken for, as an event
+loop does (`Stepped::frames_between_commands`); a running clock (`clock run`) moves a frame's
+interval each frame. A test of what happens between devices (sync, going offline, restarting)
+owns a server: `server()` makes one in memory, in a world of its own (shared rounds, the server
+on the runtime they poll), and its accounts' devices join that world. While a command runs on
+one device, each frame it runs is followed by a frame of every other device that wants one, as
+each would run on its own.
 
     let server = server();
     let dev = server.account("Dev");
@@ -419,34 +427,34 @@ directory of its own, and hosts join it as devices, each through a fault relay o
     phone.wait("TreeItem \"Text\"");
 
 - `Server::account(name)` registers an account; a second account is a second call.
-- `HostTest::device` starts be-host with `--dev-workspace=URL` and a token the server issued that
-  device (`BE_DEV_TOKEN`), in a data directory of its own; an account's first device sets its
-  key. `another_device` starts one more and pairs it, typing the code its unlock screen shows into
+- `HostTest::device` starts be-host with the dev workspace signed in with a token the server
+  issued that device, in a data directory of its own; an account's first device sets its key.
+  `another_device` starts one more and pairs it, typing the code its unlock screen shows into
   the first, as a person adding a device does.
-- Each device reaches the server through a relay of its own (be-block-fault-relay), which is its
+- Each device reaches the server through a link of its own (`Server::link`), which is its
   network: `offline` cuts its connections, refuses new ones and returns once the device says it
-  is not connected (`drive offline`); `online` gives it back and sends
-  `drive network`, so the device reconnects at once instead of when its wait for the next try runs
-  out. `Server::offline` cuts every device's relay at once, without waiting for any of them to
-  notice. `unreachable` takes the network away without a word, as a network that drops what
-  it is sent: connections stay open and carry nothing, and the device notices only when its ping
-  goes unanswered, so it shows what waits on a server that stopped answering. `online` ends it
-  too. Object bytes go to the server's own address,
-  not through the relay, but a device asks for their URLs over its connection, so an offline one
-  moves none.
+  is not connected (`drive offline`); `online` gives it back and sends `drive network`, so the
+  device reconnects at once instead of when its wait for the next try runs out.
+  `Server::offline` cuts every device's connections at once, without waiting for any of them to
+  notice. `unreachable` takes the network away without a word, as a network that drops what it
+  is sent: connections stay open and carry nothing, and the device notices only when its ping
+  goes unanswered, on its frame clock, which a stopped clock's `pause` moves past a wait on the
+  server (guides/running/drive.md, The clock). `online` ends it too. `Server::slow(by)` has the
+  links made after it hold each of the server's answers a round per 16 ms of `by`.
 - `restart` closes the host, failing unless it exits cleanly, and starts it on the same data. A
   device that was offline starts offline.
 - `synced` is `drive synced` (guides/running/drive.md, Waiting): connected, nothing waiting to be
   sent, and everything it missed asked for. What another device changes arrives by push after
   that, so wait for it to show. Never pause for sync.
 - Each device is a host: keep a test to two unless it needs more.
-- `Server::player(name)` is an account with no device: a raw be-block-client peer in the test's
-  process (crates/be-host-tests/src/player.rs), as a hosted block's own client would be. It
-  opens a share link a device's dialog showed (`open_share_link`, then joining that
-  organization, as a guest if need be), joins the block's session as a Join member (`join`),
-  waits for the server to name a new host (`host_other_than`), and handshakes with the host,
-  saying a first message on the channel it opens (`handshake`). It is how a test plays a hosted
-  block from outside, as in `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
+- `Player::sign_in(&server, name)` is an account with no device: a raw be-block-client peer in
+  the server's world, over a link of its own (crates/be-host-tests/src/player.rs), as a hosted
+  block's own client would be; while it waits it steps the world (each device's wanted frames,
+  then a round). It opens a share link a device's dialog showed (`open_share_link`, then joining
+  that organization, as a guest if need be), joins the block's session as a Join member
+  (`join`), waits for the server to name a new host (`host_other_than`), and handshakes with the
+  host, saying a first message on the channel it opens (`handshake`). It is how a test plays a
+  hosted block from outside, as in `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
 
 Debugging:
 
@@ -469,11 +477,9 @@ Debugging:
   `APPS`, as verify does, which changes the timing, so try both (with several tests matched,
   N.log is N-I.log, I the test). `stress --group shared-APPS-N` (no NAME) runs a shared group
   whole instead, its tests one after another against one be-host, as verify runs it (Shared
-  starts). `--latency` delays each read of what
-  the server sends a device of a test's `Server` (`HostTest::device`, through its relay), as a
-  build server busy with other tests does: a flake that shows there with the CPU idle (the
-  run-test line says a few seconds of CPU in forty) is a slow server, not load, and shows here
-  at 50 to 100 ms where `--parallel` alone never shows it. `./scripts/test` caches a passing
+  starts). `--latency` holds each answer the
+  server sends a device of a test's `Server` (`HostTest::device`, through its link) as
+  `Server::slow` does. `./scripts/test` caches a passing
   run, so repeating it proves nothing. More at
   once slows every step down, but at 7 or more per core single steps pass 30 seconds with
   nothing wrong. Report a fix with its failure counts before and after, such as "3 of 200

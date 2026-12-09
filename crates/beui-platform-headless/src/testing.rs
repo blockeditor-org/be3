@@ -286,6 +286,8 @@ pub struct Stepped<A: Program = Showing> {
     /// frame began at.
     between_commands: bool,
     framed_wakes: u64,
+    /// Run after each frame a command runs (`between_frames`).
+    between_frames: Option<Box<dyn FnMut()>>,
 }
 
 /// How many frames run between two commands at most (`frames_between_commands`): a program
@@ -438,7 +440,26 @@ impl<A: Program + 'static> Stepped<A> {
             frames_move_clock: true,
             between_commands: false,
             framed_wakes: 0,
+            between_frames: None,
         }
+    }
+
+    /// Runs the frames the program wants, up to `most`, as a window's event loop runs one when
+    /// the program is woken or asks for one at once (drive's `step on` holds them): how many.
+    pub fn run_wanted_frames(&mut self, most: usize) -> usize {
+        for ran in 0..most {
+            if self.wakes.count() == self.framed_wakes && !self.seen.repaint {
+                return ran;
+            }
+            self.paint();
+        }
+        most
+    }
+
+    /// Runs `between` after each frame a command runs: what a test runs beside the program,
+    /// such as other programs it steps in turn with this one.
+    pub fn between_frames(&mut self, between: Box<dyn FnMut()>) {
+        self.between_frames = Some(between);
     }
 
     /// Runs the frames the program asks for between commands before the next one, as a
@@ -450,11 +471,14 @@ impl<A: Program + 'static> Stepped<A> {
     }
 
     /// Has the stopped clock move only as drive moves it, as drive's `clock stop` says (its
-    /// `pause`, and `synced` to the soonest timer), rather than a frame interval each frame:
+    /// `pause`, and `synced` to the soonest timer), rather than a frame interval each frame, and
+    /// the clock drive runs again move a frame's interval each frame, not with the system's:
     /// what a program does then does not depend on how many frames a command took. Like
     /// `clock stop`, it answers once the program settled.
     pub fn clock_moved_by_drive_alone(&mut self) {
         self.frames_move_clock = false;
+        // Run again (`drive clock run`), it moves a frame's interval each frame.
+        self.runner.context().step_running_clock(Some(FRAME_INTERVAL));
         self.drive(&["clock", "stop"]);
     }
 
@@ -725,12 +749,7 @@ impl<A: Program + 'static> Stepped<A> {
             self.paint();
         }
         if self.between_commands {
-            for _ in 0..BETWEEN_COMMANDS {
-                if self.wakes.count() == self.framed_wakes && !self.seen.repaint {
-                    break;
-                }
-                self.paint();
-            }
+            self.run_wanted_frames(BETWEEN_COMMANDS);
         }
         let owned = words.iter().map(|word| (*word).to_owned()).collect();
         let answered = ask(&self.inbox, owned);
@@ -739,6 +758,9 @@ impl<A: Program + 'static> Stepped<A> {
         let mut waiting = TaskContext::from_waker(TaskWaker::noop());
         for _ in 0..frames {
             self.paint();
+            if let Some(between) = &mut self.between_frames {
+                between();
+            }
             if let Poll::Ready(reply) = answered.as_mut().poll(&mut waiting) {
                 return Ok(reply);
             }

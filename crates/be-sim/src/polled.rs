@@ -26,6 +26,9 @@ pub struct Polled {
     /// thread (be-server runs its blocking work in place on a current-thread runtime).
     threads: Arc<AtomicUsize>,
     now: Duration,
+    /// How many times it was polled until nothing was ready (`settle`): once a round, which a
+    /// network in memory holds a late answer by (be-host-server's `Link`).
+    ticks: tokio::sync::watch::Sender<u64>,
 }
 
 /// What the runtime's park hook tells the future `run` polls.
@@ -81,6 +84,7 @@ impl Polled {
             idle,
             threads,
             now: Duration::ZERO,
+            ticks: tokio::sync::watch::channel(0).0,
         }
     }
 
@@ -109,7 +113,13 @@ impl Polled {
 
     /// Polls the runtime until nothing in it is ready.
     pub fn settle(&mut self) {
+        self.ticks.send_modify(|ticks| *ticks += 1);
         self.run(std::future::pending::<()>());
+    }
+
+    /// Counts its polls until nothing is ready (`settle`), once a round.
+    pub fn ticks(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.ticks.subscribe()
     }
 
     /// Moves the clock to `at` since the runtime started (never back) and polls until nothing

@@ -47,7 +47,6 @@ fn be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_ho
     // Ada opens the link and the hunt: she joins, so her editor shows what the host tells it.
     let mut phone = HostTest::device(&ada);
     phone.run(&["settle"]);
-    let link = link.replacen(&laptop.server_url(), &phone.server_url(), 1);
     phone.click("#file-tree.host-menu");
     phone.click("#host.menu.share-link");
     phone.click("#host.share-link.paste");

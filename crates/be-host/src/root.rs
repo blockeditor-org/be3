@@ -697,7 +697,13 @@ impl RootShell {
         };
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
-        self.clock_held = context.clock_stopped().then(|| context.now());
+        // Under `sim` always: its frame clock is a test's, which a running clock moves on by a
+        // frame each frame, never the system's.
+        #[cfg(not(target_arch = "wasm32"))]
+        let simulated = self.sim.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let simulated = false;
+        self.clock_held = (context.clock_stopped() || simulated).then(|| context.now());
         self.held = context.drive().held();
         root.hold_clock(self.clock_held);
         // Their wall clock, which commits are stamped with, is the host's while a test pins it.

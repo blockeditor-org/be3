@@ -114,6 +114,10 @@ pub struct PeerConfig {
     pub organization_name: String,
     pub chunker: ChunkerConfig,
     pub refs: RefsDb,
+    /// What makes its connections' streams, in place of a socket to `url`'s host: a server in
+    /// process, over streams in memory (`Connection::connect_dialed`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub dial: Option<crate::Dial>,
 }
 
 impl PeerConfig {
@@ -126,7 +130,16 @@ impl PeerConfig {
             organization_name: "Organization".into(),
             chunker: ChunkerConfig::DEFAULT,
             refs: RefsDb::memory(),
+            #[cfg(not(target_arch = "wasm32"))]
+            dial: None,
         }
+    }
+
+    /// Has its connections dialed by `dial` (`PeerConfig::dial`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn dialing(mut self, dial: crate::Dial) -> Self {
+        self.dial = Some(dial);
+        self
     }
 
     pub fn refs(mut self, refs: RefsDb) -> Self {
@@ -597,8 +610,24 @@ pub type Resolver = Arc<dyn Fn(Uuid, Vec<Uuid>) -> Vec<Uuid> + Send + Sync>;
 
 impl<S: ObjectStore> Peer<S> {
     pub async fn connect(config: PeerConfig, store: S) -> Result<Self, ClientError> {
-        let (connection, be_block_protocol::Authenticated { account, token, .. }) =
-            Connection::connect(&config.url, &crate::Clock::real(), &config.credentials).await?;
+        let clock = crate::Clock::real();
+        #[cfg(not(target_arch = "wasm32"))]
+        // Boxed, as each is a large future the peer's own need not hold.
+        let connected = match &config.dial {
+            Some(dial) => {
+                Box::pin(Connection::connect_dialed(
+                    &config.url,
+                    &clock,
+                    &config.credentials,
+                    dial,
+                ))
+                .await
+            }
+            None => Box::pin(Connection::connect(&config.url, &clock, &config.credentials)).await,
+        };
+        #[cfg(target_arch = "wasm32")]
+        let connected = Connection::connect(&config.url, &clock, &config.credentials).await;
+        let (connection, be_block_protocol::Authenticated { account, token, .. }) = connected?;
         Self::signed_in(connection, account, token, config, store).await
     }
 

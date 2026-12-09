@@ -1,8 +1,6 @@
 use std::cell::Cell;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use be_block_fault_relay::Relay;
 use be_tool_drive::Driven;
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
@@ -14,16 +12,11 @@ mod player;
 pub use be_host_server::testing::{Account, Server};
 pub use player::Player;
 
-/// A test's own server, on the test's clock: its devices' clocks start at the test's moment,
-/// so the server's does too, since it stamps when it took each edit, which a device reads
-/// against when the edit was made.
+/// A test's own server, in memory in the world its devices run in (`in_process`), on the
+/// test's clock: its devices' clocks start at the test's moment, so the server's does too, since
+/// it stamps when it took each edit, which a device reads against when the edit was made.
 pub fn server() -> Server {
-    Server::with(be_host_server::testing::Options {
-        starts_at: Some(
-            i64::try_from(beui_core::timer::TEST_WALL_CLOCK.as_millis()).unwrap_or(i64::MAX),
-        ),
-        ..be_host_server::testing::Options::default()
-    })
+    in_process::World::server()
 }
 
 /// How long `wait_still` moves the clock on between two looks, and how many it takes.
@@ -67,8 +60,6 @@ pub struct HostTest {
     space: bool,
     /// Whether it runs the desktop (`--desktop`).
     desktop: bool,
-    /// Whether it runs be-host's own UI (`--own-ui`) in place of the root.
-    own_ui: bool,
     editors: Option<String>,
     device: Option<Device>,
     /// The programs it started in the desktop's compositor (`open_test_window`), stopped as it
@@ -88,8 +79,8 @@ pub struct Options {
     /// are the main panel's. It draws through lavapipe, since the 3D view is a texture. Only
     /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
     pub space: bool,
-    /// be-host's own UI (`--own-ui`) in place of the root, for the own UI's twins of root tests,
-    /// which go with it (plans/host_as_platform_adapter.md, step 16).
+    /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
+    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
     pub own_ui: bool,
     /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
     /// reads the window's pixels ([`HostTest::shot`]) or shows what only exists drawn, such as
@@ -98,84 +89,81 @@ pub struct Options {
     pub gpu: bool,
 }
 
-/// What a host joined to a test's [`Server`] keeps: its account and its own network to the
-/// server.
+/// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
+/// server is its host's (`in_process::InProcess::link`).
 struct Device {
     account: Account,
-    relay: Arc<Relay>,
 }
 
 /// The be-host a test drives: in a process of its own over drive's socket, or in process
 /// (`in_process`), which a test reaches the same way.
 enum Host {
     Process(Driven),
-    /// Behind a cell, as a failed test's report asks it what it shows from `&self`.
-    InProcess(std::cell::RefCell<in_process::InProcess>),
+    InProcess(in_process::InProcess),
 }
 
 impl Host {
     fn request(&self, words: &[&str]) -> Result<Reply, String> {
         match self {
             Self::Process(driven) => driven.request(words),
-            Self::InProcess(host) => host
-                .try_borrow_mut()
-                .map_err(|_| "the host in process is busy".to_owned())?
-                .request(words),
+            Self::InProcess(host) => host.request(words),
         }
     }
 
     fn request_within(&self, words: &[&str], timeout: Duration) -> Result<Reply, String> {
         match self {
             Self::Process(driven) => driven.request_within(words, timeout),
-            Self::InProcess(host) => host
-                .try_borrow_mut()
-                .map_err(|_| "the host in process is busy".to_owned())?
-                .request_within(words, timeout),
+            Self::InProcess(host) => host.request_within(words, timeout),
         }
     }
 
     fn set_timeout(&mut self, timeout: Duration) {
         match self {
             Self::Process(driven) => driven.set_timeout(timeout),
-            Self::InProcess(host) => host.get_mut().set_timeout(timeout),
+            Self::InProcess(host) => host.set_timeout(timeout),
         }
     }
 
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
-            Self::InProcess(host) => host.get_mut().restart(),
+            Self::InProcess(host) => host.restart(),
         }
     }
 
     fn close(self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.close(),
-            Self::InProcess(host) => host.into_inner().close(),
+            Self::InProcess(host) => host.close(),
         }
     }
 
     fn exits(self) -> Result<String, String> {
         match self {
             Self::Process(driven) => driven.exits(),
-            Self::InProcess(host) => host.into_inner().exits(),
+            Self::InProcess(host) => host.exits(),
         }
     }
 
     fn data_dir(&self) -> std::path::PathBuf {
         match self {
             Self::Process(driven) => driven.data_dir(),
-            Self::InProcess(host) => host.borrow().data_dir(),
+            Self::InProcess(host) => host.data_dir().to_owned(),
+        }
+    }
+
+    /// Its own network to the test's server, for a device in process.
+    fn link(&self) -> Option<&be_host_server::testing::Link> {
+        match self {
+            Self::Process(_) => None,
+            Self::InProcess(host) => host.link(),
         }
     }
 
     fn log_report(&self) -> String {
         match self {
             Self::Process(driven) => driven.log_report(),
-            Self::InProcess(host) => host
-                .try_borrow()
-                .map(|host| host.log_report())
-                .unwrap_or_default(),
+            Self::InProcess(host) => host.log_report(),
         }
     }
 }
@@ -223,19 +211,7 @@ impl HostTest {
     /// which sets its key. Start its other devices with [`HostTest::another_device`], which
     /// unlocks them with that key.
     pub fn device(account: &Account) -> Self {
-        Self::join(account, FILES, false)
-    }
-
-    /// Starts a device of `account` as [`HostTest::device`] does, with be-host's own UI
-    /// (`--own-ui`) in place of the root, for a test whose root counterpart is still to come.
-    pub fn own_ui_device(account: &Account) -> Self {
-        Self::join(account, FILES, true)
-    }
-
-    /// The address this device reaches its test [`Server`] at: a link made on another device
-    /// names that one's, which this device rewrites to its own to open it.
-    pub fn server_url(&self) -> String {
-        format!("http://{}", self.joined("server_url").relay.address())
+        Self::join(account, FILES)
     }
 
     /// Starts another device of this one's account, as [`HostTest::device`] does, and pairs it
@@ -243,8 +219,7 @@ impl HostTest {
     /// typed into this one. It returns once the new device shows its My files.
     pub fn another_device(&mut self) -> Self {
         let account = self.joined("another_device").account.clone();
-        let own_ui = self.own_ui;
-        let mut other = Self::join(&account, SHOW_A_CODE, own_ui);
+        let mut other = Self::join(&account, SHOW_A_CODE);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
         let tree = other.tree();
@@ -285,7 +260,7 @@ impl HostTest {
     /// (`drive offline`). What it does meanwhile waits in its outbox.
     pub fn offline(&mut self) {
         self.steps.push("# offline".to_owned());
-        self.joined("offline").relay.offline(true);
+        self.link("offline").offline(true);
         self.run(&["offline"]);
     }
 
@@ -295,9 +270,9 @@ impl HostTest {
     /// not know at once; it returns at once.
     pub fn unreachable(&mut self) {
         self.steps.push("# unreachable".to_owned());
-        let relay = &self.joined("unreachable").relay;
-        relay.hold_new(true);
-        relay.stall();
+        let link = self.link("unreachable");
+        link.hold_new(true);
+        link.stall();
     }
 
     /// Gives this device its network back and tells it so (`drive network`), as the system tells
@@ -305,12 +280,12 @@ impl HostTest {
     /// the next try runs out. Wait for what it should catch up on with [`HostTest::synced`].
     pub fn online(&mut self) {
         self.steps.push("# online".to_owned());
-        let relay = &self.joined("online").relay;
+        let link = self.link("online");
         // Connections held by `unreachable` never reached the server: end them, as a
         // network that comes back resets what timed out on it.
-        relay.hold_new(false);
-        relay.cut();
-        relay.offline(false);
+        link.hold_new(false);
+        link.cut();
+        link.offline(false);
         self.run(&["network"]);
     }
 
@@ -329,26 +304,23 @@ impl HostTest {
         })
     }
 
-    fn join(account: &Account, ready: &str, own_ui: bool) -> Self {
-        let relay = account.server.relay();
-        let url = format!("http://{}", relay.address());
-        let token = account.server.token(account.id);
-        let start = be_tool_drive::Start {
-            arguments: std::iter::once(format!("--dev-workspace={url}"))
-                .chain(own_ui.then(|| OWN_UI.to_owned()))
-                .collect(),
-            environment: vec![("BE_DEV_TOKEN".to_owned(), token)],
-            ..Self::program(false, false)
+    /// This device's own network to its test [`Server`].
+    fn link(&self, what: &str) -> &be_host_server::testing::Link {
+        self.joined(what);
+        self.driven()
+            .link()
+            .unwrap_or_else(|| self.fail(&format!("{what} is for a device in process")))
+    }
+
+    /// Starts a device of `account` in process, in its server's world, and waits for `ready`.
+    fn join(account: &Account, ready: &str) -> Self {
+        let started = Instant::now();
+        let host = in_process::InProcess::device(account)
+            .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
+        let device = Device {
+            account: account.clone(),
         };
-        Self::begin(
-            start,
-            ready,
-            false,
-            Some(Device {
-                account: account.clone(),
-                relay,
-            }),
-        )
+        Self::with_host(Host::InProcess(host), started, ready, false, false, Some(device))
     }
 
     fn program(space: bool, render: bool) -> be_tool_drive::Start {
@@ -374,18 +346,9 @@ impl HostTest {
             .arguments
             .iter()
             .any(|argument| argument == "--desktop");
-        let own_ui = start.arguments.iter().any(|argument| argument == OWN_UI);
         let host = Driven::start(start)
             .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
-        Self::with_host(
-            Host::Process(host),
-            started,
-            ready,
-            space,
-            desktop,
-            own_ui,
-            device,
-        )
+        Self::with_host(Host::Process(host), started, ready, space, desktop, device)
     }
 
     /// Starts be-host's root path in process with the dev workspace open, in place of a process
@@ -394,8 +357,7 @@ impl HostTest {
         let started = Instant::now();
         let host = in_process::InProcess::start()
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
-        let host = Host::InProcess(std::cell::RefCell::new(host));
-        Self::with_host(host, started, FILES, false, false, false, None)
+        Self::with_host(Host::InProcess(host), started, FILES, false, false, None)
     }
 
     fn with_host(
@@ -404,7 +366,6 @@ impl HostTest {
         ready: &str,
         space: bool,
         desktop: bool,
-        own_ui: bool,
         device: Option<Device>,
     ) -> Self {
         let mut test = Self {
@@ -417,7 +378,6 @@ impl HostTest {
             reported: Cell::new(false),
             space,
             desktop,
-            own_ui,
             programs: Vec::new(),
             editors: std::env::var("HOST_TEST_APPS").ok(),
             device,

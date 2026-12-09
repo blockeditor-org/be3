@@ -38,7 +38,6 @@ fn be_root_in_place_of_the_hosts_ui_opens_a_share_link_for_an_outsider_as_a_gues
     let dev_device = host;
     let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
-    let link = link.replacen(&dev_device.server_url(), &host.server_url(), 1);
     host.click("#file-tree.host-menu");
     host.click("#host.menu.share-link");
     host.click("#host.share-link.paste");

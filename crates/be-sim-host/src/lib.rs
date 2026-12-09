@@ -127,6 +127,7 @@ impl Seams {
             transport: Transport::Memory {
                 runtime: runtime.clone(),
                 seed: setup.seed,
+                ticks: rounds.polled().ticks(),
             },
             ..Options::default()
         });
@@ -161,8 +162,15 @@ impl Seams {
         Arc::new(self.rounds.clone())
     }
 
+    /// A network of one device's own to the server, through `link` (`Server::link`), on the
+    /// runtime the rounds poll.
+    pub fn net_through(&self, link: Arc<be_host_server::testing::Link>) -> be_block_client::net::Native {
+        let runtime = self.rounds.polled().handle().clone();
+        be_block_client::net::Native::dialing(Arc::new(move || link.connect()), runtime)
+    }
+
     /// Moves the server's clock, which the rounds poll, on to a time since the host started.
-    pub fn advance(&self) -> impl FnMut(Duration) + 'static {
+    pub fn advance(&self) -> impl FnMut(Duration) + Send + 'static {
         let rounds = self.rounds.clone();
         move |to| rounds.polled().advance_to(to)
     }

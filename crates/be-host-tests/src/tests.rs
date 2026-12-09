@@ -427,15 +427,12 @@ fn make_contact_link(host: &mut HostTest) -> String {
     link
 }
 
-/// Opens `link`, made on `maker`, from the host menu's Contacts, up to the question of whether
-/// to connect.
-fn open_contact_link(host: &mut HostTest, maker: &HostTest, link: &str) {
-    // Made on another device, the link names the server as that device reaches it.
-    let link = link.replacen(&maker.server_url(), &host.server_url(), 1);
+/// Opens `link` from the host menu's Contacts, up to the question of whether to connect.
+fn open_contact_link(host: &mut HostTest, link: &str) {
     host.click("#file-tree.host-menu");
     host.click("#host.menu.contacts");
     host.click("#host.contacts.paste");
-    host.type_text(&link);
+    host.type_text(link);
     host.click("#host.contacts.open");
     host.wait("#host.contacts.offer");
 }
