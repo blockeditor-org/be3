@@ -267,7 +267,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   app protocol's `Fonts` (be3:ui's, which beui-font-skrifa's
   `FontSources::of_faces` reads), encoded (`Root::with_fonts`; be-host's
   `be_host_runtime::bundled_fonts`, which it tells its apps), which a root
-  asks once, draws its text in and tells the apps it embeds. `host.notices`
+  asks once, draws its text in and tells the apps it embeds; `host.fallbacks`
+  answers faces from the system's fonts for characters those lack
+  (`Root::with_fallbacks`; none on the web), which the root asks for each app
+  that misses one and for its own surfaces. `host.notices`
   answers the host's own notices (what of its own failed, or why it refused
   something, each with the report it offers to copy and the link it offers to
   open: `be3:stack`'s `notice`, which the stack's instance serves its own in
@@ -278,8 +281,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   and `host.dismiss-notice` tells the host a notice is gone, dismissed or
   done, which the host takes after the frame (`Root::take_dismissed_notices`)
   and lets go of, an account's notice on the server too. The clipboard is the host's: `host.copy`
-  puts a copy's items on it (each the app protocol's `ClipItem`, encoded; only
-  what the root rendered, since the host never asks back for a lazy one), which
+  puts a copy's items on it (each the app protocol's `ClipItem`, encoded; a lazy
+  one rendered as the root copies, since the host never asks back for one), which
   the host takes after the frame (`Root::take_copies`), and `host.paste` asks
   for the first of some formats it holds, which the host takes
   (`Root::take_pastes`), reads from its clipboard and answers by id, in a
