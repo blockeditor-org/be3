@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn a_paced_poll_delivers_a_map_of_a_write_never_submitted() {
     let mut gpu = gpu();
-        gpu.pace();
+    gpu.pace();
     let device = device(&mut gpu, Vec::new()).unwrap();
     let queue = gpu.gpu_device_queue(device);
     let buffer = gpu.gpu_device_create_buffer(

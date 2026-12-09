@@ -245,6 +245,9 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
   painting, and apart again on the second run. Done when: what places it a pixel differently
   is found and the paintings hold over 100 runs.
+- **`a_device_restarted_offline_catches_up_once_it_reconnects`** (crates/be-host-tests). It timed
+  out in a verify in December 2026 with one edit waiting to be sent (unsealed, holding the lease),
+  and passed alone. Done when: it runs on the test host with step 8's server.
 
 ## 61. Ops, awaited and standing
 
