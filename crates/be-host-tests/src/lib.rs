@@ -419,6 +419,7 @@ impl HostTest {
         self.steps.push(line(words));
         match answered {
             Ok(Reply::Text(text)) => text,
+            Ok(Reply::Error(error)) => self.fail(&error),
             Ok(_) => self.fail(&format!(
                 "{} answered with something other than text",
                 words[0]
