@@ -778,8 +778,9 @@ settled, until the hold ends and the next poll hears it all, after `late`.
 A root does both for its own apps (`frame-request.presents-late`, `frame-request.held`). While
 the driven host's clock is stopped (`frame-request.clock-stopped`), a root also keeps everything
 an app sends after the frame it asked of it was answered (its answers relayed through the host,
-the work it goes on with) until its next frame starts, which takes it in first (be-sdk-root's
-`Deferred`): under `drive step on` the host settles every app between frames, so that lands in
+the work it goes on with) until the root's next frame starts, which takes it in first, for every
+app it runs, one it frames no more (its editor closed) too (be-sdk-root's `Deferred`,
+`take_in_deferred`), and the root owes that frame meanwhile: under `drive step on` the host settles every app between frames, so that lands in
 the same frame however soon the app's thread sent it. Everything is held, an answer to the
 root's own asking too (the app's paintings, which drive's `paint` waits a frame for). Only an
 app whose child shows is asked for frames, so one the root let go of (`Embedding::remove`, its

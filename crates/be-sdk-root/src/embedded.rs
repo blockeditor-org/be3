@@ -3266,6 +3266,41 @@ pub fn set_drive(held: Option<String>, presents_late: bool, clock_stopped: bool)
     DRIVE.set((held, presents_late, clock_stopped));
 }
 
+/// Each app the root runs that holds what it sent for the root's next frame
+/// (`take_in_deferred`), as `owes` names it.
+pub(crate) fn deferred_owes() -> Vec<String> {
+    APPS.with_borrow(|apps| {
+        apps.iter()
+            .filter_map(Weak::upgrade)
+            .filter_map(|state| {
+                let state = state.borrow();
+                (state.failure.is_none() && state.deferred.holds()).then(|| {
+                    format!(
+                        "{} sent after its frame was answered what the next frame takes in",
+                        state.app
+                    )
+                })
+            })
+            .collect()
+    })
+}
+
+/// The root's frame starts: every app it runs takes in what it sent after the frame asked of it
+/// was answered while the clock was stopped (`Deferred`), in the order it came. An app's own
+/// frame does too, but an app the root frames no more (its editor closed, it shutting down)
+/// has none, and what it sent would wait for one for ever.
+pub fn take_in_deferred() {
+    let apps: Vec<Rc<RefCell<State>>> =
+        APPS.with_borrow(|apps| apps.iter().filter_map(Weak::upgrade).collect());
+    for state in apps {
+        let mut state = state.borrow_mut();
+        let deferred = state.deferred.next_frame();
+        if !deferred.is_empty() && state.failure.is_none() {
+            state.receive(deferred);
+        }
+    }
+}
+
 fn presents_late() -> bool {
     DRIVE.with_borrow(|drive| drive.1)
 }
