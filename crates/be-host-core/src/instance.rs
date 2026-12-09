@@ -211,7 +211,7 @@ impl Core for InstanceCore {
         device: be_wasm_stack_api::DeviceClass,
     ) {
         self.running = true;
-        self.device = device.into();
+        self.device = be_host_stack::device_class::from_stack(device);
         self.stack.resume_organization();
         if let Some(dev) = dev_workspace {
             self.stack.open_dev_workspace(dev.server, dev.token);

@@ -561,7 +561,7 @@ impl RootShell {
         let (build, apps) = be_host_stack::types::staged_for_instance();
         Some(be_wasm_root_api::StartConfig {
             dev_workspace: self.dev_workspace.clone(),
-            device: crate::device_class().into(),
+            device: be_host_stack::device_class::to_stack(crate::device_class()),
             apps,
             build,
             utc_offset: be_host_base::platform::utc_offset(),

@@ -76,7 +76,7 @@ pub use children::{
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
-    next_document, now, phone, set_clock, set_describing, set_drive, set_phone, set_preferences,
+    next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_phone, set_preferences,
     staged_apps, tell_editor, told_catalog, when_apps_change,
 };
 pub use own::OwnSurface;
@@ -391,13 +391,18 @@ impl Embedding {
     }
 
     /// What the root's apps want of its frames (`Embedded::wants`): the earliest next frame
-    /// any of them wants, and whether any owes the root something now, as `be3:root`'s
-    /// `frame-done` carries them (`next`, `owed`).
+    /// any of them wants, a frame at once while a task waits for one (`next_frame`), and
+    /// whether any owes the root something now, as `be3:root`'s `frame-done` carries them
+    /// (`next`, `owed`).
     pub fn wants(&self) -> Wants {
+        let awaited = Wants {
+            next: embedded::frame_awaited().then(embedded::now),
+            owed: false,
+        };
         self.apps
             .iter()
             .map(Embedded::wants)
-            .fold(Wants::default(), |all, app| Wants {
+            .fold(awaited, |all, app| Wants {
                 next: match (all.next, app.next) {
                     (Some(left), Some(right)) => Some(left.min(right)),
                     (left, right) => left.or(right),

@@ -13,6 +13,7 @@ pub mod accounts;
 pub mod app_graph;
 mod changes;
 pub mod conflicts;
+pub mod device_class;
 pub mod device_push;
 mod diff;
 pub mod discovery;
