@@ -133,6 +133,15 @@ rounds, until it answers its frame.
 - Tests assert on settled outcomes (`paint`, `wait`), which a correct program reaches under any
   schedule. A test that counts frames or steps, as the keystroke test does, changes when a hop is
   added, which is the point of it; keep such tests few.
+- **A frame's deadline is a number of rounds.** Natively a host frame waits for its apps' steps
+  only until its deadline, and what lands later waits a frame: that is where frame counts vary.
+  Under `sim` a frame runs rounds until none is left, so a hold moves when within the frame
+  something lands but never past it. A seed also chooses, per frame, a deadline in rounds (or
+  none), past which a held release waits for the next frame, so seeds explore late answers as a
+  slow thread makes them. A test that counts frames says that its holds stay within the frame
+  (`Setup::within_frame`, drive's `holds within-frame`): seeds then still reorder what lands
+  within each frame, and its count holds under every seed, while other tests see the frame
+  counts a late answer gives.
 
 ## The test host
 
@@ -259,9 +268,11 @@ the stack's instance and a type module in rounds, with no shell).
     Depends on: step 11.
     Built for the test host's own tests (Built): holds, drive's `hold APP METHOD CALL ROUNDS`, and
     `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests
-    once they run in process (step 11). Done when: a host test made to fail only if one app's
+    once they run in process (step 11), and a frame's deadline in rounds (Seeds), with
+    `within_frame` for the tests that count frames. Done when: a host test made to fail only if one app's
     answer lands a round late is found by `stress --seeds`, and the holds it printed fail it again
-    as a test. Touches be-tool-local (`stress`), crates/be-host-tests.
+    as a test; and the keystroke test passes under 100 seeds with its holds within the frame and
+    shows a different count under some seed without. Touches be-tool-local (`stress`), crates/be-host-tests.
 
 14. **Host tests move to the test host.**
     Depends on: steps 11, 12 and 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
