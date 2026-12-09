@@ -250,6 +250,12 @@ Each fails a whole `./scripts/verify` when it flakes.
   `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
   host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
   Done when: what the viewer misses is found, and the test passes 200 runs.
+- **`root-push-web-host-test`** (crates/be-host,
+  `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
+  of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
+  page's setup (`ready`), while Dev's page was open, before any press. Done when: why the
+  browser's page crashes is found (memory under two pages, or the page itself), and the test
+  passes 20 fresh runs.
 ## 61. Ops, awaited and standing
 
 Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
