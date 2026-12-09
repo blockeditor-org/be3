@@ -151,7 +151,7 @@ routes what those editors raise themselves: a block one opens, a share, export o
 history dialog (shown in the session's editor), undo, redo, leaving, artifacts,
 an editor closing itself, and moving, deleting, placing or restoring blocks
 (be-host-blocks' `transfers`, as be-host runs them). Closing the session or another's
-editor waits for the root to hear it (plans/host_as_platform_adapter.md, step 4). The
+editor waits for the root to hear it. The
 root tells
 every app it embeds the catalog, which names block types and draws their
 icons: the stack's (`block-types`, through its host or its instance; the apps

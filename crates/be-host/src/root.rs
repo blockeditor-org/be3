@@ -1065,6 +1065,10 @@ impl RootShell {
     fn unsaved_here() -> bool {
         true
     }
+
+    /// The root tells the stack's instance what happened to the app (`tell_lifecycle`), which
+    /// be-host runs no stack beside.
+    fn stack_lifecycle(_change: be_wasm_root_api::Lifecycle) {}
 }
 
 impl beui::native::Program for RootShell {
@@ -1127,7 +1131,7 @@ impl beui::native::Program for RootShell {
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
-            be_host_stack::lifecycle(be_wasm_root_api::Lifecycle::Hurried);
+            Self::stack_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
             // The host's own stack seals in every hurried frame; the root, and through it the
             // stack's instance, is told once as a hurried stretch begins, since telling it each
             // frame would leave it something to hear every frame, so it never settles.
@@ -1148,6 +1152,10 @@ impl beui::native::Program for RootShell {
         self.relay_file_dialogs();
         self.relay_data_reads();
         self.core.frame();
+        // What the platform told of the device, to the stack the root reaches.
+        for change in self.core.take_told() {
+            self.tell_lifecycle(change);
+        }
         // The display settings' preferences (the theme among them) over the system's, as
         // be-host's own UI applies them (`Shell::update`): the root is told them as resolved.
         self.core.sync_ui_settings();
@@ -1412,13 +1420,13 @@ impl beui::native::Program for RootShell {
         use be_wasm_root_api::Lifecycle;
         match change {
             beui::native::Lifecycle::Background => {
-                be_host_stack::lifecycle(Lifecycle::Background);
+                Self::stack_lifecycle(Lifecycle::Background);
                 self.tell_lifecycle(Lifecycle::Background);
             }
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
             | beui::native::Lifecycle::NetworkChanged => {
-                be_host_stack::lifecycle(Lifecycle::Foreground);
+                Self::stack_lifecycle(Lifecycle::Foreground);
                 self.tell_lifecycle(Lifecycle::Foreground);
             }
         }

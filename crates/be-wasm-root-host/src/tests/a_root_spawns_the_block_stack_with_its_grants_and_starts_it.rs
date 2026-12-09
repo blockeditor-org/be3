@@ -283,12 +283,17 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let (first, programs) = first.expect("a catalog is told");
     assert_eq!(programs, 1, "the host's program editor is told once");
 
-    // What happens to the app reaches the instance through the root, which takes each change
-    // and, having told the instance, waits for the next.
+    // What happens to the app, and what the platform tells of the device's rest, reaches the
+    // instance through the root, which takes each change and, having told the instance, waits for
+    // the next.
     for change in [
         Lifecycle::Background,
         Lifecycle::Foreground,
         Lifecycle::Hurried,
+        Lifecycle::Rest {
+            away: true,
+            on_power: false,
+        },
     ] {
         until(
             &mut root,

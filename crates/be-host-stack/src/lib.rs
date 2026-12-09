@@ -2142,6 +2142,7 @@ pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
         // Sealing after a quiet spell again is the caller's: be-host passes `hurried` to `busy`,
         // and the stack's instance stops sealing as its steps end.
         Lifecycle::Unhurried => 3,
+        Lifecycle::Rest { away, on_power } => return set_rest(Rest { away, on_power }),
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
@@ -2740,14 +2741,12 @@ pub fn name_when_created(block: Uuid, name: String) {
     PENDING_NAMES.with(|pending| pending.borrow_mut().insert(block, name));
 }
 
-/// What the host can tell of the device, for work that waits until it would bother no one (the
-/// search index's idle compaction): whether the person is away, and whether it runs on mains
-/// power. A host that cannot tell one leaves it true, and that work waits on the stack's own
-/// idleness alone.
+/// What the host can tell of the device (`Lifecycle::Rest`). A host that cannot tell one leaves
+/// it true, and the work that waits for it waits on the stack's own idleness alone.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Rest {
-    pub away: bool,
-    pub on_power: bool,
+pub(crate) struct Rest {
+    pub(crate) away: bool,
+    pub(crate) on_power: bool,
 }
 
 impl Default for Rest {
@@ -2764,9 +2763,9 @@ static REST: Mutex<Rest> = Mutex::new(Rest {
     on_power: true,
 });
 
-/// Says what the host can tell of the device now (`Rest`); a device coming to rest wakes the
-/// worker for the work that waited for it.
-pub fn set_rest(rest: Rest) {
+/// Says what the host can tell of the device now (`Lifecycle::Rest`); a device coming to rest
+/// wakes the worker for the work that waited for it.
+fn set_rest(rest: Rest) {
     let was = std::mem::replace(
         &mut *REST.lock().unwrap_or_else(PoisonError::into_inner),
         rest,

@@ -20,7 +20,7 @@ fn an_index_over_the_merge_cap_is_left_alone_on_battery() {
     let harness = Harness::start();
     harness.connect();
     // The person is away, but the device runs on its battery.
-    crate::set_rest(crate::Rest {
+    crate::lifecycle(be_wasm_stack_api::Lifecycle::Rest {
         away: true,
         on_power: false,
     });
@@ -96,7 +96,10 @@ fn an_index_over_the_merge_cap_is_left_alone_on_battery() {
     );
 
     // On mains power again, the idle pass merges what the cap left.
-    crate::set_rest(crate::Rest::default());
+    crate::lifecycle(be_wasm_stack_api::Lifecycle::Rest {
+        away: true,
+        on_power: true,
+    });
     crate::wait_until("compacted the index on power", |shared| {
         (shared.search.idle_compactions > 0
             && shared.search.idle_done(&peer)

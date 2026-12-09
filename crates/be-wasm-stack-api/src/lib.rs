@@ -653,6 +653,10 @@ pub mod types {
         Hurried,
         /// The hurried stretch ended: the stack seals after a quiet spell again.
         Unhurried,
+        /// What the platform can tell of the device now, for work that waits until it would
+        /// bother no one (the search index's idle compaction): whether the person is away, and
+        /// whether it runs on mains power. Until told, the stack takes both as true.
+        Rest { away: bool, on_power: bool },
     }
 
     /// A kind of settings the host applies itself, which the stack holds a

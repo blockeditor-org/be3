@@ -321,7 +321,7 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
 
 ## 64. The stack's state across the root
 
-Left from what plans/host_as_platform_adapter.md's step 4 landed before the switch (be-sdk-root's `stack.rs`, be-host's `root.rs`):
+Left from the native switch to the stack's instance (plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
 - `reach_through` tells a newly reached instance `Lifecycle::Hurried` from a task of its own, which
   can land after an `Unhurried` `relay_lifecycle` relayed meanwhile, leaving the instance hurried.
   Done when: both are sent from one task, in order, with a test.
@@ -352,11 +352,11 @@ be-host-stack):
 
 ## 66. Closing through the root
 
-Left from plans/host_as_platform_adapter.md's step 4a (closing, be-host's `closing.rs`, the
+Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
 stack's `editor-asks`):
 - Under the root, `ask_close` counts the stack's instance's `saving.unsaved` with no flush, so an
   edit still on its way from an editor to the instance, or newer than the last count, is missed.
-  Done when: forwarded edits reach the instance before the count (ordered or drained), with step 4.
+  Done when: forwarded edits reach the instance before the count (ordered or drained).
 - In a login session with programs open, a close logs out without asking about unsaved changes
   (power's `exit()` skips the question), where one with no programs asks. Done when: both ask.
 - beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
@@ -415,7 +415,7 @@ Left from plans/a_deterministic_test_host.md's server in process (be-server's `l
 
 ## 69. The root's editors, served from be-host-blocks
 
-Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `dialogs`,
+Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
 `artifacts`, `child_status`; be-host's `editors.rs`, `root/own_stack/serving.rs`):
 - `dialogs::exporting` moves on to the next app when a type's first editor lacks the exporter,
   where `artifacts::artifact_editor` fails. Done when: one rule for both.
