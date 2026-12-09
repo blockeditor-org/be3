@@ -290,20 +290,24 @@ Each step lands on its own.
    keystroke in a large text block are measured and do not grow with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
-10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`): it
-    starts the stack's instance and relays the platform's push asks and lifecycle, making no
-    surface; be-host runs it so headless (`root::run_background`, and `testing::background` in
-    tests, one stepping path, `root::headless`). Measured in be-sim-host's
-    `be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance`: the test's
-    process peaked at 581 MB resident (be-host, be-root and the stack's instance signed in, with
-    the test's server in the same process), against 613 MB for be-root's account picker with
-    its UI in the same harness, not signed in.
-    Left: Android's receiver goes through it (compile-checked only). Its JNI calls
-    (`android_push.rs`'s `nativeNewEndpoint`, `nativeUnregistered`, `nativeMessage`) run
-    `root::run_background` with `PushAskKind::Address` and `PushAskKind::Open(ReceivedPush::Sealed)`
-    in place of reading be-host's own `accounts.sqlite3` (`state_in`), which nothing writes under
-    the root, and the native decryption (`device_push::receive`, `from_running_stack`,
-    `from_refs`) goes. Background sync has no caller until a platform schedules one.
+10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
+    Android's push receiver asks the stack's instance through it (`android_push::ask`): through
+    the activity's root while it runs, else a root run without a UI for the ask
+    (`root::run_background`). Left:
+    - Memory. be-sim-host's
+      `be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance` peaked at
+      581 MB resident for the whole test process (be-host, be-root, the instance signed in, and
+      the test's server), against 613 MB for be-root's account picker with its UI in the same
+      harness. The guests' wasm memories are small (the root 13 MB, the instance 4 MB,
+      `be3.workspace-ui` 1.3 MB): be-host's own process dominates (the compiled modules, the
+      test's server and binary). Measure a run without a UI on its own, without the test's
+      server, and bring down what dominates; a root run without a UI also spawns
+      `be3.workspace-ui` (the session's editor, or a host component), which it should not.
+    - An endpoint the instance kept is registered once, as the distributor gives it
+      (`set-push-address`); the server keeps it per organization, so the instance should
+      register it again as each organization opens (the native own UI did, `sync`): on
+      `PushSync::Again`, which Android's host now ignores, or in the instance itself.
+    - Background sync has no caller until a platform schedules one.
 
 14. **Own-UI host tests to the root: the rest.**
     The own UI's twins of root tests (`..._in_the_hosts_own_ui`,

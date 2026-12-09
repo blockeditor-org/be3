@@ -121,23 +121,28 @@ the Java is `crates/be-host/android/java/com/be3/host/`, the Rust `crates/be-hos
   13+). Turning it on asks for that permission, then sends `REGISTER` with a token kept in the
   app's preferences and the server's VAPID key, to the distributor chosen before, or the only
   one installed; with several and none chosen it asks in a plain Android chooser and keeps the
-  answer. Turning it off sends `UNREGISTER`, forgets the endpoint (`device_push::turn_off`), so
-  nothing registers it again, and has the server forget it for the open organization.
-- *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which keeps the
-  endpoint in `accounts.sqlite3` beside this device's RFC 8291 keys (`push_receiver`, made once,
-  `be_host_stack::device_push::keys`); the host registers it as `PushService::WebPush` for each
-  organization it opens once connected, and again after a new endpoint (`android_push::sync`).
+  answer. Turning it off sends `UNREGISTER` and has the stack's instance forget the endpoint
+  (`PushAskKind::Address(None)`), which the server forgets too. The VAPID key comes from the
+  instance (`PushAskKind::Key`).
+- *Asking the stack.* Each native entry asks the block stack's instance through the root
+  (`android_push::ask`, `host.push-asks`): through the activity's root while it runs (`serve`,
+  each frame), else through be-root run without a UI for the ask alone
+  (`root::run_background`, `host.background`), which starts the instance on the app's files
+  and stops once it answered.
+- *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which hands the
+  endpoint to the instance (`PushAskKind::Address`): it keeps it in its own `accounts.sqlite3`
+  beside this device's RFC 8291 keys (`push_receiver`, made once,
+  `be_host_stack::device_push::keys`) and registers it as `PushService::WebPush`.
 - *Showing.* `MESSAGE` carries the raw encrypted body. `PushReceiver` may run with no activity:
   it loads `libbe_host` itself and, on a thread while the broadcast is held (`goAsync`), calls
-  `nativeMessage`, which runs `device_push::receive` on the files directory: decrypt, drop a push
-  already shown (`shown_pushes`, by a hash of the sealed bytes, for
-  `MAX_NOTIFICATION_AGE_MILLISECONDS`; one that does not decrypt is dropped too, as a browser
-  drops it), then open it through the stack when it runs in this
-  process in that organization, or else through a `Peer::cached` built from the refs database
-  (`refs_in`, the handle the process shares, so an activity starting meanwhile uses the same one)
-  for each saved account that kept that organization, naming the sender from the contact names
-  and the block from the summaries kept there. A push that decrypts but that nothing here
-  can open or name shows "New message" naming nothing. It shows on the "Messages" channel, tagged by block, and acknowledges the message
+  `nativeMessage`, which hands the instance the body (`ReceivedPush::Sealed`): it decrypts it
+  (`device_push::unseal`), drops a push already shown (`shown_pushes`, by a hash of the sealed
+  bytes, for `MAX_NOTIFICATION_AGE_MILLISECONDS`; one that does not decrypt is dropped too, as a
+  browser drops it), then opens it through its stack, or where that does not run in the push's
+  organization through a `Peer::cached` built from the refs database in its directory
+  (`device_push::open_offline`) for each saved account that kept that organization, naming the
+  sender from the contact names and the block from the summaries kept there. A push that
+  decrypts but that nothing here can open or name shows "New message", opening its block. It shows on the "Messages" channel, tagged by block, and acknowledges the message
   (`MESSAGE_ACK`).
 - *Pressing* starts `MainActivity` (or brings it back, `onNewIntent`) through the activity-alias
   `com.be3.host.OpenNotification`, with the organization and block, which `nativeOpen` holds
