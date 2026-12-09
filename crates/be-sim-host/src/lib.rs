@@ -1,13 +1,15 @@
-//! The deterministic test host (plans/a_deterministic_test_host.md, The test host): a root
-//! (be-root, or a test's) stepped inline on the test's thread, the instances and apps it spawns
-//! stepped in be-sim's rounds, and be-server in process, polled by those rounds over streams in
-//! memory, all on one virtual clock that moves only when the test draws a frame. The apps are
-//! staged as be-host stages them, from the bundle `BE_BUNDLE` names.
+//! The deterministic test host's seams (plans/a_deterministic_test_host.md, The test host):
+//! be-sim's rounds, which the instances a root spawns step in, and be-server in process, polled
+//! by those rounds over streams in memory, a temporary directory, and one virtual clock that
+//! moves only when the test draws a frame (`Seams`). be-host's root path runs on them in process
+//! (`be_host::testing`); `SimHost` runs a bare root on them, stepped inline on the test's thread
+//! with no shell, for tests of the trace alone. The apps are staged as be-host stages them, from
+//! the bundle `BE_BUNDLE` names.
 //!
-//! What the root may grant its instances: the network, as streams to the server
-//! (be-block-client's `net::Native::dialing` `Server::connect`); timers on the virtual clock; the staged
-//! apps' type modules; and directories under a temporary directory of the host's own
-//! (`granted`), one per name, as be-host grants them under its data directory.
+//! What a root may grant its instances: the network, as streams to the server
+//! (be-block-client's `net::Native::dialing` `Server::connect`); timers on the virtual clock; the
+//! staged apps' type modules; and directories under a temporary directory, one per name, as
+//! be-host grants them under its data directory.
 
 use std::{
     path::{Path, PathBuf},
@@ -30,6 +32,9 @@ const ROUNDS: usize = 10_000;
 /// The moment the virtual clock starts at, in milliseconds since the epoch: what the server's
 /// time of day and the root's wall clock read at the host's first frame.
 pub const STARTS_AT: i64 = 1_750_000_000_000;
+
+/// `STARTS_AT` as the wall clock reads it.
+pub const WALL: Duration = Duration::from_millis(STARTS_AT as u64);
 
 /// The window the root draws in: one, of this size, a pixel to a point.
 pub const WINDOW: WindowSize = WindowSize {
@@ -67,23 +72,98 @@ impl Default for Setup {
     }
 }
 
-/// The test host: one root, its rounds and the server, on one virtual clock.
-pub struct SimHost {
-    // Fields drop in order: the root and its instances first, then the server, then the rounds
-    // and the runtime they poll, and the directory last.
-    root: Root,
+/// What a host runs a root on in a test: the rounds, the server and the network to it, and a
+/// directory, deleted with it.
+pub struct Seams {
+    // Fields drop in order: the server first, then the rounds and the runtime they poll, and
+    // the directory last.
     server: Server,
     rounds: Rounds,
+    net: be_block_client::net::Native,
+    directory: Directory,
+}
+
+impl Seams {
+    /// Rounds as `setup` says, polling the server, seeded with its seed and starting at
+    /// `STARTS_AT`, and a temporary directory.
+    pub fn new(setup: &Setup) -> Result<Self, String> {
+        let rounds = Rounds::scheduled(setup.run, setup.schedule);
+        rounds.poll(Polled::new());
+        let runtime = rounds.polled().handle().clone();
+        let server = Server::with(Options {
+            starts_at: Some(STARTS_AT),
+            transport: Transport::Memory {
+                runtime: runtime.clone(),
+                seed: setup.seed,
+            },
+            ..Options::default()
+        });
+        let directory =
+            Directory(std::env::temp_dir().join(format!("be-sim-host-{}", uuid::Uuid::new_v4())));
+        std::fs::create_dir_all(&directory.0)
+            .map_err(|error| format!("the host's directory could not be made: {error}"))?;
+        let dial: be_block_client::Dial = {
+            let server = server.clone();
+            Arc::new(move || server.connect())
+        };
+        let net = be_block_client::net::Native::dialing(dial, runtime);
+        Ok(Self {
+            server,
+            rounds,
+            net,
+            directory,
+        })
+    }
+
+    /// The rounds, as what paces a root's instances.
+    pub fn pacer(&self) -> Arc<dyn be_wasm_guest_host::thread::Pacer> {
+        Arc::new(self.rounds.clone())
+    }
+
+    /// Moves the server's clock, which the rounds poll, on to a time since the host started.
+    pub fn advance(&self) -> impl FnMut(Duration) + 'static {
+        let rounds = self.rounds.clone();
+        move |to| rounds.polled().advance_to(to)
+    }
+
+    /// The rounds.
+    pub fn rounds(&self) -> &Rounds {
+        &self.rounds
+    }
+
+    /// The network a root grants its instances: streams in memory to the server.
+    pub fn net(&self) -> &be_block_client::net::Native {
+        &self.net
+    }
+
+    /// The server in process.
+    pub fn server(&self) -> &Server {
+        &self.server
+    }
+
+    /// The temporary directory.
+    pub fn directory(&self) -> &Path {
+        &self.directory.0
+    }
+
+    /// The steps the rounds ran so far, in order.
+    pub fn trace(&self) -> Vec<Stepped> {
+        self.rounds.trace()
+    }
+}
+
+/// The bare test host: one root on `Seams`, stepped inline with no shell around it.
+pub struct SimHost {
+    // Fields drop in order: the root and its instances first, then the seams.
+    root: Root,
+    seams: Seams,
     /// What the root said through its host (`be3:root`'s `open-page`), in order.
     pages: Vec<(String, bool)>,
-    /// The network the root grants.
-    net: be_block_client::net::Native,
     /// The virtual clock's time since the host started.
     now: Duration,
     /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
     /// read held (`Root::hold_clock`).
     base: Instant,
-    directory: Directory,
 }
 
 /// The host's own temporary directory, deleted when it goes.
@@ -98,28 +178,10 @@ impl Drop for Directory {
 impl SimHost {
     /// Starts the staged app `app` as the root, as be-host's `--root=APP` does.
     pub fn root(app: &str, setup: Setup) -> Result<Self, String> {
-        let rounds = Rounds::scheduled(setup.run, setup.schedule);
-        rounds.poll(Polled::new());
-        let runtime = rounds.polled().handle().clone();
-        let server = Server::with(Options {
-            starts_at: Some(STARTS_AT),
-            transport: Transport::Memory {
-                runtime: runtime.clone(),
-                seed: setup.seed,
-            },
-            ..Options::default()
-        });
-        let directory =
-            Directory(std::env::temp_dir().join(format!("be-sim-host-{}", uuid::Uuid::new_v4())));
-        let granted = directory.0.join("granted");
+        let seams = Seams::new(&setup)?;
+        let granted = seams.directory().join("granted");
         std::fs::create_dir_all(&granted)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
-
-        let dial: be_block_client::Dial = {
-            let server = server.clone();
-            Arc::new(move || server.connect())
-        };
-        let net = be_block_client::net::Native::dialing(dial, runtime);
         let root = be_host_runtime::start_root(
             app,
             be_host_runtime::RootStart {
@@ -127,24 +189,21 @@ impl SimHost {
                 // what the root and its apps paint is asked of them.
                 display: Some(wgpu::Device::noop(&wgpu::DeviceDescriptor::default())),
                 granted,
-                net: Arc::new(net.clone()),
+                net: Arc::new(seams.net.clone()),
                 platform: setup.platform,
                 stack_start: setup.stack_start,
             },
         )?
-        .paced(Arc::new(rounds.clone()));
+        .paced(seams.pacer());
         // The clock guests read starts where the monotonic clock WASI reads them counts from, so
         // what they read is the virtual clock's time, not the wall's.
         let base = be_wasm_host::Clock::origin();
         let mut host = Self {
             root,
-            server,
-            rounds,
+            seams,
             pages: Vec::new(),
-            net,
             now: Duration::ZERO,
             base,
-            directory,
         };
         host.root.hold_clock(Some(base));
         // Their wall clock (WASI's `REALTIME`, what commits are stamped with) runs on the held
@@ -159,9 +218,9 @@ impl SimHost {
     pub fn frame(&mut self) -> Result<FrameDone, String> {
         self.now += FRAME;
         self.root.hold_clock(Some(self.base + self.now));
-        self.rounds.polled().advance_to(self.now);
+        self.seams.rounds.polled().advance_to(self.now);
         let nanos = be_host_runtime::nanos;
-        let wall = Duration::from_millis(u64::try_from(STARTS_AT).unwrap_or_default()) + self.now;
+        let wall = WALL + self.now;
         let done = self.root.frame(
             FrameRequest {
                 time: nanos(self.now),
@@ -186,8 +245,8 @@ impl SimHost {
     /// produced reaches the root as it steps through the next frame.
     fn run_rounds(&mut self) -> Result<(), String> {
         for _ in 0..ROUNDS {
-            let ran = self.rounds.round()?;
-            if ran == 0 && !self.rounds.wanted() {
+            let ran = self.seams.rounds.round()?;
+            if ran == 0 && !self.seams.rounds.wanted() {
                 return Ok(());
             }
         }
@@ -225,7 +284,7 @@ impl SimHost {
             true => Ok(()),
             false => {
                 let mut stepped = std::collections::BTreeMap::<String, usize>::new();
-                for step in self.rounds.trace() {
+                for step in self.seams.trace() {
                     *stepped.entry(step.guest).or_default() += 1;
                 }
                 Err(format!(
@@ -246,29 +305,9 @@ impl SimHost {
         &self.pages
     }
 
-    /// The directory the root grants its instances directories under, one per name.
-    pub fn granted(&self) -> PathBuf {
-        self.directory.0.join("granted")
-    }
-
-    /// The host's own directory.
-    pub fn directory(&self) -> &Path {
-        &self.directory.0
-    }
-
-    /// The network the root grants its instances: streams in memory to the server.
-    pub fn net(&self) -> &be_block_client::net::Native {
-        &self.net
-    }
-
-    /// The server in process.
-    pub fn server(&self) -> &Server {
-        &self.server
-    }
-
-    /// The steps the rounds ran so far, in order.
-    pub fn trace(&self) -> Vec<Stepped> {
-        self.rounds.trace()
+    /// The seams it runs on.
+    pub fn seams(&self) -> &Seams {
+        &self.seams
     }
 
     /// The virtual clock's time since the host started.

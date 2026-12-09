@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it() {
     let (host, _) = stack_started(Setup::default());
-    let stack = host.granted().join("stack");
+    let stack = host.seams().directory().join("granted/stack");
     let kept = ["accounts.sqlite3", "accounts.sqlite3-wal"]
         .into_iter()
         .filter_map(|name| std::fs::read(stack.join(name)).ok())

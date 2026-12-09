@@ -131,6 +131,40 @@ pub(crate) fn another_root_pass(
     served && passes < ROOT_PASSES && now + work < deadline
 }
 
+/// What runs be-host's root path under `sim` (plans/a_deterministic_test_host.md, The test
+/// host; `crate::testing`): the root's instances step in `pacer`'s rounds, which each host frame
+/// runs until none is left before each pass of the root, in place of waiting on their threads
+/// (`Root::finish_app_steps`); whether the root is passed again depends on what serving sent it
+/// alone, never on wall time; the time zone is UTC; and the network it grants is `net`, streams
+/// in memory to a test's server, which `advance` moves to each frame's time.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct Sim {
+    pub(crate) net: be_block_client::net::Native,
+    pub(crate) pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
+    pub(crate) advance: Box<dyn FnMut(Duration)>,
+}
+
+/// How many rounds may run between two passes of the root under `sim`, past which the frame
+/// fails: a count, so the bound does not depend on how fast the machine runs them.
+#[cfg(not(target_arch = "wasm32"))]
+const SIM_ROUNDS: usize = 10_000;
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Sim {
+    /// Runs rounds until none is left to run, as natively the root's instances run on their
+    /// threads between its passes: what they produced reaches the root as it steps next.
+    fn run_rounds(&self) -> Result<(), String> {
+        for _ in 0..SIM_ROUNDS {
+            if !self.pacer.round()? {
+                return Ok(());
+            }
+        }
+        Err(format!(
+            "the root's instances still had steps to run after {SIM_ROUNDS} rounds"
+        ))
+    }
+}
+
 /// The root a host runs when it names no other: be-root, by its manifest's id
 /// (crates/be-root/manifest.json).
 pub(crate) const BE_ROOT: &str = "be3.root";
@@ -183,8 +217,13 @@ pub(crate) async fn run(
     }
 }
 
-struct RootShell {
+/// be-host's root path: the program its window runs (`run`), and a test steps in process
+/// (`crate::testing`).
+pub struct RootShell {
     app: String,
+    /// What runs it under `sim`, in a test.
+    #[cfg(not(target_arch = "wasm32"))]
+    sim: Option<Sim>,
     /// What the host keeps (the plan's What the host keeps): its block stack, accounts and
     /// session, which it steps each frame and the root shows.
     core: crate::HostCore,
@@ -383,13 +422,19 @@ struct Requests {
 }
 
 impl RootShell {
-    fn new(app: String, core: crate::HostCore, stopped: Rc<RefCell<Option<String>>>) -> Self {
+    pub(crate) fn new(
+        app: String,
+        core: crate::HostCore,
+        stopped: Rc<RefCell<Option<String>>>,
+    ) -> Self {
         // The root draws the one command palette over every app, as be-host's own UI does, so
         // the editors it opens draw none of their own (`open-block.host-palette`).
         be_host_runtime::draw_palette(true);
         let (document, surfaces) = Surfaces::document(core.desktop);
         Self {
             app,
+            #[cfg(not(target_arch = "wasm32"))]
+            sim: None,
             core,
             document,
             surfaces,
@@ -570,8 +615,24 @@ impl RootShell {
             device_name: be_host_core::root_settings::device_name(crate::device_class()).to_owned(),
             apps,
             build,
-            utc_offset: be_host_base::platform::utc_offset(),
+            utc_offset: self.utc_offset(),
         })
+    }
+
+    /// The time zone's offset from UTC in seconds, which the root and the stack's instance are
+    /// told: the system's, or UTC's under `sim`.
+    fn utc_offset(&self) -> i32 {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sim.is_some() {
+            return 0;
+        }
+        be_host_base::platform::utc_offset()
+    }
+
+    /// Runs it under `sim` (`Sim`): before the window starts it (`setup`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn simulated(&mut self, sim: Sim) {
+        self.sim = Some(sim);
     }
 
     /// What the stack's instance the root reaches says, while it reaches one.
@@ -594,6 +655,7 @@ impl RootShell {
                 None => {}
             }
         }
+        let utc_offset = self.utc_offset();
         let Some(root) = &mut self.root else {
             // No root to send the host's writes to its settings through: its own stack takes them.
             self.core.drain_display_writes(None);
@@ -665,7 +727,7 @@ impl RootShell {
         let request = FrameRequest {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
-            utc_offset: be_host_base::platform::utc_offset(),
+            utc_offset,
             preferences: be_sdk_api::ops::encode(&context.preferences()),
             window: WindowSize {
                 width: area.width(),
@@ -679,6 +741,11 @@ impl RootShell {
             presents_late: context.drive().presents_late(),
             clock_stopped: context.clock_stopped(),
         };
+        // Under `sim` the test's server is polled up to the frame's time before the root runs.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(sim) = &mut self.sim {
+            (sim.advance)(time);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let started = since(Instant::now());
@@ -695,9 +762,13 @@ impl RootShell {
                 // rename the block) is in before each pass, as be-host's own frame waits for its
                 // own apps, so which pass takes it in does not depend on how fast their threads
                 // run.
-                // Natively only: the page never waits.
-                #[cfg(not(target_arch = "wasm32"))]
-                if request.clock_stopped {
+                // Natively only: the page never waits. Under `sim` the rounds run until none is
+                // left, whatever the clock.
+                if let Some(sim) = &self.sim {
+                    if let Err(why) = sim.run_rounds() {
+                        return self.stopped(&why);
+                    }
+                } else if request.clock_stopped {
                     root.finish_app_steps(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
                 }
                 let done = match root.frame(request.clone(), until) {
@@ -734,7 +805,14 @@ impl RootShell {
                         .root
                         .as_ref()
                         .is_some_and(|root| root.host_sent() > left);
-                if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
+                // Under `sim`, how long a pass took on the wall clock decides nothing.
+                let again = match self.sim {
+                    Some(_) => served && passes < ROOT_PASSES,
+                    None => {
+                        another_root_pass(served, passes, (Instant::now(), longest_work), deadline)
+                    }
+                };
+                if !again {
                     break window;
                 }
                 until = Instant::now();
@@ -745,11 +823,13 @@ impl RootShell {
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
-            self.clock.settled(
-                started,
-                ended,
-                ended > deadline.saturating_duration_since(origin),
-            );
+            if self.sim.is_none() {
+                self.clock.settled(
+                    started,
+                    ended,
+                    ended > deadline.saturating_duration_since(origin),
+                );
+            }
         }
         // On the page the root is stepped as far as it goes and answers once its children did,
         // which may be after this frame: what it answered then is shown from the next, which
@@ -936,6 +1016,7 @@ impl beui::native::Program for RootShell {
             self.roots_started + 1,
             self.core.data_dir.join(GRANTED_FILES),
             self.stack_start(),
+            self.sim.as_ref(),
         ) {
             Ok(root) => {
                 self.root = Some(root);

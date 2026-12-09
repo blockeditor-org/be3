@@ -278,6 +278,9 @@ pub struct Stepped<A: Program = Showing> {
     seen: Seen,
     wakes: Arc<Wakes>,
     recording: Recording,
+    /// Whether each frame moves the stopped clock on by `FRAME_INTERVAL`; else only drive moves
+    /// it (`clock_moved_by_drive_alone`).
+    frames_move_clock: bool,
 }
 
 /// What the last frame painted said, kept from every frame however it was painted.
@@ -423,7 +426,17 @@ impl<A: Program + 'static> Stepped<A> {
             seen: Seen::default(),
             wakes,
             recording: Recording::default(),
+            frames_move_clock: true,
         }
+    }
+
+    /// Has the stopped clock move only as drive moves it, as drive's `clock stop` says (its
+    /// `pause`, and `synced` to the soonest timer), rather than a frame interval each frame:
+    /// what a program does then does not depend on how many frames a command took. Like
+    /// `clock stop`, it answers once the program settled.
+    pub fn clock_moved_by_drive_alone(&mut self) {
+        self.frames_move_clock = false;
+        self.drive(&["clock", "stop"]);
     }
 
     pub fn program(&self) -> &A {
@@ -579,7 +592,9 @@ impl<A: Program + 'static> Stepped<A> {
 
     fn paint(&mut self) {
         self.painted = true;
-        self.runner.context().advance_clock(FRAME_INTERVAL);
+        if self.frames_move_clock {
+            self.runner.context().advance_clock(FRAME_INTERVAL);
+        }
         let platform: &mut dyn PlatformServices = match &mut self.window {
             Window::Simulated(simulation) => simulation,
             Window::Other(platform) => &mut **platform,
@@ -649,7 +664,8 @@ impl<A: Program + 'static> Stepped<A> {
             }
         }
         panic!(
-            "the program never answered {words:?} in {ANSWER_FRAMES} frames\n{}",
+            "the program never answered {words:?} in {ANSWER_FRAMES} frames, busy with {:?}\n{}",
+            self.runner.program().busy(),
             gui::replay(&self.steps)
         );
     }
