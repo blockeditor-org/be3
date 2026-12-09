@@ -541,9 +541,7 @@ impl Editor {
 
     /// Makes the docks know its editor, once open, while its place is in a dock tab's body
     /// (`in_tab`), as be-host's know an editor once it opens: it is then asked for its frame
-    /// docked from its first screens. A beui editor keeps the frame it first laid out until its
-    /// dock holds something or is asked, so one asked undocked first would not declare its dock
-    /// and join. An editor of the block the docks already know another of is left: the docks know
+    /// docked from its first screens, rather than laid out undocked and built again. An editor of the block the docks already know another of is left: the docks know
     /// one editor of each block, and taking it from the other each settle would refresh them.
     fn register_in_tab(&self, docks: &mut Docks) {
         let (Some((app, opened)), Some(block)) = (self.hosted(), self.in_tab()) else {
