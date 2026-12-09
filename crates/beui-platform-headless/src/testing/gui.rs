@@ -340,23 +340,35 @@ pub trait Gui {
         }
     }
 
-    /// Paints until a frame stops asking to be painted again at once. Call it before a
-    /// snapshot of something that animates in.
+    /// Paints until a frame stops asking to be painted again at once and nothing woke the
+    /// program while it ran: an async answer that lands as a frame ends (a payload read, the
+    /// work its memo does with it) is drawn before it returns. Call it before a snapshot of
+    /// something that animates in.
     fn settle(&mut self) {
-        self.settle_until("its animations to finish", Self::settled);
+        self.painted_until("its animations to finish", true, Self::settled);
     }
 
     /// Paints until `ready` holds, failing with `what` at a deadline. Between frames it waits
     /// for the program's wake or the delay it asked for, never a fixed time, so work on
     /// another thread is waited for rather than raced.
     fn settle_until(&mut self, what: &str, ready: impl Fn(&Self) -> bool) {
+        self.painted_until(what, false, ready);
+    }
+
+    /// Paints until `ready` holds after a frame, and when `quiet`, nothing woke the program
+    /// while that frame ran (`settle`, `settle_until`).
+    fn painted_until(&mut self, what: &str, quiet: bool, ready: impl Fn(&Self) -> bool) {
         let started = Instant::now();
         let mut eager = 0;
         while started.elapsed() < SETTLE_DEADLINE {
             let seen = self.wakes().count();
             self.run();
-            if ready(self) {
+            let woken = quiet && self.wakes().count() != seen;
+            if ready(self) && !woken {
                 return;
+            }
+            if woken {
+                continue;
             }
             let (changed, requested) = self.last_frame();
             // A frame that changed may ripple into the next one, so a few more are painted at

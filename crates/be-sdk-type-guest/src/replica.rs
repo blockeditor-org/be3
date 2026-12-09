@@ -4723,6 +4723,12 @@ where
                 let took = editable
                     && C::decode_operation(&bytes).is_ok_and(|operation| {
                         let operation = self.carried_over_a_reload(editor, operation);
+                        let operation = match editor {
+                            be_sdk_type_api::HOST_EDITOR => {
+                                self.made_on_what_the_host_reads(operation)
+                            }
+                            _ => operation,
+                        };
                         match (editor, self.held_now) {
                             // Made in its editor's open tentative gesture: held in the layer.
                             (_, Some((gesture, serial))) => self.hold(
@@ -5756,6 +5762,18 @@ where
         let carried = carried_if_lost(&operation, before, &self.visible, self.client);
         before.apply(&operation);
         carried.unwrap_or(operation)
+    }
+
+    /// The host's own edit (`HOST_EDITOR`) as it goes on the visible content. The host makes it
+    /// on what it reads of the block (be-host-stack's `content`), the content's stored form,
+    /// whose sequences come back with ids of their own (a text's items as plain bytes): one
+    /// that names items only the live content has would land nowhere, so it is carried over as
+    /// made on that form, as an editor's made before a reload is.
+    fn made_on_what_the_host_reads(&self, operation: C::Op) -> C::Op {
+        let Ok(read) = C::decode(&self.visible.encode()) else {
+            return operation;
+        };
+        carried_if_lost(&operation, &read, &self.visible, self.client).unwrap_or(operation)
     }
 
     /// Lets go of what no editor may still be showing: the content before each reload every

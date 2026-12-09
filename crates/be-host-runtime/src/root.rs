@@ -88,10 +88,11 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
         root = root.with_stack_start(stack_start);
     }
     Ok(root
-        .with_warm_apps(start.warm_apps).with_capabilities(be_wasm_root_host::Capabilities {
-        net: Some(start.net),
-        files: Some(start.granted),
-        type_modules: Some(crate::staged_type_modules()),
-        platform: start.platform,
-    }))
+        .with_warm_apps(start.warm_apps)
+        .with_capabilities(be_wasm_root_host::Capabilities {
+            net: Some(start.net),
+            files: Some(start.granted),
+            type_modules: Some(crate::staged_type_modules()),
+            platform: start.platform,
+        }))
 }

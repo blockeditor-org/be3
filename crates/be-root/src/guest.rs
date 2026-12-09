@@ -795,9 +795,14 @@ impl Root {
                 return;
             }
             self.reach_instance(stack.clone());
-            // The links the host was opened at go to the stack it reaches once it reaches one.
+            // The links the host was opened at go to the stack it reaches once it reaches one,
+            // and the apps in use last time start then: what an app sends its host before
+            // the root reaches the stack would be lost. A background root shows no editor.
             if !std::mem::replace(&mut hearing_links, true) {
                 be_wasm_ops::guest::spawn(hear_opened_links());
+                if self.background.get() != Some(true) {
+                    be_wasm_ops::guest::spawn(self.clone().warm_apps());
+                }
             }
             // On a fresh frame's clock, as are the stop's, since the root may draw nothing
             // for a long while between.

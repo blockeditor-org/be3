@@ -13,9 +13,7 @@ fn an_image_whose_payload_arrives_late_shows_it() {
     assert_eq!(editor.content::<ImageContent>(None).header().width, 0);
 
     assert!(editor.store().release_read(), "the payload was asked for");
-    editor.settle_until("the image to be decoded", |editor| {
-        editor.content::<ImageContent>(None).header().width == 8
-    });
+    editor.settle();
     let header = editor.content::<ImageContent>(None).header().clone();
     assert_eq!(
         (header.width, header.height),
