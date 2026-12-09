@@ -5,14 +5,11 @@ use be_sdk_api::ScreenDamage;
 use be_sdk_manifest::AppManifest;
 
 mod canvases;
-mod overlay;
 pub(super) mod presenter;
 mod worker;
 
 use super::backend::ShownFrame;
 pub use canvases::{CanvasPlacement, Canvases, DrawsCanvases, offscreen};
-pub(super) use canvases::{placements, set_background};
-pub(super) use overlay::{Overlay, overlays};
 use worker::WorkerChannel;
 pub(super) use worker::{PresentedBitmap, WorkerChannel as Channel};
 
@@ -29,18 +26,12 @@ impl ShownFrame for Frame {
         0
     }
 
-    fn damage(&self) -> Option<&[ScreenDamage]> {
-        None
-    }
-
     fn set_damage(&mut self, _damage: Option<Vec<ScreenDamage>>) {}
 
     fn composited(&self) -> bool {
         false
     }
 }
-
-pub(super) fn prepare(_app: &AppManifest, _module: String) {}
 
 pub(super) fn hand_over_device() {}
 

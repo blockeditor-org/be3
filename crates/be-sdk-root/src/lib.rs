@@ -8,7 +8,7 @@
 //!   names each screen it painted by handle as a layer (`Embedded::layer`), whose pixels stay on
 //!   the host's device.
 //! - `Windows` routes each window's raw input with be-lib-input-router's `Router` over the
-//!   layers the root drew last, as the host's own UI routes today.
+//!   layers the root drew last.
 //! - `OwnSurface` is a surface of the root's own, which it draws on the host's device as an app
 //!   draws its screens and names in its layer list as `Surface::Root`, below, between or above
 //!   the screens it embeds.
@@ -293,7 +293,7 @@ impl Embedding {
     /// Whether the root's host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
     /// `host.paste-shortcut` answers: then the paste reaches the focused screen as input, and
     /// the root reads none for it. Otherwise the root reads one for the app's screen the key
-    /// reaches (`Embedded::paste_shortcut`), as be-host's own UI does for the view it reaches.
+    /// reaches (`Embedded::paste_shortcut`).
     pub fn set_paste_shortcut(&mut self, delivers: bool) {
         self.paste_shortcut = delivers;
     }
@@ -609,11 +609,10 @@ impl Embedding {
     /// The layers in `window` a view an app anchored that blocks its owner
     /// (`anchored-placement.blocks-owner`, a menu or a modal dialog) keeps the pointer from while
     /// it shows: every layer placed within the view its chain hangs from, any number of levels
-    /// deep, as be-host's own UI covers that view's children while one is open. The view itself
-    /// still hears presses, which its document shuts out itself, a dimmed sheet's outside press
-    /// closing it; the anchored views take them as ever. Taken before a press closes the view,
-    /// so the press that closes it reaches nothing placed under it either; nor does a press
-    /// there give those layers the keyboard (`Root::drew`).
+    /// deep. The view itself still hears presses, which its document shuts out itself, a dimmed
+    /// sheet's outside press closing it; the anchored views take them as ever. Taken before a press
+    /// closes the view, so the press that closes it reaches nothing placed under it either; nor
+    /// does a press there give those layers the keyboard (`Root::drew`).
     fn blocked(&self, window: Option<u64>) -> Vec<LayerId> {
         self.blocked_in(self.windows.layers(window))
     }
@@ -727,10 +726,9 @@ impl Embedding {
     }
 
     /// Gives the keyboard to each window an app opened that asks for it
-    /// (`window-requests.wants-keyboard`, a settings window, a dialog) once it shows, the
-    /// latest to ask taking it, as be-host's own UI has a view that wants the keyboard take it;
-    /// once one no longer asks or goes, the layer that had the keyboard before takes it back,
-    /// if nothing has it then. Answers what the root's own surfaces hear of it.
+    /// (`window-requests.wants-keyboard`, a settings window, a dialog) once it shows, the latest to
+    /// ask taking it; once one no longer asks or goes, the layer that had the keyboard before takes
+    /// it back, if nothing has it then. Answers what the root's own surfaces hear of it.
     fn key_windows(&mut self) -> Vec<Delivery> {
         let asking: Vec<LayerId> = self
             .apps
@@ -1574,8 +1572,7 @@ impl Embedding {
     /// focus; the root's own surfaces are answered what they hear of these.
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let layers = self.encode_with_kept(&mut list);
-        // A press on what a view blocking its owner covers gives it no keyboard, as be-host's own
-        // UI's cover takes presses without moving the focus (`blocked`).
+        // A press on what a view blocking its owner covers gives it no keyboard (`blocked`).
         for window in &mut list.windows {
             let blocked = self.blocked_in(&window.layers);
             for layer in &mut window.layers {
@@ -1616,12 +1613,12 @@ impl Embedding {
         }
     }
 
-    /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app
-    /// keeps of a view it left out that the list does not show (`Embedded::kept_layers`): its host
-    /// keeps what a surface the list names shows, so the view shows its last frame at once when
-    /// it is shown again, as be-host's own UI does (guides/apps/runtime.md, Layout and present
-    /// commits). They go in the main window, the one the list names as none; hidden, they show in
-    /// none. `list` is left as it was, which input is routed by.
+    /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app keeps
+    /// of a view it left out that the list does not show (`Embedded::kept_layers`): its host keeps
+    /// what a surface the list names shows, so the view shows its last frame at once when it is
+    /// shown again (guides/apps/runtime.md, Layout and present commits). They go in the main
+    /// window, the one the list names as none; hidden, they show in none. `list` is left as it was,
+    /// which input is routed by.
     fn encode_with_kept(&self, list: &mut LayerList) -> Vec<u8> {
         let named: HashSet<LayerId> = list
             .windows

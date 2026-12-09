@@ -8,9 +8,8 @@ use std::{
 };
 
 use be_sdk_api::{
-    AnchorSpace, ArtifactDescription, BlockPick, ChildPreview, EditorInstanceId, FrameSpec,
-    HostPanel, HostTransform, LayoutCommit, OpeningKind, PresentCommit, PreviewImage, ScreenDamage,
-    ScreenId, ScreenLayout, ScreenPlacement, SurfaceFormat, SurfaceSpec, View, ViewId,
+    ChildPreview, EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit,
+    ScreenId, ScreenLayout, ScreenPlacement, SurfaceFormat, SurfaceSpec, ViewId,
     WindowRequest,
 };
 use be_sdk_app_host::{
@@ -19,8 +18,6 @@ use be_sdk_app_host::{
     run::{Run, Telling},
 };
 use be_sdk_manifest::AppManifest;
-use beui::native::EmbedPlacement;
-use beui::{Pos2, Rect, Vec2, pos2, vec2};
 
 use uuid::Uuid;
 
@@ -29,22 +26,15 @@ use be_host_blocks::serving::Focus;
 use be_sdk_api::app::{EditorEvent, MenuChoice};
 
 use super::{
-    ArtifactSlot, ArtifactState, CreationSlot, CreationState, EditorBlock, EditorView,
-    HostAnchored, HostChild, HostChildStatus, InstanceRole, RuntimeStatus, SurfaceStatus,
+    CreationSlot, CreationState, InstanceRole,
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
-    input::{BlockDrag, DragEvent},
-    instances::{Instances, Placement},
-    presenter::{
-        self, AnchoredBlits, AnchoredDrawing, AnchoredSource, Blit, Piece, PresenterState,
-        PresenterStatus, Quad, Shared, ViewDrawing,
-    },
-    preview_scale, previews,
+    instances::{Instances},
+    presenter::{self, Shared}, previews,
     session::{Session, SessionFailure, SessionState},
 };
 
 const HOST_NAME: &str = "BE3";
-const UNIT: Rect = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
 use be_host_base::performance::PACING;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -148,7 +138,6 @@ impl Host {
         }
         for app_id in idle {
             self.shutdown(&app_id);
-            mark(&app_id);
         }
         wake
     }
@@ -158,10 +147,7 @@ impl Host {
             return;
         };
         runtime.stop();
-        if runtime.error.is_none() {
-            heard_stop(app_id);
-        }
-        presenter::release(runtime.surface, &runtime.status);
+        presenter::release(runtime.surface);
         host::request_repaint();
     }
 }
@@ -282,14 +268,10 @@ pub(super) struct Runtime {
     pub(super) instances: Instances,
     pub(super) pass: u64,
     since: u64,
-    placed: u64,
     surface: u32,
-    status: PresenterStatus,
     shared: Rc<RefCell<Shared>>,
     presented: bool,
     error: Option<String>,
-    pub(super) placements: HashMap<(EditorInstanceId, ViewId), Placed>,
-    offers: HashMap<(EditorInstanceId, ViewId), Vec<Offer>>,
     fallbacks: super::fonts::Fallbacks,
     frames: u64,
     steps: u64,
@@ -354,14 +336,6 @@ impl From<Heard> for Answer {
 /// canvas (`web::canvases`).
 const DRAWS_PRESENTS: bool = cfg!(not(target_arch = "wasm32"));
 
-pub(super) struct Placed {
-    pub(super) rect: Rect,
-    pub(super) clip: Rect,
-    pub(super) zoom: f32,
-    pub(super) inert: bool,
-    shown: Rect,
-}
-
 /// Readies `messages` for `app`'s wire: offers the previews they carry, holds what waits for a
 /// report, and translates their ids and pastes.
 fn ready(
@@ -395,10 +369,6 @@ fn offer_previews(app: &str, backend: &mut Backend, messages: &[Outbound]) {
     }
 }
 
-fn frame_changed(damage: Option<&[ScreenDamage]>) -> bool {
-    damage.is_none_or(|damage| !damage.is_empty())
-}
-
 impl Runtime {
     fn new(app: &AppManifest, surface: u32) -> Self {
         let mut backend = Backend::new(app);
@@ -419,15 +389,11 @@ impl Runtime {
             instances,
             pass: 0,
             since: 0,
-            placed: 0,
             surface,
-            status: PresenterStatus::waiting(),
             shared: Rc::new(RefCell::new(Shared::default())),
             presented: false,
             error: None,
             restart_asked: false,
-            placements: HashMap::default(),
-            offers: HashMap::default(),
             fallbacks: super::fonts::Fallbacks::new(),
             frames: 0,
             steps: 0,
@@ -449,15 +415,13 @@ impl Runtime {
     }
 
     fn restart(&mut self) {
-        mark(&self.app.identity.id);
         let app = self.app.clone();
         self.stop();
-        presenter::release(self.surface, &self.status);
+        presenter::release(self.surface);
         self.shared.borrow_mut().frames.clear();
         self.held_frame = None;
         self.late.clear();
         self.error = None;
-        self.status = PresenterStatus::waiting();
         self.fallbacks = super::fonts::Fallbacks::new();
         self.drawn.clear();
         let (run, instances) = (&mut self.run, &mut self.instances);
@@ -483,17 +447,11 @@ impl Runtime {
         self.pass = pass;
         let messages = self.run.tell(Telling {
             fonts: super::fonts::bundled,
-            describing: super::description::describing(),
+            describing: false,
             preferences: host::preferences(),
             utc_offset: be_host_base::platform::utc_offset(),
         });
         self.update(messages.into_iter().map(Outbound::App).collect());
-    }
-
-    fn refresh_anchor_space(&mut self, instance: EditorInstanceId, region: ViewId) {
-        if self.instances.refresh_anchor_space(instance, region) {
-            self.update(Vec::new());
-        }
     }
 
     fn update(&mut self, mut messages: Vec<Outbound>) {
@@ -552,7 +510,7 @@ impl Runtime {
     }
 
     fn ask(&mut self, pass: u64) -> bool {
-        if self.placed == pass || self.instances.has_mounted() || self.instances.has_hosts() {
+        if self.instances.has_mounted() || self.instances.has_hosts() {
             self.begin_pass(pass);
         }
         self.detect_error();
@@ -595,32 +553,6 @@ impl Runtime {
 
     pub(super) fn name(&self) -> &str {
         &self.app.identity.name
-    }
-
-    /// Why it stopped, once it did.
-    pub(super) fn error(&self) -> Option<&str> {
-        self.error.as_deref()
-    }
-
-    pub(super) fn id(&self) -> &str {
-        &self.app.identity.id
-    }
-
-    pub(super) fn node_action(
-        &mut self,
-        screen: ScreenId,
-        request: beui::accesskit::ActionRequest,
-    ) {
-        self.send_for_frame(vec![Outbound::App(AppCall::NodeAction {
-            screen,
-            request: request.into(),
-        })]);
-        host::request_repaint();
-    }
-
-    pub(super) fn run_action(&mut self, screen: ScreenId, id: String) {
-        self.send_for_frame(vec![Outbound::App(AppCall::RunAction { screen, id })]);
-        host::request_repaint();
     }
 
     /// An app a driven host holds back counts as settled: the test holds it on purpose.
@@ -713,13 +645,6 @@ impl Runtime {
             Some(placement) => super::input::requested_at(metrics, super::input::finer(placement)),
             None => (metrics.pixel_width, metrics.pixel_height),
         })
-    }
-
-    fn request_painting(&mut self) {
-        if self.error.is_some() || !self.instances.has_mounted() || !self.run.session.running() {
-            return;
-        }
-        self.send(vec![Outbound::App(AppCall::Paintings)]);
     }
 
     fn painted(&mut self, payload: &[u8]) {
@@ -820,9 +745,6 @@ impl Runtime {
         let _ = be_wasm_panic::contain(|| self.backend.shutdown());
         self.instances.forget_fetches(None);
         previews::forget(&self.app.identity.id);
-        heard_stop(&self.app.identity.id);
-        super::forget_windows(&self.app.identity.id);
-        mark(&self.app.identity.id);
         host::request_repaint();
     }
 
@@ -833,12 +755,6 @@ impl Runtime {
         if let Some(error) = self.backend.take_error() {
             self.crashed(error);
             return;
-        }
-        match self.status.get() {
-            PresenterState::Failed(error) | PresenterState::Unsupported(error) => {
-                self.stopped(error);
-            }
-            PresenterState::Waiting | PresenterState::Presenting | PresenterState::Released => {}
         }
     }
 
@@ -884,7 +800,6 @@ impl Runtime {
         self.deliver();
         self.run.session.tick(now);
         if *self.run.session.state() != before {
-            mark(&self.app.identity.id);
             host::request_repaint();
         }
         if let Some(deadline) = self.run.session.next_deadline() {
@@ -990,13 +905,11 @@ impl Runtime {
     }
 
     fn show_frame(&mut self, mut frame: Frame) {
-        let previewed = self.export_previews(&frame);
-        let mut changed = true;
+        self.export_previews(&frame);
         if frame.composited() {
             let (damage, painted) = self.run.presents.damage_through(frame.presents());
             frame.set_damage(damage);
             self.shared.borrow_mut().paint(&painted);
-            changed = frame_changed(frame.damage());
             let release = self.run.shown.frame_shown(self.run.presents.shown());
             if release.kept {
                 self.release_kept();
@@ -1013,9 +926,6 @@ impl Runtime {
                 &format!("{} frames", self.app.identity.id),
                 self.frames,
             );
-        }
-        if previewed || changed {
-            mark(&self.app.identity.id);
         }
     }
 
@@ -1119,7 +1029,7 @@ impl Runtime {
             })
             .collect::<Vec<_>>();
         let exported = !painted.is_empty();
-        previews::exported(&self.app.identity.id, &self.shared, painted);
+        previews::exported(&self.app.identity.id, painted);
         exported
     }
 
@@ -1142,7 +1052,6 @@ impl Runtime {
     fn close_anchored(&mut self, closed: Option<ScreenLayout>) {
         if let Some(layout) = closed {
             self.laid_out(layout);
-            mark(&self.app.identity.id);
         }
     }
 
@@ -1181,12 +1090,6 @@ impl Runtime {
             });
         self.shared.borrow_mut().kept = self.run.shown.kept_placements();
         presenter::keep(self.surface, &self.run.retained_surfaces());
-    }
-
-    /// The placement a screen is drawn from: its kept last frame while it has one, else the
-    /// app's layout's.
-    fn shown_placement(&self, screen: ScreenId) -> Option<&ScreenPlacement> {
-        self.run.placement(screen)
     }
 
     fn held_screens(&self) -> be_lib_stable_hash::HashSet<ScreenId> {
@@ -1242,9 +1145,6 @@ impl Runtime {
         }
         let mut replies = Vec::new();
         let mut changed = false;
-        let heard = answers
-            .iter()
-            .any(|answer| !matches!(answer, Answer::LaidOut(_) | Answer::Presented(_)));
         for answer in answers {
             changed |= match answer {
                 Answer::Layout(layout) => {
@@ -1261,19 +1161,6 @@ impl Runtime {
                 }
                 Answer::Shell(mut call) => {
                     self.instances.translate(&mut call, true);
-                    if let be_sdk_api::shell::embed::Call::Tell {
-                        instance, messages, ..
-                    } = &call
-                    {
-                        for message in messages {
-                            if let be_sdk_api::shell_types::ShellMessage::OpenPalette(mode) =
-                                message
-                                && self.instances.may_open_palette(*instance)
-                            {
-                                crate::palette::ask(self.id(), *instance, *mode);
-                            }
-                        }
-                    }
                     self.instances.shell_call(call)
                 }
                 Answer::Paintings(payload) => {
@@ -1327,9 +1214,6 @@ impl Runtime {
                     false
                 }
             };
-        }
-        if heard || changed {
-            mark(&self.app.identity.id);
         }
         self.send(replies);
         self.serve();
@@ -1411,7 +1295,6 @@ impl Runtime {
                 self.instances.adopt_window(open, self.run.layout());
             }
         }
-        super::request_windows(&self.app.identity.id, window_requests);
         self.instances.adopt_anchored(&reports, self.run.layout());
         let held = self.held_screens();
         let mut changed = self.instances.confirm(serial, &held);
@@ -1493,59 +1376,6 @@ impl Runtime {
             .publish(self.run.layout(), self.run.shown.kept_placements(), None);
     }
 
-    fn template(&self, screen: ScreenId) -> Blit {
-        let placement = self.shown_placement(screen);
-        let zoom = placement
-            .and_then(|placement| self.placements.get(&(placement.instance, placement.view)))
-            .map_or(1.0, |placed| placed.zoom);
-        Blit {
-            surface: self.surface,
-            status: self.status.clone(),
-            shared: Rc::clone(&self.shared),
-            screen,
-            quad: Quad::upright(Rect::ZERO),
-            source: UNIT,
-            zoom,
-            picture: placement.is_some_and(|placement| placement.view == ViewId::PREVIEW),
-            placed: placement
-                .map(|placement| [placement.surface, placement.width, placement.height]),
-            layer: None,
-        }
-    }
-
-    fn state(&self) -> String {
-        match (&self.error, self.status.get()) {
-            (Some(error), _) => error.clone(),
-            (None, PresenterState::Presenting) => "presenting".to_owned(),
-            (None, PresenterState::Released) => "released".to_owned(),
-            (None, PresenterState::Failed(error) | PresenterState::Unsupported(error)) => error,
-            (None, PresenterState::Waiting) => self.backend.state().to_owned(),
-        }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn place_screens(
-    blits: &[(u64, Blit)],
-    viewport: beui::Vec2,
-    pixels_per_point: f32,
-    scale: f32,
-    background: beui::color::Color32,
-) {
-    super::web::set_background(background);
-    let frame = super::layers::frame(blits, viewport);
-    let mut layers = super::web::overlays(&frame, viewport, pixels_per_point, scale);
-    let mut placed = super::web::placements(&frame, scale);
-    HOST.with(|host| {
-        for runtime in host.borrow_mut().runtimes.values_mut() {
-            let slot = u64::from(runtime.surface);
-            let placements = placed.remove(&slot).unwrap_or_default();
-            let retained = runtime.run.retained_surfaces();
-            runtime
-                .backend
-                .place(placements, layers.remove(&slot), &retained);
-        }
-    });
 }
 
 pub fn install(setup: &beui::native::Setup, audio: super::AudioOutput) {
@@ -1610,124 +1440,6 @@ pub fn replace_gpu(setup: &beui::native::Setup) {
     });
 }
 
-pub struct HostFrame {
-    insets: Option<be_sdk_api::Insets>,
-    pub floating: Vec<Rect>,
-}
-
-impl HostFrame {
-    pub fn content(&self, region: Rect) -> Rect {
-        self.insets.map_or(region, |insets| insets.inside(region))
-    }
-
-    pub fn holds_content(&self) -> bool {
-        self.insets.is_some()
-    }
-}
-
-/// The child `child` of `instance` asked for its details from a bar the host
-/// does not show; its placer hears it as if from the child's bar.
-pub fn report_child_details(app_id: &str, instance: EditorInstanceId, child: be_sdk_api::ChildId) {
-    with(app_id, |runtime| {
-        runtime.send(vec![Outbound::Event(
-            instance,
-            EditorEvent::ChildDetails(child),
-        )]);
-    });
-}
-
-pub fn report_child_focus(app_id: &str, instance: EditorInstanceId, child: be_sdk_api::ChildId) {
-    with(app_id, |runtime| {
-        runtime.send(vec![Outbound::Event(
-            instance,
-            EditorEvent::ChildFocused(child),
-        )]);
-    });
-}
-
-pub fn preview_image(app_id: &str, instance: EditorInstanceId) -> Option<PreviewImage> {
-    previews::image(app_id, instance)
-}
-
-pub fn report_children(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    statuses: Vec<HostChildStatus>,
-) {
-    with(app_id, |runtime| {
-        let messages = runtime
-            .instances
-            .set_child_statuses(instance, region, statuses);
-        if !messages.is_empty() {
-            host::request_repaint();
-        }
-        runtime.send_for_frame(messages);
-    });
-}
-
-pub fn picked(app_id: &str, instance: EditorInstanceId) -> Option<BlockPick> {
-    with(app_id, |runtime| runtime.instances.picked(instance)).flatten()
-}
-
-pub fn card(app_id: &str, instance: EditorInstanceId) -> bool {
-    with(app_id, |runtime| runtime.instances.card(instance)).unwrap_or(false)
-}
-
-/// The instance's view gives the keyboard it has to `child`, which fills the view.
-pub fn pass_child_focus(app_id: &str, instance: EditorInstanceId, child: be_sdk_api::ChildId) {
-    if with(app_id, |runtime| {
-        runtime.instances.ask_keyboard(instance, child)
-    })
-    .unwrap_or(false)
-    {
-        mark(app_id);
-    }
-}
-
-/// Where the instance's content moved when its view `from` goes: for its main view, the dock tab
-/// view that holds it, as a joined editor's content moves there once its dock is hosted. Content
-/// moves only that way; a dock tab view that goes leaves nothing to the main view.
-pub fn content_moved(app_id: &str, instance: EditorInstanceId, from: ViewId) -> Option<ViewId> {
-    if from != ViewId::MAIN {
-        return None;
-    }
-    with(app_id, |runtime| {
-        runtime.instances.content_view_besides(instance, Some(from))
-    })
-    .flatten()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FramePlacement {
-    pub rect: Rect,
-    pub zoom: f32,
-}
-
-pub fn view_placement_of(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-) -> Option<FramePlacement> {
-    with(app_id, |runtime| {
-        runtime
-            .placements
-            .get(&(instance, region))
-            .map(|placed| FramePlacement {
-                rect: placed.rect,
-                zoom: placed.zoom,
-            })
-    })
-    .flatten()
-}
-
-fn scale_rect(rect: Rect, size: Vec2) -> Rect {
-    Rect::from_min_max(
-        pos2(rect.min.x * size.x, rect.min.y * size.y),
-        pos2(rect.max.x * size.x, rect.max.y * size.y),
-    )
-}
-
 pub fn creation(slot: CreationSlot<'_>) -> CreationState {
     let CreationSlot {
         app,
@@ -1780,94 +1492,6 @@ pub fn host(
     })
 }
 
-pub fn artifact(slot: ArtifactSlot<'_>) -> ArtifactState {
-    let ArtifactSlot {
-        app,
-        block_types,
-        client_id,
-        instance,
-        editor,
-        block,
-        source,
-        exporter,
-        data,
-        resync,
-    } = slot;
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let runtime = match host.runtime(app) {
-            Ok(runtime) => runtime,
-            Err(error) => return ArtifactState::Failed(error),
-        };
-        let description = runtime.contain(|runtime| {
-            if runtime.error.is_some() {
-                return None;
-            }
-            let messages = runtime.instances.report_artifact(
-                instance,
-                client_id,
-                block_types,
-                editor,
-                block,
-                source,
-                exporter,
-                data,
-                resync,
-            );
-            runtime.send(messages);
-            runtime.release_reported();
-            runtime.instances.artifact_description(instance)
-        });
-        match (description, runtime.error.clone()) {
-            (_, Some(error)) => ArtifactState::Failed(error),
-            (Some(ArtifactDescription::Described(summary)), None) => {
-                ArtifactState::Described(summary)
-            }
-            (Some(ArtifactDescription::Unreadable(error)), None) => ArtifactState::Failed(error),
-            (None, None) => ArtifactState::Starting,
-        }
-    })
-}
-
-thread_local! {
-    /// What the shell last said of its phone layout, which every frame spec carries.
-    static PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Asks to set it, heard while an app's runtime is busy, taken at the next `poll`.
-    static PHONE_ASKED: RefCell<Vec<(String, EditorInstanceId, bool)>> =
-        const { RefCell::new(Vec::new()) };
-}
-
-/// An app says it lays out as on a phone (`set-phone-layout`); only the shell is heard.
-pub(crate) fn ask_phone_layout(app_id: &str, instance: EditorInstanceId, on: bool) {
-    PHONE_ASKED.with_borrow_mut(|asked| asked.push((app_id.to_owned(), instance, on)));
-    host::request_repaint();
-}
-
-fn take_phone_asks(host: &mut Host) {
-    let asked = PHONE_ASKED.with_borrow_mut(std::mem::take);
-    let shell = host.shell.clone();
-    let mut changed = false;
-    for (app_id, instance, on) in asked {
-        if shell.as_ref() == Some(&(app_id, instance)) && PHONE.replace(on) != on {
-            changed = true;
-        }
-    }
-    if changed {
-        place_every_offer(host);
-    }
-}
-
-/// Places every view again, so each frame spec carries the phone layout as it now is.
-fn place_every_offer(host: &mut Host) {
-    for (app_id, runtime) in &mut host.runtimes {
-        let placed: Vec<(EditorInstanceId, ViewId)> = runtime.offers.keys().copied().collect();
-        for (instance, region) in placed {
-            apply_offers(runtime, instance, region);
-        }
-        mark(app_id);
-    }
-}
-
 /// With a driven host's clock stopped, waits until every app's steps on what the host sent
 /// it have finished, up to `STOPPED_CLOCK_FRAME_BUDGET`, so what the poll takes in, and so
 /// which frame shows it, does not depend on how fast an app's thread ran (guides/apps/runtime.md,
@@ -1903,7 +1527,6 @@ pub fn poll() {
         if host::clock_stopped() {
             finish_steps(&mut host.runtimes);
         }
-        take_phone_asks(&mut host);
         for runtime in host.runtimes.values_mut() {
             runtime.contain(|runtime| {
                 if std::mem::take(&mut runtime.restart_asked) {
@@ -1928,13 +1551,6 @@ pub fn poll() {
             host::request_repaint_after(wake);
         }
     });
-}
-
-/// Restarts the app at the next `poll`, as the person asked.
-pub fn restart_app(app_id: &str) {
-    if with(app_id, |runtime| runtime.restart_asked = true).is_some() {
-        host::request_repaint();
-    }
 }
 
 pub fn settle() -> bool {
@@ -1998,25 +1614,6 @@ pub fn busy() -> Vec<String> {
     })
 }
 
-pub fn request_painting() {
-    each(|runtime| {
-        runtime.contain(|runtime| {
-            runtime.request_painting();
-            Some(())
-        });
-    });
-    host::request_repaint();
-}
-
-pub fn drawing() -> bool {
-    HOST.with(|host| {
-        host.borrow_mut()
-            .runtimes
-            .values_mut()
-            .any(|runtime| runtime.contain(Runtime::drawing))
-    })
-}
-
 pub fn start_frames(laying_out: bool) {
     let pass = host::pass();
     HOST.with(|host| {
@@ -2034,12 +1631,6 @@ pub fn start_frames(laying_out: bool) {
             request_frames(&mut host.runtimes, &started);
         }
     });
-}
-
-pub fn record_pacing() {
-    let (waited, over_budget) = HOST.with(|host| host.borrow_mut().clock.take_waited());
-    be_host_base::performance::record_group_duration(PACING, "Waiting on apps", waited);
-    be_host_base::performance::record_group_count(PACING, "Frames over budget", over_budget);
 }
 
 pub fn flush() {
@@ -2078,10 +1669,9 @@ impl be_host_base::watches::WatchHost for Watches {
     fn published(&self, open: be_sdk_api::ops::MethodId, value: Arc<Vec<u8>>) {
         HOST.with(|host| {
             let mut host = host.borrow_mut();
-            for (app_id, runtime) in &mut host.runtimes {
+            for runtime in host.runtimes.values_mut() {
                 if runtime.instances.publish(open, Arc::clone(&value)) {
                     runtime.run.pacing.need();
-                    mark(app_id);
                     host::request_repaint();
                 }
             }
@@ -2109,125 +1699,6 @@ impl be_host_base::watches::WatchHost for Watches {
     }
 }
 
-pub fn set_shell(shell: Option<(&str, EditorInstanceId)>) {
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let shell = shell.map(|(app_id, instance)| (app_id.to_owned(), instance));
-        if host.shell == shell {
-            return;
-        }
-        host.shell = shell.clone();
-        // A new shell says again how it lays out; until it does, frames lay out as on a desktop.
-        if PHONE.replace(false) {
-            place_every_offer(&mut host);
-        }
-        for (app_id, runtime) in &mut host.runtimes {
-            let instance = shell
-                .as_ref()
-                .filter(|(shell, _)| shell == app_id)
-                .map(|(_, instance)| *instance);
-            if runtime.instances.set_shell(instance) {
-                runtime.run.pacing.need();
-                mark(app_id);
-                host::request_repaint();
-            }
-        }
-    });
-}
-
-pub fn menu(app_id: &str, instance: EditorInstanceId) -> Vec<be_sdk_api::MenuEntry> {
-    with(app_id, |runtime| runtime.instances.menu(instance)).unwrap_or_default()
-}
-
-pub fn menu_pick(app_id: &str, instance: EditorInstanceId, id: String, anchor: Option<beui::Rect>) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.menu_pick(instance, id, anchor);
-        runtime.send(messages);
-    });
-}
-
-pub fn show_dialog(
-    app_id: &str,
-    instance: EditorInstanceId,
-    block: Uuid,
-    dialog: be_sdk_api::ShellDialog,
-) {
-    with(app_id, |runtime| {
-        let calls = runtime.instances.show_dialog(instance, block, dialog);
-        runtime.send(calls);
-    });
-}
-
-/// Tells the instance where in its block it was opened, which it selects where it can. Answers
-/// whether it could: false until the instance is open.
-pub fn reveal(app_id: &str, instance: EditorInstanceId, at: be_sdk_api::SearchLocation) -> bool {
-    with(app_id, |runtime| {
-        let calls = runtime.instances.reveal(instance, at);
-        let told = !calls.is_empty();
-        runtime.send(calls);
-        told
-    })
-    .unwrap_or(false)
-}
-
-pub fn show_history(
-    app_id: &str,
-    instance: EditorInstanceId,
-    block: uuid::Uuid,
-    commit: Option<[u8; 32]>,
-) {
-    with(app_id, |runtime| {
-        runtime.instances.show_history(instance, block, commit);
-        runtime.answer();
-    });
-}
-
-pub fn show_panel(app_id: &str, instance: EditorInstanceId, panel: HostPanel) {
-    with(app_id, |runtime| {
-        runtime.instances.show_panel(instance, panel);
-        runtime.answer();
-    });
-}
-
-pub fn show_block(app: &AppManifest, instance: EditorInstanceId, open: crate::BlockOpen) {
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let Ok(runtime) = host.runtime(app) else {
-            return;
-        };
-        runtime.contain(|runtime| {
-            runtime.instances.show_block(instance, open);
-            runtime.answer();
-        });
-    });
-    mark(&app.identity.id);
-}
-
-pub fn set_artifact_states(
-    app_id: &str,
-    instance: EditorInstanceId,
-    states: Vec<be_sdk_api::ArtifactState>,
-) {
-    with(app_id, |runtime| {
-        runtime.instances.set_artifact_states(instance, states);
-        runtime.answer();
-    });
-}
-
-pub fn kill(app_id: &str) {
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let Some(runtime) = host.runtimes.get_mut(app_id) else {
-            return;
-        };
-        runtime.stopped("It was killed.".to_owned());
-        if runtime.instances.is_empty() {
-            host.shutdown(app_id);
-        }
-    });
-    mark(app_id);
-}
-
 pub fn close(app_id: &str, instance: EditorInstanceId) {
     super::instances::want_presence(instance, false);
     super::docks::forget(instance);
@@ -2240,132 +1711,6 @@ pub fn close(app_id: &str, instance: EditorInstanceId) {
             runtime.send(messages);
         }
         runtime.release_kept();
-    });
-    mark(app_id);
-}
-
-/// Why the artifact instance could not make its artifact again as its source last changed.
-pub fn artifact_failure(app_id: &str, instance: EditorInstanceId) -> Option<String> {
-    with(app_id, |runtime| {
-        runtime.instances.artifact_failure(instance)
-    })
-    .flatten()
-}
-
-pub fn artifact_draft(app_id: &str, instance: EditorInstanceId) -> Option<Vec<u8>> {
-    with(app_id, |runtime| runtime.instances.artifact_draft(instance)).flatten()
-}
-
-pub fn regenerate_artifact(app_id: &str, instance: EditorInstanceId, data: &[u8]) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.regenerate_artifact(instance, data);
-        runtime.send(messages);
-    });
-}
-
-pub fn view_size(app_id: &str, instance: EditorInstanceId, region: ViewId) -> Option<Vec2> {
-    with(app_id, |runtime| {
-        runtime.instances.view_size(instance, region)
-    })
-    .flatten()
-}
-
-pub fn dialog_status(app_id: &str, instance: EditorInstanceId) -> Option<be_sdk_api::DialogStatus> {
-    with(app_id, |runtime| runtime.instances.dialog_status(instance)).flatten()
-}
-
-pub fn forget_dialog_answer(app_id: &str, instance: EditorInstanceId) {
-    with(app_id, |runtime| {
-        runtime.instances.forget_dialog_answer(instance)
-    });
-}
-
-pub fn dismiss(app_id: &str, instance: EditorInstanceId) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.dismiss(instance);
-        runtime.send(messages);
-    });
-}
-
-pub fn commit_creation(app_id: &str, instance: EditorInstanceId) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.commit_creation(instance);
-        runtime.send(messages);
-    });
-}
-
-/// The child that has taken `instance`'s frame: the view placing it, the child and its block.
-pub fn frame_child(
-    app_id: &str,
-    instance: EditorInstanceId,
-) -> Option<(ViewId, be_sdk_api::ChildId, Uuid)> {
-    with(app_id, |runtime| runtime.instances.frame_child(instance)).flatten()
-}
-
-pub fn revoke_frame_child(app_id: &str, instance: EditorInstanceId) {
-    with(app_id, |runtime| {
-        runtime.instances.revoke_frame_child(instance);
-        runtime.report_docked();
-    });
-    mark(app_id);
-}
-
-pub fn hold(app_id: &str, instance: EditorInstanceId, region: ViewId) {
-    with(app_id, |runtime| runtime.instances.hold(instance, region));
-}
-
-pub fn frame_rects(app_id: &str, instance: EditorInstanceId, view: ViewId) -> Option<HostFrame> {
-    with(app_id, |runtime| {
-        runtime
-            .instances
-            .frame_report(instance, view)
-            .map(|report| HostFrame {
-                insets: report.content,
-                floating: report.floating.clone(),
-            })
-    })
-    .flatten()
-}
-
-/// For a docked instance: the app and instance placing it, and its child id there.
-pub fn docked_placer(
-    instance: EditorInstanceId,
-) -> Option<(String, EditorInstanceId, be_sdk_api::ChildId)> {
-    crate::docks::placed_by(instance)
-}
-
-pub fn content_view(app_id: &str, instance: EditorInstanceId) -> ViewId {
-    with(app_id, |runtime| runtime.instances.content_view(instance)).unwrap_or(ViewId::MAIN)
-}
-
-pub fn presenting(app_id: &str, instance: EditorInstanceId) -> bool {
-    with(app_id, |runtime| runtime.instances.presenting(instance)).unwrap_or_default()
-}
-
-pub fn present(app_id: &str, instance: EditorInstanceId, presenting: bool) {
-    with(app_id, |runtime| {
-        if runtime.instances.set_presenting(instance, presenting) {
-            mark(app_id);
-            host::request_repaint();
-        }
-    });
-}
-
-pub fn set_presented(app_id: &str, instance: EditorInstanceId, presented: bool) {
-    with(app_id, |runtime| {
-        if runtime.instances.set_presented(instance, presented) {
-            runtime.run.pacing.need();
-            mark(app_id);
-            host::request_repaint();
-        }
-    });
-}
-
-pub fn set_presence_visible(app_id: &str, instance: EditorInstanceId, visible: bool) {
-    super::instances::want_presence(instance, visible);
-    with(app_id, |runtime| {
-        let messages = runtime.instances.set_presence_visible(instance, visible);
-        runtime.send(messages);
     });
 }
 
@@ -2386,127 +1731,12 @@ pub fn render_clip(
     .flatten()
 }
 
-pub fn resized(app_id: &str, instance: EditorInstanceId, size: Vec2) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.resized(instance, size);
-        runtime.send(messages);
-    });
-}
-
-pub fn assigned_size(app_id: &str, instance: EditorInstanceId) -> Option<Vec2> {
-    with(app_id, |runtime| {
-        runtime.instances.serving.assigned_size(instance)
-    })
-    .flatten()
-}
-
-pub fn intrinsic_size(app_id: &str, instance: EditorInstanceId) -> Option<Vec2> {
-    with(app_id, |runtime| runtime.instances.intrinsic_size(instance)).flatten()
-}
-
-/// Whether the instance has reported a frame of any of its views: by then it has told its
-/// intrinsic size if it has one, as an editor tells it with its first frame.
-pub fn reported_a_frame(app_id: &str, instance: EditorInstanceId) -> bool {
-    with(app_id, |runtime| {
-        runtime.instances.reported_a_frame(instance)
-    })
-    .unwrap_or(false)
-}
-
-pub fn warm(app: &AppManifest) {
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let Some(warming) = &mut host.warming else {
-            let _ = host.runtime(app);
-            return;
-        };
-        if !warming
-            .iter()
-            .any(|warmed| warmed.identity.id == app.identity.id)
-        {
-            warming.push(app.clone());
-            super::backend::prepare(app);
-        }
-    });
-}
-
-pub fn in_use() -> Vec<String> {
-    HOST.with(|host| {
-        let mut in_use: Vec<String> = host
-            .borrow()
-            .runtimes
-            .iter()
-            .filter(|(_, runtime)| !runtime.instances.is_empty())
-            .map(|(app_id, _)| app_id.clone())
-            .collect();
-        in_use.sort_unstable();
-        in_use
-    })
-}
-
-/// What hosted blocks need of the runtime (guides/blocks/hosted.md, "Hosting"): each block an
-/// editor shows, with its type, and each host component running, by its app, instance and
-/// block.
-pub fn editing_and_hosting() -> (Vec<EditorBlock>, Vec<(String, EditorInstanceId, Uuid)>) {
-    HOST.with(|host| {
-        let host = host.borrow();
-        let mut editing = Vec::new();
-        let mut hosting = Vec::new();
-        for (app_id, runtime) in &host.runtimes {
-            for (instance, role) in runtime.instances.roles() {
-                match role {
-                    InstanceRole::Editor(_, block) => editing.push(block),
-                    InstanceRole::Host(_, block) => {
-                        hosting.push((app_id.clone(), instance, block.id));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        (editing, hosting)
-    })
-}
-
 /// The ids of the running apps, sorted: `running` without a status built for each.
 pub fn app_ids() -> Vec<String> {
     HOST.with(|host| {
         let mut ids: Vec<_> = host.borrow().runtimes.keys().cloned().collect();
         ids.sort();
         ids
-    })
-}
-
-pub fn running() -> Vec<RuntimeStatus> {
-    HOST.with(|host| {
-        let host = host.borrow();
-        let mut running: Vec<_> = host
-            .runtimes
-            .iter()
-            .map(|(app_id, runtime)| RuntimeStatus {
-                app_id: app_id.clone(),
-                state: runtime.state(),
-                surface: SurfaceStatus {
-                    index: runtime.surface,
-                    serial: runtime.instances.serial(),
-                    pixels: runtime
-                        .run
-                        .layout()
-                        .screens
-                        .iter()
-                        .map(|placement| u64::from(placement.width) * u64::from(placement.height))
-                        .sum(),
-                    placements: runtime.run.layout().screens.len(),
-                },
-                steps: runtime.steps,
-                frames: runtime.frames,
-                uptime: runtime.backend.uptime(),
-                instances: runtime
-                    .instances
-                    .statuses(runtime.run.layout(), runtime.pass),
-            })
-            .collect();
-        running.sort_by(|left, right| left.app_id.cmp(&right.app_id));
-        running
     })
 }
 
@@ -2518,461 +1748,11 @@ fn session() -> Session {
     Session::new(HOST_NAME, Some(surface))
 }
 
-thread_local! {
-    static CHANGED: RefCell<be_lib_stable_hash::HashSet<String>> =
-        RefCell::new(be_lib_stable_hash::HashSet::default());
-    static STOPPED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-}
-
-fn heard_stop(app_id: &str) {
-    STOPPED.with(|stopped| stopped.borrow_mut().push(app_id.to_owned()));
-}
-
-pub fn take_stopped() -> Vec<String> {
-    STOPPED.with(|stopped| std::mem::take(&mut *stopped.borrow_mut()))
-}
-
-pub fn crash(app_id: &str, error: String) {
-    with(app_id, |runtime| runtime.crashed(error));
-}
-
-pub(super) fn mark(app_id: &str) {
-    CHANGED.with(|changed| {
-        if !changed.borrow().contains(app_id) {
-            changed.borrow_mut().insert(app_id.to_owned());
-        }
-    });
-}
-
-pub fn take_changed() -> Vec<String> {
-    CHANGED.with(|changed| changed.borrow_mut().drain().collect())
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct ViewPlacer<'a> {
-    pub app: &'a str,
-    pub instance: EditorInstanceId,
-    pub view: ViewId,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 struct Placer {
     app: String,
     instance: EditorInstanceId,
     view: ViewId,
-}
-
-pub struct ViewSlot<'a> {
-    pub app: &'a AppManifest,
-    pub placer: Option<ViewPlacer<'a>>,
-    pub block_types: &'a Arc<crate::AppCatalog>,
-    pub client_id: Uuid,
-    pub role: InstanceRole,
-    pub instance: EditorInstanceId,
-    pub view: View,
-}
-
-pub fn mount_view(slot: ViewSlot<'_>) {
-    let ViewSlot {
-        app,
-        placer,
-        block_types,
-        client_id,
-        role,
-        instance,
-        view,
-    } = slot;
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let Ok(runtime) = host.runtime(app) else {
-            mark(&app.identity.id);
-            return;
-        };
-        runtime.contain(|runtime| {
-            super::docks::register(
-                instance,
-                &app.identity.id,
-                match role {
-                    InstanceRole::Editor(_, block) => Some(block.id),
-                    InstanceRole::Creation(..)
-                    | InstanceRole::Artifact(..)
-                    | InstanceRole::Picker(_)
-                    | InstanceRole::Rename(..)
-                    | InstanceRole::Export(..)
-                    | InstanceRole::Host(..) => None,
-                },
-            );
-            runtime
-                .instances
-                .mount(instance, view, client_id, role, block_types);
-            match placer {
-                Some(placer) => runtime.placers.insert(
-                    (instance, view.id),
-                    Placer {
-                        app: placer.app.to_owned(),
-                        instance: placer.instance,
-                        view: placer.view,
-                    },
-                ),
-                None => runtime.placers.remove(&(instance, view.id)),
-            };
-            runtime.release_reported();
-        });
-        mark(&app.identity.id);
-    });
-    host::request_repaint();
-}
-
-pub fn unmount_view(app_id: &str, instance: EditorInstanceId, region: ViewId, mount: u64) {
-    with(app_id, |runtime| {
-        runtime.instances.unmount(instance, region);
-        if !runtime.instances.mounted(instance, region) {
-            runtime.placers.remove(&(instance, region));
-        }
-        withdraw(runtime, instance, region, mount);
-        runtime.report_docked();
-    });
-    mark(app_id);
-    host::request_repaint();
-}
-
-pub fn unplace_view(app_id: &str, instance: EditorInstanceId, region: ViewId, mount: u64) {
-    with(app_id, |runtime| {
-        withdraw(runtime, instance, region, mount);
-        runtime.report_docked();
-    });
-    mark(app_id);
-    host::request_repaint();
-}
-
-pub fn set_view_inert(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    mount: u64,
-    inert: bool,
-) {
-    with(app_id, |runtime| {
-        let key = (instance, region);
-        let Some(offers) = runtime.offers.get_mut(&key) else {
-            return;
-        };
-        if let Some(offer) = offers.iter_mut().find(|offer| offer.mount == mount) {
-            offer.inert = inert;
-        }
-        let inert = offers.iter().all(|offer| offer.inert);
-        if let Some(placed) = runtime.placements.get_mut(&key) {
-            placed.inert = inert;
-        }
-    });
-    host::request_repaint();
-}
-
-fn withdraw(runtime: &mut Runtime, instance: EditorInstanceId, region: ViewId, mount: u64) {
-    let key = (instance, region);
-    let remaining = runtime.offers.get_mut(&key).map_or(0, |offers| {
-        offers.retain(|offer| offer.mount != mount);
-        offers.len()
-    });
-    match remaining {
-        0 => {
-            runtime.offers.remove(&key);
-            runtime.placements.remove(&key);
-            runtime.instances.unplace(instance, region);
-        }
-        _ => apply_offers(runtime, instance, region),
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ViewPlace {
-    pub rect: Rect,
-    pub clip: Rect,
-    pub zoom: f32,
-    pub raster: f32,
-    pub windows: bool,
-    pub placement: Option<String>,
-    pub origin: Option<Pos2>,
-    pub anchor_bounds: Option<Rect>,
-    pub fit: Option<Vec2>,
-}
-
-pub(super) struct Offer {
-    mount: u64,
-    placement: ViewPlace,
-    frame: Option<FrameSpec>,
-    view: Option<EditorView>,
-    inert: bool,
-}
-
-pub fn place_view(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    mount: u64,
-    placement: ViewPlace,
-    frame: Option<FrameSpec>,
-    view: Option<EditorView>,
-) {
-    with(app_id, |runtime| {
-        if !runtime.instances.mounted(instance, region) {
-            return;
-        }
-        let offers = runtime.offers.entry((instance, region)).or_default();
-        let inert = offers
-            .iter()
-            .find(|held| held.mount == mount)
-            .is_some_and(|held| held.inert);
-        let offer = Offer {
-            mount,
-            placement,
-            frame,
-            view,
-            inert,
-        };
-        match offers.iter_mut().find(|held| held.mount == mount) {
-            Some(held) => *held = offer,
-            None => offers.push(offer),
-        }
-        apply_offers(runtime, instance, region);
-        mark(app_id);
-    });
-    host::request_repaint();
-}
-
-fn apply_offers(runtime: &mut Runtime, instance: EditorInstanceId, region: ViewId) {
-    let Some(offers) = runtime.offers.get(&(instance, region)) else {
-        return;
-    };
-    let area = |offer: &Offer| offer.placement.rect.width() * offer.placement.rect.height();
-    let Some(chosen) = offers.iter().max_by(|a, b| area(a).total_cmp(&area(b))) else {
-        return;
-    };
-    let shown = match region {
-        ViewId::PREVIEW => Some(UNIT),
-        _ => offers
-            .iter()
-            .filter_map(|offer| presenter::shown_part(offer.placement.rect, offer.placement.clip))
-            .reduce(|shown, source| shown.union(source)),
-    };
-    let seen = |offer: &Offer| {
-        let shown = offer.placement.rect.intersect(offer.placement.clip);
-        shown.width().max(0.0) * shown.height().max(0.0)
-    };
-    let raster = offers
-        .iter()
-        .filter(|offer| offer.placement.raster.is_finite() && offer.placement.raster > 0.0)
-        .max_by(|a, b| seen(a).total_cmp(&seen(b)))
-        .map(|offer| offer.placement.raster);
-    let windows = chosen.placement.windows;
-    let host_placement = chosen.placement.placement.clone();
-    let origin = chosen.placement.origin;
-    let anchor_bounds = chosen.placement.anchor_bounds;
-    let fit = chosen
-        .placement
-        .fit
-        .filter(|fit| region != ViewId::PREVIEW && fit.x > 0.0 && fit.y > 0.0);
-    let inert = offers.iter().all(|offer| offer.inert);
-    let frame = chosen.frame.map(|frame| FrameSpec {
-        phone: PHONE.get(),
-        ..frame
-    });
-    let view = chosen.view;
-    let ViewPlace {
-        rect, clip, zoom, ..
-    } = chosen.placement;
-    runtime.placed = host::pass();
-    let zoom = match zoom.is_finite() && zoom > 0.0 && region != ViewId::PREVIEW {
-        true => zoom,
-        false => 1.0,
-    };
-    runtime.placements.insert(
-        (instance, region),
-        Placed {
-            rect,
-            clip,
-            zoom,
-            inert,
-            shown: shown.unwrap_or(Rect::ZERO),
-        },
-    );
-    let (size, scale_factor) = match (region, fit) {
-        (ViewId::PREVIEW, _) => (
-            rect.size(),
-            preview_scale(rect.size(), host::pixels_per_point()),
-        ),
-        (_, Some(fit)) => (fit / zoom, host::pixels_per_point() * zoom),
-        (_, None) => (rect.size() / zoom, host::pixels_per_point() * zoom),
-    };
-    let raster = match (raster, region) {
-        (None, _) => scale_factor,
-        (Some(raster), ViewId::PREVIEW) => preview_scale(rect.size(), scale_factor * raster),
-        (Some(raster), _) => scale_factor * raster,
-    };
-    let visible = match fit {
-        Some(_) => Rect::from_min_size(Pos2::ZERO, size),
-        None => shown.map_or(Rect::ZERO, |source| scale_rect(source, size)),
-    };
-    let anchor_space = anchor_bounds
-        .filter(|_| region != ViewId::PREVIEW)
-        .map(|bounds| AnchorSpace {
-            to_host: HostTransform {
-                origin: rect.min,
-                scale: vec2(
-                    ratio_of(rect.width(), size.x),
-                    ratio_of(rect.height(), size.y),
-                ),
-            },
-            bounds,
-        });
-    runtime.instances.place_mounted(
-        instance,
-        region,
-        frame,
-        size,
-        visible,
-        scale_factor,
-        raster,
-        windows,
-        host_placement,
-        origin,
-        anchor_space,
-        fit.is_some(),
-    );
-    if let Some(view) = view {
-        runtime.instances.serving.set_view(instance, view);
-    }
-    runtime
-        .instances
-        .place(instance, region, Placement { rect, clip });
-}
-
-fn ratio_of(shown: f32, logical: f32) -> f32 {
-    match logical > 0.0 && (shown / logical).is_finite() {
-        true => shown / logical,
-        false => 1.0,
-    }
-}
-
-pub fn forward_anchored(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    layer: ViewId,
-    input: &beui::ForwardedInput,
-) {
-    with(app_id, |runtime| {
-        runtime.refresh_anchor_space(instance, region);
-        let messages = runtime
-            .instances
-            .forward_anchored(instance, region, layer, input);
-        runtime.send_for_frame(messages);
-    });
-    host::request_repaint();
-}
-
-pub fn dismiss_anchored_views(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    dismissed: Vec<ViewId>,
-) {
-    with(app_id, |runtime| {
-        let messages = runtime
-            .instances
-            .dismiss_anchored_views(instance, region, dismissed);
-        runtime.send_for_frame(messages);
-    });
-    host::request_repaint();
-}
-
-/// Forwards the input a view heard to its app. Whether the app was sent anything: if so it will
-/// draw a frame that answers it. An app that does not run yet hears only where the keyboard is
-/// (`Input::Focus`), state it is told once it runs: every key, press and move is dropped, never
-/// held for when it runs (decisions/keys_are_never_held.md).
-/// What an app that does not run yet hears of the input routed to its views: only where the
-/// keyboard is (`Input::Focus`), which is state; every key, press and move is dropped, never
-/// queued for when it runs (decisions/keys_are_never_held.md).
-fn keep_only_focus(messages: &mut Vec<Outbound>) {
-    for message in messages.iter_mut() {
-        if let Outbound::App(AppCall::Input(batch)) = message {
-            batch
-                .events
-                .retain(|event| matches!(event.input, beui::Input::Focus(_)));
-        }
-    }
-    messages.retain(|message| {
-        !matches!(message, Outbound::App(AppCall::Input(batch)) if batch.events.is_empty())
-    });
-}
-
-pub fn forward_view(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    input: &beui::ForwardedInput,
-    aim: &dyn Fn(Option<beui::Over>, beui::Pos2) -> beui::Aim,
-    target: &dyn Fn(beui::NodeId) -> Option<(EditorInstanceId, ViewId)>,
-) -> bool {
-    with(app_id, |runtime| {
-        runtime.refresh_anchor_space(instance, region);
-        let (mut messages, revoked) = runtime
-            .instances
-            .forward(instance, region, input, aim, target);
-        if !runtime.run.session.running() {
-            keep_only_focus(&mut messages);
-        }
-        let sent = !messages.is_empty();
-        runtime.send_for_frame(messages);
-        if revoked {
-            mark(app_id);
-        }
-        sent
-    })
-    .unwrap_or(false)
-}
-
-pub fn pressed_outside_view(app_id: &str, instance: EditorInstanceId, region: ViewId) {
-    with(app_id, |runtime| {
-        if runtime.instances.revoke_active(instance, region) {
-            mark(app_id);
-        }
-    });
-}
-
-pub fn back_view(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    gesture: beui::BackGesture,
-) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.back(instance, region, gesture);
-        runtime.send_for_frame(messages);
-    });
-    host::request_repaint();
-}
-
-pub fn intercept_view(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    press: Option<beui::KeyPress>,
-    modifiers: beui::Modifiers,
-) {
-    with(app_id, |runtime| {
-        let messages = runtime
-            .instances
-            .intercepted(instance, region, press, modifiers);
-        runtime.send_for_frame(messages);
-    });
-    host::request_repaint();
-}
-
-/// For a paste the editor `instance` asked for: its view with the keyboard and the formats it
-/// takes a paste in (`Instances::paste_formats`); none without the keyboard.
-pub fn paste_formats(app_id: &str, instance: EditorInstanceId) -> Option<(ScreenId, Vec<String>)> {
-    with(app_id, |runtime| runtime.instances.paste_formats(instance)).flatten()
 }
 
 /// Hands the editor `instance`'s view `screen` what a paste read for it brought, while that view
@@ -2990,533 +1770,6 @@ pub fn paste_into(
     host::request_repaint();
 }
 
-pub fn view_has_keyboard(app_id: &str, instance: EditorInstanceId, region: ViewId) -> bool {
-    with(app_id, |runtime| {
-        runtime.instances.has_keyboard(instance, region)
-    })
-    .unwrap_or(false)
-}
-
-pub fn intercept_tap(app_id: &str, instance: EditorInstanceId, region: ViewId, key: beui::Key) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.intercepted_tap(instance, region, key);
-        runtime.send_for_frame(messages);
-    });
-    host::request_repaint();
-}
-
-#[derive(Clone, PartialEq)]
-pub struct PlacedView {
-    pub error: Option<(String, bool)>,
-    pub rect: Rect,
-    pub clip: Rect,
-    pub loading: bool,
-    pub base: Vec<Piece>,
-    /// The overlays' pieces, drawn above the view's children and the windows it opens.
-    pub floating: Vec<Piece>,
-    /// The marks' pieces (`frame-report.marks-painted`), above the view's children and
-    /// under the windows it opens.
-    pub marks: Vec<Piece>,
-    /// Where the overlays and marks take input, over the view's children.
-    pub floating_rects: Vec<Rect>,
-    /// Where only the overlays take input, over the windows the view opens too.
-    pub overlay_rects: Vec<Rect>,
-    pub scrims: Vec<beui::layer::Scrim>,
-    pub drawing: Vec<Rect>,
-    pub claims: Vec<(beui::Modifiers, Rect)>,
-    pub held: Option<Rect>,
-    pub drawn: Option<(u32, u32)>,
-    pub children: Vec<HostChild>,
-    pub anchored: Vec<HostAnchored>,
-    pub blocks_owner: bool,
-    pub holes: Vec<(Rect, Vec<Rect>)>,
-    pub cursor: Option<beui::CursorIcon>,
-    pub ime: Option<beui::ImeArea>,
-    pub handles_back: bool,
-    pub wants_keyboard: bool,
-    pub keyboard_toggles: Option<u32>,
-    pub intercepted_keys: Vec<beui::KeyChord>,
-    pub pastes: Vec<String>,
-    pub clipboard_keys: bool,
-    pub every_sample: bool,
-    pub work_area: Option<Rect>,
-    pub used: Option<Vec2>,
-    /// The opaque color the app clears the view to, which the host fills the view with under
-    /// its children (`FrameReport::backdrop`). Until the app reports a frame of the view (a
-    /// view shown again, as a dock tab switched back to), the color its instance last reported
-    /// for another view, so the space is never left empty while the app draws it.
-    pub backdrop: Option<beui::color::Color32>,
-    /// Whether the app has reported a frame of the view yet.
-    pub reported: bool,
-}
-
-impl PlacedView {
-    fn failed(error: String, restart: bool) -> Self {
-        Self {
-            error: Some((error, restart)),
-            rect: Rect::ZERO,
-            clip: Rect::ZERO,
-            loading: false,
-            base: Vec::new(),
-            floating: Vec::new(),
-            marks: Vec::new(),
-            floating_rects: Vec::new(),
-            overlay_rects: Vec::new(),
-            scrims: Vec::new(),
-            drawing: Vec::new(),
-            claims: Vec::new(),
-            held: None,
-            drawn: None,
-            children: Vec::new(),
-            anchored: Vec::new(),
-            blocks_owner: false,
-            holes: Vec::new(),
-            cursor: None,
-            ime: None,
-            handles_back: false,
-            wants_keyboard: false,
-            keyboard_toggles: None,
-            intercepted_keys: Vec::new(),
-            pastes: Vec::new(),
-            clipboard_keys: false,
-            every_sample: false,
-            work_area: None,
-            used: None,
-            backdrop: None,
-            reported: false,
-        }
-    }
-
-    fn waiting() -> Self {
-        Self {
-            error: None,
-            loading: true,
-            ..Self::failed(String::new(), false)
-        }
-    }
-
-    pub fn takes(&self, local: Pos2) -> bool {
-        let position = local + self.rect.min.to_vec2();
-        !self.holes.iter().any(|(hole, occluders)| {
-            hole.contains(position) && !occluders.iter().any(|rect| rect.contains(position))
-        })
-    }
-}
-
-fn pieces_of(rect: Rect, visible: Rect, textured: Rect, shown: &[Rect]) -> Vec<Piece> {
-    let fraction = |at: Rect, of: Rect| {
-        Rect::from_min_max(
-            pos2(
-                (at.min.x - of.min.x) / of.width().max(f32::EPSILON),
-                (at.min.y - of.min.y) / of.height().max(f32::EPSILON),
-            ),
-            pos2(
-                (at.max.x - of.min.x) / of.width().max(f32::EPSILON),
-                (at.max.y - of.min.y) / of.height().max(f32::EPSILON),
-            ),
-        )
-    };
-    shown
-        .iter()
-        .map(|piece| piece.intersect(visible).intersect(textured))
-        .filter(|piece| piece.is_positive())
-        .map(|piece| Piece {
-            local: fraction(piece, rect),
-            source: fraction(piece, textured),
-        })
-        .collect()
-}
-
-pub fn placed_view(
-    app: &AppManifest,
-    instance: EditorInstanceId,
-    region: ViewId,
-    own: Option<EmbedPlacement>,
-    view: Option<EditorView>,
-) -> PlacedView {
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let runtime = match host.runtime(app) {
-            Ok(runtime) => runtime,
-            Err(error) => return PlacedView::failed(error, false),
-        };
-        let view = runtime.contain(|runtime| {
-            runtime
-                .error
-                .is_none()
-                .then(|| shown_view(runtime, instance, region, own, view))
-        });
-        let placed = own.map(|own| (own.rect, own.clip)).or_else(|| {
-            let placement = runtime.instances.placement(instance, region)?;
-            Some((placement.rect, placement.clip))
-        });
-        let unshown = |view: PlacedView| match (view.rect == Rect::ZERO, placed) {
-            (true, Some((rect, clip))) => PlacedView { rect, clip, ..view },
-            _ => view,
-        };
-        match (view, runtime.error.clone()) {
-            (_, Some(error)) => unshown(PlacedView::failed(error, true)),
-            (Some(view), None) => unshown(view),
-            (None, None) => unshown(PlacedView::waiting()),
-        }
-    })
-}
-
-fn shown_view(
-    runtime: &mut Runtime,
-    instance: EditorInstanceId,
-    region: ViewId,
-    own: Option<EmbedPlacement>,
-    view: Option<EditorView>,
-) -> PlacedView {
-    {
-        if let Some(stopped) = runtime.instances.stopped(instance, region) {
-            let error = match stopped {
-                be_sdk_api::Stopped::Closed => "The editor closed".to_owned(),
-                be_sdk_api::Stopped::Failed(failure) => {
-                    format!("The editor stopped after a panic: {failure}")
-                }
-            };
-            return PlacedView::failed(error, true);
-        }
-        let Some(placement) = runtime.instances.placement(instance, region) else {
-            return PlacedView::waiting();
-        };
-        let chosen = (placement.rect, placement.clip);
-        let (rect, clip) = own.map_or(chosen, |own| (own.rect, own.clip));
-        let screen = runtime.instances.screen_id(instance, region);
-        let painted = screen.and_then(|screen| runtime.shown_placement(screen));
-        let visible = rect.intersect(clip);
-        let shown = runtime
-            .placements
-            .get(&(instance, region))
-            .map_or(UNIT, |placed| placed.shown);
-        let textured = Rect::from_min_max(
-            rect.min + vec2(shown.min.x * rect.width(), shown.min.y * rect.height()),
-            rect.min + vec2(shown.max.x * rect.width(), shown.max.y * rect.height()),
-        );
-        let held = match (rect, clip) == chosen {
-            true => runtime.instances.held(
-                instance,
-                region,
-                Some(visible),
-                clip,
-                painted.map(|placement| {
-                    (
-                        (placement.width, placement.height),
-                        super::input::finer(placement),
-                    )
-                }),
-            ),
-            false => None,
-        };
-        let (children, holes) = runtime
-            .instances
-            .host_children(instance, region, rect, clip, view);
-        let report = runtime.instances.frame_report(instance, region);
-        let in_region = |rects: fn(&be_sdk_api::FrameReport) -> &Vec<Rect>| -> Vec<Rect> {
-            match held {
-                Some(_) => Vec::new(),
-                None => report
-                    .map(|report| {
-                        rects(report)
-                            .iter()
-                            .map(|floating| floating.translate(rect.min.to_vec2()))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            }
-        };
-        let floating_rects = in_region(|report| &report.floating);
-        let painted_rects = in_region(|report| &report.floating_painted);
-        let mark_rects = in_region(|report| &report.marks);
-        let marks_painted = in_region(|report| &report.marks_painted);
-        let overlay_rects: Vec<Rect> = floating_rects
-            .iter()
-            .filter(|rect| !mark_rects.contains(rect))
-            .copied()
-            .collect();
-        let overlays_painted: Vec<Rect> = painted_rects
-            .iter()
-            .filter(|rect| !marks_painted.contains(rect))
-            .copied()
-            .collect();
-        let scrims = match held {
-            Some(_) => Vec::new(),
-            None => report
-                .map(|report| {
-                    report
-                        .scrims
-                        .iter()
-                        .map(|scrim| beui::layer::Scrim {
-                            rect: scrim.rect.translate(rect.min.to_vec2()),
-                            color: reported_color(&scrim.color),
-                            radius: scrim.radius,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-        };
-        let window = runtime.instances.window(instance, region);
-        let handles_back = window.is_some_and(|window| window.handles_back);
-        let claims = report
-            .map(|report| {
-                report
-                    .claims
-                    .iter()
-                    .map(|claim| {
-                        let at = claim.rect.translate(rect.min.to_vec2());
-                        (claim.modifiers, at.intersect(visible))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let drawing = report
-            .map(|report| {
-                report
-                    .drawing
-                    .iter()
-                    .map(|drawing| drawing.translate(rect.min.to_vec2()).intersect(visible))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let intercepted_keys = window
-            .iter()
-            .flat_map(|window| window.intercepted_keys.iter().copied())
-            .collect();
-        let base: Vec<Rect> = match painted_rects.is_empty() {
-            true => vec![visible],
-            false => visible.subtract(&painted_rects),
-        };
-        let (base, floating, marks) = match held {
-            Some(_) => (
-                vec![Piece {
-                    local: UNIT,
-                    source: UNIT,
-                }],
-                Vec::new(),
-                Vec::new(),
-            ),
-            None => (
-                pieces_of(rect, visible, textured, &base),
-                pieces_of(rect, visible, textured, &overlays_painted),
-                pieces_of(rect, visible, textured, &marks_painted),
-            ),
-        };
-        let loading = screen.is_none_or(|screen| runtime.shown_placement(screen).is_none());
-        let anchored = runtime.instances.shown_anchored(instance, region);
-        let gives_keyboard = |layer: &HostAnchored| {
-            layer.keyboard
-                && children
-                    .iter()
-                    .any(|child| child.anchored == Some(layer.id))
-        };
-        let child_keyboard = anchored.iter().any(gives_keyboard);
-        let anchored_keyboard = anchored
-            .iter()
-            .any(|layer| layer.keyboard && !gives_keyboard(layer));
-        PlacedView {
-            error: None,
-            rect,
-            clip,
-            loading,
-            base,
-            floating,
-            marks,
-            floating_rects,
-            overlay_rects,
-            scrims,
-            drawing,
-            claims,
-            held: held.map(|held| held.rect),
-            drawn: held.map(|held| held.drawn),
-            children,
-            blocks_owner: anchored.iter().any(|view| view.blocks_owner),
-            holes: holes.parts(),
-            cursor: match runtime.instances.dragging(instance, region)
-                && runtime.instances.drag_accepted(instance)
-            {
-                true => Some(beui::CursorIcon::Alias),
-                false => runtime.instances.cursor(instance, region),
-            },
-            ime: runtime.instances.ime(instance, region, rect),
-            handles_back,
-            wants_keyboard: (window.is_some_and(|window| window.wants_keyboard) && !child_keyboard)
-                || anchored_keyboard,
-            anchored,
-            keyboard_toggles: window.map(|window| window.keyboard_toggles),
-            intercepted_keys,
-            pastes: window
-                .map(|window| window.pastes.clone())
-                .unwrap_or_default(),
-            clipboard_keys: window.is_some_and(|window| window.clipboard_keys),
-            every_sample: window.is_some_and(|window| window.every_sample),
-            work_area: report
-                .and_then(|report| report.work_area)
-                .map(|insets| insets.inside(Rect::from_min_size(Pos2::ZERO, rect.size()))),
-            used: runtime.instances.view_size(instance, region),
-            backdrop: match report {
-                Some(report) => report.backdrop.as_ref().map(reported_color),
-                None => runtime.instances.backdrop(instance).map(reported_color),
-            },
-            reported: report.is_some(),
-        }
-    }
-}
-
-pub fn frames(app_id: &str) -> u64 {
-    with(app_id, |runtime| runtime.frames).unwrap_or_default()
-}
-
-pub fn drag_over_view(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    over: Option<(BlockDrag, Pos2, be_sdk_api::DropAction)>,
-    dropped: bool,
-) {
-    with(app_id, |runtime| {
-        let origin = runtime
-            .instances
-            .placement(instance, region)
-            .map_or(Pos2::ZERO, |placement| placement.rect.min);
-        let was = runtime.instances.dragging(instance, region);
-        let event = over.map(|(drag, at, action)| {
-            let blocks = be_sdk_api::clipboard::Blocks {
-                blocks: vec![be_sdk_api::clipboard::ClipBlock {
-                    id: drag.block_id,
-                    organization: None,
-                    block_type: drag.block_type,
-                    title: String::new(),
-                }],
-            };
-            DragEvent {
-                position: Pos2::ZERO + (at - origin),
-                items: vec![be_sdk_api::clipboard::ClipFormat::encode(&blocks)],
-                action,
-                dropped,
-            }
-        });
-        let messages = runtime.instances.drag(instance, region, event);
-        runtime.send_for_frame(messages);
-        if was != runtime.instances.dragging(instance, region) {
-            mark(app_id);
-        }
-    });
-}
-
-pub fn view_drawing(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    view: &PlacedView,
-    pieces: &[Piece],
-    rotation: f32,
-    opacity: f32,
-    corner_radius: f32,
-) -> Option<(beui::native::Drawing, super::presenter::Pieces)> {
-    if view.loading {
-        return None;
-    }
-    with(app_id, |runtime| {
-        let screen = runtime.instances.screen_id(instance, region)?;
-        let mut template = runtime.template(screen);
-        template.quad.opacity = opacity;
-        template.quad.corner_radius = corner_radius;
-        let shared = Rc::new(RefCell::new(pieces.to_vec()));
-        let drawing = beui::native::painted_drawing(ViewDrawing::new(
-            template,
-            Rc::clone(&shared),
-            view.held,
-            rotation,
-        ));
-        Some((drawing, shared))
-    })
-    .flatten()
-}
-
-pub fn anchored_blits(app_id: &str, layer: &HostAnchored) -> Vec<Blit> {
-    with(app_id, |runtime| {
-        let template = runtime.template(layer.screen);
-        let pixels_per_point = layer.pixels_per_point;
-        Some(
-            layer
-                .painted
-                .iter()
-                .map(|piece| piece.intersect(layer.rect))
-                .filter(|piece| piece.is_positive())
-                .map(|piece| {
-                    let from = piece.min - layer.rect.min;
-                    let to = piece.max - layer.rect.min;
-                    Blit {
-                        quad: Quad::upright(piece),
-                        source: UNIT,
-                        layer: Some(AnchoredSource {
-                            surface: layer.surface,
-                            bounds: layer.bounds,
-                            pixels: Rect::from_min_max(
-                                Pos2::ZERO + from * pixels_per_point,
-                                Pos2::ZERO + to * pixels_per_point,
-                            ),
-                        }),
-                        ..template.clone()
-                    }
-                })
-                .collect(),
-        )
-    })
-    .flatten()
-    .unwrap_or_default()
-}
-
-pub fn anchored_drawing(blits: AnchoredBlits) -> beui::native::Drawing {
-    beui::native::painted_drawing(AnchoredDrawing::new(blits))
-}
-
-pub fn view_placed(app_id: &str, instance: EditorInstanceId, region: ViewId) -> Option<[u32; 3]> {
-    with(app_id, |runtime| view_placed_in(runtime, instance, region)).flatten()
-}
-
-fn view_placed_in(
-    runtime: &Runtime,
-    instance: EditorInstanceId,
-    region: ViewId,
-) -> Option<[u32; 3]> {
-    let screen = runtime.instances.screen_id(instance, region)?;
-    runtime
-        .shown_placement(screen)
-        .map(|placement| [placement.surface, placement.width, placement.height])
-}
-
-pub fn view_damage(
-    app_id: &str,
-    instance: EditorInstanceId,
-    region: ViewId,
-    view: &PlacedView,
-    pieces: &[Piece],
-    rotation: f32,
-    seen: u64,
-) -> Option<Vec<Rect>> {
-    if view.held.is_some() || rotation != 0.0 {
-        return None;
-    }
-    with(app_id, |runtime| {
-        let screen = runtime.instances.screen_id(instance, region)?;
-        runtime
-            .template(screen)
-            .damage(pieces, view.rect.size(), seen)
-    })
-    .flatten()
-}
-
-pub fn view_published(app_id: &str) -> u64 {
-    with(app_id, |runtime| runtime.shared.borrow().published.count()).unwrap_or_default()
-}
-
-pub(super) fn each(mut act: impl FnMut(&mut Runtime)) {
-    HOST.with(|host| host.borrow_mut().runtimes.values_mut().for_each(&mut act));
-}
-
 pub(super) fn with<R>(app_id: &str, act: impl FnOnce(&mut Runtime) -> R) -> Option<R> {
     HOST.with(|host| {
         host.borrow_mut()
@@ -3524,10 +1777,6 @@ pub(super) fn with<R>(app_id: &str, act: impl FnOnce(&mut Runtime) -> R) -> Opti
             .get_mut(app_id)?
             .contain(|runtime| Some(act(runtime)))
     })
-}
-
-pub(crate) fn reported_color(color: &be_sdk_api::accessibility::Color) -> beui::color::Color32 {
-    beui::color::Color32::from_rgba_unmultiplied(color.red, color.green, color.blue, color.alpha)
 }
 
 #[cfg(test)]

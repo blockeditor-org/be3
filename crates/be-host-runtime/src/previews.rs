@@ -1,19 +1,14 @@
 use be_lib_stable_hash::{HashMap, HashSet};
-use std::{cell::RefCell, rc::Rc};
+use std::cell::RefCell;
 
 use be_sdk_api::{EditorInstanceId, PreviewImage, ScreenId};
-use beui::native::painting::Painting;
 
 use super::backend::Picture;
-use super::presenter::Shared;
-
-const NESTED_PAINTINGS: usize = 8;
 
 struct Exported {
     image: PreviewImage,
     picture: Picture,
     screen: ScreenId,
-    shared: Rc<RefCell<Shared>>,
 }
 
 #[derive(Default)]
@@ -51,7 +46,7 @@ pub(super) struct Painted {
     pub(super) size: [u32; 2],
 }
 
-pub(super) fn exported(app: &str, shared: &Rc<RefCell<Shared>>, painted: Vec<Painted>) {
+pub(super) fn exported(app: &str, painted: Vec<Painted>) {
     if painted.is_empty() {
         return;
     }
@@ -73,7 +68,6 @@ pub(super) fn exported(app: &str, shared: &Rc<RefCell<Shared>>, painted: Vec<Pai
                 image,
                 picture,
                 screen,
-                shared: Rc::clone(shared),
             };
             if let Some(old) = previews.latest.insert((app.to_owned(), instance), exported) {
                 previews.retire(old.image.image);
@@ -96,15 +90,6 @@ pub(super) fn keep(app: &str, shown: impl Fn(EditorInstanceId, ScreenId) -> bool
             previews.retire(image);
         }
     });
-}
-
-pub(super) fn image(app: &str, instance: EditorInstanceId) -> Option<PreviewImage> {
-    PREVIEWS.with_borrow(|previews| {
-        previews
-            .latest
-            .get(&(app.to_owned(), instance))
-            .map(|exported| exported.image)
-    })
 }
 
 pub(super) fn offer(app: &str, image: u64) -> Option<Picture> {
@@ -145,23 +130,3 @@ pub(super) fn forget(app: &str) {
     });
 }
 
-pub(super) fn painting(painting: Painting) -> Painting {
-    nested(painting, NESTED_PAINTINGS)
-}
-
-fn nested(painting: Painting, depth: usize) -> Painting {
-    painting.with_previews(|image| {
-        let (screen, shared) = PREVIEWS.with_borrow(|previews| {
-            previews
-                .latest
-                .values()
-                .find(|exported| exported.image.image == image)
-                .map(|exported| (exported.screen, Rc::clone(&exported.shared)))
-        })?;
-        let preview = shared.borrow().paintings.get(&screen).cloned()?;
-        Some(match depth {
-            0 => preview.with_previews(|_| None),
-            _ => nested(preview, depth - 1),
-        })
-    })
-}

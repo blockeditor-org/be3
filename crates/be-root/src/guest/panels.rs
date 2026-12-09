@@ -480,7 +480,7 @@ impl Root {
                         </Root>
                     }
                 }
-                // A sheet's scrim shows its placer beneath it, as be-host's own does.
+                // A sheet's scrim shows its placer beneath it.
                 HostPanel::Menu if sheet => view! {
                     <Root clear_color=ColorRole::None>{menu.view(shape())}</Root>
                 },

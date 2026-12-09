@@ -39,11 +39,11 @@ fn the_sandbox_finds_only_the_modules_an_app_stages() {
         );
     }
     assert_eq!(
-        crate::staged_worker("be3.map", "tiles.wasm").map(|staged| staged.entry().to_owned()),
+        crate::wasm::staged_worker("be3.map", "tiles.wasm").map(|staged| staged.entry().to_owned()),
         Ok("workers/be3.map/tiles.wasm".to_owned())
     );
     assert!(
-        crate::staged_worker("be3.map", "map.wasm").is_err(),
+        crate::wasm::staged_worker("be3.map", "map.wasm").is_err(),
         "an app starts its workers, never itself"
     );
     assert_eq!(

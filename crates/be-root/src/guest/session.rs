@@ -1,10 +1,9 @@
 //! The session's view: the editor of the block the
 //! session shows (core-view's `showing`), which the root's host opens and serves
-//! (`Embedded::spawn_block`), filling the window under the root's own UI. While its app loads,
-//! or once it stopped or could not start, a notice shows over it in be-host's own words
-//! (its `app_view`'s `Notices`); Reload starts an app that stopped again. An app that stopped
-//! once it ran asks for the session picker, as be-host does when its shell stops, and says so
-//! in a toast unless it was killed.
+//! (`Embedded::spawn_block`), filling the window under the root's own surfaces. While its app
+//! loads, or once it stopped or could not start, a notice shows over it (`Failure`); Reload
+//! starts an app that stopped again. An app that stopped once it ran asks for the session
+//! picker, and says so in a toast unless it was killed.
 
 use std::{cell::Cell, future::Future, pin::Pin, rc::Rc, task::Poll, time::Duration};
 
@@ -99,7 +98,7 @@ pub(super) enum Showing {
     Failed(Failure),
 }
 
-/// Why the session's editor shows nothing, as be-host's own UI says it.
+/// Why the session's editor shows nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Failure {
     pub(super) title: String,
@@ -177,10 +176,9 @@ impl Root {
             let mut embedding = self.embedding.borrow_mut();
             match hosted.app.failure() {
                 Some(why) => {
-                    // An app that stopped once it ran ends the session, as be-host's own shell
-                    // does: it says so unless it was killed, and asks which session to show,
-                    // where keeping this one starts its app again.
-                    // A kill is heard once: the app is let go of with it.
+                    // An app that stopped once it ran ends the session: it says so unless it was
+                    // killed, and asks which session to show, where keeping this one starts its app
+                    // again. A kill is heard once: the app is let go of with it.
                     let killed = {
                         let mut killed = self.killed.borrow_mut();
                         let was = killed.contains(&hosted.app.instance());
@@ -462,8 +460,7 @@ impl Root {
         // everything they place (`anchored-placement`).
         children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
         // The editors that present fill the window in its place
-        // (`be_sdk_root::presented_layers`), as be-host's own UI shows a presentation: what they
-        // cover is left out of the frame, so a presentation draws none of the workspace under it.
+        // (`be_sdk_root::presented_layers`): what they cover is left out of the frame, so a presentation draws none of the workspace under it.
         match be_sdk_root::presented_layers() {
             presented if presented.is_empty() => layers,
             presented => presented,

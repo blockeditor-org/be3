@@ -1,5 +1,5 @@
-//! What the person asks of the block stack, as its state does it: be-host's own UI's commands
-//! (`stack_command`) and a root's `ask-core` (`StackState::core_command`) share these.
+//! What the person asks of the block stack, as its state does it: a root's `ask-core`
+//! (`StackState::core_command`).
 
 use be_block_protocol::OrganizationRole;
 use be_host_base::host_state::ServerLocation;

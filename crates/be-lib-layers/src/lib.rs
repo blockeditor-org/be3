@@ -33,8 +33,8 @@ impl LayerId {
 /// What a layer shows, by handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Surface {
-    /// One of the root's own surfaces: the host's own UI's, or the root guest's under it. It
-    /// may have several, such as one below its children and one above.
+    /// One of the root guest's own surfaces. It may have several, such as one below its children
+    /// and one above.
     Root(u32),
     /// A screen of an instance, `surface` being the app's surface. `instance` is be-host's
     /// runtime's slot, or for an instance a root guest spawned, its `instance` resource's op
