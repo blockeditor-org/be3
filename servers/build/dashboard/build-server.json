@@ -38,7 +38,7 @@
    },
    "gridPos": {
     "h": 9,
-    "w": 8,
+    "w": 12,
     "x": 0,
     "y": 1
    },
@@ -228,8 +228,8 @@
    },
    "gridPos": {
     "h": 9,
-    "w": 8,
-    "x": 8,
+    "w": 12,
+    "x": 12,
     "y": 1
    },
    "fieldConfig": {
@@ -408,6 +408,196 @@
    ]
   },
   {
+   "id": 27,
+   "type": "timeseries",
+   "title": "Build time with the server to itself",
+   "description": "The CPU time (user and system) of every action the build server ran for each build, over its 16 cores, in minutes: about how long the build would take with the whole server to itself and every core kept busy, whatever else was queued. It counts only the server's work, so a build served from the cache is near 0, and it is a lower bound: actions that wait for each other cannot all run at once (Build time without queueing shows that chain). nl-stats.py takes the times from bb-worker's log; an action Buildbarn joined to one another build had already asked for counts for that build.",
+   "datasource": {
+    "type": "frser-sqlite-datasource",
+    "uid": "builds"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 0,
+    "y": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "m",
+     "custom": {
+      "drawStyle": "points",
+      "pointSize": 6,
+      "fillOpacity": 0,
+      "lineWidth": 1,
+      "showPoints": "always"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "not finished yet"
+      },
+      "properties": [
+       {
+        "id": "custom.drawStyle",
+        "value": "line"
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "text"
+        }
+       },
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": false,
+         "tooltip": true,
+         "viz": false
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "not finished yet, above"
+      },
+      "properties": [
+       {
+        "id": "custom.drawStyle",
+        "value": "line"
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 0
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 12
+       },
+       {
+        "id": "custom.fillBelowTo",
+        "value": "not finished yet"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "text"
+        }
+       },
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": false
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "D",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    {
+     "refId": "E",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "builds"
+     },
+     "queryType": "time series",
+     "queryText": "WITH h AS (SELECT MAX(1.0, COALESCE(MAX(seconds), 0) / 60.0) AS m FROM builds WHERE started BETWEEN $__from / 1000.0 AND $__to / 1000.0), n AS (SELECT CAST(strftime('%s', 'now') AS REAL) AS now) SELECT now - m * 60 AS time, m AS \"not finished yet\", m AS \"not finished yet, above\" FROM h, n UNION ALL SELECT now, 0.0, m FROM h, n ORDER BY time",
+     "rawQueryText": "WITH h AS (SELECT MAX(1.0, COALESCE(MAX(seconds), 0) / 60.0) AS m FROM builds WHERE started BETWEEN $__from / 1000.0 AND $__to / 1000.0), n AS (SELECT CAST(strftime('%s', 'now') AS REAL) AS now) SELECT now - m * 60 AS time, m AS \"not finished yet\", m AS \"not finished yet, above\" FROM h, n UNION ALL SELECT now, 0.0, m FROM h, n ORDER BY time",
+     "timeColumns": [
+      "time"
+     ]
+    }
+   ]
+  },
+  {
    "id": 3,
    "type": "timeseries",
    "title": "Actions each build ran on the server",
@@ -418,9 +608,9 @@
    },
    "gridPos": {
     "h": 9,
-    "w": 8,
-    "x": 16,
-    "y": 1
+    "w": 12,
+    "x": 12,
+    "y": 10
    },
    "fieldConfig": {
     "defaults": {
@@ -485,7 +675,7 @@
     "h": 10,
     "w": 24,
     "x": 0,
-    "y": 10
+    "y": 19
    },
    "fieldConfig": {
     "defaults": {},
@@ -524,7 +714,7 @@
     "h": 12,
     "w": 12,
     "x": 0,
-    "y": 20
+    "y": 29
    },
    "fieldConfig": {
     "defaults": {},
@@ -563,7 +753,7 @@
     "h": 12,
     "w": 12,
     "x": 12,
-    "y": 20
+    "y": 29
    },
    "fieldConfig": {
     "defaults": {},
@@ -598,7 +788,7 @@
     "h": 1,
     "w": 24,
     "x": 0,
-    "y": 32
+    "y": 41
    },
    "panels": []
   },
@@ -615,7 +805,7 @@
     "h": 8,
     "w": 8,
     "x": 0,
-    "y": 33
+    "y": 42
    },
    "fieldConfig": {
     "defaults": {
@@ -684,7 +874,7 @@
     "h": 8,
     "w": 8,
     "x": 8,
-    "y": 33
+    "y": 42
    },
    "fieldConfig": {
     "defaults": {
@@ -744,7 +934,7 @@
     "h": 8,
     "w": 8,
     "x": 16,
-    "y": 33
+    "y": 42
    },
    "fieldConfig": {
     "defaults": {
@@ -795,7 +985,7 @@
     "h": 8,
     "w": 6,
     "x": 0,
-    "y": 41
+    "y": 50
    },
    "fieldConfig": {
     "defaults": {
@@ -867,7 +1057,7 @@
     "h": 8,
     "w": 6,
     "x": 6,
-    "y": 41
+    "y": 50
    },
    "fieldConfig": {
     "defaults": {
@@ -936,7 +1126,7 @@
     "h": 8,
     "w": 6,
     "x": 12,
-    "y": 41
+    "y": 50
    },
    "fieldConfig": {
     "defaults": {
@@ -996,7 +1186,7 @@
     "h": 8,
     "w": 6,
     "x": 18,
-    "y": 41
+    "y": 50
    },
    "fieldConfig": {
     "defaults": {
@@ -1074,7 +1264,7 @@
     "h": 8,
     "w": 12,
     "x": 0,
-    "y": 49
+    "y": 58
    },
    "fieldConfig": {
     "defaults": {
@@ -1244,7 +1434,7 @@
     "h": 8,
     "w": 12,
     "x": 12,
-    "y": 49
+    "y": 58
    },
    "fieldConfig": {
     "defaults": {
@@ -1318,7 +1508,7 @@
     "h": 1,
     "w": 24,
     "x": 0,
-    "y": 57
+    "y": 66
    },
    "panels": []
   },
@@ -1335,7 +1525,7 @@
     "h": 8,
     "w": 8,
     "x": 0,
-    "y": 58
+    "y": 67
    },
    "fieldConfig": {
     "defaults": {
@@ -1387,7 +1577,7 @@
     "h": 8,
     "w": 8,
     "x": 8,
-    "y": 58
+    "y": 67
    },
    "fieldConfig": {
     "defaults": {
@@ -1465,7 +1655,7 @@
     "h": 8,
     "w": 8,
     "x": 16,
-    "y": 58
+    "y": 67
    },
    "fieldConfig": {
     "defaults": {
@@ -1525,7 +1715,7 @@
     "h": 8,
     "w": 8,
     "x": 0,
-    "y": 66
+    "y": 75
    },
    "fieldConfig": {
     "defaults": {
@@ -1642,7 +1832,7 @@
     "h": 8,
     "w": 8,
     "x": 8,
-    "y": 66
+    "y": 75
    },
    "fieldConfig": {
     "defaults": {
@@ -1702,7 +1892,7 @@
     "h": 8,
     "w": 8,
     "x": 16,
-    "y": 66
+    "y": 75
    },
    "fieldConfig": {
     "defaults": {
@@ -1762,7 +1952,7 @@
     "h": 8,
     "w": 12,
     "x": 0,
-    "y": 74
+    "y": 83
    },
    "fieldConfig": {
     "defaults": {
@@ -1822,7 +2012,7 @@
     "h": 8,
     "w": 12,
     "x": 12,
-    "y": 74
+    "y": 83
    },
    "fieldConfig": {
     "defaults": {
