@@ -40,6 +40,7 @@ const CHANGES: usize = 60;
 const NOTHING_OUTSIDE: &str = "this program has nothing outside its window to keep in step with";
 const NOTHING_RUNNING: &str = "this program lists nothing it runs";
 const NOTHING_KEPT: &str = "this program opens the pages it is asked to, and keeps none to list";
+const NO_MEMORY: &str = "this program reads no memory of its own";
 const FRAME: Duration = Duration::from_micros(16_667);
 
 /// The frames a long pause is divided into, before the last few of a frame interval each.
@@ -119,6 +120,8 @@ Reading the program:
                             opened, each as its app and block
   opened                    the pages the program was asked to open in a browser, one per
                             line, which a test's in-process be-host keeps rather than opens
+  memory                    the memory the program holds, NAME BYTES per line: be-host's resident
+                            memory, then each wasm guest's linear memory
 The platform's side:
   shot FILE.png [TARGET]    a screenshot of what the platform shows, of TARGET only when given
   resize WIDTHxHEIGHT[@SCALE]   resize the headless window, and its scale when given
@@ -208,7 +211,7 @@ fn kind(command: &str) -> Option<Kind> {
         | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline" | "network"
         | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
-        | "windows" | "paint" | "overflows" | "running" | "opened" => Kind::Reading,
+        | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
         "gone" | "reveal" | "shown" => Kind::Reading,
         "shot" | "resize" | "focus" | "blur" | "clipboard" | "upload" | "save" | "dismiss"
@@ -1750,6 +1753,12 @@ impl Session {
                     pages.into_iter().map(|page| page + "\n").collect(),
                 ))),
                 None => Err(NOTHING_KEPT.to_owned()),
+            },
+            "memory" => match frame.program.memory() {
+                Some(memory) => Ok(Started::Done(Reply::Text(
+                    memory.into_iter().map(|line| line + "\n").collect(),
+                ))),
+                None => Err(NO_MEMORY.to_owned()),
             },
             "env" => Ok(Started::Done(Reply::Text(
                 frame
