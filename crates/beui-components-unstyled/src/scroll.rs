@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use accesskit::{Action, Node, Role};
 
 use super::fling::Fling;
-use super::rubber_band::{MINIMUM_VELOCITY, Spring, bounce, rubber_band, spring_back};
+use be_lib_motion::Spring;
+use be_lib_motion::rubber_band::{MINIMUM_VELOCITY, bounce, rubber_band, spring_back};
 use super::watched::Watched;
 use crate::drag_board::drag_board;
 use crate::gestures::{self, AUTOSCROLL_DEAD_ZONE};

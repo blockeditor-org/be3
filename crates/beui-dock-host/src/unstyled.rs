@@ -35,7 +35,8 @@ use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuStyle;
-use beui_components_unstyled::rubber_band::Band;
+use be_lib_motion::Spring;
+use be_lib_motion::rubber_band::Band;
 use beui_components_unstyled::{
     Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
@@ -3773,6 +3774,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         false => area.get().min + placed.get().min.to_vec2() + overshoot.get(),
     });
     let band = store(RefCell::new(Band::new(dock.curves.pull)));
+    // The band's times, on the frame clock from when the window was built.
+    let started = beui_view::reactive::now();
     let bounce = create_animation(
         move |frame| {
             let band = band.value();
@@ -3791,7 +3794,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             };
             let banding = motion().animates();
             let mut origin = window.min;
-            if !band.step(frame.now, &mut origin, limit, banding) {
+            let now = frame.now.saturating_duration_since(started);
+            if !band.step(now, &mut origin, limit, banding) {
                 return false;
             }
             if origin != window.min {
@@ -3995,7 +3999,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();
-                                                    band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now());
+                                                    band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now().saturating_duration_since(started));
                                                     overshoot.set(band.offset);
                                                     dock.drag_edit(move |state| {
                                                         state.set_window_rect(
@@ -4007,7 +4011,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
-                                                    band.value().borrow_mut().release(beui_view::reactive::now());
+                                                    band.value().borrow_mut().release(beui_view::reactive::now().saturating_duration_since(started));
                                                     bounce.start();
                                                 }));
             view! {

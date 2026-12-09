@@ -1,3 +1,4 @@
+use be_lib_motion::SpringMotion;
 use super::*;
 use beui::KeyAt;
 use beui::Pos2;

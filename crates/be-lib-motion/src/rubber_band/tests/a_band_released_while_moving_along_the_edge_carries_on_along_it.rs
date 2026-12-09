@@ -1,11 +1,11 @@
 use std::time::Duration;
 
 use super::*;
-use beui_view::types::pos2;
+use be_lib_geometry::pos2;
 
 #[test]
 fn a_band_released_while_moving_along_the_edge_carries_on_along_it() {
-    let start = Instant::now();
+    let start = Duration::ZERO;
     let frame = Duration::from_millis(16);
     let dimensions = vec2(1000.0, 600.0);
     let limit = |at: Pos2| pos2(at.x.max(0.0), at.y.clamp(0.0, 500.0));
