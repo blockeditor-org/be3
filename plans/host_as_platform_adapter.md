@@ -332,7 +332,7 @@ Each step lands on its own.
     the root) and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
     `ui/organization/tests`, covered by be-root's). The counterparts drop their
-    `be_root_in_place_of_the_hosts_ui_` prefix. be-root's copies go to one: `SlowSave` and the
+    `` prefix. be-root's copies go to one: `SlowSave` and the
     memory graph, be-root's `host_rows` (a copy of `HostActions`), and be-root's `panel_glyph` with
     be-sdk-shell's `panel_icon`. be-root-accounts-ui's `AccountsScreen` and `ErrorText` move into
     a crate named for the root. be-host stops offering Space (`BEUI_LAYERS=space`) and its three

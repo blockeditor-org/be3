@@ -506,7 +506,7 @@ and the session picker lists it so, but after a second profile and then a new se
 as "Profile", the fallback `RootSettings::named` gives a block whose metadata has no name: what
 the profile block's node holds as metadata changes under it, while the session made the same way
 keeps its name (found porting be-root's sessions test,
-be-host-tests' `be_root_in_place_of_the_hosts_ui_opens_sessions_of_every_type_and_uses_a_profile`).
+be-host-tests' `opens_sessions_of_every_type_and_uses_a_profile`).
 Done when: what drops the name is found, and that test asserts the first profile keeps its name
 after a new session.
 

@@ -1,0 +1,35 @@
+use super::*;
+
+/// The close button of the tab showing the program's window: the dock's tab close of the one
+/// tab the desktop opened.
+fn tab_close(host: &mut HostTest) -> String {
+    let tree = host.tree();
+    let closes: Vec<&str> = tree
+        .split_whitespace()
+        .filter(|word| word.starts_with("#dock.tab.") && word.ends_with(".close"))
+        .collect();
+    match closes.as_slice() {
+        [close] => (*close).to_owned(),
+        _ => panic!("one tab shows the window, with one close button: {closes:?}\n{tree}"),
+    }
+}
+
+#[test]
+fn closes_a_programs_window_from_its_tab() {
+    // A press on the close button of a program window's tab asks the desktop host to close the
+    // window, which its program does: it leaves the windows bar, the root asking its host to
+    // close it (`host.close-window`). The window is named by its title in its tab and chip.
+    let mut host = HostTest::start(Options {
+        desktop: true,
+        // A program window's picture is a texture.
+        gpu: true,
+        ..Options::default()
+    });
+    host.open_test_window("Test window");
+    host.wait("Button \"Be tool wayland window — Test window\"");
+    host.run(&["settle"]);
+    let close = tab_close(&mut host);
+    host.click(&close);
+    host.wait(" #desktop.windows.none");
+    host.close();
+}

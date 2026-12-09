@@ -435,9 +435,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   root that stops closes the window and be-host exits saying why. Every
   host stages be-root, and Android runs it as natively; the web page runs it unless `?root=`
   names another (guides/running/web.md). The host test
-  `be_root_in_place_of_the_hosts_ui_shows_its_onboarding` runs it with no workspace, filling
+  `shows_its_onboarding` runs it with no workspace, filling
   be-host's window, and
-  `be_root_in_place_of_the_hosts_ui_shows_its_signed_in_block_stack` with the dev workspace
+  `shows_its_signed_in_block_stack` with the dev workspace
   too, where it paints the session's view, the workspace app's frame, under the root's menu; the host tests `a_root_in_place_of_the_hosts_ui_*` stage be-sdk-root-testing as
   one, and see a press, a key and a touch reach the triangle it embeds, which
   tints its screen by what it heard, and its dialog take drive's input method
