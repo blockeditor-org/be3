@@ -13,8 +13,8 @@ fn an_instance_numbers_its_own_generations_alike_however_others_run() {
         [first, second]
     };
     // Each instance counts its own (plans/a_deterministic_test_host.md, Rounds): what one numbers
-    // during a step depends on nothing another does. Its host puts its own number above them
-    // (be-wasm-host's `Host::epoch`), so an instance started again never shows another's.
+    // during a step depends on nothing another does. be-wasm-host puts each app's number above them
+    // (`App::epoch`), so an instance started again never shows another's.
     let first = generations(&mut gpu());
     let second = generations(&mut gpu());
     assert_eq!(first, second, "two instances number their textures alike");
