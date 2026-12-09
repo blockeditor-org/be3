@@ -2333,7 +2333,9 @@ impl<H: Host> Replicas<H> {
     /// and not yet open: it is in the session as soon as the join is answered, before the loop
     /// takes the open, so what the session says meanwhile is its own.
     pub fn is_opening(&self, block: Uuid) -> bool {
-        self.opening.get(&block).is_some_and(|opening| !opening.closing)
+        self.opening
+            .get(&block)
+            .is_some_and(|opening| !opening.closing)
     }
 
     pub fn open_blocks(&self) -> Vec<Uuid> {
@@ -2460,7 +2462,8 @@ impl<H: Host> Replicas<H> {
                     self.lock(shared, block);
                     return Ok(());
                 }
-                return Box::pin(self.open_beside((peer, shared), block, content_type, reader)).await;
+                return Box::pin(self.open_beside((peer, shared), block, content_type, reader))
+                    .await;
             }
             if let Err(error) = peer.set_aside_open_edits(block) {
                 let reason = error.to_string();
@@ -2705,7 +2708,8 @@ impl<H: Host> Replicas<H> {
             // `keys_changed` runs on the worker's loop, which this open holds, so the count
             // does not move while it runs today.
             Err(ClientError::Locked(_)) => {
-                return Box::pin(self.open_beside((peer, shared), block, content_type, reader)).await;
+                return Box::pin(self.open_beside((peer, shared), block, content_type, reader))
+                    .await;
             }
             // Out of reach with nothing kept here to open from: it opens once the host
             // reconnects, and is loading till then.
