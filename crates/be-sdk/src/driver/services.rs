@@ -1,6 +1,6 @@
-use be_sdk_api::{EditorInstanceId, FilePick, FileSave};
+use be_sdk_api::{EditorInstanceId, FileSave};
 
-use crate::{EditorHost, FileFilter, SavedFile};
+use crate::{EditorHost, SavedFile};
 
 pub struct HostServices {
     launched: EditorHost,
@@ -35,11 +35,6 @@ impl HostServices {
 
     pub fn request_paste(&mut self) {
         self.host.request_paste();
-    }
-
-    pub fn pick_file(&mut self, filter: FileFilter, answer: impl FnOnce(FilePick) + 'static) {
-        let asked = self.host.pick_file(filter);
-        self.host.then(asked, answer);
     }
 
     pub fn save_file(&mut self, file: SavedFile, answer: impl FnOnce(FileSave) + 'static) {

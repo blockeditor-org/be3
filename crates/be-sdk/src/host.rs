@@ -21,7 +21,7 @@ use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragSta
 use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, AudioCommand, AudioSource, AudioStatus, BlockAgent,
     BlockCommand, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement,
-    ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FilePick, FileSave, FitArea,
+    ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FileSave, FitArea,
     HostPanel, HostView, HostWindowId, LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView,
     PerformanceMeasurement, RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange,
     ViewId, ViewPlacement, Watched, WebViewCommand, WebViewEvent, WebViewId,
@@ -126,7 +126,7 @@ pub struct PeerPresence {
 #[derive(Clone, PartialEq)]
 pub struct FileDrop {
     pub position: Pos2,
-    pub files: Vec<DroppedFile>,
+    pub files: Vec<StoredFile>,
     pub dropped: bool,
 }
 
@@ -290,15 +290,30 @@ pub struct Pasted {
     pub cut_from: Option<Uuid>,
 }
 
-/// A file dropped on the editor from outside its host's window, which the host stored, `size`
-/// bytes, as a part of the block the editor edits: the editor makes a block of it by that part
-/// (`Blob::stored`), which leaves its bytes where they are, resealed for the new block as it is
-/// written. The part stays held while the editor's block is open.
+/// A file dropped on the editor from outside its host's window or picked for it
+/// (`Host::pick_file`), which the host stored, `size` bytes, as a part of the block the editor
+/// edits: the editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
+/// where they are, resealed for the new block as it is written. The part stays held while the
+/// editor's block is open.
 #[derive(Clone, Debug, PartialEq)]
-pub struct DroppedFile {
+pub struct StoredFile {
     pub name: String,
     pub size: u64,
     pub stored: be_block_store::PartRef,
+}
+
+impl StoredFile {
+    /// The file the host stored as the app protocol carries it, or none for one whose part does
+    /// not decode, which is no file the host stored.
+    pub(crate) fn of(file: be_sdk_api::StoredFile) -> Option<Self> {
+        Some(Self {
+            stored: be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(
+                &file.stored,
+            )?,
+            name: file.name,
+            size: file.size,
+        })
+    }
 }
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -2152,8 +2167,18 @@ impl EditorHost {
         Asked::of(self.ask(|| host_services::restore_revision(block.into_bytes(), commit)))
     }
 
-    pub fn pick_file(&self, filter: FileFilter) -> Asked<FilePick> {
-        Asked::of(self.ask(|| host_services::pick_file(filter)))
+    /// Asks the person for a file, which the host stores in this editor's block as a file
+    /// dropped on it is: answered with it stored, none for a pick the person cancelled, or why
+    /// it failed.
+    pub fn pick_file(&self, filter: FileFilter) -> Asked<Result<Option<StoredFile>, String>> {
+        Asked::of(self.ask(|| host_services::pick_file(filter))).map(|picked| {
+            picked.and_then(|picked| match picked {
+                Some(file) => StoredFile::of(file)
+                    .map(Some)
+                    .ok_or_else(|| "the host stored no part".to_owned()),
+                None => Ok(None),
+            })
+        })
     }
 
     pub fn save_file(&self, file: SavedFile) -> Asked<FileSave> {

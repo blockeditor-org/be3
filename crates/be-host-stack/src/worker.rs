@@ -143,6 +143,12 @@ pub(super) enum Command {
         last: bool,
         reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
     },
+    /// The bytes of `part`, a file stored for an editor (`StoreDropped`), read whole: a file
+    /// picked to import, which the import parses.
+    ReadStored {
+        part: be_block_store::PartRef,
+        reply: Reply<Result<Vec<u8>, String>>,
+    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -488,6 +494,7 @@ impl Command {
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
             Command::StoreDropped { .. } => "store dropped",
+            Command::ReadStored { .. } => "read stored",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -694,6 +701,7 @@ impl Command {
             | Command::HearHead { block, .. }
             | Command::HearHost { block, .. } => Some(*block),
             Command::Export { .. }
+            | Command::ReadStored { .. }
             | Command::Unsent { .. }
             | Command::Import(_)
             | Command::ContentOfFile { .. }
@@ -4471,6 +4479,12 @@ async fn apply(
                     }),
                 },
             );
+            false
+        }
+        Command::ReadStored { part, reply } => {
+            let read = peer.read_part(part, 0, part.length()).await;
+            reply.send(read.map_err(|error| error.to_string()));
+            crate::changes::wake();
             false
         }
         Command::Thumbnail {

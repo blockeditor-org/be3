@@ -1868,15 +1868,19 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    use be_wasm_ops::ids::BlockId;
+
     // Each names the root's instance the editor runs in and `app`, the staged app the stack
     // opened the editor in, which the root checks the instance runs, refusing the call
     // (`denied`) if it does not.
     pub trait Services {
-        /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
-        /// `FilePick`, once picked.
+        /// Asks the person to pick a file (be-sdk-api's `FileFilter`) for an editor of `block`:
+        /// answered once picked with be-sdk-api's `StoredPick`, the file stored as a part of
+        /// `block` as a dropped one is (`store-dropped`), which the root reads from its host a
+        /// chunk at a time.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn pick_file(instance: u64, app: String, filter: Vec<u8>) -> Vec<u8>;
+        async fn pick_file(instance: u64, app: String, block: BlockId, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
         /// `FileSave`.
         /// Standing: it waits for a person to choose, which is no work of the host's.

@@ -203,6 +203,19 @@ impl StackEditors {
             .map(|(instance, _)| *instance)
     }
 
+    /// The block a file picked for the editor `key` is stored in (`services.pick-file`), as one
+    /// dropped on it is: its own, or for an editor of no block (a creation's dialog) the
+    /// nearest of its placers' that has one, which the block it makes goes into.
+    fn staging_block(&self, mut key: (u64, u64)) -> Option<Uuid> {
+        for _ in 0..=self.placed.placers.len() {
+            if let Some(block) = self.opened.get(&key).and_then(|opened| opened.block) {
+                return Some(block);
+            }
+            key = *self.placed.placers.get(&key)?;
+        }
+        None
+    }
+
     /// Has the editor that copied since render each representation it offered without a body,
     /// so the root is handed the copy whole (`Services::copying`).
     fn render_copy(&mut self) {
@@ -501,13 +514,20 @@ impl StackEditors {
                 self.services.closed(editor);
                 continue;
             };
+            let block = self.staging_block((instance, editor.0));
             let (asking, answered) = (Rc::clone(&self.asking), self.services.clone());
             asking.set(asking.get() + 1);
             be_wasm_ops::guest::spawn(async move {
                 let answer = match asked {
-                    Asked::PickFile(filter) => Some(
-                        services::pick_file(instance, app, be_sdk_api::ops::encode(&filter)).await,
-                    ),
+                    Asked::PickFile(filter) => Some(match block {
+                        Some(block) => {
+                            let filter = be_sdk_api::ops::encode(&filter);
+                            services::pick_file(instance, app, block.into_bytes(), filter).await
+                        }
+                        None => Ok(be_sdk_api::ops::encode::<be_sdk_api::StoredPick>(&Err(
+                            "a file is picked for an editor placed in a block".to_owned(),
+                        ))),
+                    }),
                     Asked::SaveFile(file) => Some(
                         services::save_file(instance, app, be_sdk_api::ops::encode(&file)).await,
                     ),

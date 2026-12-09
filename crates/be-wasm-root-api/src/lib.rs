@@ -28,6 +28,8 @@ pub mod host {
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::WindowState;
 
+    use super::input::DroppedFile;
+
     /// The program windows the host shows (`host.windows`), each by its id with what it says of
     /// itself; the generation counts each change.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -593,11 +595,13 @@ pub mod host {
         async fn set_shell(instance: Option<u64>);
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
-        /// names in the dialog where the platform can: answered with the `FilePick`, once
-        /// picked. An instance the host runs no app in is refused.
+        /// names in the dialog where the platform can: answered once picked with the file, which
+        /// the host keeps by its id as it keeps a dropped one and the root reads as it reads
+        /// those (`read-dropped`, `let-go-dropped`), or none for a pick the person cancelled, or
+        /// why it failed. An instance the host runs no app in is refused.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
+        async fn pick_file(instance: u64, filter: Vec<u8>) -> Result<Option<DroppedFile>, String>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`) for an editor in the
         /// root's `instance`, as `pick-file` asks: answered with the `FileSave`.
         /// Standing: it waits for a person to choose, which is no work of the host's.
@@ -678,9 +682,10 @@ pub mod host {
 pub mod input {
     use be_wasm_schema::Schema;
 
-    /// A file dropped on the host's window from outside it, which the host keeps where it is
-    /// and reads by range as the root asks (`host.read-dropped`), by `id`, until the root lets
-    /// it go (`host.let-go-dropped`). `size` is how many bytes it holds.
+    /// A file dropped on the host's window from outside it, or picked for an editor
+    /// (`host.pick-file`), which the host keeps where it is and reads by range as the root asks
+    /// (`host.read-dropped`), by `id`, until the root lets it go (`host.let-go-dropped`). `size`
+    /// is how many bytes it holds.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DroppedFile {

@@ -1611,6 +1611,11 @@ impl Creation {
         Blocks::of(self.0.core.host())
     }
 
+    /// The host of the creation's editor, which picks its files (`FileChooser`).
+    pub fn host(&self) -> EditorHost {
+        self.0.core.host().clone()
+    }
+
     pub fn then<T: 'static>(
         &self,
         asked: impl std::future::Future<Output = Option<T>> + 'static,

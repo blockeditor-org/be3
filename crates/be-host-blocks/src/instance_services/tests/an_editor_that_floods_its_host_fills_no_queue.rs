@@ -11,10 +11,10 @@ use super::*;
 fn an_editor_that_floods_its_host_fills_no_queue() {
     let services = Services::default();
     let flooding = EditorInstanceId(1);
-    let heard: Rc<RefCell<Vec<FilePick>>> = Rc::default();
+    let heard: Rc<RefCell<Vec<StoredPick>>> = Rc::default();
     let hear = || {
         let heard = Rc::clone(&heard);
-        Box::new(move |picked: FilePick| heard.borrow_mut().push(picked))
+        Box::new(move |picked: StoredPick| heard.borrow_mut().push(picked))
     };
     for at in 0..10_000 {
         services.open_link(flooding, &format!("https://example.com/{at}"));

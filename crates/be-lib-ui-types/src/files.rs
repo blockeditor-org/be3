@@ -1,4 +1,6 @@
-pub use crate::types::{FileFilter, FilePick, FileSave, PickedFile, SavedFile};
+pub use crate::types::{
+    FileFilter, FilePick, FileSave, PickedFile, SavedFile, StoredFile, StoredPick,
+};
 
 impl FileFilter {
     pub fn new(name: &str, extensions: &[&str], mime_types: &[&str]) -> Self {

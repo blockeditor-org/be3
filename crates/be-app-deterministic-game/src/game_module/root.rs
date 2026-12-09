@@ -2,9 +2,8 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, PickedFile};
+use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
 use be_type_deterministic_game::{GameModuleContent, GameModuleFile};
-use tabletop_host::Game;
 
 mod ui;
 
@@ -53,8 +52,8 @@ pub(crate) fn filter() -> FileFilter {
     )
 }
 
-pub(crate) fn imported(file: PickedFile) -> Result<GameModuleContent, String> {
-    let PickedFile { name, data } = file;
-    Game::load(&data).map_err(|error| format!("Could not import {name}: {error}"))?;
-    Ok(GameModuleFile::from_file(name, data))
+/// A game module of the file picked, its bytes left where the host stored them: one that does
+/// not load says why in its editor (`game-module.error`).
+pub(crate) fn imported(file: StoredFile) -> Result<GameModuleContent, String> {
+    Ok(GameModuleFile::from_stored(file.name, file.stored))
 }

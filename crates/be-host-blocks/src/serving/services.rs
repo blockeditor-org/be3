@@ -582,38 +582,45 @@ impl Serving {
                         })
                     })
                 };
-                let pick = move |picked: be_sdk_api::FilePick| {
+                let pick = move |picked: be_sdk_api::StoredPick| {
                     if answering.withdrawn() {
                         return;
                     }
-                    match picked {
-                        Ok(Some(file))
-                            if be_block_content::plain::extension(&file.name)
-                                == be_block_client::transfer::EXTENSION =>
+                    let file = match picked {
+                        Ok(Some(file)) => file,
+                        Ok(None) => return answering.imported(Ok(None)),
+                        Err(error) => return answering.imported(Err(error)),
+                    };
+                    // Stored for the editor as any file picked is, read back whole to parse.
+                    be_host_stack::read_stored(&file.stored, move |read| {
+                        let data = match read {
+                            Ok(data) => data,
+                            Err(error) => return answering.imported(Err(error)),
+                        };
+                        if answering.withdrawn() {
+                            return;
+                        }
+                        if be_block_content::plain::extension(&file.name)
+                            == be_block_client::transfer::EXTENSION
                         {
-                            answering.imported(imported(be_host_stack::import(
-                                &file.data,
+                            return answering.imported(imported(be_host_stack::import(
+                                &data,
                                 parent,
                                 created_by.as_deref(),
                             )));
                         }
-                        Ok(Some(file)) => {
-                            let created_by = created_by.as_deref();
-                            be_host_stack::import_file(
-                                file.name,
-                                file.data,
-                                parent,
-                                created_by,
-                                move |file| {
-                                    if !answering.withdrawn() {
-                                        answering.imported(imported(file));
-                                    }
-                                },
-                            );
-                        }
-                        Ok(None) => answering.imported(Ok(None)),
-                        Err(error) => answering.imported(Err(error)),
-                    }
+                        be_host_stack::import_file(
+                            file.name,
+                            data,
+                            parent,
+                            created_by.as_deref(),
+                            move |file| {
+                                if !answering.withdrawn() {
+                                    answering.imported(imported(file));
+                                }
+                            },
+                        );
+                    });
                 };
                 host.pick_file(instance, be_sdk_api::FileFilter::default(), Box::new(pick));
             }
