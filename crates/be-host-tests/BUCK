@@ -85,6 +85,7 @@ APPS = {
     "a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar": ["infinite-canvas", "presentation", "text"],
     "a_slides_preview_catches_up_with_quick_changes_after_a_pause": ["infinite-canvas", "presentation", "text"],
     "a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved": ["text"],
+    "edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed": ["text"],
     "a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it": ["infinite-canvas", "text"],
     "a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it_in_the_hosts_own_ui": ["infinite-canvas", "text"],
     "a_tab_keeps_its_view_through_a_resize": ["example-pan-zoom"],
