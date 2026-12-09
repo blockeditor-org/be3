@@ -411,7 +411,7 @@
    "id": 27,
    "type": "timeseries",
    "title": "Build time with the server to itself",
-   "description": "The CPU time (user and system) of every action the build server ran for each build, over its 16 cores, in minutes: about how long the build would take with the whole server to itself and every core kept busy, whatever else was queued. It counts only the server's work, so a build served from the cache is near 0, and it is a lower bound: actions that wait for each other cannot all run at once (Build time without queueing shows that chain). nl-stats.py takes the times from bb-worker's log; an action Buildbarn joined to one another build had already asked for counts for that build.",
+   "description": "About how long each build would take with the build server to itself, in minutes: the longer of two things no free server can beat. One is its critical path without the queueing (Build time without queueing): steps that wait for each other cannot overlap. The other is the time its actions held one of the worker's 16 slots, from taking it to giving it back, over 16: a slot is held as long as its action runs, whether it uses CPU or waits, as a hung test does. A build is usually close to the longer and can take up to their sum, when its long chain competes with the rest of its work for slots. nl-stats.py takes the slot times from bb-worker's log; an action Buildbarn joined to one another build had already asked for counts for that build.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "builds"
@@ -537,8 +537,8 @@
       "uid": "builds"
      },
      "queryType": "time series",
-     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
-     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"CI\" FROM builds WHERE kind LIKE 'ci-%' AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
      "timeColumns": [
       "time"
      ]
@@ -550,8 +550,8 @@
       "uid": "builds"
      },
      "queryType": "time series",
-     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
-     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"verify\" FROM builds WHERE kind IN ('verify', 'verify-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
      "timeColumns": [
       "time"
      ]
@@ -563,8 +563,8 @@
       "uid": "builds"
      },
      "queryType": "time series",
-     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
-     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"test\" FROM builds WHERE kind IN ('test', 'test-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
      "timeColumns": [
       "time"
      ]
@@ -576,8 +576,8 @@
       "uid": "builds"
      },
      "queryType": "time series",
-     "queryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
-     "rawQueryText": "SELECT started AS time, COALESCE((SELECT c.cpu_seconds FROM build_cpu c WHERE c.build_id = builds.id), 0) / 16.0 / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "queryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
+     "rawQueryText": "SELECT started AS time, MAX(0.0, seconds - COALESCE((SELECT SUM(MIN(c.queue_seconds, c.seconds)) FROM critical_path c WHERE c.build_id = builds.id), 0), COALESCE((SELECT u.slot_seconds FROM build_cpu u WHERE u.build_id = builds.id), 0) / 16.0) / 60.0 AS \"build, run, bxl\" FROM builds WHERE kind IN ('build', 'build-cloud', 'run', 'run-cloud', 'bxl', 'bxl-cloud') AND started BETWEEN $__from / 1000.0 AND $__to / 1000.0 ORDER BY started",
      "timeColumns": [
       "time"
      ]
