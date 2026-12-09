@@ -455,3 +455,11 @@ message as sending until it reconnects. Seen in
 `a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat` under load,
 which now waits for the join first (`Shared::joined`). Done when: a be-host-stack test that cuts
 the connection while a late join is out sees an append reported as kept at once.
+
+## 74. A device whose clock runs ahead of its server opens no workspace, and says nothing
+
+A device in process whose wall clock read eight months past its server's opened no workspace:
+be-root showed only its menu button, with nothing busy, out of step or shown as an error (found
+moving the host tests in process, plans/a_deterministic_test_host.md step 12, when be-sim-host's
+server started at 2025-06 and the device at 2026-03). Done when: what refuses it is found, and a
+device whose clock is far off its server's either opens its workspace or says why it cannot.

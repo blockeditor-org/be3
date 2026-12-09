@@ -52,13 +52,15 @@ pub struct InProcess {
 }
 
 /// Lets go of what the process keeps of a be-host in process once it went: its wakers and the
-/// saves it asked for (`be_host_base::host::forget`), and its thread, which works for the
-/// process's own be-host again.
+/// saves it asked for (`be_host_base::host::forget`), what its thread published
+/// (`be_host_base::watches::forget`), and its thread, which works for the process's own be-host
+/// again.
 struct Gone(u64);
 
 impl Drop for Gone {
     fn drop(&mut self) {
         be_host_base::host::forget(self.0);
+        be_host_base::watches::forget();
         be_host_base::shell::enter(be_host_base::shell::PROCESS);
         RUNNING.with(|running| running.set(false));
     }
