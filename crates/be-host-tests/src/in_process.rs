@@ -121,7 +121,7 @@ impl World {
 pub(crate) struct InProcess {
     // The worker goes first, then the world, which others may share.
     worker: Arc<Worker>,
-    _world: Rc<World>,
+    world: Rc<World>,
     data_dir: PathBuf,
     /// Its own network to the server, for a device (`Server::link`).
     link: Option<Arc<be_host_server::testing::Link>>,
@@ -178,7 +178,7 @@ impl InProcess {
         drop(hosts);
         Ok(Self {
             worker,
-            _world: world,
+            world,
             data_dir,
             link,
             frames: frames(be_tool_drive::TIMEOUT),
@@ -192,6 +192,11 @@ impl InProcess {
     /// Its own network to the server: none for a host started on no test server.
     pub(crate) fn link(&self) -> Option<&be_host_server::testing::Link> {
         self.link.as_deref()
+    }
+
+    /// How many bytes each guest in its world sent so far, by name (`Rounds::sent`).
+    pub(crate) fn sent(&self) -> std::collections::BTreeMap<String, u64> {
+        self.world.seams.rounds().sent()
     }
 
     pub(crate) fn set_timeout(&mut self, timeout: Duration) {

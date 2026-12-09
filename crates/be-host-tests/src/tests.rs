@@ -222,6 +222,7 @@ mod typing_after_adding_notes_reaches_the_notes;
 mod typing_as_the_connection_silently_drops_leaves_the_host_settled;
 mod typing_in_the_add_menu_from_the_files_reaches_it_straight_away;
 mod unlinking_a_reference_in_a_text_puts_a_copy_in_its_place;
+mod what_a_keystroke_sends_across_does_not_grow_with_the_texts_length;
 
 /// The link the open share dialog made (`#share.links.make`), read from its field.
 fn share_link(host: &mut HostTest) -> String {
