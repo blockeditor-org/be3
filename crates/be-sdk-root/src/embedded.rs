@@ -368,10 +368,12 @@ impl Embedded {
         )
     }
 
-    /// Spawns the app that edits `spawn`'s block, as its root's host names it
-    /// (`host.editor-of`), and has the host open the block's editor in it (`host.open-editor`),
-    /// which it serves from then on. Call it on the root's executor at the frame clock's `now`;
-    /// it answers once the host did, or with why the host would not.
+    /// Runs the app that edits `spawn`'s block, as its root's host names it (`host.editor-of`),
+    /// and has the host open the block's editor in it (`host.open-editor`), which it serves from
+    /// then on. The app is the children's pool's (`children::reserve_app`): the children the
+    /// editor places that the same staged app edits run in it too, and it stops once neither
+    /// holds it (`release_pooled`). Call it on the root's executor at the frame clock's `now`; it
+    /// answers once the host did, or with why the host would not.
     pub async fn spawn_block(spawn: BlockSpawn, now: Duration) -> Result<Hosted, SpawnFailure> {
         let editor = crate::stack::reach()
             .editor_of(Shown::Block(spawn.shown.clone()))
@@ -385,22 +387,27 @@ impl Embedded {
         let pan = editor.pan;
         let hosts_windows = editor.hosts_windows;
         let shows = editor.editor;
-        let app = Self::spawn_app(
+        let app = crate::children::reserve_app(
             editor.app,
             editor.module,
             editor.extensions,
-            spawn.surface,
-            spawn.fonts,
-            now,
+            &crate::children::SpawnWith {
+                surface: spawn.surface,
+                fonts: spawn.fonts,
+                now,
+            },
         );
-        let editor = app
-            .open_editor(Shown::Block(spawn.shown))
-            .await
-            .map_err(|why| SpawnFailure {
-                name: Some(name.clone()),
-                why,
-            })?;
-        app.show((spawn.screens)(editor));
+        let editor = match app.open_editor(Shown::Block(spawn.shown)).await {
+            Ok(editor) => editor,
+            Err(why) => {
+                crate::children::release_app(&app);
+                return Err(SpawnFailure {
+                    name: Some(name.clone()),
+                    why,
+                });
+            }
+        };
+        app.show_editor(editor, (spawn.screens)(editor));
         Ok(Hosted {
             app,
             editor,
