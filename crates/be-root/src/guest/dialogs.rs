@@ -113,6 +113,7 @@ pub(super) fn UnsentDialog(core: Signal<HostView>, done: Callback<Closed>) -> No
                                 }}
                             >|edit: ReadSignal<UnsentEdit>| {
                                 let block = edit.with_untracked(|edit| edit.block);
+                                let id = be_lib_ui_types::clipboard::Uuid::from_bytes(block);
                                 let name = create_memo(move || edit.with(edit_name));
                                 let detail = create_memo(move || edit.with(edit_detail));
                                 view! {
@@ -131,12 +132,14 @@ pub(super) fn UnsentDialog(core: Signal<HostView>, done: Callback<Closed>) -> No
                                             label="Restore"
                                             variant=ButtonVariant::Primary
                                             disabled={move || !edit.get().offerable}
+                                            @test_id={format!("unsent.{id}.restore")}
                                             on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
                                         />
                                         <Button
                                             icon_only=true
                                             glyph=ICON_TRASH
                                             label="Discard"
+                                            @test_id={format!("unsent.{id}.discard")}
                                             on_click={move || discarding.set(Some(block))}
                                         />
                                     </List>
