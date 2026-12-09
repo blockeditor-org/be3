@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 
-
 thread_local! {
     /// Whether the host whose runtime runs on this thread draws the palette, as its runtime's
     /// state is the thread's.
@@ -17,4 +16,3 @@ pub fn draw_palette(draws: bool) {
 pub(crate) fn host_draws_palette() -> bool {
     DRAWS_PALETTE.with(Cell::get)
 }
-

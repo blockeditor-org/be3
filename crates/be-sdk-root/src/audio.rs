@@ -54,7 +54,10 @@ pub(crate) fn play(instance: u64, editor: EditorInstanceId, command: &AudioComma
 /// the editor closed, or its app stopped.
 pub(crate) fn close(instance: u64, editor: EditorInstanceId) {
     let player = number(instance, editor);
-    if PLAYERS.with_borrow_mut(|players| players.remove(&player)).is_none() {
+    if PLAYERS
+        .with_borrow_mut(|players| players.remove(&player))
+        .is_none()
+    {
         return;
     }
     let closed = host::close_audio(player);

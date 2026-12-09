@@ -43,4 +43,3 @@ pub fn canvas_style(layer: &Layer, scale: f32, order: usize) -> Option<String> {
         layer.opacity,
     ))
 }
-

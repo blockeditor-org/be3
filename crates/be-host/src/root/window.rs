@@ -82,15 +82,19 @@ impl Surfaces {
                 continue;
             }
             seen.push(surface);
-            popups.extend(picture.surfaces.iter().filter(|shown| shown.popup).map(|shown| {
-                be_wasm_root_api::HostPopup {
-                    surface,
-                    x: shown.rect.min.x,
-                    y: shown.rect.min.y,
-                    width: shown.rect.width(),
-                    height: shown.rect.height(),
-                }
-            }));
+            popups.extend(
+                picture
+                    .surfaces
+                    .iter()
+                    .filter(|shown| shown.popup)
+                    .map(|shown| be_wasm_root_api::HostPopup {
+                        surface,
+                        x: shown.rect.min.x,
+                        y: shown.rect.min.y,
+                        width: shown.rect.width(),
+                        height: shown.rect.height(),
+                    }),
+            );
         }
         popups
     }

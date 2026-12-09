@@ -58,7 +58,6 @@ impl Handover {
         device.get_or_insert(gpu);
         self.handed.notify_all();
     }
-
 }
 
 pub(super) fn wait_for_workers(within: Duration) {

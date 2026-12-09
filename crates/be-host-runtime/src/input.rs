@@ -35,7 +35,6 @@ impl InputForwarder {
     pub(super) fn forget_presses(&mut self) {
         self.replay.forget_presses();
     }
-
 }
 
 pub(super) fn finer(placement: &ScreenPlacement) -> f32 {

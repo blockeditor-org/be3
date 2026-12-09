@@ -46,7 +46,10 @@ fn an_app_under_the_root_plays_sound_through_its_host() {
     host.click("TreeItem \"Quiet.wav\"");
     host.wait("#audio.play");
     host.run(&["settle"]);
-    assert!(!host.shown("#audio.error"), "nothing played yet, so nothing failed");
+    assert!(
+        !host.shown("#audio.error"),
+        "nothing played yet, so nothing failed"
+    );
     host.click("#audio.play");
     // How long the sound lasts the host's player says once it decoded it, which the editor
     // shows in place of `--:--`; one that cannot play says why.

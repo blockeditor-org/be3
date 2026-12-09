@@ -3,9 +3,7 @@
 
 use std::cell::RefCell;
 
-use be_sdk_api::{
-    ChildId, DockMessage, DockUpdate, EditorInstanceId, MenuItem, ViewId,
-};
+use be_sdk_api::{ChildId, DockMessage, DockUpdate, EditorInstanceId, MenuItem, ViewId};
 pub(super) use be_sdk_app_host::docks::{DockedChild, Docks, Pick};
 
 thread_local! {

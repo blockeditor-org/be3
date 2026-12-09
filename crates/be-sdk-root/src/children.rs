@@ -3165,11 +3165,12 @@ impl Children {
                     }
                     // Over it, the views it and its children anchored outside their groups (a
                     // tooltip, a menu), which a presentation shows too.
-                    child
-                        .editor
-                        .nested
-                        .borrow()
-                        .anchored_layers(&app, Some(editor), &mut held, escaping);
+                    child.editor.nested.borrow().anchored_layers(
+                        &app,
+                        Some(editor),
+                        &mut held,
+                        escaping,
+                    );
                     escaping.presented.extend(held);
                 }
                 continue;

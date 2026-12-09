@@ -468,12 +468,7 @@ impl Root {
         layers.extend(overlays);
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
-        children.anchored_layers(
-            &hosted.app,
-            Some(hosted.editor),
-            &mut layers,
-            &mut escaping,
-        );
+        children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers, &mut escaping);
         // The popups of program windows, over every window.
         layers.extend(escaping.popups);
         // The editors that present fill the window in its place: what they cover is left out of

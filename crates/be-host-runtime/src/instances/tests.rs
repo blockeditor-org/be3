@@ -1,10 +1,10 @@
 use super::*;
 use crate::EditorBlock;
 use be_block_content::BlockContent as _;
+use be_sdk_api::OpeningKind;
 use be_sdk_api::blocks::embed as wire;
 use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::{OpId, Outcome};
-use be_sdk_api::OpeningKind;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use beui::{Pos2, Rect, pos2, vec2};
 

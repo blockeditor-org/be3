@@ -29,10 +29,9 @@ use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Tic
 pub use be_wasm_password::Password;
 
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::HostStatistics,
-    host::AudioStatuses, host::LockState, host::PlayerStatus, host::PowerAction,
-    host::ProgramEditors, host::StatisticRow, input, paintings,
-    stack_state,
+    FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::AudioStatuses,
+    host::HostStatistics, host::LockState, host::PlayerStatus, host::PowerAction,
+    host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;

@@ -334,7 +334,7 @@ def cargo_test(
                 args = ["--exact", "--test-threads=1"] + [tests[part] for part in entry["parts"]],
                 env = run_env | entry["env"],
                 part_of = None if thorough else ":" + name,
-                **(test | ({"labels": test["labels"] + [THOROUGH], "paintings": []} if thorough else {}))
+                **(test | ({"labels": test["labels"] + [THOROUGH], "paintings": []} if thorough else {})),
             )
             if not thorough:
                 together[group] = ":{}-{}".format(name, group)

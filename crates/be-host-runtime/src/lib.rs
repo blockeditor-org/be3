@@ -50,12 +50,12 @@ pub use layers::canvas_style;
 pub use palette::draw_palette;
 pub(crate) use palette::host_draws_palette;
 pub use published::run_as_desktop;
-pub use runtime::{paste_formats, paste_into};
 pub use runtime::{
     app_ids, busy, close, flush, host, install, poll, render_clip, replace_gpu, settle,
     start_frames, take_steps,
 };
 pub(crate) use runtime::{begin_frame, install_headless, set_focus};
+pub use runtime::{paste_formats, paste_into};
 #[cfg(not(target_arch = "wasm32"))]
 pub use wasm::{staged_app, staged_type_modules};
 #[cfg(target_arch = "wasm32")]

@@ -6,6 +6,10 @@ struct AboutHost
   1 version
   2 build
 
+struct AudioStatuses
+  1 generation
+  2 players
+
 struct CoreFailure
   1 message
   2 retired unsaved
@@ -42,6 +46,7 @@ struct FrameDone
   10 host_input
   11 pastes
   12 cursor_window
+  13 locked
 
 struct FrameRequest
   1 time
@@ -74,10 +79,16 @@ struct HostApplySettingsArgs
 struct HostAskHostArgs
   1 command
 
+struct HostAudioArgs
+  1 seen
+
 struct HostBackgroundArgs
 
 struct HostCloseAskedArgs
   1 seen
+
+struct HostCloseAudioArgs
+  1 player
 
 struct HostCloseWindowArgs
   1 window
@@ -126,13 +137,6 @@ struct HostInput
   1 surface
   2 events
   3 over
-
-struct HostPopup
-  1 surface
-  2 x
-  3 y
-  4 width
-  5 height
 
 struct HostKeepPictureArgs
   1 placer
@@ -186,6 +190,17 @@ struct HostPasteShortcutArgs
 struct HostPickFileArgs
   1 instance
   2 filter
+
+struct HostPlayAudioArgs
+  1 player
+  2 command
+
+struct HostPopup
+  1 surface
+  2 x
+  3 y
+  4 width
+  5 height
 
 struct HostProgramEditorsArgs
   1 seen
@@ -315,6 +330,10 @@ struct MemoryPoint
   5 wasm
 
 struct PaintingsPaintingsArgs
+
+struct PlayerStatus
+  1 player
+  2 status
 
 enum PowerAction
   1 Suspend
@@ -468,6 +487,9 @@ interface host
   73 fallbacks
   74 share_sheet
   75 share
+  76 play_audio
+  77 close_audio
+  78 audio
 
 interface input
   1 deliver

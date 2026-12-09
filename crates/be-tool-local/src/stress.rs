@@ -129,7 +129,9 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
                             group.starts_with("shared-") || group.starts_with("thorough-")
                         })
                         .ok_or_else(|| {
-                            format!("--group takes a group, shared-APPS-N or thorough-APPS-N\n{USAGE}")
+                            format!(
+                                "--group takes a group, shared-APPS-N or thorough-APPS-N\n{USAGE}"
+                            )
                         })?,
                 );
             }

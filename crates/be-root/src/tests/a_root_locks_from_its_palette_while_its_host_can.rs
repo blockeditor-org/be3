@@ -31,13 +31,11 @@ fn pick_asks_lock(root: &mut Root, time: &mut u64, typed: &str) -> bool {
     let _ = until(root, time, opened, "the palette opens", |done| {
         layer_of(done, PALETTE_LAYER).is_some()
     });
-    let events: Vec<be_lib_ui_types::input::Timed> = [
-        ImeEvent::Enabled,
-        ImeEvent::CommitText(typed.to_owned()),
-    ]
-    .into_iter()
-    .map(|event| Input::Ime(event).into())
-    .collect();
+    let events: Vec<be_lib_ui_types::input::Timed> =
+        [ImeEvent::Enabled, ImeEvent::CommitText(typed.to_owned())]
+            .into_iter()
+            .map(|event| Input::Ime(event).into())
+            .collect();
     hand(root, time, events);
     hand(root, time, chord(Key::Enter, Modifiers::NONE));
     let asked = (0..6).any(|_| {

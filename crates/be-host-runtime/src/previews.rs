@@ -129,4 +129,3 @@ pub(super) fn forget(app: &str) {
         }
     });
 }
-

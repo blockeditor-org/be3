@@ -1092,9 +1092,9 @@ pub use be_wasm_stack_api::{
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, AudioStatuses, PlayerStatus, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
-    KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,
-    ProgramEditors, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
-    StatisticRow, ThumbnailAnswer, ViewRect,
+    AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
+    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
+    MemoryPoint, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows,
+    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;
