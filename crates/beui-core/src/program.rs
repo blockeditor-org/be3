@@ -149,6 +149,13 @@ pub trait Program: std::any::Any {
         None
     }
 
+    /// The memory the program holds, one line each as `NAME BYTES`, that drive's `memory`
+    /// lists: `None` for a program that reads none (be-host: its process's resident memory,
+    /// then each wasm guest's linear memory).
+    fn memory(&self) -> Option<Vec<String>> {
+        None
+    }
+
     /// What is under `at`, in the main window's points, of what the program composites itself
     /// rather than drawing in its document (be-host under a root: the topmost of the root's
     /// layers there and its placers), as drive's `hit` says it: `None` leaves `hit` to the

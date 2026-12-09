@@ -281,6 +281,19 @@ fn run(mut log: Option<Log>, always: bool) {
     }
 }
 
+/// The process's resident memory and each wasm guest's linear memory, as `NAME BYTES` lines,
+/// which drive's `memory` lists.
+pub(crate) fn lines() -> Vec<String> {
+    let Sample { usage, guests, .. } = sample();
+    std::iter::once(format!("resident {}", usage.resident))
+        .chain(
+            guests
+                .into_iter()
+                .map(|(name, bytes)| format!("{name} {bytes}")),
+        )
+        .collect()
+}
+
 fn sample() -> Sample {
     let guests = be_host_runtime::wasm_memories();
     let mut usage = std::fs::read_to_string("/proc/self/status")
