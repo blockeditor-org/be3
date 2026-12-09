@@ -29,22 +29,29 @@ pub const DATA: &str = "/data";
 #[derive(Clone)]
 pub struct Stack(Rc<Served>);
 
+/// The session's block and the editor it opens in, the shell, which views the block itself.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Shell {
+    pub session: Uuid,
+    pub editor: Uuid,
+}
+
 /// The editors the stack opens in apps the root spawned and serves as be-host serves an app of
 /// its own (`be3:stack`'s editor calls), each step after the stack's: be-host-blocks'
 /// `StackEditors`, over its `Forwarded`.
 pub trait Editors {
     /// The editor that shows `shown`, or why none does; none while the stack may yet list its
-    /// block, which it is asked again for each step.
-    fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>>;
+    /// block, which it is asked again for each step. The session's block opens in the `shell`.
+    fn editor_of(&mut self, shown: &Shown, shell: Option<Shell>) -> Option<Result<EditorApp, String>>;
     /// Opens `shown`'s editor in the root's `instance`, for the device `client`, or says why
-    /// not; none while the stack may yet list its block, as `editor_of`. The editor of the
-    /// session's block, `showing`, is the shell, which shows the dialogs editors ask for.
+    /// not; none while the stack may yet list its block, as `editor_of`. The `shell`, the
+    /// session's editor, shows the dialogs editors ask for.
     fn open_editor(
         &mut self,
         instance: u64,
         shown: &Shown,
         client: Uuid,
-        showing: Option<Uuid>,
+        shell: Option<Shell>,
     ) -> Option<Result<OpenedEditor, String>>;
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
     fn close_editor(&mut self, instance: u64, editor: u64);
@@ -123,11 +130,18 @@ pub trait Core {
     /// then on for whichever they open (`start`), until `stop`: the account's token and identity
     /// stay with the core. With `dev_workspace`, the dev workspace opens. A device profile it
     /// makes for this device is of `device`'s class.
-    fn start(&mut self, dev_workspace: bool, device: be_wasm_stack_api::DeviceClass);
+    fn start(
+        &mut self,
+        dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+        device: be_wasm_stack_api::DeviceClass,
+    );
     /// Starts no block stack from now on (`stop`), which the instance stops.
     fn stop(&mut self);
     /// The session's block, once listed (`core-view`'s `showing`): its editor is the shell.
     fn showing(&self) -> Option<Uuid>;
+    /// The editor the session's block `session` opens in: the one it names, else the
+    /// device's shell.
+    fn session_editor(&self, session: Uuid) -> Option<Uuid>;
     /// Asks the person whether to leave `block`, which an editor asked to (`core-view`'s
     /// `leaving`), unless it asks about another already.
     fn ask_to_leave(&mut self, block: Uuid);
@@ -538,7 +552,7 @@ impl Stack {
     /// Asks the editors again for those waiting on the stack to list their block. Whether it
     /// answered any.
     fn ask_editors(&self) -> bool {
-        let showing = self.showing();
+        let shell = self.shell();
         let asks = std::mem::take(&mut *self.0.asks.borrow_mut());
         let mut editors = self.0.editors.borrow_mut();
         let mut answered = false;
@@ -553,7 +567,7 @@ impl Stack {
                     }
                     None => self.0.asks.borrow_mut().push(Ask::Find(text, answer)),
                 },
-                Ask::EditorOf(shown, answer) => match editors.editor_of(&shown) {
+                Ask::EditorOf(shown, answer) => match editors.editor_of(&shown, shell) {
                     Some(editor) => {
                         let _ = answer.send(editor);
                         answered = true;
@@ -561,7 +575,7 @@ impl Stack {
                     None => self.0.asks.borrow_mut().push(Ask::EditorOf(shown, answer)),
                 },
                 Ask::Open(instance, shown, client, answer) => {
-                    match editors.open_editor(instance, &shown, client, showing) {
+                    match editors.open_editor(instance, &shown, client, shell) {
                         Some(opened) => {
                             let _ = answer.send(opened);
                             answered = true;
@@ -641,6 +655,18 @@ impl Stack {
     /// The session's block, once the core lists it.
     fn showing(&self) -> Option<Uuid> {
         self.with_core(|core| core.showing()).flatten()
+    }
+
+    /// The session's block and the editor it opens in, once the core lists it.
+    fn shell(&self) -> Option<Shell> {
+        self.with_core(|core| {
+            let session = core.showing()?;
+            Some(Shell {
+                session,
+                editor: core.session_editor(session)?,
+            })
+        })
+        .flatten()
     }
 
     /// The core, opened the first time a call needs it, or why it could not be (`unread`,
@@ -847,7 +873,8 @@ impl stack::Guest for Stack {
     }
 
     fn editor_of(&self, shown: Shown) -> LocalFuture<Result<EditorApp, String>> {
-        if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown) {
+        let shell = self.shell();
+        if let Some(editor) = self.0.editors.borrow_mut().editor_of(&shown, shell) {
             return Box::pin(async move { editor });
         }
         let (answer, answered) = oneshot::channel();
@@ -869,12 +896,12 @@ impl stack::Guest for Stack {
             Ok(client) => client,
             Err(why) => return Box::pin(async move { Err(why) }),
         };
-        let showing = self.showing();
+        let shell = self.shell();
         let opened = self
             .0
             .editors
             .borrow_mut()
-            .open_editor(instance, &shown, client, showing);
+            .open_editor(instance, &shown, client, shell);
         if let Some(opened) = opened {
             return Box::pin(async move { opened });
         }
@@ -1121,8 +1148,8 @@ fn notices_now() -> ShownNotices {
 }
 
 /// Hands the stack the apps staged on this device that `config` names, and the person's time
-/// zone, before its core starts the block stack: answers whether the dev workspace opens.
-fn start(config: StartConfig) -> bool {
+/// zone, before its core starts the block stack: answers the dev workspace to open, if any.
+fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
     let StartConfig {
         dev_workspace,
         device: _,

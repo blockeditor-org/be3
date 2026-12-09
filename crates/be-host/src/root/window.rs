@@ -237,12 +237,14 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
 /// instances it spawns to the grants it is given. It may grant them the network, timers on the
 /// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
-/// such as the block stack's instance's own (plans/host_as_platform_adapter.md, The block stack).
+/// such as the block stack's instance's own (plans/host_as_platform_adapter.md, The block stack),
+/// which the root spawns to start as `stack_start` says, if given.
 pub(super) fn start(
     app: &str,
     setup: &beui::native::Setup,
     root: u64,
     granted: std::path::PathBuf,
+    stack_start: Option<be_wasm_root_api::StartConfig>,
 ) -> Result<Root, String> {
     let display = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
@@ -256,8 +258,12 @@ pub(super) fn start(
         None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
     };
     let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
-    let root = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
-        .with_fonts(fonts())
+    let mut started = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
+        .with_fonts(fonts());
+    if let Some(stack_start) = stack_start {
+        started = started.with_stack_start(stack_start);
+    }
+    let started = started
         .with_capabilities(be_wasm_root_host::Capabilities {
             net: Some(Arc::new(be_block_client::net::Native)),
             files: Some(granted),
@@ -265,8 +271,8 @@ pub(super) fn start(
             platform: Some(platform(root)),
         });
     let waker = setup.waker.clone();
-    root.on_wake(move || waker.wake());
-    Ok(root)
+    started.on_wake(move || waker.wake());
+    Ok(started)
 }
 
 /// The platform's published interfaces, which the root grants an app whose manifest names their

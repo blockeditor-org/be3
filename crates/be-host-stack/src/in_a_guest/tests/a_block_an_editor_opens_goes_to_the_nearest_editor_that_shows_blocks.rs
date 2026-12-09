@@ -31,7 +31,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
         "the counter's editor accepts show requests"
     );
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),

@@ -215,6 +215,13 @@ impl Root {
         self
     }
 
+    /// What the block stack's instance starts with, on a host that grants it what it needs
+    /// (`host.stack-start`): none unless set, so the root reaches its host's stack.
+    pub fn with_stack_start(mut self, config: be_wasm_root_api::StartConfig) -> Self {
+        self.core.stack_start = Some(config);
+        self
+    }
+
     /// Asks the root what its own surfaces painted, which it answers as it steps through the
     /// next frame (`take_paintings`). A root that stopped says why.
     pub fn ask_paintings(&mut self) -> Result<(), String> {

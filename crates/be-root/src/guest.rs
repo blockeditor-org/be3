@@ -695,7 +695,36 @@ impl Root {
         be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
+        be_wasm_ops::guest::spawn(self.clone().run_stack());
         Ok(())
+    }
+
+    /// Spawns the block stack's instance where its host grants it what it needs
+    /// (`host.stack-start`), starts it and reaches the stack through it, and spawns another in
+    /// place of one that stops, saying why it stopped. One that stops before it started is not
+    /// spawned again, as the next would stop the same way. On a host that cannot grant it, the
+    /// root reaches its host's stack.
+    async fn run_stack(self) {
+        let Ok(Some(config)) = host::stack_start().await else {
+            return;
+        };
+        loop {
+            let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
+            if let Err(why) = stack.start(config.clone()).await {
+                self.toast_failure("The block stack did not start", &why);
+                return;
+            }
+            self.reach_instance(stack.clone());
+            // Held until it stops, which the root reaching it keeps it from doing otherwise.
+            stack
+                .downgrade()
+                .unless_gone(std::future::pending::<()>())
+                .await;
+            let why = stack
+                .failure()
+                .unwrap_or_else(|| "it was let go of".to_owned());
+            self.toast_stopped("The block stack", &why);
+        }
     }
 
     /// Reaches the block stack through its instance `stack` from now on
@@ -704,10 +733,6 @@ impl Root {
     /// in place of those the host carries, its sign-in pages, and the settings the host applies
     /// itself, relayed between them. A stack spawned again in place of one that stopped is
     /// reached the same way, the watches of the one before ending.
-    #[expect(
-        dead_code,
-        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, step 4"
-    )]
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
         be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
         *self.stack_core.borrow_mut() = None;
@@ -2500,6 +2525,11 @@ impl paintings::exports::Guest for Root {
 /// How many levels of previews inside previews a painting shows (be-host's own
 /// `NESTED_PAINTINGS`).
 const NESTED_PICTURES: usize = 8;
+
+/// The block stack's instance, staged as an app (crates/be-host-stack-instance), and its entry
+/// point among the staged files.
+const STACK_APP: &str = "be3.stack";
+const STACK_ENTRY: &str = "stack.wasm";
 
 /// `painting` with each preview picture it draws replaced by what `pictured` says that picture
 /// painted, and theirs in turn, `depth` levels deep.

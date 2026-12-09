@@ -92,6 +92,7 @@ impl StackEditors {
     fn chosen(
         &mut self,
         shown: &Shown,
+        shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<(Arc<AppManifest>, Uuid, EditorBlock), String>> {
         let shown = match shown {
             Shown::Block(shown) => shown,
@@ -102,7 +103,7 @@ impl StackEditors {
         if unlisted_yet(block) {
             return None;
         }
-        Some(editor_of(shown))
+        Some(editor_of(shown, shell))
     }
 }
 
@@ -419,8 +420,12 @@ impl be_host_stack::instance::Editors for StackEditors {
             .collect()
     }
 
-    fn editor_of(&mut self, shown: &Shown) -> Option<Result<EditorApp, String>> {
-        let chosen = self.chosen(shown)?;
+    fn editor_of(
+        &mut self,
+        shown: &Shown,
+        shell: Option<be_host_stack::instance::Shell>,
+    ) -> Option<Result<EditorApp, String>> {
+        let chosen = self.chosen(shown, shell)?;
         // Only the desktop shell's editor shows its windows as a desktop's own, and the stack
         // opens no desktop.
         Some(chosen.map(|(app, editor, _)| crate::apps::to_spawn(&app, editor, false)))
@@ -431,9 +436,9 @@ impl be_host_stack::instance::Editors for StackEditors {
         instance: u64,
         shown: &Shown,
         client: Uuid,
-        showing: Option<Uuid>,
+        shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<OpenedEditor, String>> {
-        let (app, editor, block) = match self.chosen(shown)? {
+        let (app, editor, block) = match self.chosen(shown, shell)? {
             Ok(chosen) => chosen,
             Err(why) => return Some(Err(why)),
         };
@@ -457,7 +462,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         });
         // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`):
         // the dialogs editors ask for show in it.
-        if Some(block.id) == showing {
+        if shell.is_some_and(|shell| shell.session == block.id) {
             forwarded.set_shell(opened);
         }
         let frames = forwarded.open(
@@ -831,9 +836,13 @@ fn unlisted_yet(block: Uuid) -> bool {
 }
 
 /// The app and editor that show `shown`'s block, and the block as it opens: the editor its
-/// placement names if that edits it, else its type's default. Why not, when the block is not
-/// listed, the person may neither view nor join it, or no app edits its type.
-fn editor_of(shown: &ShownBlock) -> Result<(Arc<AppManifest>, Uuid, EditorBlock), String> {
+/// placement names if that edits it, else the `shell` for the session's block, which views
+/// itself, else its type's default, as be-host's own `editor_of`. Why not, when the block is
+/// not listed, the person may neither view nor join it, or no app edits its type.
+fn editor_of(
+    shown: &ShownBlock,
+    shell: Option<be_host_stack::instance::Shell>,
+) -> Result<(Arc<AppManifest>, Uuid, EditorBlock), String> {
     let block = Uuid::from_bytes(shown.block);
     let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
     // A block this account may only join opens its editor as a Join member, with no content,
@@ -841,15 +850,21 @@ fn editor_of(shown: &ShownBlock) -> Result<(Arc<AppManifest>, Uuid, EditorBlock)
     if !be_host_stack::access(block).can_join() {
         return Err("the person may neither view nor join the block".to_owned());
     }
+    let shell = shell
+        .filter(|shell| shell.session == block)
+        .map(|shell| shell.editor);
     let opened = EditorBlock {
         id: block,
         block_type: node.content_type,
-        view_block: shown.view_block.map(Uuid::from_bytes),
+        view_block: shown
+            .view_block
+            .map(Uuid::from_bytes)
+            .or(shell.map(|_| block)),
     };
     let (app, editor) = crate::apps::editor_app(
         &be_host_stack::discovery::manifests(),
         opened,
-        shown.editor.map(Uuid::from_bytes),
+        shown.editor.map(Uuid::from_bytes).or(shell),
     )
     .ok_or("no app edits the block's type")?;
     Ok((app, editor, opened))

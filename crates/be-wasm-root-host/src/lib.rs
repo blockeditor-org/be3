@@ -162,6 +162,9 @@ struct Core<G> {
     paste_shortcut: bool,
     /// Whether the host draws: whether the root and its apps have a display (`host.draws`).
     draws: bool,
+    /// What the block stack's instance starts with, where the host grants it
+    /// (`host.stack-start`).
+    stack_start: Option<be_wasm_root_api::StartConfig>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
     watching_statistics: bool,
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
@@ -508,6 +511,7 @@ impl<G: Inline> Core<G> {
             next_paste: 0,
             paste_shortcut: false,
             draws,
+            stack_start: None,
             watching_statistics: false,
             statistics: HostStatistics {
                 generation: 1,
@@ -2200,6 +2204,9 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::Draws { reply } => {
                 reply.send(&mut self.connection, &self.draws);
+            }
+            host::embed::Call::StackStart { reply } => {
+                reply.send(&mut self.connection, &self.stack_start);
             }
             host::embed::Call::Paste { formats, reply } => {
                 let id = self.next_paste;

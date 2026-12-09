@@ -727,7 +727,7 @@ impl Root {
 /// What the stack the root starts starts with: no apps, and no dev workspace.
 fn stack_config() -> StartConfig {
     StartConfig {
-        dev_workspace: false,
+        dev_workspace: None,
         device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: Vec::new(),
         build: None,
