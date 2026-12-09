@@ -265,6 +265,8 @@ struct HostView
   10 can_close
   11 kept_in_browser
 
+struct HostWarmAppsArgs
+
 struct HostWatchStatisticsArgs
   1 watching
 

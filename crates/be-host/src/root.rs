@@ -833,7 +833,11 @@ impl RootShell {
         };
         let manifests = be_host_stack::discovery::manifests();
         apps.iter()
-            .filter_map(|app| manifests.iter().find(|manifest| manifest.identity.id == *app))
+            .filter_map(|app| {
+                manifests
+                    .iter()
+                    .find(|manifest| manifest.identity.id == *app)
+            })
             .map(|manifest| be_wasm_root_api::WarmApp {
                 app: manifest.identity.id.clone(),
                 module: manifest.entry_point.clone(),

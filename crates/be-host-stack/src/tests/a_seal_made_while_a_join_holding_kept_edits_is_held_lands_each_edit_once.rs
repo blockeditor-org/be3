@@ -1,6 +1,5 @@
 use super::*;
 
-
 /// How many local edits the host keeps of `block` on the device, to give its replica again.
 fn kept_edits(shared: &Shared, block: Uuid) -> usize {
     shared
