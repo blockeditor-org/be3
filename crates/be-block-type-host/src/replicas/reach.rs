@@ -70,9 +70,9 @@ impl Reach {
 }
 
 /// The parts `parts` reuse by their refs: what a commit written of them names.
-pub fn reused(parts: &[be_sdk_type_api::WrittenPart]) -> impl Iterator<Item = PartRef> + '_ {
+pub fn reused(parts: &[be_block_store::WrittenPart]) -> impl Iterator<Item = PartRef> + '_ {
     parts.iter().filter_map(|part| match part {
-        be_sdk_type_api::WrittenPart::Reused(part) => Some(PartRef::from(*part)),
+        be_block_store::WrittenPart::Reused(part) => Some(PartRef::from(*part)),
         _ => None,
     })
 }
@@ -141,10 +141,10 @@ pub async fn reaches_all<S: ObjectStore>(
     reach: &Mutex<Reach>,
     peer: &Peer<S>,
     block: Uuid,
-    parts: &[be_sdk_type_api::WrittenPart],
+    parts: &[be_block_store::WrittenPart],
 ) -> Result<bool, ClientError> {
     for part in parts {
-        if let be_sdk_type_api::WrittenPart::Reused(part) = part
+        if let be_block_store::WrittenPart::Reused(part) = part
             && !reaches(reach, peer, block, (*part).into()).await?
         {
             return Ok(false);

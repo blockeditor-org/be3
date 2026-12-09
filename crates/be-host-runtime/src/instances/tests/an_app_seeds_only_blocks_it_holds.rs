@@ -12,7 +12,7 @@ fn seed(instances: &mut Instances, block: Uuid) {
             reply: reply(next_op()),
             block: block.into_bytes(),
             content_type: CounterContent::CONTENT_TYPE.into_bytes(),
-            bytes: seeded.encode(),
+            content: seeded.written(),
             replace: false,
         },
     );

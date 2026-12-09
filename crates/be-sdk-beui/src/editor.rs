@@ -1685,7 +1685,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         self.blocks().create_at(
             block,
             block_type,
-            Some(content),
+            Some(be_block_store::WrittenContent::whole(content)),
             parent,
             be_block_content::BlockMetadata::default(),
             owner_only,

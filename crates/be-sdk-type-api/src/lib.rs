@@ -26,6 +26,7 @@ pub mod types {
     pub use be_block_protocol::{Journal, JournalBase, JournalEntry, Participant, SessionState};
     pub use be_block_session::Resume;
     pub use be_block_store::{ChunkRef, Hash, NodeRef, PartRef};
+    use be_block_store::WrittenPart;
     use be_wasm_schema::Schema;
 
     /// A participant of a block's session, numbered by the server.
@@ -117,26 +118,6 @@ pub mod types {
         pub parts: Vec<WrittenPart>,
         pub references: Vec<uuid::Uuid>,
         pub derived: crate::Entries,
-    }
-
-    /// One part of `written.bytes`, in pre-order: a part of the next
-    /// this-many bytes, a node, or a saved part kept as it is, whose bytes
-    /// `written.bytes` leaves out (`be_block::Loads::FirstPart`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum WrittenPart {
-        Bytes(u32),
-        Node(WrittenNode),
-        Reused(be_block_store::PartRef),
-    }
-
-    /// A node holding the next this-many parts, and the blocks it references
-    /// itself (not its parts').
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct WrittenNode {
-        pub parts: u32,
-        pub references: Vec<uuid::Uuid>,
     }
 
     /// A publish that merges: `ours` becomes the second parent.
@@ -1135,79 +1116,6 @@ impl Serialize for SessionTag {
 impl<'de> Deserialize<'de> for SessionTag {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         be_block_store::Hash::deserialize(deserializer).map(|hash| Self(*hash.as_bytes()))
-    }
-}
-
-/// Content's parts as `Written` carries them: the bytes of its new parts, and its
-/// shape in pre-order, a `Reused` part kept by its ref. None only for a part
-/// too long to describe.
-pub fn written_shape(part: &be_block_store::Part<'_>) -> Option<(Vec<u8>, Vec<WrittenPart>)> {
-    let mut bytes = Vec::new();
-    let mut shape = Vec::new();
-    shape_into(part, &mut bytes, &mut shape)?;
-    Some((bytes, shape))
-}
-
-fn shape_into(
-    part: &be_block_store::Part<'_>,
-    bytes: &mut Vec<u8>,
-    shape: &mut Vec<WrittenPart>,
-) -> Option<()> {
-    match part {
-        be_block_store::Part::Bytes(held) => {
-            shape.push(WrittenPart::Bytes(u32::try_from(held.len()).ok()?));
-            bytes.extend_from_slice(held);
-        }
-        be_block_store::Part::Reused(part) => shape.push(WrittenPart::Reused(*part)),
-        be_block_store::Part::Node { parts, references } => {
-            shape.push(WrittenPart::Node(WrittenNode {
-                parts: u32::try_from(parts.len()).ok()?,
-                references: references.clone(),
-            }));
-            for part in parts {
-                shape_into(part, bytes, shape)?;
-            }
-        }
-    }
-    Some(())
-}
-
-/// The parts to save `Written`'s bytes in, from its shape; one part when the
-/// shape is empty or doesn't match the bytes.
-pub fn written_parts<'a>(bytes: &'a [u8], shape: &[WrittenPart]) -> be_block_store::Part<'a> {
-    let mut at = 0;
-    let mut shape = shape.iter();
-    match take_part(bytes, &mut at, &mut shape, 0) {
-        Some(part) if at == bytes.len() && shape.next().is_none() => part,
-        _ => be_block_store::Part::from(bytes),
-    }
-}
-
-fn take_part<'a>(
-    bytes: &'a [u8],
-    at: &mut usize,
-    shape: &mut std::slice::Iter<'_, WrittenPart>,
-    depth: usize,
-) -> Option<be_block_store::Part<'a>> {
-    match shape.next()? {
-        WrittenPart::Bytes(length) => {
-            let end = at.checked_add(usize::try_from(*length).ok()?)?;
-            let part = bytes.get(*at..end)?;
-            *at = end;
-            Some(be_block_store::Part::from(part))
-        }
-        WrittenPart::Node(node) if depth < 64 => {
-            let mut parts = Vec::new();
-            for _ in 0..node.parts {
-                parts.push(take_part(bytes, at, shape, depth + 1)?);
-            }
-            Some(be_block_store::Part::Node {
-                parts,
-                references: node.references.clone(),
-            })
-        }
-        WrittenPart::Node(_) => None,
-        WrittenPart::Reused(part) => Some(be_block_store::Part::Reused(*part)),
     }
 }
 

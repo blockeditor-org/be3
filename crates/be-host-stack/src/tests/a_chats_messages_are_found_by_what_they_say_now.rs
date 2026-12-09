@@ -49,7 +49,7 @@ fn a_chats_messages_are_found_by_what_they_say_now() {
         ChatContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Lunch"),
-        Some(ChatContent::default().encode()),
+        Some(ChatContent::default().written()),
         false,
     );
     assert!(made(change_child(

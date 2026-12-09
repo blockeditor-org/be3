@@ -279,7 +279,7 @@ pub enum GraphCommand {
         block_type: Uuid,
         parent: BlockParent,
         defined: Entries,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         /// Readable by this account alone (`KindVisibility::Owner`).
         owner_only: bool,
     },
@@ -500,7 +500,7 @@ impl BlockGraph {
     ) -> Uuid {
         self.create_with(
             C::CONTENT_TYPE,
-            Some(content.encode()),
+            Some(content.written()),
             parent,
             BlockMetadata::default(),
         )
@@ -514,7 +514,7 @@ impl BlockGraph {
     ) -> Uuid {
         self.create_with(
             C::CONTENT_TYPE,
-            Some(content.encode()),
+            Some(content.written()),
             parent,
             BlockMetadata::named(name),
         )
@@ -523,7 +523,7 @@ impl BlockGraph {
     pub fn create_with(
         &self,
         block_type: Uuid,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
     ) -> Uuid {
@@ -537,7 +537,7 @@ impl BlockGraph {
         &self,
         id: Uuid,
         block_type: Uuid,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
         owner_only: bool,

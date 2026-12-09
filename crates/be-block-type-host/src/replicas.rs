@@ -750,7 +750,7 @@ pub struct Merged {
 
 impl Merged {
     pub fn parts(&self) -> be_block_store::Part<'_> {
-        be_sdk_type_api::written_parts(&self.content.bytes, &self.content.parts)
+        be_block_store::written_parts(&self.content.bytes, &self.content.parts)
     }
 }
 
@@ -7197,10 +7197,10 @@ impl<H: Host> Replicas<H> {
                 let io = self.io.clone();
                 H::spawn(async move {
                     let sealed = io.clone();
-                    let part = be_sdk_type_api::written_parts(&content.bytes, &content.parts);
+                    let part = be_block_store::written_parts(&content.bytes, &content.parts);
                     let mut write = Write::encoded(
                         content_type,
-                        be_sdk_type_api::written_parts(&content.bytes, &content.parts),
+                        be_block_store::written_parts(&content.bytes, &content.parts),
                         expected,
                     )
                     .described(content.references, content.derived)
@@ -7346,7 +7346,7 @@ impl<H: Host> Replicas<H> {
                             Ok(true) => {
                                 let write = Write::encoded(
                                     content_type,
-                                    be_sdk_type_api::written_parts(&content.bytes, &content.parts),
+                                    be_block_store::written_parts(&content.bytes, &content.parts),
                                     parent,
                                 )
                                 .described(content.references, content.derived);

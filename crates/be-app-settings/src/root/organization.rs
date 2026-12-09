@@ -159,7 +159,7 @@ where
     let block = editor.blocks().create_at(
         Uuid::now_v7(),
         kind,
-        Some(content.encode()),
+        Some(content.written()),
         BlockParent::Block(settings),
         BlockMetadata::default(),
         false,

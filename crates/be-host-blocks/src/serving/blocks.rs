@@ -417,7 +417,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         let Written {
             block,
             content_type,
-            bytes,
+            content,
             replace,
         } = written;
         let allowed = match replace {
@@ -432,8 +432,8 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return Err(OpError::Denied);
         }
         match replace {
-            true => be_host_stack::replace(block, content_type, bytes),
-            false => be_host_stack::seed(block, content_type, bytes),
+            true => be_host_stack::replace(block, content_type, content),
+            false => be_host_stack::seed(block, content_type, content),
         }
         Ok(false)
     }

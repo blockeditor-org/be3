@@ -456,7 +456,11 @@ fn fingerprint(content: &[u8]) -> u64 {
 fn keep(host: &EditorHost, target: Uuid, made: MadeBytes, last: Option<u64>) {
     let fingerprint = fingerprint(&made.content);
     if last != Some(fingerprint) {
-        host.replace_bytes(target, made.block_type, made.content);
+        host.replace_written(
+            target,
+            made.block_type,
+            be_block_store::WrittenContent::whole(made.content),
+        );
         host.graph().define(
             target,
             be_block_content::ARTIFACT_MADE.definition(Some(&fingerprint)),
@@ -702,7 +706,7 @@ fn add_artifact(
     );
     host.graph().create_with(
         made.block_type,
-        Some(made.content),
+        Some(be_block_store::WrittenContent::whole(made.content)),
         BlockParent::Unfiled,
         metadata,
     )

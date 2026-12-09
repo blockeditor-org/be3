@@ -844,7 +844,7 @@ impl Workspace {
         let profile = self.editor.view_block()?;
         Some(self.blocks().create_with(
             EditorViewContent::CONTENT_TYPE,
-            Some(EditorView::document(content).encode()),
+            Some(EditorView::document(content).written()),
             BlockParent::Block(profile),
             BlockMetadata::view(editor, None),
         ))

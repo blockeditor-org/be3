@@ -99,7 +99,7 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
         .seeded()
         .into_iter()
         .filter(|seeded| seeded.block == image.id && seeded.replace)
-        .map(|seeded| ImageContent::decode(&seeded.bytes).expect("an image's content"))
+        .map(|seeded| ImageContent::decode(&seeded.content.bytes).expect("an image's content"))
         .collect();
     let [followed] = written.as_slice() else {
         panic!(

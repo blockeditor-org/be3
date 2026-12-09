@@ -4160,22 +4160,24 @@ pub mod blocks {
         /// Creates a block with the id the editor chose, so it can name the block
         /// before the host has seen it. With `owner-only`, only this account
         /// reads it, on any of its devices: a settings kind whose type says
-        /// `KindVisibility::Owner`, whose key is never escrowed.
+        /// `KindVisibility::Owner`, whose key is never escrowed. Its first
+        /// `content` is in its written form, as `write-content`'s is.
         async fn create_block(
             block: BlockId,
             block_type: BlockTypeId,
             parent: BlockLocation,
             defined: MetadataEntries,
-            content: Option<Vec<u8>>,
+            content: Option<be_block_store::WrittenContent>,
             owner_only: bool,
         );
         /// Gives a block content. With `replace`, replaces the content of a block
         /// the editor may edit; without, seeds a block the editor holds, unless it
-        /// already has content.
+        /// already has content. A part `content` reuses by its ref (a file the
+        /// host stored for a drop on the editor) is resealed for the block.
         async fn write_content(
             block: BlockId,
             content_type: ContentTypeId,
-            bytes: Vec<u8>,
+            content: be_block_store::WrittenContent,
             replace: bool,
         );
     }
@@ -6537,6 +6539,8 @@ pub use app::ShellDialog;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
+/// Content an editor hands the host in its written form (`blocks.create-block`, `write-content`).
+pub use be_block_store::WrittenContent;
 pub use be_wasm_ops::access::AccessLevel;
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
@@ -7406,7 +7410,7 @@ impl blocks::embed::Call {
                 defined, content, ..
             } => {
                 metadata(defined)?;
-                content.as_ref().map_or(Ok(()), |content| blob(content))
+                content.as_ref().map_or(Ok(()), written)
             }
             Call::Act {
                 command:
@@ -7415,7 +7419,7 @@ impl blocks::embed::Call {
                     },
                 ..
             } => descriptor(value),
-            Call::WriteContent { bytes, .. } => blob(bytes),
+            Call::WriteContent { content, .. } => written(content),
             Call::ReplicaSend { frame, .. } => blob(frame),
             Call::Act {
                 command: BlockCommand::Version(command),
@@ -7509,6 +7513,11 @@ fn strings<'a>(values: impl IntoIterator<Item = &'a String>) -> Result<(), Decod
         string(value)?;
     }
     Ok(())
+}
+
+fn written(content: &WrittenContent) -> Result<(), DecodeError> {
+    blob(&content.bytes)?;
+    collection(content.parts.len())
 }
 
 fn blob(value: &[u8]) -> Result<(), DecodeError> {

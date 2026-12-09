@@ -323,7 +323,7 @@ impl Inner {
         &mut self,
         content_type: Uuid,
         bytes: Vec<u8>,
-        parts: &[be_sdk_type_guest::api::WrittenPart],
+        parts: &[be_block_store::WrittenPart],
     ) -> CommitId {
         if parts.is_empty() {
             return self.write(bytes);
@@ -333,7 +333,7 @@ impl Inner {
             .write(
                 SEALING,
                 content_type,
-                be_sdk_type_guest::api::written_parts(&bytes, parts),
+                be_block_store::written_parts(&bytes, parts),
             )
             .expect("a commit's parts are written");
         let whole = self.vault.read(&manifest).expect("a commit reads whole");
@@ -475,7 +475,7 @@ impl Inner {
                             .write(
                                 SEALING,
                                 Uuid::nil(),
-                                be_sdk_type_guest::api::written_parts(
+                                be_block_store::written_parts(
                                     &content.bytes,
                                     &content.parts,
                                 ),
@@ -1103,7 +1103,7 @@ impl Inner {
         block: Uuid,
         content_type: Uuid,
         bytes: Vec<u8>,
-        parts: &[be_sdk_type_guest::api::WrittenPart],
+        parts: &[be_block_store::WrittenPart],
     ) {
         let same_type = self
             .blocks
@@ -1414,7 +1414,7 @@ impl ContentStore {
     ) {
         let key = self.key(block);
         self.know::<C>();
-        let (bytes, parts) = be_sdk_type_guest::api::written_shape(&content.parts())
+        let (bytes, parts) = be_block_store::written_shape(&content.parts())
             .unwrap_or_else(|| (content.encode(), Vec::new()));
         self.0
             .borrow_mut()
@@ -1910,16 +1910,22 @@ impl ContentStore {
         self.0.borrow().seeded.clone()
     }
 
-    fn seed(&self, block: Uuid, content_type: Uuid, bytes: Vec<u8>, replace: bool) {
+    fn seed(
+        &self,
+        block: Uuid,
+        content_type: Uuid,
+        content: be_block_store::WrittenContent,
+        replace: bool,
+    ) {
         let mut inner = self.0.borrow_mut();
         inner.seeded.push(SeededContent {
             block,
             content_type,
-            bytes: bytes.clone(),
+            content: content.clone(),
             replace,
         });
         if replace || !inner.blocks.contains_key(&block) {
-            inner.put(block, content_type, bytes);
+            inner.put_written(block, content_type, content.bytes, &content.parts);
         }
     }
 
@@ -1972,10 +1978,10 @@ impl ContentStore {
         &self,
         block: Uuid,
         content_type: Uuid,
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
         replace: bool,
     ) {
-        self.seed(block, content_type, bytes, replace);
+        self.seed(block, content_type, content, replace);
     }
 
     pub(crate) fn create_block(
@@ -1984,7 +1990,7 @@ impl ContentStore {
         content_type: [u8; 16],
         parent: be_sdk_api::BlockLocation,
         defined: be_sdk_api::MetadataEntries,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         owner_only: bool,
         author: Uuid,
     ) {
@@ -2018,7 +2024,7 @@ impl ContentStore {
             }
         }
         match content {
-            Some(bytes) => self.seed(id, block_type, bytes, false),
+            Some(content) => self.seed(id, block_type, content, false),
             None => {
                 let mut inner = self.0.borrow_mut();
                 if let Some(bytes) = inner.blanks.get(&block_type).cloned() {

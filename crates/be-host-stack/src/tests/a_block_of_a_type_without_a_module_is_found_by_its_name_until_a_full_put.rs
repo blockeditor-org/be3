@@ -40,7 +40,7 @@ fn workspace_with_note(name: &str, text: &str) -> (Uuid, Uuid) {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named(name),
-        Some(TextBlock::of(text).encode()),
+        Some(TextBlock::of(text).written()),
         false,
     );
     assert!(made(change_child(

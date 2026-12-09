@@ -99,6 +99,7 @@ beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 wgpu = { workspace = true, features = ["noop"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+be-block-store = { path = "../be-block-store" }
 # The block stack with the apps' type modules in process.
 be-host-testing = { path = "../be-host-testing" }
 be-sdk-test = { path = "../be-sdk-test" }

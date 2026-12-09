@@ -7,6 +7,7 @@ pub mod manifest;
 pub mod store;
 #[cfg(feature = "vault")]
 pub mod vault;
+pub mod written;
 
 pub use chunker::{ChunkerConfig, Splitter, split};
 pub use hash::Hash;
@@ -15,6 +16,7 @@ pub use manifest::{
     encode_value,
 };
 pub use store::{FileStore, MemoryStore, ObjectStore};
+pub use written::{WrittenContent, WrittenNode, WrittenPart, written_parts, written_shape};
 #[cfg(feature = "vault")]
 pub use vault::{
     ContentKey, Keyring, Ledger, Noted, PartWriter, Pins, Unnamed, Vault, VaultStore, WeakUnnamed,

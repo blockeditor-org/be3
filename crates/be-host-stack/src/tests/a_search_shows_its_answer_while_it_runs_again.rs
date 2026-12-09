@@ -30,7 +30,7 @@ fn a_search_shows_its_answer_while_it_runs_again() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Notes"),
-        Some(TextBlock::of("Quinces ripen late").encode()),
+        Some(TextBlock::of("Quinces ripen late").written()),
         false,
     );
     assert!(made(change_child(

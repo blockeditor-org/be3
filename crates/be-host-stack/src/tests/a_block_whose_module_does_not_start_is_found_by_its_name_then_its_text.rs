@@ -40,7 +40,7 @@ fn workspace_with_note(name: &str, text: &str) -> (Uuid, Uuid) {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named(name),
-        Some(TextBlock::of(text).encode()),
+        Some(TextBlock::of(text).written()),
         false,
     );
     assert!(made(change_child(
@@ -73,7 +73,7 @@ fn a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Elsewhere"),
-        Some(TextBlock::of("").encode()),
+        Some(TextBlock::of("").written()),
         false,
     );
     open(other, TextContent::CONTENT_TYPE);

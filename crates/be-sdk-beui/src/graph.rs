@@ -59,7 +59,7 @@ impl Blocks {
     pub fn create_with(
         &self,
         block_type: Uuid,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
     ) -> Uuid {
@@ -71,7 +71,7 @@ impl Blocks {
         &self,
         id: Uuid,
         block_type: Uuid,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
         owner_only: bool,

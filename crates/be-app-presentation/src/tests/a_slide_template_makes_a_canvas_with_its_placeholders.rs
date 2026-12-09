@@ -20,7 +20,7 @@ fn a_slide_template_makes_a_canvas_with_its_placeholders() {
                 block_type,
                 content: Some(content),
                 ..
-            } if created == id => Some((block_type, content)),
+            } if created == id => Some((block_type, content.bytes)),
             _ => None,
         })
         .expect("the slide was created with content");

@@ -1581,7 +1581,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     });
                 }
                 self.largest_written = self.largest_written.max(content.bytes.len());
-                let parts = be_sdk_type_api::written_parts(&content.bytes, &content.parts);
+                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 // What the content was saved as, as the host reads it from the commit.
                 let saved = self
@@ -1589,7 +1589,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .outline(&manifest)
                     .unwrap()
                     .and_then(|outline| {
-                        be_sdk_type_api::written_parts(&content.bytes, &content.parts)
+                        be_block_store::written_parts(&content.bytes, &content.parts)
                             .saved_as(&outline)
                     })
                     .unwrap_or_default();
@@ -1659,7 +1659,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 parent,
                 content,
             } => {
-                let parts = be_sdk_type_api::written_parts(&content.bytes, &content.parts);
+                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 let commit = self.commit(manifest, parent.into_iter().collect());
                 self.to(device, |host| reply.send(host, &Ok(commit)));
