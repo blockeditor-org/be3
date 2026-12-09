@@ -1738,3 +1738,4 @@ async fn server_journal(
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
 }
+mod an_administrator_revokes_an_invitation_it_made;

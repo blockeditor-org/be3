@@ -818,8 +818,14 @@ impl<S: ObjectStore> Peer<S> {
                 .map(|entry| entry.encode()),
             _ => None,
         };
-        let op = be_block_protocol::Op::DeleteLink { link, signed };
-        self.write_appending(vec![op]).await?;
+        // The link is the account's own, deleted naming no organization, as every link is; the
+        // record closing the invitation in the organization's log goes with it.
+        be_block_protocol::write::<(), _>(
+            &self.connection(),
+            None,
+            be_block_protocol::Op::DeleteLink { link, signed },
+        )
+        .await??;
         Ok(())
     }
 
