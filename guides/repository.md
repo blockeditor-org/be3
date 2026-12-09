@@ -36,6 +36,8 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   (`be-root-accounts-ui`, the account picker).
 - `be-block-*`: the block stack (guides/the_new_block_stack.md). `be-server-*`: the server and
   its account portal. `be-wasm-*`: running wasm guests.
+- `be-sim`: the deterministic test host's scheduler, which steps guests in rounds
+  (plans/a_deterministic_test_host.md); only tests use it.
 - `be-lib-*`: libraries that know nothing of blocks, apps or beui. `be-lib-stable-hash` is the
   hash map to use where iteration order reaches output: be-tool-fix-rust-source
   (`hash_order.rs`) reports randomly seeded ones in the crates it lists. `be-lib-sha256` is

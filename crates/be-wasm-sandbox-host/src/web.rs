@@ -439,6 +439,15 @@ impl Instance {
         self.worker.unsettled()
     }
 
+    /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
+    pub fn awaited(&self) -> Vec<(be_wasm_ops::Side, String)> {
+        // One that stopped owes nothing more, as `unsettled` says.
+        if self.failure.is_some() {
+            return Vec::new();
+        }
+        self.worker.awaited()
+    }
+
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.
     pub fn send(&mut self, frames: Vec<Vec<u8>>) -> Result<(), String> {
         if let Some(failure) = &self.failure {

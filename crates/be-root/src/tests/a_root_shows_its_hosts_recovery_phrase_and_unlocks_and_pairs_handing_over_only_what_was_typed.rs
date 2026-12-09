@@ -94,7 +94,6 @@ fn failed() -> HostView {
     HostView {
         failure: Some(CoreFailure {
             message: "This device's copy of the blocks cannot be read.".to_owned(),
-            unsaved: 3,
         }),
         ..HostView::default()
     }
@@ -166,6 +165,15 @@ fn a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_onl
 
     // After a failure: Restart, Copy its message, Exit, or deleting the client database,
     // asked first.
+    // Deleting this device's copy would lose 3 changes, as the stack's saving says.
+    root.show_saving(be_wasm_root_api::SavingState {
+        generation: 0,
+        unsaved: true,
+        saves: 0,
+        unsent: 0,
+        losing: 3,
+        sync: be_wasm_root_api::SyncState::Saved,
+    });
     show_core(&mut root, failed());
     beui_paint_snapshot::assert_painting(
         "a_root_shows_its_hosts_failure",

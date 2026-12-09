@@ -153,6 +153,9 @@ pub struct Worker<C: Channel> {
     stepped: (u64, Duration),
     steps: u64,
     watched: Option<(u64, Duration)>,
+    /// The ops either side started on the channel and has had no answer to, read from the frames
+    /// that pass through: what `awaited` names.
+    ops: be_wasm_ops::open::OpenOps,
 }
 
 impl<C: Channel> Worker<C> {
@@ -172,7 +175,16 @@ impl<C: Channel> Worker<C> {
             stepped: (0, Duration::ZERO),
             steps: 0,
             watched: None,
+            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
         }
+    }
+
+    /// The awaited ops open on the channel (`be_wasm_ops::open`), each by the side that waits
+    /// (the host, or the guest: `Side::Guest`) and its method's name: each holds up settle until
+    /// it is answered, whichever side owes the answer. A frame that is not an op's (a worker's
+    /// own messages) is no op.
+    pub fn awaited(&self) -> Vec<(be_wasm_ops::Side, String)> {
+        self.ops.awaited_names()
     }
 
     pub fn ready(&self) -> bool {
@@ -185,6 +197,9 @@ impl<C: Channel> Worker<C> {
     }
 
     pub fn queue(&mut self, frames: Vec<Vec<u8>>) -> Option<String> {
+        for frame in &frames {
+            let _ = self.ops.relayed(frame);
+        }
         self.pending.extend(frames);
         if self.pending.is_empty() {
             return None;
@@ -336,6 +351,9 @@ impl<C: Channel> Worker<C> {
     }
 
     fn absorb(&mut self, produced: Produced<C::Presented>) {
+        for frame in &produced.outbound {
+            let _ = self.ops.relayed(frame);
+        }
         self.received.extend(produced.outbound);
         for surface in produced.released {
             self.presented.retain(|held| held.surface() != surface);

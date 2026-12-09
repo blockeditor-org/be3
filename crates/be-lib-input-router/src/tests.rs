@@ -17,6 +17,8 @@ struct Surface {
     rect: Rect,
     placer: Option<u32>,
     gestures: Option<Rect>,
+    /// Where it claims presses while these modifiers are held (`HitTest::claims`).
+    claims: Option<(Modifiers, Rect)>,
     focus: bool,
     captures: bool,
     /// Its own units a window point covers (`HitTest::scale`).
@@ -30,6 +32,7 @@ impl Rects {
             rect,
             placer,
             gestures: None,
+            claims: None,
             focus: true,
             captures: false,
             scale: 1.0,
@@ -74,6 +77,12 @@ impl HitTest for Rects {
         self.get(target)
             .and_then(|surface| surface.gestures)
             .is_some_and(|area| area.contains(at))
+    }
+
+    fn claims(&self, target: u32, at: Pos2, held: Modifiers) -> bool {
+        self.get(target)
+            .and_then(|surface| surface.claims)
+            .is_some_and(|(modifiers, area)| held.holds(modifiers) && area.contains(at))
     }
 
     fn takes_focus(&self, target: u32) -> bool {
@@ -167,6 +176,7 @@ mod a_middle_press_that_pans_goes_to_no_surface_even_one_the_mouse_holds;
 mod a_pen_down_holds_its_surface_until_it_lifts;
 mod a_press_captures_the_pointer_for_its_surface_until_every_button_lifts;
 mod a_press_focuses_its_surface_unless_it_never_takes_the_focus;
+mod a_press_its_placer_claims_with_super_held_goes_to_the_placer_with_super;
 mod a_press_outside_a_surface_that_captures_presses_goes_to_its_placer;
 mod a_programs_pen_and_the_mouse_each_hold_the_surface_they_pressed;
 mod a_release_after_the_window_lost_the_keyboard_goes_nowhere;
@@ -174,6 +184,10 @@ mod a_repeat_and_the_release_of_a_held_key_go_where_its_press_went;
 mod a_scroll_and_a_touchpad_gesture_stay_with_the_surface_they_began_on;
 mod a_scroll_begun_where_a_camera_claims_it_stays_with_the_camera;
 mod a_scroll_reaches_a_zoomed_surface_in_its_own_pixels;
+mod a_second_press_its_placer_claims_with_super_held_goes_to_the_placer_with_super;
+mod a_surface_given_the_keyboard_hears_the_modifiers_held;
+mod a_surface_that_lost_the_keyboard_with_ctrl_held_hears_it_let_go_before_its_next_press;
+mod a_surface_without_the_keyboard_hears_the_modifiers_held_before_a_press_or_a_wheel;
 mod a_wheel_over_an_editor_goes_to_the_outermost_camera_it_grants_the_gesture;
 mod a_window_that_never_takes_the_focus_leaves_it_with_the_window_that_had_it;
 mod an_anchored_view_takes_presses_on_it_and_its_apps_view_those_beside_it;

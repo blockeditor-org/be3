@@ -1481,15 +1481,20 @@ impl Generator {
 
     /// `METHODS`' entry of each of `methods`, with the kind of op it starts.
     fn named(&self, methods: &[Method<'_>]) -> Vec<TokenStream> {
-        let watched = self.watched(methods);
         methods
             .iter()
             .map(|method| {
                 let (constant, name) = (&method.constant, &method.name);
+                // A `*-watch` resource's `next` answers once what it watches changes.
+                let watch_next = method.function.item_name() == "next"
+                    && method.function.kind.resource().is_some_and(|resource| {
+                        self.resolve.types[resource]
+                            .name
+                            .as_deref()
+                            .is_some_and(|name| name.ends_with("-watch"))
+                    });
                 let standing = matches!(method.function.kind, FunctionKind::Constructor(_))
-                    || watched
-                        .iter()
-                        .any(|(_, _, next, _)| std::ptr::eq(*next, method))
+                    || watch_next
                     || self.options.standing.contains(&standing_name(name));
                 let op = match standing {
                     true => quote!(Standing),

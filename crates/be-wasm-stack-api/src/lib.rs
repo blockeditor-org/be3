@@ -71,6 +71,9 @@ pub mod types {
         /// How many saved changes are not sent to the server yet; a host with
         /// more says as many as fit.
         pub unsent: u32,
+        /// How many changes deleting this device's copy of the blocks would
+        /// lose: those not saved to it and those kept but not sent.
+        pub losing: u32,
         /// How the block stack's sync with its server stands.
         pub sync: SyncState,
     }
@@ -893,6 +896,10 @@ pub mod types {
         pub share_links: ShareLinksArea,
         /// A block an editor asked to leave, while the host asks to confirm.
         pub leaving: Option<Leaving>,
+        /// Whether switching organizations waits for the person to discard the
+        /// changes not saved to this device yet (`core-command.confirm-discard`
+        /// or `cancel-discard`).
+        pub switch_discards: bool,
         /// The recovery phrase, while it is written down.
         pub recovery: RecoveryArea,
         /// Unlocking the account's keys on this device.
@@ -1078,6 +1085,15 @@ pub mod types {
         ConfirmLeave(BlockId),
         /// Stay in it.
         CancelLeave,
+        /// Choose another organization: at once if every change is saved to
+        /// this device, else once the person discards those not saved
+        /// (`core-view.switch-discards`).
+        SwitchOrganization,
+        /// Discard the changes not saved to this device, and switch
+        /// organizations as `core-view.switch-discards` waits to.
+        ConfirmDiscard,
+        /// Keep them, and stay in the organization open.
+        CancelDiscard,
         /// Confirm the recovery phrase with the words at `checked`, typed in
         /// that order and separated by spaces: a secret.
         ConfirmRecovery(Password),
@@ -1248,6 +1264,10 @@ pub mod types {
     pub struct RelayedFrames {
         pub instance: u64,
         pub frames: Vec<Vec<u8>>,
+        /// Why the editors in the app broke the app protocol, after the frames: they are served
+        /// no more, and the root stops the app, as be-host stops an app of its own that breaks
+        /// it.
+        pub broke: Option<String>,
     }
 
     /// An editor the host opened in an app the root spawned.
@@ -1258,6 +1278,25 @@ pub mod types {
         pub instance: u64,
         /// The editor's instance, as `opened-editor` named it.
         pub editor: u64,
+    }
+
+    /// What the editors the stack serves asked to close (the app protocol's
+    /// `close-editor`), which the root does: the session's editor closing
+    /// itself closes the host as the root's own Close does, and an editor the
+    /// shell or its placer closed goes from the place showing it.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Closing {
+        /// Which change of it this is, which the next `closing` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// How many times the session's editor closed itself: the root closes
+        /// the host each time it counts one more.
+        pub session_closes: u64,
+        /// The editors the shell or a placer closed, which the root lets go of
+        /// the places of; each goes from here once the root closed it
+        /// (`close-editor`).
+        pub editors: Vec<OpenedIn>,
     }
 
     /// A child an editor the host opened placed (the app protocol's
@@ -1361,6 +1400,7 @@ pub mod types {
 #[be_wasm_ops::interface(package = "be3:stack", export)]
 pub mod stack {
     use super::types::BlockCatalog;
+    use super::types::Closing;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
     use super::types::CoreView;
@@ -1483,6 +1523,7 @@ pub mod stack {
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a
         /// hurried stretch lasts (`Lifecycle::Hurried`).
+        #[standing]
         async fn in_step(seen: u64) -> InStep;
         /// The server's public key, which a push subscription is made with (VAPID), or why the
         /// stack could not ask for it.
@@ -1590,6 +1631,10 @@ pub mod stack {
         /// the app (the app protocol's `close`), which keeps running its other
         /// editors. The root calls it once no place shows the editor.
         async fn close_editor(instance: u64, editor: u64);
+        /// What the editors it serves asked to close (`Closing`), once it differs
+        /// from the generation `seen`: at once for any other generation, such as 0.
+        #[standing]
+        async fn closing(seen: u64) -> Closing;
         /// Lets go of every editor the stack opened in the root's `instance`, which stopped or which
         /// the root let go of: the stack stops serving them and drops what it held for them (their
         /// replicas and the blocks it listed for them). The root calls it once the instance is gone.
@@ -1668,27 +1713,34 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    // Each names the root's instance the editor runs in and `app`, the staged app the stack
+    // opened the editor in, which the root checks the instance runs, refusing the call
+    // (`denied`) if it does not.
     pub trait Services {
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
         /// `FilePick`, once picked.
-        async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
+        async fn pick_file(instance: u64, app: String, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
         /// `FileSave`.
-        async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
+        async fn save_file(instance: u64, app: String, file: Vec<u8>) -> Vec<u8>;
         /// Opens `url` in the person's browser, as an app's link. It answers at once.
-        async fn open_link(instance: u64, url: String);
+        async fn open_link(instance: u64, app: String, url: String);
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
-        async fn copy(instance: u64, items: Vec<Vec<u8>>);
+        async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);
     }
 }
 
 pub use stack::{DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers,
-    HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
+    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, EditorApp, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole,
+    HeldLayers, HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, PushEndpoint,

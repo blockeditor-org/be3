@@ -173,6 +173,9 @@ struct RootShell {
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
+    /// The layers of the root's last frame in the host's one window, kept while drive automates
+    /// the window, whose `hit` names the topmost layer under a point and its placers.
+    layers: be_lib_layers::WindowLayers,
     /// The windows' input since the root was last handed it, each in its window's points, with
     /// when the platform sampled it, if it said, and the files dragged over the window from
     /// outside it, in order.
@@ -207,12 +210,21 @@ struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
+    /// Where the frame clock is held while drive's clock is stopped (`Root::hold_clock`): a
+    /// granted instance's sleep counts as work once it is due by it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    clock_held: Option<Instant>,
+    /// The staged app a driver holds back (`drive hold`), whose instances count as settled.
+    held: Option<String>,
     /// What the editors it serves for the root watch of its own stack's published interfaces.
     served_watching: be_host_blocks::forwarded::ServedWatching,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
     /// The root that last named its session's shell (`platform_grant::set_shell`), while it runs.
     shell_named_by: Option<u64>,
+    /// Whether the root says its session's editor shows: it named that editor's instance
+    /// (`host.set-shell`) and has not let go of it since.
+    session_shows: bool,
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
@@ -356,12 +368,15 @@ impl RootShell {
             core,
             document,
             surfaces,
+            layers: be_lib_layers::WindowLayers::default(),
             input: Vec::new(),
             root: None,
             time_origin: None,
             origin: None,
             next: None,
             owes: Vec::new(),
+            clock_held: None,
+            held: None,
             clock: FrameClock::default(),
             pass: 0,
             stopped,
@@ -372,6 +387,7 @@ impl RootShell {
             served_watching: Default::default(),
             roots_started: 0,
             shell_named_by: None,
+            session_shows: false,
             file_dialogs: Default::default(),
             passes: beui::native::FrameTimes::default(),
             waker: None,
@@ -405,12 +421,14 @@ impl RootShell {
         if self.shell_named_by.is_some() && self.shell_named_by != running {
             be_host_blocks::platform_grant::clear_shell();
             self.shell_named_by = None;
+            self.session_shows = false;
         }
         if let (Some(root), Some(started)) = (self.root.as_mut(), running)
             && let Some(shell) = root.take_shell()
         {
             be_host_blocks::platform_grant::set_shell(started, shell);
             self.shell_named_by = Some(started);
+            self.session_shows = shell.is_some();
         }
     }
 
@@ -452,10 +470,14 @@ impl RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        // What the host wrote of its settings for the root goes to its own stack.
+        self.core.drain_display_writes(None);
         // No instance of the stopped root holds the shell any more.
         be_host_blocks::platform_grant::clear_shell();
         self.shell_named_by = None;
+        self.session_shows = false;
         self.editors.served.close_all();
+        self.editors.closing.clear();
         self.next = None;
         self.owes.clear();
         self.requests = Requests::default();
@@ -522,11 +544,27 @@ impl RootShell {
             }
         }
         let Some(root) = &mut self.root else {
+            // No root to send the host's writes to its settings through: its own stack takes them.
+            self.core.drain_display_writes(None);
             return;
         };
         // The frame clock, which the instances the root granted timers sleep on: held where it
         // stands while drive's clock is stopped, so their sleeps fire only as it moves.
-        root.hold_clock(context.clock_stopped().then(|| context.now()));
+        self.clock_held = context.clock_stopped().then(|| context.now());
+        self.held = context.drive().held();
+        root.hold_clock(self.clock_held);
+        // The host's writes to the settings it applies itself go to the stack the root reaches:
+        // its instance's through the root (`settings-writes`), else the host's own.
+        let reaches_instance = self
+            .in_step
+            .as_ref()
+            .is_some_and(|in_step| in_step.instance.is_some());
+        match reaches_instance {
+            true => self.core.drain_display_writes(Some(&mut |writes| {
+                root.write_settings(be_wasm_root_api::SettingsKind::Display, writes)
+            })),
+            false => self.core.drain_display_writes(None),
+        }
         // What drive waits on of the block stack: the host watches which stack the root reaches
         // and its instance's state, asking again once the root answers a change (`served`).
         let seen = self
@@ -799,6 +837,11 @@ impl RootShell {
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
         };
         // The host has one window, which the list names as none.
+        if context.drive().automated()
+            && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
+        {
+            self.layers.clone_from(main);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.surfaces
             .show(self.core.desktop, root, list, &mut self.document);
@@ -897,8 +940,9 @@ impl beui::native::Program for RootShell {
             context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
         // Programs own their windows' input while the session's editor shows, as be-host's own
-        // UI says while it shows the organization's screen.
-        let owned = self.core.desktop && self.core.stack.showing.is_some();
+        // UI says while it shows the organization's screen: the root says whether it does, by
+        // naming its instance or none (`host.set-shell`), whichever stack it reaches.
+        let owned = self.core.desktop && self.session_shows;
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
         // The apps be-host runs itself (an artifact's exporter making it again, its blocks' host
         // components) start and are asked for their frames as be-host's own window asks them,
@@ -1031,8 +1075,27 @@ impl beui::native::Program for RootShell {
         if self.core.root_session_pending {
             busy.push("the session's block is not listed yet".to_owned());
         }
-        if let Some(why) = self.root.as_ref().and_then(Root::apps_unsettled) {
-            busy.push(format!("the root's apps are not settled: {why}"));
+        if let Some(root) = &self.root {
+            if let Some(why) = root.apps_unsettled() {
+                busy.push(format!("the root's apps are not settled: {why}"));
+            }
+            busy.extend(root.awaited(self.held.as_deref()));
+            // A sleep counts once it is due on the frame clock: until then it is a timer, which
+            // only time passing ends. On the page each worker keeps its own.
+            #[cfg(not(target_arch = "wasm32"))]
+            let now = self.clock_held.unwrap_or_else(Instant::now);
+            #[cfg(not(target_arch = "wasm32"))]
+            let due = root
+                .pending_sleeps()
+                .into_iter()
+                .filter(|at| *at <= now)
+                .count();
+            #[cfg(not(target_arch = "wasm32"))]
+            if due > 0 {
+                busy.push(format!(
+                    "{due} sleep(s) of the root's instances are due on the frame clock"
+                ));
+            }
         }
         #[cfg(target_arch = "wasm32")]
         if let Some(why) = self.surfaces.busy(self.root.as_ref()) {
@@ -1051,6 +1114,15 @@ impl beui::native::Program for RootShell {
         }
         if !self.editors.finds.is_empty() {
             busy.push("the root's quick open waits for the search index".to_owned());
+        }
+        // An action taken on the root's tree (drive's reveal, a screen reader's) is handed over
+        // with the next frame: what it does is to come.
+        if self
+            .input
+            .iter()
+            .any(|taken| matches!(taken, Taken::Act(_)))
+        {
+            busy.push("the root has yet to take an action on its tree".to_owned());
         }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
@@ -1071,6 +1143,32 @@ impl beui::native::Program for RootShell {
 
     fn running(&self) -> Option<Vec<String>> {
         Some(serving::running(&self.editors))
+    }
+
+    /// The topmost of the root's layers under `at` in its last layer list, and each that placed
+    /// it, innermost first: where each shows in the window and its surface. It reads the layers
+    /// alone, not the claims, cameras and captures the root's router also weighs.
+    fn hit(&self, at: beui::Pos2) -> Option<String> {
+        let placed = self.layers.placed_at(at);
+        if placed.is_empty() {
+            return Some("no layer of the root's is there\n".to_owned());
+        }
+        Some(
+            placed
+                .iter()
+                .map(|shown| {
+                    let bounds = shown.transform.bounds(shown.clip);
+                    format!(
+                        "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
+                        bounds.min.x,
+                        bounds.min.y,
+                        bounds.width(),
+                        bounds.height(),
+                        shown.surface
+                    )
+                })
+                .collect(),
+        )
     }
 
     fn connected(&self) -> Option<bool> {
@@ -1097,8 +1195,36 @@ impl beui::native::Program for RootShell {
         own
     }
 
+    /// The root asks the person about the changes not saved yet to the stack it reaches, and
+    /// closes the host once they answer (`host.close-asked`, `host-command.close`); with no root
+    /// running, the host closes as its own UI would. The login session's power is asked first
+    /// on every close, whose log out closes the session's programs. Where the host knows the
+    /// stack the root reaches, its own (and on the web, whose tab close must answer at once),
+    /// it closes at once when nothing is unsaved.
     fn close_requested(&mut self) -> bool {
-        self.core.close_requested()
+        if self.root.is_none() {
+            return self.core.close_requested();
+        }
+        // The tab's close on the web, and a root on be-host's own stack, are answered here, at
+        // once; the instance's root counts what is unsaved itself (`ask_close`).
+        let own_stack = cfg!(target_arch = "wasm32") || self.reached_instance().is_none();
+        let discard_answered = std::mem::take(&mut self.core.discard_answered);
+        match crate::closing::close_answer(
+            || self.core.power_allows_close(),
+            discard_answered,
+            || !own_stack || be_host_stack::flush() != 0,
+        ) {
+            crate::closing::CloseAnswer::Wait => false,
+            crate::closing::CloseAnswer::Close => true,
+            crate::closing::CloseAnswer::Ask => {
+                eprintln!("be-host: closing asks the root, which counts what is unsaved");
+                if let Some(root) = self.root.as_mut() {
+                    root.ask_close();
+                }
+                self.core.stay_open();
+                false
+            }
+        }
     }
 
     /// The host's own stack hears it, and the root, which tells the stack's instance it reaches.
@@ -1175,6 +1301,7 @@ impl beui::native::Program for RootShell {
         self.root = None;
         be_host_blocks::platform_grant::clear_shell();
         self.shell_named_by = None;
+        self.session_shows = false;
         if self.core.desktop {
             Host::exiting();
         }

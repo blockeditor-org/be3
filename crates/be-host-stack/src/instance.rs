@@ -11,11 +11,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor, HeadlessEditors,
-    HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock, OpenedEditor, PushEndpoint,
-    PushService, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
-    StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
+    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor,
+    HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
+    OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
+    SettingsBlocks, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
+    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -77,6 +78,8 @@ pub trait Editors {
     fn headless_failed(&mut self, key: u64, why: String);
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
+    /// What its editors asked to close (`closing`), with generation 0.
+    fn closing(&self) -> Closing;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -184,6 +187,8 @@ struct Served {
     saving: Watch<SavingState>,
     /// What drive waits on of the stack (`in-step`).
     in_step: Watch<InStep>,
+    /// What its editors asked to close (`closing`).
+    closing: Watch<Closing>,
     /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
     /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
@@ -236,6 +241,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for Closing {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -375,6 +390,7 @@ impl Stack {
             paging: RefCell::default(),
             saving: Watch::default(),
             in_step: Watch::default(),
+            closing: Watch::default(),
             hurried: std::cell::Cell::new(false),
             block_types: Watch::default(),
             headless: Watch::default(),
@@ -464,6 +480,7 @@ impl Stack {
         }
         let saved = self.0.saving.count(saving_now());
         let stepped = self.0.in_step.count(self.in_step_now());
+        let closed = self.0.closing.count(self.0.editors.borrow().closing());
         let catalog = self.0.editors.borrow_mut().changed_block_types();
         let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
@@ -494,6 +511,7 @@ impl Stack {
         });
         saved
             || stepped
+            || closed
             || typed
             || shown
             || noticed
@@ -573,7 +591,11 @@ impl Stack {
             self.with_core(|core| core.ask_to_leave(block));
         }
         let mut held = self.0.relayed.borrow_mut();
-        held.extend(relayed.into_iter().filter(|app| !app.frames.is_empty()));
+        held.extend(
+            relayed
+                .into_iter()
+                .filter(|app| !app.frames.is_empty() || app.broke.is_some()),
+        );
         if held.is_empty() {
             return false;
         }
@@ -922,6 +944,10 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
+    fn closing(&self, seen: u64) -> LocalFuture<Closing> {
+        self.0.closing.get(seen, Rc::clone(&self.0))
+    }
+
     fn in_step(&self, seen: u64) -> LocalFuture<InStep> {
         self.0.in_step.get(seen, Rc::clone(&self.0))
     }
@@ -1129,6 +1155,7 @@ fn saving_now() -> SavingState {
         unsaved: status.unsaved > 0,
         saves: status.saves,
         unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
+        losing: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
         sync: status.sync_state(),
     }
 }

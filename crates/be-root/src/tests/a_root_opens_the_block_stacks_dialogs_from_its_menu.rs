@@ -1,6 +1,6 @@
 use be_wasm_root_api::{
-    AccountRow, CoreCommand, CoreView, CoreWait, HostCommand, HostView, HostedBlock, Refusal,
-    SetAside, UnsentEdit,
+    AccountRow, CoreCommand, CoreView, CoreWait, HostView, HostedBlock, Refusal, SetAside,
+    UnsentEdit,
 };
 
 use super::*;
@@ -156,7 +156,7 @@ fn a_root_opens_the_block_stacks_dialogs_from_its_menu() {
     assert!(
         matches!(
             commands.as_slice(),
-            [Asked::Host(HostCommand::SwitchOrganization)]
+            [Asked::Core(CoreCommand::SwitchOrganization)]
         ),
         "Switch organization asks the block stack: {commands:?}"
     );

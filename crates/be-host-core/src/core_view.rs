@@ -116,6 +116,7 @@ impl StackState {
             },
             contacts: self.contacts.root_area(),
             share_links: self.share_links.root_area(),
+            switch_discards: self.switch_discards,
             leaving: self.leaving.map(|block| {
                 let (name, within) = named_block(block);
                 Leaving {

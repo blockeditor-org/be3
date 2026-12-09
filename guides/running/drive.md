@@ -114,7 +114,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   `find TARGET shown` says where the part of it that shows is. `reveal`, `shown` and `not` are
   words of their own: quote a target that contains them.
 - `hit TARGET` says what a press there would reach, innermost first, and what it would dismiss:
-  use it when a press goes to the wrong place. It sees the host's document only.
+  use it when a press goes to the wrong place. It sees the host's document only; be-host under a
+  root answers instead with the topmost of the root's layers under the point and its placers
+  (`Program::hit`), not weighing the claims, cameras and captures the root's router also does.
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
@@ -202,6 +204,13 @@ stopped and `step on`, a test steps frame by frame with commands (The clock, bel
 (`--timeout=SECONDS`) and names what kept the program busy.
 
 A program has settled once a frame asks for no other and `Program::busy` gives no reason.
+Under the root (be-host's default), what runs as wasm reports itself: be-host is busy while an
+instance or app has a step to run or running, while an op between two of them, or between one
+and the host, is awaited and unanswered (named by who it is between and its method,
+`package/interface#method`; a standing op, a watch or a stream that answers when something
+changes, never counts: `#[standing]`, plans/a_deterministic_test_host.md, Settled, from the
+executor), and while a sleep of an instance the root granted timers is due on the frame clock.
+What be-host does natively says its own reasons, as below.
 be-host is busy while an app starts, owes a frame or has unanswered input, while an editor on
 screen waits for content (its own block's, or a block it watches beside it, such as the text
 app's view state: one that is offline and not cached keeps `settle` waiting), while an account

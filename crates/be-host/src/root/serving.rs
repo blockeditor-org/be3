@@ -159,6 +159,19 @@ pub(super) fn statistic_row(row: be_host_base::performance::PerformanceRow) -> S
 /// through the root (`host.forward`, `host.forwarded`) as be-host serves its own apps. An
 /// instance the root let go of, or that stopped, it stops serving.
 pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors: &mut Editors) {
+    hear_closes(core, editors);
+    root.show_closing(be_wasm_root_api::Closing {
+        generation: 0,
+        session_closes: editors.session_closes,
+        editors: editors
+            .closing
+            .iter()
+            .map(|(instance, editor)| be_wasm_root_api::OpenedIn {
+                instance: *instance,
+                editor: *editor,
+            })
+            .collect(),
+    });
     let opens = std::mem::take(&mut core.root_opens);
     let served = &mut editors.served;
     // What editors asked the shell to show, which the session's editor the root embeds shows
@@ -246,13 +259,17 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         match forwarded.receive(frames) {
             Ok(frames) => root.relay(instance, frames),
             Err(why) => {
-                // Stopped toward the root too, which shows that it stopped.
+                // The root stops its app, as it does when the stack's instance serves it.
                 served.remove(&instance);
-                root.stop_instance(instance, &format!("it broke the app protocol: {why}"));
+                root.relay_broken(instance, why);
             }
         }
     }
     served.retain(|instance, _| root.app_of(*instance).is_some());
+    // What the instances gone were asked to close goes with them.
+    editors
+        .closing
+        .retain(|(instance, _)| root.app_of(*instance).is_some());
     editors.opened.retain(|(instance, editor), opened| {
         let kept = served.contains_key(instance);
         if !kept {
@@ -447,6 +464,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         }
     }
     for (instance, editor) in root.take_closed_editors() {
+        editors.closing.retain(|key| *key != (instance, editor));
         if let Some(forwarded) = editors.served.get_mut(&instance) {
             forwarded.close(EditorInstanceId(editor));
         }
@@ -846,6 +864,10 @@ impl std::ops::Deref for Served {
 #[derive(Default)]
 pub(super) struct Editors {
     pub(super) served: Served,
+    /// How many times the session's editor closed itself (`host.closing`).
+    session_closes: u64,
+    /// The editors the shell or a placer closed, until the root closed them (`close-editor`).
+    pub(super) closing: Vec<(u64, u64)>,
     /// Each editor opened, by the root's instance and the editor: what its app's manifest says
     /// of it, for the statuses of the children it shows.
     pub(super) opened: HashMap<(u64, u64), OpenedFor>,
@@ -896,6 +918,64 @@ pub(super) fn running(editors: &Editors) -> Vec<String> {
         .collect();
     running.sort_unstable();
     running
+}
+
+/// Takes in the editors the root's editors asked to close (`HostCore::root_closes`), as the
+/// stack's instance takes them in (be-host-blocks' `instance_host::act`): the session's editor
+/// closing itself is a close of the host, and an editor closing one it placed, or the shell
+/// any, has the root let go of its place (`host.closing`). An editor other than the session's
+/// closing itself is asked about by what places it, which be-host's editors cannot be yet.
+fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
+    let shell = editors
+        .opened
+        .iter()
+        .find(|(key, opened)| {
+            opened
+                .block
+                .is_some_and(|block| Some(block) == core.stack.showing)
+                && !editors.placers.contains_key(key)
+        })
+        .map(|(key, _)| *key);
+    for (app, asker, block) in std::mem::take(&mut core.root_closes) {
+        let from = editors
+            .opened
+            .iter()
+            .find(|((_, editor), opened)| *editor == asker.0 && opened.app.identity.id == app)
+            .map(|(key, opened)| (*key, opened.block));
+        let Some((from, shows)) = from else {
+            continue;
+        };
+        if shows == Some(block) {
+            if Some(from) == shell {
+                editors.session_closes += 1;
+            } else {
+                eprintln!(
+                    "be-host: the root's editor {from:?} asked to close itself, which only what \
+                     places it may ask about; be-host's root serving cannot ask that yet"
+                );
+            }
+            continue;
+        }
+        let closed = be_host_blocks::placing::closed_by(
+            from,
+            shell,
+            &Some(block),
+            // One already closing is passed over, so a second close of a block shown twice
+            // closes its other editor.
+            editors
+                .opened
+                .iter()
+                .filter(|(key, _)| !editors.closing.contains(key))
+                .map(|(key, opened)| (*key, opened.block)),
+            |key| editors.placers.get(key).copied(),
+        );
+        match closed {
+            Some(closed) => editors.closing.push(closed),
+            None => eprintln!(
+                "be-host: no editor of block {block} is one the root's editor {from:?} may close"
+            ),
+        }
+    }
 }
 
 /// Forgets what the editor `editor` watched and, for a dialog, what it was opened to run

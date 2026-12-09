@@ -298,15 +298,20 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   do, `waits-for`; the accounts, the sign-in in progress and why one failed; the organizations
   and the invitation opened; whether the person is choosing a session, the sessions and
   profiles, and the block of the session it shows), and beside it what only the host knows:
-  its failure, the discard it asks about, the blocks it hosts, its About and whether it closes
-  (`Root::show_core`).
+  its failure, the blocks it hosts, its About and whether it closes (`Root::show_core`).
   One call, `host.ask-core(core-command)`, takes a case per request of a stack's area
   (restoring or discarding unsent changes; opening, forgetting and adding accounts; listing,
   opening, creating and joining organizations; the invitations, members and agents; contacts,
-  share links and leaving a block; recovery, unlocking and pairing; sessions and profiles;
-  `Root::take_core_commands`), and another, `host.ask-host(host-command)`, the host's own
-  (the theme, switching organization and its discard, hosting,
-  restarting, closing, the inspector; `Root::take_host_commands`). `host.open-page` opens a
+  share links and leaving a block; switching organization and the discard it waits for
+  (`core-view.switch-discards`), since the stack knows the changes not saved; recovery,
+  unlocking and pairing; sessions and profiles; `Root::take_core_commands`), and another,
+  `host.ask-host(host-command)`, the host's own (the theme, hosting, restarting, closing, the
+  inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
+  (its window's close, a login session's log out) tells the root (`host.close-asked`,
+  `Root::ask_close`) and stays open; the root reads `saving` of the stack it reaches, asks the
+  person to discard what is not saved, if anything is, and closes the host
+  (`host-command.close`), as its menu's Close does. `saving.losing` counts what deleting this
+  device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability (the browser sign-in's;
   `Root::take_pages`), and none in a login session, whose own sign-in shows it; the stack's
   instance hands the pages it asks to open over through `be3:stack`'s `sign-in-pages`, which

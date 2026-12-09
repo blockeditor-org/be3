@@ -17,6 +17,7 @@ pub mod host {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::BlockCatalog;
+    use be_wasm_stack_api::types::Closing;
     use be_wasm_stack_api::types::CoreCommand;
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
@@ -156,26 +157,13 @@ pub mod host {
     // The block stack as the person deals with it, as the stack's instance says it
     // (`be3:stack`), which defines it.
 
-    /// What discarding the changes not saved to this device yet would be for,
-    /// which the host asks the person to confirm before it does it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DiscardReason {
-        /// Switching organizations.
-        SwitchOrganization,
-        /// Closing the host.
-        Close,
-    }
-
     /// The block stack failed and cannot go on as it is.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CoreFailure {
-        /// What failed, in words.
+        /// What failed, in words. What deleting this device's copy of the
+        /// blocks loses is `saving.losing`.
         pub message: String,
-        /// How many changes are not saved, which deleting this device's copy
-        /// of the blocks loses.
-        pub unsaved: u32,
     }
 
     /// What the host is, as its About says it.
@@ -202,9 +190,6 @@ pub mod host {
         /// The host's failure, while it has failed: the root shows it in
         /// place of what the stack waits for.
         pub failure: Option<CoreFailure>,
-        /// What discarding unsaved changes would be for, while the host asks
-        /// the person to confirm it.
-        pub discarding: Option<DiscardReason>,
         /// The blocks this device keeps hosting with no editor open, oldest
         /// first. A root that reaches the stack through its instance reads
         /// `core-view.hosting` instead.
@@ -225,13 +210,6 @@ pub mod host {
         /// Switch the host's theme to the next of following the system's, light and
         /// dark, on this device.
         CycleTheme,
-        /// Choose another organization, which the host may first ask to
-        /// discard unsaved changes for (`discarding`).
-        SwitchOrganization,
-        /// Discard the unsaved changes, and do what `discarding` named.
-        ConfirmDiscard,
-        /// Keep the unsaved changes, and do nothing.
-        CancelDiscard,
         /// Stop hosting a block this device keeps hosting with no editor open.
         /// A root that reaches the stack through its instance asks it instead
         /// (`core-command.stop-hosting`).
@@ -244,8 +222,9 @@ pub mod host {
         DeleteClientDatabase,
         /// Quit, after it failed.
         Exit,
-        /// Close the host, as its menu's Close be-host does: it asks about
-        /// changes not saved yet first, as it does when its window closes.
+        /// Close the host now: the root asked the person first about the
+        /// changes not saved yet (`saving`), as it does when its host asks to
+        /// close (`close-asked`).
         Close,
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
@@ -376,6 +355,7 @@ pub mod host {
         /// Until then the root waits for its children's answers; after it, it
         /// draws what it has. The root's own calls have no deadline. Called
         /// outside a frame, it answers at once.
+        #[standing]
         async fn deadline();
         /// The fonts the host bundles, which the root draws its text in and tells
         /// the apps it embeds: the app protocol's `fonts` record (be-sdk-api's
@@ -483,6 +463,13 @@ pub mod host {
         /// generation, such as 0.
         #[standing]
         async fn saving(seen: u64) -> SavingState;
+        /// How many times the host was asked to close (its window's close, a
+        /// login session's log out), once it differs from `seen`: the root
+        /// asks the person to discard the changes not saved yet, if any
+        /// (`saving`), and closes it (`host-command.close`), as be-host's own
+        /// UI does. Never 0 once asked.
+        #[standing]
+        async fn close_asked(seen: u64) -> u64;
         /// Whether the host asks the person to keep display settings, once it
         /// differs from the generation `seen`, as `notices` answers: at once for
         /// any other generation, such as 0.
@@ -552,12 +539,14 @@ pub mod host {
         /// theme), each kind's in order, once there are some, which a root that
         /// reaches the stack through its instance sends on (`be3:stack`'s
         /// `write-settings`).
+        #[standing]
         async fn settings_writes() -> Vec<KindWrites>;
         /// What happened to the app since this was last answered, in order, as the platform told
         /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
         /// hurried frame), once there is some, a change the same as the one before it told once:
         /// a root that reaches the stack through its instance tells it (`be3:stack`'s
         /// `lifecycle`), as the host tells its own stack.
+        #[standing]
         async fn lifecycle() -> Vec<Lifecycle>;
         /// Names the root's instance its session's editor runs in (none while none does), which
         /// alone hears and makes the shell's published watches and calls: the host takes it only
@@ -569,9 +558,13 @@ pub mod host {
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
         /// names in the dialog where the platform can: answered with the `FilePick`, once
         /// picked. An instance the host runs no app in is refused.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`) for an editor in the
         /// root's `instance`, as `pick-file` asks: answered with the `FileSave`.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
         /// The catalog of the host's own block stack, once it differs from the
         /// generation `seen`, as `notices` answers: at once for any other
@@ -674,6 +667,12 @@ pub mod host {
         /// the app (the app protocol's `close`), which keeps running its other
         /// editors. The root calls it once no place shows the editor.
         async fn close_editor(instance: u64, editor: u64);
+        /// What the editors the host opened asked to close (`Closing`), once it
+        /// differs from the generation `seen`, which a root that reaches the
+        /// stack through its host does (until step 8), as the stack's instance's
+        /// `closing` answers.
+        #[standing]
+        async fn closing(seen: u64) -> Closing;
         /// Lets go of the picture offered to the root's `placer` instance as
         /// `image` (a kept thumbnail `thumbnail` or `keep-thumbnail` answered)
         /// that no preview shows: the host withdraws it from that app.
@@ -687,6 +686,7 @@ pub mod host {
         /// What the host sent the apps the root spawned since the last call,
         /// each app's in order: be-wasm-ops frames, each as the host encoded it.
         /// Answered once there are some.
+        #[standing]
         async fn forwarded() -> Vec<RelayedFrames>;
         /// The children the editor `editor`, opened in the root's `instance`,
         /// placed in its view `view` (a `view-id`), as the root shows them now:
@@ -970,6 +970,7 @@ pub mod stack_state {
         /// Which block stack the root reaches, and what drive waits on of its
         /// instance's, once it differs from the generation `seen`, the root's own
         /// counting: at once for any other generation, such as 0.
+        #[standing]
         async fn in_step(seen: u64) -> StackInStep;
     }
 }
@@ -1025,23 +1026,23 @@ pub fn executor<
 
 /// Defined by the stack's instance, which says them (`be3:stack`).
 pub use be_wasm_stack_api::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
-    MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode,
-    PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
-    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownPreview,
-    SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
+    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation,
+    InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole,
+    MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
+    RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea,
+    SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
+    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
+    ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, CoreFailure, DiscardReason, DisplayQuestion, DisplayState, HostCommand,
-    HostSettingsBlocks, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
-    LockState, MemoryMinutes, MemoryPoint, PowerAction, ProgramEditors, StatisticRow,
-    ThumbnailAnswer, ViewRect,
+    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostSettingsBlocks,
+    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
+    MemoryPoint, PowerAction, ProgramEditors, StatisticRow, ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;

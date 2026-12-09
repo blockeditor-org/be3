@@ -1572,6 +1572,7 @@ dependencies = [
  "be-sdk-type-guest",
  "be-sdk-type-testing",
  "be-server",
+ "be-sim",
  "be-type-checklist",
  "be-type-example-counter",
  "be-type-text",
@@ -1700,9 +1701,14 @@ dependencies = [
  "be-lib-build-id",
  "be-lib-ui-types",
  "be-sdk-api",
+ "be-sdk-type-api",
+ "be-wasm-capabilities-api",
  "be-wasm-host",
  "be-wasm-ops",
  "be-wasm-panic",
+ "be-wasm-root-api",
+ "be-wasm-sandbox-api",
+ "be-wasm-stack-api",
  "be-wasm-threads",
  "jni 0.22.4",
  "js-sys",
@@ -2857,6 +2863,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-sim"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-capabilities-api",
+ "be-wasm-guest-host",
+]
+
+[[package]]
 name = "be-tool-bench"
 version = "0.1.0"
 
@@ -3602,6 +3616,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-guest-abi",
  "be-wasm-guest-echo",
+ "be-wasm-ops",
  "be-wasm-panic",
  "js-sys",
  "wasm-bindgen",
@@ -3738,12 +3753,14 @@ version = "0.1.0"
 dependencies = [
  "be-block",
  "be-block-content",
+ "be-host-base",
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-root",
  "be-sdk-root-testing",
+ "be-sim",
  "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-guest-echo",
@@ -3756,6 +3773,7 @@ dependencies = [
  "be-wasm-root-testing",
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "beui-fonts",
  "beui-paint-format",
  "beui-paint-snapshot",
@@ -3821,6 +3839,7 @@ version = "0.1.0"
 dependencies = [
  "be-sdk-worker",
  "be-sdk-worker-echo",
+ "be-sim",
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-testing",
  "be-wasm-dylink",

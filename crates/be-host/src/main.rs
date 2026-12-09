@@ -3,6 +3,7 @@ use beui_reactive::Set;
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
+mod closing;
 mod compositor;
 mod debug;
 mod display;
@@ -99,6 +100,7 @@ fn storage_dir() -> Option<PathBuf> {
 
 beui_host_window::main! {
     async fn main() -> Result<(), Box<dyn Error>> {
+        be_host_base::ops::install_op_kinds();
         #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
         return run(take_dev_token()).await;
         #[cfg(target_os = "android")]
@@ -353,6 +355,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: beui_host_window::AndroidApp) {
+    be_host_base::ops::install_op_kinds();
     let assets = android.clone();
     be_host_stack::discovery::use_assets(move |path| {
         use std::io::Read;
@@ -627,6 +630,10 @@ struct HostCore {
     /// Whether a root guest shows the host in place of its own UI (`--root=APP`): the host
     /// opens no editor of the session's own, which the root embeds (root.rs).
     under_root: bool,
+    /// The host's writes to the display settings it applies itself under a root, until the
+    /// root's shell takes them at its next frame (`take_display_writes`) and sends them to the
+    /// stack the root reaches.
+    display_writes: Vec<DisplayWrites>,
     /// Whether the organization's blocks are open under a root but the stack does not list the
     /// session's block yet: the host is busy until it does, so the root shows it.
     #[cfg(not(target_os = "android"))]
@@ -635,6 +642,10 @@ struct HostCore {
     /// asked, until the root's host routes them (root.rs, `open_blocks`).
     #[cfg(not(target_os = "android"))]
     root_opens: Vec<(String, be_sdk_api::EditorInstanceId, BlockOpen)>,
+    /// The blocks whose editors the root's editors asked to close (`close-editor`), by the app
+    /// and instance that asked, until the root's host tells the root (`host.closing`).
+    #[cfg(not(target_os = "android"))]
+    root_closes: Vec<(String, be_sdk_api::EditorInstanceId, Uuid)>,
     /// The dialogs editors asked the shell for under a root (a share, an export), by the block
     /// each is for, until the root's host asks the shell it embeds.
     #[cfg(not(target_os = "android"))]
@@ -688,10 +699,16 @@ struct HostCore {
     unsent_open: bool,
     discarding_unsent: Option<Uuid>,
     programs: be_host_desktop::programs::Programs,
-    pending_destructive_action: Option<PendingDestructiveAction>,
+    /// Whether closing waits for the person to discard the changes not saved to this device yet,
+    /// as be-host's own UI asks (`close_requested`); a root asks itself.
+    close_discards: bool,
     /// Blocks opened at a place, which their editors are told once open (`reveal_opened`).
     reveals: be_host_blocks::reveals::Reveals,
-    allow_close: bool,
+    /// Whether the person answered closing already (discarding what is not saved, or nothing to
+    /// discard): the next close asks them nothing more, and takes it, so a log out cancelled
+    /// asks again. The login session's power, whose log out closes the session's programs
+    /// first, is asked on every close all the same.
+    discard_answered: bool,
     data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     _handoffs: Option<host::Mailbox>,
@@ -733,7 +750,14 @@ fn desk() -> host::Desk<HostCore> {
     DESK.with(|desk| *desk)
 }
 
-#[derive(Clone)]
+/// Writes to the display settings, each to a layer.
+type DisplayWrites = Vec<(
+    be_block_content::SettingsLayer,
+    be_host_core::held_settings::LayerWrite<DisplaySettings>,
+)>;
+
+/// What discarding the changes not saved to this device yet would be for, which be-host's own
+/// UI asks the person to confirm.
 enum PendingDestructiveAction {
     ChooseOrganization,
     Close,
@@ -960,10 +984,13 @@ impl HostCore {
             login_session_mode: false,
             desktop: false,
             under_root: false,
+            display_writes: Vec::new(),
             #[cfg(not(target_os = "android"))]
             root_session_pending: false,
             #[cfg(not(target_os = "android"))]
             root_opens: Vec::new(),
+            #[cfg(not(target_os = "android"))]
+            root_closes: Vec::new(),
             #[cfg(not(target_os = "android"))]
             root_dialogs: Vec::new(),
             tell_unkept_storage: false,
@@ -1002,9 +1029,9 @@ impl HostCore {
             unsent_open: false,
             discarding_unsent: None,
             programs: be_host_desktop::programs::Programs::default(),
-            pending_destructive_action: None,
+            close_discards: false,
             reveals: be_host_blocks::reveals::Reveals::default(),
-            allow_close: false,
+            discard_answered: false,
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
@@ -1461,42 +1488,70 @@ impl HostCore {
         self.about_open = false;
         self.unsent_open = false;
         self.discarding_unsent = None;
-        self.pending_destructive_action = None;
-        self.allow_close = false;
+        self.close_discards = false;
+        self.discard_answered = false;
     }
 
-    fn close_requested(&mut self) -> bool {
+    /// Whether the window may close as far as the login session's power says: in a login
+    /// session its log out (or close) closes the session's programs first, and the window once
+    /// they did.
+    fn power_allows_close(&mut self) -> bool {
         #[cfg(target_os = "linux")]
-        if !self.allow_close
-            && !self
-                .power
-                .close(&mut login_session::Live::of(self.login_session.as_ref()))
+        if !self
+            .power
+            .close(&mut login_session::Live::of(self.login_session.as_ref()))
         {
             host::request_repaint();
             return false;
         }
-        if be_host_stack::flush() == 0 || self.allow_close {
-            return true;
-        }
-        #[cfg(target_os = "linux")]
-        self.power.stay();
-        self.pending_destructive_action = Some(PendingDestructiveAction::Close);
-        host::request_repaint();
-        false
+        true
     }
 
-    fn discard(&mut self, context: &beui::native::Context) {
-        let Some(action) = self.pending_destructive_action.take() else {
-            return;
-        };
-        match action {
-            PendingDestructiveAction::ChooseOrganization => {
-                self.stack.scheduled_organization_list = true;
+    /// Holds the session open while the person is asked about changes not saved yet.
+    fn stay_open(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.power.stay();
+        host::request_repaint();
+    }
+
+    /// Whether be-host's own UI closes now, else asks the person to discard the changes not
+    /// saved yet (`close_discards`). Under a root, the root asks (`RootShell::close_requested`).
+    fn close_requested(&mut self) -> bool {
+        let discard_answered = std::mem::take(&mut self.discard_answered);
+        match closing::close_answer(
+            || self.power_allows_close(),
+            discard_answered,
+            || be_host_stack::flush() != 0,
+        ) {
+            closing::CloseAnswer::Wait => false,
+            closing::CloseAnswer::Close => true,
+            closing::CloseAnswer::Ask => {
+                eprintln!("be-host: closing waits on the person, as changes are unsaved");
+                self.stay_open();
+                self.close_discards = true;
+                false
             }
-            PendingDestructiveAction::Close => {
-                self.allow_close = true;
-                context.close_window();
-            }
+        }
+    }
+
+    /// What discarding unsaved changes would be for, while be-host's own UI asks the person.
+    fn pending_discard(&self) -> Option<PendingDestructiveAction> {
+        match (self.close_discards, self.stack.switch_discards) {
+            (true, _) => Some(PendingDestructiveAction::Close),
+            (false, true) => Some(PendingDestructiveAction::ChooseOrganization),
+            (false, false) => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        if std::mem::take(&mut self.close_discards) {
+            self.discard_answered = true;
+            // Through the login session's power still: closing the window outright would exit
+            // without logging out.
+            ui::send(ui::UiCommand::CloseApp);
+        } else {
+            self.stack
+                .core_command(be_wasm_root_api::CoreCommand::ConfirmDiscard);
         }
     }
 
@@ -2253,7 +2308,7 @@ impl HostCore {
         let mut prompt = display::prompt(now);
         if prompt == display::Prompt::Expired {
             let edits = display::revert(&self.host_state, self.display.landing());
-            self.display.commit(&self.host_state, edits);
+            self.write_display(edits);
             prompt = display::prompt(now);
         }
         self.display_round = match prompt {
@@ -2282,7 +2337,7 @@ impl HostCore {
             Some(_) => None,
         };
         let write = landing.write(layer, |own| setting.set(own, next));
-        self.display.commit(&self.host_state, vec![write]);
+        self.write_display(vec![write]);
     }
 
     fn answer_display(&mut self, round: u64, keep: bool) {
@@ -2296,8 +2351,36 @@ impl HostCore {
             true => display::keep(&self.host_state, self.display.landing()),
             false => display::revert(&self.host_state, self.display.landing()),
         };
-        self.display.commit(&self.host_state, edits);
+        self.write_display(edits);
         self.display_round = None;
+    }
+
+    /// Writes `writes` to the display settings: under a root, at its shell's next frame, to the
+    /// stack the root reaches (`drain_display_writes`); else to the host's own stack, applying
+    /// them at once.
+    fn write_display(&mut self, writes: DisplayWrites) {
+        match self.under_root {
+            true => {
+                self.display_writes.push(writes);
+                host::request_repaint();
+            }
+            false => self.display.commit(&self.host_state, writes),
+        }
+    }
+
+    /// Sends the writes to the display settings queued under a root (`write_display`): to
+    /// `instance` while the root reaches the stack's instance, which holds them and has the host
+    /// apply what it holds (`apply-settings`), else to the host's own stack, applied at once.
+    fn drain_display_writes(
+        &mut self,
+        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_root_api::SettingsWrite>)>,
+    ) {
+        for writes in std::mem::take(&mut self.display_writes) {
+            match instance.as_deref_mut() {
+                Some(instance) => instance(be_host_core::held_settings::encode_writes(writes)),
+                None => self.display.commit(&self.host_state, writes),
+            }
+        }
     }
 
     fn crashed(&mut self, report: String) {
@@ -2343,6 +2426,19 @@ impl HostCore {
         {
             self.root_opens
                 .push((heard.app_id.clone(), heard.instance, open.clone()));
+            return;
+        }
+        // Closing an editor, the root's to do: the session's closing itself closes the host as
+        // the root's Close does, and another's the root lets go of the place of.
+        #[cfg(not(target_os = "android"))]
+        if self.under_root
+            && let be_host_runtime::InstanceEvent::Action(EditorAction::Command {
+                id,
+                command: BlockCommand::CloseEditor,
+            }) = &heard.event
+        {
+            self.root_closes
+                .push((heard.app_id.clone(), heard.instance, *id));
             return;
         }
         // The rest of what they ask (placing a block a picker made, moving, deleting, undoing,
@@ -2604,14 +2700,7 @@ impl HostCore {
                     self.open_page(&page);
                 }
             }
-            UiCommand::SwitchOrganization => {
-                if be_host_stack::flush() == 0 {
-                    self.stack.scheduled_organization_list = true;
-                } else {
-                    self.pending_destructive_action =
-                        Some(PendingDestructiveAction::ChooseOrganization);
-                }
-            }
+            UiCommand::SwitchOrganization => self.stack.switch_organization(),
             UiCommand::About(open) => self.about_open = open,
             UiCommand::Unsent(open) => {
                 self.unsent_open = open;
@@ -2654,8 +2743,12 @@ impl HostCore {
             #[cfg(not(target_os = "linux"))]
             UiCommand::LockScreen | UiCommand::Unlock(_) | UiCommand::LockPower(_) => {}
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
-            UiCommand::Discard => self.discard(context),
-            UiCommand::CancelDiscard => self.pending_destructive_action = None,
+            UiCommand::Discard => self.discard(),
+            UiCommand::CancelDiscard => {
+                self.close_discards = false;
+                self.stack
+                    .core_command(be_wasm_root_api::CoreCommand::CancelDiscard);
+            }
             UiCommand::Debug(command) => debug::command(command),
             UiCommand::ShowPanel(panel) => self.show_panel(panel),
             command @ (UiCommand::OpenAccount(_)
@@ -2945,7 +3038,7 @@ impl HostCore {
                     .collect(),
                 discarding: self.discarding_unsent,
             }),
-            discard: self.pending_destructive_action.as_ref().map(discard_view),
+            discard: self.pending_discard().as_ref().map(discard_view),
             leaving: self.stack.leaving.map(leaving_view),
             leave_busy: self.stack.leave_answers.is_some(),
             leave_refused: self.stack.leave_refused.clone().unwrap_or_default(),

@@ -492,6 +492,23 @@ impl Root {
         }
     }
 
+    /// Shows the root what the editors the host opened asked to close (`host.closing`), in
+    /// place of what it showed. If the root waits on it and it changed, it is stepped for it.
+    pub fn show_closing(&self, shown: be_wasm_root_api::Closing) {
+        if self.shared.core.borrow_mut().show_closing(shown) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
+    /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
+    /// on it, it is stepped for it.
+    pub fn ask_close(&self) {
+        if self.shared.core.borrow_mut().ask_close() {
+            ring(self.shared.id);
+        }
+    }
+
     /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
     /// it showed (its `generation` is ignored: the root counts the changes). If the root waits on
     /// it and it changed, it is stepped for it.
@@ -740,7 +757,21 @@ impl Root {
     /// Sends the app the root spawned as `instance` `frames` through the root
     /// (`host.forwarded`). If the root waited for them, it is stepped for them.
     pub fn relay(&self, instance: u64, frames: Vec<Vec<u8>>) {
-        if self.shared.core.borrow_mut().relay(instance, frames) {
+        if self.shared.core.borrow_mut().relay(instance, frames, None) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// Tells the root that the editors in the app it spawned as `instance` broke the app
+    /// protocol, for `why` (`host.forwarded`'s `broke`): it stops the app. If the root waited for
+    /// what its host relays, it is stepped for it.
+    pub fn relay_broken(&self, instance: u64, why: String) {
+        if self
+            .shared
+            .core
+            .borrow_mut()
+            .relay(instance, Vec::new(), Some(why))
+        {
             ring(self.shared.id);
         }
     }
@@ -960,6 +991,12 @@ impl Root {
     /// driver waiting on it hears of the change rather than asking again.
     pub fn apps_unsettled(&self) -> Option<&'static str> {
         self.shared.core.borrow().apps_unsettled()
+    }
+
+    /// The awaited ops open between the root, its host and the instances it spawned
+    /// (`Core::awaited`).
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.shared.core.borrow().awaited(held)
     }
 
     /// Whether a frame is being drawn: the root waits for its children, or for its deadline.

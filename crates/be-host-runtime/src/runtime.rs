@@ -624,7 +624,7 @@ impl Runtime {
     }
 
     /// An app a driven host holds back counts as settled: the test holds it on purpose.
-    fn busy(&mut self) -> Vec<&'static str> {
+    fn busy(&mut self) -> Vec<String> {
         if self.error.is_some() || host::holds(&self.app.identity.id) {
             return Vec::new();
         }
@@ -637,13 +637,12 @@ impl Runtime {
         // a stopped clock must not be taken for having settled before.
         if !self.instances.has_mounted() {
             return match starting && self.instances.has_views() {
-                true => vec!["is starting for a view the host asked of it"],
+                true => vec!["is starting for a view the host asked of it".to_owned()],
                 false => Vec::new(),
             };
         }
-        [
+        let mut reasons: Vec<String> = [
             (starting, "is starting"),
-            (self.run.painting, "has yet to answer a paint"),
             (self.drawing(), "is drawing a frame"),
             (
                 self.shows_undrawn_size(),
@@ -664,8 +663,20 @@ impl Runtime {
             ),
         ]
         .into_iter()
-        .filter_map(|(busy, reason)| busy.then_some(reason))
-        .collect()
+        .filter_map(|(busy, reason)| busy.then_some(reason.to_owned()))
+        .collect();
+        // What either side asked of the other and has had no answer to, a paint drive asked for
+        // among them (`app.paintings`).
+        reasons.extend(
+            self.backend
+                .awaited()
+                .into_iter()
+                .map(|(by, method)| match by {
+                    be_sdk_api::ops::Side::Guest => format!("awaits the host's answer to {method}"),
+                    be_sdk_api::ops::Side::Host => format!("owes the host its answer to {method}"),
+                }),
+        );
+        reasons
     }
 
     fn shows_undrawn_size(&self) -> bool {
@@ -708,12 +719,10 @@ impl Runtime {
         if self.error.is_some() || !self.instances.has_mounted() || !self.run.session.running() {
             return;
         }
-        self.run.painting = true;
         self.send(vec![Outbound::App(AppCall::Paintings)]);
     }
 
     fn painted(&mut self, payload: &[u8]) {
-        self.run.painting = false;
         let mut shared = self.shared.borrow_mut();
         // A kept frame's painting stays with it: the app no longer paints a view it left out.
         let kept = &self.run.shown;

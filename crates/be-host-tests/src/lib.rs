@@ -666,8 +666,13 @@ impl HostTest {
         if self.space {
             words.extend(["in", "platform"]);
         }
-        self.steps
-            .push(line(&words).replacen("paint", "paint painted.paint", 1));
+        // A replay writes the painting to the temporary directory, never where it is run from.
+        let replayed = std::env::temp_dir().join("painted.paint");
+        self.steps.push(line(&words).replacen(
+            "paint",
+            &format!("paint {}", replayed.display()),
+            1,
+        ));
         let painted = match self.driven().request(&words) {
             Ok(Reply::Painting(bytes)) => Painting::decode(&bytes).and_then(Snapshot::of_painting),
             Ok(_) => Err("paint answered with something other than a painting".to_owned()),

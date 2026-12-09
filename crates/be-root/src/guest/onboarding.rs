@@ -12,6 +12,7 @@ use beui::icons::{
 #[component]
 pub(super) fn Onboarding(
     core: Signal<HostView>,
+    losing: Signal<u32>,
     want: Callback<Asking>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
@@ -54,7 +55,7 @@ pub(super) fn Onboarding(
                 </Show>
                 <Show value={failure}>
                     <ListItem grow=1.0>
-                        <FailureCard core={core} />
+                        <FailureCard core={core} losing={losing} />
                     </ListItem>
                 </Show>
             </List>
@@ -303,7 +304,7 @@ pub(super) fn UnlockCard(
 /// What the block stack's failure leaves the person to do: start it again, delete this
 /// device's copy of the blocks (asked first, saying what is lost), or quit.
 #[component]
-pub(super) fn FailureCard(core: Signal<HostView>) -> NodeId {
+pub(super) fn FailureCard(core: Signal<HostView>, losing: Signal<u32>) -> NodeId {
     let failure = create_memo(move || core.with(|view| view.failure.clone()));
     let message = create_memo(move || {
         failure.with(|it| it.as_ref().map(|it| it.message.clone()).unwrap_or_default())
@@ -311,7 +312,7 @@ pub(super) fn FailureCard(core: Signal<HostView>) -> NodeId {
     let asking = create_signal(false);
     let confirmation = create_memo(move || {
         let accounts = "This removes every saved account and its key on this device. You will need to sign in again, and unlock each account with its recovery phrase or another device.";
-        match failure.with(|it| it.as_ref().map_or(0, |it| it.unsaved)) {
+        match losing.get() {
             0 => accounts.to_owned(),
             1 => format!(
                 "{accounts} One block has changes that have not reached the server yet, and they will be lost."
@@ -832,7 +833,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
                 <Button
                     label="Back to organizations"
                     variant=ButtonVariant::Ghost
-                    on_click={|| ask_host(HostCommand::SwitchOrganization)}
+                    on_click={|| ask_core(CoreCommand::SwitchOrganization)}
                 />
             </List>
         </be_root_accounts_ui::Column>

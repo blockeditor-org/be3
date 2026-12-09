@@ -5,20 +5,21 @@
 //! (`UiCommand`); and its `make-secret` requests, answered once the stack made the secret and
 //! then let go of on the host's side, since the root holds it while it shows it. The layer
 //! blocks of the settings the host applies itself it names to the root (`settings-blocks`), and
-//! applies what the root hands it of them (`apply-settings`); until the root reaches the stack
-//! through its instance (plans/host_as_platform_adapter.md, step 4) the host holds them itself,
-//! so it hands the root no writes (`settings-writes`).
+//! applies what the root hands it of them (`apply-settings`). Its own writes to them (keeping or
+//! reverting displays, the theme) go to the stack the root reaches at the root's shell's next
+//! frame: to the root (`settings-writes`) while it reaches the stack's instance, which holds
+//! them, else to its own stack (`HostCore::drain_display_writes`).
 
 use be_wasm_root_api::{
-    AboutHost, CoreCommand, CoreFailure, CoreSecret, DiscardReason, HostCommand, HostView,
-    HostedBlock, SecretCommand, SettingsBlocks, SettingsKind,
+    AboutHost, CoreCommand, CoreFailure, CoreSecret, HostCommand, HostView, HostedBlock,
+    SavingState, SecretCommand, SettingsBlocks, SettingsKind,
 };
 use be_wasm_root_host::Root;
 use uuid::Uuid;
 
 use be_host_core::secrets::Secrets;
 
-use crate::{HostCore, PendingDestructiveAction, ui};
+use crate::{HostCore, ui};
 
 /// What the root asked of the block stack that the host has not answered yet.
 #[derive(Default)]
@@ -52,6 +53,7 @@ impl BlockStack {
             |id, secret| root.answer_secret(id, secret),
         );
         root.show_core(view(core));
+        root.show_saving(saving());
         root.show_settings_blocks(
             settings_blocks(core.display.blocks()),
             settings_blocks(core.input.blocks()),
@@ -86,12 +88,32 @@ impl BlockStack {
             core.hear_stack();
         }
         for command in host_commands {
+            // The root asked the person about the changes not saved yet: the close it sends
+            // (`UiCommand::CloseApp`) asks the login session's power still, but not again about
+            // them (`closing::close_answer`).
+            if command == HostCommand::Close {
+                core.discard_answered = true;
+            }
             for command in self::host_command(command) {
                 core.command(context, command);
             }
         }
         self.secrets.ask(&mut core.stack, asked, answer);
         core.hear_stack();
+    }
+}
+
+/// Whether the person's changes are saved to the host's own block stack (`host.saving`), which
+/// the root asks before it closes the host and counts what deleting its copy would lose by.
+fn saving() -> SavingState {
+    let status = be_host_stack::status();
+    SavingState {
+        generation: 0,
+        unsaved: status.unsaved > 0,
+        saves: status.saves,
+        unsent: u32::try_from(status.unsent).unwrap_or(u32::MAX),
+        losing: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
+        sync: status.sync_state(),
     }
 }
 
@@ -110,9 +132,6 @@ fn host_command(command: HostCommand) -> Vec<ui::UiCommand> {
     let id = Uuid::from_bytes;
     match command {
         HostCommand::CycleTheme => vec![Ui::CycleTheme],
-        HostCommand::SwitchOrganization => vec![Ui::SwitchOrganization],
-        HostCommand::ConfirmDiscard => vec![Ui::Discard],
-        HostCommand::CancelDiscard => vec![Ui::CancelDiscard],
         HostCommand::StopHosting(block) => vec![Ui::StopHosting(id(block))],
         HostCommand::Restart => vec![Ui::Restart],
         HostCommand::DeleteClientDatabase => vec![
@@ -120,29 +139,22 @@ fn host_command(command: HostCommand) -> Vec<ui::UiCommand> {
             Ui::ConfirmErrorAction,
         ],
         HostCommand::Exit => vec![Ui::Exit],
+        // Through `HostCore::close_requested`, which asks the login session's power: closing the
+        // window outright would exit without logging out.
         HostCommand::Close => vec![Ui::CloseApp],
         HostCommand::OpenInspector => vec![Ui::OpenInspector],
     }
 }
 
 /// What the root is shown: what the stack's state shows (`StackState::core_view`), and beside
-/// it the host's own parts: its failure, its sessions and profiles, the discard it asks about,
-/// the blocks it hosts, the block it shows, its About and whether it closes.
+/// it the host's own parts: its failure, its sessions and profiles, the blocks it hosts, the
+/// block it shows, its About and whether it closes.
 fn view(core: &HostCore) -> HostView {
-    let status = be_host_stack::status();
     HostView {
         generation: 0,
         stack: core.stack.core_view(),
-        discarding: core
-            .pending_destructive_action
-            .as_ref()
-            .map(|action| match action {
-                PendingDestructiveAction::ChooseOrganization => DiscardReason::SwitchOrganization,
-                PendingDestructiveAction::Close => DiscardReason::Close,
-            }),
         failure: core.error.as_ref().map(|message| CoreFailure {
             message: message.clone(),
-            unsaved: u32::try_from(status.unsaved + status.kept).unwrap_or(u32::MAX),
         }),
         hosting: crate::hosting::kept(&core.hosts, &core.registry)
             .iter()

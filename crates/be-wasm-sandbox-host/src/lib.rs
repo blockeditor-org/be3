@@ -936,6 +936,34 @@ impl Server {
         })
     }
 
+    /// The awaited ops open between the guest and the instances it serves (`Instance::awaited`),
+    /// each saying who waits on whom, by its instance's staged app's id, and its method: work one
+    /// owes the other. The instances of `held`, a staged app a driver holds back, count as
+    /// settled (`drive hold`), so theirs are left out.
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.instances
+            .values()
+            .filter(|served| held.is_none() || served.app.as_deref() != held)
+            .flat_map(|served| {
+                let name = served.app.as_deref().unwrap_or("a module from bytes");
+                served
+                    .instance
+                    .as_ref()
+                    .map(Instance::awaited)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |(by, method)| match by {
+                        be_wasm_ops::Side::Guest => {
+                            format!("{name} awaits its spawner's answer to {method}")
+                        }
+                        be_wasm_ops::Side::Host => {
+                            format!("the spawner awaits {name}'s answer to {method}")
+                        }
+                    })
+            })
+            .collect()
+    }
+
     /// The instances it serves whose steps have not finished (`Instance::steps_finished`), named
     /// by their staged app's id. Natively only: the page never waits for an instance.
     #[cfg(not(target_arch = "wasm32"))]

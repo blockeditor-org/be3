@@ -21,10 +21,10 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep, OpenedEditor,
-    RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind, SettingsWrite, Shown,
-    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
-    stack::embed as stack,
+    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsBlocks, SettingsKind,
+    SettingsWrite, Shown, ShownChild, ShownNotices, StartConfig, ViewSize,
+    services::embed::Call as services_call, stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
@@ -321,12 +321,26 @@ impl Stack {
     }
 
     /// Does what the instance asked of the platform with the root's own host, each for the
-    /// root's instance its editor runs in, whose app the host knows: a file picked or saved
+    /// root's instance its editor runs in, whose app the host knows, once the root checked that
+    /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
     /// at once. Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
+        // A call naming an instance that does not run the app it says is refused: the root
+        // serves the instance only the apps it opened editors in.
+        let (instance, app) = match &call {
+            services::Call::PickFile { instance, app, .. }
+            | services::Call::SaveFile { instance, app, .. }
+            | services::Call::OpenLink { instance, app, .. }
+            | services::Call::Copy { instance, app, .. } => (*instance, app.clone()),
+        };
+        if !crate::embedded::runs(instance, &app) {
+            let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
+            self.0.connection.borrow_mut().complete(op, outcome);
+            return;
+        }
         let Some(place) = Desk::take(&self.0.desk) else {
             let (op, outcome) = call.refuse(be_wasm_ops::OpError::Denied);
             self.0.connection.borrow_mut().complete(op, outcome);
@@ -339,6 +353,7 @@ impl Stack {
                     instance,
                     filter,
                     reply,
+                    ..
                 } => {
                     let picked = host::pick_file(instance, filter).await;
                     Box::new(move |connection: &mut Connection| match picked {
@@ -350,6 +365,7 @@ impl Stack {
                     instance,
                     file,
                     reply,
+                    ..
                 } => {
                     let saved = host::save_file(instance, file).await;
                     Box::new(move |connection: &mut Connection| match saved {
@@ -477,7 +493,7 @@ pub fn reach_through(reach: Reach) {
     crate::headless::hear_through(reach);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
     // the new instance's too.
-    change_in_step(|relay| relay.epoch += 1);
+    change_in_step(|relay| relay.reach_epoch += 1);
     if HURRIED.get() {
         let reached = self::reach();
         be_wasm_ops::guest::spawn(async move {
@@ -806,6 +822,15 @@ impl Reach {
         }
     }
 
+    /// What the editors the stack serves asked to close (`Closing`), once it differs from the
+    /// generation `seen`.
+    pub fn closing(&self, seen: u64) -> Answer<Closing> {
+        match self {
+            Self::Host => hosted(host::closing(seen)),
+            Self::Instance(stack) => stack.ask(|connection| stack::closing(connection, seen)),
+        }
+    }
+
     pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
         match self {
             Self::Host => hosted(host::close_editor(instance, editor)),
@@ -1040,8 +1065,9 @@ struct InStepRelay {
     value: Option<StackInStep>,
     /// Whether the task relaying it runs.
     running: bool,
-    /// Counts each change of the reach, which starts the relay's watch afresh.
-    epoch: u64,
+    /// Counts each change of the reach, which starts the relay's watch, and `relay_closing`'s,
+    /// afresh.
+    reach_epoch: u64,
     /// What waits on it to change.
     wakers: Vec<Waker>,
 }
@@ -1078,7 +1104,7 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
 /// counting a change in the root's generations.
 fn publish_in_step(epoch: u64, instance: Option<InStep>) {
     change_in_step(|relay| {
-        if relay.epoch != epoch {
+        if relay.reach_epoch != epoch {
             return;
         }
         let generation = relay.value.as_ref().map_or(0, |value| value.generation);
@@ -1096,12 +1122,12 @@ fn publish_in_step(epoch: u64, instance: Option<InStep>) {
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change, and starts afresh as the reach changes (`InStepRelay::epoch`): none
+/// publishing each change, and starts afresh as the reach changes (`InStepRelay::reach_epoch`): none
 /// while it reaches its host, which reads its own stack itself.
 async fn relay_in_step() {
     loop {
-        let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.epoch));
-        let changed = move || until_in_step(move |relay| relay.epoch != epoch);
+        let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
+        let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
         let stack = match reach {
             Reach::Host => {
                 publish_in_step(epoch, None);
@@ -1148,4 +1174,46 @@ async fn relay_in_step() {
             }
         }
     }
+}
+
+/// Does what the editors of the stack the root reaches asked to close (`Reach::closing`), for
+/// the root's life: `session` each time the session's editor closed itself, which closes the
+/// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
+/// whose place the root lets go of. It starts afresh as the root reaches another stack, whose
+/// count of the session's closes starts where it is.
+pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
+    be_wasm_ops::guest::spawn(async move {
+        loop {
+            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
+            let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
+            let mut seen = 0;
+            let mut session_closes = None;
+            loop {
+                let mut asked = reach.closing(seen);
+                let mut moved = Box::pin(changed());
+                let said = poll_fn(|context| {
+                    if moved.as_mut().poll(context).is_ready() {
+                        return Poll::Ready(None);
+                    }
+                    asked.as_mut().poll(context).map(Some)
+                })
+                .await;
+                let Some(Ok(closing)) = said else {
+                    // Gone or replaced: the next reach is heard afresh.
+                    if matches!(said, Some(Err(_))) {
+                        changed().await;
+                    }
+                    break;
+                };
+                seen = closing.generation;
+                if session_closes.is_some_and(|before| closing.session_closes > before) {
+                    session();
+                }
+                session_closes = Some(closing.session_closes);
+                for editor in closing.editors {
+                    let_go(editor.instance, editor.editor);
+                }
+            }
+        }
+    });
 }

@@ -1,4 +1,4 @@
-use be_sdk_root_testing::STACK_ACCOUNT;
+use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT};
 
 use super::*;
 
@@ -29,6 +29,10 @@ fn a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_th
     // F6: the root spawns the stack's instance, starts it, adds the account through it and
     // opens its organization.
     host.key("F6");
+    // The root says, in its tree, that the instance lists the account it added, and that the
+    // instance shows a session of the organization it opened.
+    host.wait(&format!("{CORE_SHOWS}{STACK_ACCOUNT}"));
+    host.wait(SESSION_SHOWN);
     // In step: the instance runs the organization's block stack, and be-host is settled, its
     // reasons counting the root's apps' steps and the instance's own, so closing does not race
     // the instance starting it.

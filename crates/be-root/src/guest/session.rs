@@ -33,6 +33,15 @@ use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 /// everything else it shows.
 pub(super) const SESSION_SCREEN: ScreenId = ScreenId(1);
 
+/// Tells the host the instance the session's editor runs in, or that none does: it alone holds
+/// the shell's published watches and calls, and the desktop's programs own their windows' input
+/// only while it shows (`host.set-shell`).
+fn name_shell(shell: Option<u64>) {
+    be_wasm_ops::guest::spawn(async move {
+        let _ = host::set_shell(shell).await;
+    });
+}
+
 /// The surface the session's editor's app, and those of the children it places, draw to: drawn
 /// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
 /// device has none for its apps either, and shows only what they paint.
@@ -131,6 +140,7 @@ impl Root {
                 children.release(&mut embedding);
                 embedding.remove(hosted.app.instance());
                 self.let_go_panels();
+                name_shell(None);
             }
             if let Some(block) = showing {
                 let round = self.session_rounds.get() + 1;
@@ -182,6 +192,7 @@ impl Root {
                     children.release(&mut embedding);
                     embedding.remove(hosted.app.instance());
                     self.let_go_panels();
+                    name_shell(None);
                     *state = Showing::Failed(failure);
                 }
                 None => {
@@ -310,10 +321,7 @@ impl Root {
             return;
         };
         // The session's editor's instance alone holds the shell's published watches and calls.
-        let shell = spawned.as_ref().ok().map(|hosted| hosted.app.instance());
-        be_wasm_ops::guest::spawn(async move {
-            let _ = host::set_shell(shell).await;
-        });
+        name_shell(spawned.as_ref().ok().map(|hosted| hosted.app.instance()));
         session.state = match spawned {
             Ok(hosted) => {
                 self.embedding.borrow_mut().embed(hosted.app.clone());
@@ -494,6 +502,24 @@ impl Root {
         }
     }
 
+    /// Lets go of the place showing the editor `editor` of the app it runs as `instance`, as the
+    /// stack asked (`be_sdk_root::stack::relay_closing`): among the children the session's
+    /// editor places, any number of levels deep.
+    pub(super) fn let_go_of_editor(&self, instance: u64, editor: u64) {
+        let mut embedding = self.embedding.borrow_mut();
+        let let_go = self.with_children(|children| {
+            children.let_go_of(instance, EditorInstanceId(editor), &mut embedding)
+        });
+        drop(embedding);
+        match let_go {
+            Some(true) => self.waker.wake(),
+            _ => eprintln!(
+                "be-root: no place the session shows holds editor {editor} of instance {instance}, \
+                 which its stack closed"
+            ),
+        }
+    }
+
     /// Does `act` with the children the session's editor places, while it runs.
     fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {
@@ -616,7 +642,10 @@ fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequ
             ),
         }),
         fit: false,
-        origin: None,
+        // A session that hosts windows is told where its view is among them, as be-host tells
+        // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
+        // what a window drags out of it to where it lands (a tab docked on the desktop).
+        origin: windows.then_some(ViewPos2::ZERO),
         view_frame: None,
     }
 }

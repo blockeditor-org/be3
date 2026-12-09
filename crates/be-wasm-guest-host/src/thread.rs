@@ -30,16 +30,78 @@ pub trait Runnable {
     fn stop(&mut self);
 }
 
+/// What paces the steps of the guests spawned under it (plans/a_deterministic_test_host.md,
+/// Rounds). With none, as in production, a guest's thread runs each step as soon as it is asked
+/// for and its spawner takes what it produced as soon as it is sent. Under a pacer (be-sim's
+/// rounds, which only tests ask for) each guest has a `Gate`: its thread runs a step only once
+/// the gate lets it, and its spawner takes what the step produced only once the gate releases it.
+pub trait Pacer: Send + Sync {
+    /// A guest named `name` is spawned: its gate, which wants its start as a first step.
+    /// `released` wakes its spawner, as the guest's thread does in production when it sends
+    /// something: the pacer calls it, and rings the bell (`crate::bell`), whenever it releases
+    /// what the guest produced.
+    fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate>;
+
+    /// Runs a round on the calling thread, for a spawner that steps between rounds rather than
+    /// beside them (be-wasm-root-host's root, a block stack's type modules): whether it ran a
+    /// step or still has one to run, or why it could not (a step ran past its time).
+    fn round(&self) -> Result<bool, String>;
+}
+
+/// The pacer the guests spawned on this thread step under (`paced`), if any: a spawner that
+/// waits on its guests runs rounds with it instead (`Pacer::round`).
+pub fn pacer() -> Option<Arc<dyn Pacer>> {
+    PACER.with(|pacer| pacer.borrow().clone())
+}
+
+/// One guest's place under a `Pacer`.
+pub trait Gate: Send + Sync {
+    /// Its spawner (or its own host, `HostSteps`) asked it for a step.
+    fn wanted(&self);
+    /// On its thread: waits until the step it is about to run may run.
+    fn enter(&self);
+    /// On its thread: the step ran and what it produced was sent.
+    fn left(&self);
+    /// On the spawner's side: whether what one more step produced may be taken now.
+    fn take(&self) -> bool;
+    /// As `take`, waiting up to `timeout` for a release.
+    fn take_within(&self, timeout: Duration) -> bool;
+    /// It stopped, or its spawner let go of it: it is waited for no more.
+    fn closed(&self);
+}
+
+thread_local! {
+    static PACER: RefCell<Option<Arc<dyn Pacer>>> = const { RefCell::new(None) };
+}
+
+/// Runs `run` with the guests spawned on this thread meanwhile paced by `pacer`: a test's way
+/// to run guests in rounds. Production never calls it.
+pub fn paced<T>(pacer: Arc<dyn Pacer>, run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Arc<dyn Pacer>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let outer = self.0.take();
+            PACER.with(|pacer| *pacer.borrow_mut() = outer);
+        }
+    }
+    let _restore = Restore(PACER.with(|current| current.borrow_mut().replace(pacer)));
+    run()
+}
+
 /// Steps a guest on its own thread for its host's answers (`Runnable::on_host_steps`), with no
 /// frames from the spawner: the guest's host puts its answers where the guest takes them in at its
 /// next step, then asks for one.
 #[derive(Clone)]
-pub struct HostSteps(Sender<Order>);
+pub struct HostSteps(Sender<Order>, Option<Arc<dyn Gate>>);
 
 impl HostSteps {
     /// Asks for a step, which runs as soon as the guest is free. False once the guest stopped.
     pub fn step(&self) -> bool {
-        self.0.send(Order::Host).is_ok()
+        let sent = self.0.send(Order::Host).is_ok();
+        if let (true, Some(gate)) = (sent, &self.1) {
+            gate.wanted();
+        }
+        sent
     }
 }
 
@@ -85,6 +147,8 @@ pub fn wait_for_workers(within: Duration) {
 
 pub struct Threaded<P> {
     steps: Sender<Order>,
+    /// Its place under the pacer it was spawned under, if any (`paced`).
+    gate: Option<Arc<dyn Gate>>,
     woken: Arc<AtomicBool>,
     events: Receiver<Event<P>>,
     interrupt: Box<dyn Fn() + Send>,
@@ -96,6 +160,9 @@ impl<P> Drop for Threaded<P> {
         // The guest's own host holds a sender too (`HostSteps`), so the orders never end on
         // their own: an idle thread waiting for one hears it is done.
         let _ = self.steps.send(Order::Stop);
+        if let Some(gate) = &self.gate {
+            gate.closed();
+        }
         (self.interrupt)();
         let Some(thread) = self.thread.take() else {
             return;
@@ -112,10 +179,19 @@ impl<P: Presented> Channel for Threaded<P> {
     type Presented = P;
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> bool {
-        self.steps.send(Order::Spawner(frames)).is_ok()
+        let sent = self.steps.send(Order::Spawner(frames)).is_ok();
+        if let (true, Some(gate)) = (sent, &self.gate) {
+            gate.wanted();
+        }
+        sent
     }
 
     fn receive(&mut self) -> Received<P> {
+        if let Some(gate) = &self.gate
+            && !gate.take()
+        {
+            return Received::Empty;
+        }
         match self.events.try_recv() {
             Ok(event) => Received::Event(event),
             Err(TryRecvError::Empty) => Received::Empty,
@@ -128,6 +204,11 @@ impl<P: Presented> Channel for Threaded<P> {
     }
 
     fn wait(&mut self, timeout: Duration) -> Option<Received<P>> {
+        if let Some(gate) = &self.gate
+            && !gate.take_within(timeout)
+        {
+            return Some(Received::Empty);
+        }
         Some(match self.events.recv_timeout(timeout) {
             Ok(event) => Received::Event(event),
             Err(RecvTimeoutError::Timeout) => Received::Empty,
@@ -147,7 +228,13 @@ pub fn spawn<R: Runnable + 'static>(
         interrupt,
     } = options;
     let (steps, orders) = mpsc::channel();
-    let host_steps = HostSteps(steps.clone());
+    // What a paced guest spawns joins its rounds too: its thread runs under the same pacer.
+    let pacer = PACER.with(|pacer| pacer.borrow().clone());
+    let gate = pacer
+        .as_ref()
+        .map(|pacer| pacer.join(&name, Arc::clone(&wake)));
+    let host_steps = HostSteps(steps.clone(), gate.clone());
+    let thread_gate = gate.clone();
     let (reports, events) = mpsc::channel();
     let (ending, ended) = mpsc::channel();
     let woken = Arc::new(AtomicBool::new(false));
@@ -167,8 +254,19 @@ pub fn spawn<R: Runnable + 'static>(
             let failing = Arc::clone(&wake);
             // Contained, so a host's panic hook hears it as the guest's failure, which it is
             // reported as, rather than a crash of the whole host.
+            let closing = thread_gate.clone();
+            let reporter = Reporter {
+                reports,
+                wake,
+                waiting,
+                gate: thread_gate,
+            };
             let ran = be_wasm_panic::contain(move || {
-                run(load, guest_wake, host_steps, orders, reports, wake, waiting);
+                let running = move || run(load, guest_wake, host_steps, orders, reporter);
+                match pacer {
+                    Some(pacer) => paced(pacer, running),
+                    None => running(),
+                }
             });
             if let Err(panic) = ran {
                 let _ = failed.send(Event::Failed(format!(
@@ -176,11 +274,19 @@ pub fn spawn<R: Runnable + 'static>(
                 )));
                 crate::bell::ring();
                 failing();
+                // The step it panicked in ended with the failure sent.
+                if let Some(gate) = &closing {
+                    gate.left();
+                }
+            }
+            if let Some(gate) = closing {
+                gate.closed();
             }
         })
         .map_err(|error| format!("the guest's thread could not start: {error}"))?;
     Ok(Threaded {
         steps,
+        gate,
         woken,
         events,
         interrupt,
@@ -188,24 +294,48 @@ pub fn spawn<R: Runnable + 'static>(
     })
 }
 
+/// How a guest's thread tells its spawner what a step produced: the event, the wake, and its
+/// gate under a pacer.
+struct Reporter<P> {
+    reports: Sender<Event<P>>,
+    wake: Wake,
+    waiting: Arc<AtomicBool>,
+    gate: Option<Arc<dyn Gate>>,
+}
+
 fn run<R: Runnable>(
     load: impl FnOnce() -> Result<R, String>,
     guest_wake: Wake,
     host_steps: HostSteps,
     orders: Receiver<Order>,
-    reports: Sender<Event<R::Presented>>,
-    wake: Wake,
-    waiting: Arc<AtomicBool>,
+    reporter: Reporter<R::Presented>,
 ) {
+    let Reporter {
+        reports,
+        wake,
+        waiting,
+        gate,
+    } = reporter;
+    // Under a pacer each step, the start among them, runs once its gate lets it, and is left
+    // once what it produced was sent (`Gate`).
+    let enter = || {
+        if let Some(gate) = &gate {
+            gate.enter();
+        }
+    };
     let report = |event: Event<R::Presented>, woken: bool| {
         let quiet = event.quiet(woken);
         let sent = reports.send(event).is_ok();
+        if let Some(gate) = &gate {
+            gate.left();
+        }
         crate::bell::ring();
         if wakes(quiet, &waiting) {
             wake();
         }
         sent
     };
+    enter();
     let mut guest = match load() {
         Ok(mut guest) => {
             guest.on_wake(guest_wake);
@@ -229,10 +359,14 @@ fn run<R: Runnable>(
         }
     }
     for order in orders {
+        if matches!(order, Order::Stop) {
+            break;
+        }
+        enter();
         let event = match order {
             Order::Spawner(frames) => guest.step(frames).map(Event::Stepped),
             Order::Host => guest.step(Vec::new()).map(Event::Ran),
-            Order::Stop => break,
+            Order::Stop => unreachable!("a stop ends the loop before its step"),
         }
         .unwrap_or_else(Event::Failed);
         let woken = guest.take_wake();

@@ -86,6 +86,9 @@ pub struct Host {
     clock: Option<Clock>,
 }
 
+/// The number the next app takes (`App::epoch`).
+static EPOCHS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 #[derive(Clone)]
 enum Devices {
     Given(wgpu::Device, wgpu::Queue),
@@ -95,13 +98,17 @@ enum Devices {
 }
 
 impl Devices {
-    fn open(&self, imports: &Imports) -> Device {
+    fn open(&self, imports: &Imports, paced: bool) -> Device {
         match self {
-            Self::Given(device, queue) => Device::Ready(Box::new(
-                Gpu::new(device.clone(), queue.clone())
+            Self::Given(device, queue) => Device::Ready(Box::new({
+                let mut gpu = Gpu::new(device.clone(), queue.clone())
                     .sharing(Arc::clone(imports))
-                    .growing(),
-            )),
+                    .growing();
+                if paced {
+                    gpu.pace();
+                }
+                gpu
+            })),
             Self::Awaited(connect) => Device::Unconnected {
                 connect: Arc::clone(connect),
                 wakes: false,
@@ -556,7 +563,12 @@ impl Running {
                 Some(memory) => Memory::of(scope, memory),
                 None => Memory::None,
             },
-            device: host.devices.open(&host.imports),
+            // An app stepped in a test's rounds (`be_wasm_guest_host::thread::paced`) hears
+            // its gpu's completions at its next poll, whenever they finished (`App::pace`).
+            device: host
+                .devices
+                .open(&host.imports, be_wasm_guest_host::thread::pacer().is_some()),
+            paced: be_wasm_guest_host::thread::pacer().is_some(),
             imports: Arc::clone(&host.imports),
             error: None,
             fatal: None,
@@ -738,6 +750,12 @@ pub struct App {
     wake: Arc<Wake>,
     stopped: bool,
     gauge: Arc<gauge::Gauge>,
+    /// This app's number, above 32 bits of which the generations of its textures are
+    /// (`PresentedTexture::generation`): the app numbers its own (be-wasm-gpu-host), so nothing
+    /// it does during a step reads a count another instance changes, and an app started again
+    /// never shows a generation the one before showed. Numbered as its spawner loads it, on the
+    /// spawner's own thread.
+    epoch: u64,
 }
 
 impl App {
@@ -770,6 +788,7 @@ impl App {
             wake,
             stopped: false,
             gauge: gauge::Gauge::register(host.name.clone().unwrap_or_else(|| "wasm".to_owned())),
+            epoch: EPOCHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
         app.gauge.set(app.running.measure() as u64);
         Ok(app)
@@ -785,6 +804,19 @@ impl App {
 
     pub fn on_wake(&self, notify: impl Fn() + Send + Sync + 'static) {
         self.wake.notify(notify);
+    }
+
+    /// Paces its gpu for a test's rounds (plans/a_deterministic_test_host.md, Rounds): every
+    /// completion reaches the app at its next poll, whenever it finished, and none wakes it, so
+    /// its steps come only from its spawner. An app loaded on a thread a pacer runs
+    /// (`be_wasm_guest_host::thread::paced`) is paced already; one loaded before its spawner
+    /// was, such as a root, is paced so, its device too if it opens one later.
+    pub fn pace(&mut self) {
+        let state = self.state_mut();
+        state.paced = true;
+        if let Some(gpu) = state.device.ready_mut() {
+            gpu.pace();
+        }
     }
 
     pub fn take_wake(&self) -> bool {
@@ -870,6 +902,12 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// A generation or present serial the app numbered `own`, as its host sees it: above the
+    /// app's number, so neither matches one an app before it numbered.
+    fn generation(&self, own: u64) -> u64 {
+        self.epoch << 32 | own
+    }
+
     /// The texture `surface` showed when the app last presented it, and its generation, kept
     /// while the app configures it afresh until it presents again.
     /// What `surface` last presented, as a host draws it.
@@ -879,10 +917,10 @@ impl App {
         Some(PresentedTexture {
             surface,
             texture: shown.texture.clone(),
-            generation: shown.generation,
+            generation: self.generation(shown.generation),
             size: shown.canvas,
-            serial: shown.serial,
-            previous: shown.previous,
+            serial: self.generation(shown.serial),
+            previous: shown.previous.map(|previous| self.generation(previous)),
             changed: shown.changed.clone(),
         })
     }
@@ -892,7 +930,7 @@ impl App {
             .device
             .ready()?
             .surface(surface)
-            .map(|(texture, generation)| (texture.clone(), generation))
+            .map(|(texture, generation)| (texture.clone(), self.generation(generation)))
     }
 
     pub fn attach_surface(&mut self, surface: u32, texture: wgpu::Texture) {

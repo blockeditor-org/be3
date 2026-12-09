@@ -22,6 +22,7 @@ fn a_held_press_waits_for_the_child_to_take_its_new_size() {
         input: Input::PointerMoved(pos2(70.0, 20.0)),
         time: None,
         modifiers: Modifiers::NONE,
+        over: None,
     };
     assert_eq!(handoff.hold(moved, |_| Some(&card)), None);
     let frame = child(pos2(0.0, 0.0), (800, 600));

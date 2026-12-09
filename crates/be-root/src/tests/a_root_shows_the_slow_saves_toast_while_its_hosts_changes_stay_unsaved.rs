@@ -10,6 +10,7 @@ fn saving(unsaved: bool, saves: u64) -> SavingState {
         unsaved,
         saves,
         unsent: 0,
+        losing: 0,
         sync: SyncState::Syncing,
     }
 }

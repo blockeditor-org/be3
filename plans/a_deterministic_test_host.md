@@ -1,6 +1,6 @@
 # A deterministic test host
 
-Depends on: plans/host_as_platform_adapter.md step 4b for running be-root (step 10 here); the
+Depends on: plans/host_as_platform_adapter.md step 4 for running be-root (step 10 here); the
 steps before that need nothing from it.
 
 Two things, the first useful without the second:
@@ -51,8 +51,9 @@ send each other. Together they are the executor, and they record:
 - **Open ops:** each op an instance started (its `OpId` and method) and has had no answer to, read
   from the frames relayed.
 - **Timers:** a capability sleep, which counts once it is due on the frame clock.
-- **Completions held:** a compile, a GPU pipeline or map, a socket's or request's answer that has
-  arrived and not been delivered.
+- **Completions held:** none on the GPU: a paced GPU (`be_wasm_gpu_host::Gpu::pace`) delivers
+  every completion at the app's next poll, waiting for any not finished, and never wakes the app,
+  whose next step comes only from its spawner.
 
 Not every open op is work: a watch answers when something changes (`be3:stack`'s
 `saving(seen)`, `core(seen)`), a parent waits on its child's next frame (`instance.next`), a
@@ -81,7 +82,7 @@ What stays outside the executor:
   revisions, trees, summaries read again) count as out of step, not busy; `synced` stays a question the stack answers. A push
   stays `wait TEXT`.
 - **Native work be-host still does itself** until plans/host_as_platform_adapter.md moves it into
-  guests: the block stack until its step 4b, its own UI until step 16. Their lists stay until
+  guests: the block stack until its step 4, its own UI until step 16. Their lists stay until
   then. A native service the root calls is covered already: the root's op to it is open.
 - **What comes from outside the process:** Wayland and X11 programs, the OS. `pause` before a
   `shot`, as now.
@@ -101,14 +102,17 @@ A step depends only on its instance's state and what it was handed as the step b
 thread finished first changes nothing. That holds only while nothing a guest reaches during a step
 is shared and changes: what it calls into must be its own (its memory, its directory, its seeded
 randomness), fixed for the round (the virtual clock, the staged files), or a request held to the
-barrier. Known breaks of that: be-wasm-gpu-host numbers surfaces and presents from two global
-atomics (`GENERATIONS`, `PRESENTS`), and any id handed out from a counter shared across instances
-during a step; GPU submissions on the shared queue, wherever one guest reads what another wrote;
+barrier. Known breaks of that: any id handed out from a counter shared across instances during a
+step; GPU submissions on the shared queue, wherever one guest reads what another wrote;
 a directory granted to two instances; a cache whose hit or miss a guest can see. Rounds run
 steps one at a time or in parallel with the same trace, which is how the rest are found.
 
-Completions (a compile, a GPU pipeline, a socket's message) are delivered in the round the
-scheduler picks, never when they finished: one not finished by then is waited for.
+Completions never land when they happened to finish. A paced GPU delivers every one at the app's
+next poll, waiting for any not finished (`Gpu::pace`, which be-wasm-host sets for an app loaded
+under a pacer, and `App::pace` for a root loaded before it); an app's next step comes only from its
+spawner, never a GPU wake, so the executor holds no GPU completion. A socket's or request's answer
+reaches an instance through its spawner's capabilities: be-sim's `Echo` answers in the step that
+asked, standing in until step 8's server, which the scheduler polls between rounds.
 
 The root runs inline on the test's thread, as be-host runs it (be-wasm-root-host's `Core`), between
 rounds, until it answers its frame.
@@ -161,52 +165,7 @@ test (Rust, in process)
 
 ## Steps
 
-2. **Settled, from the executor, in be-host.**
-   be-wasm-guest-host, be-wasm-sandbox-host, be-host-runtime and be-wasm-root-host record what
-   Settled, from the executor, lists, and `Program::busy` reports it, each reason naming the
-   instance, the op or the timer (a granted instance's sleep once due on the frame clock:
-   be-wasm-root-host's `Root::pending_sleeps`). Delete each hand-written reason it covers (be-host-runtime's
-   `Runtime::busy`; be-host's `own_busy` but `session_ending`; the stack's while it runs as an
-   instance, `Shared::starting` among them, which counts the stack's tasks until they first run). Done when: the host tests pass, and a test that holds an op open between two of
-   be-wasm-root-testing's instances sees the host busy naming it. Touches those crates, be-host,
-   guides/running/drive.md (what busy means).
-
-4. **Rounds.**
-   Depends on: step 2.
-   A scheduler, in a new crate (`be-sim`), that be-wasm-guest-host's `thread::spawn` steps under:
-   each round it orders the step of every instance that has one, holds what they send, and
-   delivers it at the barrier as Rounds says, with the completions it picked. It runs a round's
-   steps one at a time or in parallel. Done when: be-wasm-root-testing's root and children, and a
-   type module, run in rounds with the same trace one at a time and in parallel, across 100 runs
-   under load. Touches be-wasm-guest-host, be-wasm-host, be-sim.
-
-5. **Nothing shared that changes during a step.**
-   Depends on: step 4.
-   Make what guests reach during a step their own, fixed for the round or held (Rounds): ids from
-   be-wasm-gpu-host's `GENERATIONS` and `PRESENTS` and any other counter shared across instances,
-   per instance or assigned at the barrier; GPU pipeline and map completions delivered by the
-   scheduler. Done when: staged apps that draw, a type module and the stack's instance give the
-   same trace one at a time and in parallel. Touches be-wasm-gpu-host, be-wasm-host,
-   be-wasm-sandbox-host.
-
-6. **The root under rounds.**
-   Depends on: step 4.
-   be-wasm-root-host gains `sim` beside `native` and `web`: `Root::frame` runs rounds until the
-   root answers or nothing is left, answers `deadline` at the frame's virtual deadline, and fails
-   with what the root still waits on (its open ops, its children's frames) when nothing can answer
-   it. Done when: be-wasm-root-host's tests run under `sim` with the same frames under several
-   seeds. Touches be-wasm-root-host, be-wasm-sandbox-host.
-
-7. **Capabilities on the scheduler.**
-   Depends on: step 4.
-   Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
-   a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
-   8's server, each answer a completion the scheduler delivers. Done when: a test with
-   be-wasm-capabilities-testing sleeps on the virtual clock, which only advancing wakes, and opens
-   a socket that echoes through an in-memory peer. Touches be-wasm-host, be-sim.
-
 8. **be-server in process.**
-   Depends on: step 4.
    be-server's accept loop (`serve_with_mail`) takes connections from a source the caller gives: a
    TCP listener as today, or in-memory streams (`tokio::io::duplex`) with no peer address. The test
    host runs it on a current-thread tokio runtime with paused time, which the scheduler polls until
@@ -217,18 +176,26 @@ test (Rust, in process)
    be-host-server (its `testing` server takes either source), be-sim.
 
 9. **The test host.**
-   Depends on: steps 5, 6, 7 and 8.
-   A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with step 7's
-   capabilities and step 8's server, composes its paintings with the code moved out of be-host's
+   Depends on: step 8.
+   A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with the held
+   clock, files in a temporary directory per root and `net` to step 8's server, composes its paintings with the code moved out of be-host's
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
    through it, as be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`
-   does in be-host. Touches be-host,
+   does in be-host; and the stack's instance and a type module it spawns give the same trace one
+   at a time and in parallel (their spawner, the stack, then steps between rounds, so
+   be-block-type-host's type-module test can compare the whole trace, not only what it comes to).
+   be-wasm-root-host's tests then run under `sim` but those about wall time itself (a frame past
+   its deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
+   patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
+   test the native frame clock `sim` replaces; today one module runs under it
+   (`the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel`),
+   the rest native. Touches be-host,
    the new crates, be-sdk-root-testing.
 
 10. **be-root under the test host.**
-    Depends on: step 9; plans/host_as_platform_adapter.md step 4b.
+    Depends on: step 9; plans/host_as_platform_adapter.md step 4.
     The test host answers what be-root asks of `be3:root`, as be-host does natively without a
     block stack of its own: fonts, statistics, the lock, the clipboard, `open-page`, the settings
     it applies. `HostTest` starts either host, and crates/be-host-tests gains a group that runs on
@@ -259,3 +226,10 @@ test (Rust, in process)
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,
     guides.
+
+14. **A paced app on a real device.**
+    A test on lavapipe in which an app, stepped in rounds, awaits an async pipeline and a buffer map
+    across its steps, and whose trace and presented frames are the same one at a time and in
+    parallel and over a few seeds; and a root loaded before `Root::paced` (as be-host loads it)
+    whose own GPU is paced on that device. Done when: it passes 40 runs. Touches be-wasm-host or
+    be-wasm-root-host's tests, be-sim.

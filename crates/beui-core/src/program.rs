@@ -117,6 +117,14 @@ pub trait Program: std::any::Any {
         None
     }
 
+    /// What is under `at`, in the main window's points, of what the program composites itself
+    /// rather than drawing in its document (be-host under a root: the topmost of the root's
+    /// layers there and its placers), as drive's `hit` says it: `None` leaves `hit` to the
+    /// document.
+    fn hit(&self, _at: beui_types::Pos2) -> Option<String> {
+        None
+    }
+
     fn drawing(&self) -> bool {
         false
     }

@@ -4,8 +4,12 @@ load("@root//buck/tools:defs.bzl", "worker_properties")
 
 # How long a test may run before crates/be-tool-run-test stops it. A test that
 # hangs would otherwise hold its worker until the build server gives up on it,
-# and every later run of the same action would wait on that one.
-TEST_TIME_LIMIT = "20m"
+# and every later run of the same action would wait on that one. An action is a
+# whole group of host tests (crates/be-host-tests/apps.bzl), whose slowest took
+# under 3 minutes on a loaded build server, so a hung group gives up its slot in
+# 5. A thorough test (THOROUGH) is costly by nature and has longer.
+TEST_TIME_LIMIT = "5m"
+THOROUGH_TIME_LIMIT = "20m"
 
 # The accepted paintings, by path from the root, whose tests run a second time
 # (_again) even when they paint what the checkout holds: ./scripts/ci on a pull
@@ -220,7 +224,7 @@ def _be_test_impl(ctx: AnalysisContext) -> list[Provider]:
     launcher = cmd_args(
         ctx.attrs._launcher[RunInfo],
         ["--library-path", library_path] if library_path != None else [],
-        [] if ctx.attrs.local else ["--time-limit", TEST_TIME_LIMIT],
+        [] if ctx.attrs.local else ["--time-limit", THOROUGH_TIME_LIMIT if THOROUGH in ctx.attrs.labels else TEST_TIME_LIMIT],
         ["--one-test"] if ctx.attrs.libtest else [],
     )
     fields = dict(

@@ -15,6 +15,7 @@ FAMILIES = [
     "be-root",
     "be-sdk",
     "be-server",
+    "be-sim",
     "be-tool",
     "be-type",
     "be-wasm",
@@ -53,6 +54,8 @@ LAYERS = {
     "be-root": ["be-root", "be-sdk", "beui", "be-lib", "be-wasm"],
     "be-sdk": ["be-sdk", "be-block", "be-type", "beui", "be-lib", "be-wasm"],
     "be-server": ["be-server", "be-block", "be-lib", "be-wasm"],
+    # The deterministic test host: it steps guests, which it reaches through be-wasm.
+    "be-sim": ["be-sim", "be-lib", "be-wasm"],
     "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "logicgame", "tabletop"],
     # The guest ABI and running wasm guests: the base, under be-lib.
     "be-wasm": ["be-wasm"],

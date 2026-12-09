@@ -16,6 +16,10 @@ use be_wasm_sandbox_host::{Loader, Server};
 
 use crate::{Core, Inline, Password, Progress};
 
+/// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
+/// frame's bound does not depend on how fast the machine runs it.
+const SIM_ROUNDS: usize = 10_000;
+
 /// The root guest, run inline on the thread that holds it. Dropping it stops the root and every
 /// instance it spawned.
 pub struct Root {
@@ -27,6 +31,8 @@ pub struct Root {
     own: BTreeMap<u32, PresentedTexture>,
     /// How long the last frame waited on what the root waits on (`frame`).
     waited: Duration,
+    /// The rounds the instances it spawns step in, under `sim` (`paced`); none natively.
+    pacer: Option<Arc<dyn be_wasm_guest_host::thread::Pacer>>,
 }
 
 impl Inline for App {
@@ -120,6 +126,7 @@ impl Root {
             bell,
             own: BTreeMap::new(),
             waited: Duration::ZERO,
+            pacer: None,
         })
     }
 
@@ -171,6 +178,19 @@ impl Root {
     /// directory, the network and the sandbox for its type modules): nothing unless set.
     pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
         self.core.sandbox.set_capabilities(capabilities);
+        self
+    }
+
+    /// Runs the root under `sim` (plans/a_deterministic_test_host.md, The root under rounds): the
+    /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
+    /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
+    /// whenever that is on the wall clock; and a frame nothing can answer fails, naming what the
+    /// root waits on, as does one that runs past `SIM_ROUNDS`. The root's own gpu is paced as its
+    /// instances' are (`be_wasm_host::App::pace`). Only tests ask for it.
+    pub fn paced(mut self, pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>) -> Self {
+        // The root was loaded before it was paced, outside the pacer's threads.
+        self.core.guest.pace();
+        self.pacer = Some(pacer);
         self
     }
 
@@ -283,6 +303,23 @@ impl Root {
     ) {
         let answered = self.core.show_statistics(performance, memory, memory_file);
         if answered {
+            self.bell.ring();
+        }
+    }
+
+    /// Shows the root what the editors the host opened asked to close (`host.closing`), in
+    /// place of what it showed. If the root waits on it and it changed, it is stepped for it.
+    pub fn show_closing(&mut self, shown: be_wasm_root_api::Closing) {
+        if self.core.show_closing(shown) {
+            self.bell.ring();
+        }
+    }
+
+    /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
+    /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
+    /// on it, it is stepped for it.
+    pub fn ask_close(&mut self) {
+        if self.core.ask_close() {
             self.bell.ring();
         }
     }
@@ -540,7 +577,16 @@ impl Root {
     /// Sends the app the root spawned as `instance` `frames` through the root
     /// (`host.forwarded`). If the root waited for them, it is stepped for them.
     pub fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
-        if self.core.relay(instance, frames) {
+        if self.core.relay(instance, frames, None) {
+            self.bell.ring();
+        }
+    }
+
+    /// Tells the root that the editors in the app it spawned as `instance` broke the app
+    /// protocol, for `why` (`host.forwarded`'s `broke`): it stops the app. If the root waited for
+    /// what its host relays, it is stepped for it.
+    pub fn relay_broken(&mut self, instance: u64, why: String) {
+        if self.core.relay(instance, Vec::new(), Some(why)) {
             self.bell.ring();
         }
     }
@@ -613,6 +659,12 @@ impl Root {
     /// app: what `drive frames` counts for each.
     pub fn take_app_steps(&mut self) -> Vec<(String, u64, Duration)> {
         self.core.take_app_steps()
+    }
+
+    /// The awaited ops open between the root, its host and the instances it spawned
+    /// (`Core::awaited`).
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.core.awaited(held)
     }
 
     /// Why the apps the root spawned have something in flight, if they do
@@ -731,6 +783,11 @@ impl Root {
     /// root itself as long as it takes, up to its patience past the deadline. A root that
     /// trapped, panicked or took longer says why, and draws nothing again.
     pub fn frame(&mut self, request: FrameRequest, deadline: Instant) -> Result<FrameDone, String> {
+        if let Some(pacer) = self.pacer.clone() {
+            return be_wasm_guest_host::thread::paced(Arc::clone(&pacer), || {
+                self.frame_in_rounds(&*pacer, request)
+            });
+        }
         self.core.begin(request, deadline)?;
         self.waited = Duration::ZERO;
         loop {
@@ -753,6 +810,56 @@ impl Root {
                     self.waited += waiting.elapsed();
                 }
                 // Natively the frame thread is the root's alone: it never yields.
+                Progress::Yielded => {}
+            }
+        }
+    }
+
+    /// A frame under `sim` (`paced`): the root steps until it waits on its instances, which then
+    /// step a round, and so on. Once a round runs nothing and none is left to run, the frame's
+    /// deadline passes, as nothing more could arrive before it; once that too leaves the root
+    /// waiting, nothing can answer it, and the frame fails naming what it waits on.
+    fn frame_in_rounds(
+        &mut self,
+        pacer: &dyn be_wasm_guest_host::thread::Pacer,
+        request: FrameRequest,
+    ) -> Result<FrameDone, String> {
+        // Its deadline passes once nothing is left to run, and its bound is a count of rounds:
+        // the wall clock never ends it, short of the root's own patience past a far deadline.
+        let far = Instant::now() + Duration::from_secs(24 * 60 * 60);
+        self.core.begin(request, far)?;
+        self.waited = Duration::ZERO;
+        let mut rounds = 0;
+        loop {
+            match self.core.advance(None) {
+                Progress::Drawn(drawn) => {
+                    self.presented();
+                    return drawn;
+                }
+                Progress::Pending { .. } => {
+                    rounds += 1;
+                    if rounds > SIM_ROUNDS {
+                        return self.core.fail_frame(format!(
+                            "the root's frame ran {SIM_ROUNDS} rounds without an answer"
+                        ));
+                    }
+                    let ran = match pacer.round() {
+                        Ok(ran) => ran,
+                        Err(why) => return self.core.fail_frame(why),
+                    };
+                    if ran {
+                        continue;
+                    }
+                    if !self.core.deadline_passed() {
+                        self.core.pass_deadline();
+                        continue;
+                    }
+                    let waits = self.core.awaited(None);
+                    let unsettled = self.core.apps_unsettled();
+                    return self.core.fail_frame(format!(
+                        "nothing in the rounds can answer the root's frame: it waits on {waits:?}, its apps {unsettled:?}"
+                    ));
+                }
                 Progress::Yielded => {}
             }
         }

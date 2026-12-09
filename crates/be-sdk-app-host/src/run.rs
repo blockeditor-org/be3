@@ -27,8 +27,6 @@ pub struct Run<A> {
     /// The app's screens as the host lays them out: its last layout, with the anchored views it
     /// closed kept until the frame that closed them is drawn (`place`, `lay_out`).
     layout: ScreenLayout,
-    /// The host asked for the app's paintings and has yet to hear them.
-    pub painting: bool,
     told: Told,
 }
 
@@ -83,7 +81,6 @@ impl<A> Run<A> {
             pacing: Pacing::default(),
             screens: Vec::new(),
             layout: ScreenLayout::default(),
-            painting: false,
             told: Told::new(preferences),
         }
     }
@@ -222,7 +219,6 @@ impl<A> Run<A> {
         self.pacing.reset();
         self.screens.clear();
         self.layout = ScreenLayout::default();
-        self.painting = false;
         self.told = Told::new(preferences);
         docks.restarted(app);
         described.grafts(&mut Graft::restarted);

@@ -35,6 +35,10 @@ pub struct StackEditors {
     /// The editor placing each editor it opened that a placer shows (`show_children`), by the
     /// root's instance and the editor.
     placers: HashMap<(u64, u64), (u64, u64)>,
+    /// How many times the session's editor closed itself (`Closing::session_closes`).
+    session_closes: u64,
+    /// The editors the shell or a placer closed, until the root closed them (`close_editor`).
+    closing: Vec<(u64, u64)>,
     /// What each editor it opened accepts of what editors ask the shell (its manifest's
     /// `accepts`), by the root's instance and the editor: a block to show, a dialog.
     accepts: HashMap<(u64, u64), Vec<be_sdk_manifest::ShellRequest>>,
@@ -304,7 +308,10 @@ impl StackEditors {
         use be_wasm_stack_api::services::guest as services;
         let free = be_wasm_stack_api::MAX_SERVICE_REQUESTS.saturating_sub(self.asking.get());
         for (id, editor, asked) in self.services.take(free) {
-            let Some(instance) = self.instance_of(editor) else {
+            let Some((instance, app)) = self.instance_of(editor).and_then(|instance| {
+                let app = self.served.get(&instance)?.app_id().to_owned();
+                Some((instance, app))
+            }) else {
                 self.services.closed(editor);
                 continue;
             };
@@ -312,19 +319,19 @@ impl StackEditors {
             asking.set(asking.get() + 1);
             be_wasm_ops::guest::spawn(async move {
                 let answer = match asked {
-                    Asked::PickFile(filter) => {
-                        Some(services::pick_file(instance, be_sdk_api::ops::encode(&filter)).await)
-                    }
-                    Asked::SaveFile(file) => {
-                        Some(services::save_file(instance, be_sdk_api::ops::encode(&file)).await)
-                    }
+                    Asked::PickFile(filter) => Some(
+                        services::pick_file(instance, app, be_sdk_api::ops::encode(&filter)).await,
+                    ),
+                    Asked::SaveFile(file) => Some(
+                        services::save_file(instance, app, be_sdk_api::ops::encode(&file)).await,
+                    ),
                     Asked::OpenLink(url) => {
-                        let _ = services::open_link(instance, url).await;
+                        let _ = services::open_link(instance, app, url).await;
                         None
                     }
                     Asked::Copy(items) => {
                         let items = items.iter().map(be_sdk_api::ops::encode).collect();
-                        let _ = services::copy(instance, items).await;
+                        let _ = services::copy(instance, app, items).await;
                         None
                     }
                 };
@@ -494,6 +501,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             forwarded.close(EditorInstanceId(editor));
         }
         self.services.closed(EditorInstanceId(editor));
+        self.closing.retain(|key| *key != (instance, editor));
         if let Some(block) = self.opened.remove(&(instance, editor)) {
             self.reveals.closed(block);
             // What its editor simulated it at goes with the last that shows it, as be-host's
@@ -506,6 +514,8 @@ impl be_host_stack::instance::Editors for StackEditors {
     }
 
     fn let_go(&mut self, instance: u64) {
+        // What it was asked to close goes with it.
+        self.closing.retain(|(of, _)| *of != instance);
         if let Some(forwarded) = self.served.get(&instance) {
             let app = forwarded.app_id().to_owned();
             let editors: Vec<u64> = self
@@ -535,13 +545,19 @@ impl be_host_stack::instance::Editors for StackEditors {
             return;
         };
         match forwarded.receive(frames) {
-            Ok(frames) => self.relayed.push(RelayedFrames { instance, frames }),
-            // It broke the app protocol: its editors are served no more.
+            Ok(frames) => self.relayed.push(RelayedFrames {
+                instance,
+                frames,
+                broke: None,
+            }),
+            // It broke the app protocol: its editors are served no more, and the root stops it.
             Err(why) => {
-                eprintln!(
-                    "be-host-stack: the root's instance {instance} broke the app protocol: {why}"
-                );
                 self.let_go(instance);
+                self.relayed.push(RelayedFrames {
+                    instance,
+                    frames: Vec::new(),
+                    broke: Some(why),
+                });
             }
         }
     }
@@ -604,6 +620,21 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn headless_failed(&mut self, key: u64, why: String) {
         eprintln!("be-host-stack: the host component {key} failed: {why}");
         self.headless.failed(key);
+    }
+
+    fn closing(&self) -> be_wasm_stack_api::Closing {
+        be_wasm_stack_api::Closing {
+            generation: 0,
+            session_closes: self.session_closes,
+            editors: self
+                .closing
+                .iter()
+                .map(|(instance, editor)| be_wasm_stack_api::OpenedIn {
+                    instance: *instance,
+                    editor: *editor,
+                })
+                .collect(),
+        }
     }
 
     fn kept_hosting(&self) -> Vec<be_wasm_stack_api::HostedBlock> {
@@ -773,10 +804,11 @@ impl be_host_stack::instance::Editors for StackEditors {
                 relayed.push(RelayedFrames {
                     instance,
                     frames: forwarded.step(),
+                    broke: None,
                 });
             }
         }
-        relayed.retain(|app| !app.frames.is_empty());
+        relayed.retain(|app| !app.frames.is_empty() || app.broke.is_some());
         relayed
     }
 }
@@ -922,6 +954,37 @@ impl RaisedTargets for Acting<'_> {
         let mut transfers = std::mem::take(&mut self.editors.transfers);
         transfers.queue(self, block, command);
         self.editors.transfers = transfers;
+    }
+
+    fn is_shell(&self, editor: (u64, u64)) -> bool {
+        self.editors.shell(self.showing) == Some(editor)
+    }
+
+    fn close_session(&mut self) {
+        self.editors.session_closes += 1;
+    }
+
+    fn close_placed(&mut self, from: (u64, u64), block: Uuid) -> bool {
+        let editors = &mut *self.editors;
+        let shell = editors.shell(self.showing);
+        let closed = crate::placing::closed_by(
+            from,
+            shell,
+            &block,
+            // One already closing is passed over, so a second close of a block shown twice
+            // closes its other editor.
+            editors
+                .opened
+                .iter()
+                .filter(|(key, _)| !editors.closing.contains(key))
+                .map(|(key, shown)| (*key, *shown)),
+            |key| editors.placers.get(key).copied(),
+        );
+        let Some(closed) = closed else {
+            return false;
+        };
+        editors.closing.push(closed);
+        true
     }
 
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {

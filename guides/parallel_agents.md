@@ -57,20 +57,21 @@ in larger numbers.
 
 ## Changing course
 
-A message to a session that is mid-turn may wait until the turn ends, and for a builder
-that is the end of its task. So:
+A builder's turn lasts its whole task, and a message sent with `priority: "next"` or
+`"later"` (or none) waits for that turn to end, so it arrives after the builder has reported
+and moved on, crossing its report. So:
 
-- Don't message a builder that is still working. Write a change of plan for its task into
-  the state file, and send it with the answer to its report, as a review fix or its next
-  task.
+- Send every message to a builder with `send_message` and `priority: "now"`. It interrupts the
+  turn at its next checkpoint, and the builder reads it and carries on with the message folded
+  in; nothing it did is lost.
+- Say in the message what the builder should do with work in progress: finish the current
+  step first, or switch now. Review fixes for an earlier branch say which branch they go on.
 - Settle open design questions before handing out a task, or make the question the task.
   Most changes of course come from a vague task message.
 - If a running task must stop (it builds on a decision just reversed, or duplicates another
   task), call `interrupt_session`, archive the session, and start a fresh builder on its
   branch, saying what the old one was doing. Only what it pushed survives: archiving drops its
   VM.
-- Interrupt only for what can't wait for the turn to end, such as a build server outage or
-  a usage limit; `send_message` with `priority: "now"` interrupts the current turn.
 
 ## Review
 

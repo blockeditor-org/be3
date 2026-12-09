@@ -11,6 +11,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
 use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::WindowId;
+use be_lib_ui_types::input::Modifiers;
 use serde::{Deserialize, Serialize};
 
 /// A layer's identity, stable across frames while it shows the same thing, so damage can tell
@@ -203,6 +204,10 @@ pub struct LayerInput {
     pub focuses: bool,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
+    /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
+    /// layer it places (the desktop's Super+drag over a window's content): the app's
+    /// `frame-report.claims`.
+    pub claims: Vec<(Modifiers, Rect)>,
 }
 
 impl Default for LayerInput {
@@ -213,6 +218,7 @@ impl Default for LayerInput {
             captures: false,
             focuses: true,
             placer: None,
+            claims: Vec::new(),
         }
     }
 }
@@ -295,6 +301,32 @@ pub struct WindowLayers {
 }
 
 impl WindowLayers {
+    /// The layer a pointer at `at`, in the window's points, lands on, then each layer that
+    /// placed it, innermost first: the topmost shown layer that takes `at`, or the placer of a
+    /// layer over it that captures presses (`HitTest::hit`). A placer met twice ends the walk.
+    pub fn placed_at(&self, at: Pos2) -> Vec<&Layer> {
+        let mut hit = None;
+        for layer in self.layers.iter().rev().filter(|layer| layer.shown) {
+            if layer.takes(at) {
+                hit = Some(layer.id);
+                break;
+            }
+            if layer.input.captures {
+                hit = layer.input.placer;
+                break;
+            }
+        }
+        let mut placed: Vec<&Layer> = Vec::new();
+        while let Some(layer) = hit.and_then(|id| self.layer(id)) {
+            if placed.iter().any(|held| held.id == layer.id) {
+                break;
+            }
+            placed.push(layer);
+            hit = layer.input.placer;
+        }
+        placed
+    }
+
     pub fn layer(&self, id: LayerId) -> Option<&Layer> {
         self.layers.iter().find(|layer| layer.id == id)
     }
@@ -376,18 +408,7 @@ impl HitTest for WindowLayers {
     type Target = LayerId;
 
     fn hit(&self, at: Pos2) -> Option<LayerId> {
-        for layer in self.layers.iter().rev() {
-            if !layer.shown {
-                continue;
-            }
-            if layer.takes(at) {
-                return Some(layer.id);
-            }
-            if layer.input.captures {
-                return layer.input.placer;
-            }
-        }
-        None
+        self.placed_at(at).first().map(|layer| layer.id)
     }
 
     fn local(&self, target: LayerId, at: Pos2) -> Option<Pos2> {
@@ -403,6 +424,18 @@ impl HitTest for WindowLayers {
             layer
                 .local(at)
                 .is_some_and(|local| layer.input.gestures.contains(local))
+        })
+    }
+
+    fn claims(&self, target: LayerId, at: Pos2, held: Modifiers) -> bool {
+        self.layer(target).is_some_and(|layer| {
+            layer.local(at).is_some_and(|local| {
+                layer
+                    .input
+                    .claims
+                    .iter()
+                    .any(|(modifiers, rect)| held.holds(*modifiers) && rect.contains(local))
+            })
         })
     }
 

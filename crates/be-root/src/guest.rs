@@ -21,9 +21,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand,
-    CoreSecret, CoreView, CoreWait, DiscardReason, DisplayQuestion, FrameDone, FrameRequest,
-    HostCommand, HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState,
-    MemberRole, MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
+    CoreSecret, CoreView, CoreWait, DisplayQuestion, FrameDone, FrameRequest, HostCommand,
+    HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState, MemberRole,
+    MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
     PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
     ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
     WindowSize, frames, host::guest as host, input, paintings, stack_state,
@@ -124,6 +124,15 @@ struct Root {
     onboarding: Rc<RefCell<Option<Onboarding>>>,
     /// The core's view its accounts show, while they show.
     onboarding_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    /// How many changes deleting this device's copy of the blocks would lose, as the stack the
+    /// root reaches says (`saving.losing`), which the onboarding's failure card shows.
+    onboarding_losing: Rc<Cell<Option<Signal<u32>>>>,
+    /// Whether closing the host waits for the person to discard the changes not saved yet
+    /// (`ask_close`).
+    close_discards: Rc<Cell<bool>>,
+    /// Whether its menu's Close was picked since its last frame, which asks to close
+    /// (`ask_close`).
+    close_wanted: Rc<Cell<bool>>,
     /// The secret its onboarding shows (the recovery phrase, a pairing code), and whether it
     /// waits for one, while it shows.
     onboarding_secret: Rc<Cell<Option<(Signal<Option<Held>>, Signal<bool>)>>>,
@@ -314,6 +323,15 @@ enum Closed {
     Invite,
 }
 
+/// What discarding the changes not saved to this device yet would be for, which the root asks
+/// the person to confirm: switching organizations, as the stack waits to
+/// (`core-view.switch-discards`), or closing the host, as the root asks itself (`ask_close`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DiscardReason {
+    SwitchOrganization,
+    Close,
+}
+
 /// A question of the host's that the root asks in its dialog's place while the host asks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostAsks {
@@ -414,6 +432,7 @@ impl Root {
                 unsaved: false,
                 saves: 0,
                 unsent: 0,
+                losing: 0,
                 sync: SyncState::Saved,
             })),
             shown: Rc::default(),
@@ -427,6 +446,9 @@ impl Root {
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
+            onboarding_losing: Rc::default(),
+            close_discards: Rc::default(),
+            close_wanted: Rc::default(),
             onboarding_secret: Rc::default(),
             onboarding_answer: Rc::default(),
             pairing_dismissed: Rc::default(),
@@ -597,6 +619,7 @@ impl Root {
                     unsaved: false,
                     saves: 0,
                     unsent: 0,
+                    losing: 0,
                     sync: SyncState::Saved,
                 });
                 saved.set(Some(saving));
@@ -656,11 +679,20 @@ impl Root {
         // through the host, which writes them itself, it hands none.
         let guest = self.clone();
         be_sdk_root::stack::relay_lifecycle();
+        // The session's editor closing itself closes the host, as the root's own Close does,
+        // and an editor the shell or a placer closed goes from its place.
+        let closes = self.clone();
+        let lets_go = self.clone();
+        be_sdk_root::stack::relay_closing(
+            move || closes.ask_close(),
+            move |instance, editor| lets_go.let_go_of_editor(instance, editor),
+        );
         be_sdk_root::stack::relay_settings_writes(move |why| {
             guest.toast_failure("Settings were not saved", &why)
         });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
         be_wasm_ops::guest::spawn(self.clone().hear_saving());
+        be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
         Ok(())
@@ -733,12 +765,48 @@ impl Root {
             seen = saving.generation;
             *self.saving_now.borrow_mut() = saving.clone();
             self.menus_show(None, Some(&saving));
+            if let (Some(onboarding), Some(losing)) = (
+                &mut *self.onboarding.borrow_mut(),
+                self.onboarding_losing.get(),
+            ) {
+                onboarding.surface.enter(|| losing.set(saving.losing));
+            }
             if let (Some(surface), Some(shown)) =
                 (&mut *self.toasts.borrow_mut(), self.saving.get())
             {
                 surface.enter(|| shown.set(saving));
             }
         }
+    }
+
+    /// Asks the person about closing each time the host is asked to close (`host.close-asked`),
+    /// until the host stops answering.
+    async fn hear_close(self) {
+        let mut seen = 0;
+        while let Ok(asked) = host::close_asked(seen).await {
+            seen = asked;
+            self.ask_close();
+        }
+    }
+
+    /// Closes the host once the person no longer needs asking: at once if every change is saved
+    /// to the stack the root reaches (`saving`), else once they discard the rest
+    /// (`close_discards`), as be-host's own UI asks before it closes.
+    fn ask_close(&self) {
+        let root = self.clone();
+        be_wasm_ops::guest::spawn(async move {
+            let unsaved = be_sdk_root::stack::reach()
+                .saving(0)
+                .await
+                .is_ok_and(|saving| saving.unsaved);
+            match unsaved {
+                true => {
+                    root.close_discards.set(true);
+                    root.waker.wake();
+                }
+                false => ask_host(HostCommand::Close),
+            }
+        });
     }
 
     /// Keeps whether its host asks to keep display settings as each change of it comes, for
@@ -838,6 +906,7 @@ impl Root {
         if !choosing {
             self.onboarding_shown.set(None);
             self.onboarding_secret.set(None);
+            self.onboarding_losing.set(None);
             let gone = self.onboarding.borrow_mut().take();
             if let Some(gone) = gone {
                 gone.closing.close();
@@ -851,6 +920,8 @@ impl Root {
         };
         let core = self.core.borrow().clone();
         let shown = Rc::clone(&self.onboarding_shown);
+        let losing_shown = Rc::clone(&self.onboarding_losing);
+        let losing_now = self.saving_now.borrow().losing;
         let wanted = Rc::clone(&self.wanted);
         let waker = self.waker.clone();
         let wakes = self.waker.clone();
@@ -867,6 +938,8 @@ impl Root {
             move || {
                 let core = create_signal(core);
                 shown.set(Some(core));
+                let losing = create_signal(losing_now);
+                losing_shown.set(Some(losing));
                 let want = Callback::new(move |asking: Asking| {
                     *wanted.borrow_mut() = Some(asking);
                     wakes.wake();
@@ -877,6 +950,7 @@ impl Root {
                     <Root>
                         <Onboarding
                             core={core}
+                            losing={losing}
                             want={want}
                             secret={secret}
                             pending={pending}
@@ -1137,6 +1211,9 @@ impl Root {
             .as_ref()
             .is_some_and(|dialog| dialog.signs_in);
         let wanted = self.wanted.borrow_mut().take();
+        if self.close_wanted.take() {
+            self.ask_close();
+        }
         let open_host = self
             .dialog
             .borrow()
@@ -1148,7 +1225,11 @@ impl Root {
             (
                 core.stack.reauthenticating.is_some(),
                 core.stack.signing_in.is_some(),
-                core.discarding.clone(),
+                match (self.close_discards.get(), core.stack.switch_discards) {
+                    (true, _) => Some(DiscardReason::Close),
+                    (false, true) => Some(DiscardReason::SwitchOrganization),
+                    (false, false) => None,
+                },
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),
                 core.stack
                     .pairing
@@ -1185,7 +1266,16 @@ impl Root {
                     self.answer_display(round, false);
                 }
             }
-            Some(Closed::Confirmed) => ask_host(HostCommand::ConfirmDiscard),
+            Some(Closed::Confirmed) => match open_host {
+                Some(HostAsks::Discard(DiscardReason::Close)) => {
+                    self.close_discards.set(false);
+                    ask_host(HostCommand::Close);
+                }
+                Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
+                    ask_core(CoreCommand::ConfirmDiscard)
+                }
+                _ => {}
+            },
             Some(Closed::Added | Closed::Invite) | None => {}
         }
         // Escape or a press on the scrim closes it, which for the question reverts at once.
@@ -1256,7 +1346,10 @@ impl Root {
         // account for the accounts, as be-host's own dialogs do.
         if closing && !replaced && !withdrawn && !matches!(closed, Some(Closed::Confirmed)) {
             match open_host {
-                Some(HostAsks::Discard(_)) => ask_host(HostCommand::CancelDiscard),
+                Some(HostAsks::Discard(DiscardReason::Close)) => self.close_discards.set(false),
+                Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
+                    ask_core(CoreCommand::CancelDiscard)
+                }
                 Some(HostAsks::Leave(_)) => ask_core(CoreCommand::CancelLeave),
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),

@@ -273,6 +273,7 @@ impl Intercepting {
                     input: Input::Modifiers(still),
                     time,
                     modifiers: now,
+                    over: None,
                 });
             }
         }

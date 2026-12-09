@@ -225,6 +225,21 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   #editor.loading`, and then passed alone and in its group. Done when: what was still arriving is
   found and waited on, and the test passes 100 runs of
   `stress --group shared-base-2`.
+- **`a_deleted_database_row_is_no_longer_found`** (crates/be-host-stack). It failed a verify in
+  December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
+  or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
+  200 runs.
+- **`a_block_added_to_my_files_from_a_slow_server_stays_in_it`** (crates/be-host-tests). It
+  timed out in a full host run in December 2026 waiting for an edit to be numbered, and passed
+  on a rerun. Done when: it passes 100 stressed runs, or runs on the test host.
+- **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
+  (crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
+  painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
+  painting, and apart again on the second run. Done when: what places it a pixel differently
+  is found and the paintings hold over 100 runs.
+- **`a_device_restarted_offline_catches_up_once_it_reconnects`** (crates/be-host-tests). It timed
+  out in a verify in December 2026 with one edit waiting to be sent (unsealed, holding the lease),
+  and passed alone. Done when: it runs on the test host with step 8's server.
 
 ## 61. Ops, awaited and standing
 
@@ -235,6 +250,11 @@ Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be
   `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
   its package, so two packages' same-named interfaces both match. Done when: both refused or
   keyed by package, as the macro does.
+- The test that every relayed method is in the shared table (be-host-base's list) finds bindgen
+  worlds by a hard-coded list of package prefixes (`be3:sandbox/`, `be3:capabilities/net#`,
+  `be3:capabilities/timers#`), so a new bindgen world relayed on a channel would default to
+  awaited unnoticed, and a standing method of it would hold be-host busy as "method 0x…". Done
+  when: the test lists every bindgen world whose WIT is not `local` from the worlds themselves.
 
 ## 62. The frame clock under granted instances
 
@@ -258,15 +278,30 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
   and an active one keeps its occluders' cut-outs, which `layers` silently undid before. Done when:
   such a test.
 - In `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`, the inner canvas's
-  style pill (`#infinite-canvas.selection-bar`) sits behind its tool bar in frame 0, where the own
-  UI drew it above: the canvas's ToolBar `measure(pill)` flips between Some and None while its bar
-  is a joined dock's window (be-sdk-beui's `DockedTabBody` portal), and whichever comes last sets
-  the offset. Done when: the measurement holds steady (likely beui-core dropping a portalled node's
-  placement in another window's layout pass) and the painting shows the pill above the bar.
+  ToolBar `measure(pill)` reads none for one effect run when the outer canvas's dock windows close
+  in the same app's document, which be-app-infinite-canvas's `toolbar.rs` guards by keeping the
+  last size while open. The root keeps asking the inner's tabs throughout (logged), so the cause is
+  in beui's layout of a document whose other windows close in the same frame. Done when: fixed
+  there, the guard deleted, and a test closes one `DockedTabs`' windows while another's stay
+  placed.
+- `Embedded::dismissing` loses an editor only on `HandlesDismiss(false)`. Done when: pruned as the
+  editor closes, as the other per-editor maps are.
+- be-lib-layers' `WindowLayers::placed_at` builds a `Vec` of every placer on each pointer move,
+  where `hit` takes only the first. Done when: an allocation-free `topmost(at)` for `hit` and a
+  `placers(id)` iterator for drive's `hit` and `over`.
+- A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
+  change only at its next press, release or wheel, in be-lib-input-router as in be-host's
+  `Replay`. Done when: decided, and held pointer moves restate too if so.
+- drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
+  weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
+- With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
+  paints the image dialog at the picker card's earlier height after the card grows, though its
+  tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
+  resize, and the test runs under the root (plans/host_as_platform_adapter.md step 14).
 
 ## 64. The stack's state across the root
 
-Left from plans/host_as_platform_adapter.md's step 4a (be-sdk-root's `stack.rs`, be-host's `root.rs`):
+Left from what plans/host_as_platform_adapter.md's step 4 landed before the switch (be-sdk-root's `stack.rs`, be-host's `root.rs`):
 - `reach_through` tells a newly reached instance `Lifecycle::Hurried` from a task of its own, which
   can land after an `Unhurried` `relay_lifecycle` relayed meanwhile, leaving the instance hurried.
   Done when: both are sent from one task, in order, with a test.
@@ -294,3 +329,39 @@ be-host-stack):
   until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
 - `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
   awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
+
+## 66. Closing through the root
+
+Left from plans/host_as_platform_adapter.md's step 4a (closing, be-host's `closing.rs`, the
+stack's `closing`):
+- Under the root, `ask_close` counts the stack's instance's `saving.unsaved` with no flush, so an
+  edit still on its way from an editor to the instance, or newer than the last count, is missed.
+  Done when: forwarded edits reach the instance before the count (ordered or drained), with step 4.
+- In a login session with programs open, a close logs out without asking about unsaved changes
+  (power's `exit()` skips the question), where one with no programs asks. Done when: both ask.
+- beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
+  borrowed as it fires. Done when: it prevents the unload then.
+- be-host's own UI picks the editor a close targets with `may_close`, beside
+  `placing::closed_by`. Done when: one rule, or with step 16.
+- No host test closes through drive with a root running and something unsaved. Done when: one
+  answers the root's discard question and sees be-host exit.
+- `Root::stop_instance` is only used by a test: an end-to-end test of `relay_broken` needs the
+  testing root to have the host open an editor. Done when: such a fixture, and `stop_instance` gone.
+
+## 67. Rounds
+
+Left from plans/a_deterministic_test_host.md's steps on rounds and the root under them (be-sim,
+be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
+- The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
+  an instance the root spawns from one of them runs unpaced. Done when: every call into the root
+  under `sim` is paced, with a test.
+- `Rounds::round() -> usize` and `Pacer::round() -> Result<bool, String>` share a name and mean
+  different things. Done when: one is renamed (the trait's to `step_round`, say).
+- `Stepped.joined` is recorded but read by nothing. Done when: read by Seeds, or removed.
+- A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
+  the completion then lands whenever it finishes. No test reaches that path. Done when: a test
+  reaches it, and under `sim` it fails the step rather than logging.
+- be-sim's `net::Echo` serves one be-wasm-sandbox-host test and gives be-sim its dependency on
+  be-wasm-capabilities-api. Done when: it moves into that test, or goes once step 8's server
+  answers there.
+

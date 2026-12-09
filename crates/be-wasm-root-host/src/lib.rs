@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
+
 use be_wasm_root_api::{
     BlockCatalog, FoundApp, FrameDone, FrameRequest, Notice, ShownNotices, frames, host,
     host::HostStatistics, host::LockState, host::PowerAction, host::ProgramEditors,
@@ -110,6 +111,9 @@ type PasteReply = Reply<Option<Vec<u8>>, be_wasm_ops::wire::Schema>;
 struct Core<G> {
     guest: G,
     connection: Connection,
+    /// The ops the root and its host started of each other and have had no answer to, read
+    /// from the frames between them (`awaited`).
+    ops: be_wasm_ops::open::OpenOps,
     sandbox: Server,
     /// The `deadline` calls of the frame being drawn, answered once its deadline passes.
     deadlines: Vec<Reply<(), be_wasm_ops::wire::Schema>>,
@@ -188,6 +192,14 @@ struct Core<G> {
     saving: be_wasm_root_api::SavingState,
     /// The root's `host.saving` calls waiting for it to change from what they saw.
     saving_watchers: Vec<Reply<be_wasm_root_api::SavingState, be_wasm_ops::wire::Schema>>,
+    /// What the editors the host opened asked to close, which `host.closing` answers.
+    closing: be_wasm_root_api::Closing,
+    /// The root's `host.closing` calls waiting for it to change from what they saw.
+    closing_watchers: Vec<Reply<be_wasm_root_api::Closing, be_wasm_ops::wire::Schema>>,
+    /// How many times the host was asked to close, which `host.close-asked` answers.
+    close_asked: u64,
+    /// The root's `host.close-asked` calls waiting for it to change from what they saw.
+    close_watchers: Vec<Reply<u64, be_wasm_ops::wire::Schema>>,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
@@ -460,6 +472,7 @@ impl<G: Inline> Core<G> {
         let mut core = Self {
             guest,
             connection: Connection::new(Side::Host),
+            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
             sandbox,
             deadlines: Vec::new(),
             drawing: None,
@@ -528,9 +541,17 @@ impl<G: Inline> Core<G> {
                 unsaved: false,
                 saves: 0,
                 unsent: 0,
+                losing: 0,
                 sync: be_wasm_root_api::SyncState::Saved,
             },
             saving_watchers: Vec::new(),
+            closing: be_wasm_root_api::Closing {
+                generation: 1,
+                ..be_wasm_root_api::Closing::default()
+            },
+            closing_watchers: Vec::new(),
+            close_asked: 0,
+            close_watchers: Vec::new(),
             displays: be_wasm_root_api::DisplayState {
                 generation: 1,
                 asking: None,
@@ -855,6 +876,43 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.lock);
+        }
+        answered
+    }
+
+    /// Shows the root what the editors the host opened asked to close (`host.closing`), in place
+    /// of what it showed: `shown`'s generation is the host's own counting. Answers whether a
+    /// root's call waited for it.
+    fn show_closing(&mut self, shown: be_wasm_root_api::Closing) -> bool {
+        let generation = self.closing.generation;
+        if (be_wasm_root_api::Closing {
+            generation,
+            ..shown.clone()
+        }) == self.closing
+        {
+            return false;
+        }
+        self.closing = be_wasm_root_api::Closing {
+            generation: generation + 1,
+            ..shown
+        };
+        let watching = std::mem::take(&mut self.closing_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.closing);
+        }
+        answered
+    }
+
+    /// Tells the root the host was asked to close (`host.close-asked`), which it answers by
+    /// asking the person about unsaved changes and closing it. Answers whether a root's call
+    /// waited for it.
+    fn ask_close(&mut self) -> bool {
+        self.close_asked += 1;
+        let watching = std::mem::take(&mut self.close_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.close_asked);
         }
         answered
     }
@@ -1224,10 +1282,11 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.forwarded)
     }
 
-    /// Sends the app the root spawned as `instance` `frames`, through the root. Answers whether
-    /// the root waited for them.
-    fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>) -> bool {
-        if frames.is_empty() {
+    /// Sends the app the root spawned as `instance` `frames`, through the root, and `broke`,
+    /// why its editors broke the app protocol, for the root to stop it. Answers whether the root
+    /// waited for them.
+    fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>, broke: Option<String>) -> bool {
+        if frames.is_empty() && broke.is_none() {
             return false;
         }
         match self
@@ -1235,10 +1294,15 @@ impl<G: Inline> Core<G> {
             .iter_mut()
             .find(|relayed| relayed.instance == instance)
         {
-            Some(relayed) => relayed.frames.extend(frames),
-            None => self
-                .relaying
-                .push(be_wasm_root_api::RelayedFrames { instance, frames }),
+            Some(relayed) => {
+                relayed.frames.extend(frames);
+                relayed.broke = relayed.broke.take().or(broke);
+            }
+            None => self.relaying.push(be_wasm_root_api::RelayedFrames {
+                instance,
+                frames,
+                broke,
+            }),
         }
         let Some(reply) = self.relay_watcher.take() else {
             return false;
@@ -1322,6 +1386,24 @@ impl<G: Inline> Core<G> {
     /// the root and the host, either way (`relay`, `take_forwarded`), the root has yet to be
     /// stepped with what its sandbox's `poll` or a relay answered it, or an instance has frames
     /// to step through or a step under way (`Server::unsettled`).
+    /// The awaited ops open between the root and its host, and between the root and the
+    /// instances it spawned, each named by who it is between and its method: work one owes
+    /// another (plans/a_deterministic_test_host.md, Settled, from the executor).
+    /// `held` names a staged app a driver holds back, whose instances count as settled.
+    fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.ops
+            .awaited_names()
+            .into_iter()
+            .map(|(by, method)| match by {
+                be_wasm_ops::Side::Guest => {
+                    format!("the root awaits its host's answer to {method}")
+                }
+                be_wasm_ops::Side::Host => format!("the host awaits the root's answer to {method}"),
+            })
+            .chain(self.sandbox.awaited(held))
+            .collect()
+    }
+
     fn apps_unsettled(&self) -> Option<&'static str> {
         if !self.relaying.is_empty() {
             return Some("frames the host relayed wait for the root to take them");
@@ -1446,6 +1528,21 @@ impl<G: Inline> Core<G> {
         }
     }
 
+    /// Whether the frame being drawn passed its deadline (`pass_deadline`).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn deadline_passed(&self) -> bool {
+        self.drawing.as_ref().is_none_or(|drawing| drawing.passed)
+    }
+
+    /// Ends the frame being drawn with `why` it cannot be (`finish`), as the frame's answer.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn fail_frame(&mut self, why: String) -> Result<FrameDone, String> {
+        match self.finish(Err(why)) {
+            Progress::Drawn(drawn) => drawn,
+            _ => unreachable!("finishing a frame draws it"),
+        }
+    }
+
     /// Ends the frame being drawn with `drawn`: every `deadline` call of it answers, and a root
     /// that failed draws nothing again.
     fn finish(&mut self, drawn: Result<FrameDone, String>) -> Progress {
@@ -1485,6 +1582,9 @@ impl<G: Inline> Core<G> {
             return Ok(false);
         }
         self.unstepped = false;
+        for frame in &frames {
+            let _ = self.ops.relayed(frame);
+        }
         self.guest.deliver(frames);
         self.guest.step()?;
         self.received()?;
@@ -1496,6 +1596,7 @@ impl<G: Inline> Core<G> {
         // Every frame is zeroed, those after one that did not decode too.
         let mut frames = be_wasm_ops::ZeroedFrames(self.guest.take_outbound());
         for frame in &mut frames.0 {
+            let _ = self.ops.relayed(frame);
             let received = self.connection.receive(frame);
             // What it carried (a password) lives on only in what it was decoded into, whether
             // it decoded or not.
@@ -1604,6 +1705,22 @@ impl<G: Inline> Core<G> {
                         .position(|reply| reply.op() == op)
                     {
                         self.display_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
+                        .closing_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.closing_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
+                        .close_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.close_watchers
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
@@ -1816,6 +1933,14 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
+            host::embed::Call::Closing { seen, reply } => match seen == self.closing.generation {
+                true => self.closing_watchers.push(reply),
+                false => reply.send(&mut self.connection, &self.closing),
+            },
+            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
+                true => self.close_watchers.push(reply),
+                false => reply.send(&mut self.connection, &self.close_asked),
+            },
             host::embed::Call::Saving { seen, reply } => match seen == self.saving.generation {
                 true => self.saving_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.saving),

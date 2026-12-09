@@ -37,6 +37,11 @@ struct BrowserSignIn
   1 url
   2 code
 
+struct Closing
+  1 generation
+  2 session_closes
+  3 editors
+
 struct ContactCard
   1 name
   2 email
@@ -105,6 +110,9 @@ enum CoreCommand
   43 UseProfile
   44 NewProfile
   45 StopHosting
+  46 SwitchOrganization
+  47 ConfirmDiscard
+  48 CancelDiscard
 
 enum CoreSecret
   1 Link
@@ -140,6 +148,7 @@ struct CoreView
   25 sessions
   26 showing
   27 hosting
+  28 switch_discards
 
 enum CoreWait
   1 Account
@@ -375,6 +384,7 @@ enum Refusal
 struct RelayedFrames
   1 instance
   2 frames
+  3 broke
 
 struct RoleChange
   1 account
@@ -386,6 +396,7 @@ struct SavingState
   3 saves
   4 unsent
   5 sync
+  6 losing
 
 enum SecretCommand
   1 InviteMember
@@ -402,18 +413,22 @@ struct ServerAccount
 struct ServicesCopyArgs
   1 instance
   2 items
+  3 app
 
 struct ServicesOpenLinkArgs
   1 instance
   2 url
+  3 app
 
 struct ServicesPickFileArgs
   1 instance
   2 filter
+  3 app
 
 struct ServicesSaveFileArgs
   1 instance
   2 file
+  3 app
 
 struct SessionKind
   1 id
@@ -533,6 +548,9 @@ struct StackBlockTypesArgs
 struct StackCloseEditorArgs
   1 instance
   2 editor
+
+struct StackClosingArgs
+  1 seen
 
 struct StackCoreArgs
   1 seen
@@ -754,3 +772,4 @@ interface stack
   42 retired service_requests
   43 retired answer_service
   44 in_step
+  45 closing
