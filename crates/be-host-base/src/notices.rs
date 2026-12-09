@@ -1,6 +1,5 @@
-use std::sync::{MutexGuard, PoisonError};
-
-use std::sync::Mutex;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notice {
@@ -39,6 +38,7 @@ impl Notice {
     }
 }
 
+#[derive(Default)]
 struct Notices {
     next: u64,
     /// Counts the changes to `shown`, so a reader skips reading them again while it saw them.
@@ -49,15 +49,32 @@ struct Notices {
     dismissed: Vec<u64>,
 }
 
-static NOTICES: Mutex<Notices> = Mutex::new(Notices {
-    next: 0,
-    generation: 0,
-    shown: Vec::new(),
-    dismissed: Vec::new(),
-});
+/// Each be-host's notices, by the be-host the thread that shows or reads them works for
+/// (`crate::shell`).
+static NOTICES: Mutex<BTreeMap<u64, Notices>> = Mutex::new(BTreeMap::new());
 
-fn notices() -> MutexGuard<'static, Notices> {
-    NOTICES.lock().unwrap_or_else(PoisonError::into_inner)
+/// The notices of the be-host this thread works for, while held.
+struct Held(MutexGuard<'static, BTreeMap<u64, Notices>>, u64);
+
+impl std::ops::Deref for Held {
+    type Target = Notices;
+
+    fn deref(&self) -> &Notices {
+        &self.0[&self.1]
+    }
+}
+
+impl std::ops::DerefMut for Held {
+    fn deref_mut(&mut self) -> &mut Notices {
+        self.0.entry(self.1).or_default()
+    }
+}
+
+fn notices() -> Held {
+    let mut all = NOTICES.lock().unwrap_or_else(PoisonError::into_inner);
+    let shell = crate::shell::current();
+    all.entry(shell).or_default();
+    Held(all, shell)
 }
 
 pub fn report(message: String) {
@@ -208,9 +225,8 @@ pub fn shown() -> Vec<Notice> {
 }
 
 /// Lets go of every notice, and of the account notices dismissed here, and numbers the next
-/// from the start again: what a test, or a session of be-host (crates/be-host/src/sessions.rs),
-/// that starts a host of its own begins from, since they are one per process and outlive the
-/// stack that showed them.
+/// from the start again: what a session of be-host (crates/be-host/src/sessions.rs) begins from,
+/// since a be-host's notices outlive the stack that showed them.
 pub fn clear() {
     let mut notices = notices();
     notices.next = 0;

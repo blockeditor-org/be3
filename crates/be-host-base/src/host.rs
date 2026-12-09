@@ -13,10 +13,12 @@ use be_lib_ui_types::{FileFilter, FilePick, FileSave, SavedFile};
 
 type Waker = Box<dyn Fn() + Send + Sync>;
 
-/// Every waker installed (`install_waker`): one per host in a process, and in a test process
-/// each test's own, so none silently goes unwoken. Written only as one is installed.
-static WAKERS: RwLock<Vec<Waker>> = RwLock::new(Vec::new());
-static UNSENT_SAVES: Mutex<Vec<(SavedFile, SaveSlot)>> = Mutex::new(Vec::new());
+/// Every waker installed (`install_waker`), with the be-host that installed it
+/// (`crate::shell`): one per host in a process, and in a test process each test's own, so none
+/// silently goes unwoken. Written only as one is installed or its be-host goes.
+static WAKERS: RwLock<Vec<(u64, Waker)>> = RwLock::new(Vec::new());
+/// The saves each be-host asked for and has yet to open a dialog for, by the be-host.
+static UNSENT_SAVES: Mutex<Vec<(u64, SavedFile, SaveSlot)>> = Mutex::new(Vec::new());
 
 type Letter = (u64, Box<dyn Any + Send>);
 type Receive = Rc<dyn Fn(&mut dyn Any, Box<dyn Any + Send>)>;
@@ -48,13 +50,25 @@ thread_local! {
     static NEXT_MAILBOX: Cell<u64> = const { Cell::new(1) };
 }
 
-/// Adds `waker` to those `wake` calls: each host (or test) installs its own, and a later one
-/// does not take an earlier one's place.
+/// Adds `waker` to those `wake` calls, for the be-host this thread works for: each host (or
+/// test) installs its own, and a later one does not take an earlier one's place.
 pub fn install_waker(waker: impl Fn() + Send + Sync + 'static) {
     WAKERS
         .write()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(Box::new(waker));
+        .push((crate::shell::current(), Box::new(waker)));
+}
+
+/// Lets go of the wakers and the unsent saves of the be-host `shell`, which is gone.
+pub fn forget(shell: u64) {
+    WAKERS
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|(of, _)| *of != shell);
+    UNSENT_SAVES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|(of, ..)| *of != shell);
 }
 
 static CLOCK: OnceLock<fn() -> Instant> = OnceLock::new();
@@ -67,9 +81,14 @@ pub fn clock() -> Instant {
     CLOCK.get().map_or_else(Instant::now, |clock| clock())
 }
 
+/// Wakes the be-host this thread works for, or, from a thread that works for no other than the
+/// process's own (a worker's), every be-host, since what it did may be any one's.
 pub fn wake() {
-    for waker in WAKERS.read().unwrap_or_else(PoisonError::into_inner).iter() {
-        waker();
+    let shell = crate::shell::current();
+    for (of, waker) in WAKERS.read().unwrap_or_else(PoisonError::into_inner).iter() {
+        if shell == crate::shell::PROCESS || *of == shell {
+            waker();
+        }
     }
 }
 
@@ -421,8 +440,18 @@ pub fn finish() -> Output {
     with(|host| std::mem::take(&mut host.output))
 }
 
+/// The saves the be-host this thread works for asked for, which it opens dialogs for.
 pub fn take_unsent_saves() -> Vec<(SavedFile, SaveSlot)> {
-    std::mem::take(&mut *UNSENT_SAVES.lock().unwrap_or_else(PoisonError::into_inner))
+    let shell = crate::shell::current();
+    let mut unsent = UNSENT_SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+    let (theirs, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *unsent)
+        .into_iter()
+        .partition(|(of, ..)| *of == shell);
+    *unsent = others;
+    theirs
+        .into_iter()
+        .map(|(_, file, slot)| (file, slot))
+        .collect()
 }
 
 pub fn changed() {
@@ -541,7 +570,7 @@ pub fn save_file(file: SavedFile, deliver: impl FnOnce(FileSave) + Send + 'stati
     UNSENT_SAVES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push((file, Box::new(deliver)));
+        .push((crate::shell::current(), file, Box::new(deliver)));
     wake();
 }
 

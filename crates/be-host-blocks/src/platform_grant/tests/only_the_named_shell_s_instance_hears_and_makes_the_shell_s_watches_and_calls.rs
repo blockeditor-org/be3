@@ -9,7 +9,7 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
         return;
     }
     let screen = be_sdk_app_host::published::watching(be_sdk_api::ScreenInputWatch::OPEN).unwrap();
-    let _naming = naming_the_shell();
+    naming_the_shell();
     let root = fresh_root();
     let (shell, other) = (1, 2);
     let mut ends = Ends::granted_as("be3:desktop", &desktop(), root, shell);

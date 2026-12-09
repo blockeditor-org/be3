@@ -947,7 +947,11 @@ impl HostCore {
             .ok_or_else(|| io::Error::other("application-data directory is unavailable"))?;
         std::fs::create_dir_all(&data_dir)?;
         panic_guard::report_in(&data_dir);
-        be_host_runtime::cache_code_in(data_dir.join("code-cache"));
+        // V8's code cache is the process's: only its own be-host keeps it, not one a test runs
+        // beside it (`be_host_base::shell`).
+        if be_host_base::shell::current() == be_host_base::shell::PROCESS {
+            be_host_runtime::cache_code_in(data_dir.join("code-cache"));
+        }
         let host_state = HostStateStore::open(data_dir.join(host_state::HOST_STATE_FILE))?;
         let accounts = AccountStore::open(data_dir.join(host_state::ACCOUNTS_FILE))?;
         let mut core = Self::with_state(host_state, accounts)?;

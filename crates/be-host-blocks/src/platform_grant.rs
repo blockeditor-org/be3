@@ -29,8 +29,9 @@ struct Shell {
     can_be: bool,
 }
 
-/// A granted instance, by the root that spawned it and its handle there.
-type Granted = (u64, u64);
+/// A granted instance, by the be-host whose root spawned it (`be_host_base::shell`), the root
+/// and its handle there: the instances of be-hosts in one process are apart.
+type Granted = (u64, u64, u64);
 
 static SHELLS: Mutex<Option<HashMap<Granted, Shell>>> = Mutex::new(None);
 
@@ -48,7 +49,7 @@ fn with_shells<R>(act: impl FnOnce(&mut HashMap<Granted, Shell>) -> R) -> R {
 /// whichever root spawned it, loses them: its shell-only calls not taken yet are dropped now, and
 /// it is asked for a step to end the shell-only watches it holds.
 pub fn set_shell(root: u64, instance: Option<u64>) {
-    name_shell(instance.map(|instance| (root, instance)));
+    name_shell(instance.map(|instance| (be_host_base::shell::current(), root, instance)));
 }
 
 /// Clears the shell: no root runs, or the one that named it stopped.
@@ -56,11 +57,13 @@ pub fn clear_shell() {
     name_shell(None);
 }
 
+/// Names `named` the session's shell among the instances of the be-host this thread works for.
 fn name_shell(named: Option<Granted>) {
+    let host = be_host_base::shell::current();
     let (steps, lost) = with_shells(|shells| {
         let mut steps = Vec::new();
         let mut lost = Vec::new();
-        for (key, shell) in shells.iter() {
+        for (key, shell) in shells.iter().filter(|((of, ..), _)| *of == host) {
             let is = Some(*key) == named && shell.can_be;
             if shell.flag.swap(is, Ordering::SeqCst) == is {
                 continue;
@@ -104,7 +107,7 @@ pub fn grant(
         return Err(format!("this host offers nothing of {extension}"));
     }
     let can_be = crate::published::can_be_shell(app);
-    let key = (root, instance);
+    let key = (be_host_base::shell::current(), root, instance);
     let shell = with_shells(|shells| {
         let held = shells.entry(key).or_insert_with(|| Shell {
             flag: Arc::new(AtomicBool::new(false)),

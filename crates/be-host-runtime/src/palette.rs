@@ -2,14 +2,14 @@
 //! (`open-block.host-palette`), the palettes apps ask it to open (`shell-message.open-palette`), each
 //! view's actions and running one.
 
-use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::{Cell, RefCell};
 
 use be_sdk_api::{DescribedAction, EditorInstanceId, PaletteMode, ViewId};
 
-static DRAWS_PALETTE: AtomicBool = AtomicBool::new(false);
-
 thread_local! {
+    /// Whether the host whose runtime runs on this thread draws the palette, as its runtime's
+    /// state is the thread's.
+    static DRAWS_PALETTE: Cell<bool> = const { Cell::new(false) };
     static ASKED: RefCell<Vec<PaletteAsk>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -23,11 +23,11 @@ pub struct PaletteAsk {
 
 /// Whether the host draws the command palette, which every editor opened from now on hears.
 pub fn draw_palette(draws: bool) {
-    DRAWS_PALETTE.store(draws, Ordering::Relaxed);
+    DRAWS_PALETTE.with(|palette| palette.set(draws));
 }
 
 pub(crate) fn host_draws_palette() -> bool {
-    DRAWS_PALETTE.load(Ordering::Relaxed)
+    DRAWS_PALETTE.with(Cell::get)
 }
 
 pub(crate) fn ask(app: &str, instance: EditorInstanceId, mode: PaletteMode) {

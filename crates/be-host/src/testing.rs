@@ -2,13 +2,16 @@
 //! The test host): `RootShell` stepped by beui's `Stepped` on the test's thread, which drive's
 //! commands reach through beui-layer-drive as they reach a window, with the seams a test builds
 //! (be-sim-host): the rounds its instances step in, the network to a server in process, and a
-//! fresh data directory, on a virtual clock.
+//! fresh data directory, on a virtual clock. Each is a be-host of its own
+//! (`be_host_base::shell`), apart from every other in the process, a thread each: several run at
+//! once, each on its own thread.
 
 use std::{
+    cell::Cell,
     ops::{Deref, DerefMut},
     path::PathBuf,
     rc::Rc,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::Arc,
     time::Duration,
 };
 
@@ -41,9 +44,27 @@ pub struct Seams {
 
 /// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).
 pub struct InProcess {
-    // The host goes before the process is let go for another.
+    // The host goes first, then what is kept of it as its be-host (`Gone`).
     stepped: Stepped<RootShell>,
-    _alone: MutexGuard<'static, ()>,
+    _gone: Gone,
+}
+
+/// Lets go of what the process keeps of a be-host in process once it went: its wakers and the
+/// saves it asked for (`be_host_base::host::forget`), and its thread, which works for the
+/// process's own be-host again.
+struct Gone(u64);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        be_host_base::host::forget(self.0);
+        be_host_base::shell::enter(be_host_base::shell::PROCESS);
+        RUNNING.with(|running| running.set(false));
+    }
+}
+
+thread_local! {
+    /// Whether a be-host in process runs on this thread: one at a time.
+    static RUNNING: Cell<bool> = const { Cell::new(false) };
 }
 
 impl Deref for InProcess {
@@ -60,23 +81,21 @@ impl DerefMut for InProcess {
     }
 }
 
-/// Held while a be-host runs in the process: its globals (its notices, the shell its grants
-/// name, the runtime's apps, the host's waker) are the process's, so one runs at a time until
-/// they are kept per host (plans/a_deterministic_test_host.md, step 12).
-static ALONE: Mutex<()> = Mutex::new(());
-
-/// Starts be-host on `seams` with the root it names, stepped a frame at a time, once no other
-/// runs in the process, its clock
+/// Starts be-host on `seams` with the root it names, as a be-host of its own on this thread, which
+/// runs no other meanwhile, stepped a frame at a time, its clock
 /// stopped and moved only by drive (`pause`, `synced`): the clock the root and its instances
 /// read starts where the monotonic clock WASI reads them counts from
 /// (`be_wasm_host::Clock::origin`), so what they read is the virtual clock's time, and the wall
 /// clock is pinned to `seams.wall` there.
 pub fn root(seams: Seams) -> Result<InProcess, String> {
-    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    if RUNNING.with(|running| running.replace(true)) {
+        return Err("a be-host already runs in process on this thread: run another on its own".into());
+    }
+    let shell = be_host_base::shell::fresh();
+    be_host_base::shell::enter(shell);
+    let gone = Gone(shell);
     // As be-host's `main` does: watches and other standing ops never hold up settle.
     be_host_base::ops::install_op_kinds();
-    // The process's notices, which the host before this one may have shown.
-    be_host_base::notices::clear();
     let mut core = crate::HostCore::new(Some(seams.data_dir)).map_err(|why| why.to_string())?;
     core.under_root = true;
     let mut shell = RootShell::new(seams.app, core, Rc::default());
@@ -98,6 +117,6 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
     stepped.clock_moved_by_drive_alone();
     Ok(InProcess {
         stepped,
-        _alone: alone,
+        _gone: gone,
     })
 }
