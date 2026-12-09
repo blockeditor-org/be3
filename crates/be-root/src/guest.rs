@@ -807,7 +807,7 @@ impl Root {
     /// itself, relayed between them. A stack spawned again in place of one that stopped is
     /// reached the same way, the watches of the one before ending.
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
-        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+        be_sdk_root::stack::reach_through(stack.clone());
         *self.stack_core.borrow_mut() = None;
         self.stack_notices.borrow_mut().clear();
         self.show_notices();
@@ -861,7 +861,7 @@ impl Root {
     /// Shows the notices of the stack's instance `stack` beside its host's as each change of
     /// them comes, while the root reaches the stack through it.
     async fn hear_stack_notices(self, stack: be_sdk_root::stack::Stack) {
-        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+        let instance = stack.clone();
         let mut seen = 0;
         while let Ok(notices) = instance.notices(seen).await {
             if !be_sdk_root::stack::reaches(&stack) {
@@ -930,8 +930,7 @@ impl Root {
     fn ask_close(&self) {
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
-            let unsaved = be_sdk_root::stack::reach()
-                .saving(0)
+            let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
                 .await
                 .is_ok_and(|saving| saving.unsaved);
             match unsaved {
@@ -971,7 +970,7 @@ impl Root {
     /// Keeps what the stack's instance `stack` shows the person as each change of it comes,
     /// while the root reaches the stack through it, in place of its host's `host-view.stack`.
     async fn hear_stack_core(self, stack: be_sdk_root::stack::Stack) {
-        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+        let instance = stack.clone();
         let mut seen = 0;
         while let Ok(shown) = instance.core(seen).await {
             if !be_sdk_root::stack::reaches(&stack) {
@@ -1984,7 +1983,7 @@ fn secret_asker(
         let wakes = wakes.clone();
         let closing = closing.clone();
         be_wasm_ops::guest::spawn(async move {
-            let mut made = pin!(be_sdk_root::stack::reach().make_secret(command));
+            let mut made = pin!(be_sdk_root::stack::reached(|stack| stack.make_secret(command)));
             let mut closed = pin!(closing.closed());
             // The answer, or none once the dialog closed first: dropping the call cancels it.
             let answer = std::future::poll_fn(|context| {
@@ -2037,7 +2036,7 @@ impl PartialEq for Held {
 fn ask_core(command: CoreCommand) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = be_sdk_root::stack::reach().ask_core(command).await;
+        let _ = be_sdk_root::stack::reached(|stack| stack.ask_core(command)).await;
     });
 }
 
@@ -2056,7 +2055,7 @@ async fn hear_opened_links() {
 /// no instance yet (plans/host_as_platform_adapter.md, steps 5 and 6), where a page opens only within a
 /// press.
 async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
-    let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+    let instance = stack.clone();
     while let Ok(pages) = instance.sign_in_pages().await {
         if !be_sdk_root::stack::reaches(&stack) {
             return;

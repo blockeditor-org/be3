@@ -37,7 +37,7 @@ pub(super) fn dismiss(id: u64, cached: &Cached) {
     let dismissed = match id.checked_sub(STACK_NOTICES) {
         Some(id) => {
             cached.stack.borrow_mut().retain(|notice| notice.id != id);
-            be_sdk_root::stack::reach().dismiss_notice(id)
+            be_sdk_root::stack::reached(|stack| stack.dismiss_notice(id))
         }
         None => {
             cached.host.borrow_mut().retain(|notice| notice.id != id);
