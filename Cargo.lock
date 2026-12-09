@@ -3758,6 +3758,7 @@ dependencies = [
  "be-sdk-api",
  "be-sdk-root",
  "be-sdk-root-testing",
+ "be-sim",
  "be-wasm-capabilities-api",
  "be-wasm-dylink",
  "be-wasm-guest-echo",

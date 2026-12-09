@@ -37,7 +37,10 @@ pub trait Runnable {
 /// the gate lets it, and its spawner takes what the step produced only once the gate releases it.
 pub trait Pacer: Send + Sync {
     /// A guest named `name` is spawned: its gate, which wants its start as a first step.
-    fn join(&self, name: &str) -> Arc<dyn Gate>;
+    /// `released` wakes its spawner, as the guest's thread does in production when it sends
+    /// something: the pacer calls it, and rings the bell (`crate::bell`), whenever it releases
+    /// what the guest produced.
+    fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate>;
 }
 
 /// One guest's place under a `Pacer`.
@@ -214,7 +217,12 @@ pub fn spawn<R: Runnable + 'static>(
         interrupt,
     } = options;
     let (steps, orders) = mpsc::channel();
-    let gate = PACER.with(|pacer| pacer.borrow().as_ref().map(|pacer| pacer.join(&name)));
+    let gate = PACER.with(|pacer| {
+        pacer
+            .borrow()
+            .as_ref()
+            .map(|pacer| pacer.join(&name, Arc::clone(&wake)))
+    });
     let host_steps = HostSteps(steps.clone(), gate.clone());
     let thread_gate = gate.clone();
     let (reports, events) = mpsc::channel();

@@ -16,7 +16,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_guest_host::thread::{Gate, Pacer};
+use be_wasm_guest_host::{
+    Wake,
+    thread::{Gate, Pacer},
+};
 
 /// Which steps a round holds back.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -73,6 +76,8 @@ struct State {
 
 struct Guest {
     name: String,
+    /// Wakes its spawner for what is released (`Pacer::join`).
+    released_wake: Wake,
     /// Steps asked for and not yet run.
     wanted: u64,
     /// Steps the round let run that its thread has yet to enter.
@@ -156,10 +161,18 @@ impl Rounds {
             }
         }
         // The barrier: what the round's steps produced reaches their spawners, in join order.
+        let mut wakes = Vec::with_capacity(picked.len());
         for &at in &picked {
-            state.guests[at].released += 1;
+            let guest = &mut state.guests[at];
+            guest.released += 1;
+            wakes.push(Arc::clone(&guest.released_wake));
         }
         inner.changed.notify_all();
+        drop(state);
+        be_wasm_guest_host::bell::ring();
+        for wake in wakes {
+            wake();
+        }
         picked.len()
     }
 
@@ -227,10 +240,11 @@ impl Inner {
 }
 
 impl Pacer for Rounds {
-    fn join(&self, name: &str) -> Arc<dyn Gate> {
+    fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate> {
         let mut state = self.0.lock();
         state.guests.push(Guest {
             name: name.to_owned(),
+            released_wake: released,
             wanted: 1,
             permits: 0,
             in_flight: 0,
