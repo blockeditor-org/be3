@@ -223,7 +223,15 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its next resume), or else ahead of the next frame, so it routes by the
   layers it drew last; the host does not await the answer, which the root
   gives once it has routed. `Root::drag_files` (`input.drag-files`) hands it
-  files dragged over the window from outside it, in order with that input.
+  files dragged over the window from outside it, in order with that input:
+  a dropped file goes by an id the host keeps it under, never its bytes. The
+  root reads it a chunk at a time (`host.read-dropped`, which the host reads
+  off the frame's thread) into the stack (`stack.store-dropped`), which seals
+  it as a part of the block of the editor it was dropped on, held by that
+  block's open replica; the editor then hears it as a `be3/stored-files` clip
+  (be-sdk's `DroppedFile`) and makes a block of the part (`Blob::stored`),
+  which resealing for the new block copies within the store. be-host's own UI
+  lands no dropped file.
   The stepping is `Core`, shared with the
   browser's half (`web`), where the page may never wait: `Root::load` compiles the root with `WebAssembly.compile` and
   instantiates it on the page, answering its transport itself, and

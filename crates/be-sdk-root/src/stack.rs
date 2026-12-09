@@ -720,6 +720,29 @@ impl Reach {
         }
     }
 
+    /// Writes the next chunk of a file dropped on an editor of `block` into a part of the block
+    /// (`stack.store-dropped`), answered once sealed, the `last` with the part. Only the
+    /// stack's instance stores one: until the root spawns it, a drop lands nothing.
+    pub fn store_dropped(
+        &self,
+        block: be_wasm_ops::ids::BlockId,
+        writer: u64,
+        chunk: Vec<u8>,
+        last: bool,
+    ) -> Answer<Result<Option<Vec<u8>>, String>> {
+        match self {
+            // plans/host_as_platform_adapter.md, step 8: remove
+            Self::Host => Box::pin(async {
+                Ok(Err(
+                    "a dropped file is stored only through the stack's instance".to_owned(),
+                ))
+            }),
+            Self::Instance(stack) => stack.ask(|connection| {
+                stack::store_dropped(connection, block, writer, chunk, last)
+            }),
+        }
+    }
+
     /// How the block `block`, placed as a preview by an editor in the root's `placer` instance,
     /// is shown: drawn live, from its kept thumbnail (offered to `placer` as `image`), or with
     /// none kept. Through the instance, the stack reads it and the host offers its picture.

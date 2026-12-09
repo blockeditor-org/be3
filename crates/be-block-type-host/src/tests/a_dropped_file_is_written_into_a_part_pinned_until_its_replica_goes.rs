@@ -1,15 +1,13 @@
-use tokio::sync::mpsc::unbounded_channel;
-
-use crate::write_held;
+use crate::DroppedChunk;
 
 use super::*;
 
 /// A file dropped on an editor streams into a part of the editor's block a chunk at a time
-/// (`write_held`), pinned in the block's open replica's reach. A collection while the replica
+/// (`Replicas::write_dropped`), pinned in the block's open replica's reach. A collection while the replica
 /// is open keeps it, though no commit names it; once the replica goes, the next collection
-/// takes it.
+/// takes it, and a file is no longer written for the block.
 #[test]
-fn a_dropped_file_written_held_is_pinned_until_its_replica_goes() {
+fn a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes() {
     with_test_types(|peer, shared, mut replicas| async move {
         let block = block(&peer).await;
         replicas
@@ -24,15 +22,26 @@ fn a_dropped_file_written_held_is_pinned_until_its_replica_goes() {
         let bytes: Vec<u8> = (0..200_000u32)
             .map(|at| (at.wrapping_mul(2_654_435_761) >> 13) as u8)
             .collect();
-        let (send, chunks) = unbounded_channel();
-        for chunk in bytes.chunks(64 * 1024) {
-            send.send(chunk.to_vec()).unwrap();
-        }
-        drop(send);
         let reach = replicas.reach(block).expect("the block is open");
-        let part = write_held(&peer, block, &reach, chunks)
-            .await
-            .expect("the file is written");
+        let mut chunks = bytes.chunks(64 * 1024).peekable();
+        let mut part = None;
+        while let Some(chunk) = chunks.next() {
+            let (answer, answered) = tokio::sync::oneshot::channel();
+            replicas.write_dropped(
+                &peer,
+                block,
+                7,
+                DroppedChunk {
+                    bytes: chunk.to_vec(),
+                    last: chunks.peek().is_none(),
+                    answer: Box::new(move |written| {
+                        let _ = answer.send(written);
+                    }),
+                },
+            );
+            part = answered.await.unwrap().expect("the chunk is written");
+        }
+        let part = part.expect("the last chunk answers the part");
         assert_eq!(reach.lock().unwrap().pinned(), 1);
         drop(reach);
         assert_eq!(
@@ -67,5 +76,22 @@ fn a_dropped_file_written_held_is_pinned_until_its_replica_goes() {
                 "{object}, which nothing names, is collected once the replica goes"
             );
         }
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        replicas.write_dropped(
+            &peer,
+            block,
+            8,
+            DroppedChunk {
+                bytes: bytes[..10].to_vec(),
+                last: true,
+                answer: Box::new(move |written| {
+                    let _ = answer.send(written);
+                }),
+            },
+        );
+        assert!(
+            answered.await.unwrap().is_err(),
+            "a block with no open replica holds nothing that would keep the part"
+        );
     });
 }

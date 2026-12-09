@@ -132,6 +132,17 @@ pub(super) enum Command {
         request: super::thumbnails::Asked,
         reply: Reply<super::thumbnails::Answered>,
     },
+    /// The next chunk of a file dropped on an editor of `block`, which `writer` numbers,
+    /// written into a part of the block (`Replicas::write_dropped`): answered once sealed, the
+    /// last with the part.
+    StoreDropped {
+        block: Uuid,
+        writer: u64,
+        #[serde(with = "serde_bytes")]
+        chunk: Vec<u8>,
+        last: bool,
+        reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
+    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -476,6 +487,7 @@ impl Command {
             Command::PreviewChild { .. } => "preview child",
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
+            Command::StoreDropped { .. } => "store dropped",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -640,6 +652,7 @@ impl Command {
             Command::PreviewChild { source, .. } => Some(*source),
             Command::Revision { block, .. }
             | Command::Thumbnail { block, .. }
+            | Command::StoreDropped { block, .. }
             | Command::Open { block, .. }
             | Command::Operate(block, ..)
             | Command::Seed { block, .. }
@@ -4404,6 +4417,28 @@ async fn apply(
         }
         // Reading needs only the peer, so it waits on the server beside the loop; writing
         // defines the block, which waits for its replica, in the loop.
+        Command::StoreDropped {
+            block,
+            writer,
+            chunk,
+            last,
+            reply,
+        } => {
+            replicas.write_dropped(
+                peer,
+                block,
+                writer,
+                be_block_type_host::DroppedChunk {
+                    bytes: chunk,
+                    last,
+                    answer: Box::new(move |written| {
+                        reply.send(written);
+                        crate::changes::wake();
+                    }),
+                },
+            );
+            false
+        }
         Command::Thumbnail {
             block,
             request: request @ super::thumbnails::Asked::Read,
