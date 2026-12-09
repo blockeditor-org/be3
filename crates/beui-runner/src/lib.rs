@@ -504,6 +504,16 @@ impl Runner {
         let started = std::time::Instant::now();
         self.tasks.poll_woken();
         let rendering = self.rendering.as_mut()?;
+        if self
+            .layers
+            .iter_mut()
+            .fold(false, |asked, layer| layer.take_device_loss() || asked)
+        {
+            let lost = rendering.lose_device();
+            for layer in &mut self.layers {
+                layer.device_lost(lost);
+            }
+        }
         match rendering.recover() {
             Ok(false) => {}
             Ok(true) => {

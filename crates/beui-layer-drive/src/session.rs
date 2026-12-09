@@ -71,6 +71,9 @@ pub const USAGE: &str = "Session:
                             with frames.tsv saying when, whether it animated, whether input was
                             held and where the pen touched; `drive epaper DIR` says what an
                             e-paper panel would flash
+  lose-gpu                  destroy the device the window draws with, as a lost GPU is, and settle
+                            once the program goes on on the device the renderer opens in its place
+                            (Program::renderer_replaced); the wgpu renderer only
   close                     ask the window to close, as its close button does; a program that stays
                             open, to ask about unsaved changes, answers with what changed
   synced                    wait until the program has settled and says it waits on nothing outside
@@ -199,7 +202,9 @@ enum Kind {
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
         "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "holds" | "step"
-        | "frames" | "record" | "close" | "synced" | "offline" | "network" => Kind::Session,
+        | "frames" | "record" | "close" | "synced" | "offline" | "network" | "lose-gpu" => {
+            Kind::Session
+        }
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
         | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
@@ -325,6 +330,14 @@ impl Layer for Drive {
 
     fn captured(&mut self, capture: Option<Capture>) {
         self.session.borrow_mut().captured(capture);
+    }
+
+    fn take_device_loss(&mut self) -> bool {
+        self.bottom() && self.session.borrow_mut().take_device_loss()
+    }
+
+    fn device_lost(&mut self, lost: bool) {
+        self.session.borrow_mut().device_lost(lost);
     }
 
     fn pick_file(
@@ -480,6 +493,8 @@ enum Phase {
         crop: Option<Rect>,
         drawn: bool,
     },
+    /// `lose-gpu`, until the runner asked the renderer to lose its device (`take_device_loss`).
+    LosingDevice,
     Painting {
         asked: bool,
         ready: bool,
@@ -1297,6 +1312,34 @@ impl Session {
         });
     }
 
+    /// Whether a `lose-gpu` waits for the renderer to lose its device, which it then does.
+    fn take_device_loss(&mut self) -> bool {
+        matches!(
+            self.active,
+            Some(Active {
+                phase: Phase::LosingDevice,
+                ..
+            })
+        )
+    }
+
+    /// The renderer lost its device as `lose-gpu` asked, or had none: once lost, the frame that
+    /// follows opens a new one, and the command settles after it.
+    fn device_lost(&mut self, lost: bool) {
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        if !matches!(active.phase, Phase::LosingDevice) {
+            return;
+        }
+        match lost {
+            true => active.phase = Phase::Settling { before: None },
+            false => self.finish(Reply::Error(
+                "this renderer has no device to lose; run the program headless with the wgpu renderer".to_owned(),
+            )),
+        }
+    }
+
     fn captured(&mut self, capture: Option<Capture>) {
         if let Some(recording) = &mut self.recording
             && let Some(capture) = &capture
@@ -1450,6 +1493,7 @@ impl Session {
                     before: Some(view.rendered()),
                 })),
             },
+            "lose-gpu" => Ok(Started::Phase(Phase::LosingDevice)),
             "synced" => match frame.program.out_of_step() {
                 Some(_) => Ok(Started::Phase(Phase::Syncing)),
                 None => Err(NOTHING_OUTSIDE.to_owned()),

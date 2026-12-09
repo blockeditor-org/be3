@@ -95,6 +95,15 @@ pub trait Layer {
 
     fn captured(&mut self, _capture: Option<Capture>) {}
 
+    /// Asks, once, that the renderer lose its device as a lost device is (a driver's
+    /// `lose-gpu`), before the frame recovers from what is lost; `device_lost` says whether it
+    /// could.
+    fn take_device_loss(&mut self) -> bool {
+        false
+    }
+
+    fn device_lost(&mut self, _lost: bool) {}
+
     fn up(&self, window: WindowId, at: Pos2) -> Option<(WindowId, Pos2)> {
         Some((window, at))
     }
@@ -416,6 +425,14 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
 
     fn captured(&mut self, capture: Option<Capture>) {
         self.borrow_mut().captured(capture);
+    }
+
+    fn take_device_loss(&mut self) -> bool {
+        self.borrow_mut().take_device_loss()
+    }
+
+    fn device_lost(&mut self, lost: bool) {
+        self.borrow_mut().device_lost(lost);
     }
 
     fn up(&self, window: WindowId, at: Pos2) -> Option<(WindowId, Pos2)> {

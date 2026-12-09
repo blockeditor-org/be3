@@ -300,13 +300,6 @@ Each step lands on its own.
     sealed body (`open-push` with `ReceivedPush::Sealed`, which the instance decrypts), and its
     native decryption (`device_push::receive`, `from_running_stack`, `from_refs`) goes.
 
-11. **A GPU device lost under the root.** `RootShell::renderer_replaced` stops the root, whose
-    children drew on the lost device, so a lost device ends be-host natively, the whole login
-    session included, where the own UI moves to the new device (`be_host_runtime::replace_gpu`).
-    Done when: the root and its instances restart on the new device (or move to it), and a test on Linux
-    destroys the device (as be-wasm-gpu-host's tests do) and sees the session go on. Touches
-    be-host's `src/root.rs`, be-wasm-root-host, be-wasm-sandbox-host.
-
 14. **Own-UI host tests to the root: the rest.**
     The own UI's twins of root tests (`..._in_the_hosts_own_ui`,
     `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,

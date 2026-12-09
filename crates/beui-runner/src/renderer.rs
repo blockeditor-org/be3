@@ -33,6 +33,12 @@ pub trait Renderer {
         Ok(false)
     }
 
+    /// Destroys the device it draws with, as a lost device is (a driver's `lose-gpu`): it
+    /// recovers on a new one at the next frame (`recover`). Whether it had one to destroy.
+    fn lose_device(&mut self) -> bool {
+        false
+    }
+
     fn attach(
         &mut self,
         _window: Arc<dyn WindowHandle>,
@@ -136,6 +142,10 @@ impl Rendering {
 
     pub fn recover(&mut self) -> Result<bool, Box<dyn Error>> {
         self.renderer.recover()
+    }
+
+    pub fn lose_device(&mut self) -> bool {
+        self.renderer.lose_device()
     }
 
     pub fn attach(

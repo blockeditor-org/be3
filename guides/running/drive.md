@@ -25,9 +25,11 @@ export (guides/running/web.md).
 
 A command goes where it can only mean one thing:
 
-- the session's own: `settle`, `synced`, `offline`, `pause`, `clock`, `hurry`, `frames`, `close`, and
+- the session's own: `settle`, `synced`, `offline`, `pause`, `clock`, `hurry`, `frames`, `close`,
   `network`, which tells the program its network changed (`Lifecycle::NetworkChanged`), as a
-  platform does when it comes back;
+  platform does when it comes back, and `lose-gpu`, which destroys the device the wgpu renderer
+  draws with, as a lost GPU is, and settles once the program goes on on the one opened in its
+  place;
 - reading the program: `tree`, `ids`, `find`, `paint`, `overflows`, `windows`, `actions`, ...;
 - the platform's side, below every layer: `shot`, the file and save dialogs drive stands in
   for, the clipboard, resizing the headless window, focus, files dragged in;
