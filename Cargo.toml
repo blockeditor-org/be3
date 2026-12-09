@@ -86,6 +86,7 @@ members = [
     "crates/beui-core-html",
     "crates/beui-devtools",
     "crates/beui-draw",
+    "crates/beui-root-painting",
     "crates/beui-runner",
     "crates/beui-demo",
     "crates/beui-dock",

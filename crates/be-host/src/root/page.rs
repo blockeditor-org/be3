@@ -106,7 +106,7 @@ pub(super) struct Surfaces {
     /// The layers of the last frame the page showed, which its paintings are placed by.
     drawn: Vec<Layer>,
     /// What the root's surfaces painted when drive last asked (`painted`), by key
-    /// (`painting::key`).
+    /// (`beui_root_painting::key`).
     paintings: Rc<RefCell<BTreeMap<u64, beui::native::painting::Painting>>>,
     /// The root once it loaded, or why it did not, until the host takes it.
     loaded: Rc<RefCell<Option<Result<Root, String>>>>,
@@ -246,7 +246,7 @@ impl Surfaces {
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings, which place each where the last frame's layer shows it (`Painted`).
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
-        *self.paintings.borrow_mut() = super::painting::decode(app, &painted);
+        *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
     }
 
     /// Shows each layer of `list` in the host's one window, which the list names as none, in a
@@ -359,7 +359,7 @@ impl Surfaces {
 }
 
 /// What drive's paintings of the window show of the root's last frame: each of its surfaces'
-/// paintings where its layer shows it (`painting::compose`). It draws nothing itself: the page's
+/// paintings where its layer shows it (`beui_root_painting::compose`). It draws nothing itself: the page's
 /// canvases show the frame.
 struct Painted {
     layers: Vec<Layer>,
@@ -373,10 +373,13 @@ impl beui::native::painting::Paints for Painted {
             .layers
             .iter()
             .filter_map(|layer| {
-                let painting = paintings.get(&super::painting::key(layer)?)?;
+                let painting = paintings.get(&beui_root_painting::key(layer)?)?;
                 Some((layer.clone(), Cow::Borrowed(painting)))
             })
             .collect();
-        Some(super::painting::compose(&painted))
+        Some(beui_root_painting::compose(
+            &painted,
+            super::painting::kept,
+        ))
     }
 }

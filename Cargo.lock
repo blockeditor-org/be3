@@ -1652,6 +1652,7 @@ dependencies = [
  "beui-platform-drm",
  "beui-reactive",
  "beui-renderer-wgpu",
+ "beui-root-painting",
  "directories-next",
  "futures-util",
  "jni 0.22.4",
@@ -4460,6 +4461,15 @@ dependencies = [
  "vello_gpu",
  "web-sys",
  "wgpu",
+]
+
+[[package]]
+name = "beui-root-painting"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-layers",
+ "beui-paint-format",
 ]
 
 [[package]]
