@@ -403,7 +403,7 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
 ### The test host or be-host
 
 A host test runs on the test host, be-host's root path in process (below), unless it is about
-what the test host leaves out (plans/a_deterministic_test_host.md, Why). Ask for a be-host
+what the test host leaves out (guides/test_host.md). Ask for a be-host
 process only for that:
 
 - `Options::gpu`: the window's pixels (`shot`), what a texture holds (a kept thumbnail's, a
@@ -439,7 +439,7 @@ it needs held:
 
 A host test that asks for no GPU, desktop, VR simulator or own UI (`HostTest::start` with the
 default `Options`, and every device) runs be-host's root path in process
-(crates/be-host-tests/src/in_process.rs, plans/a_deterministic_test_host.md): `be_host::testing`
+(crates/be-host-tests/src/in_process.rs, guides/test_host.md): `be_host::testing`
 on be-sim-host's seams, each host on a thread of its own, its instances in be-sim's rounds, drive's
 commands reaching it without a socket, so it does the same every run. A command's timeout is a
 count of frames, and before each command a host runs the frames it was woken for, as an event
@@ -530,7 +530,7 @@ Debugging:
   with a `.why` beside it (`rasterize`, then compare the pictures).
 - A race between apps: `stress NAME --seeds N` runs the host tests whose names contain NAME, or
   else be-sim-host's own, once under each seed 1 to N (`BE_SIM_SEED`), each holding some calls
-  back a round as a slow thread would (plans/a_deterministic_test_host.md, Seeds). A failing
+  back a round as a slow thread would (guides/test_host.md, Seeds). A failing
   seed prints the calls it held as `GUEST METHOD CALL ROUNDS`; drive's
   `hold GUEST METHOD CALL ROUNDS` lines in the test hold them again on the canonical schedule,
   which fails it again (the order within a round, which the seed also changed, is not kept). A

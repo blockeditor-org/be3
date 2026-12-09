@@ -1,5 +1,5 @@
 //! A guest that draws on the gpu as an app does, awaiting what the gpu does off its thread
-//! (plans/a_deterministic_test_host.md, step 15): it asks for its render pipeline
+//! (guides/test_host.md, Settled, from the executor): it asks for its render pipeline
 //! asynchronously, draws a frame once the pipeline is made, and maps a buffer to read the frame
 //! back, which it takes in at a later step. Each step tells its spawner what it found
 //! (`REPORT`, an op call of its own), and the spawner's answer is what steps it next. Under a

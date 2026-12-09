@@ -272,7 +272,8 @@ Each fails a whole `./scripts/verify` when it flakes.
   without settling over 20 fresh runs.
 ## 61. Ops, awaited and standing
 
-Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
+Left from awaited and standing ops (guides/test_host.md, Settled, from the executor;
+be-wasm-interface, be-wasm-ops-bindgen):
 - A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
   as awaited. Done when: `watched()` in both refuses such a resource with a compile error.
 - be-wasm-ops-bindgen's `standing: [...]` accepts a constructor or a watch's `next`, which
@@ -348,8 +349,8 @@ Left from the native switch to the stack's instance (plans/host_as_platform_adap
 
 ## 65. The server requests the block client awaits
 
-Left from plans/a_deterministic_test_host.md's step on the client's requests (be-block-client,
-be-host-stack):
+Left from the requests the block client awaits (guides/test_host.md, Settled, from the
+executor; be-block-client, be-host-stack):
 - A connection is declared lost on real time (`ANSWER_WAIT` + `PONG_WAIT`, about 25 s), so
   `a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost` waits
   that long each run. Done when: the client's clock in be-host follows the frame clock, and the
@@ -385,7 +386,7 @@ stack's `editor-asks`):
 
 ## 67. Rounds
 
-Left from plans/a_deterministic_test_host.md's steps on rounds and the root under them (be-sim,
+Left from rounds and the root under them (guides/test_host.md, Rounds; be-sim,
 be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
   an instance the root spawns from one of them runs unpaced. Done when: every call into the root
@@ -407,8 +408,8 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 
 ## 68. The server in process
 
-Left from plans/a_deterministic_test_host.md's server in process (be-server's `listen` and
-`outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
+Left from the server in process (guides/test_host.md, The server inside; be-server's
+`listen` and `outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
 - The connection loop's `select!` is `biased;`, so pushes always beat a client's arriving frames:
   a client flooding requests waits behind every push. Done when: the two alternate by a counter,
   still in a fixed order, with a test.

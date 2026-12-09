@@ -13,7 +13,7 @@ use super::*;
 
 /// The server on the test's own thread, polled by be-sim's rounds, over streams in memory: a
 /// device signs in, makes a block and publishes it, and another reads it back. Two runs send the
-/// devices the same bytes (plans/a_deterministic_test_host.md, The server inside).
+/// devices the same bytes (guides/test_host.md, The server inside).
 #[test]
 fn a_server_in_process_signs_in_and_syncs_a_block_the_same_every_run() {
     let first = run();

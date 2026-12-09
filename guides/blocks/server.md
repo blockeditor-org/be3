@@ -1382,7 +1382,7 @@ the web build.
   takes either (`Options::transport`): `Transport::Memory` runs it on a be-sim `Polled`
   runtime, current-thread with its time paused, which the test or its rounds
   (`Rounds::poll`) poll until nothing is ready, and whose clock only moves when
-  moved (plans/a_deterministic_test_host.md, The server inside). Such a server
+  moved (guides/test_host.md, The server inside). Such a server
   is seeded (`ServerConfig::outside`, `outside::Outside::seeded`): what it draws
   (ids, tokens, secrets, keys) comes from the seed and its time of day from
   tokio's clock, so two runs send a client the same bytes. The store's jobs run

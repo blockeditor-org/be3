@@ -1109,7 +1109,7 @@ impl<G: Inline> Core<G> {
 
     /// The awaited ops open between the root and its host, and between the root and the
     /// instances it spawned, each named by who it is between and its method: work one owes
-    /// another (plans/a_deterministic_test_host.md, Settled, from the executor).
+    /// another (guides/test_host.md, Settled, from the executor).
     /// `held` names a staged app a driver holds back, whose instances count as settled.
     fn awaited(&self, held: Option<&str>) -> Vec<String> {
         self.ops

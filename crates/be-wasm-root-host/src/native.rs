@@ -209,7 +209,7 @@ impl Root {
         self
     }
 
-    /// Runs the root under `sim` (plans/a_deterministic_test_host.md, The root under rounds): the
+    /// Runs the root under `sim` (guides/test_host.md, The root under rounds): the
     /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
     /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
     /// whenever that is on the wall clock; and a frame nothing can answer fails, naming what the

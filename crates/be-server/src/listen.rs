@@ -1,6 +1,6 @@
 //! Where the accept loop (`serve_with_mail`) takes its connections from: a TCP listener, as a
 //! deployed server does, or streams in memory ([`memory`]), as a test that runs the server in
-//! its own process does (plans/a_deterministic_test_host.md, The server inside). Either way each
+//! its own process does (guides/test_host.md, The server inside). Either way each
 //! connection is served the same, by `http::serve`.
 
 use std::{

@@ -12,7 +12,7 @@ fn an_instance_numbers_its_own_generations_alike_however_others_run() {
         let second = Gpu::surface(gpu, 0).expect("the surface has a texture").1;
         [first, second]
     };
-    // Each instance counts its own (plans/a_deterministic_test_host.md, Rounds): what one numbers
+    // Each instance counts its own (guides/test_host.md, Rounds): what one numbers
     // during a step depends on nothing another does. be-wasm-host puts each app's number above them
     // (`App::epoch`), so an instance started again never shows another's.
     let first = generations(&mut gpu());

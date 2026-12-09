@@ -1,6 +1,6 @@
 //! What a window paints of a root's frame for drive's `paint`, under every host (be-host natively
 //! and on the web, the test host): the root's surfaces' paintings, as it answers `be3:root`'s
-//! `paintings`, placed where its layer list shows them (plans/a_deterministic_test_host.md,
+//! `paintings`, placed where its layer list shows them (guides/test_host.md,
 //! Paintings).
 
 use std::{borrow::Cow, collections::BTreeMap};
