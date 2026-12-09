@@ -130,6 +130,12 @@ pub struct Server {
     /// Whether it serves an instance the root granted the sandbox, which spawns only type
     /// modules (`for_type_modules`).
     type_modules_only: bool,
+    /// The staged apps whose instances serve the guest rather than draw for it, whose frames
+    /// it hands the guest only as a pass of the guest's starts while `holding`
+    /// (`serve_between_passes`).
+    between_passes: Vec<String>,
+    /// Whether what those instances send waits for the guest's next pass (`pass_starts`).
+    holding: bool,
 }
 
 struct Served {
@@ -184,6 +190,8 @@ impl Server {
             capabilities: Capabilities::default(),
             clock: Clock::default(),
             type_modules_only: false,
+            between_passes: Vec::new(),
+            holding: false,
         }
     }
 
@@ -193,6 +201,26 @@ impl Server {
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = clock;
         self
+    }
+
+    /// Hands the guest what the staged app `app`'s instances send only as a pass of the guest's
+    /// starts, while the host asks it to hold them (`pass_starts`): for an instance that serves
+    /// the guest as its host would (the block stack's), whose answers its host would serve
+    /// between the guest's passes, rather than one that draws for it, whose frames the guest
+    /// waits for within a pass.
+    pub fn serve_between_passes(&mut self, app: &str) {
+        self.between_passes.push(app.to_owned());
+    }
+
+    /// A pass of the guest's starts: what the instances `serve_between_passes` names sent before
+    /// it is answered now, and, while `hold`, what they send from now on waits for the next
+    /// pass, so which pass takes it in does not depend on how fast their threads ran. Whether it
+    /// answered anything, which the guest takes in only once stepped.
+    pub fn pass_starts(&mut self, hold: bool, connection: &mut Connection) -> bool {
+        self.holding = false;
+        let answered = self.poll(connection);
+        self.holding = hold;
+        answered
     }
 
     /// Serves an instance the root granted the sandbox: it spawns only the type modules
@@ -1075,8 +1103,13 @@ impl Server {
                 connection.complete(op, outcome);
                 answered = true;
             }
+            let held = self.holding
+                && served
+                    .app
+                    .as_ref()
+                    .is_some_and(|app| self.between_passes.contains(app));
             let answer = match &served.instance {
-                _ if served.next.is_none() => continue,
+                _ if served.next.is_none() || held => continue,
                 _ if !served.received.is_empty() => Ok(std::mem::take(&mut served.received)),
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,

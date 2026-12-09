@@ -9,6 +9,11 @@
 
 pub use be_wasm_ops as ops;
 
+/// The block stack's instance as it is staged (crates/be-host-stack-instance): the id its
+/// manifest gives it, and its entry point among the staged files.
+pub const STAGED_APP: &str = "be3.stack";
+pub const STAGED_ENTRY: &str = "stack.wasm";
+
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
 /// (plans/host_as_platform_adapter.md, step 8).

@@ -822,7 +822,17 @@ impl RootShell {
                 // the host's own is.
                 let served = !request.presents_late
                     && self.root.as_mut().is_some_and(|root| {
-                        root.host_sent() > left || (request.clock_stopped && root.instances_owe())
+                        root.host_sent() > left
+                            || (request.clock_stopped && {
+                                // Once they finished their steps, so whether they owe the root
+                                // does not depend on how fast their threads ran.
+                                if self.sim.is_none() {
+                                    root.finish_app_steps(
+                                        be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET,
+                                    );
+                                }
+                                root.instances_owe()
+                            })
                     });
                 // Under `sim`, how long a pass took on the wall clock decides nothing.
                 let again = match self.sim {

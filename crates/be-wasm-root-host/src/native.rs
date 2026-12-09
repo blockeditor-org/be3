@@ -149,6 +149,16 @@ impl Root {
     /// `finish_steps` does. False, with the apps it waited on logged, when it gave up.
     pub fn finish_app_steps(&mut self, limit: Duration) -> bool {
         let deadline = be_wasm_guest_host::Deadline::at(Instant::now() + limit);
+        // A compile the root asked for runs on a thread of its own, and is answered as the
+        // root's frame polls: finished before it, so which frame spawns the app does not
+        // depend on how fast the compile ran.
+        if !self.core.sandbox.finish_compiles(limit) {
+            eprintln!(
+                "be-wasm-root-host: a stopped clock's frame went on after {} s with a compile the root asked for still under way",
+                limit.as_secs()
+            );
+            return false;
+        }
         loop {
             let rung = be_wasm_guest_host::bell::rung();
             let stepping = self.core.sandbox.unfinished_steps();
@@ -839,7 +849,14 @@ impl Root {
                 self.frame_in_rounds(&*pacer, request)
             });
         }
+        let clock_stopped = request.clock_stopped;
         self.core.begin(request, deadline)?;
+        // With the clock stopped, what the block stack's instance sent before this pass is taken
+        // in as it starts, and what it sends during the pass waits for the next
+        // (`Server::pass_starts`), as be-host served the root between passes: so an answer of
+        // the stack's never reaches an app part way through its frame, by how fast the stack ran.
+        let core = &mut self.core;
+        core.unstepped |= core.sandbox.pass_starts(clock_stopped, &mut core.connection);
         self.waited = Duration::ZERO;
         loop {
             let since = self.bell.rung();
