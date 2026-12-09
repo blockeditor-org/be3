@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     net::IpAddr,
     sync::Arc,
 };
@@ -460,7 +460,7 @@ struct Following {
     events: Option<OpId>,
     topics: HashSet<Followed>,
     /// The live sessions the connection is in, with the build it runs in each.
-    sessions: HashMap<Place, be_block_store::Hash>,
+    sessions: BTreeMap<Place, be_block_store::Hash>,
 }
 
 /// Who a call was let through as: its account, and who it is in the organization it names.
@@ -758,6 +758,7 @@ impl Client {
         tokio::spawn(async move {
             loop {
                 let changed = tokio::select! {
+                    biased;
                     changed = changes.recv() => changed,
                     () = late.closed() => return,
                 };

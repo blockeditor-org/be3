@@ -12,6 +12,8 @@ pub mod testing;
 pub struct EmbeddedServer {
     pub url: String,
     shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+    /// Its own thread, joined when it goes; none for one on a runtime the caller polls
+    /// (`start_in_memory`), which stops when that runtime next runs it.
     thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -24,6 +26,32 @@ impl Drop for EmbeddedServer {
             let _ = thread.join();
         }
     }
+}
+
+/// A server at `url` taking connections in memory (`be_server::listen::memory`), on `runtime`:
+/// a current-thread runtime the caller polls, as be-sim's `Polled`, which runs its store's work
+/// in place (plans/a_deterministic_test_host.md, The server inside). Answers how to dial it.
+pub fn start_in_memory(
+    runtime: &tokio::runtime::Handle,
+    url: &str,
+    data_dir: PathBuf,
+    config: be_server::ServerConfig,
+) -> (EmbeddedServer, be_server::listen::Dialer) {
+    let (dialer, listener) = be_server::listen::memory(url);
+    let (shutdown_sender, shutdown_receiver) = tokio::sync::oneshot::channel();
+    runtime.spawn(async move {
+        if let Err(error) =
+            be_server::serve_with_config(listener, data_dir, config, shutdown_receiver).await
+        {
+            panic!("embedded block server stopped: {error}");
+        }
+    });
+    let server = EmbeddedServer {
+        url: url.to_owned(),
+        shutdown: Some(shutdown_sender),
+        thread: None,
+    };
+    (server, dialer)
 }
 
 pub fn start_embedded_server(

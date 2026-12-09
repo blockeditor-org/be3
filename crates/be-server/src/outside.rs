@@ -54,8 +54,9 @@ impl Outside {
     };
 
     /// Randomness drawn from `seed`, and a time of day that reads `starts_at` (milliseconds
-    /// since the epoch) when first read and moves on with tokio's clock, for a server on a
-    /// runtime whose time a test moves.
+    /// since the epoch) when first read and moves on with tokio's clock, for a server a test
+    /// runs in process on a current-thread runtime whose time it moves. Such a server runs its
+    /// file work in place, on that thread.
     pub fn seeded(seed: u64, starts_at: i64) -> Self {
         Self {
             random: Random::Seeded(Arc::new(Mutex::new(StdRng::seed_from_u64(seed)))),
@@ -96,6 +97,12 @@ impl Outside {
         let mut bytes = [0; 16];
         self.fill(&mut bytes);
         uuid::Builder::from_random_bytes(bytes).into_uuid()
+    }
+
+    /// Whether the server runs its file work in place rather than on tokio's blocking pool: a
+    /// seeded one runs in process, on the one thread a test polls (`store::blocking`).
+    pub(crate) fn in_place(&self) -> bool {
+        matches!(self.random, Random::Seeded(_))
     }
 
     /// The time commits are stamped with and retention reads, in milliseconds since the epoch:

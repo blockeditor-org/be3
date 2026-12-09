@@ -32,6 +32,8 @@ pub struct Options {
     /// The host-channel messages an account may send a holder at once, for a test that holds
     /// sends back after a few (`ServerConfig::host_message_burst`); none for the server's own.
     pub host_message_burst: Option<f64>,
+    /// Where its devices reach it.
+    pub reach: Reach,
 }
 
 impl Default for Options {
@@ -40,9 +42,39 @@ impl Default for Options {
             push: be_server::push::PushConfig::DEFAULT,
             starts_at: None,
             host_message_burst: None,
+            reach: Reach::Tcp,
         }
     }
 }
+
+/// Where a test's devices reach its server.
+#[derive(Clone, Default)]
+pub enum Reach {
+    /// A TCP listener on loopback, each device through a fault relay of its own (`relay`), the
+    /// server on a thread of its own.
+    #[default]
+    Tcp,
+    /// Streams in memory (`Server::dialer`), the server on `runtime`: a current-thread runtime
+    /// the test polls (be-sim's `Polled`), with its randomness from `seed` and its time of day
+    /// from that runtime's clock, starting at `Options::starts_at`
+    /// (`be_server::outside::Outside::seeded`), so it answers the same every run.
+    Memory {
+        runtime: tokio::runtime::Handle,
+        seed: u64,
+    },
+}
+
+/// Where the server listens, as it started.
+enum Listening {
+    Tcp(SocketAddr),
+    Memory {
+        runtime: tokio::runtime::Handle,
+        dialer: Mutex<be_server::listen::Dialer>,
+    },
+}
+
+/// The URL a server in memory is reached at.
+const IN_MEMORY_URL: &str = "http://be-server.test";
 
 /// A test's block server. Clones are handles on one server, which stops and deletes its data
 /// when the last goes.
@@ -58,13 +90,15 @@ struct Inner {
     /// The test's own handle on the server's data, opened before the server so the two never
     /// set the database up at once; it makes accounts and signs devices in.
     store: be_server::ServerStore,
-    address: SocketAddr,
+    listening: Listening,
     /// What it serves with, again when it starts again.
     config: be_server::ServerConfig,
     relays: Mutex<Vec<Weak<Relay>>>,
     /// How long each device's relay holds each answer of the server's (`slow`).
     latency: Mutex<Duration>,
-    runtime: tokio::runtime::Runtime,
+    /// The runtime of a server on a thread of its own, which the test's store calls run on too;
+    /// none for one in memory, whose store calls run on the test's runtime.
+    runtime: Option<tokio::runtime::Runtime>,
     /// Whether it started the process's clock at a set moment (`Options::starts_at`), which
     /// it undoes as it goes.
     shifted: bool,
@@ -106,46 +140,80 @@ pub struct Account {
     pub name: String,
 }
 
+/// The test's own handle on the server's data in `directory`.
+fn open(directory: &Path, outside: be_server::outside::Outside) -> be_server::ServerStore {
+    be_server::ServerStore::open_with(directory, be_server::store::StorageLimits::DEFAULT, None, outside)
+        .unwrap_or_else(|error| panic!("the test server's data could not be set up: {error}"))
+}
+
 impl Server {
     pub fn start() -> Self {
         Self::with(Options::default())
     }
 
     pub fn with(options: Options) -> Self {
-        if let Some(starts_at) = options.starts_at {
-            be_block_commit::start_now_at(starts_at);
-        }
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("test-server")
-            .enable_all()
-            .build()
-            .expect("the test server's runtime starts");
         let directory = std::env::temp_dir().join(format!("be3-test-server-{}", Uuid::new_v4()));
-        let store = be_server::ServerStore::open(&directory)
-            .unwrap_or_else(|error| panic!("the test server's data could not be set up: {error}"));
         let mut config = crate::embedded_config(options.push);
         if let Some(burst) = options.host_message_burst {
             config.host_message_burst = burst;
         }
-        let running =
-            crate::start_embedded_server_at("127.0.0.1:0", directory.clone(), config.clone())
+        let shifted = matches!(options.reach, Reach::Tcp) && options.starts_at.is_some();
+        let (store, running, listening, runtime) = match options.reach {
+            Reach::Tcp => {
+                if let Some(starts_at) = options.starts_at {
+                    be_block_commit::start_now_at(starts_at);
+                }
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .thread_name("test-server")
+                    .enable_all()
+                    .build()
+                    .expect("the test server's runtime starts");
+                let store = open(&directory, be_server::outside::Outside::SYSTEM);
+                let running = crate::start_embedded_server_at(
+                    "127.0.0.1:0",
+                    directory.clone(),
+                    config.clone(),
+                )
                 .expect("the test server starts");
-        let address = running
-            .url
-            .trim_start_matches("http://")
-            .parse()
-            .expect("the test server listens on an address");
+                let address = running
+                    .url
+                    .trim_start_matches("http://")
+                    .parse()
+                    .expect("the test server listens on an address");
+                (store, running, Listening::Tcp(address), Some(runtime))
+            }
+            Reach::Memory { runtime, seed } => {
+                let starts_at = options.starts_at.unwrap_or_default();
+                // The test's handle draws from a seed of its own, beside the server's.
+                let store = open(
+                    &directory,
+                    be_server::outside::Outside::seeded(seed.wrapping_add(1), starts_at),
+                );
+                config.outside = be_server::outside::Outside::seeded(seed, starts_at);
+                let (running, dialer) = crate::start_in_memory(
+                    &runtime,
+                    IN_MEMORY_URL,
+                    directory.clone(),
+                    config.clone(),
+                );
+                let listening = Listening::Memory {
+                    runtime,
+                    dialer: Mutex::new(dialer),
+                };
+                (store, running, listening, None)
+            }
+        };
         Self {
             inner: Arc::new(Inner {
                 running: Mutex::new(Some(running)),
                 store,
-                address,
+                listening,
                 config,
                 relays: Mutex::new(Vec::new()),
                 latency: Mutex::new(Duration::ZERO),
                 runtime,
-                shifted: options.starts_at.is_some(),
+                shifted,
                 data: Data(directory),
             }),
         }
@@ -153,11 +221,36 @@ impl Server {
 
     /// Where a device that reaches it directly, past any relay, signs in.
     pub fn url(&self) -> String {
-        format!("http://{}", self.inner.address)
+        match &self.inner.listening {
+            Listening::Tcp(address) => format!("http://{address}"),
+            Listening::Memory { .. } => IN_MEMORY_URL.to_owned(),
+        }
     }
 
+    /// The address it listens on over TCP (`Reach::Tcp`).
     pub fn address(&self) -> SocketAddr {
-        self.inner.address
+        match &self.inner.listening {
+            Listening::Tcp(address) => *address,
+            Listening::Memory { .. } => panic!("a server in memory has no address: dial it"),
+        }
+    }
+
+    /// What connects to it in memory (`Reach::Memory`), until it stops.
+    pub fn dialer(&self) -> be_server::listen::Dialer {
+        match &self.inner.listening {
+            Listening::Memory { dialer, .. } => lock(dialer).clone(),
+            Listening::Tcp(_) => panic!("a server over TCP is reached at its address"),
+        }
+    }
+
+    /// Runs a call of the test's store to its end: on the server's runtime over TCP, or, in
+    /// memory, in place on the test's runtime, between its polls.
+    fn block_on<T>(&self, call: impl Future<Output = T>) -> T {
+        match (&self.inner.runtime, &self.inner.listening) {
+            (Some(runtime), _) => runtime.block_on(call),
+            (None, Listening::Memory { runtime, .. }) => runtime.block_on(call),
+            (None, Listening::Tcp(_)) => unreachable!("a server over TCP has its own runtime"),
+        }
     }
 
     /// The server's data, which a test may read or change behind its back.
@@ -171,8 +264,6 @@ impl Server {
     pub fn account(&self, name: &str) -> Account {
         let email = format!("{}@example.com", name.to_lowercase().replace(' ', "."));
         let (profile, _) = self
-            .inner
-            .runtime
             .block_on(self.inner.store.register(&email, name))
             .unwrap_or_else(|error| {
                 panic!("the test server could not make the account {name}: {error}")
@@ -187,9 +278,7 @@ impl Server {
 
     /// A new sign-in for one device of `account`.
     pub fn token(&self, account: Uuid) -> String {
-        self.inner
-            .runtime
-            .block_on(self.inner.store.issue_session(account))
+        self.block_on(self.inner.store.issue_session(account))
             .unwrap_or_else(|error| panic!("the test server could not sign a device in: {error}"))
     }
 
@@ -202,19 +291,26 @@ impl Server {
     }
 
     /// Starts the server again on the same data and address after `stop`.
+    /// In memory, devices dial it with a new `dialer`.
     pub fn start_again(&self) {
-        let running = crate::start_embedded_server_at(
-            &self.inner.address.to_string(),
-            self.inner.data.0.clone(),
-            self.inner.config.clone(),
-        )
-        .expect("the test server starts again");
+        let (data, config) = (self.inner.data.0.clone(), self.inner.config.clone());
+        let running = match &self.inner.listening {
+            Listening::Tcp(address) => {
+                crate::start_embedded_server_at(&address.to_string(), data, config)
+                    .expect("the test server starts again")
+            }
+            Listening::Memory { runtime, dialer } => {
+                let (running, again) = crate::start_in_memory(runtime, IN_MEMORY_URL, data, config);
+                *lock(dialer) = again;
+                running
+            }
+        };
         *lock(&self.inner.running) = Some(running);
     }
 
     /// A network of its own for one device, carrying its connections to the server.
     pub fn relay(&self) -> Arc<Relay> {
-        let relay = Arc::new(Relay::start(self.inner.address));
+        let relay = Arc::new(Relay::start(self.address()));
         // `HOST_TEST_LATENCY_MS` slows every answer too, for every test that relays: host tests
         // under `stress --latency` (crates/be-tool-local), and the stack's own.
         let stressed = std::env::var("HOST_TEST_LATENCY_MS")

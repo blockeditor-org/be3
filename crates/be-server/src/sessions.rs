@@ -9,7 +9,7 @@
 //! only who holds the lease (`Push::Host`) and what the holder sends it on the host channel, and
 //! only the holder hears that it came or went (`Push::Joiner`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use be_block_commit::CommitId;
@@ -37,7 +37,7 @@ pub struct SessionRegistry {
 /// were made since the last that nobody holds were let go of.
 #[derive(Default)]
 struct Orders {
-    locks: HashMap<Place, std::sync::Weak<Mutex<()>>>,
+    locks: BTreeMap<Place, std::sync::Weak<Mutex<()>>>,
     made: usize,
 }
 
@@ -79,14 +79,14 @@ struct Session {
     tip: u64,
     /// The account each participant is signed in as, so Join members are told the lease
     /// holder's.
-    accounts: HashMap<ClientId, uuid::Uuid>,
+    accounts: BTreeMap<ClientId, uuid::Uuid>,
     /// The Join members, with their accounts.
     joiners: BTreeMap<ClientId, uuid::Uuid>,
     /// What each account may still send the lease holder (`limits::HOST_MESSAGES_PER_SECOND`),
     /// across all its connections, for as long as the session lasts. Not pruned when an account
     /// leaves: leaving and joining again would refill its burst. One bucket per account that
     /// ever sent here, a few dozen bytes, gone with the session.
-    sends: HashMap<uuid::Uuid, crate::limits::Bucket>,
+    sends: BTreeMap<uuid::Uuid, crate::limits::Bucket>,
 }
 
 impl Session {
@@ -129,10 +129,10 @@ pub enum HostRoute {
 
 #[derive(Default)]
 pub struct Sessions {
-    sessions: HashMap<Place, Session>,
+    sessions: BTreeMap<Place, Session>,
     /// The blocks each client is a participant of, so leaving them all costs what the client
     /// joined rather than every session on the server.
-    joined: HashMap<ClientId, HashSet<Place>>,
+    joined: BTreeMap<ClientId, BTreeSet<Place>>,
     /// The highest membership index written in any session: a session that starts counts
     /// from here, so an entry of an earlier session of the same block that reaches a
     /// participant late never follows on from the new one's.

@@ -119,11 +119,15 @@ pub fn checksum(hash: Hash) -> String {
 }
 
 /// The S3 service the server answers at [`PATH`], over `objects`.
-pub(crate) fn service(endpoint: &S3Endpoint, objects: Arc<dyn ObjectStore>) -> S3Service {
+pub(crate) fn service(
+    endpoint: &S3Endpoint,
+    objects: Arc<dyn ObjectStore>,
+    outside: crate::outside::Outside,
+) -> S3Service {
     let mut config = S3Config::default();
     config.expected_region = Some(REGION.parse().expect("the region is valid"));
     config.put_object_max_size = Some(MAX_OBJECT_BYTES as u64);
-    let mut builder = S3ServiceBuilder::new(Objects { objects });
+    let mut builder = S3ServiceBuilder::new(Objects { objects, outside });
     builder.set_config(Arc::new(StaticConfigProvider::new(Arc::new(config))));
     builder.set_auth(SimpleAuth::from_single(
         endpoint.access_key.clone(),
@@ -147,6 +151,8 @@ impl S3Host for OneBucket {
 /// s3s's NotImplemented.
 struct Objects {
     objects: Arc<dyn ObjectStore>,
+    /// Whether its work runs in place (`store::spawn_blocking`).
+    outside: crate::outside::Outside,
 }
 
 /// The hash a key names: its last segment (what precedes it is the mount), in lowercase hex.
@@ -165,7 +171,7 @@ impl Objects {
         work: impl FnOnce(&dyn ObjectStore) -> Result<T, be_block_store::StoreError> + Send + 'static,
     ) -> S3Result<T> {
         let objects = Arc::clone(&self.objects);
-        crate::store::spawn_blocking(move || work(objects.as_ref()))
+        crate::store::spawn_blocking(&self.outside, move || work(objects.as_ref()))
             .await
             .map_err(S3Error::internal_error)?
             .map_err(S3Error::internal_error)
