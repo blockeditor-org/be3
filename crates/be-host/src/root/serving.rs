@@ -1506,11 +1506,4 @@ pub(super) fn clipboard(
     }
 }
 
-/// The fonts be-host bundles, which it tells its apps, as `be3:root` hands them to its root.
-pub(super) fn fonts() -> Vec<u8> {
-    be_sdk_api::ops::encode(&be_host_runtime::bundled_fonts())
-}
-
-pub(super) fn nanos(time: Duration) -> u64 {
-    u64::try_from(time.as_nanos()).unwrap_or(u64::MAX)
-}
+pub(super) use be_host_runtime::nanos;

@@ -58,7 +58,7 @@ fn request(port: u16, limit: u64) -> Request {
 
 fn fetched(request: Request) -> Result<Response, Failure> {
     let (done, answered) = mpsc::channel();
-    Native.fetch(
+    Native::default().fetch(
         request,
         Box::new(move |answer| {
             let _ = done.send(answer);

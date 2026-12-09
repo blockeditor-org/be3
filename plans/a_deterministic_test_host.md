@@ -111,8 +111,9 @@ Completions never land when they happened to finish. A paced GPU delivers every 
 next poll, waiting for any not finished (`Gpu::pace`, which be-wasm-host sets for an app loaded
 under a pacer, and `App::pace` for a root loaded before it); an app's next step comes only from its
 spawner, never a GPU wake, so the executor holds no GPU completion. A socket's or request's answer
-reaches an instance through its spawner's capabilities: be-sim's `Echo` answers in the step that
-asked, standing in until the server in process, which the scheduler polls between rounds.
+reaches an instance through its spawner's capabilities: under the test host, from the server in
+process, which the rounds poll before their guests step; be-sim's `Echo`, which answers in the
+step that asked, serves be-wasm-sandbox-host's test of a granted instance alone.
 
 The root runs inline on the test's thread, as be-host runs it (be-wasm-root-host's `Core`), between
 rounds, until it answers its frame.
@@ -148,7 +149,14 @@ test (Rust, in process)
 ```
 
 - **The clock.** Everything reads the virtual clock: the root's frames and their deadlines, the
-  WASI clock guests read, timers, and the server's tokio time. A step that runs past
+  WASI clock guests read, timers, and the server's tokio time. Not yet: an app granted no timers
+  (the root, an app such as the triangle) has no clock of its own, so the monotonic clock WASI
+  reads it is the wall's; WASI's `random_get` reads the system's randomness, and its `REALTIME`
+  the system's time (be-wasm-host's `Clock::pin_wall` pins it for instances granted timers,
+  which the test host pins to its virtual wall clock once it lands); and under `Run::Parallel`
+  a socket's or fetch's call (`Net::connect`, `fetch`, `send`) reaches the polled runtime in the
+  order the guests' threads made it, not the order they joined, which several devices (step 11)
+  will meet. A step that runs past
   `STEP_TIMEOUT` is still interrupted on wall time, which only fails the test. V8's own threads
   (concurrent GC, tier-up) change timing, not what a guest computes.
 - **The server inside.** Its ready tasks and the bytes in its streams are the scheduler's state
@@ -162,39 +170,45 @@ test (Rust, in process)
   their clients in ordered maps, so what a client is sent follows from what happened. Devices
   dial it through `Server::dialer`.
 - **Paintings.** be-host composes a window's painting from display lists the root's surfaces and
-  its apps' screens painted (`src/root/painting.rs`, `decode` and `compose`), not from pixels read
-  back. That code moves to a crate both hosts use, so a painting is the same under either. The GPU
+  its apps' screens painted (beui-root-painting's `decode` and `compose`), not from pixels read
+  back: a crate both hosts use, so a painting is the same under either. The GPU
   stays real (lavapipe on the VMs) for apps that present.
 - **The surface tests use.** The test host answers drive's commands (guides/running/drive.md) as
   calls, in process, so `HostTest` keeps its methods and a test moves by changing how it starts.
+- **Built.** be-sim-host's `SimHost::root` starts a staged root as be-host starts one
+  (be-host-runtime's `start_root`: the bundle `BE_BUNDLE` names, its fonts, the type modules and
+  the platform's grants the test gives) under `sim`, granting timers on the held clock, a
+  temporary directory of its own and `net` as streams in memory to the server in process
+  (be-block-client's `net::Native::dialing` `Server::dialer`). Each `frame` moves the virtual
+  clock (the root's frame time, the held clock from `be_wasm_host::Clock::origin`, and
+  `Polled::advance_to`), then runs rounds until none is left, as natively instances run between
+  frames: under `sim` a root's frame runs rounds only while the root itself waits.
 
 ## Steps
 
 9. **The test host.**
-   Built (`be-host-sim`): `SimHost::root` stages apps from `BE_BUNDLE` as be-host does and runs
-   a root under `sim`, granting timers on the held clock, a temporary directory of its own and
-   `net` as streams to the server in process (`be_sim::net::Memory` dialing `Server::dialer`);
-   each `frame` moves the virtual clock (the root's frame time, the held clock and
-   `Polled::advance_to`) and then runs rounds until none is left, as natively instances run
-   between frames. be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a
-   local account through it, and the root, the stack's instance and the triangle give the same
-   trace one at a time and in parallel. Left:
-   - A type module in that trace: the test root hands the instance no apps
-     (`StartConfig::apps`), so it knows no type module. It hands it a staged app's manifest
-     whose type is a module (the counter's) and makes a block of that type through it, and the
-     trace then holds the module's steps (their spawner, the stack, then steps between rounds,
-     so be-block-type-host's type-module test can compare the whole trace, not only what it
-     comes to).
-   - Paintings, with beui-root-painting as be-host composes them, and drive's commands (the
-     tree, input by target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`)
-     as calls on `SimHost`.
+   be-sim-host as Built says runs be-sdk-root-testing's root, which spawns the stack's instance
+   and adds a local account through it; the root, the instance and the triangle give the same
+   trace one at a time and in parallel, and the network reaches the server alike either way.
+   Left:
+   - A type module in that trace. The test root hands the instance no apps
+     (`StartConfig::apps`), so it knows no type module: it hands it a staged app's manifest whose
+     type is a module (the counter's) and makes a block of that type through it.
+   - Paintings with beui-root-painting as be-host composes them, and drive's commands (the tree,
+     input by target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as
+     calls on `SimHost`.
    - be-wasm-root-host's tests under `sim`, but those about wall time itself (a frame past its
      deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
      patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
      test the native frame clock `sim` replaces; today one module runs under it
      (`the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel`),
      the rest native.
-   Touches be-host-sim, be-sdk-root-testing, be-wasm-root-host.
+   Done when: the stack's instance and a type module it spawns give the same trace one at a
+   time and in parallel (their spawner, the stack, then steps between rounds, so
+   be-block-type-host's type-module test can compare the whole trace, not only what it comes
+   to); a test paints the root's window and drives it by target through `SimHost`'s calls; and
+   be-wasm-root-host's tests run under `sim` but those two. Touches be-sim-host,
+   be-sdk-root-testing, be-wasm-root-host.
 
 10. **be-root under the test host.**
     Depends on: step 9; plans/host_as_platform_adapter.md step 4.
@@ -203,14 +217,14 @@ test (Rust, in process)
     it applies. `HostTest` starts either host, and crates/be-host-tests gains a group that runs on
     the test host. Done when: the two tests in plans/backlog.md item 60 pass on the test host 200
     times under `stress` load, and those backlog entries go. Touches crates/be-host-tests,
-    be-host-sim.
+    be-sim-host.
 
 11. **Several devices.**
     Depends on: step 10.
     `HostTest::device` on the test host adds a root, with its own directory and account, on the
     same scheduler and server, rather than a process. Done when: the host tests that use a second
     device (pairing, sharing, hosted blocks, a connection that drops) run on the test host, the
-    same every run. Touches crates/be-host-tests, be-host-sim.
+    same every run. Touches crates/be-host-tests, be-sim-host.
 
 12. **Seeds.**
     Depends on: step 10.
@@ -219,7 +233,7 @@ test (Rust, in process)
     them (a `hold` that names an app, a method and a number of rounds, which drive and the test
     host both take). verify runs the canonical schedule. Done when: a test made to fail only if one
     app's answer lands a round late is found by `stress --seeds`, and the holds it printed fail it
-    again as a test. Touches be-tool-local (`stress`), beui-layer-drive, be-host-sim,
+    again as a test. Touches be-tool-local (`stress`), beui-layer-drive, be-sim-host,
     crates/be-host-tests.
 
 13. **Host tests move to the test host.**

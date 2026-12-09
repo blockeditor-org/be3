@@ -42,8 +42,6 @@ LAYERS = {
         "be-type",
         "be-block",
         "be-server",
-        # The deterministic test host (be-host-sim) runs on be-sim's rounds.
-        "be-sim",
         "beui",
         "be-lib",
         "be-wasm",
@@ -56,8 +54,10 @@ LAYERS = {
     "be-root": ["be-root", "be-sdk", "beui", "be-lib", "be-wasm"],
     "be-sdk": ["be-sdk", "be-block", "be-type", "beui", "be-lib", "be-wasm"],
     "be-server": ["be-server", "be-block", "be-lib", "be-wasm"],
-    # The deterministic test host: it steps guests, which it reaches through be-wasm.
-    "be-sim": ["be-sim", "be-lib", "be-wasm"],
+    # The deterministic test host: it steps guests, which it reaches through be-wasm, and
+    # be-sim-host runs a root on be-host's runtime and test server under it, its network
+    # be-block-client's dialing the server in process.
+    "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
     "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "logicgame", "tabletop"],
     # The guest ABI and running wasm guests: the base, under be-lib.
     "be-wasm": ["be-wasm"],

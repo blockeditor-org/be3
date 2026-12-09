@@ -25,7 +25,6 @@ use beui::reactive::*;
 use beui::styled::*;
 
 use super::SHOWN;
-use super::serving::fonts;
 
 /// What a canvas shows: a surface of the root's own, or a screen or anchored view of an app it
 /// spawned.
@@ -159,7 +158,7 @@ impl Surfaces {
     /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
     /// apps it spawns are found (be-host-runtime's `staged_app`), waking the host once it has.
     pub(super) fn load(&mut self, app: &str, waker: beui::native::Waker) -> Result<(), String> {
-        let manifest = super::root_manifest(app)?;
+        let manifest = be_host_runtime::root_manifest(app)?;
         let url = manifest.entry_point.clone();
         let loaded = Rc::clone(&self.loaded);
         let rung = Rc::clone(&self.rung);
@@ -168,7 +167,10 @@ impl Surfaces {
             let root = Root::load(&url, Box::new(be_host_runtime::staged_app))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
-                .map(|root| root.with_fonts(fonts()).with_paste_shortcut(true));
+                .map(|root| {
+                    root.with_fonts(be_host_runtime::root_fonts())
+                        .with_paste_shortcut(true)
+                });
             if let Ok(root) = &root {
                 let waker = waker.clone();
                 root.on_wake(move || {

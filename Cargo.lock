@@ -1874,6 +1874,8 @@ dependencies = [
  "be-wasm-guest-host",
  "be-wasm-host",
  "be-wasm-panic",
+ "be-wasm-root-api",
+ "be-wasm-root-host",
  "be-wasm-sandbox-api",
  "be-wasm-sandbox-host",
  "be-wasm-schema",
@@ -1926,26 +1928,6 @@ dependencies = [
  "tokio",
  "uuid",
  "zbus",
-]
-
-[[package]]
-name = "be-host-sim"
-version = "0.1.0"
-dependencies = [
- "be-host-runtime",
- "be-host-server",
- "be-host-stack",
- "be-lib-ui-types",
- "be-sdk-api",
- "be-sdk-root",
- "be-sdk-root-testing",
- "be-sim",
- "be-wasm-host",
- "be-wasm-root-api",
- "be-wasm-root-host",
- "be-wasm-sandbox-host",
- "uuid",
- "wgpu",
 ]
 
 [[package]]
@@ -2891,13 +2873,27 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-host",
- "bytes",
- "futures-util",
- "http",
- "hyper",
- "hyper-util",
  "tokio",
- "tokio-tungstenite",
+]
+
+[[package]]
+name = "be-sim-host"
+version = "0.1.0"
+dependencies = [
+ "be-block-client",
+ "be-block-protocol",
+ "be-host-runtime",
+ "be-host-server",
+ "be-lib-ui-types",
+ "be-sdk-root",
+ "be-sdk-root-testing",
+ "be-sim",
+ "be-wasm-capabilities-api",
+ "be-wasm-host",
+ "be-wasm-root-api",
+ "be-wasm-root-host",
+ "uuid",
+ "wgpu",
 ]
 
 [[package]]
