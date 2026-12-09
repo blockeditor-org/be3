@@ -194,8 +194,7 @@ impl InstanceCore {
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
                 // The block stack of the organization open before stops, and what it published
-                // for its editors goes with it, as be-host's own frame forgets it: `run` starts
-                // the next one's.
+                // for its editors goes with it: `run` starts the next one's.
                 StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
                     if self.running {
                         be_host_stack::stop();
@@ -256,7 +255,7 @@ impl Core for InstanceCore {
     }
 
     fn ask_to_leave(&mut self, block: Uuid) {
-        // One asked about already is answered first, as be-host's own UI asks.
+        // One asked about already is answered first.
         if self.stack.leaving.is_none() {
             self.dirty = true;
             self.stack.leaving = Some(block);

@@ -500,8 +500,7 @@ pub(super) fn InvitationsDialog(
 /// The organization's members: each with their email and role, a change of role (administrator
 /// or editor) but for the person themselves and agents, and Remove but for the person
 /// themselves, which asks first over the list; and Invite member, which closes it for a
-/// new invite link, as be-host's own does. A member who leaves the list takes the question with
-/// them.
+/// new invite link. A member who leaves the list takes the question with them.
 #[component]
 pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.members.clone()));
@@ -718,11 +717,11 @@ pub(super) fn card_named(card: &ContactCard) -> String {
     }
 }
 
-/// The person's contacts, as be-host's own dialog shows them: each with Remove, which asks
-/// first over the list; a contact link to make, which comes back once as `make-secret`'s
-/// answer and shows in the list, to copy; and a pasted contact link to open, handed over as a
-/// secret and cleared, then who it is from, asked over the list, to connect with or not. While a
-/// contact link is being made it stays open, as the agents do.
+/// The person's contacts: each with Remove, which asks first over the list; a contact link to make,
+/// which comes back once as `make-secret`'s answer and shows in the list, to copy; and a pasted
+/// contact link to open, handed over as a secret and cleared, then who it is from, asked over the
+/// list, to connect with or not. While a contact link is being made it stays open, as the agents
+/// do.
 #[component]
 pub(super) fn ContactsDialog(
     core: Signal<RootView>,
@@ -950,8 +949,7 @@ pub(super) fn contact_detail(contact: &ContactRow) -> String {
     }
 }
 
-/// What a share link opens, as be-host's own dialog asks it: the block, where, what it lets
-/// the person do, and whether they join its organization as a guest.
+/// What a share link opens: the block, where, what it lets the person do, and whether they join its organization as a guest.
 pub(super) fn share_offered(preview: &SharePreview) -> String {
     let can = match preview.access {
         ShareAccess::Edit => "view and edit it",
@@ -993,9 +991,9 @@ pub(super) fn share_organization(preview: &SharePreview) -> String {
     }
 }
 
-/// Opening a share link someone sent, as be-host's own dialog does: the pasted link, handed
-/// over as a secret and cleared; then what it shares, asked over the dialog, to open or not
-/// (Cancel, or Escape, goes back to the link); then what it opened.
+/// Opening a share link someone sent: the pasted link, handed over as a secret and cleared; then
+/// what it shares, asked over the dialog, to open or not (Cancel, or Escape, goes back to the
+/// link); then what it opened.
 #[component]
 pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.share_links.clone()));
@@ -1101,8 +1099,8 @@ pub(super) fn member_detail(member: &MemberRow) -> String {
 
 /// The organization's agents: each with Remove, and a name to make one by, whose credentials
 /// come back once, as the answer to the request that made it (`ask`, `make-secret`): shown in
-/// the list's place, each field with its own Copy, with Done, which closes it, as be-host's own
-/// does. They are held only while they show.
+/// the list's place, each field with its own Copy, with Done, which closes it. They are held
+/// only while they show.
 #[component]
 pub(super) fn AgentsDialog(
     core: Signal<RootView>,
@@ -1129,9 +1127,8 @@ pub(super) fn AgentsDialog(
             ask.call(SecretCommand::CreateAgent(named));
         }
     };
-    // What it shows and copies of the credentials, as be-host's own dialog does: the bundle a
-    // program reads from BE3_AGENT_CREDENTIALS, which the host encodes, the one copy it keeps
-    // beside them.
+    // What it shows and copies of the credentials: the bundle a program reads from
+    // BE3_AGENT_CREDENTIALS, which the host encodes, the one copy it keeps beside them.
     let heading = create_memo(move || {
         made.with(|made| {
             let name = made.as_ref().and_then(Held::agent).map(|agent| agent.name.clone());

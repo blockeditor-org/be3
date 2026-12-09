@@ -1,4 +1,4 @@
-//! What a request to close be-host's window comes to, under its own UI and under a root.
+//! What a request to close be-host's window comes to.
 
 /// What a request to close the window comes to.
 #[derive(Debug, PartialEq, Eq)]

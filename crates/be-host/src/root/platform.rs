@@ -1,11 +1,11 @@
 //! What the host keeps of the platform that the root shows (plans/host_as_platform_adapter.md,
-//! What the host keeps), each answering the capability `be3:root` gives it: the session's screen lock with its
-//! password check and power actions (`host.lock`), and the displays' keep changes
-//! (`host.displays`). The lock is the login session's (`login_session::ScreenLock`, PAM), which
-//! The root starts as be-host's own UI does: in a login session and under `--desktop`. Its
-//! triggers lock it as under be-host's own UI (idle, logind, a suspend, Quick settings' Lock),
-//! and Super+L through the root (`host.lock-session`), which takes every key. And the program
-//! windows the desktop host shows (`host.windows`, `host.close-window`).
+//! What the host keeps), each answering the capability `be3:root` gives it: the session's screen
+//! lock with its password check and power actions (`host.lock`), the displays' keep changes
+//! (`host.displays`), and the program windows the desktop host shows (`host.windows`,
+//! `host.close-window`). The lock is the login session's (`login_session::ScreenLock`, PAM),
+//! which runs in a login session and under `--desktop`. Its triggers lock it (idle, logind, a
+//! suspend, Quick settings' Lock), and Super+L through the root (`host.lock-session`), which
+//! takes every key.
 
 use std::time::Duration;
 
@@ -134,8 +134,7 @@ impl Shown {
     }
 }
 
-/// What the lock screen offers besides unlocking, as be-host's own lock screen does
-/// (`HostCore::lock_view`).
+/// What the lock screen offers besides unlocking: the power actions the platform has.
 #[cfg(target_os = "linux")]
 fn lock_powers(core: &Platform) -> Vec<be_sdk_api::PowerAction> {
     let offered = core.power.availability();
@@ -292,9 +291,8 @@ pub(super) fn show_program_editors(
 }
 
 /// Does what the root asked of the host itself since the last frame: the pages it opens
-/// (`host.open-page`), its commands of the host (`ask-host`) as be-host's own UI sends them
-/// (`UiCommand`), and the settings the host applies itself as the stack the root reaches holds
-/// them (`apply-settings`).
+/// (`host.open-page`), its commands of the host (`ask-host`), and the settings the host applies
+/// itself as the stack the root reaches holds them (`apply-settings`).
 pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
     for (page, sign_in) in root.take_pages() {
         core.open_root_page(&page, sign_in);
@@ -323,7 +321,7 @@ pub(super) fn host_view(core: &Platform) -> HostView {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             build: crate::build().to_owned(),
         },
-        // As be-host's own menu offers Close be-host: everywhere but a browser.
+        // Closing be-host is offered everywhere but a browser.
         can_close: !cfg!(target_arch = "wasm32"),
         kept_in_browser: cfg!(target_arch = "wasm32"),
     }

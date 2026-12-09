@@ -107,7 +107,7 @@ struct Root {
     /// Its host's notices as toasts, which beui draws, made on its first frame.
     toasts: Rc<RefCell<Option<BeuiSurface>>>,
     /// Its menu, which beui draws, made on its first frame: what opens the block stack's
-    /// dialogs and its panel, in place of be-host's own menu.
+    /// dialogs and its panel.
     menu: Rc<RefCell<Option<BeuiSurface>>>,
     /// The core's view and the saving each menu drawn shows, its own and each menu panel's,
     /// which the host's answers set (`menus_show`).
@@ -229,7 +229,7 @@ struct Root {
     /// The session's screen lock as the host said last, until a frame shows it.
     lock_state: Rc<RefCell<Option<LockState>>>,
     /// Whether the host can lock the session and it is not locked, as the host said last: Super+L
-    /// asks it to lock then (`host.lock-session`), as it does under be-host's own UI.
+    /// asks it to lock then (`host.lock-session`).
     lockable: Rc<Cell<bool>>,
     /// Its lock screen, while the session is locked.
     lock: Rc<RefCell<Option<Locked>>>,
@@ -918,7 +918,7 @@ impl Root {
 
     /// Closes the host once the person no longer needs asking: at once if every change is saved
     /// to the stack the root reaches (`saving`), else once they discard the rest
-    /// (`close_discards`), as be-host's own UI asks before it closes.
+    /// (`close_discards`).
     fn ask_close(&self) {
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
@@ -1522,7 +1522,7 @@ impl Root {
             && matches!(opening, Some(Asking::KeepDisplay(_)));
         // Closing the host's question other than by answering yes, unless the display question
         // replaced it or the host withdrew it, answers no: keeping the changes, or leaving the
-        // account for the accounts, as be-host's own dialogs do.
+        // account for the accounts.
         if closing && !replaced && !withdrawn && !matches!(closed, Some(Closed::Confirmed)) {
             match open_host {
                 Some(HostAsks::Discard(DiscardReason::Close)) => self.close_discards.set(false),
@@ -1792,10 +1792,10 @@ impl Root {
                         }
                     }
                 };
-                // be-host's own dialog: a card at its width over beui's scrim, or a sheet in a
-                // narrow window, which Escape and a press on the scrim dismiss. While it shows a
-                // secret it cannot show again (an agent's credentials, an invite or contact
-                // link), a stray press on the scrim leaves it open, as be-host's do.
+                // A card at its width over beui's scrim, or a sheet in a narrow window, which
+                // Escape and a press on the scrim dismiss. While it shows a secret it cannot show
+                // again (an agent's credentials, an invite or contact link), a stray press on the
+                // scrim leaves it open.
                 let secret = secret_shown.get();
                 let shows_secret =
                     create_memo(move || secret.is_some_and(|(held, _)| held.with(Option::is_some)));
@@ -2313,8 +2313,7 @@ impl frames::exports::Guest for Root {
                 .collect();
             // The list is taken as drawn first, so an ask can focus a layer it holds; what the
             // apps want is read after, as it was before (nothing between changes it).
-            // The session's editor takes the chords it intercepts over its children's views, as
-            // be-host's own UI hands them to the session's view.
+            // The session's editor takes the chords it intercepts over its children's views.
             let interceptor = match &*root.session.borrow() {
                 Some(Session {
                     state: Showing::Running(hosted),
@@ -2764,8 +2763,7 @@ impl paintings::exports::Guest for Root {
     }
 }
 
-/// How many levels of previews inside previews a painting shows (be-host's own
-/// `NESTED_PAINTINGS`).
+/// How many levels of previews inside previews a painting shows.
 const NESTED_PICTURES: usize = 8;
 
 /// `painting` with each preview picture it draws replaced by what `pictured` says that picture

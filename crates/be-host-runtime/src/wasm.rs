@@ -59,14 +59,6 @@ impl Handover {
         self.handed.notify_all();
     }
 
-    fn wait(&self) -> Gpu {
-        let device = self.device.lock().unwrap_or_else(PoisonError::into_inner);
-        let device = self
-            .handed
-            .wait_while(device, |device| device.is_none())
-            .unwrap_or_else(PoisonError::into_inner);
-        device.clone().unwrap_or_else(|| Err(NO_GPU.to_owned()))
-    }
 }
 
 pub(super) fn wait_for_workers(within: Duration) {
@@ -79,21 +71,6 @@ pub(super) fn frame(textures: Vec<PresentedTexture>, presents: u64) -> SurfaceFr
         presents,
         damage: None,
     }
-}
-
-pub(super) fn prepare(app: &AppManifest, module: String) {
-    let device = Arc::<Handover>::default();
-    let handover = Arc::clone(&device);
-    let started =
-        Host::awaiting(move || handover.wait()).and_then(|host| start(app, &module, host));
-    PREPARED.with(|prepared| {
-        prepared.borrow_mut().push(Prepared {
-            app_id: app.identity.id.clone(),
-            module,
-            started,
-            device,
-        });
-    });
 }
 
 pub(super) fn hand_over_device() {

@@ -1,19 +1,17 @@
-//! The root be-host runs in place of its own UI
-//! (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md), built on be-sdk-root and
-//! drawn with beui through be-sdk-beui-root, worded and laid out as be-host's own UI and filling
-//! the window `frame-request` tells it of. It shows what `be3:root` carries of the host:
+//! The root be-host runs (decisions/the_real_root_is_its_own_crate_not_the_testing_root.md),
+//! built on be-sdk-root and drawn with beui through be-sdk-beui-root, filling the window
+//! `frame-request` tells it of. It shows what `be3:root` carries of the host:
 //! - its notices as toasts (`TOAST_LAYER`), with the slow save's toast while changes stay unsaved
 //!   (`stack.saving`);
 //! - the session's lock screen while locked (`LOCK_LAYER`, `host.lock`), over everything;
 //! - what the block stack waits for before an organization's blocks open, on its onboarding
 //!   (`ONBOARDING_LAYER`, `host.core`'s `waits-for`): the accounts, the organizations, the
 //!   sessions, the recovery phrase, unlocking, and a failure;
-//! - the host's questions in its dialog's place, be-host's own dialog over beui's scrim
-//!   (`DIALOG_LAYER`):
+//! - the host's questions in its dialog's place, a dialog over beui's scrim (`DIALOG_LAYER`):
 //!   keeping display settings (`host.displays`), discarding unsaved changes, signing in again,
 //!   leaving a block, pairing a device;
-//! - its menu at the window's top right (`MENU_LAYER`) while nothing waits, which opens what
-//!   be-host's organization menu does;
+//! - its menu at the window's top right (`MENU_LAYER`) while nothing waits, the organization's
+//!   menu;
 //! - the block stack's dialogs, which its menu opens: unsent edits, invitations, members,
 //!   agents, contacts and share links, with the secrets they make answered once
 //!   (`stack.make-secret`) and held only while they show;
@@ -54,8 +52,7 @@ pub const TOAST_SURFACE: u32 = 4;
 /// screen and the toasts, taking every press and the focus.
 pub const DIALOG_LAYER: LayerId = LayerId(5);
 
-/// A surface of the root's own that beui draws its dialog on: be-host's own dialog, a card at
-/// its width (or a sheet in a narrow window) over beui's scrim, which dismisses it when pressed.
+/// A surface of the root's own that beui draws its dialog on: a card at its width (or a sheet in a narrow window) over beui's scrim, which dismisses it when pressed.
 pub const DIALOG_SURFACE: u32 = 6;
 
 /// The layer showing `PALETTE_SURFACE` while the command palette is open: over everything but
@@ -81,7 +78,7 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 pub const LOCK_SURFACE: u32 = 8;
 
 /// How long its host's changes stay unsaved, by the host's frame clock, before the root shows
-/// the slow save's toast, as be-host's own UI does.
+/// the slow save's toast.
 pub const SLOW_SAVE: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// The slow save's toast's id among the toasts, which no notice of the host's has.
@@ -172,7 +169,7 @@ pub const MENU_BUTTON: f32 = 48.0;
 pub const SESSION_NOTICE_LAYER: LayerId = LayerId(10);
 
 /// A surface of the root's own the size of the window that beui draws the session's notice on:
-/// its app loading, or why it stopped, as be-host's own UI says it.
+/// its app loading, or why it stopped.
 pub const SESSION_NOTICE_SURFACE: u32 = 11;
 
 /// The first of the surfaces of the root's own that draw the host panels its apps place

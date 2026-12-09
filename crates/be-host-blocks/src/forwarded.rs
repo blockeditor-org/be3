@@ -83,8 +83,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     ) -> Vec<Vec<u8>> {
         self.serving.connect(client_id, block_types);
         // The root opens an editor of a block to show it: its block's others see it from the
-        // first (`editor-event.presence`, told with its opening), as be-host's own UI makes an
-        // editor it shows visible.
+        // first (`editor-event.presence`, told with its opening).
         if matches!(role, InstanceRole::Editor(..)) {
             self.outside.want_presence(instance, true);
         }
@@ -167,8 +166,8 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// becomes the editor's `presented`. Any other event is the host's to send, and is dropped.
     pub fn tell(&mut self, instance: EditorInstanceId, event: EditorEvent) {
         match event {
-            // That it shows within an editor that presents, which the root works out as be-host's
-            // own UI does: the host words `presenting-changed` from it with its own presenting.
+            // That it shows within an editor that presents, which the root works out: the host
+            // words `presenting-changed` from it with its own presenting.
             EditorEvent::PresentingChanged(presented) => {
                 self.serving.set_presented(instance, presented);
                 return;
@@ -220,9 +219,8 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.wire.send(messages);
     }
 
-    /// Makes the editor `instance` the shell, the session's own editor, as be-host's own UI makes
-    /// its (`set_shell`): it alone hears what only the shell does, such as be3:desktop's
-    /// windows. The first stays the shell until it closes.
+    /// Makes the editor `instance` the shell, the session's own editor: it alone hears what only
+    /// the shell does, such as be3:desktop's windows. The first stays the shell until it closes.
     pub fn set_shell(&mut self, instance: EditorInstanceId) {
         if self.shell.is_some() {
             return;
@@ -259,7 +257,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
         true
     }
 
-    /// Shows `block`'s history at `commit` in its shell, as be-host's own shell shows it.
+    /// Shows `block`'s history at `commit` in its shell.
     /// Answers whether it has a shell.
     pub fn show_history(&mut self, block: Uuid, commit: Option<[u8; 32]>) -> bool {
         let Some(shell) = self.shell else {
@@ -271,8 +269,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Takes the focus the shell reports (`ShellMessage::Focused`: the tab shown, or a
     /// container revealed in its files) as the host's, which every editor's focused block
-    /// answers, as be-host's own UI takes it from its shell. What another editor reports is
-    /// not the host's.
+    /// answers. What another editor reports is not the host's.
     pub fn shell_focus(&self, instance: EditorInstanceId, messages: &[ShellMessage]) {
         if !self.is_shell(instance) {
             return;
@@ -411,10 +408,10 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// what the services it asked for answered, and what it watches. The frames that say it,
     /// for the root to relay.
     pub fn step(&mut self) -> Vec<Vec<u8>> {
-        // The focus the shell reported, which a root's editors hear as be-host's own do.
+        // The focus the shell reported, which a root's editors hear.
         self.serving.set_focus(self.outside.focus());
         // What the host publishes (be-host-base's watches: be3:desktop's windows, the desktop's
-        // bar), as be-host's own runtimes hear it (`Watches::published`), taken once it changed.
+        // bar; `Watches::published`), taken once it changed.
         let revision = be_host_base::watches::revision();
         if self.published != Some(revision) {
             self.published = Some(revision);

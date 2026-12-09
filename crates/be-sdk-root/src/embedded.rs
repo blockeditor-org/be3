@@ -1639,8 +1639,7 @@ impl Embedded {
     }
 
     /// Stops its editor `editor` presenting, as Escape or the system back does over a
-    /// presentation: its host tells it so (`editor-event.presenting-changed`), as be-host's own
-    /// UI stops one.
+    /// presentation: its host tells it so (`editor-event.presenting-changed`).
     pub fn stop_presenting(&self, editor: EditorInstanceId) {
         if !self.state.borrow_mut().presenting.stop(editor) {
             return;
@@ -1658,7 +1657,7 @@ impl Embedded {
 
     /// Tells its host where the focus is, as its shell `shell` reports it
     /// (`shell-message.focused`), once that changed: the host takes the shell's as the focus
-    /// every editor it serves hears (`Forwarded::shell_focus`), as be-host's own UI does.
+    /// every editor it serves hears (`Forwarded::shell_focus`).
     pub(crate) fn tell_focus(
         &self,
         shell: EditorInstanceId,
@@ -1757,10 +1756,9 @@ impl Embedded {
     }
 
     /// The paste shortcut (Ctrl+V, or Ctrl+Shift+V for plain text, `plain`) the root routed to
-    /// its surface `surface`, as be-host's own UI hands an app's view the paste its key asks
-    /// for: a paste read for the screen it shows (`State::ask_paste`), unless that screen's
-    /// window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a terminal's),
-    /// which hears the key alone.
+    /// its surface `surface`: a paste read for the screen it shows (`State::ask_paste`), unless
+    /// that screen's window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a
+    /// terminal's), which hears the key alone.
     pub(crate) fn paste_shortcut(&self, surface: u32, plain: bool) {
         let mut state = self.state.borrow_mut();
         let Some(screen) = state
@@ -2838,8 +2836,7 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it. What an artifact's exporter, a headless editor the root runs,
                 // says it makes or why making it failed, which its host tells the editors watching
-                // the artifact. And what it copied, which its host puts on the clipboard as
-                // be-host's own shell does.
+                // the artifact. And what it copied, which its host puts on the clipboard.
                 ShellMessage::Copy(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)

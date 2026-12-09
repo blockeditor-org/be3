@@ -1,18 +1,14 @@
 use be_lib_stable_hash::HashMap;
-use std::cell::RefCell;
 
-use be_lib_layers::{LayerId, Surface, WindowLayers};
-use beui::Color32;
+use be_lib_layers::LayerId;
 use wasm_bindgen::JsCast;
 
 const LAYER: &str = "apps";
-/// Where a screen goes that lies above the host's canvas in the frame's layers: a screen over an
-/// anchored view painted before it, in the anchored views' layer (overlay.rs), so a child placed
-/// in an anchored view shows over it (`presenter::lifted`).
+/// Where a canvas goes that shows above the host's canvas: every one be-host's root page places.
 const ABOVE: &str = "layers";
 
-/// Where a surface shows: a canvas for the layer `layer`, in `#apps` below the host's canvas or
-/// in `#layers` above it (`above`), styled by `style` (`canvas_style`).
+/// Where a surface shows: a canvas for the layer `layer`, in `#layers` above the host's canvas
+/// (`above`; be-host's root page places every canvas there), styled by `style` (`canvas_style`).
 pub struct CanvasPlacement<S> {
     pub layer: LayerId,
     pub surface: S,
@@ -20,8 +16,8 @@ pub struct CanvasPlacement<S> {
     pub above: bool,
 }
 
-/// Whoever draws into the canvases a set of `Canvases` shows: a runtime's worker, or under a
-/// root (be-host's `?root=`) the root's page and its apps' workers.
+/// Whoever draws into the canvases a set of `Canvases` shows: be-host's root page (`?root=`),
+/// which draws the root's own surfaces, and its apps' workers.
 pub trait DrawsCanvases {
     /// What a canvas shows, as its placements name it.
     type Surface: Copy + PartialEq;
@@ -53,56 +49,12 @@ pub trait DrawsCanvases {
     fn kind(&self, surface: Self::Surface) -> &'static str;
 }
 
-/// Where each runtime's screens show, by its slot: a canvas for each of the frame's screen
-/// layers, in `#apps` below the host's canvas (`Surface::Root`) or in `#layers` above it, stacked
-/// by their place in the list.
-pub fn placements(layers: &WindowLayers, scale: f32) -> HashMap<u64, Vec<CanvasPlacement<u32>>> {
-    let mut placed = HashMap::<u64, Vec<CanvasPlacement<u32>>>::default();
-    let mut above = false;
-    for (order, layer) in layers.layers.iter().enumerate() {
-        let (instance, surface) = match layer.surface {
-            Surface::Root(_) => {
-                above = true;
-                continue;
-            }
-            Surface::Screen { instance, surface } => (instance, surface),
-            Surface::Anchored { .. } | Surface::Host(_) => continue,
-        };
-        let Some(style) = crate::layers::canvas_style(layer, scale, order) else {
-            continue;
-        };
-        placed.entry(instance).or_default().push(CanvasPlacement {
-            layer: layer.id,
-            surface,
-            style,
-            above,
-        });
-    }
-    placed
-}
-
 /// The canvas `canvas` as whoever draws it off the page's thread draws into it: its control moves
 /// there.
 pub fn offscreen(canvas: &web_sys::HtmlCanvasElement) -> Result<web_sys::OffscreenCanvas, String> {
     canvas
         .transfer_control_to_offscreen()
         .map_err(|_| "a canvas could not be handed to whoever draws it".to_owned())
-}
-
-pub fn set_background(color: Color32) {
-    thread_local! {
-        static SHOWN: RefCell<Option<Color32>> = const { RefCell::new(None) };
-    }
-    if SHOWN.with(|shown| shown.replace(Some(color))) == Some(color) {
-        return;
-    }
-    let Ok(layer) = layer(false) else {
-        return;
-    };
-    let [red, green, blue, _] = color.to_array();
-    let _ = layer
-        .style()
-        .set_property("background", &format!("rgb({red},{green},{blue})"));
 }
 
 struct Shown<S> {
@@ -113,14 +65,12 @@ struct Shown<S> {
     above: bool,
 }
 
-/// The canvases a runtime's screens show in, or under a root the root's frame (be-host's
-/// `?root=`). A canvas keeps what was last drawn into it, so a canvas whose layer leaves the list
-/// moves to a new layer showing the same surface (a view mounted anew), and one whose surface is
-/// still retained (a runtime's `Run::retained_surfaces`: the app's layout, and the kept frames of
-/// views it left out, `Shown::keep_left_out`, such as a dock tab or bar hidden with its tab; under
-/// a root, a surface its app has not let go of) stays on the page, hidden, until a layer shows
-/// that surface again or it is let go, as natively the presenter keeps its texture: shown again,
-/// a view shows its last frame at once rather than an empty canvas until its drawer paints it
+/// The canvases the root's frame shows in, on be-host's root page (`?root=`). A canvas keeps
+/// what was last drawn into it, so a canvas whose layer leaves the list moves to a new layer
+/// showing the same surface (a view mounted anew), and one whose surface is still retained (a
+/// surface its app has not let go of) stays on the page, hidden, until a layer shows that surface
+/// again or it is let go, as natively the presenter keeps its texture: shown again, a view shows
+/// its last frame at once rather than an empty canvas until its drawer paints it
 /// (guides/apps/runtime.md, Layout and present commits).
 pub struct Canvases<S> {
     shown: HashMap<LayerId, Shown<S>>,
@@ -232,7 +182,7 @@ impl<S: Copy + PartialEq> Canvases<S> {
     }
 }
 
-/// Moves `shown` to `placement`: its layer above or below the host's canvas, and its style.
+/// Moves `shown` to `placement`: its element above or below the host's canvas, and its style.
 fn update<S: Copy>(
     mut shown: Shown<S>,
     placement: CanvasPlacement<S>,

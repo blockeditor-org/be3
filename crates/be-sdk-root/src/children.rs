@@ -566,8 +566,7 @@ impl Editor {
             return;
         };
         // One that presents is asked for its main view over the whole window, its frame drawn
-        // with no top bar, and for nothing else, as be-host's own UI shows it in a
-        // presentation's overlay (`PresentingSurface`).
+        // with no top bar, and for nothing else.
         if app.presents(editor)
             && let Some(mut presented) = presented_screen(editor)
         {
@@ -1237,7 +1236,7 @@ pub struct PanelPlace {
     pub sheet: bool,
 }
 
-/// What the root drew of a host panel says of it to its placer, as be-host's own panel says it.
+/// What the root drew of a host panel says of it to its placer.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PanelReport {
     /// The size it wants, in its placer's view's points (`child-status.intrinsic`): a menu's
@@ -1256,7 +1255,7 @@ impl PanelPlace {
 }
 
 /// A program window an editor placed (`ChildContent::Window`): the host composites it where it
-/// is placed, as be-host composites one its own UI places, and configures it to its place's size.
+/// is placed, and configures it to its place's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct WindowPlace {
     /// The editor that placed it and its view.
@@ -1427,8 +1426,7 @@ impl Children {
     }
 
     /// Tells each child that shows within an editor that presents, at any depth, that it is
-    /// presented, and each that no longer does that it is not, as be-host's own UI makes every
-    /// view in a presentation's overlay presented (`set_presented`): its host words
+    /// presented, and each that no longer does that it is not: its host words
     /// `editor-event.presenting-changed` from it (a slide's canvas hides its tools). `above`
     /// says whether `parent`'s editors show within one.
     fn tell_presented(&self, parent: &Embedded, above: bool) {
@@ -1640,7 +1638,7 @@ impl Children {
                 }
                 // A program window the host composites where it is placed (`layers`), unless
                 // placed hidden; its placer hears its status from the host, which words it
-                // from the window, as be-host's own shell does, placed hidden or not.
+                // from the window, placed hidden or not.
                 if let ChildContent::Window(window) = &placement.content {
                     if placement.mode != ChildMode::Hidden {
                         let place = WindowPlace {
@@ -3150,7 +3148,7 @@ impl Children {
                         layer.input.focuses = false;
                     }
                     // Over it, the views it and its children anchored outside their groups (a
-                    // tooltip, a menu), which a presentation shows as be-host's own UI does.
+                    // tooltip, a menu), which a presentation shows too.
                     child
                         .editor
                         .nested
