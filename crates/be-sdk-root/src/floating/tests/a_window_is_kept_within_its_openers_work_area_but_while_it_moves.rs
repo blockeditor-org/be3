@@ -2,9 +2,10 @@ use super::*;
 
 #[test]
 fn a_window_is_kept_within_its_openers_work_area_but_while_it_moves() {
-    // Its opener keeps a bar 40 points tall along its bottom: a window opened with its grip
+    // On a desktop's displays, its opener keeps a bar 40 points tall along its bottom: a window opened with its grip
     // reaching into it is brought up until its grip is clear of it, as be-host's desktop keeps
     // one (the rest may hang over the bar), unless it is the one being moved.
+    set_window_room(WindowRoom::Displays);
     let mut windows = Vec::new();
     let _ = hear(
         &mut windows,

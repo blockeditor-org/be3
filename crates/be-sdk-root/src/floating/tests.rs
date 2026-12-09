@@ -7,8 +7,10 @@ use be_sdk_api::{
 
 use super::*;
 
+mod a_fullscreen_window_is_left_over_the_bars_its_opener_keeps_others_clear_of;
 mod a_move_follows_only_the_pointer_that_pressed_the_window;
 mod a_window_closed_leaves_the_windows_opened_over_it;
+mod a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved;
 mod a_window_is_kept_within_its_openers_work_area_but_while_it_moves;
 mod a_window_opened_at_the_pointer_opens_under_it;
 mod a_window_opened_from_a_view_asked_without_windows_is_not_floated;
@@ -16,6 +18,7 @@ mod a_window_opens_over_its_opener_and_is_asked_for_at_its_size_until_it_closes;
 mod a_window_placed_and_resized_is_asked_for_where_it_went_and_at_its_new_size;
 mod a_window_pressed_and_asked_to_move_follows_the_pointer_from_the_press;
 mod a_window_pulled_past_its_reach_springs_back_once_let_go;
+mod an_above_window_stays_in_front_of_normal_windows_pressed_or_opened_after_it;
 mod raising_a_window_puts_it_on_top;
 
 const EDITOR: EditorInstanceId = EditorInstanceId(3);
@@ -72,6 +75,11 @@ fn main_screen(windows: bool) -> ScreenRequest {
 /// The editor opening its view `view` as a window of 200 by 100 points, opened with screen
 /// `screen`, with its corner at `at` in its main view.
 fn open(view: u64, screen: u64, at: Pos2) -> WindowRequest {
+    open_at(view, screen, at, vec2(200.0, 100.0), WindowLevel::Normal)
+}
+
+/// The editor opening its view `view` as a window of `size` at `level`, as `open` does.
+fn open_at(view: u64, screen: u64, at: Pos2, size: Vec2, level: WindowLevel) -> WindowRequest {
     WindowRequest::Open(WindowOpen {
         view: ViewId(view),
         screen: ScreenId::opened(screen),
@@ -86,7 +94,7 @@ fn open(view: u64, screen: u64, at: Pos2) -> WindowRequest {
             },
             at,
         }),
-        size: vec2(200.0, 100.0),
-        level: WindowLevel::Normal,
+        size,
+        level,
     })
 }

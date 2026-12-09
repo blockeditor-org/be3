@@ -306,7 +306,6 @@ Each step lands on its own.
     - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
       the root asks children without windows: ask them with windows, so the root floats them as
       its own (`HostView::Window`), as be-host's desktop floats every dock window.
-    - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
