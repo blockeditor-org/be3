@@ -215,7 +215,8 @@ impl Core for InstanceCore {
         self.device = be_host_stack::device_class::from_stack(device);
         // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
         if desktop {
-            self.stack.root_settings = crate::root_settings::RootSettings::new(be_block::DESKTOP_EDITOR);
+            self.stack.root_settings =
+                crate::root_settings::RootSettings::new(be_block::DESKTOP_EDITOR);
         }
         self.stack.resume_organization();
         if let Some(dev) = dev_workspace {

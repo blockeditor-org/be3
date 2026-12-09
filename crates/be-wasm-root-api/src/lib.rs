@@ -38,10 +38,10 @@ pub mod host {
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
-    use be_wasm_stack_api::types::WindowState;
     use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
+    use be_wasm_stack_api::types::WindowState;
 
     /// The program windows the host shows (`host.windows`), each by its id with what it says of
     /// itself; the generation counts each change.
@@ -1080,12 +1080,13 @@ pub use be_wasm_stack_api::{
     HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, Reauthenticating,
-    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
-    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownNotices, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig, StoredThumbnail,
-    SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
+    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownPreview, ShownWindow, SigningIn, StagedApp,
+    StartConfig, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
+    WindowIcon, WindowMenuAsk, WindowState,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{

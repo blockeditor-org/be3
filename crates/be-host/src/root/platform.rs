@@ -237,7 +237,9 @@ fn serve_windows(core: &HostCore, root: &mut Root) {
 }
 
 /// What a program window says of itself, as the desktop host keeps it, as `be3:root` carries it.
-fn window_state(status: be_host_desktop::window_body::WindowStatus) -> be_wasm_root_api::WindowState {
+fn window_state(
+    status: be_host_desktop::window_body::WindowStatus,
+) -> be_wasm_root_api::WindowState {
     let intrinsic = status.intrinsic();
     be_wasm_root_api::WindowState {
         title: status.title,

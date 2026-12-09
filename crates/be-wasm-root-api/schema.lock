@@ -87,6 +87,9 @@ struct HostCloseEditorArgs
   1 instance
   2 editor
 
+struct HostCloseWindowArgs
+  1 window
+
 struct HostClosingArgs
   1 seen
 
@@ -296,6 +299,9 @@ struct HostView
 struct HostWatchStatisticsArgs
   1 watching
 
+struct HostWindowsArgs
+  1 seen
+
 struct HostWithdrawPictureArgs
   1 placer
   2 image
@@ -361,6 +367,14 @@ enum PowerAction
 struct ProgramEditors
   1 generation
   2 editors
+
+struct ProgramWindow
+  1 id
+  2 state
+
+struct ProgramWindows
+  1 generation
+  2 windows
 
 struct StackInStep
   1 generation
@@ -456,6 +470,8 @@ interface host
   58 stack_start
   59 offer_picture
   60 withdraw_picture
+  61 windows
+  62 close_window
 
 interface input
   1 deliver

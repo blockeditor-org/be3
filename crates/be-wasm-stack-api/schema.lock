@@ -222,6 +222,7 @@ struct InStep
   2 busy
   3 unsynced
   4 connected
+  5 running
 
 struct Invitation
   1 organization
@@ -537,6 +538,10 @@ enum ShownPreview
   2 View
   3 Label
 
+struct ShownWindow
+  1 id
+  2 state
+
 struct SigningIn
   1 browser
 
@@ -695,6 +700,7 @@ struct StartConfig
   4 utc_offset
   5 dev_workspace
   6 device
+  7 desktop
 
 struct StoredThumbnail
   1 picture
@@ -729,6 +735,28 @@ struct UnsentEdit
 struct ViewSize
   1 width
   2 height
+
+struct WindowIcon
+  1 width
+  2 height
+  3 rgba
+
+struct WindowMenuAsk
+  1 asked
+  2 x
+  3 y
+
+struct WindowState
+  1 title
+  2 icon
+  3 group
+  4 raised
+  5 rung
+  6 minimized
+  7 fullscreen
+  8 notice
+  9 menu_asked
+  10 intrinsic
 
 interface services
   1 pick_file

@@ -3991,8 +3991,8 @@ impl Future for All {
 }
 
 mod pictures;
-mod windows;
 mod thumbnails;
+mod windows;
 
 #[cfg(test)]
 mod tests;
