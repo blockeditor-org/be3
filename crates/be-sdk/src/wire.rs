@@ -147,11 +147,22 @@ impl Shared {
         !self.0.borrow().draws.is_empty()
     }
 
+    /// How many of the host's draws wait for a frame.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    pub(crate) fn drawn(&self, commit: PresentCommit) {
-        let draw = self.0.borrow_mut().draws.pop_front();
-        if let Some(draw) = draw {
-            draw.send(commit);
+    pub(crate) fn draws_asked(&self) -> usize {
+        self.0.borrow().draws.len()
+    }
+
+    /// Answers the `answers` draws asked first with the frame painted for them (`commit`).
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn drawn(&self, commit: PresentCommit, answers: usize) {
+        let draws: Vec<_> = {
+            let mut held = self.0.borrow_mut();
+            let answered = answers.min(held.draws.len());
+            held.draws.drain(..answered).collect()
+        };
+        for draw in draws {
+            draw.send(commit.clone());
         }
     }
 

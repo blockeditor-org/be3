@@ -11,7 +11,9 @@ pub(crate) struct Runtime {
     session: ClientSession,
     screens: Screens,
     surfaces: Option<Surfaces>,
-    laid: Option<(u64, Ran)>,
+    /// The frame laid out and not painted yet: its serial, what ran, and how many of the host's
+    /// draws it answers once painted, every draw asked before it was laid out.
+    laid: Option<(u64, Ran, usize)>,
     waker: Waker,
     asked: bool,
     told: bool,
@@ -71,10 +73,10 @@ impl Runtime {
         wire: &Shared,
     ) -> Result<bool, String> {
         let mut changed = woken;
-        if let Some((serial, ran)) = self.laid.take()
+        if let Some((serial, ran, answers)) = self.laid.take()
             && let Some(surfaces) = &mut self.surfaces
         {
-            wire.drawn(surfaces.paint(&mut self.screens, serial, ran)?);
+            wire.drawn(surfaces.paint(&mut self.screens, serial, ran)?, answers);
             changed = self.screens.dirty();
         }
         let mut draw = false;
@@ -109,7 +111,10 @@ impl Runtime {
                     be_sdk_api::host::guest::layout(surfaces.layout().clone()).detach();
                 }
                 if let Some((commit, ran)) = laid {
-                    self.laid = Some((commit.serial, ran));
+                    // Two draws asked in one step, or one asked before the last was answered, are
+                    // both answered by this frame: answering one per frame would leave the last
+                    // of a burst unanswered until the host asked for another.
+                    self.laid = Some((commit.serial, ran, wire.draws_asked()));
                     be_sdk_api::host::guest::laid_out(commit).detach();
                     self.waker.wake();
                 }
