@@ -17,8 +17,8 @@ fn tab_close(host: &mut HostTest) -> String {
 #[test]
 fn be_root_in_place_of_the_hosts_ui_closes_a_programs_window_from_its_tab() {
     // A press on the close button of a program window's tab asks the desktop host to close the
-    // window, which its program does: it leaves the windows bar, the root relaying the close to
-    // its host (the root's `tell-shell`). The window is named by its title in its tab and chip.
+    // window, which its program does: it leaves the windows bar, the root asking its host to
+    // close it (`host.close-window`). The window is named by its title in its tab and chip.
     let mut host = HostTest::start(Options {
         desktop: true,
         // A program window's picture is a texture.

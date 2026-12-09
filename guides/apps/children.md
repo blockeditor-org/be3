@@ -235,11 +235,12 @@ so its size is the size the host configures the window to (be-host's
 `RootShell`, guides/desktop.md). What the router delivers to that layer the
 root hands its host with its frame (`Embedding::take_host_input`,
 `frame-done.host-input`), in the window's logical pixels, for the host to hand
-the program. The root tells its host each window child placed, hidden too
-(`shown-child.window`), and the host words its status from the window's (its
-title, icon, raises, bell, minimizes, full screen ask, notice), available to
-the shell (the session's editor) alone, as be-host's own shell hears it; a `close-child` of
-one the root relays to its host (`tell-shell`), which closes the window. What
+the program. The root hears each program window's state from its host (`host.windows`, a
+standing watch) and puts it in the window child it tells (`shown-child.window`);
+be-host-blocks' `child_status` words the child's status from it (its title,
+icon, raises, bell, minimizes, full screen ask, notice), available to the shell
+(the session's editor) alone; a `close-child` of one the root carries out itself,
+asking its host to close the window (`host.close-window`). What
 any editor it embeds copies (`shell-message.copy`) it relays the same way, and
 the host puts it on the clipboard as it does an app's of its own. Web
 views are not there yet (no host has a web view backend): a child of another kind the placer hears is
