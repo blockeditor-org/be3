@@ -285,9 +285,7 @@ fn schedule() {
     };
     // A hidden page is given no animation frames, so what wakes it (an answer its program
     // waits on, a push its service worker asks about) runs on a task instead.
-    let hidden = window
-        .document()
-        .is_some_and(|document| document.hidden());
+    let hidden = window.document().is_some_and(|document| document.hidden());
     let requested = FRAME.with(|frame| {
         frame.borrow().as_ref().is_some_and(|frame| match hidden {
             true => window

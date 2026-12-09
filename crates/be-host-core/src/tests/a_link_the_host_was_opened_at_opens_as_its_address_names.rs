@@ -1,5 +1,5 @@
-use be_wasm_root_api::CoreCommand;
 use be_wasm_password::Password;
+use be_wasm_root_api::CoreCommand;
 
 use super::*;
 

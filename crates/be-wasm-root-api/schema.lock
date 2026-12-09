@@ -218,6 +218,8 @@ struct HostOpenPageArgs
   1 url
   2 sign_in
 
+struct HostOpenedLinksArgs
+
 struct HostPasteArgs
   1 formats
 
@@ -515,6 +517,7 @@ interface host
   67 answer_push
   68 sync_push
   69 background
+  70 opened_links
 
 interface input
   1 deliver

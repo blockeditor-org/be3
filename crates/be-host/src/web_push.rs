@@ -51,7 +51,9 @@ pub async fn push_server_key() -> Result<Vec<u8>, JsValue> {
     be_wasm_threads::initialize_page();
     if crate::root::push::under_root() {
         return match asked_root(be_wasm_root_api::PushAskKind::Key).await? {
-            be_wasm_root_api::PushAnswer::Key(key) => key.map_err(|error| JsValue::from_str(&error)),
+            be_wasm_root_api::PushAnswer::Key(key) => {
+                key.map_err(|error| JsValue::from_str(&error))
+            }
             other => Err(JsValue::from_str(&format!("the root answered {other:?}"))),
         };
     }
@@ -102,7 +104,8 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
         return Ok(JsValue::NULL);
     };
     if crate::root::push::under_root() {
-        let opened = be_wasm_root_api::PushAskKind::Open(be_wasm_root_api::ReceivedPush::Opened(bytes));
+        let opened =
+            be_wasm_root_api::PushAskKind::Open(be_wasm_root_api::ReceivedPush::Opened(bytes));
         let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
             return Ok(JsValue::NULL);
         };
@@ -147,7 +150,8 @@ fn notification(
 pub fn push_open_block(organization: String, block: String) {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    let (Ok(organization), Ok(block)) = (organization.parse::<Uuid>(), block.parse::<Uuid>()) else {
+    let (Ok(organization), Ok(block)) = (organization.parse::<Uuid>(), block.parse::<Uuid>())
+    else {
         return;
     };
     if crate::root::push::under_root() {

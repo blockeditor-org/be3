@@ -108,6 +108,7 @@ enum CoreCommand
   46 SwitchOrganization
   47 ConfirmDiscard
   48 CancelDiscard
+  49 OpenLink
 
 enum CoreSecret
   1 Link
@@ -225,6 +226,7 @@ struct InStep
   4 connected
   5 running
   6 on_server
+  7 unsaved
 
 struct Invitation
   1 organization

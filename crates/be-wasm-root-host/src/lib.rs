@@ -1235,7 +1235,10 @@ impl<G: Inline> Core<G> {
         let Some(reply) = self.links_watcher.take() else {
             return false;
         };
-        reply.send(&mut self.connection, &std::mem::take(&mut self.opened_links));
+        reply.send(
+            &mut self.connection,
+            &std::mem::take(&mut self.opened_links),
+        );
         true
     }
 
@@ -2120,7 +2123,10 @@ impl<G: Inline> Core<G> {
             },
             host::embed::Call::OpenedLinks { reply } => match self.opened_links.is_empty() {
                 true => self.links_watcher = Some(reply),
-                false => reply.send(&mut self.connection, &std::mem::take(&mut self.opened_links)),
+                false => reply.send(
+                    &mut self.connection,
+                    &std::mem::take(&mut self.opened_links),
+                ),
             },
             host::embed::Call::MakeSecret { command, reply } => {
                 let id = self.next_secret;
