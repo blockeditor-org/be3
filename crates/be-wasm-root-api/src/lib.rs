@@ -1022,10 +1022,11 @@ pub mod frames {
         /// makes its window fullscreen for a presentation.
         pub fullscreen: bool,
         /// The root's accessibility tree for the host's one window, while the
-        /// host asks for it (`frame-request.describe`): an AccessKit
-        /// `TreeUpdate` of the whole tree in be-wasm-ops' encoding, in the
-        /// window's points, with ids the root chooses, which the host grafts
-        /// under its own window as it grafts an app's screen.
+        /// host asks for it (`frame-request.describe`): be-sdk-api's
+        /// `accessibility::Description` of what changed since its last frame
+        /// (`SentTree`), in be-wasm-ops' encoding, in the window's points,
+        /// with ids the root chooses, which the host grafts under its own
+        /// window as it grafts an app's screen.
         pub accessibility: Option<Vec<u8>>,
         /// What the root delivered to the surfaces the host owns (the layers
         /// showing a surface of the host's: program windows) since its last

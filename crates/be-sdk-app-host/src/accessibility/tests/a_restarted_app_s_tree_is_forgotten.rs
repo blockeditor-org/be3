@@ -13,7 +13,7 @@ fn a_restarted_app_s_tree_is_forgotten() {
             2,
         )
     };
-    graft.update(tree()).expect("the update is a tree");
+    graft.update(tree(), &[]).expect("the update is a tree");
     let grafted = graft.grafted(placing(Some("Notes"), Vec2::ZERO), true, false);
     let (save, _) = sent(&grafted, "Save").unwrap();
 
@@ -29,7 +29,7 @@ fn a_restarted_app_s_tree_is_forgotten() {
     assert_eq!(grafted.nodes.len(), 1);
     assert_eq!(grafted.focus, None);
 
-    graft.update(tree()).expect("the update is a tree");
+    graft.update(tree(), &[]).expect("the update is a tree");
     let grafted = graft.grafted(placing(Some("Notes"), Vec2::ZERO), true, false);
     let (again, _) = sent(&grafted, "Save").unwrap();
     assert_ne!(again, save, "the new run's nodes take new host ids");

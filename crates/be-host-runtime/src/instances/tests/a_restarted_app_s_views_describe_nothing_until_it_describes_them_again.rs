@@ -14,6 +14,7 @@ fn describe(instances: &mut Instances) {
         .set_frame_reports(vec![be_sdk_api::FrameReport {
             description: Some(
                 be_sdk_api::Description {
+                    kept: Vec::new(),
                     tree: Some(TreeUpdate {
                         nodes: vec![(NodeId(1), root), (NodeId(2), button)],
                         tree: Some(Tree::new(NodeId(1))),

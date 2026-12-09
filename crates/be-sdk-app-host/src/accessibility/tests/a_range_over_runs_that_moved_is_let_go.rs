@@ -7,28 +7,34 @@ fn a_range_over_runs_that_moved_is_let_go() {
     // spanning two texts. Moved under another parent, a run is a new node to the host.
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[2, 4])),
-                (2, input("One", &[3, 6], 1)),
-                (3, run("ab")),
-                (6, run("cd")),
-                (4, input("Two", &[5], 1)),
-                (5, run("ef")),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[2, 4])),
+                    (2, input("One", &[3, 6], 1)),
+                    (3, run("ab")),
+                    (6, run("cd")),
+                    (4, input("Two", &[5], 1)),
+                    (5, run("ef")),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("two inputs are a tree");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
     let held = labelled_in(tree, "One").document_range().downgrade();
     graft
-        .update(update(
-            vec![(2, input("One", &[6], 1)), (4, input("Two", &[5, 3], 1))],
-            None,
-            1,
-        ))
+        .update(
+            update(
+                vec![(2, input("One", &[6], 1)), (4, input("Two", &[5, 3], 1))],
+                None,
+                1,
+            ),
+            &[],
+        )
         .expect("a run moved to the other input is a tree");
     let tree = consumer.take(&mut graft);
     assert!(

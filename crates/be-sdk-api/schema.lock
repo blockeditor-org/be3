@@ -569,6 +569,7 @@ struct DescribedAction
 
 struct Description
   1 tree
+  2 kept
 
 enum DialogAnswer
   1 Dismissed
@@ -1302,6 +1303,11 @@ struct JoinedMember
   1 member
   2 account
   3 level
+
+struct KeptNode
+  1 node
+  2 children
+  3 value
 
 struct KeyboardLayout
   1 name
@@ -2392,6 +2398,11 @@ struct TreeUpdate
   2 tree
   3 tree_id
   4 focus
+
+struct ValueSplice
+  1 at
+  2 removed
+  3 inserted
 
 struct VersionBranch
   1 name

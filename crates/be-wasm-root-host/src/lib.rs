@@ -127,8 +127,8 @@ pub const ROOT_GUEST: &str = "root";
 struct Core<G> {
     guest: G,
     /// What the root sends, which a test's pacer counts under `ROOT_GUEST`
-    /// (`be_wasm_guest_host::thread::sent_inline`).
-    tally: be_wasm_guest_host::thread::Tally,
+    /// (`be_wasm_guest_host::tally::sent_inline`).
+    tally: be_wasm_guest_host::tally::Tally,
     connection: Connection,
     /// The ops the root and its host started of each other and have had no answer to, read
     /// from the frames between them (`awaited`).
@@ -542,7 +542,7 @@ impl<G: Inline> Core<G> {
         sandbox.serve_between_passes(be_wasm_stack_api::STAGED_APP);
         let mut core = Self {
             guest,
-            tally: be_wasm_guest_host::thread::Tally::default(),
+            tally: be_wasm_guest_host::tally::Tally::default(),
             connection: Connection::new(Side::Host),
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
             sandbox,
@@ -1748,7 +1748,7 @@ impl<G: Inline> Core<G> {
         for frame in &frames {
             let _ = self.ops.relayed(frame);
         }
-        be_wasm_guest_host::thread::delivered_inline(&mut self.tally, &frames);
+        be_wasm_guest_host::tally::delivered_inline(&mut self.tally, &frames);
         self.guest.deliver(frames);
         self.guest.step()?;
         self.received()?;
@@ -1759,7 +1759,7 @@ impl<G: Inline> Core<G> {
     fn received(&mut self) -> Result<(), String> {
         // Every frame is zeroed, those after one that did not decode too.
         let mut frames = be_wasm_ops::ZeroedFrames(self.guest.take_outbound());
-        be_wasm_guest_host::thread::sent_inline(ROOT_GUEST, &mut self.tally, &frames.0);
+        be_wasm_guest_host::tally::sent_inline(ROOT_GUEST, &mut self.tally, &frames.0);
         for frame in &mut frames.0 {
             let _ = self.ops.relayed(frame);
             let received = self.connection.receive(frame);
