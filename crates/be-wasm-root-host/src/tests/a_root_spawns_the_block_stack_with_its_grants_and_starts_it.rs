@@ -69,12 +69,64 @@ impl Socket for Closed {
 /// applies what it holds of them, and the host's writes reach them, a write that does not
 /// decode refused with a failure the root says, and so is one made once the instance it
 /// reaches is gone.
+/// How far the frame clock moves a frame.
+const FRAME: Duration = Duration::from_millis(16);
+
+/// How many frames each wait of the test takes at most.
+const FRAMES: usize = 3000;
+
+/// The test's root under `sim`, as be-sim-host runs one: its instances step in rounds, which
+/// also poll what the host does for them, and read a virtual clock that each frame moves on.
+struct Sim {
+    rounds: Arc<be_sim::Rounds>,
+    base: std::time::Instant,
+    now: Duration,
+}
+
+impl Sim {
+    fn new() -> Self {
+        let rounds = Arc::new(be_sim::Rounds::scheduled(
+            be_sim::Run::Parallel,
+            be_sim::Schedule::Canonical,
+        ));
+        rounds.poll(be_sim::Polled::new());
+        Self {
+            rounds,
+            base: be_wasm_host::Clock::origin(),
+            now: Duration::ZERO,
+        }
+    }
+
+    fn pace(&self, root: Root) -> Root {
+        let mut root = root.paced(Arc::clone(&self.rounds) as _);
+        root.hold_clock(Some(self.base));
+        root
+    }
+
+    /// Moves the clock on by a frame and draws one, then runs the rounds left, as the root's
+    /// instances would run between frames.
+    fn frame(&mut self, root: &mut Root) {
+        self.now += FRAME;
+        root.hold_clock(Some(self.base + self.now));
+        self.rounds.polled().advance_to(self.now);
+        let time = u64::try_from(self.now.as_nanos()).expect("in range");
+        step(root, time);
+        for _ in 0..10_000 {
+            if self.rounds.round().expect("the rounds run") == 0 && !self.rounds.wanted() {
+                return;
+            }
+        }
+        panic!("the root's instances still had steps to run after 10000 rounds between frames");
+    }
+}
+
 #[test]
 fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
     let files = std::env::temp_dir().join(format!("be-root-stack-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&files);
     std::fs::create_dir_all(&files).expect("the host's directory is made");
-    let mut root = embedding().with_capabilities(be_wasm_sandbox_host::Capabilities {
+    let mut sim = Sim::new();
+    let root = embedding_unpaced().with_capabilities(be_wasm_sandbox_host::Capabilities {
         net: Some(Arc::new(Unreachable)),
         files: Some(files.clone()),
         type_modules: Some(Arc::new(|app: &str| {
@@ -82,12 +134,12 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         })),
         ..Default::default()
     });
+    let mut root = sim.pace(root);
     let (wake, woken) = mpsc::channel();
     root.on_wake(move || {
         let _ = wake.send(());
     });
-    let mut time = 1;
-    step(&mut root, time);
+    sim.frame(&mut root);
     root.input(
         None,
         be_lib_ui_types::input::encode(&chord(STARTS_STACK, Modifiers::NONE)),
@@ -99,21 +151,17 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         .join("be-objects");
     // What the root says through its host as it goes, which the test reads.
     let mut pages = Vec::new();
-    // A wall-clock bound on the wait, not a clock the test reads: the stack runs in real time.
-    let started = std::time::Instant::now() + Duration::from_secs(30);
+    // Under `sim` the instance runs as the root's frames do, and its timers on their clock: each
+    // frame moves it on by one, and a bound on the frames bounds the wait.
+    let mut frames = 0;
     while !objects.is_dir() {
-        time += 1;
-        step(&mut root, time);
-        pages.extend(root.take_pages());
-        if objects.is_dir() {
-            break;
-        }
-        let left = started.saturating_duration_since(std::time::Instant::now());
+        frames += 1;
         assert!(
-            !left.is_zero(),
+            frames < FRAMES,
             "the instance runs the block stack of the organization the root opened, keeping its objects in the directory granted it, opened {pages:?}"
         );
-        let _ = woken.recv_timeout(left);
+        sim.frame(&mut root);
+        pages.extend(root.take_pages());
     }
 
     // The accounts database, whose log holds what was added until it is checkpointed.
@@ -133,8 +181,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         kept(),
         "the instance keeps the account the root added through it in its own directory"
     );
-    // A wall-clock bound on the wait, not a clock the test reads: the stack runs in real time.
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let mut frames = 0;
 
     // What the instance shows reaches the root through the instance (`Reach::core`), and so
     // does a notice of its, which goes once dismissed (`Reach::notices`): the root says each
@@ -157,10 +204,14 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             .any(|(page, _): &(String, bool)| page == marker)
     }) || !named(&pages)
     {
+        frames += 1;
+        assert!(
+            frames < FRAMES,
+            "the root hears what the instance shows and its notices within a bound, opened {pages:?}"
+        );
         // What woke the host before this frame, the frame takes in.
         while woken.try_recv().is_ok() {}
-        time += 1;
-        step(&mut root, time);
+        sim.frame(&mut root);
         let opened = root.take_pages();
         // The root opens the page as it draws the frame, and goes on to dismiss the notice
         // once it hears the answer: the host is woken for that answer, else the root waits on
@@ -176,25 +227,17 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             // Woken: the next frame steps the root with it.
             continue;
         }
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        assert!(
-            !left.is_zero(),
-            "the root hears what the instance shows and its notices within the deadline, opened {pages:?}"
-        );
-        let _ = woken.recv_timeout(left);
     }
 
     // The settings: a this-device display block the instance has never seen holds the default.
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    let mut until = |root: &mut Root, what: &str, done: &mut dyn FnMut(&mut Root) -> bool| loop {
-        time += 1;
-        step(root, time);
-        if done(root) {
-            return;
+    let mut until = |root: &mut Root, what: &str, done: &mut dyn FnMut(&mut Root) -> bool| {
+        for _ in 0..FRAMES {
+            sim.frame(root);
+            if done(root) {
+                return;
+            }
         }
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        assert!(!left.is_zero(), "{what} within the deadline");
-        let _ = woken.recv_timeout(left);
+        panic!("{what} within a bound");
     };
     // The catalog the root tells its apps merges the stack's, which it hears through the
     // instance, with the host's program editors (`host.program-editors`): none is told while the

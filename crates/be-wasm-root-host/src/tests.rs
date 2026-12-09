@@ -100,8 +100,28 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     ))
 }
 
-/// The test root, started on this thread, its children drawing on a device of the host's.
+/// The rounds the tests' roots run in (be-sim), their steps all at once: each test's root and its
+/// instances run under `sim` but those that test the native frame clock `sim` replaces.
+fn rounds() -> Arc<be_sim::Rounds> {
+    Arc::new(be_sim::Rounds::scheduled(
+        be_sim::Run::Parallel,
+        be_sim::Schedule::Canonical,
+    ))
+}
+
+/// The test root under `sim` (`rounds`).
 fn root() -> Root {
+    root_unpaced().paced(rounds())
+}
+
+/// The embedding root under `sim` (`rounds`).
+fn embedding() -> Root {
+    embedding_unpaced().paced(rounds())
+}
+
+/// The test root, started on this thread, its children drawing on a device of the host's, on
+/// threads of their own.
+fn root_unpaced() -> Root {
     assert_eq!(
         be_wasm_root_testing::CHILD,
         be_wasm_guest_echo::APP_ID,
@@ -125,8 +145,8 @@ fn start(module: &[u8]) -> Root {
 
 /// The embedding root, linked against the base and beui libraries and loaded as be-host loads
 /// a root, as an app is, started on this thread with beui's text face and icons, it and its
-/// children drawing on a stand-in for the host's device.
-fn embedding() -> Root {
+/// children drawing on a stand-in for the host's device, on threads of their own.
+fn embedding_unpaced() -> Root {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
     let base = be_wasm_dylink::identity(BASE_LIBRARY);
     let beui = be_wasm_dylink::identity(BEUI_LIBRARY);
