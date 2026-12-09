@@ -19,7 +19,8 @@ const WINDOWS_DESKTOP: [&str; 3] = ["windows", "programs", "power"];
 const PROGRAM_WINDOWS: [&str; 2] = ["windows", "programs"];
 
 /// The be-hosts that run as a desktop (`be_host_base::shell`), each as it said last.
-static DESKTOP: Mutex<std::collections::BTreeSet<u64>> = Mutex::new(std::collections::BTreeSet::new());
+static DESKTOP: Mutex<std::collections::BTreeSet<u64>> =
+    Mutex::new(std::collections::BTreeSet::new());
 
 /// Whether the be-host this thread works for runs as a desktop, which it says as it starts:
 /// each host started in the same process (be-host's sessions) says it again.
@@ -46,11 +47,7 @@ pub fn offered(interface: &str) -> bool {
     if extension_of(interface) != Some("be3:desktop") {
         return false;
     }
-    offers(
-        interface,
-        Platform::current(),
-        desktop(),
-    )
+    offers(interface, Platform::current(), desktop())
 }
 
 /// Whether an editor of `app` may make the published call `started` on this host, the session's
