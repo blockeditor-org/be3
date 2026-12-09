@@ -6,7 +6,7 @@ use super::*;
 fn the_roots_close_goes_through_the_hosts_own_close() {
     let commands = host_command(HostCommand::Close);
     assert!(
-        matches!(commands.as_slice(), [ui::UiCommand::CloseApp]),
+        matches!(commands.as_slice(), [crate::ui::UiCommand::CloseApp]),
         "{commands:?}"
     );
 }

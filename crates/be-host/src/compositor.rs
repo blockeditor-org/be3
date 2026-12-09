@@ -3,7 +3,7 @@ pub(crate) mod app_view;
 pub(crate) mod desktop;
 mod editors;
 mod intercept;
-mod palette;
+pub(crate) mod palette;
 
 use std::{
     cell::{Cell, RefCell},
@@ -22,7 +22,6 @@ pub(crate) use editors::{
     ConflictSurface, OwnedEditors, PanelReport, PresentingSurface, ShellDisplay, ShellSurface,
 };
 pub(crate) use palette::HostPalette;
-pub(crate) use palette::{OpenableBlock, quick_open, quick_open_blocks};
 
 type Listeners = HashMap<String, Vec<(u64, Trigger)>>;
 
