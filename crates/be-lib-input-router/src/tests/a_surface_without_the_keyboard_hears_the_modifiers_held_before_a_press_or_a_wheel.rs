@@ -5,7 +5,7 @@ use super::*;
 
 /// A surface that never takes the keyboard (a popup, the on-screen keyboard, a window claiming
 /// Super+drag that takes no focus) and one scrolled without the keyboard hear the modifiers held
-/// before what reaches them, as be-host's `Replay` tells a view, and only when they changed.
+/// before what reaches them, as beui's `Replay` tells a view, and only when they changed.
 #[test]
 fn a_surface_without_the_keyboard_hears_the_modifiers_held_before_a_press_or_a_wheel() {
     let mut test = canvas_with_editor();
