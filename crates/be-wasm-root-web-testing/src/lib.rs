@@ -68,7 +68,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(drew);
             let mut linked = Linked { root, time: 0 };
             passed.push(
-                an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(&mut linked)
+                an_app_a_linked_root_spawns_shows_on_a_canvas_what_its_frames_took_in(&mut linked)
                     .await?,
             );
             passed.push(
@@ -311,7 +311,7 @@ async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<(String, Rc
     ))
 }
 
-async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
+async fn an_app_a_linked_root_spawns_shows_on_a_canvas_what_its_frames_took_in(
     linked: &mut Linked,
 ) -> Result<String, JsValue> {
     let root = Rc::clone(&linked.root);
@@ -328,34 +328,66 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
     let Surface::Screen { instance, surface } = screen.surface else {
         return Err("the triangle's layer shows no screen".into());
     };
-    // A canvas on the page whose drawing its worker takes over, as be-host's web host places an
-    // app's screens.
+    // A canvas on the page showing the pictures the triangle's worker takes of its presents, as
+    // be-host's web host shows an app's screens.
     let document = web_sys::window()
         .and_then(|window| window.document())
         .ok_or("no document")?;
     let element: web_sys::HtmlCanvasElement = document.create_element("canvas")?.unchecked_into();
-    element.set_width(screen.size.0);
-    element.set_height(screen.size.1);
     document.body().ok_or("no body")?.append_child(&element)?;
     // Whatever the test finds, the canvas leaves the page with it.
     let shown = async {
-        let canvas = element.transfer_control_to_offscreen()?;
-        root.show_app_surface(2, Some(&canvas), instance, surface)?;
+        let context: web_sys::ImageBitmapRenderingContext = element
+            .get_context("bitmaprenderer")?
+            .ok_or("no bitmap renderer")?
+            .unchecked_into();
+        root.show_app_surface(2, instance, surface)?;
         // The app holds what it was shown on until it lets it go, and nothing else.
         check(root.holds_app_surface(instance, surface), || {
-            "the triangle does not hold the surface its canvas was handed for".to_owned()
+            "the triangle does not hold the surface the page shows".to_owned()
         })?;
         check(!root.holds_app_surface(instance, surface + 1), || {
-            "the triangle holds a surface no canvas was handed for".to_owned()
+            "the triangle holds a surface the page does not show".to_owned()
         })?;
-        // The worker draws into it what the triangle presents, from its next step on, in its
-        // own time: the page sees it once the worker's frame reaches the screen.
+        // Not before the root was stepped with the present: the page shows a present only with
+        // the frame that took it in.
+        check(root.take_pictures().is_empty(), || {
+            "a picture came before the root heard of its present".to_owned()
+        })?;
+        // From its next step on, the worker sends a picture of what the triangle presents, which
+        // the frame that took the present in hands over, never smaller than that frame's layer
+        // lays the surface out at.
         let mut shown = [0; 4];
         for _ in 2..40 {
-            linked.frame(Duration::from_millis(500)).await??;
-            shown = middle_of(&element)?;
-            if shown[3] != 0 {
-                break;
+            let done = linked.frame(Duration::from_millis(500)).await??;
+            let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
+                .map_err(|error| format!("the frame is no layer list: {error}"))?;
+            for (from, picture) in root.take_pictures() {
+                if (from, picture.surface) != (instance, surface) {
+                    continue;
+                }
+                let layer = list
+                    .windows
+                    .iter()
+                    .flat_map(|window| window.layers.iter())
+                    .find(|layer| layer.surface == Surface::Screen { instance, surface })
+                    .ok_or("a picture came with a frame that shows no layer of its surface")?;
+                let size = (picture.bitmap.width(), picture.bitmap.height());
+                check(size.0 >= layer.size.0 && size.1 >= layer.size.1, || {
+                    format!(
+                        "a picture of {size:?} came with a frame laying its surface out at {:?}",
+                        layer.size
+                    )
+                })?;
+                element.set_width(size.0);
+                element.set_height(size.1);
+                context.transfer_from_image_bitmap(&picture.bitmap);
+            }
+            if element.width() > 0 {
+                shown = middle_of(&element)?;
+                if shown[3] != 0 {
+                    break;
+                }
             }
         }
         Ok::<_, JsValue>(shown)
@@ -364,12 +396,11 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
     element.remove();
     let shown = shown?;
     check(shown[3] != 0, || {
-        format!(
-            "the canvas the triangle's worker was handed shows nothing at its middle: {shown:?}"
-        )
+        format!("the canvas showing the triangle's pictures shows nothing at its middle: {shown:?}")
     })?;
     Ok(
-        "an app a linked root spawned drew its screen into a canvas its worker was handed"
+        "an app a linked root spawned showed its screen on a canvas from the pictures its frames \
+        took in"
             .to_owned(),
     )
 }

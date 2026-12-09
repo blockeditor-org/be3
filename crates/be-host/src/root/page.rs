@@ -2,8 +2,9 @@
 //! the page's, in `#layers` above the host's canvas, placed by its layer's transform, clip and
 //! opacity and stacked by its place in the list (be-host-runtime's `canvas_style`, as an app's
 //! screens are placed under be-host's own UI). The root's own surfaces draw into theirs on the
-//! page's gpu shim (`Root::show_surface`, `paint`), and each screen of an app it spawned is drawn
-//! by that app's worker, which its canvas is handed to (`Root::show_app_surface`). They are
+//! page's gpu shim (`Root::show_surface`, `paint`), and each screen of an app it spawned shows the
+//! pictures that app's worker takes of its presents (`Root::show_app_surface`), drawn as the frame
+//! that took each present in shows its layers (`Root::take_pictures`). They are
 //! be-host-runtime's `Canvases`, as an app's screens are under be-host's own UI: a canvas whose
 //! layer leaves the list stays hidden while its app holds its surface
 //! (`Root::holds_app_surface`). The root loads asynchronously (`load`), and its frames answer
@@ -12,12 +13,13 @@
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     rc::Rc,
     time::Instant,
 };
 
 use be_host_runtime::{CanvasPlacement, Canvases, DrawsCanvases};
+use wasm_bindgen::JsCast;
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
@@ -38,27 +40,59 @@ enum Key {
     },
 }
 
+/// A canvas of the page's showing an app's surface: the pictures of its presents are drawn into
+/// it at the host's present (`Surfaces::show`).
+struct AppCanvas {
+    instance: u64,
+    surface: u32,
+    canvas: web_sys::HtmlCanvasElement,
+    context: web_sys::ImageBitmapRenderingContext,
+}
+
 /// The root, drawing into the canvases of its frame: its own surfaces on the page's gpu shim, and
-/// its apps' screens and anchored views in their workers.
-struct Drawer<'a>(&'a Root);
+/// the pictures its apps' workers take of their screens and anchored views (`apps`).
+struct Drawer<'a> {
+    root: &'a Root,
+    apps: &'a RefCell<HashMap<u32, AppCanvas>>,
+}
 
 impl DrawsCanvases for Drawer<'_> {
     type Surface = Key;
 
-    fn show(&self, id: u32, canvas: &web_sys::OffscreenCanvas, key: Key) -> Result<(), String> {
+    fn show(&self, id: u32, canvas: &web_sys::HtmlCanvasElement, key: Key) -> Result<(), String> {
         match key {
             Key::Root(surface) => {
-                self.0.show_surface(id, canvas, surface);
+                self.root
+                    .show_surface(id, &be_host_runtime::offscreen(canvas)?, surface);
                 Ok(())
             }
             Key::App {
                 instance, surface, ..
-            } => self.0.show_app_surface(id, Some(canvas), instance, surface),
+            } => {
+                let context = canvas
+                    .get_context("bitmaprenderer")
+                    .ok()
+                    .flatten()
+                    .and_then(|context| context.dyn_into().ok())
+                    .ok_or("an app's canvas has no bitmap renderer")?;
+                self.root.show_app_surface(id, instance, surface)?;
+                self.apps.borrow_mut().insert(
+                    id,
+                    AppCanvas {
+                        instance,
+                        surface,
+                        canvas: canvas.clone(),
+                        context,
+                    },
+                );
+                Ok(())
+            }
         }
     }
 
-    /// A canvas of an app's stays its worker's: it shows another surface of the same app's, of
-    /// the same kind, since its `data-kind` (`kind`) is set only as it is made.
+    /// A canvas of an app's stays its own: it shows another surface of the same app's, of the
+    /// same kind, since its `data-kind` (`kind`) is set only as it is made, and keeps what it
+    /// shows until a picture of the new surface is drawn into it.
     fn retarget(&self, id: u32, from: Key, to: Key) -> Option<Result<(), String>> {
         match (from, to) {
             (
@@ -71,7 +105,10 @@ impl DrawsCanvases for Drawer<'_> {
                     anchored: kind,
                 },
             ) if instance == to && anchored == kind => {
-                Some(self.0.show_app_surface(id, None, instance, surface))
+                if let Some(app) = self.apps.borrow_mut().get_mut(&id) {
+                    app.surface = surface;
+                }
+                Some(self.root.show_app_surface(id, instance, surface))
             }
             _ => None,
         }
@@ -79,8 +116,11 @@ impl DrawsCanvases for Drawer<'_> {
 
     fn forget(&self, id: u32, key: Key) {
         match key {
-            Key::Root(_) => self.0.forget_surface(id),
-            Key::App { instance, .. } => self.0.forget_app_surface(id, instance),
+            Key::Root(_) => self.root.forget_surface(id),
+            Key::App { instance, .. } => {
+                self.apps.borrow_mut().remove(&id);
+                self.root.forget_app_surface(id, instance);
+            }
         }
     }
 
@@ -139,6 +179,8 @@ pub(super) struct Surfaces {
     /// Above the host's canvas, which shows only the background, and passing every input through
     /// to it, which the root routes.
     canvases: Canvases<Key>,
+    /// The canvases of those that show an app's surface, by id.
+    apps: RefCell<HashMap<u32, AppCanvas>>,
     /// The screens of apps that could not be handed a canvas (an app that stopped), until their
     /// layers leave the list: none is made for them again each frame.
     refused: HashSet<Key>,
@@ -169,6 +211,7 @@ impl Surfaces {
             answered: Rc::default(),
             rung: Rc::default(),
             canvases: Canvases::default(),
+            apps: RefCell::default(),
             refused: HashSet::default(),
         };
         (document, surfaces)
@@ -372,10 +415,14 @@ impl Surfaces {
             } => kept.contains(&(instance, surface)) || root.holds_app_surface(instance, surface),
             // The root's own surfaces draw on the page's gpu shim, which paints a canvas made anew
             // with what its surface last showed before the page shows again (`paint`, below),
-            // where an app's worker paints its canvas only once it is handed it.
+            // where an app's canvas made anew shows its surface only from the next picture of it.
             Key::Root(_) => false,
         };
-        for (key, why) in self.canvases.place(&Drawer(root), placements, retained) {
+        let drawer = Drawer {
+            root,
+            apps: &self.apps,
+        };
+        for (key, why) in self.canvases.place(&drawer, placements, retained) {
             match key {
                 // An app that stopped, which the list names until the root hears so, shows
                 // nothing; the root's own surfaces must show.
@@ -386,12 +433,39 @@ impl Surfaces {
             }
         }
         self.refused = refused;
+        // What the apps presented that the root took in for this frame shows with its layers, in
+        // the same task, so the page never shows a present under a layout from before it or the
+        // reverse: their workers draw into no canvas of the page's.
+        let apps = self.apps.borrow();
+        for (instance, picture) in root.take_pictures() {
+            let Some(app) = apps
+                .values()
+                .find(|app| (app.instance, app.surface) == (instance, picture.surface))
+            else {
+                continue;
+            };
+            // The canvas keeps its natural size, the picture's, which its style places
+            // (`canvas_style`).
+            if app.canvas.width() != picture.bitmap.width() {
+                app.canvas.set_width(picture.bitmap.width());
+            }
+            if app.canvas.height() != picture.bitmap.height() {
+                app.canvas.set_height(picture.bitmap.height());
+            }
+            app.context.transfer_from_image_bitmap(&picture.bitmap);
+        }
+        drop(apps);
         root.paint().map(|_| ())
     }
 
     /// Takes every canvas off the page, as the root stops.
     pub(super) fn clear(&mut self, root: Option<&Root>) {
-        self.canvases.clear(root.map(Drawer).as_ref());
+        let drawer = root.map(|root| Drawer {
+            root,
+            apps: &self.apps,
+        });
+        self.canvases.clear(drawer.as_ref());
+        self.apps.borrow_mut().clear();
     }
 }
 

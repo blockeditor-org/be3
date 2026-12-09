@@ -10,7 +10,7 @@ pub(super) mod presenter;
 mod worker;
 
 use super::backend::ShownFrame;
-pub use canvases::{CanvasPlacement, Canvases, DrawsCanvases};
+pub use canvases::{CanvasPlacement, Canvases, DrawsCanvases, offscreen};
 pub(super) use canvases::{placements, set_background};
 pub(super) use overlay::{Overlay, overlays};
 use worker::WorkerChannel;

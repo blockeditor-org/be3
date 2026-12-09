@@ -29,7 +29,7 @@ use web as sandbox;
 #[cfg(target_arch = "wasm32")]
 use web::{Compiling, Instance, Module, ModuleId, Source};
 #[cfg(target_arch = "wasm32")]
-pub use web::{Staged, granted_sandbox};
+pub use web::{Staged, SurfaceBitmap, granted_sandbox};
 
 /// The host's frame clock, which the sleeps of the instances granted timers fire on and their
 /// monotonic clock reads (`Server::hold_clock`).
@@ -292,23 +292,31 @@ impl Server {
         self
     }
 
-    /// Shows on `canvas` what the instance the guest spawned with the op `instance` presents to
-    /// its surface `surface`, under the canvas's `id` in its worker, as it draws: the canvas
-    /// moves to the worker; with no canvas, on the one it handed under `id` before. An instance
-    /// that is not a staged app with a display shows nothing.
+    /// Shows on the page's canvas `id` what the instance the guest spawned with the op
+    /// `instance` presents to its surface `surface`: its worker sends a picture of each present
+    /// with the frames that carry it (`take_pictures`). An instance that is not a staged app
+    /// with a display shows nothing.
     #[cfg(target_arch = "wasm32")]
-    pub fn show(
-        &self,
-        instance: OpId,
-        id: u32,
-        canvas: Option<&web_sys::OffscreenCanvas>,
-        surface: u32,
-    ) -> Result<(), String> {
+    pub fn show(&self, instance: OpId, id: u32, surface: u32) -> Result<(), String> {
         match self.instances.get(&instance).map(|served| &served.instance) {
-            Some(Ok(instance)) => instance.show(id, canvas, surface),
+            Some(Ok(instance)) => instance.show(id, surface),
             Some(Err(failure)) => Err(failure.clone()),
             None => Err("no instance has that op".to_owned()),
         }
+    }
+
+    /// The pictures of what the instances presented to the surfaces the page shows (`show`),
+    /// with the op of the instance of each, that came with the frames taken since the last
+    /// call: what the guest has been sent of their presents.
+    #[cfg(target_arch = "wasm32")]
+    pub fn take_pictures(&mut self) -> Vec<(OpId, SurfaceBitmap)> {
+        let mut pictures = Vec::new();
+        for (op, served) in &mut self.instances {
+            if let Ok(instance) = &mut served.instance {
+                pictures.extend(instance.take_pictures().into_iter().map(|picture| (*op, picture)));
+            }
+        }
+        pictures
     }
 
     /// Stops showing anything on the canvas `id` of the instance with the op `instance`.

@@ -11,13 +11,15 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
-    convert::Infallible,
     rc::{Rc, Weak},
     sync::{Arc, atomic::AtomicBool},
 };
 
 use be_wasm_dylink::DefinedMemory;
-use be_wasm_guest_host::{Wake, Worker, web::WebGuest};
+use be_wasm_guest_host::{
+    Presented, Wake, Worker,
+    web::{Pictures, WebGuest},
+};
 use js_sys::{Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -330,13 +332,56 @@ impl Staged {
 const EXTENSION: &str = "./worker.js";
 const DISPLAY_EXTENSION: &str = "./app.js";
 
+/// What an instance presented to one of the surfaces its page shows (`Instance::show`): the
+/// picture its worker took of the present, which the page draws into the surface's canvas at its
+/// own present. Closed when dropped, once a later present of the surface replaced it or the
+/// page drew it (which leaves it empty).
+pub struct SurfaceBitmap {
+    pub surface: u32,
+    pub bitmap: web_sys::ImageBitmap,
+}
+
+impl Presented for SurfaceBitmap {
+    fn surface(&self) -> u32 {
+        self.surface
+    }
+}
+
+impl Pictures for SurfaceBitmap {
+    fn read(report: &wasm_bindgen::JsValue) -> Vec<Self> {
+        js_sys::Array::from(&be_wasm_guest_host::web::get(report, "pictures"))
+            .iter()
+            .filter_map(|picture| {
+                Some(Self {
+                    surface: be_wasm_guest_host::web::get(&picture, "surface").as_f64()? as u32,
+                    bitmap: be_wasm_guest_host::web::get(&picture, "bitmap")
+                        .dyn_into()
+                        .ok()?,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Drop for SurfaceBitmap {
+    fn drop(&mut self) {
+        self.bitmap.close();
+    }
+}
+
 /// An instance in a web worker of its own. Dropping it terminates the worker.
 pub struct Instance {
-    worker: Worker<WebGuest<Infallible>>,
+    worker: Worker<WebGuest<SurfaceBitmap>>,
     /// Why it stopped, once it did.
     failure: Option<String>,
-    /// The surfaces a canvas was handed for (`show`) that the instance has not let go of since.
+    /// The surfaces the page shows that the instance has not let go of since (`show`).
     held: RefCell<HashSet<u32>>,
+    /// The surface each of the page's canvases shows, by its id (`show`), whose presents the
+    /// worker sends pictures of.
+    shown: RefCell<HashMap<u32, u32>>,
+    /// The pictures of the presents that came with the frames taken since the last
+    /// `take_pictures`, the latest of each surface.
+    pictures: Vec<SurfaceBitmap>,
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -395,34 +440,43 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         worker: Worker::new(guest, waiting),
         failure: None,
         held: RefCell::default(),
+        shown: RefCell::default(),
+        pictures: Vec::new(),
     })
 }
 
 impl Instance {
-    /// Shows on `canvas` what the instance presents to its surface `surface`, under the canvas's
-    /// `id` in its worker, which the canvas moves to (app.js's `show`); with no canvas, on the
-    /// one it was handed under `id` before, which shows what it did until `surface` is drawn.
-    pub fn show(
-        &self,
-        id: u32,
-        canvas: Option<&web_sys::OffscreenCanvas>,
-        surface: u32,
-    ) -> Result<(), String> {
-        let message = be_wasm_guest_host::web::message("show");
-        be_wasm_guest_host::web::set(&message, "id", &id.into());
-        be_wasm_guest_host::web::set(&message, "surface", &surface.into());
-        if let Some(canvas) = canvas {
-            be_wasm_guest_host::web::set(&message, "canvas", canvas);
-        }
-        let posted = self
-            .worker
-            .channel()
-            .post(&message, canvas.map(|canvas| canvas.as_ref()));
-        if !posted {
-            return Err("a canvas could not be handed to the instance's worker".to_owned());
+    /// Shows on the page's canvas `id` what the instance presents to its surface `surface`: its
+    /// worker sends a picture of each present of it, and of the last one now, with the frames
+    /// that carry the present (`take_pictures`).
+    pub fn show(&self, id: u32, surface: u32) -> Result<(), String> {
+        self.shown.borrow_mut().insert(id, surface);
+        if !self.export() {
+            return Err("the instance's worker could not be told what to show".to_owned());
         }
         self.held.borrow_mut().insert(surface);
         Ok(())
+    }
+
+    /// Tells the worker which surfaces the page's canvases show, whose presents it sends
+    /// pictures of.
+    fn export(&self) -> bool {
+        let surfaces = js_sys::Array::new();
+        let mut shown: Vec<u32> = self.shown.borrow().values().copied().collect();
+        shown.sort_unstable();
+        shown.dedup();
+        for surface in shown {
+            surfaces.push(&surface.into());
+        }
+        let message = be_wasm_guest_host::web::message("export");
+        be_wasm_guest_host::web::set(&message, "surfaces", &surfaces);
+        self.worker.channel().post(&message, None)
+    }
+
+    /// The pictures of the presents that came with the frames `receive` took since the last
+    /// call, the latest of each surface.
+    pub fn take_pictures(&mut self) -> Vec<SurfaceBitmap> {
+        std::mem::take(&mut self.pictures)
     }
 
     /// Whether the instance still holds `surface`, which a canvas was handed for (`show`): it
@@ -445,9 +499,9 @@ impl Instance {
 
     /// Stops showing anything on the canvas `id` (`show`).
     pub fn forget(&self, id: u32) {
-        let message = be_wasm_guest_host::web::message("forget");
-        be_wasm_guest_host::web::set(&message, "id", &id.into());
-        self.worker.channel().post(&message, None);
+        if self.shown.borrow_mut().remove(&id).is_some() {
+            self.export();
+        }
     }
 
     /// How many steps it finished since last asked, and the longest one's wall time, as
@@ -509,6 +563,14 @@ impl Instance {
         }
         drop(held);
         let received = self.worker.take_received();
+        // A present's picture came with the frames that carry it, which are taken now.
+        if let Some((pictures, _)) = self.worker.take_presented() {
+            for picture in pictures {
+                self.pictures
+                    .retain(|held| held.surface != picture.surface);
+                self.pictures.push(picture);
+            }
+        }
         match &self.failure {
             Some(failure) if received.is_empty() => Err(failure.clone()),
             _ => Ok(received),

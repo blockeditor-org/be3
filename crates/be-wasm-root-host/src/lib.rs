@@ -353,6 +353,11 @@ struct Core<G> {
     /// What the root forwarded the host of the apps it spawned (`host.forward`), each app's
     /// frames in order, until the host takes them.
     forwarded: Vec<(u64, Vec<Vec<u8>>)>,
+    /// On the page, the pictures of what its apps presented to the surfaces the page shows,
+    /// once the root was stepped with the frames that carry each present, the latest of each
+    /// surface, until the host takes them to draw at its present (`Root::take_pictures`).
+    #[cfg(target_arch = "wasm32")]
+    pictures: Vec<(OpId, be_wasm_sandbox_host::SurfaceBitmap)>,
     /// What the host sent the apps the root spawned, until the root takes it
     /// (`host.forwarded`).
     relaying: Vec<be_wasm_root_api::RelayedFrames>,
@@ -688,6 +693,8 @@ impl<G: Inline> Core<G> {
             name_replies: Vec::new(),
             block_opens: Vec::new(),
             next_editor: 1,
+            #[cfg(target_arch = "wasm32")]
+            pictures: Vec::new(),
             forwarded: Vec::new(),
             relaying: Vec::new(),
             unstepped: false,
@@ -1754,6 +1761,13 @@ impl<G: Inline> Core<G> {
             return Ok(false);
         }
         self.unstepped = false;
+        // What the apps presented, the root now hears of.
+        #[cfg(target_arch = "wasm32")]
+        for (op, picture) in self.sandbox.take_pictures() {
+            self.pictures
+                .retain(|(held, kept)| (*held, kept.surface) != (op, picture.surface));
+            self.pictures.push((op, picture));
+        }
         for frame in &frames {
             let _ = self.ops.relayed(frame);
         }
