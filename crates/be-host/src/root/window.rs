@@ -266,7 +266,8 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// instances it spawns to the grants it is given. It may grant them the network, timers on the
 /// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
 /// such as the block stack's instance's own (plans/host_as_platform_adapter.md, The block stack),
-/// which the root spawns to start as `stack_start` says, if given. Under `sim` the network is
+/// which the root spawns to start as `stack_start` says, if given, and starts the apps
+/// `warm_apps` ahead of their first use. Under `sim` the network is
 /// the test's and the root runs in its rounds (`Root::paced`).
 pub(super) fn start(
     app: &str,
@@ -274,6 +275,7 @@ pub(super) fn start(
     root: u64,
     granted: std::path::PathBuf,
     stack_start: Option<be_wasm_root_api::StartConfig>,
+    warm_apps: Vec<be_wasm_root_api::WarmApp>,
     sim: Option<&super::Sim>,
     background: bool,
 ) -> Result<Root, String> {
@@ -292,6 +294,7 @@ pub(super) fn start(
             net: Arc::new(net),
             platform: Some(platform(root)),
             stack_start,
+            warm_apps,
         },
     )?;
     if let Some(sim) = sim {

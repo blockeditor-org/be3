@@ -872,6 +872,56 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
     due
 }
 
+/// Starts the staged app `app` from its entry point `module` ahead of its first use, as be-host
+/// warmed the apps a restored workspace would need: it links on its own thread meanwhile, and
+/// runs idle in the pool, which an editor of it opened soon finds running, until it idled for
+/// `IDLE_TIMEOUT` (`stop_idle_apps`). It is embedded at once, so it is listed among the apps
+/// running. One the pool runs already is left as it is.
+pub fn warm_app(
+    app: String,
+    module: String,
+    extensions: Vec<String>,
+    spawning: &Spawning,
+    embedding: &mut Embedding,
+) {
+    let now = crate::now();
+    POOL.with_borrow_mut(|pool| {
+        if pool.apps.contains_key(&app) {
+            return;
+        }
+        let started = Embedded::spawn_app(
+            app.clone(),
+            module,
+            extensions,
+            spawning.surface.clone(),
+            Rc::clone(&spawning.fonts),
+            now,
+        );
+        started.set_idle(true);
+        embedding.embed(started.clone());
+        pool.apps.insert(
+            app,
+            PooledApp {
+                app: started,
+                editors: 0,
+                embedded: true,
+                idle_since: Some(now),
+            },
+        );
+    });
+}
+
+/// The staged apps the root runs, by their ids, in order: the apps in use, which its host keeps
+/// to warm next time (`warm_app`), as be-host kept those it ran. One idling counts until it
+/// stops (`stop_idle_apps`), so a tab closed just before the host stops is warmed still.
+pub fn apps_in_use() -> Vec<String> {
+    POOL.with_borrow(|pool| {
+        let mut apps: Vec<String> = pool.apps.keys().cloned().collect();
+        apps.sort();
+        apps
+    })
+}
+
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
 /// its own: answers when on the frame clock the next is due to, which the root wakes for.
 pub fn stop_idle_apps(embedding: &mut Embedding) -> Option<Duration> {
