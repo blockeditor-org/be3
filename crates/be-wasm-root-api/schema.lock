@@ -308,6 +308,7 @@ struct HostView
   8 retired showing
   9 about
   10 can_close
+  11 kept_in_browser
 
 struct HostWatchStatisticsArgs
   1 watching

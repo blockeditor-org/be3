@@ -269,10 +269,13 @@ fn a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed
         "Add account opens the dialog again, the focus back on it: {commands:?}"
     );
     // A host that keeps its data in a browser (the web page) says the account lives there alone.
-    show_core(&mut root, HostView {
-        kept_in_browser: true,
-        ..choosing(Vec::new())
-    });
+    show_core(
+        &mut root,
+        HostView {
+            kept_in_browser: true,
+            ..choosing(Vec::new())
+        },
+    );
     let _ = asks(&mut root, &mut time, click(pos2(283.0, 272.0)));
     beui_paint_snapshot::assert_painting(
         "a_root_says_a_local_account_made_in_a_browser_lives_in_it_alone",
