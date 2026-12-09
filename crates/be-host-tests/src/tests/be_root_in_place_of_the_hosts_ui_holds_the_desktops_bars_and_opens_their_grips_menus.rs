@@ -64,7 +64,7 @@ fn hold_the_bars(host: &mut HostTest, painted: &str) {
 
     host.click("#desktop.apps");
     host.click("#desktop.apps.menu");
-    host.wait("#host.menu.recovery-phrase");
+    host.wait("#host.menu.accounts");
     let tree = host.run(&["tree"]);
     assert!(
         tree.contains("#host.menu.inspector"),
