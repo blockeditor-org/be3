@@ -824,16 +824,7 @@ impl Root {
         loop {
             let since = self.bell.rung();
             match self.core.advance(None) {
-                Progress::Drawn(drawn) => {
-                    self.presented();
-                    // What arrived after the frame last stepped the root (an app's frames
-                    // polled as it ended) waits for the next frame: the host is woken for it,
-                    // since the bell that rang for it may have rung while this frame was drawn.
-                    if self.core.owes_step() {
-                        self.bell.ring();
-                    }
-                    return drawn;
-                }
+                Progress::Drawn(drawn) => return self.drawn(drawn),
                 // Pending: wait until what the root waits on has something for it.
                 Progress::Pending { until } => {
                     let waiting = Instant::now();
@@ -863,10 +854,7 @@ impl Root {
         let mut rounds = 0;
         loop {
             match self.core.advance(None) {
-                Progress::Drawn(drawn) => {
-                    self.presented();
-                    return drawn;
-                }
+                Progress::Drawn(drawn) => return self.drawn(drawn),
                 Progress::Pending { .. } => {
                     rounds += 1;
                     if rounds > SIM_ROUNDS {
@@ -894,6 +882,18 @@ impl Root {
                 Progress::Yielded => {}
             }
         }
+    }
+
+    /// A frame drawn, natively or under `sim`. What arrived after the frame last stepped the
+    /// root (an app's frames polled as it ended, the answer to a page it opened as it drew)
+    /// waits for the next frame: the host is woken for it, since the bell that rang for it may
+    /// have rung while this frame was drawn.
+    fn drawn(&mut self, drawn: Result<FrameDone, String>) -> Result<FrameDone, String> {
+        self.presented();
+        if self.core.owes_step() {
+            self.bell.ring();
+        }
+        drawn
     }
 
     /// How long the last frame (`frame`) waited on what the root waits on, its apps among them:

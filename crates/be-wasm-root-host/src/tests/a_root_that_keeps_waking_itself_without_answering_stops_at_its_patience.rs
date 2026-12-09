@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
-    let mut root = root().with_patience(Duration::from_millis(100));
+    let mut root = root_unpaced().with_patience(Duration::from_millis(100));
     // The root wakes itself every step and never answers, so it is stepped again and again.
     let drawn = root.frame(
         FrameRequest {

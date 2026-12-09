@@ -22,7 +22,7 @@ fn frames_in_rounds(
 /// instances' steps run.
 #[test]
 fn the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel() {
-    for start in [root as fn() -> Root, embedding] {
+    for start in [root_unpaced as fn() -> Root, embedding_unpaced] {
         let (frames, trace) = frames_in_rounds(start, Run::OneAtATime, Schedule::Canonical);
         assert!(!trace.is_empty(), "its instances stepped in rounds");
         for run in 0..40 {

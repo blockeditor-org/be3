@@ -183,6 +183,11 @@ test (Rust, in process)
   clock (the root's frame time, the held clock from `be_wasm_host::Clock::origin`, and
   `Polled::advance_to`), then runs rounds until none is left, as natively instances run between
   frames: under `sim` a root's frame runs rounds only while the root itself waits.
+  be-wasm-root-host's tests run under `sim` (its tests' `root` and `embedding`), but those about
+  the native frame clock `sim` replaces: a frame past its deadline, a root past its patience, and
+  a frame drawn already past its deadline while its app starts
+  (`a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them`). The block stack's
+  test runs its root as `SimHost` does, its clock moved a frame at a time.
 
 ## Steps
 
@@ -197,18 +202,11 @@ test (Rust, in process)
    - Paintings with beui-root-painting as be-host composes them, and drive's commands (the tree,
      input by target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as
      calls on `SimHost`.
-   - be-wasm-root-host's tests under `sim`, but those about wall time itself (a frame past its
-     deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
-     patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
-     test the native frame clock `sim` replaces; today one module runs under it
-     (`the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel`),
-     the rest native.
    Done when: the stack's instance and a type module it spawns give the same trace one at a
    time and in parallel (their spawner, the stack, then steps between rounds, so
    be-block-type-host's type-module test can compare the whole trace, not only what it comes
-   to); a test paints the root's window and drives it by target through `SimHost`'s calls; and
-   be-wasm-root-host's tests run under `sim` but those two. Touches be-sim-host,
-   be-sdk-root-testing, be-wasm-root-host.
+   to); and a test paints the root's window and drives it by target through `SimHost`'s calls.
+   Touches be-sim-host, be-sdk-root-testing.
 
 10. **be-root under the test host.**
     Depends on: step 9; plans/host_as_platform_adapter.md step 4.
