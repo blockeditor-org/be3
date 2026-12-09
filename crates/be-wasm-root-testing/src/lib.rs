@@ -320,10 +320,10 @@ impl Frames {
             .is_some_and(|layer| layer.id == CHILD_LAYER);
         // Its host draws every frame it is asked for in its tests, so it asks for none.
         FrameDone {
-            layers,
+            layers: Some(layers),
             next: None,
             owes: Vec::new(),
-            ime: None,
+            ime: be_wasm_root_api::ImeShown::Hidden,
             pastes: Vec::new(),
             every_sample: self.shows_child.get(),
             cursor: match over_child {

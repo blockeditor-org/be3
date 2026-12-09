@@ -5,7 +5,7 @@ use super::*;
 
 /// The layer the root's frame `done` shows at `id`.
 fn layer(done: &FrameDone, id: LayerId) -> Option<be_lib_layers::Layer> {
-    LayerList::decode(&done.layers)
+    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
         .expect("the frame is a layer list")
         .windows
         .into_iter()

@@ -3,6 +3,7 @@ use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{DisplayQuestion, LockState};
 
 use super::*;
+use be_wasm_root_api::ImeShown;
 
 /// How long the person has to answer, in nanoseconds.
 const WITHIN: u64 = 15_000_000_000;
@@ -244,7 +245,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         &mut time,
         Vec::new(),
         "the share link dialog opens, its field taking the input method",
-        |done| layer_of(done, DIALOG_LAYER).is_some() && done.ime.is_some(),
+        |done| layer_of(done, DIALOG_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
     );
     root.input(
         None,
@@ -260,9 +261,9 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         &mut time,
         Vec::new(),
         "the question replaces the share link dialog",
-        |done| layer_of(done, DIALOG_LAYER).is_some() && done.ime.is_none(),
+        |done| layer_of(done, DIALOG_LAYER).is_some() && done.ime == ImeShown::Hidden,
     );
-    assert!(asked.ime.is_none(), "the dialog's field went with it");
+    assert!(asked.ime == ImeShown::Hidden, "the dialog's field went with it");
     root.input(
         None,
         be_lib_ui_types::input::encode(&chord(Key::Escape, Modifiers::NONE)),
@@ -278,7 +279,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         |done| layer_of(done, DIALOG_LAYER).is_none(),
     );
     assert!(
-        closed.ime.is_none(),
+        closed.ime == ImeShown::Hidden,
         "no field has the focus: the share link dialog is gone"
     );
     let commands = taken(&mut root);
@@ -295,6 +296,6 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         &mut time,
         Vec::new(),
         "the menu opens the share link dialog afresh",
-        |done| layer_of(done, DIALOG_LAYER).is_some() && done.ime.is_some(),
+        |done| layer_of(done, DIALOG_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
     );
 }

@@ -29,7 +29,7 @@ use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Tic
 pub use be_wasm_password::Password;
 
 use be_wasm_root_api::{
-    BlockCatalog, FoundApp, FrameDone, FrameRequest, Notice, ShownNotices, frames, host,
+    BlockCatalog, FoundApp, FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host,
     host::HostStatistics, host::LockState, host::PowerAction, host::ProgramEditors,
     host::StatisticRow, input, paintings, stack_state,
 };
@@ -126,6 +126,10 @@ pub const ROOT_GUEST: &str = "root";
 /// draws.
 struct Core<G> {
     guest: G,
+    /// The layer list and input method area of the root's last frame, which a frame that
+    /// leaves them out keeps (`FrameDone::layers`, `FrameDone::ime`).
+    last_layers: Option<Vec<u8>>,
+    last_ime: ImeShown,
     /// What the root sends, which a test's pacer counts under `ROOT_GUEST`
     /// (`be_wasm_guest_host::tally::sent_inline`).
     tally: be_wasm_guest_host::tally::Tally,
@@ -543,6 +547,8 @@ impl<G: Inline> Core<G> {
         let mut core = Self {
             guest,
             tally: be_wasm_guest_host::tally::Tally::default(),
+            last_layers: None,
+            last_ime: ImeShown::Hidden,
             connection: Connection::new(Side::Host),
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
             sandbox,
@@ -1708,7 +1714,18 @@ impl<G: Inline> Core<G> {
 
     /// Ends the frame being drawn with `drawn`: every `deadline` call of it answers, and a root
     /// that failed draws nothing again.
-    fn finish(&mut self, drawn: Result<FrameDone, String>) -> Progress {
+    fn finish(&mut self, mut drawn: Result<FrameDone, String>) -> Progress {
+        // What the root leaves out as the last frame's, filled in from it.
+        if let Ok(done) = &mut drawn {
+            match &done.layers {
+                Some(layers) => self.last_layers = Some(layers.clone()),
+                None => done.layers.clone_from(&self.last_layers),
+            }
+            match &done.ime {
+                ImeShown::Unchanged => done.ime = self.last_ime.clone(),
+                shown => self.last_ime = shown.clone(),
+            }
+        }
         self.drawing = None;
         self.drawn = None;
         // These owe the root no step, unlike a call's answer (`serve`): a deadline is the frame's,

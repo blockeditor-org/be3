@@ -82,6 +82,10 @@ struct Root {
     /// Its accessibility tree as its host holds it, while its host asks for it, so each frame
     /// sends what changed (`frame-done.accessibility`).
     sent_tree: Rc<RefCell<Option<be_sdk_api::SentTree>>>,
+    /// The layer list and input method area of its last frame, which a frame sends only when
+    /// they changed (`frame-done.layers`, `frame-done.ime`).
+    sent_layers: Rc<RefCell<Option<Vec<u8>>>>,
+    sent_ime: Rc<RefCell<Option<be_wasm_root_api::ImeShown>>>,
     embedding: Rc<RefCell<Embedding>>,
     /// The fonts its host gave, which it tells the app it spawns, had on its first frame.
     fonts: Rc<RefCell<Option<Rc<Fonts>>>>,
@@ -437,6 +441,8 @@ impl Root {
         Self {
             background: Rc::default(),
             sent_tree: Rc::default(),
+            sent_layers: Rc::default(),
+            sent_ime: Rc::default(),
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
             beui: Rc::default(),
@@ -2077,10 +2083,10 @@ fn waits_for(view: &HostView) -> Option<Wait> {
 fn background_frame() -> FrameDone {
     FrameDone {
         accessibility: None,
-        layers: LayerList::default().encode(),
+        layers: Some(LayerList::default().encode()),
         next: None,
         owes: Vec::new(),
-        ime: None,
+        ime: be_wasm_root_api::ImeShown::Hidden,
         pastes: Vec::new(),
         every_sample: false,
         cursor: be_lib_ui_types::CursorIcon::Default.name().to_owned(),
@@ -2436,12 +2442,25 @@ impl frames::exports::Guest for Root {
                 }
             };
             drop(sent_tree);
+            // Its layer list and input method area only when they changed: a frame that
+            // changes neither (a key settling) sends neither.
+            let ime = match ime {
+                Some(area) => be_wasm_root_api::ImeShown::At(area.encode()),
+                None => be_wasm_root_api::ImeShown::Hidden,
+            };
+            let layers = root.sent_layers.borrow_mut().replace(drawn.layers.clone());
+            let layers = (layers.as_ref() != Some(&drawn.layers)).then_some(drawn.layers);
+            let sent_ime = root.sent_ime.borrow_mut().replace(ime.clone());
+            let ime = match sent_ime.as_ref() == Some(&ime) {
+                true => be_wasm_root_api::ImeShown::Unchanged,
+                false => ime,
+            };
             FrameDone {
                 accessibility,
-                layers: drawn.layers,
+                layers,
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
                 owes,
-                ime: ime.map(|area| area.encode()),
+                ime,
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),

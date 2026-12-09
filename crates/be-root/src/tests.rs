@@ -205,7 +205,7 @@ fn painting_of(root: &mut Root, time: &mut u64, surface: u32) -> beui_paint_form
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Vec<LayerId> {
-    LayerList::decode(&done.layers)
+    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
         .expect("the frame is a layer list")
         .windows
         .iter()
@@ -235,7 +235,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
 
 /// The layer `id` of a frame's one window, if it shows.
 fn layer_of(done: &FrameDone, id: LayerId) -> Option<be_lib_layers::Layer> {
-    LayerList::decode(&done.layers)
+    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
         .expect("the frame is a layer list")
         .windows
         .into_iter()

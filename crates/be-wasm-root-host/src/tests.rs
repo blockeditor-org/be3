@@ -8,6 +8,7 @@ use be_wasm_root_testing::{
 };
 
 use super::*;
+use be_wasm_root_api::ImeShown;
 
 mod a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it;
 mod a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_ask;
@@ -321,7 +322,7 @@ fn read_back(
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Vec<LayerId> {
-    LayerList::decode(&done.layers)
+    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
         .expect("the frame is a layer list")
         .windows
         .iter()
@@ -350,7 +351,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
 
 /// The layer `id` of a frame's one window, if it shows.
 fn layer_of(done: &FrameDone, id: LayerId) -> Option<be_lib_layers::Layer> {
-    LayerList::decode(&done.layers)
+    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
         .expect("the frame is a layer list")
         .windows
         .into_iter()
@@ -432,6 +433,6 @@ fn open_dialog(root: &mut Root, time: &mut u64) -> FrameDone {
             be_lib_ui_types::Modifiers::NONE,
         ),
         "F2 opens the dialog, which takes the focus for its field",
-        |done| layer_of(done, be_sdk_root_testing::DIALOG_LAYER).is_some() && done.ime.is_some(),
+        |done| layer_of(done, be_sdk_root_testing::DIALOG_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
     )
 }

@@ -1114,9 +1114,13 @@ impl RootShell {
             fullscreen: done.fullscreen,
         };
         self.pastes = done.pastes;
+        // be-wasm-root-host fills in what the root left out as its last frame's.
         Some(RootWindow {
-            ime: done.ime,
-            layers: done.layers,
+            ime: match done.ime {
+                be_wasm_root_api::ImeShown::At(area) => Some(area),
+                be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
+            },
+            layers: done.layers.unwrap_or_default(),
         })
     }
 

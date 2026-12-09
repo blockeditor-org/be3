@@ -43,7 +43,7 @@ fn drawn(
                 .own_surface(ROOT_SURFACE)
                 .expect("the root presented its own surface");
             let own = read_back(&device, &queue, &own.texture, own.size);
-            let screen = LayerList::decode(&done.layers)
+            let screen = LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
                 .expect("the frame is a layer list")
                 .windows
                 .into_iter()
