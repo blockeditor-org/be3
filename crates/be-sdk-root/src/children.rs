@@ -53,9 +53,8 @@
 //! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
 //! room, and a view's occluders give their presses to the placer.
 //!
-//! Left for later (plans/host_as_platform_adapter.md, step 17): the press that promotes a child
-//! replayed in it, and every other kind of child (web views, host panels, program windows, creations and
-//! artifact settings), which the placer hears are unavailable.
+//! A web view is the one kind of child the root shows nothing of yet: its placer hears it is
+//! unavailable (`NOT_SHOWN_YET`). The press that promotes a child is not replayed in it.
 //!
 //! A picker, a rename form or an Export dialog is a dialog (`Shown::Dialog`), opened like a
 //! block's editor in the editor that runs it, its placer's own: what it tells the shell that
