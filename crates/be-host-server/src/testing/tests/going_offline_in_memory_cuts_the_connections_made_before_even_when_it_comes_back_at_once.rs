@@ -37,7 +37,10 @@ fn going_offline_in_memory_cuts_the_connections_made_before_even_when_it_comes_b
     assert_eq!(answer, b"HTTP/1.1 101");
 
     server.offline(true);
-    assert!(server.connect().is_none(), "offline, no connection reaches it");
+    assert!(
+        server.connect().is_none(),
+        "offline, no connection reaches it"
+    );
     server.offline(false);
     // What is left of the server's answer, then the end of the stream: a connection that was
     // not cut would wait for more, and `run` would find the runtime idle first.
@@ -49,5 +52,8 @@ fn going_offline_in_memory_cuts_the_connections_made_before_even_when_it_comes_b
         })
         .expect("the cut connection ends rather than waits")
         .expect("it ends cleanly");
-    assert!(server.connect().is_some(), "back, a new connection reaches it");
+    assert!(
+        server.connect().is_some(),
+        "back, a new connection reaches it"
+    );
 }

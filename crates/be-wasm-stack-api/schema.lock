@@ -702,6 +702,7 @@ struct StartConfig
   5 dev_workspace
   6 device
   7 desktop
+  8 device_name
 
 struct StoredThumbnail
   1 picture
