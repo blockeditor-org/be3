@@ -298,6 +298,9 @@ pub struct RootShell {
     requests: Requests,
     /// Whether the window was last made fullscreen for the root (`Requests::fullscreen`).
     fullscreen: bool,
+    /// Whether an instance be-host's runtime serves grabs the pointer (`host::set_grab`), which
+    /// locks it as the root's focused surface asking does.
+    grabbed: bool,
     /// The clipboard formats the root's focused surface takes a paste in, as its last frame
     /// said (`frame-done.pastes`): what a window that delivers the paste shortcut itself (a
     /// page's) reads the clipboard as.
@@ -511,6 +514,7 @@ impl RootShell {
             stopped,
             requests: Requests::default(),
             fullscreen: false,
+            grabbed: false,
             pastes: Vec::new(),
             painting: false,
             roots_started: 0,
@@ -1572,7 +1576,7 @@ impl beui::native::Program for RootShell {
         };
         context.set_cursor_icon(cursor);
         context.set_cursor_image(image);
-        context.set_pointer_locked(pointer_locked);
+        context.set_pointer_locked(pointer_locked || self.grabbed);
         // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
         if self.fullscreen != fullscreen {
             self.fullscreen = fullscreen;
@@ -1595,8 +1599,18 @@ impl beui::native::Program for RootShell {
         if let Some(copied) = output.copied {
             context.requests().copy(crate::frame::app_clip(copied));
         }
-        // The file dialogs its editors and the root asked for.
+        // The file dialogs its editors and the root asked for, and the pastes those editors asked
+        // for, read for the view with the keyboard.
         crate::frame::open_file_dialogs(context, output.file_picks);
+        crate::frame::read_pastes(context, output.pastes);
+        if let Some(grab) = output.grab {
+            self.grabbed = grab;
+            context.set_pointer_locked(self.requests.pointer_locked || grab);
+        }
+        // The window brought forward, as a program window asking for the focus brings it.
+        if output.raise {
+            context.raise_window();
+        }
         if self.stopped.borrow().is_some() || output.close {
             context.close_window();
             return;
