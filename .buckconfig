@@ -72,8 +72,25 @@ restarter = true
 # each, and a gRPC message is at most 128 KiB: at 10000 a call, a cold cache's
 # first macOS SDK upload got back 183 KB and failed, so 1500 keeps the worst
 # answer under the limit.
+#
+# How long buck2 takes a blob to stay on the server after the server last said it
+# holds it: it does not ask about it again for that long (its FindMissingBlobs
+# cache), and assumes the outputs of a result it was given are there. The server
+# keeps whatever it said it holds for half as long again (re-storage's
+# --window-minutes, servers/build/default.nix), and the relay answers from what
+# it holds for part of the rest (scripts/internal/re-relay), so both must move
+# with this. The default, 3 hours, is more than the server's disk holds at
+# agents' rate of writing.
+#
+# The most data buck2 puts in one message: a batch of blobs, or one segment of a
+# ByteStream upload. Its default, 64 MiB, plus the message's own fields, is
+# past what re-storage takes in one message (MAX_MESSAGE in
+# crates/be-tool-re-storage/src/server.rs, 64 MiB), so every upload of 64 MiB
+# or more failed.
 [buck2_re_client]
 find_missing_blobs_batch_size = 1500
+cas_ttl_secs = 3600
+max_total_batch_size = 33554432
 
 # What buck2 does not watch or read as part of the workspace: git's own
 # directory, whose every fetch would otherwise be a file change, and the

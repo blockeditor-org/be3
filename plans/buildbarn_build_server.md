@@ -5,7 +5,7 @@ Depends on: none.
 nl.be3.pfg.pw runs re-storage (crates/be-tool-re-storage) in front of Buildbarn's scheduler and worker
 (guides/build_server.md, decisions/build_server_is_buildbarn_with_our_storage.md). It evicts replaced versions
 first, then blobs no result names, then current versions, then current third-party and toolchain outputs, and keeps
-for 12 hours whatever a client was told is held, compressing what it stores. What is left is checking that this does what it is for, and the steps that depend on what that shows.
+for 90 minutes whatever a client was told is held, compressing what it stores. What is left is checking that this does what it is for, and the steps that depend on what that shows.
 
 ## Steps
 
@@ -18,9 +18,7 @@ for 12 hours whatever a client was told is held, compressing what it stores. Wha
    actions from cache (the build records' `cached` count).
 2. **Check the window over a week.** Done when: a week of normal use evicts nothing inside the window
    (`re_storage_evicted_inside_window_total` stays 0), and `forgot` lines in `target/re-relay.log` come only from a
-   full disk. When buck2 is next moved, if the release ties its FindMissingBlobs cache to `cas_ttl_secs`, the
-   bootstrap writes `cas_ttl_secs = 3600` beside the server's addresses and re-storage runs with
-   `--window-hours 1`.
+   full disk.
 3. **Run a dropped output's action again, only if step 2 shows the window is not enough.** That is, if the window
    holds more than the disk can spare, or dropping intermediates whose consumers' outputs are kept (v8's object
    files) is wanted. The server records the action that produced each output, keeps every result's Action, Command
