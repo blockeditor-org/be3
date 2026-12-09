@@ -161,6 +161,12 @@ pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     create_signal(true).read_only()
 }
 
+/// A page is one window, which has the keyboard while the page does.
+pub(crate) fn use_window_keyboard(_node: impl Fn() -> Option<NodeId> + 'static) -> Memo<bool> {
+    let keyboard = use_document_keyboard();
+    create_memo(move || keyboard.get())
+}
+
 pub(crate) fn request_paste() {}
 
 pub(crate) fn keep_clear(_node: NodeId, _rects: Prop<Vec<crate::types::Rect>>) {}

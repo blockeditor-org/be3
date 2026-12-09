@@ -31,6 +31,9 @@ pub struct DocumentInput {
     pub(crate) focus_watched: ::beui_reactive::OwnedSignal<Option<NodeId>>,
     pub(crate) tapping: Option<Key>,
     pub(crate) keyboard: ::beui_reactive::OwnedSignal<bool>,
+    /// The window its host says has the keyboard (`WindowReport::Focused`), in a document whose
+    /// host reports its windows' keyboard; none otherwise.
+    pub(crate) keyboard_window: ::beui_reactive::OwnedSignal<Option<beui_types::WindowId>>,
     pub(crate) input_frames: u64,
     pub(crate) modifiers: ::beui_reactive::OwnedSignal<Modifiers>,
     pub(crate) intercepted_keys: ::beui_reactive::OwnedSignal<Vec<KeyChord>>,
@@ -55,6 +58,14 @@ impl DocumentInput {
     /// Whether a node that takes text has the keyboard, as it changes.
     pub fn watch_keyboard(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.keyboard.read_only()
+    }
+
+    /// The window its host says has the keyboard, as it changes: none in a document whose host
+    /// does not report its windows' keyboard, or while none of them has it.
+    pub fn watch_keyboard_window(
+        &self,
+    ) -> ::beui_reactive::ReadSignal<Option<beui_types::WindowId>> {
+        self.keyboard_window.read_only()
     }
 
     /// Whether the last press was a touch rather than a mouse's.
@@ -113,6 +124,7 @@ impl DocumentInput {
             focus_watched: ::beui_reactive::OwnedSignal::new(None),
             tapping: None,
             keyboard: ::beui_reactive::OwnedSignal::new(true),
+            keyboard_window: ::beui_reactive::OwnedSignal::new(None),
             input_frames: 0,
             modifiers: ::beui_reactive::OwnedSignal::new(Modifiers::NONE),
             intercepted_keys: ::beui_reactive::OwnedSignal::new(Vec::new()),

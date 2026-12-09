@@ -330,6 +330,14 @@ pub fn use_document_keyboard() -> ReadSignal<bool> {
     core::use_document_keyboard()
 }
 
+/// Whether the window holding the node `node` names has the keyboard
+/// (`Document::window_has_keyboard`): the document has it, and where its host places its
+/// windows, the host says it is that window. Another window of the document (a dialog of the same
+/// app) taking the keyboard is not this one's. While `node` names none, as the document's.
+pub fn use_window_keyboard(node: impl Fn() -> Option<NodeId> + 'static) -> Memo<bool> {
+    core::use_window_keyboard(node)
+}
+
 pub fn use_fullscreen() -> ReadSignal<bool> {
     core::use_fullscreen()
 }

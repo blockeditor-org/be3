@@ -53,6 +53,20 @@ pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     with_document(|document| document.input().watch_keyboard())
 }
 
+pub(crate) fn use_window_keyboard(node: impl Fn() -> Option<NodeId> + 'static) -> Memo<bool> {
+    let keyboard = use_document_keyboard();
+    let window = with_document(|document| document.input().watch_keyboard_window());
+    create_memo(move || {
+        keyboard.track();
+        window.track();
+        try_with_document(|document| match node() {
+            Some(node) => document.window_has_keyboard(document.window_of(node)),
+            None => document.input().has_keyboard(),
+        })
+        .unwrap_or(false)
+    })
+}
+
 pub(crate) fn focus_ring(focused: Prop<bool>) -> Memo<bool> {
     let visible = with_document(|document| document.input().watch_focus_visible());
     let keyboard = with_document(|document| document.input().watch_keyboard());

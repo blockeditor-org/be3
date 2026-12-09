@@ -281,7 +281,10 @@ window (a picker an editor placed, run by the same app) leaves another's focus k
 wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads
 what `node`'s window holds meanwhile, the document's focus only while the keyboard is there; a
 dock asks it of the tab it leaves, so a tab shown while a dialog of the same app has the
-keyboard still takes it over from the tab that had it.
+keyboard still takes it over from the tab that had it. Likewise `use_window_keyboard(node)`
+(`Document::window_has_keyboard`) says whether `node`'s window has the keyboard: where the
+host places windows, only once it names that window (`WindowReport::Focused`), so another
+window of the document taking the keyboard does not read as the dock's own.
 `Editor::has_keyboard` says whether one of that editor's own views has it
 (be-sdk-beui-platform's runner tells `Views::keyboard`), so of two chats shown
 at once only the one typed in counts as focused. A restarted app's runner
