@@ -243,26 +243,23 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-6. **The switch on the web.** be-root reaches the instance on the page as natively: the page
-   offers `host.stack-start` (as natively `RootShell::stack_start`, with the apps staged on the
-   page), so be-root spawns it with the grants the page already lets it give (`page.rs`'s `load`;
-   `//crates/be-host:root-stack-web-host-test` spawns it from be-sdk-root-testing's root), and be-host's page under the root runs no stack of its own (`be-worker.js`'s stack
-   serves only `?root=none`). On the web a page opens only within a press, so the root drops the
-   stack's sign-in pages there and the person presses Open browser. The root relays the host's
-   push subscription and the pushes it receives to the instance's `push-key`, `register-push`,
-   `unregister-push` and `open-push` (`ReceivedPush::Opened`: the browser decrypts with the
-   subscription's keys it holds, so the page's pushes stay opened ones), and hands the
-   notification each answers to the host. A tab's
-   close (`beforeunload`) must answer at once, which be-host answers from its own stack today
-   (`RootShell::close_requested`): the root keeps the host told whether closing must ask the
-   person (the instance's `saving`), so the page answers without waiting on the root. Delete
-   what serves the root from be-host's own stack on the page, all web-only: `src/root/own_stack`
-   (with its `serving.rs` and `block_stack.rs`), its `mod` and the `own_stack` field and calls in
-   `src/root.rs`, the `cfg` on `RootShell`'s native `stack_*` methods there and `RootCore`, which
-   is then `Platform` alone, and the three `EditorRegistry` methods in `src/editors.rs` marked
-   for it. With them go `HostCore`'s branches for a root on the page (`under_root`): its
-   `instance_heard` arms, `run_stack_frame`'s, `root_session_pending`, `root_opens`,
-   `root_closes` and `root_dialogs`. Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `src/root*`, `main.rs`), be-root.
+6. **The switch on the web.** be-root reaches the instance on the page as natively (the page
+   offers `host.stack-start`, `src/root/page.rs`), and be-host's page under the root runs no stack
+   of its own (`be-worker.js`'s stack serves only `?root=none`). On the web a page opens only
+   within a press, so the root drops the stack's sign-in pages there and the person presses Open
+   browser. Left:
+   - The push relay: the page's `bePush` (`src/web_push.rs`: the server's key, registering and
+     forgetting the subscription, opening a push, when to sync) goes through the root's
+     `push-asks`, `answer-push` and `sync-push` to the instance (`ReceivedPush::Opened`: the
+     browser decrypts with the subscription's keys it holds), and a pressed notification through
+     the relay's `Pressed` once it has one.
+   - A run that ends without a clean end starts on the account list (the account store's unclean
+     mark), but a tab's close never reaches the instance as `Background`: the page stops pacing
+     the root and the instance as it goes. Every page opened again starts signed out
+     (`:root-grown-web-host-test` and `:root-own-memory-web-host-test` wait for My files on one).
+     Done when: a page closed with nothing unsaved opens the account again.
+   Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
+   `src/web_push.rs`), be-root, be-host-core.
 
 8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on step 6. be-root holds
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses

@@ -370,7 +370,7 @@ pub struct RootShell {
     hurried: bool,
     /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
     /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
-    /// reaches be-host's own, which be-host reads itself. None until it first answers.
+    /// reaches no instance yet. None until it first answers.
     in_step: Option<be_wasm_root_api::StackInStep>,
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`, the
     /// page's `?dev-workspace`).
