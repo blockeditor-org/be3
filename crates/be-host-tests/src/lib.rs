@@ -214,7 +214,14 @@ impl HostTest {
         let started = Instant::now();
         let host = in_process::InProcess::root(app)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
-        Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, false, None)
+        Self::with_host(
+            Host::InProcess(host),
+            started,
+            ROOT_SHOWN,
+            false,
+            false,
+            None,
+        )
     }
 
     /// Starts a device of `account` on its test [`Server`], in a data directory of its own,
