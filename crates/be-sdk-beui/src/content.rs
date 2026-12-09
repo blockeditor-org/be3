@@ -422,7 +422,8 @@ impl std::ops::Deref for Payload {
 impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>> {
     /// The payload, which a kind that loads only its header (`BlobKind::LOADS`) leaves in the
     /// store: read by range once the first snapshot arrives, and again with each new one (a
-    /// replacement), never on a header edit. The range is where the payload starts in the
+    /// replacement), never on a header edit; a read that failed is read again at the next
+    /// revision announced. The range is where the payload starts in the
     /// visible blob, as the replica reads its visible content, and the payload's length in the
     /// snapshot (`Blob::payload_range`): a header edited since the snapshot (the size and
     /// thumbhash an image records) moves where the payload starts but not how long it is.
@@ -443,7 +444,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                     .ok()
                     .map(|length| (length, live.snapshots()))
             });
-            create_async_memo(move || {
+            let payload = create_async_memo(move || {
                 let stored = stored.get();
                 let live = this.live();
                 let read = stored.map(|(length, _)| {
@@ -466,7 +467,16 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                             .map_err(Pending::Failed),
                     }
                 }
-            })
+            });
+            // A read that failed (a part the replica could not read yet) is read again at the
+            // next revision announced, which may be what it waited for: nothing else would ask.
+            create_effect(move || {
+                announced.track();
+                if payload.with_untracked(|read| matches!(read, Err(Pending::Failed(_)))) {
+                    payload.refresh();
+                }
+            });
+            payload
         });
         *projection.payload.borrow_mut() = Some((scope, payload));
         payload
