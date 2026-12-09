@@ -171,23 +171,30 @@ test (Rust, in process)
 ## Steps
 
 9. **The test host.**
-   A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with the held
-   clock, files in a temporary directory per root and `net` to the server in process (The server inside):
-   be-sim's in-memory `net` dials `Server::dialer`, and the held clock drives `Polled::advance_to`; composes its paintings with the code moved out of be-host's
-   `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
-   target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
-   be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
-   through it, as be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`
-   does in be-host; and the stack's instance and a type module it spawns give the same trace one
-   at a time and in parallel (their spawner, the stack, then steps between rounds, so
-   be-block-type-host's type-module test can compare the whole trace, not only what it comes to).
-   be-wasm-root-host's tests then run under `sim` but those about wall time itself (a frame past
-   its deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
-   patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
-   test the native frame clock `sim` replaces; today one module runs under it
-   (`the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel`),
-   the rest native. Touches be-host,
-   the new crates, be-sdk-root-testing.
+   Built (`be-host-sim`): `SimHost::root` stages apps from `BE_BUNDLE` as be-host does and runs
+   a root under `sim`, granting timers on the held clock, a temporary directory of its own and
+   `net` as streams to the server in process (`be_sim::net::Memory` dialing `Server::dialer`);
+   each `frame` moves the virtual clock (the root's frame time, the held clock and
+   `Polled::advance_to`) and then runs rounds until none is left, as natively instances run
+   between frames. be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a
+   local account through it, and the root, the stack's instance and the triangle give the same
+   trace one at a time and in parallel. Left:
+   - A type module in that trace: the test root hands the instance no apps
+     (`StartConfig::apps`), so it knows no type module. It hands it a staged app's manifest
+     whose type is a module (the counter's) and makes a block of that type through it, and the
+     trace then holds the module's steps (their spawner, the stack, then steps between rounds,
+     so be-block-type-host's type-module test can compare the whole trace, not only what it
+     comes to).
+   - Paintings, with beui-root-painting as be-host composes them, and drive's commands (the
+     tree, input by target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`)
+     as calls on `SimHost`.
+   - be-wasm-root-host's tests under `sim`, but those about wall time itself (a frame past its
+     deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
+     patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
+     test the native frame clock `sim` replaces; today one module runs under it
+     (`the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel`),
+     the rest native.
+   Touches be-host-sim, be-sdk-root-testing, be-wasm-root-host.
 
 10. **be-root under the test host.**
     Depends on: step 9; plans/host_as_platform_adapter.md step 4.

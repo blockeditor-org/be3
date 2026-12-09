@@ -1936,6 +1936,7 @@ dependencies = [
  "be-host-stack",
  "be-lib-ui-types",
  "be-sdk-api",
+ "be-sdk-root",
  "be-sdk-root-testing",
  "be-sim",
  "be-wasm-host",
