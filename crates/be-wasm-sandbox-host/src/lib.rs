@@ -1018,6 +1018,24 @@ impl Server {
             .collect()
     }
 
+    /// Whether an instance it serves is still stepping or sent the guest frames it has yet to
+    /// take in: what a host that steps the guest again in the same frame waits for, so an
+    /// instance's answer to what the guest sent it reaches the guest in that frame. Natively
+    /// only, as `unfinished_steps`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn owes_guest(&mut self) -> bool {
+        for served in self.instances.values_mut() {
+            if let Ok(instance) = &mut served.instance {
+                match instance.receive() {
+                    Ok(frames) => served.received.extend(frames),
+                    Err(failure) => served.instance = Err(failure),
+                }
+            }
+        }
+        self.instances.values().any(|served| !served.received.is_empty())
+            || !self.unfinished_steps().is_empty()
+    }
+
     /// Answers whatever finished since: compiles, and the frames instances sent or why they
     /// stopped. Whether it answered anything, which the guest takes in only once stepped.
     pub fn poll(&mut self, connection: &mut Connection) -> bool {

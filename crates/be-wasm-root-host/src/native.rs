@@ -927,6 +927,15 @@ impl Root {
         drawn
     }
 
+    /// Whether an instance the root spawned owes it something after its frame: still stepping on
+    /// what the frame sent it, or with frames the root has yet to take in
+    /// (`Server::owes_guest`). With a stopped clock, be-host steps the root again in the same
+    /// host frame then (`RootShell::frame`), as for what it served the root itself, so the
+    /// block stack's instance's answer to an app reaches the app in the frame the app asked.
+    pub fn instances_owe(&mut self) -> bool {
+        self.core.sandbox.owes_guest()
+    }
+
     /// How long the last frame (`frame`) waited on what the root waits on, its apps among them:
     /// the rest of its time was the root's own work, which a host that steps the root again in
     /// the same frame expects again, while a pass taking only what already arrived never waits.

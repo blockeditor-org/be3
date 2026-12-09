@@ -51,7 +51,7 @@ fn in_host(app: &str, run: Run) -> InHost {
 
 /// Starts be-host as `in_host` does; if `signed_in`, its root spawns the block stack's instance
 /// with a dev workspace of an account on the test's server, signed in with its token, as
-/// `--dev-workspace` and `BE_STACK_INSTANCE` have it.
+/// `--dev-workspace` has it.
 fn in_host_signed_in(app: &str, run: Run, signed_in: bool) -> InHost {
     in_host_with(
         app,

@@ -36,9 +36,8 @@ pub struct Seams {
     pub wall: Duration,
     /// The window's size in points, a pixel to a point.
     pub window: beui::Vec2,
-    /// The dev workspace the block stack's instance the root spawns opens, which has the root
-    /// spawn it as `BE_STACK_INSTANCE` does: an account on the test's server, signed in with its
-    /// token. None leaves the root to reach be-host's own stack.
+    /// The dev workspace the block stack's instance the root spawns opens: an account on the
+    /// test's server, signed in with its token. None opens none.
     pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 }
 
