@@ -2036,9 +2036,7 @@ fn edit(edits: Vec<Edit>) {
 /// (`unsynced`) instead.
 pub fn busy(hurried: bool) -> Vec<String> {
     let Some((mut reasons, shared)) = with_stack(|stack| {
-        // Commands that wait on the clock (a replica's open waiting out `EARLY_OPEN`) keep no
-        // driver waiting: the clock's due time says when they go on (`modules_due`, and the
-        // sleeps a guest's host holds).
+        // Whether the commands wait on the clock (`Seen::busy_with`).
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         let parked = stack
             .shared
@@ -2047,12 +2045,13 @@ pub fn busy(hurried: bool) -> Vec<String> {
             .parked_on_clock;
         #[cfg(all(target_arch = "wasm32", not(be_guest)))]
         let parked = false;
-        let pending = match parked {
-            true => 0,
-            false => stack.pending(),
-        };
         let view = stack.view();
-        let reasons = view.busy_with(hurried, pending, view.search_busy.as_deref());
+        let reasons = view.busy_with(
+            hurried,
+            stack.pending(),
+            parked,
+            view.search_busy.as_deref(),
+        );
         // On the web the worker's `Shared` is its own.
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         let shared = Some(Arc::clone(&stack.shared));

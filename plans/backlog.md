@@ -460,3 +460,14 @@ layout (`phone_layout`), which is not a close. Rename it, and its call, for what
 editors the stack serves ask of the root (`EditorAsks`, `editor-asks`), and be-sdk-root's
 `relay_closing` with it. Done when: no name in the stack's API, be-sdk-root or be-host-blocks
 says closing for the phone layout.
+
+## 72. A stalled join holds every later command in the worker queue
+
+be-host-stack's worker carries out an editor's `attach` inline, and a replica that must join the
+server (`Replicas::open`) waits for the join or for `EARLY_OPEN` on the clock, whichever comes
+first. On a connection that silently stopped answering, the join never comes, so every command
+queued behind the attach waits until the clock moves past `EARLY_OPEN`: under a stopped clock,
+until a test pauses (`on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops`).
+Open a replica that must join beside the command loop, attaching its editors once it opens.
+Done when: a be-host-stack test sees a command queued behind such an attach carried out while
+the join is still unanswered.

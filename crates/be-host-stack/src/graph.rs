@@ -1075,6 +1075,14 @@ impl Graph {
         })
     }
 
+    /// `loading` of a listing already asked for (`Fetch::Fetching`): one only wanted waits for
+    /// the worker to ask, which a worker waiting on the clock does only once that moves on.
+    pub fn loading_asked(&self) -> bool {
+        self.listings.values().any(|listed| {
+            !listed.answered && !listed.kept && matches!(listed.fetch, Fetch::Fetching)
+        })
+    }
+
     /// Whether a listing the server answered before is being read again (once this device's
     /// creation or move reaches the server, on a new connection, or for a change the server
     /// pushed), or one it never answered is read while it holds what this device kept of it
