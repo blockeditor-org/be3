@@ -789,6 +789,11 @@ impl Client {
         self.peer.close();
         registry.leave_all(client).await;
         hub.remove(client).await;
+        // Once this is logged the connection counts as gone, for whom a push is sent
+        // (`WatchHub::connected`): a test that ends a device's connection waits for it.
+        if let Some(account) = account {
+            tracing::info!(%account, client, "a connection ended");
+        }
     }
 
     fn reply<T, E, W: be_wasm_ops::wire::Encode<Result<T, E>>>(
