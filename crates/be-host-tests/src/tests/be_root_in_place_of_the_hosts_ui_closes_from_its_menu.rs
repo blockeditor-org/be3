@@ -7,6 +7,7 @@ fn be_root_in_place_of_the_hosts_ui_closes_from_its_menu() {
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
     host.click("#file-tree.host-menu");
-    host.click("#host.menu.close");
+    // Not waited on: the host may exit before it answers the click.
+    host.run(&["--no-settle", "click", "#host.menu.close"]);
     host.stops();
 }

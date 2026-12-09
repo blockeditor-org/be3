@@ -2314,8 +2314,15 @@ impl input::exports::Guest for Root {
             .unwrap_or_default();
         self.heard(&routed.own);
         self.revoke_children(&routed.pressed);
-        // A press tells the placers where it landed again, even in the child they were told of.
-        if routed.pressed.iter().any(|pressed| !pressed.escape) {
+        // A press that took the keyboard tells the placers where it landed again, even in the
+        // child they were told of; one elsewhere (a dock's tab) leaves the keyboard's child
+        // untold.
+        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        if routed
+            .pressed
+            .iter()
+            .any(|pressed| !pressed.escape && Some(pressed.layer) == focused)
+        {
             self.followed_focus.set(None);
             self.focused_children.borrow_mut().clear();
         }
