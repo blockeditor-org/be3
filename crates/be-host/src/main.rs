@@ -191,22 +191,13 @@ async fn run_host(
         core.hear_handoffs(instance);
     }
     if let Some(app) = arguments.root {
-        // The stack's instance the root spawns opens it, signed in with the token, else
-        // be-host's own stack, which the root reaches then.
-        let dev_workspace = match root::spawns_stack_instance() {
-            true => arguments
-                .dev_workspace
-                .then(|| be_wasm_root_api::DevWorkspace {
-                    server: arguments.dev_server.clone(),
-                    token: dev_token,
-                }),
-            false => {
-                if arguments.dev_workspace {
-                    core.open_dev_workspace(arguments.dev_server.clone(), dev_token);
-                }
-                None
-            }
-        };
+        // The stack's instance the root spawns opens it, signed in with the token.
+        let dev_workspace = arguments
+            .dev_workspace
+            .then(|| be_wasm_root_api::DevWorkspace {
+                server: arguments.dev_server.clone(),
+                token: dev_token,
+            });
         core.login_session_mode = arguments.drm;
         #[cfg(target_os = "linux")]
         if arguments.drm {

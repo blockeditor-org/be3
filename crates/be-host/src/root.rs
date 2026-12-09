@@ -181,18 +181,6 @@ pub(crate) fn staged(app: &str) -> bool {
     be_host_runtime::root_manifest(app).is_ok()
 }
 
-/// The environment variable that has be-root spawn the block stack's instance and reach the
-/// stack through it, until it serves the root's editors as be-host does and the root always
-/// does (plans/host_as_platform_adapter.md, step 4).
-#[cfg(not(target_arch = "wasm32"))]
-const STACK_INSTANCE: &str = "BE_STACK_INSTANCE";
-
-/// Whether be-root spawns the block stack's instance (`STACK_INSTANCE`).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn spawns_stack_instance() -> bool {
-    std::env::var_os(STACK_INSTANCE).is_some()
-}
-
 /// Runs `app`'s entry point as the root in a window opened with `options`, until the window
 /// closes or the root stops, which is an error. Natively, the stack's instance the root spawns
 /// opens `dev_workspace`.
@@ -632,17 +620,9 @@ impl RootShell {
     }
 
     /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
-    /// apps staged beside the executable, the build, the time zone and the dev workspace. None
-    /// unless `STACK_INSTANCE` is set, while the instance serves the root's editors less than
-    /// be-host does (plans/host_as_platform_adapter.md, step 4): the root reaches be-host's
-    /// stack.
+    /// apps staged beside the executable, the build, the time zone and the dev workspace.
     #[cfg(not(target_arch = "wasm32"))]
     fn stack_start(&self) -> Option<be_wasm_root_api::StartConfig> {
-        // A dev workspace is set only for a root that spawns the instance: `run`'s, or a test's
-        // (`crate::testing`).
-        if !spawns_stack_instance() && self.dev_workspace.is_none() {
-            return None;
-        }
         let (build, apps) = be_host_stack::types::staged_for_instance();
         Some(be_wasm_root_api::StartConfig {
             dev_workspace: self.dev_workspace.clone(),
