@@ -2954,6 +2954,12 @@ impl Children {
                     screens.push((app.clone(), tab.screen, layer.id));
                 }
             }
+            // The windows it opened, which the root floats (`window_layers`).
+            for (request, layer) in app.window_layers() {
+                if request.instance == editor {
+                    screens.push((app.clone(), request.screen, layer.id));
+                }
+            }
             screens.extend(child.editor.nested.borrow().screens());
         }
         screens
