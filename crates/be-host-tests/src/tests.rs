@@ -4,6 +4,7 @@ mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
 mod a_block_added_from_the_files_is_named_in_its_row;
 mod a_block_added_to_my_files_from_a_slow_server_stays_in_it;
 mod a_block_dragged_from_the_files_onto_a_canvas_lands_on_it;
+mod a_block_dragged_onto_a_folder_in_the_files_moves_into_it;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
 mod a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside;
 mod a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones;
@@ -89,6 +90,7 @@ mod an_offline_device_that_never_opened_my_files_is_told_it_cannot_add_to_it;
 mod be_host_stops_an_app_that_describes_a_tree_that_is_not_one;
 mod be_root_in_place_of_the_hosts_ui_adds_a_local_account_with_only_a_display_name;
 mod be_root_in_place_of_the_hosts_ui_adds_an_account_on_a_local_or_custom_server;
+mod be_root_in_place_of_the_hosts_ui_adds_an_image_a_canvas_picks_through_the_root;
 mod be_root_in_place_of_the_hosts_ui_asks_before_connecting_two_accounts_by_a_contact_link;
 mod be_root_in_place_of_the_hosts_ui_asks_before_leaving_a_workspace_someone_shared;
 mod be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_by_a_link;
@@ -249,6 +251,48 @@ fn start_adding_folder_to_my_files(host: &mut HostTest) {
     open_add_to_my_files(host);
     choose_type(host, "Folder");
     host.wait("TextInput \"Name\" value=\"Folder\" focused");
+}
+
+/// Drags the files' row `from` onto the row `to`, in steps, as a person drags a block onto a
+/// folder to move it there.
+fn drag_row(host: &mut HostTest, from: &str, to: &str) {
+    let from = host.place(from);
+    let to = host.place(to);
+    let (x, y) = (from.0 + from.2 / 2.0, from.1 + from.3 / 2.0);
+    let target = to.1 + to.3 / 2.0;
+    host.run(&["down", &format!("{x},{y}")]);
+    for step in 1..=4 {
+        let y = y + (target - y) * step as f32 / 4.0;
+        host.run(&["move", &format!("{x},{y}")]);
+    }
+    host.run(&["up"]);
+}
+
+/// A PNG of one red pixel.
+const PNG: [u8; 69] = [
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+    0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+    0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+    0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// The cards a canvas shows: each one's test id and where it is, as `x, y, width, height`.
+fn cards(host: &mut HostTest) -> Vec<(String, [f32; 4])> {
+    host.tree()
+        .lines()
+        .filter_map(|line| {
+            let id = line.split('#').nth(1)?.split(' ').next()?;
+            if !id.starts_with("infinite-canvas.entity.") {
+                return None;
+            }
+            let (at, size) = line.split(" at ").nth(1)?.split_once(" size ")?;
+            let (x, y) = at.split_once(',')?;
+            let (width, height) = size.split_whitespace().next()?.split_once('x')?;
+            let place = [x, y, width, height].map(|number| number.parse().unwrap_or(f32::NAN));
+            Some((id.to_owned(), place))
+        })
+        .collect()
 }
 
 fn drag_bar(host: &mut HostTest, grip: &str, to: (f32, f32)) {

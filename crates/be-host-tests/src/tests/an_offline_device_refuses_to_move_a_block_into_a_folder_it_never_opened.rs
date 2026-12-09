@@ -23,16 +23,7 @@ fn an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened() {
     phone.synced();
 
     phone.offline();
-    let from = phone.place("TreeItem \"Recipes\"");
-    let to = phone.place("TreeItem \"Archive\"");
-    let (x, y) = (from.0 + from.2 / 2.0, from.1 + from.3 / 2.0);
-    let target = to.1 + to.3 / 2.0;
-    phone.run(&["down", &format!("{x},{y}")]);
-    for step in 1..=4 {
-        let y = y + (target - y) * step as f32 / 4.0;
-        phone.run(&["move", &format!("{x},{y}")]);
-    }
-    phone.run(&["up"]);
+    drag_row(&mut phone, "TreeItem \"Recipes\"", "TreeItem \"Archive\"");
     phone.wait("Archive hasn't been opened on this device");
     phone.wait("TreeItem \"Recipes\"");
 
