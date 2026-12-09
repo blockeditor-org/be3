@@ -500,3 +500,13 @@ keeps its name (found porting be-root's sessions test,
 be-host-tests' `be_root_in_place_of_the_hosts_ui_opens_sessions_of_every_type_and_uses_a_profile`).
 Done when: what drops the name is found, and that test asserts the first profile keeps its name
 after a new session.
+
+## 77. A session the server ends while an organization is open is never asked to sign in again
+
+The host asks to sign in again (`StackState::begin_reauth`, the root's Session expired) only when
+an organization request finds the account's token refused (`AccountError::invalid_token`):
+listing or switching organizations. A device working in an open organization whose session the
+server ends (be-host-server's `testing::Server::end_sessions`) keeps reconnecting its stack's
+connection with the refused token and asks nothing. Done when: the stack reports a token its
+connection is refused with, the host begins the question from it, and a host test ends a session
+in an open organization and sees the question without any organization request.
