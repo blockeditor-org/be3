@@ -42,6 +42,8 @@ LAYERS = {
         "be-type",
         "be-block",
         "be-server",
+        # The deterministic test host (be-host-sim) runs on be-sim's rounds.
+        "be-sim",
         "beui",
         "be-lib",
         "be-wasm",
