@@ -263,9 +263,7 @@ Each step lands on its own.
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
    services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
    `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,
-   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16. Add the end-to-end host
-   tests the instance had none of: a transfer an editor asks for (moving a block in the files
-   pane), and an editor picking a file through the root (`be3:stack`'s `services`).
+   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16.
    Under the root be-host reports none of the in-process stack's busy reasons
    (`be_host_stack::busy`, `Seen::busy_with`, `Shared::starting`): the instance's steps and its
    awaited ops say what it does (plans/a_deterministic_test_host.md, Settled, from the

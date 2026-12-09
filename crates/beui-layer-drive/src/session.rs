@@ -115,9 +115,10 @@ The platform's side:
   network                   the platform says the network changed, as when it comes back, so a
                             program waiting to reconnect tries at once
   clipboard [TEXT]          read the clipboard, or put TEXT on it
-  upload FILE [TARGET]      answer the file dialog with FILE, clicking TARGET first to open it
-  save FILE [TARGET]        answer the save dialog by writing what it saves to FILE, clicking
-                            TARGET first to open it
+  upload FILE [TARGET]      answer the file dialog with FILE once one opens, clicking TARGET
+                            first to open it
+  save FILE [TARGET]        answer the save dialog by writing what it saves to FILE once one
+                            opens, clicking TARGET first to open it
   dismiss                   cancel the oldest open file or save dialog
   grab FILE...              drag FILEs in from outside, over where the pointer is; move carries them
   drop [TARGET]             drop the grabbed files; ungrab takes them away again
@@ -1081,9 +1082,7 @@ impl Session {
                     }
                 },
                 None if quiet => {
-                    failed = Some(
-                        "no file dialog opened; give upload a TARGET that opens one".to_owned(),
-                    );
+                    failed = Some("no file dialog opened".to_owned());
                 }
                 None => {}
             }
@@ -1104,8 +1103,7 @@ impl Session {
                     }
                 },
                 None if quiet => {
-                    failed =
-                        Some("no save dialog opened; give save a TARGET that opens one".to_owned());
+                    failed = Some("no save dialog opened".to_owned());
                 }
                 None => {}
             }
@@ -1726,9 +1724,8 @@ impl Session {
                             then: Some(Box::new(Phase::Uploading { file, before })),
                         }))
                     }
-                    None if self.picks.is_empty() => Err(
-                        "no file dialog is open; give upload a TARGET that opens one".to_owned(),
-                    ),
+                    // A dialog an earlier input asked for may open later still: answered once
+                    // it does, or failing once the program goes quiet without one.
                     None => Ok(Started::Phase(Phase::Uploading { file, before })),
                 }
             }
@@ -1747,9 +1744,6 @@ impl Session {
                             before: before.clone(),
                             then: Some(Box::new(Phase::Saving { file, before })),
                         }))
-                    }
-                    None if self.saves.is_empty() => {
-                        Err("no save dialog is open; give save a TARGET that opens one".to_owned())
                     }
                     None => Ok(Started::Phase(Phase::Saving { file, before })),
                 }
