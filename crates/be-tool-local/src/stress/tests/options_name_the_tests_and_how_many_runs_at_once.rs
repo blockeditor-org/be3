@@ -17,6 +17,7 @@ fn options_name_the_tests_and_how_many_runs_at_once() {
             group: None,
             latency: None,
             seeds: None,
+            sim: false,
         })
     );
     let options = options(
