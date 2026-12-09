@@ -31,21 +31,10 @@ not shared yet, or, offline, a block this device has never read
 The host runs a bounded number of children as editors and draws the rest as
 previews, so place only the children that are visible.
 
-Under be-host's own UI, a block placed in several places at once shares one
-editor instance, the one
-under the block's own id that the host's own requests (focus, menus, renaming a
-new block) reach, so a shared instance draws one view for all of them. A
-placement that asks for another editor than the one holding the block (a
-settings page in a tab beside the settings list) gets an instance of its own,
-a twin under a key of its own in be-host's `Editors` (`compositor/editors.rs`;
-`Editors::block` maps it back), closed when that placement goes. Previews are
-never twinned. Under a root each place gets a live editor of its own instead,
-the rule going forward (below).
-
 ## Under a root
 
-Under the root the root shows an
-embedded editor's children, not be-host's compositor. be-sdk-root's `Children`
+The root shows an
+embedded editor's children. be-sdk-root's `Children`
 reads each view's placements from the app's layout commits
 (`Embedded::placed`). It settles them as a frame starts, and again once the
 apps it awaited answered, before it draws (be-root's `session_frame`), so a
@@ -65,13 +54,13 @@ is. The root tells the host through `be3:stack`'s `show-children` which
 editor shows each child, and the host makes each child's status from that
 editor's manifest and tells the placer, as it does for its own children.
 
-The keyboard follows the same rules as under be-host (Focus, below): the root
+The keyboard follows the rules in Focus, below: the root
 reads each editor's `keyboard-ask` from the placements it settles and, once the
 frame's layers are drawn, moves the keyboard into the child's layer, or out of
 the placer's screen until the child shows (`Children::keyboard`), while
 nothing outside the editor took it meanwhile and the editor has no view anchored (a
 press on a dock tab's menu button both gives the tab the keyboard and opens the menu,
-which keeps it, as under be-host, where the menu opens after the ask); a host panel the root draws
+which keeps it, where the menu opens after the ask); a host panel the root draws
 takes it in the layer of the root's own surface drawing it, once drawn. Placers
 hear `child-focused` through `be3:root`'s `host.tell-placer`, and a press outside an
 active child takes it back (`Children::revoke`); an Escape the child leaves to
@@ -92,7 +81,7 @@ is hit everywhere but where its content shows outside its placed rect, so a
 press there reaches the placer and takes the frame back, as Escape in the
 placer does, from every child of that view that could take it.
 
-Docks join as under be-host (Docks across apps, below): the outermost
+Docks join as Docks across apps, below, says: the outermost
 `Children` holds one be-sdk-app-host `Docks` for every editor it shows, hears
 what each app's docks say once its placements are in (`Embedded::take_docks`),
 and hands the root's host what the docks have for each editor through
@@ -104,7 +93,7 @@ bodies of a joined dock's tabs and bars the outermost dock places
 screen of its app placed `Dock`, framed where it holds the editor's content.
 
 An editor that presents (`editor.present(true)`, `shell-message.present`) is shown by the
-root as be-host's own UI shows it: its main view over the whole window, its frame drawn with no
+root: its main view over the whole window, its frame drawn with no
 top bar, asked for at the window's metrics (`be_sdk_root::set_window`) and for nothing else, its
 layers and its children's drawn over everything of the session's (`presented_layers`); the
 window goes fullscreen (`frame-done.fullscreen`), it takes the keyboard, and a press in it
@@ -126,7 +115,7 @@ new one is offered, so a re-presented preview never shows as waiting, and
 withdraws each picture no child names (`host.withdraw-picture`). The host only
 copies the pixels between instances on the GPU (`Sandbox::offer_surface`, be-host's
 `serve_thumbnails`). be-host-blocks' `child_status` words `ChildPreview::Image`
-from `offered`, which be-sdk-beui draws as it does under be-host. The root's paintings
+from `offered`, which be-sdk-beui draws. The root's paintings
 put the preview's own painting where the placer drew the image
 (`Children::pictures`, `with_pictures` in be-root). A present lists the screens
 painted while their view still waited for something it shows
@@ -139,10 +128,10 @@ preview runs no app, and its placer draws the block's label
 (`ChildPreview::Label`). Promoted,
 it keeps its editor, asked for its main view instead. A child placed in a
 preview view is a preview too, and an editor shown only as a preview has no
-dock, as under be-host.
+dock.
 
 A block a root's editor opens (`open-block`) goes to the editor that handles
-show requests, as under be-host: the nearest of the asking editor and those
+show requests: the nearest of the asking editor and those
 placing it, which the root names in `stack.show-children`, whose manifest
 accepts them, else the editor showing the session's block. A root that reaches
 the stack through its instance asks it (`be3:stack`'s `open-block`), which routes
@@ -158,12 +147,12 @@ icons: the stack's (`block-types`, through its host or its instance; the apps
 staged, their block types, templates and editors) with the editors of the
 programs its host lists (`be3:root`'s `host.program-editors`), merged in
 be-sdk-root's `embedded` (`hear_types`). A child placed by its parent
-without a frame of its own keeps no camera, as under be-host (guides/pan_and_zoom.md,
+without a frame of its own keeps no camera (guides/pan_and_zoom.md,
 Who owns the camera): the root hands a pan-and-zoom editor its view (its
 content's rect at that rect's scale over the size its content wants) with the
 screens it asks of its app (`Embedded::set_view`).
 
-A child is drawn where it was placed as under be-host: turned by its
+A child is drawn where it was placed: turned by its
 `rotation` about the middle of its place and faded by its `opacity` (its own
 children with it, since each layer is placed through its placer's transform).
 One placed with an intrinsic size, whose editor does not pan and zoom, is laid
@@ -179,9 +168,7 @@ the placer draws over it there, so under a root none hides a child placed
 it: a child placed in an anchored view (a menu's or popover's, such as the add
 menu's picker) is in a layer over everything its placers hold, so no placer's
 occluder hides it, and a splitter beneath an open menu sees no hover, cursor or
-press. Under be-host's own UI a child inherits its placers' occluders except
-in an anchored view (`HostedChild` in `compositor/editors.rs`); a root routes
-each layer on its own, so the menu's layer takes the pointer over its area.
+press. The root routes each layer on its own, so the menu's layer takes the pointer over its area.
 
 What an editor tells the shell reaches the root, which acts on it as be-host
 does: its menus go to the docks and to the status of a child whose frame it
@@ -197,7 +184,7 @@ A picker, a rename form or an Export dialog an editor places is a dialog the
 root opens, like a block's editor, in the editor that runs it (`be3:root`'s
 `shown.dialog`), its placer's own; what it tells the shell that its placer's
 status says (its pick, its answer) the root relays to the stack's instance
-(`stack.tell-shell`). It is available at once, as under be-host, and registers
+(`stack.tell-shell`). It is available at once and registers
 no dock. A creation child is opened the same way, in the template's editor:
 the placer's `commit-child` reaches the host through the root, which makes the
 block once the editor is open, and the child's status says how far it got. An
@@ -218,13 +205,13 @@ the order they opened across apps. One that asks for the keyboard gives it to
 the child placed in it once that shows, else the screen of the view it hangs
 from keeps it and hands its keys on; that screen takes it back once the view
 closes. A press closes what be-sdk-app-host's `anchored::dismissed_by_press`
-says, as be-host's compositor does, where each view takes presses
+says, where each view takes presses
 (`frame-report.floating`), told to the app as `input-batch.dismissed`.
 
 Host panels are the root's to draw: be-sdk-root lists each placed
 (`Children::panels`, a `PanelPlace` each) and the root shows a layer of its
 own in each place (`Children::show_panels`), framed and cut out like a
-child's. be-root draws Performance and Menu as be-host does and says the
+child's. be-root draws Performance and Menu and says the
 others are not drawn yet. Its menu lists every panel and asks the session's
 editor to show one (`stack.show-panel`), as be-host asks its shell; it has no
 statistics overlay of its own. Its menu and a Menu panel are built one way
@@ -254,8 +241,7 @@ unavailable.
 A child is drawn under the app's own surface with its space cut out, so
 anything drawn after it (a handle, a drag ghost, a dock's ghost of where a
 carried tab lands, a carried tool bar, a menu) covers it. Active, live and
-in-place children are drawn this way too, under be-host's own UI as under a
-root, so feedback an editor draws over its children needs no layer of its
+in-place children are drawn this way too, so feedback an editor draws over its children needs no layer of its
 own: draw it after them. Only two kinds of child go over the app's pixels
 (decisions/a_child_lies_under_its_placer_unless_it_takes_its_frame_or_is_placed_above.md).
 One is a child that takes the frame (below), which gives the frame back at
@@ -272,10 +258,9 @@ inside it.
   `ChildMode::Active` (a double-click, an Edit button) hands it input; the
   host takes that away on a click outside. An Escape the placer does not
   handle takes back only the frame the child took over, keeping it active and
-  the keyboard where it is, under be-host as under a root. A promotion made during a
+  the keyboard where it is. A promotion made during a
   press that began over the child replays that press in the child from where
-  it went down (`be-host/src/compositor/app_view/handoff.rs`, and under a root
-  be-sdk-root's `handoff`, which also gives the child the keyboard and waits for
+  it went down (be-sdk-root's `handoff`, which also gives the child the keyboard and waits for
   one that takes the frame to be drawn at its new size and, if it pans and zooms,
   laid out with its new view, `frame-report.laid-view`); a press already
   released is replayed only within half a second.
@@ -287,9 +272,8 @@ inside it.
   out again. A canvas places a checklist this way, and an image or another
   canvas passive.
 - **Preview**: the host draws the block's preview rather than running its
-  editor (a filmstrip). Under be-host's own UI a block previewed in several
-  places at once is drawn once, at the largest, and each place shows its
-  part; under a root each place opens a preview of its own.
+  editor (a filmstrip). Each place a block is previewed in opens a preview
+  of its own.
 
 `own_frame=true` gives a child a frame of its own inside its rectangle, where
 it draws its own toolbar and sidebars while the placer keeps its whole frame.
@@ -487,8 +471,7 @@ The desktop's `DockHost` uses Super as its drag modifier, so Super+drag moves
 a floating window even over a program. For that the press must reach the app:
 be-sdk-beui reports the document's press claims with every frame
 (`FrameReport::claims`), which take those presses before any child under them:
-under a root its layer carries them (be-lib-layers' `LayerInput::claims`) and
+its layer carries them (be-lib-layers' `LayerInput::claims`) and
 the router hands such a press to the outermost layer claiming it, telling it
-the modifiers held; under be-host's own UI its `AppView` claims them
-(guides/beui_keyboard.md, One input path). A client's own
+the modifiers held (guides/beui_keyboard.md, One input path). A client's own
 `xdg_toplevel.move` and resize requests are not honoured.

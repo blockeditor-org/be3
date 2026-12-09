@@ -133,9 +133,9 @@ escaped layer into one anchored view; input on it goes to beui as
 `Incoming::layer`, and a press outside dismisses it through
 `ViewHandler::dismiss_anchored`, which becomes `Context::windows().dismiss_layer`. A
 child placed inside an escaped layer is placed in that layer's anchored view.
-The native host draws anchored views from the commit with no round trip
-(`crates/be-host/src/compositor/anchored.rs`) and hit-tests them first; the
-web host draws them in each worker's overlay canvas.
+The root draws anchored views from the commit with no round trip, each a
+layer over what it places (be-sdk-root's `Embedded::anchored`,
+`Children::anchored_layers`), and hit-tests them first.
 
 ## Input
 

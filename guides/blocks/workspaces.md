@@ -10,7 +10,7 @@ state.
 
 A device's accounts live with the block stack that runs them: natively under a root, the stack's
 instance keeps them in the directory be-host granted it (`granted/stack/accounts.sqlite3` in
-be-host's data directory), and be-host keeps none; be-host's own UI and the page keep them in
+be-host's data directory), and be-host keeps none; the page keeps them in
 be-host's own `accounts.sqlite3` (guides/apps/runtime.md).
 
 The account switcher picks an account, the Organizations screen one of its

@@ -35,8 +35,8 @@ The parts:
 - `crates/be-host-desktop`: `desktop_host/linux.rs` implements `DesktopHost` over the compositor;
   `programs.rs` lists programs as block editors; `remap/linux.rs` holds the input remapper.
 - `crates/be-host-services`: everything on D-Bus (guides/desktop/linux_services.md).
-- `crates/be-host`: `src/compositor/` wires the compositor into the host's views
-  (`desktop.rs` window placement, `editors.rs` window children, `intercept.rs` global keys);
+- `crates/be-host`: `src/host_platform.rs` keeps the desktop's host, programs and remapper;
+  `src/root/window.rs` draws program windows among the root's surfaces;
   `src/login_session/` is install, logind, power, sleep and the lock;
   `src/display/` the displays.
 - `crates/beui-platform-drm`: the DRM/KMS and libinput platform (guides/beui/platforms.md).
