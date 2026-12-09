@@ -1,32 +1,21 @@
-//! The host's own files, before and beside any block stack: its state (`host.sqlite3`), the
-//! device's accounts (`accounts.sqlite3`) and the organizations it last listed for each saved
-//! account (the refs database's cache), which the Accounts and Organizations screens show while
-//! no stack runs.
+//! The host's own state (`host.sqlite3`), before and beside any block stack.
 //!
-//! The host reads them from copies it holds (`HostStateStore`, `AccountStore`, and the block
-//! stack's state's `workspaces::WorkspaceCache`), and each
-//! change goes to the copy at once and to where it is kept. A native host keeps them itself,
-//! in this process. On the web the page makes no file call (decisions/the_web_page_never_waits.md):
-//! the host's worker (`web/be-worker.js`, which runs the block stacks too) opens them, hands
-//! the page what they hold once (`open`), and keeps each change the page sends after
+//! The host reads it from the copy it holds (`HostStateStore`), and each change goes to the copy
+//! at once and to where it is kept. A native host keeps it itself, in this process. On the web
+//! the page makes no file call (decisions/the_web_page_never_waits.md): the host's worker
+//! (`web/be-worker.js`, which runs the block stacks too) opens it, hands the page what it holds
+//! once (`open`), and keeps each change the page sends after
 //! (decisions/web_host_state_in_a_worker.md).
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use web::{ENTRY, Jobs, Unkept, forget_host_state, keep, open};
+pub(crate) use web::{ENTRY, Unkept, keep, open};
 
 #[cfg(target_arch = "wasm32")]
 mod web {
     use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
-    use be_block_protocol::Organization;
-    use be_host_base::host_state::{
-        ACCOUNTS_FILE, AccountKeeper, AccountStore, AccountWrite, AccountsHeld, HOST_STATE_FILE,
-        Held, HostStateStore, Keeper, Write,
-    };
+    use be_host_base::host_state::{HOST_STATE_FILE, Held, HostStateStore, Keeper, Write};
     use tokio::sync::{mpsc, oneshot};
-    use uuid::Uuid;
-
-    use crate::workspaces::{Listed, WorkspaceCache, read};
 
     /// A change the host's worker could not keep: what it was, in words for the person
     /// (`Write::what`), and why.
@@ -36,57 +25,17 @@ mod web {
         pub(crate) error: String,
     }
 
-    /// A change the page sends the host's worker to keep, as its bytes (`Jobs`).
-    #[derive(serde::Deserialize, serde::Serialize)]
-    pub(crate) enum Job {
-        State(Write),
-        Accounts(AccountWrite),
-        /// Deletes `host.sqlite3` and `accounts.sqlite3` and keeps the changes after in fresh
-        /// ones.
-        ForgetState,
-        Workspaces {
-            url: String,
-            account: Uuid,
-            organizations: Vec<Organization>,
-        },
-    }
+    type Opened = Result<Held, String>;
 
-    type Opened = Result<(Held, AccountsHeld, Listed), String>;
-
-    impl Job {
-        fn what(&self) -> String {
-            match self {
-                Job::State(write) => write.what(),
-                Job::Accounts(write) => write.what(),
-                Job::ForgetState => "deleting this device's saved data".to_owned(),
-                Job::Workspaces { .. } => "the organizations you last listed".to_owned(),
-            }
-        }
-    }
-
-    /// Where the page sends the host's worker its jobs, each as its bytes, as a page whose
-    /// memory the worker does not share sends them.
-    #[derive(Clone)]
-    pub(crate) struct Jobs(mpsc::UnboundedSender<Vec<u8>>);
-
-    impl Jobs {
-        /// Fails once the worker stopped taking them.
-        pub(crate) fn send(&self, job: Job) -> Result<(), ()> {
-            self.0
-                .send(postcard::to_stdvec(&job).expect("a host job encodes"))
-                .map_err(|_| ())
-        }
-    }
-
-    /// Starts the host's worker on the host's files in `data_dir`, and waits, without blocking
-    /// the page, for what they hold. A change it cannot keep is told to `report`, from the first
+    /// Starts the host's worker on the host's state in `data_dir`, and waits, without blocking
+    /// the page, for what it holds. A change it cannot keep is told to `report`, from the first
     /// one on.
     pub(crate) async fn open(
         data_dir: PathBuf,
         report: be_host_base::host::Post<Unkept>,
-    ) -> Result<(HostStateStore, AccountStore, WorkspaceCache, Jobs), String> {
-        // The worker answers what the files hold on the port, its first message, and takes each
-        // job after from it. A worker that drops the port unanswered drops `answer`.
+    ) -> Result<HostStateStore, String> {
+        // The worker answers what the state holds on the port, its first message, and takes
+        // each change after from it. A worker that drops the port unanswered drops `answer`.
         let (answer, answered) = oneshot::channel::<Vec<u8>>();
         let answer = Rc::new(RefCell::new(Some(answer)));
         let start = Start {
@@ -117,140 +66,65 @@ mod web {
                 }
             },
         );
-        let (jobs, mut taken) = mpsc::unbounded_channel::<Vec<u8>>();
-        let jobs = Jobs(jobs);
-        // Each job goes to the worker as it is sent, for as long as the page sends them.
+        let (writes, mut taken) = mpsc::unbounded_channel::<Vec<u8>>();
+        // Each change goes to the worker as it is sent, for as long as the page sends them.
         wasm_bindgen_futures::spawn_local(async move {
-            while let Some(job) = taken.recv().await {
-                port.post(&job);
+            while let Some(write) = taken.recv().await {
+                port.post(&write);
             }
         });
         let answered = answered
             .await
-            .map_err(|_| "the host's worker stopped before it read the host's files".to_owned())?;
-        let (held, accounts, listed) = postcard::from_bytes::<Opened>(&answered)
+            .map_err(|_| "the host's worker stopped before it read the host's state".to_owned())?;
+        let held = postcard::from_bytes::<Opened>(&answered)
             .expect("what the host's worker answers decodes")?;
-        let (host_state, accounts) = stores(jobs.clone(), held, accounts);
-        let workspaces = {
-            let jobs = jobs.clone();
-            WorkspaceCache::kept_elsewhere(listed, move |url, account, organizations| {
-                let _ = jobs.send(Job::Workspaces {
-                    url: url.to_owned(),
-                    account,
-                    organizations: organizations.to_vec(),
-                });
-            })
-        };
-        Ok((host_state, accounts, workspaces, jobs))
+        Ok(HostStateStore::kept_elsewhere(held, move |write| {
+            let _ = writes.send(postcard::to_stdvec(&write).expect("a host state write encodes"));
+        }))
     }
 
-    /// Has the host's worker delete `host.sqlite3` and `accounts.sqlite3` and keep fresh ones,
-    /// and answers the empty stores whose changes go to them; none once the worker is gone.
-    pub(crate) fn forget_host_state(jobs: &Jobs) -> Option<(HostStateStore, AccountStore)> {
-        jobs.send(Job::ForgetState).ok()?;
-        Some(stores(jobs.clone(), Default::default(), Default::default()))
-    }
-
-    /// The page's stores of `held` and `accounts`, whose changes go to the host's worker.
-    pub(super) fn stores(
-        jobs: Jobs,
-        held: Held,
-        accounts: AccountsHeld,
-    ) -> (HostStateStore, AccountStore) {
-        let state = {
-            let jobs = jobs.clone();
-            HostStateStore::kept_elsewhere(held, move |write| {
-                let _ = jobs.send(Job::State(write));
-            })
-        };
-        let accounts = AccountStore::kept_elsewhere(accounts, move |write| {
-            let _ = jobs.send(Job::Accounts(write));
-        });
-        (state, accounts)
-    }
-
-    /// The name the host's worker keeps the host's files under (`keep`).
+    /// The name the host's worker keeps the host's state under (`keep`).
     pub(crate) const ENTRY: &str = "host-files";
 
-    /// What the host's worker starts keeping the host's files from, as its bytes.
+    /// What the host's worker starts keeping the host's state from, as its bytes.
     #[derive(serde::Deserialize, serde::Serialize)]
     struct Start {
         data_dir: PathBuf,
         report: be_host_base::host::Across<Unkept>,
     }
 
-    /// What the host's worker keeps the host's files with.
+    /// What the host's worker keeps the host's state with.
     struct Kept {
-        data_dir: PathBuf,
-        keeper: Option<Keeper>,
-        accounts: Option<AccountKeeper>,
-        refs: Option<be_block_client::RefsDb>,
+        keeper: Keeper,
         taken: mpsc::UnboundedReceiver<Vec<u8>>,
         report: be_host_base::host::Across<Unkept>,
     }
 
     impl Kept {
-        fn run(&mut self, job: Job) {
-            let what = job.what();
-            let kept = match job {
-                Job::State(write) => match &self.keeper {
-                    Some(keeper) => keeper.keep(&write).map_err(|error| error.to_string()),
-                    None => Err("the host's state could not be opened again".to_owned()),
-                },
-                Job::Accounts(write) => match &self.accounts {
-                    Some(keeper) => keeper.keep(&write).map_err(|error| error.to_string()),
-                    None => Err("the device's accounts could not be opened again".to_owned()),
-                },
-                Job::ForgetState => {
-                    // Closed before their files go; each is deleted and opened again whether
-                    // or not the other could be, so one that failed loses no more.
-                    self.keeper = None;
-                    self.accounts = None;
-                    let state = self.data_dir.join(HOST_STATE_FILE);
-                    let accounts = self.data_dir.join(ACCOUNTS_FILE);
-                    let forgotten = [forget(&state), forget(&accounts)];
-                    self.keeper = Keeper::open(&state).ok();
-                    self.accounts = AccountKeeper::open(&accounts).ok();
-                    let reopened = match (&self.keeper, &self.accounts) {
-                        (Some(_), Some(_)) => Ok(()),
-                        _ => Err("the host's files could not be opened again".to_owned()),
-                    };
-                    forgotten
-                        .into_iter()
-                        .chain([reopened])
-                        .collect::<Result<(), _>>()
-                }
-                Job::Workspaces {
-                    url,
-                    account,
-                    organizations,
-                } => match &self.refs {
-                    Some(refs) => refs
-                        .set_workspaces(&url, account, &organizations)
-                        .map_err(|error| error.to_string()),
-                    None => Ok(()),
-                },
-            };
-            if let Err(error) = kept {
-                self.report.send(Unkept { what, error });
+        fn run(&mut self, write: Write) {
+            if let Err(error) = self.keeper.keep(&write) {
+                self.report.send(Unkept {
+                    what: write.what(),
+                    error: error.to_string(),
+                });
             }
         }
 
         /// Keeps every change sent so far.
         fn run_sent(&mut self) {
-            while let Ok(job) = self.taken.try_recv() {
-                self.run(decode(&job));
+            while let Ok(write) = self.taken.try_recv() {
+                self.run(decode(&write));
             }
         }
     }
 
-    /// A job the page encoded from a `Job`: bytes that do not decode are a bug.
-    fn decode(job: &[u8]) -> Job {
-        postcard::from_bytes(job).expect("a host job decodes")
+    /// A change the page encoded from a `Write`: bytes that do not decode are a bug.
+    fn decode(write: &[u8]) -> Write {
+        postcard::from_bytes(write).expect("a host state write decodes")
     }
 
-    /// In the host's worker, started as `ENTRY` from the bytes `open` sent: opens the files,
-    /// answers what they hold on `port`, then keeps each change the page posts when the worker
+    /// In the host's worker, started as `ENTRY` from the bytes `open` sent: opens the state,
+    /// answers what it holds on `port`, then keeps each change the page posts when the worker
     /// next yields or starts a stack's pass (`be_host_stack::run_first`), whichever comes first:
     /// a change waits at most for the synchronous stretch it arrived in.
     pub(crate) async fn keep(mut port: be_host_stack::Port, bytes: Vec<u8>) {
@@ -263,9 +137,9 @@ mod web {
         port.listen(
             {
                 let sender = Rc::clone(&sender);
-                move |job| {
+                move |write| {
                     if let Some(sender) = sender.borrow().as_ref() {
-                        let _ = sender.send(job);
+                        let _ = sender.send(write);
                     }
                 }
             },
@@ -276,26 +150,15 @@ mod web {
             let keeper =
                 Keeper::open(data_dir.join(HOST_STATE_FILE)).map_err(|error| error.to_string())?;
             let held = keeper.read().map_err(|error| error.to_string())?;
-            let accounts = AccountKeeper::open(data_dir.join(ACCOUNTS_FILE))
-                .map_err(|error| error.to_string())?;
-            let accounts_held = accounts.read().map_err(|error| error.to_string())?;
-            let refs = be_host_stack::refs_in(&data_dir).ok();
-            let listed = refs
-                .as_ref()
-                .map(|refs| read(refs, accounts_held.accounts()))
-                .unwrap_or_default();
-            Ok::<_, String>((keeper, accounts, refs, held, accounts_held, listed))
+            Ok::<_, String>((keeper, held))
         })();
         let encoded =
-            |opened: Opened| postcard::to_stdvec(&opened).expect("the host's files encode");
+            |opened: Opened| postcard::to_stdvec(&opened).expect("the host's state encodes");
         let kept = match opened {
-            Ok((keeper, accounts, refs, held, accounts_held, listed)) => {
-                port.post(&encoded(Ok((held, accounts_held, listed))));
+            Ok((keeper, held)) => {
+                port.post(&encoded(Ok(held)));
                 Kept {
-                    data_dir,
-                    keeper: Some(keeper),
-                    accounts: Some(accounts),
-                    refs,
+                    keeper,
                     taken,
                     report,
                 }
@@ -311,27 +174,12 @@ mod web {
             move || kept.borrow_mut().run_sent()
         });
         loop {
-            let job = std::future::poll_fn(|context| kept.borrow_mut().taken.poll_recv(context));
-            match job.await {
-                Some(job) => kept.borrow_mut().run(decode(&job)),
+            let write =
+                std::future::poll_fn(|context| kept.borrow_mut().taken.poll_recv(context));
+            match write.await {
+                Some(write) => kept.borrow_mut().run(decode(&write)),
                 None => return,
             }
         }
-    }
-
-    fn forget(path: &std::path::Path) -> Result<(), String> {
-        for stale in [
-            path.to_owned(),
-            path.with_extension("sqlite3-wal"),
-            path.with_extension("sqlite3-shm"),
-        ] {
-            match std::fs::remove_file(&stale) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("failed to delete {}: {error}", stale.display()));
-                }
-                _ => {}
-            }
-        }
-        Ok(())
     }
 }

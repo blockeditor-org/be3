@@ -31,14 +31,13 @@ fn a_minute_keeps_the_peak_of_each_measurement_through_it() {
     let resident = view
         .rows
         .iter()
-        .find(|row| row.row.name == "Resident")
+        .find(|row| row.name == "Resident")
         .expect("a row for resident memory");
-    assert_eq!(resident.line, Some(MemoryLine::Resident));
     assert_eq!(
         (
-            resident.row.current.trim(),
-            resident.row.average.trim(),
-            resident.row.peak.trim()
+            resident.current.trim(),
+            resident.average.trim(),
+            resident.peak.trim()
         ),
         ("100.0 MiB", "300.0 MiB", "500.0 MiB"),
         "the latest sample, and the average and peak of the minutes"
@@ -46,11 +45,11 @@ fn a_minute_keeps_the_peak_of_each_measurement_through_it() {
     let guest = view
         .rows
         .iter()
-        .find(|row| row.row.name == "app be3:desktop")
+        .find(|row| row.name == "app be3:desktop")
         .expect("a row for each guest");
-    assert_eq!(guest.row.current, bytes(10 << 20));
+    assert_eq!(guest.current, bytes(10 << 20));
     assert_eq!(
-        guest.row.peak,
+        guest.peak,
         bytes(60 << 20),
         "a guest's peak is kept for the run"
     );

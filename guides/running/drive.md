@@ -103,7 +103,7 @@ after its app, holding the nodes its editor describes, so apps read like the hos
 controls. An app's anchored view (a menu or popover past its frame) is an untitled container
 beside its `Pane`, as is a dock bar of an app's tools.
 
-Under a root, which be-host runs natively unless `--own-ui` says otherwise, the tree past
+Under a root, which be-host always runs, the tree past
 be-host's window node is the root's (`frame-done.accessibility`):
 an untitled container for each layer it draws, in z-order, holding what its own surface
 describes or what the app on that screen does, so test ids and labels read as they do in be-host.

@@ -23,8 +23,8 @@ cargo_test(
 cargo_binary()
 
 # The roots every host stages beside its apps: be-root, which be-host runs
-# natively unless `--own-ui` says otherwise, on Android, and on the web page
-# unless `?root=` names another; and the block stack's instance be-root spawns.
+# unless `--root=` (natively) or `?root=` (on the web page) names another; and
+# the block stack's instance be-root spawns.
 roots = ["crates/be-root", "crates/be-host-stack-instance"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run

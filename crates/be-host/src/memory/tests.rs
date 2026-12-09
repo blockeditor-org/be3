@@ -3,7 +3,6 @@ use super::*;
 mod a_minute_keeps_the_peak_of_each_measurement_through_it;
 mod memory_is_read_from_proc_status_in_bytes;
 mod the_file_keeps_two_days_of_minutes;
-mod the_performance_panel_graphs_memory;
 mod two_days_of_minutes_are_kept;
 
 /// Sizes in MiB.
