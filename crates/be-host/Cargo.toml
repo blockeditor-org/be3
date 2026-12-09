@@ -88,6 +88,7 @@ tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", 
 # on the web.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 be-lib-layers = { path = "../be-lib-layers" }
+beui-root-painting = { path = "../beui-root-painting" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }

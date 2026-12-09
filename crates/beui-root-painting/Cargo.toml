@@ -1,0 +1,14 @@
+[package]
+name = "beui-root-painting"
+description = "What a window paints of a root's frame: its surfaces' paintings placed where its layer list shows them, as every host composes them"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-geometry = { path = "../be-lib-geometry" }
+be-lib-layers = { path = "../be-lib-layers" }
+beui-paint-format = { path = "../beui-paint-format" }
+
+[lints]
+workspace = true

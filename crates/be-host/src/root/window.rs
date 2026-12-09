@@ -73,7 +73,7 @@ impl Surfaces {
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings.
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
-        *self.paintings.borrow_mut() = super::painting::decode(app, &painted);
+        *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
     }
 
     /// Shows the layers of `list` in the host's one window, which the list names as none: each
@@ -410,12 +410,13 @@ impl Paints for ShownLayers {
                 }
                 continue;
             }
-            if let Some(painting) = super::painting::key(layer).and_then(|key| paintings.get(&key))
+            if let Some(painting) =
+                beui_root_painting::key(layer).and_then(|key| paintings.get(&key))
             {
                 painted.push((layer.clone(), std::borrow::Cow::Borrowed(painting)));
             }
         }
-        Some(super::painting::compose(&painted))
+        Some(beui_root_painting::compose(&painted, super::painting::kept))
     }
 }
 
