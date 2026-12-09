@@ -42,11 +42,7 @@ fn a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones
     };
     let small = write("Small.png", SMALL);
     let large = write("Large.png", LARGE);
-    let mut host = HostTest::start(Options {
-        // The dropped image shows as a preview, a texture.
-        gpu: true,
-        ..Options::default()
-    });
+    let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);

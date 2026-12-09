@@ -82,10 +82,11 @@ pub struct Options {
     /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
     /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
     pub own_ui: bool,
-    /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
-    /// reads the window's pixels ([`HostTest::shot`]) or shows what only exists drawn, such as
-    /// block previews and thumbnails, which are textures. It costs a test about a tenth more
-    /// CPU.
+    /// A GPU renderer (lavapipe), whose device the root and its apps draw on, in a be-host
+    /// process of its own: for a test that reads the window's pixels ([`HostTest::shot`]) or
+    /// what a texture holds (a kept thumbnail, a program window's picture), or loses the device.
+    /// A preview's texture paints without it, in process, as the same shape. It costs a test
+    /// about a tenth more CPU.
     pub gpu: bool,
 }
 
@@ -190,20 +191,30 @@ impl HostTest {
         Self::begin(start, ready, options.space, None)
     }
 
-    /// Starts the host with no workspace, on no account: be-root shows its onboarding, drawn
-    /// through lavapipe. Look at it as [`HostTest::root`] says.
+    /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
+    /// in process, as [`HostTest::start`] does by default.
     pub fn signed_out() -> Self {
-        Self::begin(Self::program(false, true), ROOT_SHOWN, false, None)
+        Self::root_in_process(in_process::ROOT)
     }
 
     /// Starts the host with the staged app `app`'s entry point as the root guest in place of
-    /// its own UI (`--root=APP`), with no workspace. It draws through lavapipe, since the root's
-    /// apps draw on the window's device, and shows only what the root draws, so look at it with
-    /// [`HostTest::shot`]: the window has no painting of it yet.
-    pub fn root(app: &str) -> Self {
+    /// be-root (`--root=APP`), with no workspace: in process, unless `options` asks for a GPU
+    /// (lavapipe), which a test that reads what the root's apps draw on the window's device
+    /// with [`HostTest::shot`] needs.
+    pub fn root(app: &str, options: Options) -> Self {
+        if !options.gpu {
+            return Self::root_in_process(app);
+        }
         let mut start = Self::program(false, true);
         start.arguments = vec![format!("--root={app}")];
         Self::begin(start, ROOT_SHOWN, false, None)
+    }
+
+    fn root_in_process(app: &str) -> Self {
+        let started = Instant::now();
+        let host = in_process::InProcess::root(app)
+            .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
+        Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, false, None)
     }
 
     /// Starts a device of `account` on its test [`Server`], in a data directory of its own,
@@ -810,6 +821,11 @@ impl HostTest {
     /// program), which a test reads what the host kept from.
     pub fn data_file(&self, name: &str) -> Option<std::path::PathBuf> {
         let data = self.driven().data_dir();
+        // In process the directory is the program's own; a process keeps one in it per program.
+        let own = data.join(name);
+        if own.exists() {
+            return Some(own);
+        }
         std::fs::read_dir(&data)
             .ok()?
             .filter_map(Result::ok)

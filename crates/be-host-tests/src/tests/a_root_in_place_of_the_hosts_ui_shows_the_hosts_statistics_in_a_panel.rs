@@ -28,7 +28,14 @@ fn near(color: [u8; 3], expected: [u8; 3]) -> bool {
 
 #[test]
 fn a_root_in_place_of_the_hosts_ui_shows_the_hosts_statistics_in_a_panel() {
-    let mut host = HostTest::root(ROOT);
+    let mut host = HostTest::root(
+        ROOT,
+        Options {
+            // It reads what the root and the triangle draw, on the window's device.
+            gpu: true,
+            ..Options::default()
+        },
+    );
     host.run(&["settle"]);
     let own = ROOT_COLOR.map(|channel| (channel * 255.0).round() as u8);
     let own = [own[0], own[1], own[2]];

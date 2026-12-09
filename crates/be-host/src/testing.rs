@@ -7,7 +7,7 @@
 //! once, each on its own thread.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ops::{Deref, DerefMut},
     path::PathBuf,
     rc::Rc,
@@ -48,7 +48,16 @@ pub struct Seams {
 pub struct InProcess {
     // The host goes first, then what is kept of it as its be-host (`Gone`).
     stepped: Stepped<RootShell>,
+    /// Why its root stopped, once it did: what be-host's process says as it exits.
+    stopped: Rc<RefCell<Option<String>>>,
     _gone: Gone,
+}
+
+impl InProcess {
+    /// Why its root stopped, once it did, as be-host's process says as it exits.
+    pub fn why_stopped(&self) -> Option<String> {
+        self.stopped.borrow().clone()
+    }
 }
 
 /// Lets go of what the process keeps of a be-host in process once it went: its wakers and the
@@ -125,7 +134,8 @@ fn start(
     let mut core =
         crate::host_platform::Platform::open(seams.data_dir).map_err(|why| why.to_string())?;
     core.under_root = true;
-    let mut shell = RootShell::new(seams.app, core, Rc::default());
+    let stopped: Rc<RefCell<Option<String>>> = Rc::default();
+    let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
     shell.dev_workspace = seams.dev_workspace;
     if let Some(asks) = background {
         shell.background = true;
@@ -145,6 +155,7 @@ fn start(
     stepped.frames_between_commands();
     Ok(InProcess {
         stepped,
+        stopped,
         _gone: gone,
     })
 }
