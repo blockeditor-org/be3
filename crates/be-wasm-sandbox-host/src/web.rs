@@ -348,8 +348,13 @@ impl Presented for SurfaceBitmap {
 }
 
 impl Pictures for SurfaceBitmap {
+    /// A worker with no display (be-host's worker.js, a pure guest) reports no pictures.
     fn read(report: &wasm_bindgen::JsValue) -> Vec<Self> {
-        js_sys::Array::from(&be_wasm_guest_host::web::get(report, "pictures"))
+        let Ok(pictures) = be_wasm_guest_host::web::get(report, "pictures").dyn_into::<js_sys::Array>()
+        else {
+            return Vec::new();
+        };
+        pictures
             .iter()
             .filter_map(|picture| {
                 Some(Self {
