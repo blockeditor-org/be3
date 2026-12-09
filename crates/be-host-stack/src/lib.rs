@@ -1938,46 +1938,97 @@ pub fn status() -> Status {
         error: shared.error.clone().or_else(|| shared.sync_error.clone()),
         waiting: unsealed + shared.waiting,
         syncing: shared.draining || (shared.connected && unsealed + shared.waiting > 0),
-        unsent: shared.unsent.len(),
+        unsent: shared
+            .unsent
+            .iter()
+            .map(unsent_row)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
         local: shared.local,
     }
 }
 
+/// The block a person knows `unsent`'s edits by: the block it belongs to when its parent holds
+/// it by metadata (its search index, its thumbnail), which shows as no block of its own.
+fn unsent_row(unsent: &be_block_client::UnsentBlock) -> Uuid {
+    unsent.belongs_to.unwrap_or(unsent.block)
+}
+
+/// The edits set aside, a row for each block a person made: what its parent holds by metadata
+/// is folded into its parent's, which Restore and Discard act on together.
 pub fn unsent() -> Vec<UnsentEdit> {
     with_seen(|shared| {
-        shared
-            .unsent
-            .iter()
-            .map(|unsent| UnsentEdit {
-                block: unsent.block,
-                name: shared
-                    .graph
-                    .get(unsent.block)
-                    .and_then(|node| node.metadata.name())
-                    .or_else(|| unsent.name.clone()),
-                since: unsent.since,
-                offerable: unsent.offerable,
-                refused: unsent.refused.map(aside),
-                aside: unsent.refused,
-                kept_edits: unsent.kept_edits,
-            })
-            .collect()
+        let mut rows: Vec<UnsentEdit> = Vec::new();
+        for unsent in shared.unsent.iter() {
+            let block = unsent_row(unsent);
+            let own = unsent.block == block;
+            match rows.iter_mut().find(|row| row.block == block) {
+                Some(row) => {
+                    row.since = row.since.min(unsent.since);
+                    row.offerable &= unsent.offerable;
+                    row.kept_edits += unsent.kept_edits;
+                    if own {
+                        row.name = row.name.take().or_else(|| unsent.name.clone());
+                        row.aside = unsent.refused.or(row.aside);
+                        row.refused = row.aside.map(aside);
+                    }
+                }
+                None => rows.push(UnsentEdit {
+                    block,
+                    name: shared
+                        .graph
+                        .get(block)
+                        .and_then(|node| node.metadata.name())
+                        .or_else(|| own.then(|| unsent.name.clone()).flatten()),
+                    since: unsent.since,
+                    offerable: unsent.offerable,
+                    refused: unsent.refused.map(aside),
+                    aside: unsent.refused,
+                    kept_edits: unsent.kept_edits,
+                }),
+            }
+        }
+        rows
     })
     .unwrap_or_default()
 }
 
+/// Sends the edits set aside under `block`'s row (`unsent`) again.
 pub fn restore_unsent(block: Uuid) {
-    send(Command::Unsent {
-        block,
-        restore: true,
-    });
+    for block in unsent_in_row(block) {
+        send(Command::Unsent {
+            block,
+            restore: true,
+        });
+    }
 }
 
+/// Discards the edits set aside under `block`'s row (`unsent`).
 pub fn discard_unsent(block: Uuid) {
-    send(Command::Unsent {
-        block,
-        restore: false,
-    });
+    for block in unsent_in_row(block) {
+        send(Command::Unsent {
+            block,
+            restore: false,
+        });
+    }
+}
+
+/// The blocks whose edits `unsent` lists under `row`'s: the block itself and what it holds by
+/// metadata, or `row` alone when none is listed.
+fn unsent_in_row(row: Uuid) -> Vec<Uuid> {
+    let blocks: Vec<Uuid> = with_seen(|shared| {
+        shared
+            .unsent
+            .iter()
+            .filter(|unsent| unsent_row(unsent) == row)
+            .map(|unsent| unsent.block)
+            .collect()
+    })
+    .unwrap_or_default();
+    match blocks.is_empty() {
+        true => vec![row],
+        false => blocks,
+    }
 }
 
 fn send(command: Command) {

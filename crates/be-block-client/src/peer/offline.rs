@@ -1429,6 +1429,11 @@ impl<S: ObjectStore> Peer<S> {
                     .refs
                     .open_edits(block)
                     .map_or(0, |kept| kept.edits.len()),
+                belongs_to: self
+                    .refs
+                    .summary(block)
+                    .filter(|summary| be_block_graph::held_by_metadata(summary.content_type))
+                    .and_then(|summary| summary.parent?.block()),
             })
             .collect()
     }
