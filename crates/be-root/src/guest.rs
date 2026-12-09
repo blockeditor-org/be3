@@ -1977,6 +1977,7 @@ impl frames::exports::Guest for Root {
                 request.presents_late,
                 request.clock_stopped,
             );
+            be_sdk_root::take_in_deferred();
             root.each_surface(&mut |surface| surface.set_describing(request.describe));
             be_sdk_root::set_clock(
                 time,
