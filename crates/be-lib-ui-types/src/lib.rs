@@ -447,7 +447,9 @@ pub mod types {
     }
 
     /// An end of a document's Tab order.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(
+        Clone, Copy, Debug, PartialEq, Eq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
     #[schema(unfrozen, closed)]
     pub enum TabEnd {
         /// Its first stop: Shift+Tab goes past it.
