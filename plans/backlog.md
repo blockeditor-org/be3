@@ -558,3 +558,10 @@ rewritten stayed owed ("edits owed: 1") until the test timed out after 60 s, whe
 landed at once (found removing web views, which made the test use a text block). It may be
 rewrite's replace over a text already rewritten, or the stack reading a stale `content()`. Done
 when: the cause is found, and a be-host-stack test rewrites one text from two clients in turn.
+
+## 82. A file dropped on a canvas always becomes an image block
+
+The infinite canvas makes an image block of every file dropped on it, whatever its type, so a
+dropped WAV becomes an image block no app can show (found adding sound under the root). Done
+when: a drop makes a block of the type that takes the file (an Audio block for a WAV), and a
+canvas test drops a non-image file.
