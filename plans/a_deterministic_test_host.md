@@ -166,8 +166,7 @@ test (Rust, in process)
    be-wasm-gpu-host's `GENERATIONS` and `PRESENTS` and any other counter shared across instances,
    per instance or assigned at the barrier; GPU pipeline and map completions delivered by the
    scheduler, each recorded until delivered as a completion held (Settled, from the executor),
-   which busy names: nothing records them yet. Done when: staged apps that draw, a type module and the stack's instance give the
-   same trace one at a time and in parallel. Touches be-wasm-gpu-host, be-wasm-host,
+   which busy names: nothing records them yet. Done when: staged apps that draw give the same trace one at a time and in parallel. Touches be-wasm-gpu-host, be-wasm-host,
    be-wasm-sandbox-host.
 
 6. **The root under rounds.**
@@ -202,7 +201,9 @@ test (Rust, in process)
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
    through it, as be-host-tests' `a_root_in_place_of_the_hosts_ui_spawns_the_block_stack_and_adds_an_account_through_it`
-   does in be-host. Touches be-host,
+   does in be-host; and the stack's instance and a type module it spawns give the same trace one
+   at a time and in parallel (their spawner, the stack, then steps between rounds, so
+   be-block-type-host's type-module test can compare the whole trace, not only what it comes to). Touches be-host,
    the new crates, be-sdk-root-testing.
 
 10. **be-root under the test host.**
