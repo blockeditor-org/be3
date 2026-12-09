@@ -1065,7 +1065,7 @@ pub fn relay_lifecycle() {
 /// instance that cannot say is busy saying why, so drive waits rather than taking it as idle.
 pub fn in_step(seen: u64) -> Pin<Box<dyn Future<Output = StackInStep>>> {
     if IN_STEP.with_borrow_mut(|relay| !std::mem::replace(&mut relay.running, true)) {
-        be_wasm_ops::guest::spawn(relay_in_step());
+        relay_in_step();
     }
     Box::pin(async move {
         until_in_step(move |relay| {
@@ -1123,11 +1123,8 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
 
 /// Takes in what the stack the root reached in `epoch` said, unless it reaches another since,
 /// counting a change in the root's generations.
-fn publish_in_step(epoch: u64, instance: Option<InStep>) {
+fn publish_in_step(instance: Option<InStep>) {
     change_in_step(|relay| {
-        if relay.reach_epoch != epoch {
-            return;
-        }
         let generation = relay.value.as_ref().map_or(0, |value| value.generation);
         let now = StackInStep {
             generation,
@@ -1143,96 +1140,89 @@ fn publish_in_step(epoch: u64, instance: Option<InStep>) {
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,
-/// publishing each change, and starts afresh as the reach changes (`InStepRelay::reach_epoch`): none
-/// while it reaches its host, which reads its own stack itself.
-async fn relay_in_step() {
-    loop {
-        let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
-        let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
-        let stack = match reach {
-            Reach::Host => {
-                publish_in_step(epoch, None);
-                changed().await;
-                continue;
+/// publishing each change (`follow`): none while it reaches its host, which reads its own stack
+/// itself.
+fn relay_in_step() {
+    follow(
+        |reach, seen| match reach {
+            Reach::Host => None,
+            Reach::Instance(stack) => {
+                Some(stack.ask(|connection| stack::in_step(connection, seen)))
             }
-            Reach::Instance(stack) => stack,
-        };
-        let mut seen = 0;
-        loop {
-            let mut asked = stack.ask(|connection| stack::in_step(connection, seen));
-            let mut moved = Box::pin(changed());
-            let said = poll_fn(|context| {
-                // A reach changed meanwhile wins, so the old instance's answer is not taken.
-                if moved.as_mut().poll(context).is_ready() {
-                    return Poll::Ready(None);
-                }
-                asked.as_mut().poll(context).map(Some)
-            })
-            .await;
-            match said {
-                Some(Ok(said)) => {
-                    seen = said.generation;
-                    publish_in_step(epoch, Some(said));
-                }
-                Some(Err(why)) => {
-                    publish_in_step(
-                        epoch,
-                        Some(InStep {
-                            generation: 0,
-                            busy: vec![format!(
-                                "the block stack's instance did not say whether it is busy: {why}"
-                            )],
-                            unsynced: vec![format!(
-                                "the block stack's instance did not say whether it is in step: {why}"
-                            )],
-                            connected: false,
-                            running: Vec::new(),
-                        }),
-                    );
-                    changed().await;
-                    break;
-                }
-                None => break,
-            }
-        }
-    }
+        },
+        |said| said.generation,
+        |heard| match heard {
+            Heard::Reached(Reach::Host) => publish_in_step(None),
+            Heard::Reached(Reach::Instance(_)) => {}
+            Heard::Said(said) => publish_in_step(Some(said)),
+            Heard::Failed(why) => publish_in_step(Some(InStep {
+                generation: 0,
+                busy: vec![format!(
+                    "the block stack's instance did not say whether it is busy: {why}"
+                )],
+                unsynced: vec![format!(
+                    "the block stack's instance did not say whether it is in step: {why}"
+                )],
+                connected: false,
+                running: Vec::new(),
+            })),
+        },
+    );
+}
+
+/// What a watch `follow` follows heard of the stack the root reaches.
+pub enum Heard<T> {
+    /// The root reaches this stack from now on: what was heard of the last is over.
+    Reached(Reach),
+    /// The watch's value, once it differs from the last heard.
+    Said(T),
+    /// The stack did not answer, and is not asked again until the root reaches another.
+    Failed(String),
 }
 
 /// Follows a watch of the stack the root reaches, for the root's life: `ask` asks it for the
-/// value once it differs from the generation `seen`, `generation` reads a value's, and `heard`
-/// takes each. It starts afresh, from generation 0, as the root reaches another stack
-/// (`InStepRelay::reach_epoch`), so a watch asked of the host before the root reached its
-/// instance does not wait on the host for good.
+/// value once it differs from the generation `seen` (none where the stack has no such watch),
+/// `generation` reads a value's, and `heard` hears each, and each stack reached. It starts
+/// afresh, from generation 0, as the root reaches another stack (`InStepRelay::reach_epoch`), so
+/// a watch asked of the host before the root reached its instance does not wait on the host
+/// for good, and an answer of a stack no longer reached is never heard.
 pub fn follow<T: 'static>(
-    ask: impl Fn(&Reach, u64) -> Answer<T> + 'static,
+    ask: impl Fn(&Reach, u64) -> Option<Answer<T>> + 'static,
     generation: impl Fn(&T) -> u64 + 'static,
-    mut heard: impl FnMut(T) + 'static,
+    mut heard: impl FnMut(Heard<T>) + 'static,
 ) {
     be_wasm_ops::guest::spawn(async move {
         loop {
             let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
             let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
+            heard(Heard::Reached(reach.clone()));
             let mut seen = 0;
             loop {
-                let mut asked = ask(&reach, seen);
+                let Some(mut asked) = ask(&reach, seen) else {
+                    changed().await;
+                    break;
+                };
                 let mut moved = Box::pin(changed());
                 let said = poll_fn(|context| {
-                    // A reach changed meanwhile wins, so the old stack's answer is not taken.
+                    // A reach changed meanwhile wins, so the old stack's answer is not heard.
                     if moved.as_mut().poll(context).is_ready() {
                         return Poll::Ready(None);
                     }
                     asked.as_mut().poll(context).map(Some)
                 })
                 .await;
-                let Some(Ok(value)) = said else {
-                    // Gone or replaced: the next reach is heard afresh.
-                    if matches!(said, Some(Err(_))) {
-                        changed().await;
+                match said {
+                    Some(Ok(value)) => {
+                        seen = generation(&value);
+                        heard(Heard::Said(value));
                     }
-                    break;
-                };
-                seen = generation(&value);
-                heard(value);
+                    Some(Err(why)) => {
+                        heard(Heard::Failed(why));
+                        changed().await;
+                        break;
+                    }
+                    None => break,
+                }
             }
         }
     });
@@ -1244,32 +1234,17 @@ pub fn follow<T: 'static>(
 /// whose place the root lets go of. It starts afresh as the root reaches another stack, whose
 /// count of the session's closes starts where it is.
 pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
-    be_wasm_ops::guest::spawn(async move {
-        loop {
-            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
-            let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
-            let mut seen = 0;
-            let mut session_closes = None;
-            // The stack reached afresh has said nothing of its shell's layout yet.
-            crate::embedded::set_phone(false);
-            loop {
-                let mut asked = reach.closing(seen);
-                let mut moved = Box::pin(changed());
-                let said = poll_fn(|context| {
-                    if moved.as_mut().poll(context).is_ready() {
-                        return Poll::Ready(None);
-                    }
-                    asked.as_mut().poll(context).map(Some)
-                })
-                .await;
-                let Some(Ok(closing)) = said else {
-                    // Gone or replaced: the next reach is heard afresh.
-                    if matches!(said, Some(Err(_))) {
-                        changed().await;
-                    }
-                    break;
-                };
-                seen = closing.generation;
+    let mut session_closes = None;
+    follow(
+        |reach, seen| Some(reach.closing(seen)),
+        |closing| closing.generation,
+        move |heard| match heard {
+            Heard::Reached(_) => {
+                session_closes = None;
+                // The stack reached afresh has said nothing of its shell's layout yet.
+                crate::embedded::set_phone(false);
+            }
+            Heard::Said(closing) => {
                 if session_closes.is_some_and(|before| closing.session_closes > before) {
                     session();
                 }
@@ -1279,6 +1254,7 @@ pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + '
                     let_go(editor.instance, editor.editor);
                 }
             }
-        }
-    });
+            Heard::Failed(_) => {}
+        },
+    );
 }

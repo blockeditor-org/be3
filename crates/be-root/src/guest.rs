@@ -798,9 +798,13 @@ impl Root {
     /// toast, in the toasts' document.
     fn hear_saving(self) {
         be_sdk_root::stack::follow(
-            |reach, seen| reach.saving(seen),
+            |reach, seen| Some(reach.saving(seen)),
             |saving| saving.generation,
-            move |saving| self.saving_heard(saving),
+            move |heard| {
+                if let be_sdk_root::stack::Heard::Said(saving) = heard {
+                    self.saving_heard(saving);
+                }
+            },
         );
     }
 
