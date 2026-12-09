@@ -4724,7 +4724,9 @@ where
                     && C::decode_operation(&bytes).is_ok_and(|operation| {
                         let operation = self.carried_over_a_reload(editor, operation);
                         let operation = match editor {
-                            be_sdk_type_api::HOST_EDITOR => self.made_on_what_the_host_reads(operation),
+                            be_sdk_type_api::HOST_EDITOR => {
+                                self.made_on_what_the_host_reads(operation)
+                            }
                             _ => operation,
                         };
                         match (editor, self.held_now) {
