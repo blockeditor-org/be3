@@ -13,21 +13,12 @@ fn a_wrong_password_leaves_the_screen_locked_and_says_so() {
     );
     assert!(!unlocked);
     assert!(lock.locked());
-    assert_eq!(
-        lock.state(seconds(2)),
-        LockState {
-            locked: true,
-            busy: false,
-            error: Some("That password is not right.".to_owned()),
-        }
-    );
+    assert!(!lock.checking());
+    assert_eq!(lock.retry_at(seconds(2)), None);
+    assert_eq!(lock.refused(), Some("That password is not right."));
 
     lock.submit(password("right"), seconds(3), &mut recorder);
-    assert_eq!(
-        lock.state(seconds(3)).error,
-        None,
-        "a new attempt clears the old error"
-    );
+    assert_eq!(lock.refused(), None, "a new attempt clears the old error");
     assert!(lock.answered(recorder.last(), Verdict::Accepted, seconds(4)));
     assert!(!lock.locked());
 }

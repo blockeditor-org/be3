@@ -1,4 +1,6 @@
 use super::*;
+use be_block::DisplaySettings;
+use be_host_base::host_state::HostStateStore;
 
 /// Under a root the host's writes to the settings it applies itself (cycling its theme) wait for
 /// the root's shell's next frame, which applies them and sends them to the stack the root
@@ -7,9 +9,9 @@ use super::*;
 #[test]
 fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
-    let mut core = host_platform::Platform::new(state);
+    let mut core = Platform::new(state);
     core.under_root = true;
-    let theme = |core: &host_platform::Platform| {
+    let theme = |core: &Platform| {
         core.display
             .applied()
             .and_then(|settings| DisplaySettings::theme_setting().get(settings))

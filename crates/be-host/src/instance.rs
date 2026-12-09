@@ -24,10 +24,6 @@ pub(crate) struct Running {
     data_dir: PathBuf,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Handoff {
-    pub(crate) dev_workspace: bool,
-}
 
 pub(crate) fn claim(data_dir: &Path) -> Result<Claim, String> {
     let path = data_dir.join(LOCK);
@@ -72,7 +68,7 @@ pub(crate) fn claim(data_dir: &Path) -> Result<Claim, String> {
 }
 
 impl Instance {
-    pub(crate) fn serve(self, handed: impl Fn(Handoff) + Send + 'static) {
+    pub(crate) fn serve(self, handed: impl Fn() + Send + 'static) {
         std::thread::spawn(move || {
             let instance = self;
             for stream in instance.listener.incoming() {
@@ -87,13 +83,13 @@ impl Instance {
     }
 }
 
-fn answer(stream: TcpStream, token: &str, handed: &impl Fn(Handoff)) -> io::Result<()> {
+fn answer(stream: TcpStream, token: &str, handed: &impl Fn()) -> io::Result<()> {
     stream.set_read_timeout(Some(ANSWER_WITHIN))?;
     stream.set_write_timeout(Some(ANSWER_WITHIN))?;
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line)?;
-    let handoff = parse(&line, token).map_err(io::Error::other)?;
-    handed(handoff);
+    parse(&line, token).map_err(io::Error::other)?;
+    handed();
     writeln!(&stream, "{SHOWN}")
 }
 
@@ -102,7 +98,7 @@ impl Running {
         &self.data_dir
     }
 
-    pub(crate) fn hand_over(&self, handoff: Handoff) -> Result<(), String> {
+    pub(crate) fn hand_over(&self) -> Result<(), String> {
         let path = self.data_dir.join(ADDRESS);
         let address = std::fs::read_to_string(&path)
             .map_err(|error| format!("could not read {}: {error}", path.display()))?;
@@ -119,7 +115,7 @@ impl Running {
         let talk = || -> io::Result<String> {
             stream.set_read_timeout(Some(ANSWER_WITHIN))?;
             stream.set_write_timeout(Some(ANSWER_WITHIN))?;
-            writeln!(&stream, "{}", request(token, handoff))?;
+            writeln!(&stream, "{}", request(token))?;
             let mut answer = String::new();
             BufReader::new(&stream).read_line(&mut answer)?;
             Ok(answer)
@@ -132,15 +128,11 @@ impl Running {
     }
 }
 
-pub(crate) fn request(token: &str, handoff: Handoff) -> String {
-    let mut words = vec![token, "show"];
-    if handoff.dev_workspace {
-        words.push("dev-workspace");
-    }
-    words.join(" ")
+pub(crate) fn request(token: &str) -> String {
+    format!("{token} show")
 }
 
-pub(crate) fn parse(line: &str, token: &str) -> Result<Handoff, String> {
+pub(crate) fn parse(line: &str, token: &str) -> Result<(), String> {
     let mut words = line.split_whitespace();
     if words.next() != Some(token) {
         return Err("it did not know this be-host's token".to_owned());
@@ -148,18 +140,12 @@ pub(crate) fn parse(line: &str, token: &str) -> Result<Handoff, String> {
     if words.next() != Some("show") {
         return Err(format!("it asked for something other than show: {line:?}"));
     }
-    let mut handoff = Handoff::default();
-    for word in words {
-        match word {
-            "dev-workspace" => handoff.dev_workspace = true,
-            other => {
-                return Err(format!(
-                    "it asked for {other:?}, which be-host does not know"
-                ));
-            }
-        }
+    match words.next() {
+        None => Ok(()),
+        Some(other) => Err(format!(
+            "it asked for {other:?}, which be-host does not know"
+        )),
     }
-    Ok(handoff)
 }
 
 #[cfg(test)]

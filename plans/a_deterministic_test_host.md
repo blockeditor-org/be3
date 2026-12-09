@@ -80,8 +80,7 @@ What stays outside the executor:
   revisions, trees, summaries read again) count as out of step, not busy; `synced` stays a question the stack answers. A push
   stays `wait TEXT`.
 - **Native work be-host still does itself** until plans/host_as_platform_adapter.md moves it into
-  guests: the block stack on the page until its step 6, its own UI until step 16. Their lists stay until
-  then. A native service the root calls is covered already: the root's op to it is open.
+  guests: the block stack on the page until its step 6. Its list stays until then. A native service the root calls is covered already: the root's op to it is open.
 - **What comes from outside the process:** Wayland and X11 programs, the OS. `pause` before a
   `shot`, as now.
 

@@ -9,7 +9,6 @@ use beui_platform_drm::{
 };
 
 use super::Screen;
-use super::shown::ShownDisplay;
 
 thread_local! {
     static CONTROL: RefCell<Option<DisplayControl>> = const { RefCell::new(None) };
@@ -33,18 +32,6 @@ pub(crate) fn start(setup: &beui::native::Setup) {
         let watched = displays.clone();
         let follow = move || {
             let shown = watched.displays();
-            super::shown::offer(
-                shown
-                    .iter()
-                    .map(|display| ShownDisplay {
-                        id: display.id.clone(),
-                        name: display.name.clone(),
-                        rect: display.rect(),
-                        scale: display.scale,
-                        placement: watched.placement(&display.id),
-                    })
-                    .collect(),
-            );
             DISPLAYS.with(|held| *held.borrow_mut() = shown);
             publish();
         };

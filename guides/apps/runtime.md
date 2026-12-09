@@ -380,10 +380,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   layer list names each as `Surface::Root(id)`, and `Root::own_surface`
   answers the texture it presented last, kept from each frame's presents and
   releases, so a surface configured afresh shows its last frame until it is
-  presented again. be-host runs a root in place
-  of its own UI (`crates/be-host/src/root.rs`), natively be-root unless
-  `--root=APP` names another or `--own-ui` asks for its own UI, which goes
-  with `src/ui` (plans/host_as_platform_adapter.md, step 16): the staged
+  presented again. be-host runs a root
+  (`crates/be-host/src/root.rs`), be-root unless `--root=APP` names
+  another: the staged
   app, whose manifest says `"root": true`, is loaded as an app is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
