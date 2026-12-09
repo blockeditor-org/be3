@@ -46,9 +46,10 @@ fn a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_paralle
         "the type module stepped in rounds: {:?}",
         expected.1
     );
-    // How many steps its frames take depends on when the stack, which runs beside the rounds on
-    // the test's thread rather than between them, queued them (plans/a_deterministic_test_host.md
-    // step 6 runs the spawner between rounds): what they come to does not.
+    // How many steps its frames take depends on when the block stack, its spawner, queued them,
+    // beside the rounds rather than between them: its trace is fixed only once the stack's
+    // instance steps in rounds under a root that steps between them
+    // (plans/a_deterministic_test_host.md step 9). What they come to does not.
     for run in 0..100 {
         let way = match run % 2 {
             0 => Run::Parallel,

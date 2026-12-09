@@ -217,12 +217,11 @@ pub fn spawn<R: Runnable + 'static>(
         interrupt,
     } = options;
     let (steps, orders) = mpsc::channel();
-    let gate = PACER.with(|pacer| {
-        pacer
-            .borrow()
-            .as_ref()
-            .map(|pacer| pacer.join(&name, Arc::clone(&wake)))
-    });
+    // What a paced guest spawns joins its rounds too: its thread runs under the same pacer.
+    let pacer = PACER.with(|pacer| pacer.borrow().clone());
+    let gate = pacer
+        .as_ref()
+        .map(|pacer| pacer.join(&name, Arc::clone(&wake)));
     let host_steps = HostSteps(steps.clone(), gate.clone());
     let thread_gate = gate.clone();
     let (reports, events) = mpsc::channel();
@@ -245,17 +244,18 @@ pub fn spawn<R: Runnable + 'static>(
             // Contained, so a host's panic hook hears it as the guest's failure, which it is
             // reported as, rather than a crash of the whole host.
             let closing = thread_gate.clone();
+            let reporter = Reporter {
+                reports,
+                wake,
+                waiting,
+                gate: thread_gate,
+            };
             let ran = be_wasm_panic::contain(move || {
-                run(
-                    load,
-                    guest_wake,
-                    host_steps,
-                    orders,
-                    reports,
-                    wake,
-                    waiting,
-                    thread_gate,
-                );
+                let running = move || run(load, guest_wake, host_steps, orders, reporter);
+                match pacer {
+                    Some(pacer) => paced(pacer, running),
+                    None => running(),
+                }
             });
             if let Err(panic) = ran {
                 let _ = failed.send(Event::Failed(format!(
@@ -283,17 +283,28 @@ pub fn spawn<R: Runnable + 'static>(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+/// How a guest's thread tells its spawner what a step produced: the event, the wake, and its
+/// gate under a pacer.
+struct Reporter<P> {
+    reports: Sender<Event<P>>,
+    wake: Wake,
+    waiting: Arc<AtomicBool>,
+    gate: Option<Arc<dyn Gate>>,
+}
+
 fn run<R: Runnable>(
     load: impl FnOnce() -> Result<R, String>,
     guest_wake: Wake,
     host_steps: HostSteps,
     orders: Receiver<Order>,
-    reports: Sender<Event<R::Presented>>,
-    wake: Wake,
-    waiting: Arc<AtomicBool>,
-    gate: Option<Arc<dyn Gate>>,
+    reporter: Reporter<R::Presented>,
 ) {
+    let Reporter {
+        reports,
+        wake,
+        waiting,
+        gate,
+    } = reporter;
     // Under a pacer each step, the start among them, runs once its gate lets it, and is left
     // once what it produced was sent (`Gate`).
     let enter = || {
