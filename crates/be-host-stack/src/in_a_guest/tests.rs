@@ -267,3 +267,4 @@ fn start_and_open(served: &mut Served, config: be_wasm_stack_api::StartConfig) {
         seen = view.generation;
     }
 }
+mod a_pressed_notifications_block_opens_once_the_stack_lists_it;

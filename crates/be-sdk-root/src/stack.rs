@@ -1140,6 +1140,14 @@ async fn push(reach: &Reach, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
                 .ask(|connection| stack::set_push_address(connection, address))
                 .await,
         )),
+        PushAskKind::Pressed {
+            organization,
+            block,
+        } => PushAnswer::Done(flat(
+            stack
+                .ask(|connection| stack::open_pushed(connection, organization, block))
+                .await,
+        )),
         PushAskKind::Open(push) => PushAnswer::Shown(
             stack
                 .ask(|connection| stack::open_push(connection, push))

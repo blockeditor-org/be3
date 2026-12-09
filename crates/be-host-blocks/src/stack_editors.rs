@@ -863,6 +863,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.show_block(from, request, showing);
     }
 
+    fn want_listed(&mut self, block: Uuid) {
+        self.asked.push(block);
+    }
+
     fn take_leaving(&mut self) -> Vec<Uuid> {
         std::mem::take(&mut self.leaving)
     }

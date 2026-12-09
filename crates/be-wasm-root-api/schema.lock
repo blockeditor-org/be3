@@ -400,6 +400,11 @@ enum PushAskKind
   3 Unregister
   4 Address
   5 Open
+  6 Pressed
+
+struct PushAskKind#Pressed
+  1 organization
+  2 block
 
 enum PushSync
   1 Again

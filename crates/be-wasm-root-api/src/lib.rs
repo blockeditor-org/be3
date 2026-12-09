@@ -366,6 +366,12 @@ pub mod host {
         Address(Option<String>),
         /// Opens a push this device received (`open-push`): `PushAnswer::Shown`.
         Open(ReceivedPush),
+        /// Opens the block of a notification the person pressed (`open-pushed`), once its
+        /// organization opened and the stack lists it: `PushAnswer::Done`.
+        Pressed {
+            organization: [u8; 16],
+            block: [u8; 16],
+        },
     }
 
     /// How the stack answered a `PushAsk` (`answer-push`).
