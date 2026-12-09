@@ -34,8 +34,9 @@ pub struct Player {
 impl Player {
     /// Makes an account named `name` on `server` and signs a player of it in.
     pub fn sign_in(server: &Server, name: &str) -> Self {
-        let world = World::of(server)
-            .unwrap_or_else(|| panic!("{name}'s server was not made in process: make it with server()"));
+        let world = World::of(server).unwrap_or_else(|| {
+            panic!("{name}'s server was not made in process: make it with server()")
+        });
         let account = server.account(name);
         let token = server.token(account.id);
         let link = server.link();
@@ -43,8 +44,13 @@ impl Player {
         let url = be_block_client::socket_url(&server.url());
         let phrase = RecoveryPhrase::generate();
         let peer = {
-            let (url, token, phrase, dial, named) =
-                (url.clone(), token.clone(), phrase.clone(), Arc::clone(&dial), name.to_owned());
+            let (url, token, phrase, dial, named) = (
+                url.clone(),
+                token.clone(),
+                phrase.clone(),
+                Arc::clone(&dial),
+                name.to_owned(),
+            );
             world.block_on(
                 async move {
                     let (connection, _) = be_block_client::Connection::connect_dialed(
@@ -190,7 +196,9 @@ impl Player {
         let peer = Arc::clone(&self.peer);
         let account = host.account;
         let (joining, first) = self
-            .run("check the host", async move { peer.join_host(block, account).await })
+            .run("check the host", async move {
+                peer.join_host(block, account).await
+            })
             .unwrap_or_else(|error| panic!("{} could not check the host: {error:?}", self.name));
         let connection = self.peer.connection();
         self.run("reach the host", async move {

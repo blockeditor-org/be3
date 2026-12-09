@@ -478,7 +478,9 @@ impl<A: Program + 'static> Stepped<A> {
     pub fn clock_moved_by_drive_alone(&mut self) {
         self.frames_move_clock = false;
         // Run again (`drive clock run`), it moves a frame's interval each frame.
-        self.runner.context().step_running_clock(Some(FRAME_INTERVAL));
+        self.runner
+            .context()
+            .step_running_clock(Some(FRAME_INTERVAL));
         self.drive(&["clock", "stop"]);
     }
 

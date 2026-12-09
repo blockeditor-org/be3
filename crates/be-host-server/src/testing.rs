@@ -503,7 +503,9 @@ impl Link {
     /// A new connection to the server through it: none while it is offline.
     pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
         self.wire
-            .carry(&self.server.inner.handle, self.late.clone(), || self.server.connect())
+            .carry(&self.server.inner.handle, self.late.clone(), || {
+                self.server.connect()
+            })
     }
 
     /// Takes the server away from this device, cutting its connections and refusing new ones,

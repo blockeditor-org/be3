@@ -623,7 +623,14 @@ impl<S: ObjectStore> Peer<S> {
                 ))
                 .await
             }
-            None => Box::pin(Connection::connect(&config.url, &clock, &config.credentials)).await,
+            None => {
+                Box::pin(Connection::connect(
+                    &config.url,
+                    &clock,
+                    &config.credentials,
+                ))
+                .await
+            }
         };
         #[cfg(target_arch = "wasm32")]
         let connected = Connection::connect(&config.url, &clock, &config.credentials).await;

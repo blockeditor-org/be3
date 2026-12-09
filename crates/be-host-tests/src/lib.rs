@@ -320,7 +320,14 @@ impl HostTest {
         let device = Device {
             account: account.clone(),
         };
-        Self::with_host(Host::InProcess(host), started, ready, false, false, Some(device))
+        Self::with_host(
+            Host::InProcess(host),
+            started,
+            ready,
+            false,
+            false,
+            Some(device),
+        )
     }
 
     fn program(space: bool, render: bool) -> be_tool_drive::Start {

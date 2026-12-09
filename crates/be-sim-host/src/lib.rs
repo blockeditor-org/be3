@@ -164,7 +164,10 @@ impl Seams {
 
     /// A network of one device's own to the server, through `link` (`Server::link`), on the
     /// runtime the rounds poll.
-    pub fn net_through(&self, link: Arc<be_host_server::testing::Link>) -> be_block_client::net::Native {
+    pub fn net_through(
+        &self,
+        link: Arc<be_host_server::testing::Link>,
+    ) -> be_block_client::net::Native {
         let runtime = self.rounds.polled().handle().clone();
         be_block_client::net::Native::dialing(Arc::new(move || link.connect()), runtime)
     }
