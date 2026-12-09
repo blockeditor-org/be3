@@ -162,12 +162,9 @@ pub trait Core {
     /// then on for whichever they open (`start`), until `stop`: the account's token and identity
     /// stay with the core. `CoreStart` says what it opens first and how.
     fn start(&mut self, start: CoreStart);
-    /// Starts no block stack from now on (`stop`), which the instance stops: the run ends
-    /// cleanly.
+    /// Starts no block stack from now on (`stop`), which the instance stops having saved what it
+    /// held: the run ends clean.
     fn stop(&mut self);
-    /// What happened to the app (`lifecycle`): gone to the background, where it may be ended
-    /// without a word, the run counts as ended cleanly until it comes back.
-    fn lifecycle(&mut self, change: Lifecycle);
     /// The session's block, once listed (`core-view`'s `showing`): its editor is the shell.
     fn showing(&self) -> Option<Uuid>;
     /// The editor the session's block `session` opens in: the one it names, else the
@@ -1127,9 +1124,6 @@ impl stack::Guest for Stack {
     }
 
     fn lifecycle(&self, change: Lifecycle) -> LocalFuture<()> {
-        if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
-            core.lifecycle(change);
-        }
         match change {
             Lifecycle::Hurried => self.0.hurried.set(true),
             Lifecycle::Unhurried => self.0.hurried.set(false),
