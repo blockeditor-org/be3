@@ -58,13 +58,6 @@ impl be_block_type_host::Host for Shared {
             .relist_around(block, Some(parent));
     }
 
-    fn parked_on_clock(shared: &Arc<Mutex<Self>>, parked: bool) {
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .parked_on_clock = parked;
-    }
-
     fn set_marked(shared: &Arc<Mutex<Self>>, block: Uuid, marked: bool) {
         super::worker::set_marked(shared, block, marked);
     }

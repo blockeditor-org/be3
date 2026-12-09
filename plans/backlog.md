@@ -460,13 +460,12 @@ Left from plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root
   activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
   for an unrelated redraw. Done when: the release reaches the current activity.
 
-## 72. A stalled join holds every later command in the worker queue
+## 73. A replica cut off before its late join shows nothing it keeps as sending
 
-be-host-stack's worker carries out an editor's `attach` inline, and a replica that must join the
-server (`Replicas::open`) waits for the join or for `EARLY_OPEN` on the clock, whichever comes
-first. On a connection that silently stopped answering, the join never comes, so every command
-queued behind the attach waits until the clock moves past `EARLY_OPEN`: under a stopped clock,
-until a test pauses (`on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops`).
-Open a replica that must join beside the command loop, attaching its editors once it opens.
-Done when: a be-host-stack test sees a command queued behind such an attach carried out while
-the join is still unanswered.
+A replica that opened on what this device held because its join was still out past
+`EARLY_OPEN` (be-block-type-host's `join_later`) and whose connection then goes, before the join
+answers, keeps what an editor appends but never tells the editor it is kept: the editor shows no
+message as sending until it reconnects. Seen in
+`a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat` under load,
+which now waits for the join first (`Shared::joined`). Done when: a be-host-stack test that cuts
+the connection while a late join is out sees an append reported as kept at once.

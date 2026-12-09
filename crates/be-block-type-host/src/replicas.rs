@@ -467,6 +467,28 @@ struct PartWriting {
 /// write fed with nothing unsealed is taken whatever its size, as a whole put is.
 pub(crate) const UNSEALED_WRITES: usize = 8 << 20;
 
+/// How a replica's join came out by `EARLY_OPEN` (`Io::EarlyOpened`): answered, or still going,
+/// which the replica, opened without it, takes once it is (`join_later`).
+pub enum EarlyJoin {
+    Joined(Box<Joined>),
+    Late(Pending<Joined>),
+}
+
+/// A replica opening beside the host's commands while its join is out (`Replicas::open`): what
+/// was asked of it meanwhile, which it takes once it opens.
+#[derive(Default)]
+struct EarlyOpening {
+    /// Whether the host reads it (`open`'s `reader`).
+    reader: bool,
+    /// The editors attached meanwhile, each whether it may edit.
+    editors: BTreeMap<EditorId, bool>,
+    /// What editors sent it meanwhile, in order, each with the app that sent it (none for the
+    /// host's own), which reaches it once it opens.
+    sent: Vec<(EditorId, Option<String>, Vec<u8>, Instant)>,
+    /// Whether it was closed meanwhile, unless opened again since.
+    closing: bool,
+}
+
 /// A part writer's call, in the order the module made them.
 pub(crate) enum Feed {
     Write(Vec<u8>, Reply<()>),
@@ -567,6 +589,15 @@ pub(crate) async fn write_part<S: be_block_store::ObjectStore>(
 }
 
 pub enum Io {
+    /// A replica opening beside the host's commands (`Replicas::open`) heard its join answered,
+    /// or waited `EARLY_OPEN` for it, whichever came first (`Replicas::early_opened`).
+    EarlyOpened {
+        block: Uuid,
+        content_type: Uuid,
+        joins_later: bool,
+        arrivals: u64,
+        early: EarlyJoin,
+    },
     /// Entries appended to an open block's signed log, verified (`Replicas::appended`).
     Logged {
         block: Uuid,
@@ -1604,6 +1635,11 @@ pub struct Replicas<H: Host> {
     /// Blocks opened here while their creation waited in the outbox: they join their session
     /// once it is sent (`created`).
     uncreated: HashSet<Uuid>,
+    /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
+    opening: HashMap<Uuid, EarlyOpening>,
+    /// How many early opens (`Io::EarlyOpened`) were sent and not yet taken: the host is not
+    /// settled while one is, as nothing else says what it will do.
+    early_sent: Arc<std::sync::atomic::AtomicUsize>,
     /// Replicas whose join answer waits for them to settle (`Open::held`).
     holding: HashSet<ReplicaId>,
     publishes: HashMap<u64, Unanswered>,
@@ -1702,6 +1738,8 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             held_calls: Vec::new(),
             uncreated: HashSet::new(),
+            opening: HashMap::new(),
+            early_sent: Arc::default(),
             holding: HashSet::new(),
             publishes: HashMap::new(),
             published: 0,
@@ -1725,6 +1763,9 @@ impl<H: Host> Replicas<H> {
     /// (`Modules::unsettled`), and parts read for a replica that have yet to be answered.
     pub fn unsettled(&self) -> Vec<String> {
         let mut reasons = self.modules.unsettled();
+        if self.early_sent.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+            reasons.push("a replica's open came out and waits to be taken".to_owned());
+        }
         if self.reading_parts > 0 {
             reasons.push(format!(
                 "{} part read(s) for replicas wait on the store",
@@ -2149,7 +2190,20 @@ impl<H: Host> Replicas<H> {
             }
             self.handled += (answers.len() + heard.len()) as u64;
             for io in answers {
-                self.answered(ctx, io);
+                match io {
+                    Io::EarlyOpened {
+                        block,
+                        content_type,
+                        joins_later,
+                        arrivals,
+                        early,
+                    } => {
+                        let _ = self
+                            .early_opened(ctx, block, content_type, joins_later, arrivals, early)
+                            .await;
+                    }
+                    io => self.answered(ctx, io),
+                }
             }
             for block in std::mem::take(&mut self.leaving) {
                 self.leave(ctx.1, ctx.0, block);
@@ -2304,8 +2358,46 @@ impl<H: Host> Replicas<H> {
 
     /// Opens `block`'s replica, or says why it gave up: no module serves the type, or opening
     /// failed. A block waiting for a key, or out of reach with nothing here to read yet, has not
-    /// given up.
+    /// given up. A replica that joins its session waits for the join or `EARLY_OPEN`, whichever
+    /// comes first, and has opened as this returns: `open_beside` opens it beside the host's
+    /// other work instead.
     pub async fn open(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        block: Uuid,
+        content_type: Uuid,
+        reader: bool,
+    ) -> Result<(), String> {
+        self.open_beside(ctx, block, content_type, reader).await?;
+        // Until it opened, on a pass of its own if the first sent it through again: what else
+        // comes meanwhile waits for the next drain, as it did while a join was awaited here.
+        while self.opening.contains_key(&block) {
+            let Some(io) = self.answers.recv().await else {
+                break;
+            };
+            match io {
+                Io::EarlyOpened {
+                    block: opened,
+                    content_type,
+                    joins_later,
+                    arrivals,
+                    early,
+                } if opened == block => {
+                    self.early_opened(ctx, block, content_type, joins_later, arrivals, early)
+                        .await?;
+                }
+                io => self.pending.push(io),
+            }
+        }
+        Ok(())
+    }
+
+    /// Opens `block`'s replica as `open` does, but one that joins its session opens beside the
+    /// host's other work: it answers at once, and the replica opens on its join, or on what this
+    /// device holds once `EARLY_OPEN` passes with the join still out, as the host drains what
+    /// came (`pump`). Editors attached meanwhile are attached as it opens, and what they sent it meanwhile reaches it, or they are told why it did not;
+    /// one closed meanwhile closes. A join that never comes so holds up nothing else.
+    pub async fn open_beside(
         &mut self,
         (peer, shared): Ctx<'_, H>,
         block: Uuid,
@@ -2321,6 +2413,11 @@ impl<H: Host> Replicas<H> {
                 open.reader = true;
                 self.attach_now(replica, HOST_EDITOR, true);
             }
+            return Ok(());
+        }
+        if let Some(opening) = self.opening.get_mut(&block) {
+            opening.closing = false;
+            opening.reader |= reader;
             return Ok(());
         }
         #[cfg(test)]
@@ -2352,7 +2449,7 @@ impl<H: Host> Replicas<H> {
                     self.lock(shared, block);
                     return Ok(());
                 }
-                return Box::pin(self.open((peer, shared), block, content_type, reader)).await;
+                return Box::pin(self.open_beside((peer, shared), block, content_type, reader)).await;
             }
             if let Err(error) = peer.set_aside_open_edits(block) {
                 let reason = error.to_string();
@@ -2383,46 +2480,37 @@ impl<H: Host> Replicas<H> {
             && !joins_later
             && !(owned && H::reshaped(shared, block, &kind.schema))
         {
+            // It opens beside the host's commands, which go on meanwhile: on its join, or, once
+            // `EARLY_OPEN` passes with the join still out, on what this device holds
+            // (`early_opened`).
             let joining = joining(peer, block, content_type, tag);
             let waited = self.modules.clock().sleep(EARLY_OPEN);
-            H::parked_on_clock(shared, true);
-            let selected = futures_util::future::select(joining, waited).await;
-            H::parked_on_clock(shared, false);
-            match selected {
-                futures_util::future::Either::Left((joined, _)) => {
-                    joined.map(|(client, session, head, _, journal)| {
-                        (client, session, head, false, journal)
-                    })
-                }
-                futures_util::future::Either::Right((_, joining)) => {
-                    let head = known_head_of(peer, block);
-                    let client = unjoined_client();
-                    match self.start(
-                        peer,
-                        block,
-                        content_type,
-                        reader,
-                        client,
-                        joining_session(client),
-                        head,
-                        None,
-                        false,
-                        None,
-                        false,
-                    ) {
-                        Some(replica) => {
-                            self.tell_marked(shared, replica);
-                            self.join_later(replica, block, joining, arrivals);
-                            return Ok(());
-                        }
-                        None => {
-                            return self
-                                .unstarted((peer, shared), block, content_type, reader)
-                                .await;
-                        }
+            self.opening.insert(
+                block,
+                EarlyOpening {
+                    reader,
+                    ..EarlyOpening::default()
+                },
+            );
+            let (io, sent) = (self.io.clone(), Arc::clone(&self.early_sent));
+            H::spawn(async move {
+                let early = match futures_util::future::select(joining, waited).await {
+                    futures_util::future::Either::Left((joined, _)) => {
+                        EarlyJoin::Joined(Box::new(joined))
                     }
-                }
-            }
+                    futures_util::future::Either::Right((_, joining)) => EarlyJoin::Late(joining),
+                };
+                sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = io.send(Io::EarlyOpened {
+                    block,
+                    content_type,
+                    joins_later,
+                    arrivals,
+                    early,
+                });
+                H::wake();
+            });
+            return Ok(());
         } else {
             async {
                 if peer.known_summary(block).is_none() || peer.is_attached() {
@@ -2451,6 +2539,129 @@ impl<H: Host> Replicas<H> {
             }
             .await
         };
+        self.finish_open(
+            (peer, shared),
+            block,
+            content_type,
+            reader,
+            joins_later,
+            arrivals,
+            joined,
+        )
+        .await
+    }
+
+    /// Takes an early open (`Io::EarlyOpened`) of `block`'s replica, which `open` started
+    /// beside the host's commands: it opens on its join, or, still joining, on what this device
+    /// holds and joins once it is answered (`join_later`). The editors attached meanwhile are
+    /// attached, or told it will not open; one closed meanwhile closes.
+    async fn early_opened(
+        &mut self,
+        (peer, shared): Ctx<'_, H>,
+        block: Uuid,
+        content_type: Uuid,
+        joins_later: bool,
+        arrivals: u64,
+        early: EarlyJoin,
+    ) -> Result<(), String> {
+        self.early_sent
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        let Some(opening) = self.opening.remove(&block) else {
+            return Ok(());
+        };
+        let reader = opening.reader;
+        let opened = match early {
+            EarlyJoin::Joined(joined) => {
+                let joined = joined.map(|(client, session, head, _, journal)| {
+                    (client, session, head, false, journal)
+                });
+                self.finish_open(
+                    (peer, shared),
+                    block,
+                    content_type,
+                    reader,
+                    joins_later,
+                    arrivals,
+                    joined,
+                )
+                .await
+            }
+            EarlyJoin::Late(joining) => {
+                let head = known_head_of(peer, block);
+                let client = unjoined_client();
+                match self.start(
+                    peer,
+                    block,
+                    content_type,
+                    reader,
+                    client,
+                    joining_session(client),
+                    head,
+                    None,
+                    false,
+                    None,
+                    false,
+                ) {
+                    Some(replica) => {
+                        self.tell_marked(shared, replica);
+                        self.join_later(replica, block, joining, arrivals);
+                        Ok(())
+                    }
+                    None => {
+                        self.unstarted((peer, shared), block, content_type, reader)
+                            .await
+                    }
+                }
+            }
+        };
+        match &opened {
+            Ok(()) => {
+                for (editor, editable) in opening.editors {
+                    self.attach(block, editor, editable);
+                }
+                for (editor, app, bytes, at) in opening.sent {
+                    match app {
+                        Some(app) => self.relay_from_app(shared, block, editor, &app, bytes, at),
+                        None => self.relay_from_editor(block, editor, bytes, at),
+                    }
+                }
+            }
+            // Told it will not open rather than left loading (be_sdk::Unready::Failed).
+            Err(reason) => {
+                let failed = be_sdk_type_guest::editor::ToEditor::Failed(reason.clone()).encode();
+                for editor in opening.editors.keys() {
+                    H::to_editor(shared, block, *editor, failed.clone());
+                }
+            }
+        }
+        if opening.closing {
+            self.close(block);
+        }
+        self.changed = true;
+        opened
+    }
+
+    /// The rest of `open` once its join came out as `joined` (or none was made, offline).
+    #[allow(clippy::too_many_arguments)]
+    async fn finish_open(
+        &mut self,
+        (peer, shared): Ctx<'_, H>,
+        block: Uuid,
+        content_type: Uuid,
+        reader: bool,
+        joins_later: bool,
+        arrivals: u64,
+        joined: Result<
+            (
+                ClientId,
+                SessionState,
+                Option<CommitId>,
+                bool,
+                Option<ServerJournal>,
+            ),
+            ClientError,
+        >,
+    ) -> Result<(), String> {
         let joined = match joined {
             Err(error) if unreachable(&error) && peer.known_summary(block).is_some() => {
                 let client = unjoined_client();
@@ -2480,7 +2691,7 @@ impl<H: Host> Replicas<H> {
             // `keys_changed` runs on the worker's loop, which this open holds, so the count
             // does not move while it runs today.
             Err(ClientError::Locked(_)) => {
-                return Box::pin(self.open((peer, shared), block, content_type, reader)).await;
+                return Box::pin(self.open_beside((peer, shared), block, content_type, reader)).await;
             }
             // Out of reach with nothing kept here to open from: it opens once the host
             // reconnects, and is loading till then.
@@ -2562,7 +2773,7 @@ impl<H: Host> Replicas<H> {
         if self.modules.module_of(content_type).is_none() {
             return Err(NO_MODULE.to_owned());
         }
-        Box::pin(self.open((peer, shared), block, content_type, reader)).await
+        Box::pin(self.open_beside((peer, shared), block, content_type, reader)).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3287,6 +3498,10 @@ impl<H: Host> Replicas<H> {
     /// editor left a moment before) has the block opened again once it closed, and follows the
     /// replica opened in its place, rather than one that is going.
     pub fn attach(&mut self, block: Uuid, editor: EditorId, editable: bool) {
+        if let Some(opening) = self.opening.get_mut(&block) {
+            opening.editors.insert(editor, editable);
+            return;
+        }
         let Some((replica, open)) = self.replica_of(block) else {
             return;
         };
@@ -3305,6 +3520,10 @@ impl<H: Host> Replicas<H> {
 
     pub fn detach(&mut self, block: Uuid, editor: EditorId) -> bool {
         self.forwarded.remove(&(block, editor));
+        if let Some(opening) = self.opening.get_mut(&block) {
+            opening.editors.remove(&editor);
+            return opening.editors.is_empty();
+        }
         let Some(replica) = self.blocks.get(&block).copied() else {
             return false;
         };
@@ -3345,6 +3564,10 @@ impl<H: Host> Replicas<H> {
         bytes: Vec<u8>,
         at: Instant,
     ) {
+        if let Some(opening) = self.opening.get_mut(&block) {
+            opening.sent.push((editor, Some(app.to_owned()), bytes, at));
+            return;
+        }
         let Some(message) = FromEditor::decode(&bytes) else {
             return;
         };
@@ -3377,6 +3600,10 @@ impl<H: Host> Replicas<H> {
         bytes: Vec<u8>,
         at: Instant,
     ) {
+        if let Some(opening) = self.opening.get_mut(&block) {
+            opening.sent.push((editor, None, bytes, at));
+            return;
+        }
         let Some(replica) = self.blocks.get(&block).copied() else {
             return;
         };
@@ -3439,6 +3666,10 @@ impl<H: Host> Replicas<H> {
     pub fn close(&mut self, block: Uuid) {
         self.not_yet.remove(&block);
         self.retried.remove(&block);
+        if let Some(opening) = self.opening.get_mut(&block) {
+            opening.closing = true;
+            return;
+        }
         let Some(replica) = self.blocks.get(&block).copied() else {
             return;
         };
@@ -3714,6 +3945,16 @@ impl<H: Host> Replicas<H> {
     /// command line, a restore) fails at once rather than read default content or wait.
     pub fn not_yet(&self, block: Uuid) -> bool {
         self.not_yet.contains_key(&block)
+    }
+
+    /// Every block whose replica is open and has joined its session: what a test waits for
+    /// before it takes the connection away.
+    pub fn joined_blocks(&self) -> std::collections::HashSet<Uuid> {
+        self.open
+            .values()
+            .filter(|open| !open.joining && !open.made_up)
+            .map(|open| open.block)
+            .collect()
     }
 
     /// Every block whose replica waits so (`not_yet`).
@@ -5354,6 +5595,8 @@ impl<H: Host> Replicas<H> {
                 joined,
             } => self.rejoined((peer, shared), replica, block, rejoin, *joined),
             Io::Claimed { claimed } => self.claimed(shared, claimed),
+            // Opened in the next drain, which awaits it (`early_opened`).
+            io @ Io::EarlyOpened { .. } => self.pending.push(io),
         }
     }
 
@@ -6213,7 +6456,7 @@ impl<H: Host> Replicas<H> {
                 .filter(|(editor, _)| **editor != HOST_EDITOR)
                 .map(|(editor, editable)| (*editor, *editable));
             match self
-                .open((peer, shared), block, open.content_type, open.reader)
+                .open_beside((peer, shared), block, open.content_type, open.reader)
                 .await
             {
                 // Editors attached to a block that opened no replica (it waits for keys or a
