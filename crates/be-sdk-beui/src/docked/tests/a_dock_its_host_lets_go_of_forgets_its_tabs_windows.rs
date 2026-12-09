@@ -12,10 +12,18 @@ fn a_dock_its_host_lets_go_of_forgets_its_tabs_windows() {
     );
 
     tabs.heard_hosted(Some(&[TabId::new(4)]));
-    assert_eq!(tabs.window_id(4), window, "a tab the dock holds keeps its window");
+    assert_eq!(
+        tabs.window_id(4),
+        window,
+        "a tab the dock holds keeps its window"
+    );
     let other = tabs.window_id(5);
     tabs.heard_hosted(Some(&[TabId::new(4)]));
-    assert_ne!(tabs.window_id(5), other, "a tab that left the dock lets its window go");
+    assert_ne!(
+        tabs.window_id(5),
+        other,
+        "a tab that left the dock lets its window go"
+    );
 
     tabs.heard_hosted(None);
     assert_ne!(

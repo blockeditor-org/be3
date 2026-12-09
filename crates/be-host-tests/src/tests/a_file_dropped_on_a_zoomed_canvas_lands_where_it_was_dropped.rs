@@ -47,7 +47,10 @@ fn a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped() {
     host.run(&["settle"]);
     let (zoomed_offset, zoomed_size) = drop_at(&mut host, &path, at(0.3, 0.3));
     let zoom = zoomed_size.0 / size.0;
-    assert!(zoom > 1.1, "the canvas zoomed in: {size:?} to {zoomed_size:?}");
+    assert!(
+        zoom > 1.1,
+        "the canvas zoomed in: {size:?} to {zoomed_size:?}"
+    );
     for (before, after) in [(offset.0, zoomed_offset.0), (offset.1, zoomed_offset.1)] {
         assert!(
             (after - before * zoom).abs() <= 3.0,

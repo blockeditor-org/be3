@@ -48,9 +48,9 @@ fn Late() -> NodeId {
 }
 
 fn declares(messages: &[DockMessage]) -> bool {
-    messages.iter().any(|message| {
-        matches!(message, DockMessage::Declare(declare) if declare.declaration.is_some())
-    })
+    messages.iter().any(
+        |message| matches!(message, DockMessage::Declare(declare) if declare.declaration.is_some()),
+    )
 }
 
 #[test]
@@ -71,5 +71,8 @@ fn an_editor_whose_dock_comes_after_it_was_docked_joins_with_it() {
     shows.set(true);
     test.run();
     let messages = test.take_dock_messages();
-    assert!(declares(&messages), "the dock shown once docked declares itself: {messages:?}");
+    assert!(
+        declares(&messages),
+        "the dock shown once docked declares itself: {messages:?}"
+    );
 }
