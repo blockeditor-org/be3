@@ -182,8 +182,9 @@ in
         "--metrics 127.0.0.1:9980"
         # Of the CPX62's 600 GB filesystem, on disk (blobs of 64 KiB and more are compressed): this, the worker's 60 GB
         # cache (buildbarn.nix), actions' directories (often over 10 GB for a verify), the swap file (17 GB),
-        # Prometheus (up to 20 GB) and the system with its images (about 10 GB).
-        "--max-gb 490"
+        # Prometheus (up to 20 GB) and the system with its images (about 10 GB). At 490 GB the disk was 97% full, with
+        # 19 GB left for a Nix build or a growing journal; 450 leaves about 60.
+        "--max-gb 450"
       ];
       StateDirectory = "re-storage";
       LimitNOFILE = 1048576;
