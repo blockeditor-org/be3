@@ -83,6 +83,7 @@ fn in_host_with(app: &str, setup: Setup, signed_in: bool) -> InHost {
         advance: Box::new(seams.advance()),
         wall: WALL,
         window: beui::vec2(WINDOW.width, WINDOW.height),
+        screen: None,
         dev_workspace,
     })
     .expect("be-host starts");

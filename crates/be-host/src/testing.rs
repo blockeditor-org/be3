@@ -36,6 +36,9 @@ pub struct Seams {
     pub wall: Duration,
     /// The window's size in points, a pixel to a point.
     pub window: beui::Vec2,
+    /// The screen's size in points, which a window that goes fullscreen takes; none for a
+    /// screen the size of the window.
+    pub screen: Option<beui::Vec2>,
     /// The dev workspace the block stack's instance the root spawns opens: an account on the
     /// test's server, signed in with its token. None opens none.
     pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
@@ -115,8 +118,9 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
         size: seams.window,
         scale: 1.0,
     };
-    let mut stepped = Stepped::new(context, shell, window, None);
+    let mut stepped = Stepped::new(context, shell, window, seams.screen);
     stepped.clock_moved_by_drive_alone();
+    stepped.frames_between_commands();
     Ok(InProcess {
         stepped,
         _gone: gone,

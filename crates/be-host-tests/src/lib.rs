@@ -8,6 +8,7 @@ use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
 use beui_paint_snapshot::Snapshot;
 
+mod in_process;
 mod player;
 
 pub use be_host_server::testing::{Account, Server};
@@ -56,7 +57,7 @@ const OWN_UI: &str = "--own-ui";
 /// [`Server`] the test owns as a device of one of its accounts: a test of what happens between
 /// devices (sync, going offline, restarting) runs two of them.
 pub struct HostTest {
-    host: Option<Driven>,
+    host: Option<Host>,
     steps: Vec<String>,
     recorded: Option<Snapshot>,
     overflows: Vec<String>,
@@ -87,8 +88,8 @@ pub struct Options {
     /// are the main panel's. It draws through lavapipe, since the 3D view is a texture. Only
     /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
     pub space: bool,
-    /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
-    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
+    /// be-host's own UI (`--own-ui`) in place of the root, for the own UI's twins of root tests,
+    /// which go with it (plans/host_as_platform_adapter.md, step 16).
     pub own_ui: bool,
     /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
     /// reads the window's pixels ([`HostTest::shot`]) or shows what only exists drawn, such as
@@ -104,9 +105,88 @@ struct Device {
     relay: Arc<Relay>,
 }
 
+/// The be-host a test drives: in a process of its own over drive's socket, or in process
+/// (`in_process`), which a test reaches the same way.
+enum Host {
+    Process(Driven),
+    /// Behind a cell, as a failed test's report asks it what it shows from `&self`.
+    InProcess(std::cell::RefCell<in_process::InProcess>),
+}
+
+impl Host {
+    fn request(&self, words: &[&str]) -> Result<Reply, String> {
+        match self {
+            Self::Process(driven) => driven.request(words),
+            Self::InProcess(host) => host
+                .try_borrow_mut()
+                .map_err(|_| "the host in process is busy".to_owned())?
+                .request(words),
+        }
+    }
+
+    fn request_within(&self, words: &[&str], timeout: Duration) -> Result<Reply, String> {
+        match self {
+            Self::Process(driven) => driven.request_within(words, timeout),
+            Self::InProcess(host) => host
+                .try_borrow_mut()
+                .map_err(|_| "the host in process is busy".to_owned())?
+                .request_within(words, timeout),
+        }
+    }
+
+    fn set_timeout(&mut self, timeout: Duration) {
+        match self {
+            Self::Process(driven) => driven.set_timeout(timeout),
+            Self::InProcess(host) => host.get_mut().set_timeout(timeout),
+        }
+    }
+
+    fn restart(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
+            Self::InProcess(host) => host.get_mut().restart(),
+        }
+    }
+
+    fn close(self) -> Result<(), String> {
+        match self {
+            Self::Process(driven) => driven.close(),
+            Self::InProcess(host) => host.into_inner().close(),
+        }
+    }
+
+    fn exits(self) -> Result<String, String> {
+        match self {
+            Self::Process(driven) => driven.exits(),
+            Self::InProcess(host) => host.into_inner().exits(),
+        }
+    }
+
+    fn data_dir(&self) -> std::path::PathBuf {
+        match self {
+            Self::Process(driven) => driven.data_dir(),
+            Self::InProcess(host) => host.borrow().data_dir(),
+        }
+    }
+
+    fn log_report(&self) -> String {
+        match self {
+            Self::Process(driven) => driven.log_report(),
+            Self::InProcess(host) => host
+                .try_borrow()
+                .map(|host| host.log_report())
+                .unwrap_or_default(),
+        }
+    }
+}
+
 impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
+        // What needs no GPU, desktop or own UI runs in process, the same every run.
+        if !(options.desktop || options.space || options.own_ui || options.gpu) {
+            return Self::in_process();
+        }
         let ready = match options.desktop {
             true => "Pane \"Desktop\"",
             false => FILES,
@@ -297,6 +377,36 @@ impl HostTest {
         let own_ui = start.arguments.iter().any(|argument| argument == OWN_UI);
         let host = Driven::start(start)
             .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
+        Self::with_host(
+            Host::Process(host),
+            started,
+            ready,
+            space,
+            desktop,
+            own_ui,
+            device,
+        )
+    }
+
+    /// Starts be-host's root path in process with the dev workspace open, in place of a process
+    /// of its own (`in_process`).
+    fn in_process() -> Self {
+        let started = Instant::now();
+        let host = in_process::InProcess::start()
+            .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
+        let host = Host::InProcess(std::cell::RefCell::new(host));
+        Self::with_host(host, started, FILES, false, false, false, None)
+    }
+
+    fn with_host(
+        host: Host,
+        started: Instant,
+        ready: &str,
+        space: bool,
+        desktop: bool,
+        own_ui: bool,
+        device: Option<Device>,
+    ) -> Self {
         let mut test = Self {
             host: Some(host),
             steps: Vec::new(),
@@ -545,10 +655,11 @@ impl HostTest {
         let painted = self.paint();
         self.run(&["settle"]);
         let again = self.paint();
-        if painted != again {
-            self.fail(
-                "the painting is not settled: it changed between two frames, so something was still arriving. Wait for it (`wait`, `wait not`) before the snapshot, or park the pointer (`leave`) if it is a hover",
-            );
+        if let Some(difference) = beui_paint_snapshot::difference(&painted, &again) {
+            self.fail(&format!(
+                "the painting is not settled: it changed between two frames ({}), so something was still arriving. Wait for it (`wait`, `wait not`) before the snapshot, or park the pointer (`leave`) if it is a hover",
+                difference.description
+            ));
         }
         let found = self.run(&["overflows"]);
         self.overflows.extend(found.lines().map(str::to_owned));
@@ -692,7 +803,7 @@ impl HostTest {
             .find(|path| path.exists())
     }
 
-    fn driven(&self) -> &Driven {
+    fn driven(&self) -> &Host {
         self.host.as_ref().expect("the host is still open")
     }
 
