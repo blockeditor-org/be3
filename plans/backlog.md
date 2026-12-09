@@ -236,7 +236,11 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   is found and the paintings hold over 100 runs.
 - **`a_device_restarted_offline_catches_up_once_it_reconnects`** (crates/be-host-tests). It timed
   out in a verify in December 2026 with one edit waiting to be sent (unsealed, holding the lease),
-  and passed alone. Done when: it runs on the test host with step 8's server.
+  and passed alone. Done when: it runs on the test host with the server in process.
+- **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
+  (crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
+  made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
+  Done when: what it waits on is found, and the test passes 200 runs.
 
 ## 61. Ops, awaited and standing
 
