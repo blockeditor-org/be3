@@ -246,6 +246,10 @@ Each fails a whole `./scripts/verify` when it flakes.
   passes 30 fresh runs (`./scripts/test` serves a passing run from the cache, so each needs a new
   input).
 
+- **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (crates/be-tool-cli,
+  `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
+  host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
+  Done when: what the viewer misses is found, and the test passes 200 runs.
 ## 61. Ops, awaited and standing
 
 Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
