@@ -186,6 +186,9 @@ impl Content {
 pub struct Status {
     pub running: bool,
     pub connected: bool,
+    /// The server refused the account's token as the stack connected: its sign-in ended
+    /// (`Seen::signed_out`).
+    pub signed_out: bool,
     pub connecting: bool,
     pub blocks: usize,
     pub wakes: u64,
@@ -1946,6 +1949,7 @@ pub fn status() -> Status {
     Status {
         running: true,
         connected: shared.connected,
+        signed_out: shared.signed_out,
         connecting: !shared.connected && !shared.reached,
         blocks: shared.blocks.len(),
         wakes: shared.wakes,

@@ -1131,6 +1131,7 @@ impl Shared {
         if self.connected != connected {
             self.connected = connected;
             if connected {
+                self.signed_out = false;
                 self.counting.reconnected();
             }
             self.graph.revision += 1;
@@ -1487,7 +1488,10 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
                         nudged.mark_unchanged();
                         return Some((Arc::new(peer), Some(open)));
                     }
-                    Err(error) => fail(shared, error.to_string()),
+                    Err(error) => {
+                        note_signed_out(shared, &error);
+                        fail(shared, error.to_string());
+                    }
                 }
             }
             Err(error) => fail(shared, error),
@@ -1813,6 +1817,7 @@ impl Session<'_> {
                         Err(error) => {
                             peer.detach();
                             let failures = self.failures();
+                            note_signed_out(shared, &error);
                             fail(shared, error.to_string());
                             self.depart(failures + 1);
                         }
@@ -1821,6 +1826,7 @@ impl Session<'_> {
                 }
                 Woken::Reached(Err(error)) => {
                     let failures = self.failures();
+                    note_signed_out(shared, &error);
                     fail(shared, error.to_string());
                     self.depart(failures + 1);
                     false
@@ -6413,6 +6419,24 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .sync_error = Some(error.to_string());
+}
+
+/// Notes that the server refused the account's token as the stack connected, if `error` says so:
+/// its sign-in ended (`Seen::signed_out`), which no try again mends.
+fn note_signed_out(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+    if matches!(
+        error,
+        ClientError::Refused(
+            be_block_protocol::ErrorCode::InvalidCredentials
+                | be_block_protocol::ErrorCode::NotAuthenticated,
+            _
+        )
+    ) {
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .signed_out = true;
+    }
 }
 
 fn fail(shared: &Arc<Mutex<Shared>>, error: String) {

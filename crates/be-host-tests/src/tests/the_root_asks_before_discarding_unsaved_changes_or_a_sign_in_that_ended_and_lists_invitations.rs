@@ -59,11 +59,10 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.key("Escape");
     host.gone(INVITATIONS);
 
-    // The server ends the account's sign-in: listing the organizations finds the account's
-    // token refused, and the root asks to sign in again.
+    // The server ends the account's sign-in while its organization is open: the stack's
+    // connection, cut, finds the account's token refused as it connects again, and the root asks
+    // to sign in again, with nothing else asked of the server.
     server.end_sessions(&dev);
-    host.click("#file-tree.host-menu");
-    host.click("#host.menu.switch-organization");
     host.wait(EXPIRED);
     host.crop(EXPIRED);
     host.snapshot("the_root_asks_to_sign_in_again_once_a_sign_in_ended");
