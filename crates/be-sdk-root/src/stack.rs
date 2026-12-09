@@ -1040,17 +1040,17 @@ pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
 
 /// Relays what the host's platform asks of the block stack for this device's pushes
 /// (`host.push-asks`: the web page's subscription, Android's distributor, a push received) for
-/// the root's life, each to the stack's instance the root reaches when it comes, answering the
-/// host as the instance answers (`host.answer-push`); one that comes while the root reaches none
-/// is answered that it does not, which the platform asks again on the next `sync-push`. Called
-/// once, at start.
+/// the root's life, each to the stack's instance the root reaches, answering the host as the
+/// instance answers (`host.answer-push`): one that comes before the root reaches an instance
+/// waits until it does (a root run without a UI is handed its asks as it starts). Called once,
+/// at start.
 pub fn relay_push() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(asks) = host::push_asks().await {
             for ask in asks {
-                let reached = reach();
                 be_wasm_ops::guest::spawn(async move {
-                    let answer = push(&reached, ask.ask).await;
+                    until_in_step(|_| matches!(reach(), Reach::Instance(_))).await;
+                    let answer = push(&reach(), ask.ask).await;
                     // A host that stopped hears nothing more.
                     let _ = host::answer_push(ask.id, answer).await;
                 });
@@ -1114,7 +1114,7 @@ pub fn relay_push_sync() {
 /// How the stack `reach` answers a push ask of the host's.
 async fn push(reach: &Reach, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root_api::PushAnswer {
     use be_wasm_root_api::{PushAnswer, PushAskKind};
-    const NONE: &str = "the root reaches no block stack's instance yet";
+    const NONE: &str = "the root reaches no block stack's instance";
     let Reach::Instance(stack) = reach else {
         return match ask {
             PushAskKind::Key => PushAnswer::Key(Err(NONE.to_owned())),

@@ -97,6 +97,71 @@ use platform::*;
 #[cfg(not(target_arch = "wasm32"))]
 use window::Surfaces;
 
+/// Steps `shell` with no window, beui's `Stepped`: a test's be-host in process
+/// (`crate::testing`) and a root run without a UI (`run_background`) alike. `size` is the
+/// window's in points, a pixel to a point; `clock` pins the frame clock's origin.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn headless(
+    shell: RootShell,
+    size: beui::Vec2,
+    screen: Option<beui::Vec2>,
+    clock: Option<Instant>,
+) -> beui_host::native::testing::Stepped<RootShell> {
+    let context = beui::native::Context::new(beui_host::native::SkrifaFonts::default());
+    if let Some(origin) = clock {
+        context.set_clock(origin);
+    }
+    let window = beui::native::WindowSize { size, scale: 1.0 };
+    beui_host::native::testing::Stepped::new(context, shell, window, screen)
+}
+
+/// Runs the root `app` without a UI on `core` (`host.background`: Android's push receiver):
+/// it starts the block stack's instance, hands it `asks`, and answers how it answered them,
+/// once it answered every one, it stopped, or `PRESSED_PATIENCE` passed, stopping the root.
+/// Between frames it waits for an instance to end a step (the process's bell).
+#[cfg(target_os = "android")]
+pub(crate) fn run_background(
+    app: String,
+    mut core: RootCore,
+    asks: Vec<be_wasm_root_api::PushAskKind>,
+) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+    use beui::native::Program;
+    core.under_root = true;
+    let stopped: Rc<RefCell<Option<String>>> = Rc::default();
+    let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
+    shell.background = true;
+    for ask in asks {
+        shell.ask_push(ask);
+    }
+    let mut stepped = headless(shell, beui::vec2(1.0, 1.0), None, None);
+    let until = Instant::now() + BACKGROUND_PATIENCE;
+    let mut answers = Vec::new();
+    loop {
+        let rung = be_wasm_guest_host::bell::rung();
+        stepped.frame(Vec::new());
+        let shell = stepped.program_mut();
+        answers.extend(shell.take_push_answers());
+        if shell.push.answered() || stopped.borrow().is_some() || Instant::now() >= until {
+            break;
+        }
+        be_wasm_guest_host::bell::wait(
+            rung,
+            be_wasm_guest_host::Deadline::at((Instant::now() + FRAME).min(until)),
+        );
+    }
+    stepped.program_mut().exiting();
+    answers
+}
+
+/// How long a root run without a UI waits for an instance's step before its next frame.
+#[cfg(target_os = "android")]
+const FRAME: Duration = Duration::from_millis(16);
+
+/// How long a root run without a UI may take to answer what it was handed: the stack's own
+/// patience with a pressed notification's block (`be3:stack`'s `PRESSED_PATIENCE`).
+#[cfg(target_os = "android")]
+const BACKGROUND_PATIENCE: Duration = Duration::from_secs(30);
+
 /// What be-host keeps under a root: natively the platform alone, the root reaching the block
 /// stack through the stack's instance; on the page its own block stack too, which the root
 /// reaches there (`own_stack`).
@@ -211,6 +276,11 @@ pub struct RootShell {
     /// What runs it under `sim`, in a test.
     #[cfg(not(target_arch = "wasm32"))]
     sim: Option<Sim>,
+    /// Whether it runs the root without a UI (`host.background`): Android's push receiver.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) background: bool,
+    /// What the host's platform asks of the block stack for its pushes, through the root.
+    push: PushRelay,
     /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
     /// own block stack, which it steps each frame and the root shows.
     core: RootCore,
@@ -421,6 +491,9 @@ impl RootShell {
             app,
             #[cfg(not(target_arch = "wasm32"))]
             sim: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            background: false,
+            push: PushRelay::default(),
             core,
             document,
             surfaces,
@@ -590,6 +663,7 @@ impl RootShell {
             self.core.data_dir.join(GRANTED_FILES),
             self.stack_start(),
             self.sim.as_ref(),
+            self.background,
         ) {
             Ok(root) => {
                 self.root = Some(root);
@@ -622,6 +696,7 @@ impl RootShell {
         self.session_shows = false;
         #[cfg(target_arch = "wasm32")]
         self.own_stack.stopped();
+        self.push.stopped();
         self.next = None;
         self.owes.clear();
         self.requests = Requests::default();
@@ -691,6 +766,31 @@ impl RootShell {
             return 0;
         }
         be_host_base::platform::utc_offset()
+    }
+
+    /// Asks the block stack the root reaches for this device's pushes, as its platform asks
+    /// (`host.push-asks`): answered by the id this answers with (`take_push_answers`), once the
+    /// root runs and its instance answered.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn ask_push(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {
+        let id = self.push.ask(ask);
+        if let Some(waker) = &self.waker {
+            waker.wake();
+        }
+        id
+    }
+
+    /// How the root answered the platform's push asks since this was last asked, by their ids.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_push_answers(&mut self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+        self.push.take_answers()
+    }
+
+    /// What the root told the platform to do of its pushes since this was last asked
+    /// (`host.sync-push`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_push_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
+        self.push.take_syncs()
     }
 
     /// Runs it under `sim` (`Sim`): before the window starts it (`setup`).
@@ -992,6 +1092,7 @@ impl RootShell {
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time);
         thumbnails::serve_thumbnails(root);
+        self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {
             // As be-host's own toasts are dismissed: an account's notice on the server too.
@@ -1194,6 +1295,9 @@ impl RootShell {
         }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
+        }
+        if !self.push.answered() && self.stopped.borrow().is_none() {
+            busy.push("the root has yet to answer the platform's push asks".to_owned());
         }
         if self.painting && self.root.is_some() {
             busy.push(format!("the root {} owes a painting", self.app));

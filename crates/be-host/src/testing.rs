@@ -90,6 +90,23 @@ impl DerefMut for InProcess {
 /// (`be_wasm_host::Clock::origin`), so what they read is the virtual clock's time, and the wall
 /// clock is pinned to `seams.wall` there.
 pub fn root(seams: Seams) -> Result<InProcess, String> {
+    start(seams, None)
+}
+
+/// Starts be-host's root path on `seams` as `root` does, the root run without a UI
+/// (`host.background`: Android's push receiver) and handed `asks`, whose answers its frames bring
+/// (`RootShell::take_push_answers`).
+pub fn background(
+    seams: Seams,
+    asks: Vec<be_wasm_root_api::PushAskKind>,
+) -> Result<InProcess, String> {
+    start(seams, Some(asks))
+}
+
+fn start(
+    seams: Seams,
+    background: Option<Vec<be_wasm_root_api::PushAskKind>>,
+) -> Result<InProcess, String> {
     if RUNNING.with(|running| running.replace(true)) {
         return Err(
             "a be-host already runs in process on this thread: run another on its own".into(),
@@ -105,6 +122,12 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
     core.under_root = true;
     let mut shell = RootShell::new(seams.app, core, Rc::default());
     shell.dev_workspace = seams.dev_workspace;
+    if let Some(asks) = background {
+        shell.background = true;
+        for ask in asks {
+            shell.ask_push(ask);
+        }
+    }
     shell.simulated(crate::root::Sim {
         net: seams.net,
         pacer: seams.pacer,
@@ -112,13 +135,7 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
     });
     let origin = be_wasm_host::Clock::origin();
     beui::reactive::pin_wall_clock(Some((origin, seams.wall)));
-    let context = beui::native::Context::new(beui_host::native::SkrifaFonts::default());
-    context.set_clock(origin);
-    let window = beui::native::WindowSize {
-        size: seams.window,
-        scale: 1.0,
-    };
-    let mut stepped = Stepped::new(context, shell, window, seams.screen);
+    let mut stepped = crate::root::headless(shell, seams.window, seams.screen, Some(origin));
     stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();
     Ok(InProcess {

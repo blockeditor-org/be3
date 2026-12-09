@@ -78,6 +78,8 @@ struct HostAssignSizeArgs
   2 editor
   3 size
 
+struct HostBackgroundArgs
+
 struct HostBlockNamesArgs
   1 blocks
 
@@ -512,6 +514,7 @@ interface host
   66 push_asks
   67 answer_push
   68 sync_push
+  69 background
 
 interface input
   1 deliver

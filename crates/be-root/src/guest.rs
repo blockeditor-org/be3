@@ -76,6 +76,8 @@ use statistics::*;
 
 #[derive(Clone)]
 struct Root {
+    /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
+    background: Rc<Cell<Option<bool>>>,
     embedding: Rc<RefCell<Embedding>>,
     /// The fonts its host gave, which it tells the app it spawns, had on its first frame.
     fonts: Rc<RefCell<Option<Rc<Fonts>>>>,
@@ -426,6 +428,7 @@ impl Root {
             wakes.wake();
         });
         Self {
+            background: Rc::default(),
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
             beui: Rc::default(),
@@ -707,6 +710,28 @@ impl Root {
         be_wasm_ops::guest::spawn(self.clone().hear_core());
         be_wasm_ops::guest::spawn(self.clone().run_stack());
         Ok(())
+    }
+
+    /// Whether its host runs it without a UI (`host.background`), asked on the first frame:
+    /// then it starts the block stack's instance and relays what the host asks of it (its
+    /// pushes, what happened to the app, its writes to its settings) and nothing else, making no
+    /// surface.
+    async fn in_background(&self) -> bool {
+        if let Some(background) = self.background.get() {
+            return background;
+        }
+        let background = host::background().await.unwrap_or(false);
+        self.background.set(Some(background));
+        if background {
+            be_sdk_root::stack::relay_lifecycle();
+            be_sdk_root::stack::relay_push();
+            be_sdk_root::stack::relay_push_sync();
+            be_sdk_root::stack::relay_settings_writes(|why| {
+                eprintln!("be-root: settings were not saved: {why}");
+            });
+            be_wasm_ops::guest::spawn(self.clone().run_stack());
+        }
+        background
     }
 
     /// Spawns the block stack's instance where its host grants it what it needs
@@ -1966,6 +1991,24 @@ fn waits_for(view: &HostView) -> Option<Wait> {
     }
 }
 
+/// A frame of a root run without a UI (`Root::in_background`): no layer, and nothing asked of
+/// the window.
+fn background_frame() -> FrameDone {
+    FrameDone {
+        accessibility: None,
+        layers: LayerList::default().encode(),
+        next: None,
+        owes: Vec::new(),
+        ime: None,
+        pastes: Vec::new(),
+        every_sample: false,
+        cursor: be_lib_ui_types::CursorIcon::Default.name().to_owned(),
+        pointer_locked: false,
+        fullscreen: false,
+        host_input: Vec::new(),
+    }
+}
+
 impl frames::exports::Guest for Root {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         let root = self.clone();
@@ -1993,6 +2036,9 @@ impl frames::exports::Guest for Root {
                     .expect("the host hands the root be-sdk-api's preferences, encoded"),
             };
             be_sdk_root::set_preferences(preferences);
+            if root.in_background().await {
+                return background_frame();
+            }
             root.own(time, Duration::from_nanos(request.wall_clock))
                 .await
                 .expect("the root's host gives it fonts and a device to draw its own surface on");

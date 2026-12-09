@@ -246,6 +246,7 @@ pub(super) fn start(
     granted: std::path::PathBuf,
     stack_start: Option<be_wasm_root_api::StartConfig>,
     sim: Option<&super::Sim>,
+    background: bool,
 ) -> Result<Root, String> {
     // Under `sim` with no renderer, a stand-in for a device, which takes the root's and its
     // apps' work and draws nothing: what they paint is asked of them.
@@ -266,6 +267,9 @@ pub(super) fn start(
     )?;
     if let Some(sim) = sim {
         started = started.paced(Arc::clone(&sim.pacer));
+    }
+    if background {
+        started = started.in_background();
     }
     let waker = setup.waker.clone();
     started.on_wake(move || waker.wake());

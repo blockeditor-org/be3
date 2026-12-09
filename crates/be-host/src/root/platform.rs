@@ -213,6 +213,75 @@ fn serve_displays(
     revert
 }
 
+/// What the host's platform asks of the block stack for this device's pushes, relayed through
+/// the root (`host.push-asks`): asks made before the root runs wait for it, each by the id the
+/// platform asked it by, and how the root answered them and what it told the platform to do
+/// (`host.sync-push`) wait for the platform to take them.
+#[derive(Default)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "the page asks through it from step 6")
+)]
+pub(super) struct PushRelay {
+    next: u64,
+    /// Asked, by their id, until the root takes them.
+    queued: Vec<(u64, be_wasm_root_api::PushAskKind)>,
+    /// The platform's id of each the root took, by the root's.
+    asked: std::collections::HashMap<u64, u64>,
+    answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
+    syncs: Vec<be_wasm_root_api::PushSync>,
+}
+
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "the page asks through it from step 6")
+)]
+impl PushRelay {
+    /// Asks `ask`, answered by the id this answers with.
+    pub(super) fn ask(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {
+        self.next += 1;
+        self.queued.push((self.next, ask));
+        self.next
+    }
+
+    /// Hands `root` what was asked since, and takes in how it answered and what it told.
+    pub(super) fn serve(&mut self, root: &mut Root) {
+        for (id, ask) in std::mem::take(&mut self.queued) {
+            let asked = root.ask_push(ask);
+            self.asked.insert(asked, id);
+        }
+        for (asked, answer) in root.take_push_answers() {
+            if let Some(id) = self.asked.remove(&asked) {
+                self.answers.push((id, answer));
+            }
+        }
+        self.syncs.extend(root.take_push_syncs());
+    }
+
+    /// The root stopped: what it took and has not answered is answered that it stopped.
+    pub(super) fn stopped(&mut self) {
+        for (_, id) in self.asked.drain() {
+            self.answers.push((
+                id,
+                be_wasm_root_api::PushAnswer::Done(Err("the root stopped".to_owned())),
+            ));
+        }
+    }
+
+    /// Whether every ask was answered.
+    pub(super) fn answered(&self) -> bool {
+        self.queued.is_empty() && self.asked.is_empty()
+    }
+
+    pub(super) fn take_answers(&mut self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+        std::mem::take(&mut self.answers)
+    }
+
+    pub(super) fn take_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
+        std::mem::take(&mut self.syncs)
+    }
+}
+
 /// Hands the root the editors of the programs listed (`host.program-editors`) once they
 /// changed, which it adds to the block types' editors.
 pub(super) fn show_program_editors(

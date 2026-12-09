@@ -134,6 +134,13 @@ impl Root {
         })
     }
 
+    /// Runs the root without a UI (`host.background`): it starts the block stack's instance and
+    /// relays what the host asks of it, and makes no surface.
+    pub fn in_background(mut self) -> Self {
+        self.core.background = true;
+        self
+    }
+
     /// Whether the root and its apps draw: whether it was started with a display
     /// (`host.draws`).
     pub fn draws(&self) -> bool {
