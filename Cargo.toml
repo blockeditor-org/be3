@@ -519,6 +519,15 @@ opt-level = 2
 debug-assertions = false
 overflow-checks = false
 
+# Every host test and editor test tidies each painting it makes before comparing it
+# (beui-paint-format's `tidy`), which looks over the primitives under and over each
+# one: unoptimised that was a quarter of the CPU of a host test that paints a
+# large window.
+[profile.dev.package.beui-paint-format]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
 [profile.dev.package.block-buffer]
 opt-level = 2
 debug-assertions = false
