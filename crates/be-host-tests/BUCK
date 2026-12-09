@@ -113,6 +113,7 @@ APPS = {
     "be_root_in_place_of_the_hosts_ui_asks_before_leaving_a_workspace_someone_shared": [],
     "be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_by_a_link": [],
     "be_root_in_place_of_the_hosts_ui_asks_before_removing_a_local_account": [],
+    "a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it": ["infinite-canvas", "checklist"],
     "be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_and_agents": [],
     "be_root_in_place_of_the_hosts_ui_closes_a_programs_window_from_its_tab": ["desktop"],
     "be_root_in_place_of_the_hosts_ui_closes_from_its_menu": [],
