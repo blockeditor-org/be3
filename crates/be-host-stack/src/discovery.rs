@@ -32,7 +32,7 @@ pub use web::load;
 #[cfg(target_arch = "wasm32")]
 use web::{fetch, scan};
 
-pub(crate) const INDEX: &str = "apps.json";
+const INDEX: &str = "apps.json";
 
 pub struct Apps {
     manifests: Vec<Arc<AppManifest>>,
@@ -289,6 +289,31 @@ impl Read {
                 .map(|(name, text)| (name, Ok(text)))
                 .collect()),
         }
+    }
+}
+
+/// What the bundle beside the executable stages, read afresh: the build's metadata and each
+/// app's manifest, as discovery finds them.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn bundle() -> Read {
+    bundle::read_bundle()
+}
+
+impl Read {
+    /// The build's metadata, and each manifest's name with its text, as a host hands them to a
+    /// stack it starts in a guest (`Read::new`). One that could not be read is left out, and
+    /// so is every one when the listing could not be.
+    pub fn into_parts(self) -> (Option<String>, Vec<(String, String)>) {
+        let manifests = self
+            .manifests
+            .map(|manifests| {
+                manifests
+                    .into_iter()
+                    .filter_map(|(name, text)| Some((name, text.ok()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        (self.build_id, manifests)
     }
 }
 

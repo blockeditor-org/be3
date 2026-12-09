@@ -9,12 +9,17 @@ use be_wasm_host::Stored;
 use super::Apps;
 
 pub(super) fn scan() -> Apps {
+    super::settle(&read_bundle())
+}
+
+/// What the bundle stages: the build's metadata and each app's manifest.
+pub(super) fn read_bundle() -> super::Read {
     let mut scanning = pin!(super::fetch_all(|path| std::future::ready(read(&path))));
     match scanning
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
     {
-        Poll::Ready(read) => super::settle(&read),
+        Poll::Ready(read) => read,
         Poll::Pending => unreachable!("reading the bundle never waits"),
     }
 }

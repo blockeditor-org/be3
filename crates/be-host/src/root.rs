@@ -150,8 +150,6 @@ pub(crate) fn staged(app: &str) -> bool {
     root_manifest(app).is_ok()
 }
 
-/// Runs `app`'s entry point as the root in a window opened with `options`, until the window
-/// closes or the root stops, which is an error.
 /// The environment variable that has be-root spawn the block stack's instance and reach the
 /// stack through it, until it serves the root's editors as be-host does and the root always
 /// does (plans/host_as_platform_adapter.md, step 4).
@@ -164,15 +162,22 @@ pub(crate) fn spawns_stack_instance() -> bool {
     std::env::var_os(STACK_INSTANCE).is_some()
 }
 
+/// Runs `app`'s entry point as the root in a window opened with `options`, until the window
+/// closes or the root stops, which is an error. Natively, the stack's instance the root spawns
+/// opens `dev_workspace`.
 pub(crate) async fn run(
     app: String,
     core: crate::HostCore,
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    #[cfg(not(target_arch = "wasm32"))] dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
-    shell.dev_workspace = dev_workspace;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        shell.dev_workspace = dev_workspace;
+    }
     beui_host_window::run_program(options, shell).await?;
     match stopped.take() {
         Some(why) => Err(why.into()),
@@ -281,6 +286,7 @@ struct RootShell {
     /// reaches be-host's own, which be-host reads itself. None until it first answers.
     in_step: Option<be_wasm_root_api::StackInStep>,
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`).
+    #[cfg(not(target_arch = "wasm32"))]
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 }
 
@@ -422,6 +428,7 @@ impl RootShell {
             active: false,
             hurried: false,
             in_step: None,
+            #[cfg(not(target_arch = "wasm32"))]
             dev_workspace: None,
         }
     }
@@ -541,7 +548,6 @@ impl RootShell {
         }
     }
 
-    /// What the stack's instance the root reaches says, while it reaches one.
     /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
     /// apps staged beside the executable, the build, the time zone and the dev workspace. None
     /// unless `STACK_INSTANCE` is set, while the instance serves the root's editors less than
@@ -552,19 +558,17 @@ impl RootShell {
         if !spawns_stack_instance() {
             return None;
         }
-        let build = be_host_stack::discovery::open(be_lib_build_id::FILE)
-            .and_then(be_wasm_host::Stored::into_bytes)
-            .ok()
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let (build, apps) = be_host_stack::types::staged_for_instance();
         Some(be_wasm_root_api::StartConfig {
             dev_workspace: self.dev_workspace.clone(),
-            device: be_wasm_root_api::DeviceClass::Desktop,
-            apps: be_host_stack::types::staged_apps(),
+            device: crate::device_class().into(),
+            apps,
             build,
             utc_offset: be_host_base::platform::utc_offset(),
         })
     }
 
+    /// What the stack's instance the root reaches says, while it reaches one.
     fn reached_instance(&self) -> Option<&be_wasm_root_api::InStep> {
         self.in_step.as_ref()?.instance.as_ref()
     }

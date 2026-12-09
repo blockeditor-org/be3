@@ -95,6 +95,10 @@ pub struct Options {
     /// block previews and thumbnails, which are textures. It costs a test about a tenth more
     /// CPU.
     pub gpu: bool,
+    /// be-root spawns the block stack's instance and reaches the stack through it
+    /// (`BE_STACK_INSTANCE`), for a test whose part of be-host's root serving the instance
+    /// serves already (plans/host_as_platform_adapter.md, step 4).
+    pub stack_instance: bool,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account and its own network to the
@@ -119,6 +123,11 @@ impl HostTest {
             .chain(own_ui.then_some(OWN_UI))
             .map(str::to_owned)
             .collect();
+        if options.stack_instance {
+            start
+                .environment
+                .push(("BE_STACK_INSTANCE".to_owned(), "1".to_owned()));
+        }
         Self::begin(start, ready, options.space, None)
     }
 

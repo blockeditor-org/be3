@@ -701,19 +701,21 @@ impl Root {
 
     /// Spawns the block stack's instance where its host grants it what it needs
     /// (`host.stack-start`), starts it and reaches the stack through it, and spawns another in
-    /// place of one that stops, saying why it stopped. One that stops before it started is not
-    /// spawned again, as the next would stop the same way. On a host that cannot grant it, the
-    /// root reaches its host's stack.
+    /// place of one that stops, saying why it stopped. One that did not start, or stopped soon
+    /// after it started (`be_sdk_root::stack::respawns`), is not spawned again, as the next
+    /// would most likely stop the same way: the root says so once. On a host that cannot grant
+    /// it, the root reaches its host's stack.
     async fn run_stack(self) {
         let Ok(Some(config)) = host::stack_start().await else {
             return;
         };
         loop {
-            let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
+            let stack = be_sdk_root::stack::Stack::spawn_staged();
             if let Err(why) = stack.start(config.clone()).await {
                 self.toast_failure("The block stack did not start", &why);
                 return;
             }
+            let started = be_sdk_root::now();
             self.reach_instance(stack.clone());
             // Held until it stops, which the root reaching it keeps it from doing otherwise.
             stack
@@ -723,6 +725,13 @@ impl Root {
             let why = stack
                 .failure()
                 .unwrap_or_else(|| "it was let go of".to_owned());
+            if !be_sdk_root::stack::respawns(started, be_sdk_root::now()) {
+                self.toast_failure(
+                    "The block stack stopped as it started",
+                    &format!("{why}\n\nIt is not started again."),
+                );
+                return;
+            }
             self.toast_stopped("The block stack", &why);
         }
     }
@@ -2525,11 +2534,6 @@ impl paintings::exports::Guest for Root {
 /// How many levels of previews inside previews a painting shows (be-host's own
 /// `NESTED_PAINTINGS`).
 const NESTED_PICTURES: usize = 8;
-
-/// The block stack's instance, staged as an app (crates/be-host-stack-instance), and its entry
-/// point among the staged files.
-const STACK_APP: &str = "be3.stack";
-const STACK_ENTRY: &str = "stack.wasm";
 
 /// `painting` with each preview picture it draws replaced by what `pictured` says that picture
 /// painted, and theirs in turn, `depth` levels deep.

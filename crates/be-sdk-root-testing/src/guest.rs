@@ -38,7 +38,7 @@ use crate::{
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
     OPENS_STATISTICS, ORIGIN, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR,
     ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE,
-    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY,
+    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT,
     STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
     STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
     TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
@@ -195,7 +195,7 @@ impl Root {
         if self.stack.borrow().is_some() {
             return;
         }
-        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
+        let stack = be_sdk_root::stack::Stack::spawn_staged();
         *self.stack.borrow_mut() = Some(stack.clone());
         self.reports_catalog.set(true);
         // The host's writes go to whichever instance the root reaches, for its life.
@@ -309,7 +309,7 @@ impl Root {
     /// Reaches the stack through an instance of `module` spawned in place of the one it
     /// reaches, which it lets go of, relaying the settings through the new one.
     fn respawn_stack(&self, module: &str) -> be_sdk_root::stack::Stack {
-        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, module);
+        let stack = be_sdk_root::stack::Stack::spawn(be_sdk_root::stack::STAGED_APP, module);
         let before = self.stack.borrow_mut().replace(stack.clone());
         *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
         be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
@@ -532,7 +532,7 @@ impl Root {
                         None
                     }
                     Some(key) if key == RESPAWNS_STACK => {
-                        let stack = self.respawn_stack(STACK_ENTRY);
+                        let stack = self.respawn_stack(be_sdk_root::stack::STAGED_ENTRY);
                         be_wasm_ops::guest::spawn(async move {
                             stack
                                 .start(stack_config())

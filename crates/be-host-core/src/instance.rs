@@ -211,12 +211,7 @@ impl Core for InstanceCore {
         device: be_wasm_stack_api::DeviceClass,
     ) {
         self.running = true;
-        self.device = match device {
-            be_wasm_stack_api::DeviceClass::Desktop => be_block::DeviceClass::Desktop,
-            be_wasm_stack_api::DeviceClass::Phone => be_block::DeviceClass::Phone,
-            be_wasm_stack_api::DeviceClass::Tablet => be_block::DeviceClass::Tablet,
-            be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
-        };
+        self.device = device.into();
         self.stack.resume_organization();
         if let Some(dev) = dev_workspace {
             self.stack.open_dev_workspace(dev.server, dev.token);
