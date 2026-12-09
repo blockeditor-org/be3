@@ -302,7 +302,6 @@ impl HostChild {
     }
 }
 
-
 #[derive(Clone, Debug)]
 pub struct PickerRequest {
     pub filter: be_sdk_api::BlockFilter,

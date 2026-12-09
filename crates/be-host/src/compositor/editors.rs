@@ -586,10 +586,12 @@ impl Editors {
             }
             let name = child.creation.name();
             let creation = &mut child.creation;
-            changed |=
-                be_host_blocks::creations::step_creation(name, &mut child.commit, &mut child.progress, || {
-                    creation.create()
-                });
+            changed |= be_host_blocks::creations::step_creation(
+                name,
+                &mut child.commit,
+                &mut child.progress,
+                || creation.create(),
+            );
         }
         if changed {
             be_host_base::host::changed();

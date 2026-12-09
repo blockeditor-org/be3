@@ -61,7 +61,6 @@ pub(crate) fn next_instance() -> EditorInstanceId {
     EditorInstanceId(NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed))
 }
 
-
 pub(super) struct AppCreation {
     app: Arc<AppManifest>,
     target: be_host_blocks::creations::CreationTarget,
@@ -74,7 +73,10 @@ pub(super) struct AppCreation {
 }
 
 impl AppCreation {
-    pub(super) fn new(app: Arc<AppManifest>, target: be_host_blocks::creations::CreationTarget) -> Self {
+    pub(super) fn new(
+        app: Arc<AppManifest>,
+        target: be_host_blocks::creations::CreationTarget,
+    ) -> Self {
         let instance = next_instance();
         let created = Inbox::new(&app.identity.id, instance, |event| match event {
             InstanceEvent::Created(created) => Some(created),

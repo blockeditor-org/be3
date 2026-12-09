@@ -267,7 +267,10 @@ impl EditorRegistry {
         &self,
         editor: Uuid,
         template: &str,
-    ) -> Option<(be_host_blocks::creations::CreationTarget, Box<dyn PendingCreation>)> {
+    ) -> Option<(
+        be_host_blocks::creations::CreationTarget,
+        Box<dyn PendingCreation>,
+    )> {
         let (app, target) = self.templates.find(editor, template)?;
         Some((target, Box::new(app::AppCreation::new(app, target))))
     }
