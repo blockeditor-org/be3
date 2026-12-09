@@ -75,7 +75,10 @@ fn a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers(
         .own_surface(TEXT_SURFACE)
         .expect("the root drew its own surface")
         .generation;
-    assert_ne!(redrawn, drawn, "the face the host answered draws the strip again");
+    assert_ne!(
+        redrawn, drawn,
+        "the face the host answered draws the strip again"
+    );
     let found = last_glyph(&text_painting(&mut root, later));
     assert_ne!(
         found, missing,

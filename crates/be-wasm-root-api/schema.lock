@@ -115,6 +115,9 @@ struct HostDisplaysArgs
 
 struct HostDrawsArgs
 
+struct HostFallbacksArgs
+  1 characters
+
 struct HostFontsArgs
 
 struct HostInput
@@ -201,6 +204,11 @@ struct HostSetShellArgs
   1 instance
 
 struct HostSettingsWritesArgs
+
+struct HostShareArgs
+  1 items
+
+struct HostShareSheetArgs
 
 struct HostStackStartArgs
 
@@ -448,6 +456,9 @@ interface host
   70 opened_links
   71 read_dropped
   72 let_go_dropped
+  73 fallbacks
+  74 share_sheet
+  75 share
 
 interface input
   1 deliver

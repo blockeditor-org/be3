@@ -12,13 +12,10 @@ fn a_roots_dialog_shares_through_its_hosts_share_sheet() {
     let mut time = 1;
     step(&mut root, time);
     open_dialog(&mut root, &mut time);
-    let typed: Vec<_> = [
-        ImeEvent::Enabled,
-        ImeEvent::CommitText("March".to_owned()),
-    ]
-    .into_iter()
-    .map(|event| Input::Ime(event).into())
-    .collect();
+    let typed: Vec<_> = [ImeEvent::Enabled, ImeEvent::CommitText("March".to_owned())]
+        .into_iter()
+        .map(|event| Input::Ime(event).into())
+        .collect();
     root.input(None, be_lib_ui_types::input::encode(&typed))
         .expect("the root takes input");
 

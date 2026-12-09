@@ -132,8 +132,8 @@ use beui::styled::*;
 use beui::{Input, Key, Keystroke, NodeId, native::FrameOutput, pos2};
 use beui_host::native::testing::Stepped;
 
-use crate::test_client::{Heard, TestClient, TestWindow};
 use crate::Placed;
+use crate::test_client::{Heard, TestClient, TestWindow};
 use crate::view::WindowView;
 use beui::{LayerLevel, Placement};
 use beui_host::native::build;

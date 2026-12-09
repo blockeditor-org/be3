@@ -35,10 +35,12 @@ fn a_layer_paints_at_its_opacity() {
     let composed = |opacity| compose(&[(layer(opacity), Cow::Borrowed(&painting))], |_| None);
 
     let faded = composed(0.4);
-    let [Primitive {
-        content: Content::Group(group),
-        ..
-    }] = faded.frame.primitives.as_slice()
+    let [
+        Primitive {
+            content: Content::Group(group),
+            ..
+        },
+    ] = faded.frame.primitives.as_slice()
     else {
         panic!("a see-through layer paints one group: {faded:?}");
     };

@@ -26,7 +26,10 @@ fn a_drag_from_a_window_a_host_composites_enters_the_window_it_says_is_under_the
     );
     windows.place(
         second,
-        Some(Placed::upright(Rect::from_min_size(pos2(400.0, 10.0), size))),
+        Some(Placed::upright(Rect::from_min_size(
+            pos2(400.0, 10.0),
+            size,
+        ))),
     );
     harness.settle();
 
@@ -61,7 +64,11 @@ fn a_drag_from_a_window_a_host_composites_enters_the_window_it_says_is_under_the
     harness.client.start_drag(&device, &from.surface, serial);
     harness.settle();
 
-    deliver(vec![beui::Input::PointerMoved(pos2(60.0, 50.0))], None, &mut harness);
+    deliver(
+        vec![beui::Input::PointerMoved(pos2(60.0, 50.0))],
+        None,
+        &mut harness,
+    );
     assert_eq!(
         client::drop_target().as_ref(),
         Some(&from.surface),

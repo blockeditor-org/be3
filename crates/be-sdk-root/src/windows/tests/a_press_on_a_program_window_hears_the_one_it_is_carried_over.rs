@@ -28,7 +28,10 @@ fn a_press_on_a_program_window_hears_the_one_it_is_carried_over() {
     };
     assert_eq!(
         moved(&mut windows, 130.0),
-        Some((Some(Surface::Host(6)), Input::PointerMoved(pos2(30.0, 50.0)))),
+        Some((
+            Some(Surface::Host(6)),
+            Input::PointerMoved(pos2(30.0, 50.0))
+        )),
         "over the right window, in its pixels"
     );
     assert_eq!(

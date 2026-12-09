@@ -612,7 +612,11 @@ impl Windows {
         let view = views.get(&id)?;
         view.to_host.or_else(|| {
             view.rect.map(|rect| {
-                be_lib_layers::Affine::from_axes(beui::vec2(1.0, 0.0), beui::vec2(0.0, 1.0), rect.min)
+                be_lib_layers::Affine::from_axes(
+                    beui::vec2(1.0, 0.0),
+                    beui::vec2(0.0, 1.0),
+                    rect.min,
+                )
             })
         })
     }

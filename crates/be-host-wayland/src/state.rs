@@ -148,10 +148,8 @@ impl ClientWindow {
     /// Where it shows in the compositor's space: what its place covers of it.
     pub(crate) fn shown(&self) -> Rectangle<i32, Logical> {
         let size = self.window.geometry().size;
-        let own = beui::Rect::from_min_size(
-            beui::Pos2::ZERO,
-            beui::vec2(size.w as f32, size.h as f32),
-        );
+        let own =
+            beui::Rect::from_min_size(beui::Pos2::ZERO, beui::vec2(size.w as f32, size.h as f32));
         rectangle(self.placed.bounds(own))
     }
 
