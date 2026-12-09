@@ -1275,6 +1275,14 @@ impl WindowPlace {
             ("window", self.window.0),
         ))
     }
+
+    /// The layer showing what it draws past its place, its popups, over what placed it.
+    fn popups_layer(&self) -> LayerId {
+        LayerId(std::hash::BuildHasher::hash_one(
+            &be_lib_stable_hash::State::default(),
+            ("window popups", self.window.0),
+        ))
+    }
 }
 
 /// Whether `shown` is an artifact's settings (`ChildContent::ArtifactSettings`), a dialog its
@@ -3322,10 +3330,29 @@ impl Children {
                     ..LayerInput::default()
                 },
             };
+            // What it draws past its place, its popups, over everything it was placed among, as
+            // be-host's own UI drew a window's popups over its view.
+            let reaching = HOST_EXTENTS.with(|held| {
+                held.borrow()
+                    .iter()
+                    .find(|(surface, _)| *surface == place.window.0)
+                    .map(|(_, extent)| *extent)
+            });
+            let popups = reaching.map(|extent| Layer {
+                id: place.popups_layer(),
+                clip: extent,
+                input: LayerInput {
+                    hit: shown_window.input.hit.clone(),
+                    placer: Some(layer.id),
+                    ..LayerInput::default()
+                },
+                ..shown_window.clone()
+            });
             match placement.layer {
                 ChildLayer::Below => below.push(shown_window),
                 ChildLayer::Above => over.push(shown_window),
             }
+            over.extend(popups);
         }
         for ask in &self.bodies {
             if !placed_in(ask.editor, ask.view) {
@@ -3823,6 +3850,16 @@ thread_local! {
     /// The window's metrics, as its root last said (`set_window`): an editor that presents is
     /// asked for its main view at them.
     static WINDOW: std::cell::Cell<Option<ViewportMetrics>> = const { std::cell::Cell::new(None) };
+    /// What the program windows placed draw past their place, as the root's host last said
+    /// (`set_host_extents`).
+    static HOST_EXTENTS: RefCell<Vec<(u64, Rect)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Tells the root's children what the program windows they place draw past their place
+/// (`frame-request.host-extents`): each by its surface, the bounds of all it draws, its popups
+/// too, in its logical pixels.
+pub fn set_host_extents(extents: Vec<(u64, Rect)>) {
+    HOST_EXTENTS.with(|held| *held.borrow_mut() = extents);
 }
 
 /// Tells the root's children the metrics of the window they show in: an editor that presents

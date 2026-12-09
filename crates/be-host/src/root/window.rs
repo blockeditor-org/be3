@@ -70,6 +70,38 @@ impl Surfaces {
 
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings.
+    /// The program windows the last frame showed that draw past their place (their popups
+    /// reach out of it), each with the bounds of all it draws, in its logical pixels.
+    pub(super) fn host_extents(&self) -> Vec<be_wasm_root_api::HostExtent> {
+        let mut extents: Vec<be_wasm_root_api::HostExtent> = Vec::new();
+        for extent in self.drawn.borrow().iter().filter_map(|(layer, shown)| {
+                let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
+                    return None;
+                };
+                let place = beui::Rect::from_min_size(
+                    beui::Pos2::ZERO,
+                    beui::vec2(layer.size.0 as f32, layer.size.1 as f32),
+                );
+                let drawn = picture
+                    .surfaces
+                    .iter()
+                    .fold(place, |drawn, surface| drawn.union(surface.rect));
+            (drawn != place).then_some(be_wasm_root_api::HostExtent {
+                surface,
+                x: drawn.min.x,
+                y: drawn.min.y,
+                width: drawn.width(),
+                height: drawn.height(),
+            })
+        }) {
+            // Its popups' layer shows it again: one extent a window.
+            if !extents.iter().any(|held| held.surface == extent.surface) {
+                extents.push(extent);
+            }
+        }
+        extents
+    }
+
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
         *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
     }
@@ -99,7 +131,7 @@ impl Surfaces {
                 .collect();
         root.retain(|instance, surface| named.contains(&(instance, surface)));
         let mut layers = Vec::new();
-        let mut placed = Vec::new();
+        let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
         for layer in list
             .windows
             .into_iter()
@@ -123,10 +155,13 @@ impl Surfaces {
                 // drew something (`DesktopHost::picture`). It is placed as its layer shows it,
                 // zoomed or turned too, so its popups are kept on the screen as it shows there;
                 // it hears its pointer in its own pixels (the root's router maps it).
+                // Its popups' layer (what it draws past its place) shows the same picture.
                 Surface::Host(window) if desktop => {
                     let window = HostWindowId(window);
-                    let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
-                    placed.push((window, size, layer.transform));
+                    if !placed.iter().any(|(held, ..)| *held == window) {
+                        let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
+                        placed.push((window, size, layer.transform));
+                    }
                     Host::picture(window).map(Shown::Window)
                 }
                 Surface::Host(_) => None,

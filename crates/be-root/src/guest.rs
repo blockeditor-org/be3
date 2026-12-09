@@ -2132,6 +2132,21 @@ impl frames::exports::Guest for Root {
             root.resize(Window::of(&request.window));
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
+            be_sdk_root::set_host_extents(
+                request
+                    .host_extents
+                    .iter()
+                    .map(|extent| {
+                        (
+                            extent.surface,
+                            be_lib_geometry::Rect::from_min_size(
+                                be_lib_geometry::pos2(extent.x, extent.y),
+                                be_lib_geometry::vec2(extent.width, extent.height),
+                            ),
+                        )
+                    })
+                    .collect(),
+            );
             be_sdk_root::set_drive(
                 request.held.clone(),
                 request.presents_late,

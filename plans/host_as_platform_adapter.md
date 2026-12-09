@@ -277,7 +277,6 @@ Each step lands on its own.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
-    - A window's popups show only within its place, clipped by its layer.
     - Of what the core asks of its window (`host::finish`), `RootShell` hands on only `copied` and
       `close`: repaints, a paste, the pointer grab, full screen, file picks and unsent saves are
       dropped, and a pick's slot dropped leaves the app's pick unanswered

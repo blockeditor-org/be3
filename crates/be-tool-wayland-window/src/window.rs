@@ -5,13 +5,25 @@ use wayland_client::protocol::{
     wl_surface,
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::{
+    xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
+};
 
 /// The size it takes when the compositor lets it choose.
 const CHOSEN: (i32, i32) = (320, 240);
 
 /// The evdev code of M, which asks it to be minimized.
 const KEY_M: u32 = 50;
+
+/// The evdev code of P, which opens its popup.
+const KEY_P: u32 = 25;
+
+/// Its popup's size, which it opens 10 pixels above its own bottom edge, 20 in from its left:
+/// most of it reaches past the window.
+const POPUP: (i32, i32) = (120, 80);
+
+/// Its popup's color: a yellow.
+const POPUP_COLOR: [u8; 4] = [0x30, 0xd0, 0xe0, 0xff];
 
 /// Its app id, which names it in the desktop's windows bar.
 const APP_ID: &str = "be-tool-wayland-window";
@@ -38,6 +50,8 @@ enum Heard {
     Typed,
     /// The keyboard left it after it was typed into.
     Left,
+    /// A pointer pressed its popup.
+    Popped,
 }
 
 impl Heard {
@@ -47,6 +61,7 @@ impl Heard {
             Self::Pressed => PRESSED_COLOR,
             Self::Typed => TYPED_COLOR,
             Self::Left => LEFT_COLOR,
+            Self::Popped => PRESSED_COLOR,
         }
     }
 
@@ -56,6 +71,7 @@ impl Heard {
             Self::Pressed => format!("{APP_ID}.pressed"),
             Self::Typed => format!("{APP_ID}.typed"),
             Self::Left => format!("{APP_ID}.left"),
+            Self::Popped => format!("{APP_ID}.popped"),
         }
     }
 }
@@ -76,6 +92,14 @@ struct State {
     changed: bool,
     /// Whether M asked it to be minimized since it last asked.
     minimize: bool,
+    /// Whether P asked for its popup, which it opens once.
+    popup_asked: bool,
+    /// Its popup's surface and its xdg_surface, once open.
+    popup: Option<(wl_surface::WlSurface, xdg_surface::XdgSurface)>,
+    /// The serial of its popup's configure to acknowledge.
+    popup_serial: Option<u32>,
+    /// The surface the pointer is over.
+    pointer_on: Option<wl_surface::WlSurface>,
     closed: bool,
 }
 
@@ -124,6 +148,27 @@ pub(super) fn run(title: &str) -> Result<(), String> {
         }
         if std::mem::take(&mut state.minimize) {
             toplevel.set_minimized();
+        }
+        if std::mem::take(&mut state.popup_asked)
+            && state.popup.is_none()
+            && let Some((_, height)) = state.size
+        {
+            let popup = compositor.create_surface(&handle, ());
+            let popup_xdg = wm_base.get_xdg_surface(&popup, &handle, Popup);
+            let positioner = wm_base.create_positioner(&handle, ());
+            positioner.set_size(POPUP.0, POPUP.1);
+            positioner.set_anchor_rect(20, height - 10, 1, 1);
+            positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
+            positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+            let _popup = popup_xdg.get_popup(Some(&xdg), &positioner, &handle, ());
+            positioner.destroy();
+            popup.commit();
+            state.popup = Some((popup, popup_xdg));
+        }
+        if let (Some(serial), Some((popup, popup_xdg))) = (state.popup_serial.take(), &state.popup)
+        {
+            popup_xdg.ack_configure(serial);
+            draw(popup, &shm, &handle, POPUP, POPUP_COLOR)?;
         }
         // What it heard says itself in its app id, and in its color unless the configure it
         // took in with it drew that already.
@@ -227,6 +272,27 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for State {
     }
 }
 
+/// Marks its popup's xdg_surface, whose configures are its popup's.
+struct Popup;
+
+impl Dispatch<xdg_surface::XdgSurface, Popup> for State {
+    fn event(
+        state: &mut Self,
+        _: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
+        _: &Popup,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            state.popup_serial = Some(serial);
+        }
+    }
+}
+
+delegate_noop!(State: ignore xdg_popup::XdgPopup);
+delegate_noop!(State: ignore xdg_positioner::XdgPositioner);
+
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
     fn event(
         state: &mut Self,
@@ -278,13 +344,24 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_pointer::Event::Button {
-            state: WEnum::Value(wl_pointer::ButtonState::Pressed),
-            ..
-        } = event
-        {
-            state.heard = Heard::Pressed;
-            state.changed = true;
+        match event {
+            wl_pointer::Event::Enter { surface, .. } => state.pointer_on = Some(surface),
+            wl_pointer::Event::Leave { .. } => state.pointer_on = None,
+            wl_pointer::Event::Button {
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => {
+                let on_popup = state
+                    .popup
+                    .as_ref()
+                    .is_some_and(|(popup, _)| state.pointer_on.as_ref() == Some(popup));
+                state.heard = match on_popup {
+                    true => Heard::Popped,
+                    false => Heard::Pressed,
+                };
+                state.changed = true;
+            }
+            _ => {}
         }
     }
 }
@@ -306,6 +383,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
             } => state.minimize = true,
+            // P opens its popup, reaching past its bottom edge.
+            wl_keyboard::Event::Key {
+                key: KEY_P,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => state.popup_asked = true,
             wl_keyboard::Event::Key {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
