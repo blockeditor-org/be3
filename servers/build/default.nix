@@ -286,6 +286,8 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
+    # journalctl, to follow bb-worker's log for the CPU time of each build's actions.
+    path = [ pkgs.systemd ];
     serviceConfig = {
       ExecStart = "${pkgs.python3}/bin/python3 ${./dashboard/nl-stats.py}";
       Restart = "always";
