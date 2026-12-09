@@ -421,7 +421,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   a sample came. It serves the root what it keeps of the platform
   (`root/platform.rs`): the login session's screen lock in a login session and
   under `--desktop` (`host.lock`: the password goes to PAM, `host.lock-session`
-  locks it, `host.lock-power` does an offered power action), and the displays'
+  locks it, `host.lock-power` does an offered power action; while it is locked
+  only a frame that drew the lock screen, `frame-done.locked`, is shown), and the displays'
   question while display settings wait to be kept (`host.displays`), with
   times on the root's clock. What the root
   copies it puts on the window's clipboard (`Context::requests().copy`), and each paste it

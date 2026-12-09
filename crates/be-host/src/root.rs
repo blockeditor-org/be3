@@ -1182,8 +1182,11 @@ impl RootShell {
         // What the root asked of the block stack the stack's instance serves it all, and the
         // host shows only its own part of the view.
         root.show_core(host_view(&self.core));
+        // While the session is locked, only a frame that drew the lock screen shows: until one
+        // comes, after a lock request or a resume, the window shows nothing new.
+        let held = platform::locked(&self.core) && !done.locked;
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
-        self.platform.serve(&mut self.core, root, time);
+        self.platform.serve(&mut self.core, root, time, done.locked);
         thumbnails::serve_thumbnails(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
@@ -1221,6 +1224,7 @@ impl RootShell {
         self.pastes = done.pastes;
         // be-wasm-root-host fills in what the root left out as its last frame's.
         Some(RootWindow {
+            held,
             ime: match done.ime {
                 be_wasm_root_api::ImeShown::At(area) => Some(area),
                 be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
@@ -1235,6 +1239,9 @@ impl RootShell {
         let Some(root) = &mut self.root else {
             return;
         };
+        if window.held {
+            return;
+        }
         let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
             Ok(ime) => ime,
             Err(why) => return self.stopped(&why),
@@ -1269,6 +1276,8 @@ impl RootShell {
 /// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
 /// host frame's last pass.
 struct RootWindow {
+    /// Whether the frame is held back, as it does not show the lock screen of a locked session.
+    held: bool,
     ime: Option<Vec<u8>>,
     layers: Vec<u8>,
 }

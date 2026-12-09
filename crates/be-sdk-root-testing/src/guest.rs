@@ -1413,6 +1413,7 @@ impl frames::exports::Guest for Root {
                     false => said_tree(request.describe),
                 },
                 host_input,
+                locked: root.lock.borrow().is_some(),
             }
         })
     }

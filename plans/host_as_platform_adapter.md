@@ -317,12 +317,6 @@ Each step lands on its own.
     - `drive paint` places the root's surfaces without their layer's opacity
       (`beui_root_painting::compose`).
 
-22. **The lock under the root.** be-root, be-wasm-root-api, be-host's `src/root/platform.rs`:
-    `frame-done` marks a frame locked, and the host shows nothing new after a resume or a lock
-    request until one comes; the login session's "drawn twice" before a suspend counts such frames,
-    not the root's frames since it was shown the lock. Lock is among the palette's rows while the
-    host can lock, as in the own UI's palette.
-
 23. **The root opens OS windows and offscreen windows.** The root has the host's one window today.
     `be3:root` gains window requests and reports (`WindowRequests`, `WindowReports`): the root opens
     a window per display, floats dock tabs out and lets popups escape their window, and opens

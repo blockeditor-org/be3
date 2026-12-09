@@ -50,6 +50,8 @@ enum Run {
     Core(fn() -> CoreCommand),
     /// Asks the host to do one of its own (`host.ask-host`), the command this makes.
     Host(fn() -> HostCommand),
+    /// Locks the session (`host.lock-session`), as Super+L does.
+    Lock,
 }
 
 /// Quick open while the palette shows it: what is typed, the rows it shows, the editor it was
@@ -286,7 +288,7 @@ impl Root {
     }
 
     /// The host's own rows, after every editor's, as be-host's palette lists its own: switching
-    /// account while a session shows, and its theme.
+    /// account while a session shows, its theme, and locking the screen while the host can.
     fn host_rows(&self) -> Vec<Row> {
         // A session shows once nothing is waited for and one is chosen (`settle_session`).
         let shown = {
@@ -321,6 +323,15 @@ impl Root {
                 Run::Host(|| HostCommand::CycleTheme),
             ),
         ];
+        if self.lockable.get() {
+            rows.push(row(
+                "host.lock",
+                "Lock the screen",
+                beui::icons::ICON_LOCK,
+                true,
+                Run::Lock,
+            ));
+        }
         rows.sort_by_key(|row| row.item.disabled);
         rows
     }
@@ -418,6 +429,7 @@ impl Root {
                         Run::Open(block) => Run::Open(block.clone()),
                         Run::Core(command) => Run::Core(*command),
                         Run::Host(command) => Run::Host(*command),
+                        Run::Lock => Run::Lock,
                     },
                 )),
                 (None, true) => Some(None),
@@ -452,6 +464,7 @@ impl Root {
         match &run {
             Some(Run::Core(command)) => ask_core(command()),
             Some(Run::Host(command)) => ask_host(command()),
+            Some(Run::Lock) => lock_session(),
             _ => {}
         }
         // The block chosen opens as the editor that asked for quick open asked to.

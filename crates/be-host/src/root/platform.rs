@@ -26,11 +26,6 @@ use crate::host_platform::Platform;
 /// What the root was last shown of the platform.
 #[derive(Default)]
 pub(super) struct Shown {
-    /// Whether the root was shown the session locked before its last frame, which therefore
-    /// drew its lock screen: the login session holds back a suspend until it has been drawn
-    /// (`ScreenLock::note_drawn`).
-    #[cfg(target_os = "linux")]
-    locked_shown: bool,
     /// When the host next needs a frame for the lock or the displays, from the last frame: the
     /// core's own repaint requests are not the root's (`RootShell::update`), so these are asked
     /// for here.
@@ -38,14 +33,21 @@ pub(super) struct Shown {
 }
 
 impl Shown {
-    /// After the root's frame at `time` (its frame clock's): does what it asked of the lock and
-    /// the displays, then shows it both as they stand, which its next frame hears.
-    pub(super) fn serve(&mut self, core: &mut Platform, root: &mut Root, time: Duration) {
+    /// After the root's frame at `time` (its frame clock's), which drew its lock screen if
+    /// `locked` (`frame-done.locked`): does what it asked of the lock and the displays, then
+    /// shows it both as they stand, which its next frame hears.
+    pub(super) fn serve(
+        &mut self,
+        core: &mut Platform,
+        root: &mut Root,
+        time: Duration,
+        locked: bool,
+    ) {
         // The host's clock and the root's are the same frame clock from different origins.
         let host_now = be_host_base::host::now();
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
         self.due = None;
-        self.serve_lock(core, root, on_roots);
+        self.serve_lock(core, root, on_roots, locked);
         // The web runs no desktop.
         #[cfg(not(target_arch = "wasm32"))]
         serve_windows(core, root);
@@ -70,6 +72,7 @@ impl Shown {
         core: &mut Platform,
         root: &mut Root,
         on_roots: impl Fn(Duration) -> u64,
+        drawn: bool,
     ) {
         let asked = root.take_lock_asked();
         let unlock = root.take_unlock();
@@ -78,7 +81,8 @@ impl Shown {
             // No lock: `be3:root` shows it unavailable and drops a password, so none came.
             return;
         };
-        lock.note_drawn(self.locked_shown);
+        // A frame that drew the lock screen counts towards the frames a suspend waits for.
+        lock.note_drawn(drawn);
         if asked {
             lock.lock(crate::login_session::Trigger::Root);
         }
@@ -107,7 +111,6 @@ impl Shown {
                 .collect(),
             retry_at: lock.retry_at().map(on_roots),
         };
-        self.locked_shown = shown.locked;
         // A frame as the wait after failed passwords ends, which shows the lock with none; and
         // frames until the lock screen counts as drawn, which a suspend waits for.
         let now = be_host_base::host::now();
@@ -127,10 +130,27 @@ impl Shown {
         _core: &mut Platform,
         root: &mut Root,
         _on_roots: impl Fn(Duration) -> u64,
+        _drawn: bool,
     ) {
         root.take_lock_asked();
         root.take_lock_powers();
         drop(root.take_unlock());
+    }
+}
+
+/// Whether the session is locked, when the host shows only a frame of the root's that drew its
+/// lock screen (`frame-done.locked`), so nothing the lock hides shows after a lock request or a
+/// resume.
+pub(super) fn locked(core: &Platform) -> bool {
+    #[cfg(target_os = "linux")]
+    return core
+        .screen_lock
+        .as_ref()
+        .is_some_and(crate::login_session::ScreenLock::locked);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = core;
+        false
     }
 }
 
