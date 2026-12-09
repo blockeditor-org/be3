@@ -35,7 +35,10 @@
 //!   One asking for the keyboard hands it to the child placed in it, else leaves it with the
 //!   screen of the view it hangs from, which takes it back once it closes; a press closes what
 //!   be-sdk-app-host's `anchored::dismissed_by_press` says (`input-batch.dismissed`), as be-host
-//!   does.
+//!   does. While one that blocks its owner shows (`anchored-placement.blocks-owner`, a menu or a
+//!   modal dialog), every layer placed within the view it hangs from takes no pointer and no
+//!   keyboard from a press, the view's own document shutting presses out itself
+//!   (`Root::blocked`).
 //! - `stack::Stack` is the block stack's instance, spawned with its grants, which the root asks
 //!   `be3:stack`'s calls of.
 //!
@@ -90,7 +93,7 @@ use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
     DropAction, EditorInstanceId, Pos2 as ViewPos2,
     app::EditorEvent,
-    clipboard::{Blocks, ClipBlock, ClipFile, ClipFormat, Files},
+    clipboard::{Blocks, ClipBlock, ClipFormat, StoredFile, StoredFiles},
     shell_types::{DragOver, DragStart},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
@@ -145,6 +148,8 @@ pub struct Embedding {
     /// Files dragged over a window from outside it, carried over the screens under the pointer
     /// until they are dropped or the drag ends (`Embedding::drag_files`).
     files: Option<FilesOver>,
+    /// Files dropped on an editor's view, until its root stored them (`take_dropped`).
+    dropped: Vec<Dropped>,
     /// Where the pointer last was in each window, in its points.
     pointers: Vec<(Option<u64>, Pos2)>,
     /// The anchored views that ask for the keyboard (`anchored-placement.keyboard`), while
@@ -210,6 +215,23 @@ struct FilesOver {
     over: Option<(Over, ViewPos2)>,
 }
 
+/// Files dropped on the view of an app's editor (`Embedding::drag_files`), which its root
+/// stores as parts of the block the editor edits (`Dropped::block`) before the editor hears
+/// them (`Embedding::deliver_dropped`).
+pub struct Dropped {
+    /// The editor's view they were dropped on and where, or none where no editor takes them.
+    over: Option<(Over, ViewPos2)>,
+    pub files: Vec<be_wasm_root_api::input::DroppedFile>,
+}
+
+impl Dropped {
+    /// The editor they were dropped on, with the handle of the app running it.
+    pub fn editor(&self) -> Option<(u64, EditorInstanceId)> {
+        let (over, _) = self.over.as_ref()?;
+        Some((over.app.instance(), over.editor))
+    }
+}
+
 /// Where an assistive technology's action went (`Embedding::act`).
 #[derive(Debug)]
 pub enum Acted {
@@ -253,6 +275,7 @@ impl Embedding {
             windows: Windows::new(compositor),
             carried: None,
             files: None,
+            dropped: Vec::new(),
             pointers: Vec::new(),
             keyed: Vec::new(),
             own_trees: Default::default(),
@@ -461,6 +484,7 @@ impl Embedding {
                 !holding.iter().any(|app| app.follow_held(&event.input))
             });
         }
+        let blocked = self.blocked(window);
         self.dismiss_outside(window, &events);
         let lifted = self.lift();
         // Where the pointer is in each window, which files dragged there are over.
@@ -481,7 +505,10 @@ impl Embedding {
                 _ => None,
             };
             let raw = event.input.clone();
-            let delivered = self.windows.route(window, vec![event]);
+            let mut delivered = self.windows.route(window, vec![event]);
+            delivered.retain(|delivery| {
+                !(points(&delivery.input) && blocked.contains(&delivery.target))
+            });
             let delivered = self.hand_intercepted(window, delivered, modifiers);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
@@ -573,6 +600,54 @@ impl Embedding {
                 }
             })
             .collect()
+    }
+
+    /// The layers in `window` a view an app anchored that blocks its owner
+    /// (`anchored-placement.blocks-owner`, a menu or a modal dialog) keeps the pointer from while
+    /// it shows: every layer placed within the view its chain hangs from, any number of levels
+    /// deep, as be-host's own UI covers that view's children while one is open. The view itself
+    /// still hears presses, which its document shuts out itself, a dimmed sheet's outside press
+    /// closing it; the anchored views take them as ever. Taken before a press closes the view,
+    /// so the press that closes it reaches nothing placed under it either; nor does a press
+    /// there give those layers the keyboard (`Root::drew`).
+    fn blocked(&self, window: Option<u64>) -> Vec<LayerId> {
+        self.blocked_in(self.windows.layers(window))
+    }
+
+    /// `blocked` among the layers `drawn` of one window.
+    fn blocked_in(&self, drawn: &[Layer]) -> Vec<LayerId> {
+        let mut owners = Vec::new();
+        for app in &self.apps {
+            for chain in anchored_chains(app.anchored()) {
+                let blocks = chain.views.iter().any(|view| {
+                    view.placement.blocks_owner
+                        && drawn.iter().any(|layer| layer.id == view.layer.id)
+                });
+                if blocks && let Some(screen) = app.screen_of(chain.editor, chain.parent) {
+                    owners.push(app.layer_id(screen));
+                }
+            }
+        }
+        let mut blocked: Vec<LayerId> = Vec::new();
+        // Each pass takes the layers the last placed: no deeper than there are layers.
+        for _ in 0..drawn.len() {
+            let placed: Vec<LayerId> = drawn
+                .iter()
+                .filter(|layer| {
+                    !blocked.contains(&layer.id)
+                        && !owners.contains(&layer.id)
+                        && layer.input.placer.is_some_and(|placer| {
+                            owners.contains(&placer) || blocked.contains(&placer)
+                        })
+                })
+                .map(|layer| layer.id)
+                .collect();
+            if placed.is_empty() {
+                break;
+            }
+            blocked.extend(placed);
+        }
+        blocked
     }
 
     /// Closes the anchored views a press in `window`'s `events` closes, as be-host does
@@ -841,8 +916,8 @@ impl Embedding {
 
     /// Takes files dragged over `window` from outside it, as the host says
     /// (`input.drag-files`): from when they are over it, the view under the pointer that takes a
-    /// drag hears them as the pointer moves (`follow_files`); dropped, that view hears them with
-    /// what each holds, as a copy; put down or gone, it hears them leave.
+    /// drag hears them as the pointer moves (`follow_files`); dropped, that view hears them as
+    /// a copy once its root stored them (`take_dropped`); put down or gone, it hears them leave.
     pub fn drag_files(&mut self, window: Option<u64>, drag: be_wasm_root_api::input::FileDrag) {
         use be_wasm_root_api::input::FileDrag;
         match drag {
@@ -872,38 +947,46 @@ impl Embedding {
                     self.drag_files(window, FileDrag::Hovered);
                 }
                 self.files_at_pointer(window);
-                let Some(over) = self.files.take().and_then(|files| files.over) else {
-                    return;
-                };
-                let (over, at) = over;
-                let files: Vec<ClipFile> = dropped
-                    .into_iter()
-                    .map(|file| ClipFile {
-                        name: file.name,
-                        data: file.data,
-                    })
-                    .collect();
-                // A drop of nothing that could be read ends the drag where it is.
-                if files.is_empty() {
-                    tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-                    over.app.end_drag(over.editor);
-                    return;
-                }
-                let dropped = DragOver {
-                    view: over.view,
-                    pos: at,
-                    items: vec![ClipFormat::encode(&Files { files })],
-                    action: DropAction::Copy,
-                    dropped: true,
-                };
-                tell_editor(
-                    over.app.instance(),
-                    over.editor,
-                    &EditorEvent::Drag(Some(dropped)),
-                );
-                over.app.end_drag(over.editor);
+                // Dropped where no editor takes them, they are only let go of.
+                let over = self.files.take().and_then(|files| files.over);
+                self.dropped.push(Dropped {
+                    over,
+                    files: dropped,
+                });
             }
         }
+    }
+
+    /// The files dropped on an editor's view since the last call, which the root stores
+    /// (`stack.store-dropped`), then hands the editor (`deliver_dropped`).
+    pub fn take_dropped(&mut self) -> Vec<Dropped> {
+        std::mem::take(&mut self.dropped)
+    }
+
+    /// Hands the editor `dropped` was dropped on the files its root stored, as a copy dropped
+    /// where they were, and ends the drag; a drop of nothing stored ends it where it is.
+    pub fn deliver_dropped(dropped: Dropped, files: Vec<StoredFile>) {
+        let Some((over, at)) = dropped.over else {
+            return;
+        };
+        if files.is_empty() {
+            tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
+            over.app.end_drag(over.editor);
+            return;
+        }
+        let dropped = DragOver {
+            view: over.view,
+            pos: at,
+            items: vec![ClipFormat::encode(&StoredFiles { files })],
+            action: DropAction::Copy,
+            dropped: true,
+        };
+        tell_editor(
+            over.app.instance(),
+            over.editor,
+            &EditorEvent::Drag(Some(dropped)),
+        );
+        over.app.end_drag(over.editor);
     }
 
     /// Files dragged over `window` are over what the pointer is over there, as it last was,
@@ -980,7 +1063,7 @@ impl Embedding {
             let hovering = DragOver {
                 view,
                 pos,
-                items: vec![ClipFormat::encode(&Files { files: Vec::new() })],
+                items: vec![ClipFormat::encode(&StoredFiles { files: Vec::new() })],
                 action: DropAction::Copy,
                 dropped: false,
             };
@@ -1440,6 +1523,16 @@ impl Embedding {
     /// focus; the root's own surfaces are answered what they hear of these.
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let layers = self.encode_with_kept(&mut list);
+        // A press on what a view blocking its owner covers gives it no keyboard, as be-host's own
+        // UI's cover takes presses without moving the focus (`blocked`).
+        for window in &mut list.windows {
+            let blocked = self.blocked_in(&window.layers);
+            for layer in &mut window.layers {
+                if blocked.contains(&layer.id) {
+                    layer.input.focuses = false;
+                }
+            }
+        }
         let mut told = self.windows.drew(list);
         // A press handed to a child that took its placer's frame is replayed once it is drawn
         // at its new size.
@@ -1618,6 +1711,27 @@ fn app_surface(surface: Surface) -> Option<(u64, u32)> {
         }
         Surface::Root(_) | Surface::Host(_) => None,
     }
+}
+
+/// Whether `input` comes of a pointer, a finger or a pen over a layer (its moves, presses,
+/// scrolls and gestures), which a view blocking its owner keeps from it (`Root::blocked`).
+fn points(input: &input::Input) -> bool {
+    use input::Input;
+    matches!(
+        input,
+        Input::PointerMoved(_)
+            | Input::PointerRested(..)
+            | Input::PointerMotion(..)
+            | Input::PointerButton { .. }
+            | Input::ScrollStarted
+            | Input::Scroll(..)
+            | Input::ScrollEnded
+            | Input::Zoom(..)
+            | Input::Touchpad(..)
+            | Input::Touch { .. }
+            | Input::Pen { .. }
+            | Input::Predicted(..)
+    )
 }
 
 /// Whether `input` is a press, of a pointer, a finger or a pen (`Some(false)`), or Escape

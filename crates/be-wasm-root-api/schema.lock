@@ -20,7 +20,9 @@ struct DisplayState
 
 struct DroppedFile
   1 name
-  2 data
+  2 retired data
+  3 id
+  4 size
 
 enum FileDrag
   1 Hovered
@@ -176,6 +178,9 @@ struct HostKeepThumbnailArgs
   8 source
   9 image
 
+struct HostLetGoDroppedArgs
+  1 file
+
 struct HostLifecycleArgs
 
 struct HostLockArgs
@@ -237,6 +242,11 @@ struct HostPushAsksArgs
 struct HostReadDataArgs
   1 instance
   2 path
+
+struct HostReadDroppedArgs
+  1 file
+  2 offset
+  3 length
 
 struct HostSaveFileArgs
   1 instance
@@ -524,6 +534,8 @@ interface host
   68 sync_push
   69 background
   70 opened_links
+  71 read_dropped
+  72 let_go_dropped
 
 interface input
   1 deliver

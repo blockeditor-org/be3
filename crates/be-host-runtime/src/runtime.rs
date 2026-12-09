@@ -34,7 +34,7 @@ use super::{
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
     input::{BlockDrag, DragEvent},
-    instances::{DragKind, Instances, Placement},
+    instances::{Instances, Placement},
     presenter::{
         self, AnchoredBlits, AnchoredDrawing, AnchoredSource, Blit, Piece, PresenterState,
         PresenterStatus, Quad, Shared, ViewDrawing,
@@ -3397,9 +3397,7 @@ pub fn drag_over_view(
                 dropped,
             }
         });
-        let messages = runtime
-            .instances
-            .drag(instance, region, DragKind::Block, event);
+        let messages = runtime.instances.drag(instance, region, event);
         runtime.send_for_frame(messages);
         if was != runtime.instances.dragging(instance, region) {
             mark(app_id);

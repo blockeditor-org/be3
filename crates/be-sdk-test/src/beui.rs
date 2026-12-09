@@ -921,14 +921,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files
-    /// dragged in from outside its window.
+    /// dragged in from outside its window, each stored as a part (`ContentStore::store_dropped`).
     pub fn drag_files(&mut self, position: Pos2, files: &[(&str, &[u8])], dropped: bool) {
-        let files = be_sdk_api::clipboard::Files {
+        let files = be_sdk_api::clipboard::StoredFiles {
             files: files
                 .iter()
-                .map(|(name, data)| be_sdk_api::clipboard::ClipFile {
+                .map(|(name, data)| be_sdk_api::clipboard::StoredFile {
                     name: (*name).to_owned(),
-                    data: data.to_vec(),
+                    size: data.len() as u64,
+                    stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
+                        &self.store.store_dropped(data),
+                    ),
                 })
                 .collect(),
         };

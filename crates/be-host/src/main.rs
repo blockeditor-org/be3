@@ -785,7 +785,7 @@ fn stack_command(stack: &mut StackState, command: UiCommand) {
         UiCommand::RetryAccount => stack.retry_account(),
         UiCommand::ReauthSubmit => stack.begin_reauth_request(),
         UiCommand::ReauthLogOut => stack.reauth_log_out(),
-        UiCommand::ReauthClose => stack.close_reauth(),
+        UiCommand::ReauthClose => stack.choose_account(),
         UiCommand::ReloadOrganizations => stack.reload_organizations(),
         UiCommand::OpenOrganization(id) => {
             stack.open_listed(id);
@@ -964,7 +964,8 @@ impl HostCore {
         platform: host_platform::Platform,
         store: AccountStore,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let stack = StackState::open(store)?;
+        let mut stack = StackState::open(store)?;
+        stack.device_name = be_host_core::root_settings::device_name(device_class()).to_owned();
         let registry = Rc::new(EditorRegistry::new());
         let editors = compositor::OwnedEditors::install(Rc::clone(&registry), stack.client);
         let mut core = Self {
@@ -1257,9 +1258,8 @@ impl HostCore {
     /// The block of the session this device shows, made with what it needs (My files, Unfiled,
     /// this device's profile) if it has not been yet.
     fn ensure_session(&mut self) -> Option<Uuid> {
-        let class = device_class();
-        self.stack
-            .ensure_session(class, be_host_core::root_settings::device_name(class))
+        let name = self.stack.device_name.clone();
+        self.stack.ensure_session(device_class(), &name)
     }
 
     fn ensure_shell(&mut self) -> Option<Uuid> {

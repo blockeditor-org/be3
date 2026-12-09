@@ -2224,7 +2224,7 @@ impl Children {
     }
 
     /// The block the editor `editor` a place shows edits, any number of levels deep.
-    fn block_of(&self, editor: EditorInstanceId) -> Option<[u8; 16]> {
+    pub fn block_of(&self, editor: EditorInstanceId) -> Option<[u8; 16]> {
         self.shown.iter().find_map(|child| {
             if child.hosted().is_some_and(|(_, shown)| shown == editor) {
                 return child.block;

@@ -223,7 +223,19 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its next resume), or else ahead of the next frame, so it routes by the
   layers it drew last; the host does not await the answer, which the root
   gives once it has routed. `Root::drag_files` (`input.drag-files`) hands it
-  files dragged over the window from outside it, in order with that input.
+  files dragged over the window from outside it, in order with that input:
+  a dropped file goes by an id the host keeps it under, never its bytes. The
+  root reads it a chunk at a time (`host.read-dropped`, which the host reads
+  off the frame's thread) into the stack (`stack.store-dropped`), which seals
+  it as a part of the block of the editor it was dropped on, held by that
+  block's open replica; the editor then hears it as a `be3/stored-files` clip
+  (be-sdk's `DroppedFile`) and makes a block of the part (`Blob::stored`).
+  The new block's first write reseals the part under its own key a piece a
+  step of the stack's (`resealed` in be-host-stack's worker, awaiting
+  be-wasm-ops' `guest::next_step`), so no step of the stack's grows with the
+  file. Each leg wakes the next: the host relays what the root asked of it
+  after the frame it asked in, as well as before the next, and answers it
+  once read. be-host's own UI lands no dropped file.
   The stepping is `Core`, shared with the
   browser's half (`web`), where the page may never wait: `Root::load` compiles the root with `WebAssembly.compile` and
   instantiates it on the page, answering its transport itself, and
@@ -724,7 +736,10 @@ last heard (decisions/app_frames_split_into_layout_and_present.md): a
 requests, child placements, docks), then a `PresentCommit` with the painted
 surfaces. The host places and asks the frame's children to draw while the
 parent paints. It reads a frame's placements against the state at that
-frame's serial (`be-sdk-app-host/src/sent.rs`).
+frame's serial (`be-sdk-app-host/src/sent.rs`): a view it anchored was placed against its
+view's anchor space at that serial, so one whose view moved since (a scroll, a pan) is moved as
+far until the app lays it out again (be-sdk-app-host's `anchored::anchor_shift`), by be-host and
+a root alike.
 
 A present commit answers the input sent before its frame was asked for
 (`Pacing::answered`) unless it sets `input-waiting`: be-sdk-beui-platform does when input for a

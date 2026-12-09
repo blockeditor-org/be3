@@ -1971,6 +1971,22 @@ impl ContentStore {
         }
     }
 
+    /// Stores `bytes` as a part, as the host stores a file dropped on an editor
+    /// (`stack.store-dropped`): the editor makes a block of it by that part.
+    pub fn store_dropped(&self, bytes: &[u8]) -> be_block_store::PartRef {
+        let inner = self.0.borrow();
+        let mut writer = inner
+            .vault
+            .part_writer(SEALING)
+            .expect("the store seals parts");
+        writer.write(bytes).expect("the dropped file is written");
+        writer
+            .finish()
+            .expect("the dropped file is sealed")
+            .part()
+            .expect("a dropped file holds a byte")
+    }
+
     pub(crate) fn seed_content(
         &self,
         block: Uuid,

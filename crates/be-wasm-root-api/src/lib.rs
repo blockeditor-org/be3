@@ -659,6 +659,13 @@ pub mod host {
         /// for no `path`, else the file `path` among its files, or why not. An instance the host
         /// runs no app in is refused.
         async fn read_data(instance: u64, path: Option<String>) -> Result<Vec<u8>, String>;
+        /// Reads up to `length` bytes from `offset` of the file `file` dropped on the host's
+        /// window (`input.drag-files`), off the host's frame thread: fewer only at its end, or
+        /// why not (it is gone, or no longer readable).
+        async fn read_dropped(file: u64, offset: u64, length: u32) -> Result<Vec<u8>, String>;
+        /// Lets go of the file `file` dropped on the host's window, which the root reads no
+        /// more. It answers at once.
+        async fn let_go_dropped(file: u64);
         /// Turns this device's notifications on or off for an editor in the root's `instance`,
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
@@ -850,18 +857,21 @@ pub mod host {
 pub mod input {
     use be_wasm_schema::Schema;
 
-    /// A file the host read that was dropped on its window from outside it.
+    /// A file dropped on the host's window from outside it, which the host keeps where it is
+    /// and reads by range as the root asks (`host.read-dropped`), by `id`, until the root lets
+    /// it go (`host.let-go-dropped`). `size` is how many bytes it holds.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DroppedFile {
+        pub id: u64,
         pub name: String,
-        pub data: Vec<u8>,
+        pub size: u64,
     }
 
     /// Files dragged over the host's window from outside it (from a file
     /// manager), as the platform said: over the window, at the pointer its
     /// input moves (`hovered`); put down or gone from it (`cancelled`); or
-    /// dropped at the pointer, with what each file holds (`dropped`). The host
+    /// dropped at the pointer, each file by its id (`dropped`). The host
     /// calls it in order with `deliver`, the input before it delivered first.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]

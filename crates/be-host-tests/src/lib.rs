@@ -419,6 +419,7 @@ impl HostTest {
         self.steps.push(line(words));
         match answered {
             Ok(Reply::Text(text)) => text,
+            Ok(Reply::Error(error)) => self.fail(&error),
             Ok(_) => self.fail(&format!(
                 "{} answered with something other than text",
                 words[0]
@@ -748,6 +749,14 @@ impl HostTest {
             self.started.elapsed().as_secs_f32(),
             self.steps.len()
         );
+    }
+
+    /// Sends `words`, which stop the host, as a press that closes it does: what it answers, if
+    /// it answers before it exits, is not waited on. Then as `stops`.
+    pub fn stops_after(mut self, words: &[&str]) -> String {
+        let _ = self.driven().request(words);
+        self.steps.push(line(words));
+        self.stops()
     }
 
     /// Waits for the host to exit on its own, as it does once its root stopped, and answers

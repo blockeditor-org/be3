@@ -47,10 +47,12 @@ use be_sdk_api::shell_types::DragStart;
 use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
+    anchored,
     calls::{AppCall, Heard, Outbound},
     holds::Held,
     pacing::{Ask, Asking, FRAME_TIMEOUT, Pacing},
     run::{Run, Telling},
+    sent::Sent,
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
@@ -205,6 +207,15 @@ struct State {
     pass: u64,
     /// What each screen showed when the app last painted it.
     painted: HashMap<ScreenId, ScreenPlacement>,
+    /// The anchor space each screen was asked with, with the raster it was laid out at, by the
+    /// `configure` serial that went with it, as be-host keeps them: a view the app anchored is
+    /// moved by how far its view's space moved since the layout that placed it
+    /// (be-sdk-app-host's `anchored::anchor_shift`).
+    spaces: HashMap<ScreenId, Sent<Option<(be_sdk_api::AnchorSpace, f32)>>>,
+    /// The serial of the last `configure` sent, and of the one the app's last layout commit
+    /// answered.
+    configured: u64,
+    laid_serial: u64,
     /// The number of each laid-out screen's latest present, which names each picture of a
     /// preview anew (`Embedded::presented`), drawn from `present_serial`.
     presents: HashMap<ScreenId, u64>,
@@ -714,6 +725,9 @@ impl Embedded {
             now,
             pass: 0,
             painted: HashMap::default(),
+            spaces: HashMap::default(),
+            configured: 0,
+            laid_serial: 0,
             presents: HashMap::default(),
             present_serial: 0,
             loading: HashSet::default(),
@@ -1217,20 +1231,38 @@ impl Embedded {
         anchored
             .into_iter()
             .filter_map(|(screen, hanging)| {
-                let placement = &hanging.placement;
                 let painted = state.painted.get(screen)?;
                 let raster = raster(painted);
                 let points = 1.0 / raster;
-                let size = placement.rect.size();
-                // Within the bounds of the view it hangs from, as that view's space says.
-                let owner = hung_from(painted, placement);
-                let bounds = state
-                    .run
-                    .screens
-                    .iter()
-                    .find(|request| (request.instance, request.view) == (painted.instance, owner))
+                // Within the bounds of the view it hangs from, as that view's space says, and
+                // moved as far as that space moved since the layout that placed it.
+                let owner = hung_from(painted, &hanging.placement);
+                let asked =
+                    state.run.screens.iter().find(|request| {
+                        (request.instance, request.view) == (painted.instance, owner)
+                    });
+                let bounds = asked
                     .and_then(|request| request.anchor_space)
                     .map(|space| space.bounds);
+                let shift = asked
+                    .and_then(|request| {
+                        let now = request.anchor_space?;
+                        let laid = state
+                            .spaces
+                            .get(&request.screen)
+                            .and_then(|spaces| spaces.at(state.laid_serial))
+                            .copied()
+                            .flatten();
+                        Some(anchored::anchor_shift(now, laid, request.metrics.raster).0)
+                    })
+                    .map_or(Vec2::ZERO, |shift| {
+                        anchored::shifted(&hanging.placement, shift)
+                    });
+                let mut placement = hanging.placement.clone();
+                placement.rect = placement.rect.translate(shift);
+                placement.trigger = placement.trigger.map(|rect| rect.translate(shift));
+                let placement = &placement;
+                let size = placement.rect.size();
                 let request = ScreenRequest {
                     screen: *screen,
                     instance: painted.instance,
@@ -2019,8 +2051,23 @@ impl State {
         if self.run.screens == screens {
             return;
         }
+        self.configured += 1;
+        let serial = self.configured;
+        for screen in &screens {
+            self.spaces.entry(screen.screen).or_default().push(
+                serial,
+                screen
+                    .anchor_space
+                    .map(|space| (space, screen.metrics.raster)),
+            );
+        }
+        self.spaces
+            .retain(|screen, _| screens.iter().any(|asked| asked.screen == *screen));
         self.run.screens.clone_from(&screens);
-        let send = self.run.queue([AppCall::Screens(screens).into()]);
+        let send = self.run.queue([
+            AppCall::Screens(screens).into(),
+            AppCall::Configure(serial).into(),
+        ]);
         self.run.pacing.need();
         self.wire.send(send);
         self.flush();
@@ -2316,6 +2363,10 @@ impl State {
                 });
                 // Children that only move are placed at once; any that come or go wait for the
                 // present that follows, which draws the holes they fill.
+                self.laid_serial = self.laid_serial.max(commit.serial);
+                for spaces in self.spaces.values_mut() {
+                    spaces.confirm(self.laid_serial);
+                }
                 let placed = &self.placed;
                 self.run
                     .holds

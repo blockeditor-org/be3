@@ -82,6 +82,9 @@ pub enum StackEvent {
 pub struct StackState {
     /// What it asked of the host that the host has not done yet (be-host's `HostCore::hear_stack`).
     pub events: Vec<StackEvent>,
+    /// The name its host gives this device ("Desktop", "Phone", or "Browser" on the web), which
+    /// its session and a pairing request it sends another device take.
+    pub device_name: String,
     /// The organizations each saved account last listed (`host_files`).
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
@@ -260,6 +263,7 @@ impl StackState {
         });
         Ok(Self {
             events: Vec::new(),
+            device_name: be_block::DeviceClass::Desktop.name().to_owned(),
             resumed: false,
             marked_clean: signed_in.then_some(false),
             dev_workspace: false,
@@ -399,6 +403,7 @@ impl StackState {
             self.server_url.clone(),
             self.account.token.clone(),
             self.account.id,
+            self.device_name.clone(),
             Self::paired(),
         );
     }
@@ -1259,14 +1264,6 @@ impl StackState {
         self.forget_account(account);
     }
 
-    pub fn close_reauth(&mut self) {
-        self.reauth = None;
-        self.signed_in = false;
-        if let Err(error) = self.store.clear_active_account() {
-            self.book.error = Some(error.to_string());
-        }
-        self.marked_clean = None;
-    }
     pub fn account_by_key(&self, key: &str) -> Option<Account> {
         self.book.by_key(key)
     }
