@@ -223,12 +223,14 @@ fn HostMenu(
             glyph=ICON_ARROW_LEFT_RIGHT
             on_click={move || pick(UiCommand::SwitchOrganization)}
         />
-        <MenuItem
-            @test_id={"host.menu.recovery-phrase".to_owned()}
-            label="New recovery phrase"
-            glyph=ICON_KEY
-            on_click={move || pick(UiCommand::NewRecoveryPhrase)}
-        />
+        <Show value={served}>
+            <MenuItem
+                @test_id={"host.menu.recovery-phrase".to_owned()}
+                label="New recovery phrase"
+                glyph=ICON_KEY
+                on_click={move || pick(UiCommand::NewRecoveryPhrase)}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.accounts".to_owned()}
             label="Manage accounts"

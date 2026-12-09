@@ -46,6 +46,7 @@ mod a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on;
 mod a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size;
 mod a_new_folder_is_named_in_the_files_and_opens_no_tab;
 mod a_new_image_asks_for_its_file_in_the_image_editors_own_dialog;
+mod a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair;
 mod a_new_text_block_opens_in_a_tab_beside_the_files;
 mod a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects;
 mod a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it;
@@ -504,4 +505,3 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
-mod a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair;

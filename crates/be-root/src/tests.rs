@@ -12,8 +12,8 @@ mod a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
 mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
-mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
+mod a_root_shows_its_hosts_lock_screen;
 
 /// be-root, linked against the base and beui libraries.
 const BE_ROOT: &[u8] = include_bytes!(env!("BE_ROOT_WASM"));
@@ -80,23 +80,20 @@ fn offered() -> Vec<Option<Entry>> {
             rows.push(None);
         }
         rows.extend(view.stack.hosting.iter().chain(&view.hosting).map(|_| None));
-        rows.extend([Some(Entry::Contacts), Some(Entry::ShareLink)]);
+        if !view.stack.local {
+            rows.extend([Some(Entry::Contacts), Some(Entry::ShareLink)]);
+        }
         if view.stack.company {
             rows.push(Some(Entry::Invite));
         }
         if view.stack.administrator {
             rows.extend([Some(Entry::Members), Some(Entry::Invitations)]);
         }
-        rows.extend(
-            [
-                Entry::Agents,
-                Entry::Sessions,
-                Entry::SwitchOrganization,
-                Entry::NewRecoveryPhrase,
-                Entry::ManageAccounts,
-            ]
-            .map(Some),
-        );
+        rows.extend([Entry::Agents, Entry::Sessions, Entry::SwitchOrganization].map(Some));
+        if !view.stack.local {
+            rows.push(Some(Entry::NewRecoveryPhrase));
+        }
+        rows.push(Some(Entry::ManageAccounts));
         // The host's panels, as `HostPanel::ALL` lists them, which the session's editor shows.
         rows.extend(be_sdk_api::HostPanel::ALL.map(|_| None));
         rows
