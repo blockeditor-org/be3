@@ -12,70 +12,30 @@ use be_sdk_api::shell_types::ClipOffer;
 use be_sdk_app_host::wire::Service;
 use uuid::Uuid;
 
-use super::{Instances, OpenRequest};
-use crate::{EditorAction, events::InstanceEvent};
+use super::Instances;
 
 /// What the serving code asks of be-host-runtime (`ServingHost`).
 #[derive(Default)]
 pub struct Outside;
 
 impl ServingHost for Outside {
-    fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent) {
-        let event = match event {
-            ServedEvent::OpenBlock(request) => {
-                InstanceEvent::Action(EditorAction::OpenBlock(OpenRequest {
-                    id: Uuid::from_bytes(request.block_id),
-                    block_type: Uuid::from_bytes(request.block_type),
-                    via: request.via.map(Uuid::from_bytes),
-                    editor: request.editor.map(Uuid::from_bytes),
-                    at: request.at,
-                }))
+    /// What an instance did is for owners in the host to act on, and a headless runtime has
+    /// none: only a dock that shows the instance takes its details and menus.
+    fn emit(&self, _app_id: &str, instance: EditorInstanceId, event: ServedEvent) {
+        match event {
+            ServedEvent::Details => {
+                crate::docks::details(instance);
             }
-            ServedEvent::Command { block, command } => {
-                InstanceEvent::Action(EditorAction::Command { id: block, command })
-            }
-            ServedEvent::ArtifactWatch(blocks) => InstanceEvent::ArtifactWatch(blocks),
-            // A dock that shows the instance shows its details itself.
-            ServedEvent::Details if crate::docks::details(instance) => return,
-            ServedEvent::Details => InstanceEvent::Details,
-            ServedEvent::Menu { view, items } => {
-                crate::docks::set_menu(instance, view, items);
-                return;
-            }
-            ServedEvent::Leaving => InstanceEvent::Leaving,
-            ServedEvent::ViewChange(change) => InstanceEvent::ViewChange(change),
-            ServedEvent::Focused(focus) => InstanceEvent::Focused(focus),
-            ServedEvent::ChildDismissed(child) => InstanceEvent::ChildDismissed(child),
-            ServedEvent::ChildClosed(child) => InstanceEvent::ChildClosed(child),
-            ServedEvent::ChildCommitted(commit) => InstanceEvent::ChildCommitted(commit),
-            ServedEvent::Closed => InstanceEvent::Closed,
-            ServedEvent::KeyboardWithdrawn => InstanceEvent::KeyboardAsked(None),
-            ServedEvent::Created(created) => InstanceEvent::Created(created),
-            ServedEvent::ArtifactOutcome(outcome) => InstanceEvent::ArtifactOutcome(outcome),
-            ServedEvent::Rendered { request, body } => InstanceEvent::Rendered { request, body },
-            ServedEvent::BlockDrag {
-                block_id,
-                block_type,
-            } => InstanceEvent::BlockDrag(crate::BlockDrag {
-                block_id,
-                block_type,
-            }),
-        };
-        crate::events::emit(app_id, instance, event);
+            ServedEvent::Menu { view, items } => crate::docks::set_menu(instance, view, items),
+            _ => {}
+        }
     }
 
-    fn copy(&self, app_id: &str, instance: EditorInstanceId, clip: ClipOffer) {
-        host::copy(host::CopiedClip {
-            app_id: app_id.to_owned(),
-            instance,
-            serial: clip.serial,
-            items: clip.items,
-        });
-    }
+    /// A headless runtime has no clipboard: what its apps copy goes nowhere, and they paste
+    /// nothing.
+    fn copy(&self, _: &str, _: EditorInstanceId, _: ClipOffer) {}
 
-    fn paste(&self, app_id: &str, instance: EditorInstanceId) {
-        host::request_paste(app_id, instance);
-    }
+    fn paste(&self, _: &str, _: EditorInstanceId) {}
 
     fn report_failure(&self, message: String) {
         be_host_base::notices::report(message);
@@ -140,8 +100,9 @@ impl ServingHost for Outside {
         super::page_origin()
     }
 
+    /// A headless runtime draws no palette: its editors draw their own.
     fn host_draws_palette(&self) -> bool {
-        crate::host_draws_palette()
+        false
     }
 
     fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere {

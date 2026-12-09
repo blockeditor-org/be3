@@ -158,7 +158,7 @@ impl Platform {
         // V8's code cache is the process's: only its own be-host keeps it, not one a test runs
         // beside it (`be_host_base::shell`).
         if be_host_base::shell::current() == be_host_base::shell::PROCESS {
-            be_host_runtime::cache_code_in(data_dir.join("code-cache"));
+            be_wasm_host::cache_code_in(data_dir.join("code-cache"));
         }
         let mut platform = Self::new(HostStateStore::open(
             data_dir.join(host_state::HOST_STATE_FILE),
@@ -176,18 +176,17 @@ impl Platform {
         desk().deliver(self);
     }
 
-    /// Begins a frame of the host: what the host's own apps and the platform's letters (logind's,
-    /// a later be-host's) brought since the last, and the desktop's notifications and tray.
+    /// Begins a frame of the host: what the platform's letters (logind's, a later be-host's)
+    /// brought since the last, and the desktop's notifications and tray.
     pub(crate) fn begin_frame(&mut self) {
         be_host_base::performance::begin_frame();
-        be_host_runtime::poll();
         self.deliver_letters();
         #[cfg(target_os = "linux")]
         self.run_notifications();
     }
 
     /// Ends a frame of the host: the desktop's programs and windows, the power, media and wifi
-    /// asked for and the input remapper, and what the host's own apps were sent.
+    /// asked for and the input remapper.
     pub(crate) fn end_frame(&mut self) {
         self.programs.frame();
         #[cfg(not(target_arch = "wasm32"))]
@@ -199,7 +198,6 @@ impl Platform {
             self.take_power_request();
             be_host_desktop::remap::frame(&self.host_state);
         }
-        be_host_runtime::flush();
         be_host_base::performance::end_frame();
     }
 
@@ -232,7 +230,7 @@ impl Platform {
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn run_as_desktop(&mut self) {
         self.desktop = true;
-        be_host_runtime::run_as_desktop(true);
+        be_host_blocks::published::run_as_desktop(true);
         be_host_base::watches::publish::<be_sdk_api::DesktopBarWatch>(&true);
         #[cfg(windows)]
         be_host_base::watches::publish::<be_sdk_api::SuperKeptWatch>(&true);

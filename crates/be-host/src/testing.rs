@@ -135,7 +135,7 @@ fn start(
         );
     }
     // A test process starts the same apps host after host: each compiles once.
-    be_host_runtime::keep_compiled();
+    be_wasm_host::keep_compiled();
     // Its memory is never short unless the test says (`press_memory`): the machine's would
     // stop idle apps by how busy it is.
     press_memory(Some(false));

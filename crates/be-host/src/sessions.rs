@@ -78,7 +78,7 @@ pub async fn serve(listening: &str) -> Result<(), Box<dyn Error>> {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             std::process::exit(0);
         })?;
-    be_host_runtime::keep_compiled();
+    be_wasm_host::keep_compiled();
     let mut set: Vec<String> = Vec::new();
     for stream in listener.incoming() {
         let mut stream = stream?;
@@ -181,6 +181,6 @@ const SESSION_STACK: usize = 8 << 20;
 /// by thread (a session runs on a thread of its own), or the same for every session.
 fn forget_last_session() {
     be_host_base::notices::clear();
-    be_host_runtime::run_as_desktop(false);
+    be_host_blocks::published::run_as_desktop(false);
     be_host_blocks::cuts::record([]);
 }

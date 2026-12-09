@@ -1,6 +1,10 @@
+//! The canvases a root's frame shows in on the web (`?root=APP`, `page`): one for each layer of
+//! the frame's layer list, in `#layers` above the host's canvas, placed by CSS
+//! (`canvas_style`).
+
 use be_lib_stable_hash::HashMap;
 
-use be_lib_layers::LayerId;
+use be_lib_layers::{Layer, LayerId};
 use wasm_bindgen::JsCast;
 
 /// Where every canvas goes: `#layers`, above the host's canvas.
@@ -14,8 +18,8 @@ pub struct CanvasPlacement<S> {
     pub style: String,
 }
 
-/// Whoever draws into the canvases a set of `Canvases` shows: be-host's root page (`?root=`),
-/// which draws the root's own surfaces, and its apps' workers.
+/// Whoever draws into the canvases a set of `Canvases` shows: the root's page (`?root=`), which
+/// draws the root's own surfaces, and its apps' workers.
 pub trait DrawsCanvases {
     /// What a canvas shows, as its placements name it.
     type Surface: Copy + PartialEq;
@@ -55,6 +59,46 @@ pub fn offscreen(canvas: &web_sys::HtmlCanvasElement) -> Result<web_sys::Offscre
         .map_err(|_| "a canvas could not be handed to whoever draws it".to_owned())
 }
 
+/// The CSS that places a screen's canvas for `layer`, at `scale` CSS pixels per point, `order`
+/// its place among the canvases it stacks with. It never sizes the canvas: the element keeps its
+/// natural size, which is the backing store its worker last showed, and the matrix maps one of
+/// its pixels as the layer's transform does, with the layer's clip in its own pixels. So the
+/// browser never scales a canvas into a box of another size, even when the worker shows a
+/// texture of a new size before the host hears of it: until then that texture still shows at its
+/// own size, from the same corner.
+pub fn canvas_style(layer: &Layer, scale: f32, order: usize) -> Option<String> {
+    let transform = layer.transform;
+    let (per_x, per_y) = (transform.across() * scale, transform.down() * scale);
+    let origin = transform.origin();
+    if per_x.length() <= f32::EPSILON || per_y.length() <= f32::EPSILON {
+        return None;
+    }
+    let radius = layer.corner_radius * scale / per_x.length();
+    let [top_left, top_right, bottom_right, bottom_left] = layer
+        .rounded()
+        .map(|rounded| if rounded { radius } else { 0.0 });
+    let clip = layer.clip;
+    Some(format!(
+        "transform:matrix({},{},{},{},{},{});\
+         clip-path:xywh({}px {}px {}px {}px round {}px {}px {}px {}px);opacity:{};z-index:{order}",
+        per_x.x,
+        per_x.y,
+        per_y.x,
+        per_y.y,
+        origin.x * scale,
+        origin.y * scale,
+        clip.min.x,
+        clip.min.y,
+        clip.width(),
+        clip.height(),
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+        layer.opacity,
+    ))
+}
+
 struct Shown<S> {
     id: u32,
     element: web_sys::HtmlCanvasElement,
@@ -62,7 +106,7 @@ struct Shown<S> {
     style: String,
 }
 
-/// The canvases the root's frame shows in, on be-host's root page (`?root=`). A canvas keeps
+/// The canvases the root's frame shows in, on the root's page (`?root=`). A canvas keeps
 /// what was last drawn into it, so a canvas whose layer leaves the list moves to a new layer
 /// showing the same surface (a view mounted anew), and one whose surface is still retained (a
 /// surface its app has not let go of) stays on the page, hidden, until a layer shows that surface
@@ -188,7 +232,10 @@ fn update<S: Copy>(mut shown: Shown<S>, placement: CanvasPlacement<S>) -> Shown<
     shown
 }
 
-fn create<D: DrawsCanvases>(drawer: &D, surface: D::Surface) -> Result<Shown<D::Surface>, String> {
+fn create<D: DrawsCanvases>(
+    drawer: &D,
+    surface: D::Surface,
+) -> Result<Shown<D::Surface>, String> {
     thread_local! {
         static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }

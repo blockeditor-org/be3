@@ -8,7 +8,9 @@ license.workspace = true
 [dependencies]
 be-block-client = { path = "../be-block-client" }
 be-host-base = { path = "../be-host-base" }
-be-host-runtime = { path = "../be-host-runtime" }
+# be-host's root start (`be_host::start_root`), and its root path run in process on the seams
+# in tests (be_host::testing).
+be-host = { path = "../be-host" }
 be-host-server = { path = "../be-host-server" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sim = { path = "../be-sim" }
@@ -20,8 +22,6 @@ uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }
 
 [dev-dependencies]
-# be-host's root path, run in process on the seams (be_host::testing).
-be-host = { path = "../be-host" }
 beui = { path = "../beui" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-host-stack = { path = "../be-host-stack" }
