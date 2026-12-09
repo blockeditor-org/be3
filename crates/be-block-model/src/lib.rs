@@ -557,6 +557,12 @@ impl<R: Model> Document<R> {
         self.to_parts().store(&self.saved)
     }
 
+    /// A save of `vault_parts` wrote its parts as `parts` say: the next hands those unchanged
+    /// back as they were saved, so it seals and sends only what changed since.
+    pub fn saved(&mut self, parts: &[be_block_store::SavedPart]) {
+        self.saved = std::sync::Arc::new(parts::saved_as(parts, &self.saved));
+    }
+
     /// Loads a saved document, keeping what its parts were saved as for
     /// `vault_parts`.
     pub fn from_stored(stored: &be_block_store::Stored) -> Result<Self, Malformed> {

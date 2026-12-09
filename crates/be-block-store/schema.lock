@@ -16,3 +16,16 @@ enum PartRef
   1 Chunk
   2 Chunks
   3 Node
+
+enum SavedPart
+  1 Bytes
+  2 Node
+  3 Reused
+
+struct SavedPart#Bytes
+  1 hash
+  2 part
+
+struct SavedPart#Node
+  1 part
+  2 parts

@@ -147,8 +147,13 @@ pub trait Gate: Send + Sync {
     /// On its thread: waits until the step it is about to run may run.
     fn enter(&self);
     /// On its thread: the step ran and what it produced was sent, which started calls of
-    /// `started`, in order, in frames of `sent` bytes in all.
-    fn left(&self, started: &[be_wasm_ops::MethodId], sent: usize);
+    /// `started`, in order, in frames of `sent` bytes by the method of the call each started
+    /// or answered (none for one it could not tell).
+    fn left(
+        &self,
+        started: &[be_wasm_ops::MethodId],
+        sent: &[(Option<be_wasm_ops::MethodId>, usize)],
+    );
     /// On the spawner's side: whether what one more step produced may be taken now.
     fn take(&self) -> bool;
     /// As `take`, waiting up to `timeout` for a release.
@@ -363,7 +368,7 @@ pub fn spawn<R: Runnable + 'static>(
                 failing();
                 // The step it panicked in ended with the failure sent.
                 if let Some(gate) = &closing {
-                    gate.left(&[], 0);
+                    gate.left(&[], &[]);
                 }
             }
             if let Some(gate) = closing {
@@ -410,15 +415,32 @@ fn run<R: Runnable>(
             gate.enter();
         }
     };
+    // Under a pacer, the method of each call made to the guest that is still open, by its op,
+    // which the bytes of its answers count under.
+    let calls: RefCell<std::collections::HashMap<be_wasm_ops::OpId, be_wasm_ops::MethodId>> =
+        RefCell::default();
     let report = |event: Event<R::Presented>, woken: bool| {
         let quiet = event.quiet(woken);
-        // Under a pacer, the bytes the step sent, which a test counts.
-        let bytes: usize = match (&gate, &event) {
-            (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
-                produced.outbound.iter().map(Vec::len).sum()
+        // Under a pacer, the bytes the step sent by the method of the call each frame starts or
+        // answers (none for one it cannot tell), which a test counts.
+        let mut bytes: Vec<(Option<be_wasm_ops::MethodId>, usize)> = Vec::new();
+        if let (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) =
+            (&gate, &event)
+        {
+            let mut calls = calls.borrow_mut();
+            for frame in &produced.outbound {
+                let method = match be_wasm_ops::FrameHead::of_start(frame) {
+                    Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
+                    Ok(be_wasm_ops::FrameHead::Yield { op }) => calls.get(&op).copied(),
+                    Ok(be_wasm_ops::FrameHead::Complete { op }) => calls.remove(&op),
+                    _ => None,
+                };
+                match bytes.iter_mut().find(|(of, _)| *of == method) {
+                    Some((_, sent)) => *sent += frame.len(),
+                    None => bytes.push((method, frame.len())),
+                }
             }
-            _ => 0,
-        };
+        }
         // Under a pacer, the calls the step started, which it may hold back by method.
         let started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
             (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
@@ -435,7 +457,7 @@ fn run<R: Runnable>(
         };
         let sent = reports.send(event).is_ok();
         if let Some(gate) = &gate {
-            gate.left(&started, bytes);
+            gate.left(&started, &bytes);
         }
         crate::bell::ring();
         // Under a pacer, the pacer wakes the spawner as it releases what the step produced, at
@@ -476,7 +498,19 @@ fn run<R: Runnable>(
         }
         enter();
         let event = match order {
-            Order::Spawner(frames) => guest.step(frames).map(Event::Stepped),
+            Order::Spawner(frames) => {
+                if gate.is_some() {
+                    let mut calls = calls.borrow_mut();
+                    for frame in &frames {
+                        if let Ok(be_wasm_ops::FrameHead::Start { op, method, .. }) =
+                            be_wasm_ops::FrameHead::of_start(frame)
+                        {
+                            calls.insert(op, method);
+                        }
+                    }
+                }
+                guest.step(frames).map(Event::Stepped)
+            }
             Order::Host => guest.step(Vec::new()).map(Event::Ran),
             Order::Stop => unreachable!("a stop ends the loop before its step"),
         }

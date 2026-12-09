@@ -95,6 +95,13 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Part::from(self.encode())
     }
 
+    /// A save of `parts` wrote them as `saved` says, in the tree's pre-order
+    /// (`Part::saved_as`): content that hands back unchanged parts as `Reused` keeps them, as
+    /// `from_stored` does, so its next save sends only what changed since.
+    fn saved(&mut self, saved: &[be_block_store::SavedPart]) {
+        let _ = saved;
+    }
+
     /// Decodes stored content, keeping the refs of the parts it was saved in for `parts`.
     fn from_stored(stored: &Stored) -> Result<Self, ContentError> {
         Self::decode(&stored.bytes)

@@ -142,6 +142,8 @@ pub(crate) enum HeadEvent {
         head: CommitId,
         /// False for a commit kept on this device, which the server lacks until `drained`.
         held: bool,
+        /// What the content was saved as (`Publication::saved`).
+        saved: Vec<be_block_store::SavedPart>,
     },
     Rejected {
         token: Token,

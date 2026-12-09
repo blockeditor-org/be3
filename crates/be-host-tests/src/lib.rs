@@ -511,9 +511,10 @@ impl HostTest {
         self.run(&["type", text])
     }
 
-    /// How many bytes each guest of a host in process sent so far, by name: what crosses from
-    /// the apps and the block stack to the host as the test does something.
-    pub fn sent(&self) -> std::collections::BTreeMap<String, u64> {
+    /// How many bytes each guest of a host in process sent so far, by its name and the method
+    /// of the call each frame started or answered (`be_sim::Rounds::sent`): what crosses from
+    /// the apps, the type modules and the block stack to the host as the test does something.
+    pub fn sent(&self) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
         match self.driven() {
             Host::InProcess(host) => host.sent(),
             Host::Process(_) => self.fail("only a host in process counts what its guests send"),

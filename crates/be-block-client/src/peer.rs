@@ -16,7 +16,8 @@ use be_block_protocol::{
     OrganizationKind, OrganizationRole, PublishOutcome, ReferenceChange, ServerAccount, WrappedBy,
 };
 use be_block_store::{
-    ChunkerConfig, Hash, Keyring, Manifest, ObjectStore, Part, StoreError, Stored, Vault,
+    ChunkerConfig, Hash, Keyring, LoadedPart, Manifest, ObjectStore, Part, StoreError, Stored,
+    Vault,
 };
 use uuid::Uuid;
 
@@ -2184,6 +2185,13 @@ impl<S: ObjectStore> Peer<S> {
         self.fetch_range(manifest, 0, u64::MAX).await?;
         self.retrying(|| Ok(self.commits.vault().read(manifest)?))
             .await
+    }
+
+    /// The tree of parts a commit this device holds was saved in, without its bytes: what a
+    /// save just made reads its parts as (`Part::saved_as`).
+    pub fn outline_of(&self, commit: CommitId) -> Result<Option<LoadedPart>, ClientError> {
+        let commit = self.commits.get(commit)?;
+        Ok(self.commits.vault().outline(&commit.manifest)?)
     }
 
     /// The stored form and the parts it was saved in, for `BlockContent::from_stored`.

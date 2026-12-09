@@ -194,8 +194,10 @@ impl InProcess {
         self.link.as_deref()
     }
 
-    /// How many bytes each guest in its world sent so far, by name (`Rounds::sent`).
-    pub(crate) fn sent(&self) -> std::collections::BTreeMap<String, u64> {
+    /// How many bytes each guest in its world sent so far, by name and method (`Rounds::sent`).
+    pub(crate) fn sent(
+        &self,
+    ) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
         self.world.seams.rounds().sent()
     }
 
