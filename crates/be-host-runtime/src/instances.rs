@@ -1198,7 +1198,6 @@ impl Instances {
         self.serving.note_menu_pick(instance)
     }
 
-    }
 
     /// Asks the instance to render representation `format` of its copy
     /// `serial`; an `InstanceEvent::Rendered` with the request answers.
