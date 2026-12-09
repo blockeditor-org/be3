@@ -79,7 +79,7 @@ fn a_long_text_is_found_by_every_part_after_an_edit_reads_one() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Notes"),
-        Some(TextBlock::of(&text).encode()),
+        Some(TextBlock::of(&text).written()),
         false,
     );
     assert!(made(change_child(

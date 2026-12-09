@@ -44,7 +44,7 @@ fn a_search_finds_what_another_device_indexes_while_this_one_is_online() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Note"),
-        Some(TextBlock::of("").encode()),
+        Some(TextBlock::of("").written()),
         false,
     );
     assert!(made(change_child(

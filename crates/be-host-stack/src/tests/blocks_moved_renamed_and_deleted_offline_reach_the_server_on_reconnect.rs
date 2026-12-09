@@ -24,7 +24,7 @@ fn blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect() {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(folder),
         be_block_content::BlockMetadata::named("Inside"),
-        Some(be_type_text::TextBlock::of("inside").encode()),
+        Some(be_type_text::TextBlock::of("inside").written()),
         false,
     );
     written(note, "a note");

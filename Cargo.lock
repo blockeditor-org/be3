@@ -1614,6 +1614,7 @@ dependencies = [
  "be-block-keys",
  "be-block-protocol",
  "be-block-session",
+ "be-block-store",
  "be-block-type-host",
  "be-host-audio",
  "be-host-base",
@@ -1785,6 +1786,7 @@ dependencies = [
  "be-block-input",
  "be-block-keys",
  "be-block-protocol",
+ "be-block-store",
  "be-host-base",
  "be-host-stack",
  "be-host-testing",
@@ -2393,6 +2395,7 @@ version = "0.1.0"
 dependencies = [
  "be-block",
  "be-block-content",
+ "be-block-store",
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-sdk-api",
@@ -2419,6 +2422,7 @@ name = "be-sdk-api"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-block-store",
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-lib-ui-keys",
@@ -2455,6 +2459,7 @@ dependencies = [
  "be-block",
  "be-block-content",
  "be-block-graph",
+ "be-block-store",
  "be-lib-stable-hash",
  "be-sdk",
  "be-sdk-api",

@@ -41,7 +41,7 @@ fn a_block_renamed_in_the_files_is_found_by_its_new_name() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Pantry"),
-        Some(TextBlock::of("apples and pears").encode()),
+        Some(TextBlock::of("apples and pears").written()),
         false,
     );
     assert!(made(change_child(

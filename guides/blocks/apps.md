@@ -79,7 +79,7 @@ database view follows its database and schema). Revision previews and blocks
 still uploading are answered with a host-made `Snapshot` with no session
 state. An exporter reads its source through `OwnedEditor::reading`, an editor
 on a block not its instance's own, and an artifact instance writes what it
-made with `EditorHost::replace_bytes` (guides/apps/editor.md, "Exporting"). `be_sdk_beui` re-exports `be_block`.
+made with `EditorHost::replace_written` (guides/apps/editor.md, "Exporting"). `be_sdk_beui` re-exports `be_block`.
 
 ### Reading a range
 
@@ -304,7 +304,13 @@ block the app already holds in content of its own, so the two stay apart.
 
 **Making a block.** `create-block(block, block-type, parent, defined, content,
 owner-only)` makes one with the id the app picked, so it can use the block
-before the host has seen it; be-sdk sends it, `set-parent` and `define` in the
+before the host has seen it. Its `content`, like `write-content`'s, is
+`be_block_store::WrittenContent`, the bytes of its new parts and its shape in
+pre-order (`BlockContent::written`), so a part the app holds by its ref
+alone, such as a dropped file the host stored (`Blob::stored`), travels as
+that ref and is resealed under the new block's key as the host writes it. An
+open block's replica takes a replacement whole, so the host refuses a
+replacing `write-content` that reuses a part while the block is open; be-sdk sends it, `set-parent` and `define` in the
 order the app made them (`GraphCommand`). The host takes them only when the
 account may edit the block and the parent. `owner-only` makes a block only the
 account reads (guides/settings.md, Owner only).

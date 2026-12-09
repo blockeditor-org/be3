@@ -17,7 +17,7 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Plans"),
-        Some(be_type_text::TextBlock::of("Lunch?").encode()),
+        Some(be_type_text::TextBlock::of("Lunch?").written()),
         false,
     );
     flush();

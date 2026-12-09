@@ -21,7 +21,7 @@ use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::SessionTag;
 use be_sdk_type_api::TypeInfo;
 use be_sdk_type_api::Written;
-use be_sdk_type_api::WrittenPart;
+use be_block_store::WrittenPart;
 use be_sdk_type_api::host::embed::Call;
 use be_sdk_type_api::ops::Backlog;
 use be_sdk_type_api::ops::Connection;

@@ -51,7 +51,7 @@ fn revision_history_editors_cannot_mutate_any_block() {
                 reply: reply(next_op()),
                 block: target.into_bytes(),
                 content_type: CounterContent::CONTENT_TYPE.into_bytes(),
-                bytes: CounterContent::default().encode(),
+                content: CounterContent::default().written(),
                 replace: true,
             }
         ));

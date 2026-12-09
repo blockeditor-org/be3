@@ -695,7 +695,7 @@ pub struct EditorHost {
 pub struct SeededContent {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub bytes: Vec<u8>,
+    pub content: be_block_store::WrittenContent,
     pub replace: bool,
 }
 
@@ -1829,10 +1829,15 @@ impl EditorHost {
         self.write_content(block, content, true);
     }
 
-    /// Replaces `block`'s content with `bytes`, encoded content of `content_type`, as
-    /// `replace_content` does with content it encodes.
-    pub fn replace_bytes(&self, block: Uuid, content_type: Uuid, bytes: Vec<u8>) {
-        self.seed_bytes(block, content_type, bytes, true);
+    /// Replaces `block`'s content with `content`, written content of `content_type`, as
+    /// `replace_content` does with content it writes.
+    pub fn replace_written(
+        &self,
+        block: Uuid,
+        content_type: Uuid,
+        content: be_block_store::WrittenContent,
+    ) {
+        self.seed_written(block, content_type, content, true);
     }
 
     fn write_content<C: be_block_content::BlockContent>(
@@ -1841,20 +1846,20 @@ impl EditorHost {
         content: &C,
         replace: bool,
     ) {
-        self.seed_bytes(block, C::CONTENT_TYPE, content.encode(), replace);
+        self.seed_written(block, C::CONTENT_TYPE, content.written(), replace);
     }
 
-    pub(crate) fn seed_bytes(
+    pub(crate) fn seed_written(
         &self,
         block: Uuid,
         content_type: Uuid,
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
         replace: bool,
     ) {
         self.seeded.borrow_mut().push(SeededContent {
             block,
             content_type,
-            bytes,
+            content,
             replace,
         });
         self.waker.wake();

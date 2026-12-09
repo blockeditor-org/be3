@@ -162,7 +162,7 @@ pub struct Created {
     pub block_type: Uuid,
     pub parent: BlockLocation,
     pub defined: MetadataEntries,
-    pub content: Option<Vec<u8>>,
+    pub content: Option<be_sdk_api::WrittenContent>,
     pub owner_only: bool,
 }
 
@@ -170,7 +170,7 @@ pub struct Created {
 pub struct Written {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub bytes: Vec<u8>,
+    pub content: be_sdk_api::WrittenContent,
     pub replace: bool,
 }
 
@@ -319,7 +319,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             reply,
             block,
             content_type,
-            bytes,
+            content,
             replace,
         } => done(
             reply,
@@ -328,7 +328,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                 Written {
                     block: Uuid::from_bytes(block),
                     content_type: Uuid::from_bytes(content_type),
-                    bytes,
+                    content,
                     replace,
                 },
             ),

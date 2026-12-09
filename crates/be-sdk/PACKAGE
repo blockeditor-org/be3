@@ -18,6 +18,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -43,6 +44,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -68,6 +70,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -93,6 +96,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -118,6 +122,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -143,6 +148,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -174,6 +180,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",
@@ -199,6 +206,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-content:be-block-content",
+                "//crates/be-block-store:be-block-store",
                 "//crates/be-block:be-block",
                 "//crates/be-lib-geometry:be-lib-geometry",
                 "//crates/be-lib-stable-hash:be-lib-stable-hash",

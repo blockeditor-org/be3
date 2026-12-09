@@ -49,7 +49,7 @@ fn a_deleted_database_row_is_no_longer_found() {
         DatabaseContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Chores"),
-        Some(database.encode()),
+        Some(database.written()),
         false,
     );
     assert!(made(change_child(
@@ -63,7 +63,7 @@ fn a_deleted_database_row_is_no_longer_found() {
     finds("roof", &[block]);
 
     // The roof's row is gone: its document leaves the index, the plumber's stays.
-    replace(block, DatabaseContent::CONTENT_TYPE, before.encode());
+    replace(block, DatabaseContent::CONTENT_TYPE, before.written());
     flush();
     finds("roof", &[]);
     finds("plumber", &[block]);

@@ -21,7 +21,7 @@ fn a_block_with_a_plain_form_is_read_as_a_named_file() {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         named,
-        Some(be_type_text::TextBlock::of("# Day one\nSand.").encode()),
+        Some(be_type_text::TextBlock::of("# Day one\nSand.").written()),
         false,
     );
     let file = read(notes).expect("a text block reads as a file");
@@ -35,7 +35,7 @@ fn a_block_with_a_plain_form_is_read_as_a_named_file() {
         be_type_image::ImageContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::default(),
-        Some(be_type_image::ImageFile::from_file("beach.jpg", vec![0xff, 0xd8, 0xff]).encode()),
+        Some(be_type_image::ImageFile::from_file("beach.jpg", vec![0xff, 0xd8, 0xff]).written()),
         false,
     );
     let file = read(photo).expect("an image reads as a file");

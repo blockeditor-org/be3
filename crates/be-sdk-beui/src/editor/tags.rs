@@ -43,7 +43,7 @@ impl Editor {
         let content = TagContent::new(&tag);
         let created = self.blocks().create_with(
             <TagContent as be_block_content::BlockContent>::CONTENT_TYPE,
-            Some(be_block_content::BlockContent::encode(&content)),
+            Some(be_block_content::BlockContent::written(&content)),
             BlockParent::Block(tags),
             BlockMetadata::default(),
         );

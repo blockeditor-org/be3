@@ -890,7 +890,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_type_workspace::FolderContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Notes"),
-        Some(listing.encode()),
+        Some(listing.written()),
         false,
     );
     create(
@@ -898,7 +898,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(folder),
         be_block_content::BlockMetadata::named("Note"),
-        Some(be_type_text::TextBlock::of(text).encode()),
+        Some(be_type_text::TextBlock::of(text).written()),
         false,
     );
     create(
@@ -906,7 +906,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_block_repository::RepositoryContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("History"),
-        Some(be_block_repository::RepositoryContent::default().encode()),
+        Some(be_block_repository::RepositoryContent::default().written()),
         false,
     );
     show_version(
@@ -1092,7 +1092,7 @@ fn written(block: Uuid, text: &str) {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Plan"),
-        Some(be_type_text::TextBlock::of(text).encode()),
+        Some(be_type_text::TextBlock::of(text).written()),
         false,
     );
     flush_and_send();
@@ -1479,7 +1479,7 @@ impl ChatRoom {
             be_type_chat::ChatContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Root,
             be_block_content::BlockMetadata::named("Lunch"),
-            Some(be_type_chat::ChatContent::default().encode()),
+            Some(be_type_chat::ChatContent::default().written()),
             false,
         );
         flush();
@@ -1543,7 +1543,7 @@ impl ChatRoom {
             be_type_chat::ChatContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Root,
             be_block_content::BlockMetadata::named(name),
-            Some(be_type_chat::ChatContent::default().encode()),
+            Some(be_type_chat::ChatContent::default().written()),
             false,
         );
         flush();

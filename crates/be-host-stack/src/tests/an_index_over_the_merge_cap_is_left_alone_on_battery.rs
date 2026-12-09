@@ -53,7 +53,7 @@ fn an_index_over_the_merge_cap_is_left_alone_on_battery() {
             TextContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Block(workspace),
             be_block_content::BlockMetadata::named("Note"),
-            Some(TextBlock::of("").encode()),
+            Some(TextBlock::of("").written()),
             false,
         );
         assert!(made(change_child(

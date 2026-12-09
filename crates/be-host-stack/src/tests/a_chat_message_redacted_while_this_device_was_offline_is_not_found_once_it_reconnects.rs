@@ -44,7 +44,7 @@ fn a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_re
         ChatContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Lunch"),
-        Some(ChatContent::default().encode()),
+        Some(ChatContent::default().written()),
         false,
     );
     assert!(made(change_child(

@@ -18,7 +18,7 @@ fn compiling_a_grid_seeds_the_component_it_creates() {
         .iter()
         .find(|seeded| seeded.content_type == CompiledLogicContent::CONTENT_TYPE)
         .expect("compiling seeds the new component's program");
-    let program = CompiledLogicContent::decode(&component.bytes)
+    let program = CompiledLogicContent::decode(&component.content.bytes)
         .unwrap()
         .root()
         .compiled

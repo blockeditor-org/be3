@@ -21,7 +21,7 @@ fn rewrites_of_one_line_on_two_offline_devices_merge_with_a_conflict() {
     replace(
         note,
         TextContent::CONTENT_TYPE,
-        be_type_text::TextBlock::of("one\nours\nthree\n").encode(),
+        be_type_text::TextBlock::of("one\nours\nthree\n").written(),
     );
     wait_until("rewrote the line offline", |shared| {
         text_of(shared, note).as_deref() == Some("one\nours\nthree\n")

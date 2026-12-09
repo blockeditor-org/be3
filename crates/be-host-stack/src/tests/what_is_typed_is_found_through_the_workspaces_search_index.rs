@@ -33,7 +33,7 @@ fn note(workspace: Uuid, text: &str) -> Uuid {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Note"),
-        Some(TextBlock::of("").encode()),
+        Some(TextBlock::of("").written()),
         false,
     );
     assert!(made(change_child(
@@ -82,7 +82,7 @@ fn what_is_typed_is_found_through_the_workspaces_search_index() {
     replace(
         apples,
         TextContent::CONTENT_TYPE,
-        TextBlock::of("cherries only").encode(),
+        TextBlock::of("cherries only").written(),
     );
     flush();
     finds("cherries", &[apples]);
