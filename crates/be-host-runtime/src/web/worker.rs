@@ -79,7 +79,6 @@ impl WorkerChannel {
         set(&message, "surfaces", &listed);
         self.guest.post(&message, None);
     }
-
 }
 
 impl Channel for WorkerChannel {

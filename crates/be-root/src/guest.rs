@@ -603,6 +603,8 @@ impl Root {
         let delivers = host::paste_shortcut().await.unwrap_or(false);
         beui.set_paste_shortcut(delivers);
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
+        // A host that cannot answer has no share sheet: no document offers Share.
+        beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
         let fonts: Fonts = be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
         *self.fonts.borrow_mut() = Some(Rc::new(fonts));
         let waker = self.waker.clone();
@@ -2114,9 +2116,11 @@ fn background_frame() -> FrameDone {
         pastes: Vec::new(),
         every_sample: false,
         cursor: be_lib_ui_types::CursorIcon::Default.name().to_owned(),
+        cursor_window: None,
         pointer_locked: false,
         fullscreen: false,
         host_input: Vec::new(),
+        locked: false,
     }
 }
 
@@ -2128,6 +2132,21 @@ impl frames::exports::Guest for Root {
             root.resize(Window::of(&request.window));
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
+            be_sdk_root::set_host_popups(
+                request
+                    .host_popups
+                    .iter()
+                    .map(|popup| {
+                        (
+                            popup.surface,
+                            be_lib_geometry::Rect::from_min_size(
+                                be_lib_geometry::pos2(popup.x, popup.y),
+                                be_lib_geometry::vec2(popup.width, popup.height),
+                            ),
+                        )
+                    })
+                    .collect(),
+            );
             be_sdk_root::set_drive(
                 request.held.clone(),
                 request.presents_late,
@@ -2487,12 +2506,14 @@ impl frames::exports::Guest for Root {
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
+                cursor_window: requests.cursor_window,
                 pointer_locked: requests.pointer_locked,
                 fullscreen: embedding
                     .apps()
                     .iter()
                     .any(be_sdk_root::Embedded::is_presenting),
                 host_input: embedding.take_host_input(),
+                locked: root.lock.borrow().is_some(),
             }
         })
     }

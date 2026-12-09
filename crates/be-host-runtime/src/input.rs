@@ -1,12 +1,5 @@
-use be_sdk_api::{Input, ScreenPlacement, ViewportMetrics};
+use be_sdk_api::{Input, ViewportMetrics};
 use beui::{Pos2, Rect, Replay, Vec2};
-use uuid::Uuid;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BlockDrag {
-    pub block_id: Uuid,
-    pub block_type: Uuid,
-}
 
 pub(super) struct InputForwarder {
     replay: Replay,
@@ -34,22 +27,6 @@ impl InputForwarder {
     /// Counts no pointer button as held, as for an app that has heard none go down.
     pub(super) fn forget_presses(&mut self) {
         self.replay.forget_presses();
-    }
-
-}
-
-pub(super) fn finer(placement: &ScreenPlacement) -> f32 {
-    placement.raster() / placement.scale_factor()
-}
-
-pub(super) fn requested_at(metrics: &ViewportMetrics, finer: f32) -> (u32, u32) {
-    let scale = finer * metrics.scale_factor / metrics.raster;
-    match scale.is_finite() && (scale - 1.0).abs() > 1e-3 {
-        true => (
-            (metrics.pixel_width as f32 * scale).round() as u32,
-            (metrics.pixel_height as f32 * scale).round() as u32,
-        ),
-        false => (metrics.pixel_width, metrics.pixel_height),
     }
 }
 

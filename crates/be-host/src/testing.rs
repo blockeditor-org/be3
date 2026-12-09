@@ -124,6 +124,8 @@ fn start(
             "a be-host already runs in process on this thread: run another on its own".into(),
         );
     }
+    // A test process starts the same apps host after host: each compiles once.
+    be_wasm_host::keep_compiled();
     let shell = be_host_base::shell::fresh();
     be_host_base::shell::enter(shell);
     let gone = Gone(shell);

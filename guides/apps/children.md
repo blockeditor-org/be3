@@ -349,13 +349,12 @@ once it places it; a program tab counts its window's raises and calls for
 attention.
 
 The host acts on the layout commit that carries a serial above every one it
-acted on for the editor (be-host-runtime's `Instances::hear_keyboard_asks`,
-which names the child to the compositor with `InstanceEvent::KeyboardAsked`,
-one an editor per commit; a restarted app's editor counts from 1 again). The
+acted on for the editor (one an editor per commit; a restarted app's editor
+counts from 1 again). The
 ask ends without moving anything if, at that commit, a view that takes the
 keyboard is open or the keyboard is outside the placer's views and the
 children they show (`ask_at_commit`); an ask still waiting ends when its child
-is no longer placed (`KeyboardAsked(None)`) or its app fails. A
+is no longer placed or its app fails. A
 child whose view is up takes the keyboard at once, if it is inside the
 placer's views or the children they show and no view that takes the keyboard
 is open, so it never steals focus from elsewhere (be-host's

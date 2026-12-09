@@ -125,6 +125,26 @@ pub mod host {
     /// once checked (be-wasm-password's `Password`, never printed).
     pub type Password = be_wasm_password::Password;
 
+    /// How the players the root asked for play (`host.audio`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AudioStatuses {
+        /// Which change of them this is, which the next `audio` call names as
+        /// `seen`: never 0.
+        pub generation: u64,
+        /// Each player the host holds, by its number, with how it plays:
+        /// be-sdk-api's `AudioStatus` in be-wasm-ops' encoding.
+        pub players: Vec<PlayerStatus>,
+    }
+
+    /// How one player plays (`audio-statuses.players`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PlayerStatus {
+        pub player: u64,
+        pub status: Vec<u8>,
+    }
+
     /// The session's screen lock, which is the host's: the platform's (a
     /// login session's) to engage and to check a password against. The root
     /// only shows it.
@@ -404,6 +424,13 @@ pub mod host {
         /// encoding (`be_wasm_ops::encode`), as the layer list is bytes. The same
         /// faces every call: a root asks once.
         async fn fonts() -> Vec<u8>;
+        /// Faces from the system's fonts that draw `characters`, which no face
+        /// an app the root embeds (or the root itself) has: the app protocol's
+        /// `fonts` record (be-sdk-api's `Fonts`, without `replace`), encoded as
+        /// `fonts` is, which the root tells the app that missed them; none when
+        /// the system has none for them, as on the web. One face each, none
+        /// twice in an answer.
+        async fn fallbacks(characters: Vec<char>) -> Option<Vec<u8>>;
         /// The host's own notices, as the stack's instance shapes its own
         /// (`be3:stack`, which defines them): the root does what they offer
         /// with its own host (copying a report, `open-page` for a link).
@@ -433,6 +460,22 @@ pub mod host {
         /// root copies only what it has rendered: the host never asks it back for
         /// a representation. It answers at once.
         async fn copy(items: Vec<Vec<u8>>);
+        /// Plays sound for the player `player`, a number the root gives each
+        /// editor of an app it embeds that plays any: `command` is what the
+        /// editor told its shell (`shell-message.play-audio`, be-sdk-api's
+        /// `AudioCommand`) in be-wasm-ops' encoding, which the root relays as
+        /// it relays a copy. The host opens the player on its first command and
+        /// plays it as it plays its own apps' sound. It answers at once; how the
+        /// player is doing reaches `audio`.
+        async fn play_audio(player: u64, command: Vec<u8>);
+        /// The player `player` is done with: its editor closed or its app
+        /// stopped. The host stops it and forgets it. It answers at once.
+        async fn close_audio(player: u64);
+        /// How each player plays, once that differs from the generation `seen`,
+        /// as `notices` answers: the root hands each status to the editor that
+        /// plays, as its `audio-status-watch`.
+        #[standing]
+        async fn audio(seen: u64) -> AudioStatuses;
         /// The first of `formats` the platform's clipboard holds, as a
         /// `clip-item` in be-wasm-ops' encoding, or none when it holds none of
         /// them: what a paste brings, which the root hands the field that asked.
@@ -444,6 +487,15 @@ pub mod host {
         /// ask `paste` for it, or it would paste twice. The same every call: a
         /// root asks once.
         async fn paste_shortcut() -> bool;
+        /// Whether the host has the platform's share sheet (the web's
+        /// `navigator.share`), which `share` hands a clip to: a root shows a
+        /// Share control only where it does. The same every call: a root asks
+        /// once.
+        async fn share_sheet() -> bool;
+        /// Hands `items` to the platform's share sheet, where `share-sheet`
+        /// says it has one: representations of the same content, richest
+        /// first, as `copy` takes them. It answers at once.
+        async fn share(items: Vec<Vec<u8>>);
         /// Whether the host draws: false for one with no GPU (be-host under
         /// `BEUI_RENDERER=none`, as its tests run), which gives the root and the
         /// apps it spawns no device, so a `be3:gpu` call stops them, and shows
@@ -797,6 +849,23 @@ pub mod frames {
         /// soon the app's thread sent it. Everything is held, an answer to
         /// the root's own asking (an app's paintings) too.
         pub clock_stopped: bool,
+        /// The popups of the program windows the root placed, which the root
+        /// shows over every window.
+        pub host_popups: Vec<HostPopup>,
+    }
+
+    /// Where one of a program window's popups shows, in the window's logical
+    /// pixels from its corner, past its place or within it
+    /// (`frame-request.host-popups`).
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct HostPopup {
+        /// The surface, by the handle the layer list names it with.
+        pub surface: u64,
+        pub x: f32,
+        pub y: f32,
+        pub width: f32,
+        pub height: f32,
     }
 
     /// A window's size, in points, and the pixels a point is drawn at: a
@@ -856,6 +925,10 @@ pub mod frames {
         /// (be-lib-ui-types' `CursorIcon::name`): the surface's under the
         /// pointer. One the host does not know shows the default arrow.
         pub cursor: String,
+        /// The program window the pointer is over, by the handle the layer
+        /// list names its surface with: the host shows the cursor the program
+        /// asks for in place of `cursor`.
+        pub cursor_window: Option<u64>,
         /// Whether the pointer is locked to the host's one window, hidden and
         /// held in place with its moves reported as motion: while the focused
         /// surface holds the lock.
@@ -874,6 +947,13 @@ pub mod frames {
         /// showing a surface of the host's: program windows) since its last
         /// frame, in order: the host hands each to what it owns.
         pub host_input: Vec<HostInput>,
+        /// Whether the frame shows the root's lock screen over everything:
+        /// it was shown the session locked (`host.lock`), and drew its lock
+        /// screen in this frame. While the session is locked the host shows
+        /// only such a frame, so nothing the lock hides shows after a lock
+        /// request or a resume, and counts them as the lock drawn, which a
+        /// suspend waits for.
+        pub locked: bool,
     }
 
     /// Where a frame shows the platform's input method (`frame-done.ime`).
@@ -899,6 +979,11 @@ pub mod frames {
         /// The surface, by the handle the layer list names it with.
         pub surface: u64,
         pub events: Vec<u8>,
+        /// Another surface the host owns the pointer is over while a press
+        /// made on this one holds it, the events' positions in its pixels:
+        /// what a drag the program began (a Wayland data-device drag)
+        /// enters.
+        pub over: Option<u64>,
     }
 
     pub trait Frames {
@@ -1005,11 +1090,11 @@ pub use be_wasm_stack_api::{
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
     WindowMenuAsk, WindowState,
 };
-pub use frames::{FrameDone, FrameRequest, HostInput, ImeShown, WindowSize};
+pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
-    KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,
-    ProgramEditors, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
-    StatisticRow, ThumbnailAnswer, ViewRect,
+    AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
+    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
+    MemoryPoint, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows,
+    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;

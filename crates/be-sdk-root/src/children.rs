@@ -1275,6 +1275,14 @@ impl WindowPlace {
             ("window", self.window.0),
         ))
     }
+
+    /// The layer showing its `at`th popup, over every window.
+    fn popup_layer(&self, at: usize) -> LayerId {
+        LayerId(std::hash::BuildHasher::hash_one(
+            &be_lib_stable_hash::State::default(),
+            ("window popup", self.window.0, at),
+        ))
+    }
 }
 
 /// Whether `shown` is an artifact's settings (`ChildContent::ArtifactSettings`), a dialog its
@@ -3040,7 +3048,7 @@ impl Children {
     /// floats as the session's (`child_screen` asks them with windows), each with the children
     /// it places, then those the children of their views opened, any number of levels deep,
     /// bottom first within each app.
-    pub fn window_layers(&self, layers: &mut Vec<Layer>) {
+    pub fn window_layers(&self, layers: &mut Vec<Layer>, escaping: &mut Escaping) {
         for child in &self.shown {
             let Some((app, editor)) = child.hosted() else {
                 continue;
@@ -3048,10 +3056,10 @@ impl Children {
             let nested = child.editor.nested.borrow();
             for (request, layer) in app.window_layers() {
                 if request.instance == editor {
-                    nested.layers(&request, layer, layers);
+                    nested.layers(&request, layer, layers, escaping);
                 }
             }
-            nested.window_layers(layers);
+            nested.window_layers(layers, escaping);
         }
     }
 
@@ -3064,9 +3072,10 @@ impl Children {
         parent: &Embedded,
         only: Option<EditorInstanceId>,
         layers: &mut Vec<Layer>,
+        escaping: &mut Escaping,
     ) {
         let mut hung = Vec::new();
-        self.hung_layers(parent, only, &mut hung);
+        self.hung_layers(parent, only, &mut hung, escaping);
         hung.sort_by_key(|(opened, _)| *opened);
         layers.extend(hung.into_iter().flat_map(|(_, layers)| layers));
     }
@@ -3077,11 +3086,12 @@ impl Children {
         parent: &Embedded,
         only: Option<EditorInstanceId>,
         hung: &mut Vec<(u64, Vec<Layer>)>,
+        escaping: &mut Escaping,
     ) {
         for view in parent.anchored() {
             if only.is_none_or(|only| only == view.editor) {
                 let mut layers = Vec::new();
-                self.layers(&view.request, view.layer, &mut layers);
+                self.layers(&view.request, view.layer, &mut layers, escaping);
                 hung.push((view.opened, layers));
             }
         }
@@ -3091,7 +3101,7 @@ impl Children {
                     .editor
                     .nested
                     .borrow()
-                    .hung_layers(&app, Some(editor), hung);
+                    .hung_layers(&app, Some(editor), hung, escaping);
             }
         }
     }
@@ -3102,7 +3112,13 @@ impl Children {
     /// Each child is clipped to what its placement shows of it within what shows of its placer,
     /// and shows its own children the same way. The bodies of joined docks the placer places
     /// show the views of the editors owning them there.
-    pub fn layers(&self, screen: &ScreenRequest, mut layer: Layer, layers: &mut Vec<Layer>) {
+    pub fn layers(
+        &self,
+        screen: &ScreenRequest,
+        mut layer: Layer,
+        layers: &mut Vec<Layer>,
+        escaping: &mut Escaping,
+    ) {
         // From the placer's view's points to the window's: through its surface's pixels.
         let pixels = 1.0 / layer.transform.across().length().max(f32::EPSILON);
         let to_window = Affine::scaling(pixels).then(&layer.transform);
@@ -3127,7 +3143,7 @@ impl Children {
                 continue;
             };
             // One that presents shows over the whole window, over everything, not in its place
-            // (`presented_layers`).
+            // (`Escaping::presented`).
             if app.presents(editor) {
                 if let Some(mut presented) = app.layer(main_screen(editor), pos2(0.0, 0.0)) {
                     presented.input = LayerInput {
@@ -3140,7 +3156,7 @@ impl Children {
                         .editor
                         .nested
                         .borrow()
-                        .layers(&request, presented, &mut held);
+                        .layers(&request, presented, &mut held, escaping);
                     // A press in a presentation leaves the keyboard with the editor presenting,
                     // as be-host's presented views take no focus on a press: a clicked slide
                     // leaves its keys to the deck.
@@ -3149,12 +3165,13 @@ impl Children {
                     }
                     // Over it, the views it and its children anchored outside their groups (a
                     // tooltip, a menu), which a presentation shows too.
-                    child
-                        .editor
-                        .nested
-                        .borrow()
-                        .anchored_layers(&app, Some(editor), &mut held);
-                    PRESENTED.with_borrow_mut(|presented| presented.extend(held));
+                    child.editor.nested.borrow().anchored_layers(
+                        &app,
+                        Some(editor),
+                        &mut held,
+                        escaping,
+                    );
+                    escaping.presented.extend(held);
                 }
                 continue;
             }
@@ -3242,7 +3259,7 @@ impl Children {
                 .editor
                 .nested
                 .borrow()
-                .layers(&request, shown_child, into);
+                .layers(&request, shown_child, into, escaping);
         }
         // The host panels placed here, each the root's own surface (`show_panels`), placed
         // as a child is: at its place, within its clip, taking the presses where it is.
@@ -3322,10 +3339,31 @@ impl Children {
                     ..LayerInput::default()
                 },
             };
+            // Its popups over every window, as a view anchored outside its window escapes it and
+            // be-host's own UI drew a window's popups over everything (`Escaping::popups`):
+            // each a layer of its own of the window's surface, clipped to the popup.
+            let popups: Vec<Layer> = HOST_POPUPS.with(|held| {
+                held.borrow()
+                    .iter()
+                    .filter(|(surface, _)| *surface == place.window.0)
+                    .enumerate()
+                    .map(|(at, (_, popup))| Layer {
+                        id: place.popup_layer(at),
+                        clip: *popup,
+                        input: LayerInput {
+                            hit: shown_window.input.hit.clone(),
+                            placer: Some(layer.id),
+                            ..LayerInput::default()
+                        },
+                        ..shown_window.clone()
+                    })
+                    .collect()
+            });
             match placement.layer {
                 ChildLayer::Below => below.push(shown_window),
                 ChildLayer::Above => over.push(shown_window),
             }
+            escaping.popups.extend(popups);
         }
         for ask in &self.bodies {
             if !placed_in(ask.editor, ask.view) {
@@ -3367,7 +3405,7 @@ impl Children {
                 ChildLayer::Below => &mut below,
                 ChildLayer::Above => &mut over,
             };
-            owner.nested.borrow().layers(&request, body, into);
+            owner.nested.borrow().layers(&request, body, into, escaping);
         }
         layer.input.holes.extend(holes);
         layers.extend(below);
@@ -3817,12 +3855,18 @@ thread_local! {
     /// whether it took its placer's frame.
     static PROMOTED: RefCell<Vec<(Rect, LayerId, Rc<Editor>, bool)>> =
         const { RefCell::new(Vec::new()) };
-    /// The layers of the editors that present, with the children each places, as the last
-    /// `Children::layers` found them (`presented_layers`).
-    static PRESENTED: RefCell<Vec<Layer>> = const { RefCell::new(Vec::new()) };
     /// The window's metrics, as its root last said (`set_window`): an editor that presents is
     /// asked for its main view at them.
     static WINDOW: std::cell::Cell<Option<ViewportMetrics>> = const { std::cell::Cell::new(None) };
+    /// The popups of the program windows placed, as the root's host last said
+    /// (`set_host_popups`).
+    static HOST_POPUPS: RefCell<Vec<(u64, Rect)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Tells the root's children where the popups of the program windows they place show
+/// (`frame-request.host-popups`): each by its window's surface, in the window's logical pixels.
+pub fn set_host_popups(popups: Vec<(u64, Rect)>) {
+    HOST_POPUPS.with(|held| *held.borrow_mut() = popups);
 }
 
 /// Tells the root's children the metrics of the window they show in: an editor that presents
@@ -3831,11 +3875,18 @@ pub fn set_window(metrics: ViewportMetrics) {
     WINDOW.with(|window| window.set(Some(metrics)));
 }
 
-/// The layers showing the editors that present (`shell-message.present`), with the children
-/// each places, as the layers just made found them: the root draws them over everything of the
-/// session's, filling the window, taking every press.
-pub fn presented_layers() -> Vec<Layer> {
-    PRESENTED.with_borrow_mut(std::mem::take)
+/// The layers that escape where they are placed, which the layers made of children
+/// (`Children::layers`, `window_layers`, `anchored_layers`) gather for the root to draw over
+/// every window.
+#[derive(Debug, Default)]
+pub struct Escaping {
+    /// The popups of the program windows placed (`set_host_popups`), each a layer of its
+    /// window's surface clipped to it: over every window, as be-host's own UI drew a window's
+    /// popups over everything.
+    pub popups: Vec<Layer>,
+    /// The editors that present (`shell-message.present`), with the children each places: over
+    /// everything of the session's, filling the window, taking every press.
+    pub presented: Vec<Layer>,
 }
 
 /// The screen an editor `editor` that presents is asked for: its main view over the whole window

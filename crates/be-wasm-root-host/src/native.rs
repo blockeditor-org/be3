@@ -236,11 +236,25 @@ impl Root {
         self
     }
 
+    /// What the root's `host.fallbacks` answers for characters no face it has draws: faces
+    /// from the system's fonts as be-sdk-api's `Fonts` in be-wasm-ops' encoding, as
+    /// `with_fonts`'; none unless set.
+    pub fn with_fallbacks(mut self, fallbacks: fn(&[char]) -> Option<Vec<u8>>) -> Self {
+        self.core.fallbacks = fallbacks;
+        self
+    }
+
     /// Whether the host delivers the paste shortcut as a paste itself, as input
     /// (`host.paste-shortcut`): false unless set, as a native window's platform asks for pastes.
     pub fn with_paste_shortcut(mut self, delivers: bool) -> Self {
         self.core.paste_shortcut = delivers;
         self
+    }
+
+    /// Whether the host has the platform's share sheet (`host.share-sheet`), as its window's
+    /// runner finds before each frame: false until set, as a native window has none.
+    pub fn set_share_sheet(&mut self, sheet: bool) {
+        self.core.share_sheet = sheet;
     }
 
     /// What the block stack's instance starts with, on a host that grants it what it needs
@@ -285,6 +299,20 @@ impl Root {
             .host
             .lock()
             .unwrap_or_else(|held| held.into_inner()) = Some(Arc::new(wake));
+    }
+
+    /// What the root asked of its players since the last call (`host.play-audio`,
+    /// `host.close-audio`), in order, for the host to do.
+    pub fn take_audio(&mut self) -> Vec<crate::AudioAsk> {
+        self.core.take_audio()
+    }
+
+    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
+    /// before. If the root waits on them, its bell rings, which wakes the host to step it.
+    pub fn show_audio(&mut self, players: Vec<be_wasm_root_api::PlayerStatus>) {
+        if self.core.show_audio(players) {
+            self.bell.ring();
+        }
     }
 
     /// Hands the root the editors of the programs the host lists (`host.program-editors`):
@@ -679,6 +707,12 @@ impl Root {
     /// each on its clipboard in turn, so the last stays.
     pub fn take_copies(&mut self) -> Vec<Vec<Vec<u8>>> {
         self.core.take_copies()
+    }
+
+    /// What the root shared since the last call (`host.share`), oldest first: each clip's items
+    /// as `take_copies`' are, for the platform's share sheet.
+    pub fn take_shares(&mut self) -> Vec<Vec<Vec<u8>>> {
+        self.core.take_shares()
     }
 
     /// The pastes the root asked for since the last call (`host.paste`), oldest first: each its

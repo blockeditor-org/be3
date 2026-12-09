@@ -1,17 +1,15 @@
 use super::*;
 use crate::EditorBlock;
 use be_block_content::BlockContent as _;
+use be_sdk_api::OpeningKind;
 use be_sdk_api::blocks::embed as wire;
 use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::{OpId, Outcome};
-use be_sdk_api::OpeningKind;
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
-use beui::{Pos2, Rect, pos2, vec2};
+use beui::vec2;
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
-const REGION: ViewId = ViewId::MAIN;
 const PASS: u64 = 1;
-const SIZE: Vec2 = vec2(100.0, 100.0);
 
 fn tell(instances: &mut Instances, message: ShellMessage) -> bool {
     instances.shell_call(ShellCall::Tell {
@@ -19,20 +17,6 @@ fn tell(instances: &mut Instances, message: ShellMessage) -> bool {
         instance: INSTANCE,
         messages: vec![message],
     })
-}
-
-/// What instances report from now on, heard once the frame's mail is delivered
-/// (`host::deliver`).
-fn hearing() -> (
-    host::Mailbox,
-    std::rc::Rc<std::cell::RefCell<Vec<InstanceEvent>>>,
-) {
-    let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let into = std::rc::Rc::clone(&heard);
-    let (mailbox, post) =
-        host::mailbox(move |heard: crate::Heard| into.borrow_mut().push(heard.event));
-    crate::events::listen(None, post);
-    (mailbox, heard)
 }
 
 fn placed() -> Instances {
@@ -62,40 +46,6 @@ fn place_editor(
         },
     );
     instances.report_creation(instance, Uuid::nil(), &block_types, role);
-}
-
-fn child(rect: Rect, follows_view: bool) -> ChildPlacements {
-    ChildPlacements {
-        instance: INSTANCE,
-        view: REGION,
-        children: vec![ChildPlacement {
-            child: ChildId(1),
-            content: ChildContent::Block {
-                block_id: [1; 16],
-                block_type: [0; 16],
-                view_block: None,
-                editor: None,
-            },
-            rect,
-            clip: Rect::from_min_size(pos2(-1000.0, -1000.0), vec2(2000.0, 2000.0)),
-            own_frame: false,
-            top_bar: be_sdk_api::TopBar::Hidden,
-            corner_radius: 0.0,
-            layer: be_sdk_api::ChildLayer::Below,
-            mode: ChildMode::Passive,
-            intrinsic: None,
-            fit: None,
-            rotation: 0.0,
-            opacity: 1.0,
-            follows_view,
-            dialog: None,
-            docks: None,
-            anchor: None,
-            fullscreen: false,
-            keyboard_ask: 0,
-        }],
-        occluders: Vec::new(),
-    }
 }
 
 fn next_screens(instances: &mut Instances) -> NextScreens {
@@ -275,7 +225,6 @@ mod a_host_component_reaches_only_its_own_block_and_asks_no_one;
 mod a_paste_names_where_a_cut_reference_was_cut_from_once;
 mod a_preview_keeps_the_menu_of_a_tell_and_drops_its_leave;
 mod a_publish_right_after_a_revoke_lands_without_waiting;
-mod a_render_still_asked_is_answered_with_nothing_when_its_instance_goes;
 mod a_restarted_app_lets_go_of_its_revision_previews_and_numbers_them_afresh;
 mod a_revision_preview_dropped_before_it_opens_is_let_go_once_it_opens;
 mod a_revision_preview_dropped_once_open_is_let_go;
@@ -285,7 +234,6 @@ mod an_app_makes_an_agent_for_a_block_it_made_only_while_it_sits_alone_in_unfile
 mod an_app_opening_a_block_whose_create_the_server_refused_is_denied;
 mod an_app_opens_a_block_it_made_only_once_the_server_took_it;
 mod an_app_seeds_only_blocks_it_holds;
-mod an_ask_after_a_restart_counts_afresh;
 mod an_earlier_replica_of_a_type_the_host_does_not_link_hears_nothing_of_the_later_ones;
 mod an_editor_closing_lets_go_of_its_revision_previews;
 mod an_instance_inside_a_checkout_speaks_in_its_local_ids;

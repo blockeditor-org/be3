@@ -370,6 +370,7 @@ impl State {
             maximized: false,
             hidden: false,
             position: Point::default(),
+            placed: be_lib_layers::Affine::IDENTITY,
             chosen: None,
             entered: None,
             mapped: false,

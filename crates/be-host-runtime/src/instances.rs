@@ -6,14 +6,12 @@ use be_sdk_api::WindowRequests;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell::embed::Call as ShellCall;
-use be_sdk_api::shell_types::ChildMenuChoice;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, AudioCommand, ChildContent,
-    ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus,
-    EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout, ScreenRequest,
-    ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
+    AnchorSpace, AnchoredPlacement, AudioCommand, ChildContent, ChildId, ChildMode, ChildPlacement,
+    ChildPlacements, ChildStatus, EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout,
+    ScreenRequest, ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
 use beui::{Rect, Vec2};
@@ -23,7 +21,6 @@ use uuid::Uuid;
 use super::{
     InstanceRole,
     calls::{self, AppCall, BlockIds, EditorAnswer, EditorCall, Outbound},
-    events::InstanceEvent,
     input::{InputForwarder, viewport_metrics},
     sent::Sent,
 };
@@ -32,7 +29,7 @@ use be_host_base::host;
 mod serving;
 
 use be_host_blocks::serving::{
-    AppCatalog, EditorView, Focus, InstanceBlocks, ScreenTelling, Screens, Serving,
+    AppCatalog, EditorView, Focus, ScreenTelling, Screens, Serving,
 };
 pub use serving::Outside;
 
@@ -99,12 +96,6 @@ impl Default for Mail {
 }
 
 struct Instance {
-    /// The highest `keyboard-ask` a child it placed carried that the host acted on: a commit
-    /// carrying a higher one moves the keyboard to that child (`set_children`).
-    keyboard_ask: u64,
-    /// The child its latest ask names, until the ask is withdrawn: when the child is no longer
-    /// placed, the compositor hears the ask stands no more.
-    asked_child: Option<ChildId>,
     screens: HashMap<ViewId, Screen>,
     anchored: Vec<AnchoredScreen>,
     /// The actions each view last described (`frame-report.actions`), kept while nothing asks
@@ -115,17 +106,13 @@ struct Instance {
     backdrop: Option<be_sdk_api::accessibility::Color>,
     drag_accepted: bool,
     intrinsic: Option<Vec2>,
-    audio: Option<Box<dyn super::audio::AudioPlayer>>,
+    audio: Option<Box<dyn be_host_audio::AudioPlayer>>,
     views: Sent<EditorView>,
 }
-
-pub(super) type OpenRequest = crate::BlockOpen;
 
 impl Instance {
     fn new() -> Self {
         Self {
-            keyboard_ask: 0,
-            asked_child: None,
             screens: HashMap::default(),
             anchored: Vec::new(),
             actions: HashMap::default(),
@@ -182,7 +169,6 @@ impl Screen {
             kept: None,
         }
     }
-
 }
 
 struct AnchoredScreen {
@@ -212,17 +198,13 @@ struct PassScreens<'a> {
 }
 
 impl Screens for PassScreens<'_> {
-    fn forget_run(&mut self, app_id: &str, instance: EditorInstanceId) {
+    fn forget_run(&mut self, _app_id: &str, instance: EditorInstanceId) {
         let Some(entry) = self.entries.get_mut(&instance) else {
             return;
         };
         for screen in entry.screens.values() {
             self.announced.remove(&screen.request.screen);
         }
-        // The new run's editor counts its asks afresh, and an ask the old one made stands no more.
-        entry.keyboard_ask = 0;
-        entry.asked_child = None;
-        super::events::emit(app_id, instance, InstanceEvent::KeyboardAsked(None));
         for screen in entry.screens.values_mut() {
             screen.stopped = None;
             // The new runner hears everything afresh, its views without the keyboard: a screen
@@ -305,7 +287,6 @@ impl Drop for Instances {
 }
 
 impl Instances {
-
     pub(super) fn translate(&self, message: &mut impl BlockIds, inward: bool) {
         self.serving.translate(message, inward);
     }
@@ -351,14 +332,6 @@ impl Instances {
         self.entries.is_empty()
     }
 
-    /// Closes every instance as `remove` closes one, for an app that goes with its instances
-    /// open (`Serving::close_all`). Dropping them could not: a drop at the thread's end reaches
-    /// the stack's thread locals as they go.
-    pub(super) fn close_all(&mut self) {
-        self.serving.close_all(&self.outside);
-        self.entries.clear();
-    }
-
     pub(super) fn remove(&mut self, instance: EditorInstanceId) -> bool {
         debug_assert_eq!(
             self.serving.blocks.contains_key(&instance),
@@ -377,17 +350,6 @@ impl Instances {
         self.entries.entry(instance).or_insert_with(Instance::new);
     }
 
-    pub(super) fn awaiting_content(&self) -> bool {
-        self.entries.iter().any(|(instance, entry)| {
-            entry.screens.values().any(|screen| screen.mounted > 0)
-                && self
-                    .serving
-                    .blocks
-                    .get(instance)
-                    .is_some_and(InstanceBlocks::awaits_content)
-        })
-    }
-
     /// Whether a host component is open: it has no screen to mount, so it asks for no frame,
     /// but runs, and is passed each step, for as long as it is open.
     pub(super) fn has_hosts(&self) -> bool {
@@ -395,11 +357,6 @@ impl Instances {
             .blocks
             .values()
             .any(|blocks| matches!(blocks.role, InstanceRole::Host(..)))
-    }
-
-    /// Whether the host asked this app for a view of any of its instances (`report`).
-    pub(super) fn has_views(&self) -> bool {
-        self.entries.values().any(|entry| !entry.screens.is_empty())
     }
 
     pub(super) fn has_mounted(&self) -> bool {
@@ -492,17 +449,6 @@ impl Instances {
         })
     }
 
-    pub(super) fn request_of(&self, screen: ScreenId) -> Option<&ScreenRequest> {
-        self.entries.values().find_map(|entry| {
-            entry
-                .screens
-                .values()
-                .map(|held| &held.request)
-                .chain(entry.anchored.iter().map(|held| &held.screen.request))
-                .find(|request| request.screen == screen)
-        })
-    }
-
     pub(super) fn screen_id(&self, instance: EditorInstanceId, region: ViewId) -> Option<ScreenId> {
         Some(
             self.entries
@@ -525,32 +471,6 @@ impl Instances {
             .chain(anchored)
             .filter(|screen| screen.input.focused())
             .min_by_key(|screen| screen.request.screen)
-    }
-
-    /// What a paste read for the editor `instance`'s view `screen` brought, for that view while
-    /// it still has the keyboard: a paste never reaches a view that did not ask for it, however
-    /// the keyboard moved while it was read.
-    pub(super) fn paste_into(
-        &self,
-        instance: EditorInstanceId,
-        screen: ScreenId,
-        item: be_sdk_api::ClipItem,
-    ) -> Vec<AppCall> {
-        if self
-            .keyboard_screen(instance)
-            .is_none_or(|held| held.request.screen != screen)
-        {
-            return Vec::new();
-        }
-        vec![AppCall::Input(be_sdk_api::InputBatch {
-            screen,
-            every_sample: false,
-            events: be_sdk_api::paste_events(item)
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            dismissed: Vec::new(),
-        })]
     }
 
     fn screen_mut(&mut self, instance: EditorInstanceId, region: ViewId) -> Option<&mut Screen> {
@@ -921,73 +841,6 @@ impl Instances {
         changed
     }
 
-    /// Hears the keyboard asks one layout commit carries (`child-placement.keyboard-ask`), across
-    /// all its views: for each editor, the child that carries its highest. One above every ask
-    /// acted on for that editor moves the keyboard to its child at once, the compositor moving it
-    /// there as the commit is applied, whether the child's app runs yet or not
-    /// (decisions/keys_are_never_held.md): one event an editor per commit.
-    pub(super) fn hear_keyboard_asks(&mut self, children: &[ChildPlacements]) {
-        let mut asked: Vec<(EditorInstanceId, ChildId, u64)> = Vec::new();
-        for placements in children {
-            for placement in &placements.children {
-                match asked
-                    .iter_mut()
-                    .find(|(editor, ..)| *editor == placements.instance)
-                {
-                    Some(held) if placement.keyboard_ask > held.2 => {
-                        *held = (placements.instance, placement.child, placement.keyboard_ask);
-                    }
-                    Some(_) => {}
-                    None => {
-                        asked.push((placements.instance, placement.child, placement.keyboard_ask))
-                    }
-                }
-            }
-        }
-        for (instance, child, ask) in asked {
-            let Some(entry) = self.entries.get_mut(&instance) else {
-                continue;
-            };
-            if ask > entry.keyboard_ask {
-                entry.keyboard_ask = ask;
-                entry.asked_child = Some(child);
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::KeyboardAsked(Some(child)),
-                );
-            }
-        }
-        // An ask whose child its editor no longer places is withdrawn.
-        for placements in children {
-            let Some(entry) = self.entries.get_mut(&placements.instance) else {
-                continue;
-            };
-            let Some(child) = entry.asked_child else {
-                continue;
-            };
-            let placed = entry
-                .screens
-                .values()
-                .chain(entry.anchored.iter().map(|held| &held.screen))
-                .any(|screen| {
-                    screen
-                        .children
-                        .children
-                        .iter()
-                        .any(|placement| placement.child == child)
-                });
-            if !placed {
-                entry.asked_child = None;
-                super::events::emit(
-                    &self.serving.app_id,
-                    placements.instance,
-                    InstanceEvent::KeyboardAsked(None),
-                );
-            }
-        }
-    }
-
     pub(super) fn only_moves(&self, placements: &ChildPlacements) -> bool {
         let Some(screen) = self.any_screen(placements.instance, placements.view) else {
             return false;
@@ -1199,24 +1052,6 @@ impl Instances {
     }
 
 
-    /// Asks the instance to render representation `format` of its copy
-    /// `serial`; an `InstanceEvent::Rendered` with the request answers.
-    pub(super) fn render_clip(
-        &mut self,
-        instance: EditorInstanceId,
-        serial: u64,
-        format: String,
-    ) -> (Vec<Outbound>, Option<u64>) {
-        self.serving.render_clip(instance, serial, format)
-    }
-
-    pub(super) fn grabbing(&self) -> bool {
-        self.entries
-            .values()
-            .flat_map(|entry| entry.screens.values())
-            .any(|screen| screen.window.pointer_locked)
-    }
-
     /// Tells the app its screens: the `Screens` call, then `Input::Focus` for each newly
     /// announced screen that has the keyboard, since the app's views start without it. Input
     /// sent before a screen was announced is dropped (`gate`), so the keyboard is state the
@@ -1412,26 +1247,8 @@ impl Instances {
             return false;
         };
         match message {
-            ShellMessage::ChildMenuPick(ChildMenuChoice { child, id, anchor }) => {
-                let anchored = entry.anchored.iter().map(|held| &held.screen);
-                let block = entry
-                    .screens
-                    .values()
-                    .chain(anchored)
-                    .flat_map(|screen| &screen.children.children)
-                    .find(|placed| placed.child == child)
-                    .and_then(|placed| shown_block(&placed.content));
-                super::events::emit(
-                    &self.serving.app_id,
-                    instance,
-                    InstanceEvent::ChildMenuPick {
-                        child,
-                        block,
-                        id,
-                        anchor,
-                    },
-                );
-            }
+            // A headless runtime places no child, so no one acts on a pick in a child's menu.
+            ShellMessage::ChildMenuPick(_) => {}
             ShellMessage::DragAccepted(accepted) => {
                 let changed = entry.drag_accepted != accepted;
                 entry.drag_accepted = accepted;
@@ -1478,7 +1295,7 @@ impl Instances {
             ShellMessage::PlayAudio(command) => {
                 let changes = self.mail.audio_changes.1.clone();
                 let player = entry.audio.get_or_insert_with(|| {
-                    super::audio::open(Box::new(move || changes.send(instance)))
+                    be_host_audio::silent(Box::new(move || changes.send(instance)))
                 });
                 match command {
                     AudioCommand::Load(source) => player.load(source),
@@ -1509,7 +1326,6 @@ impl Instances {
     pub(super) fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
         self.serving.take_calls(accept)
     }
-
 
     pub(super) fn set_focus(&mut self, focus: Focus) -> bool {
         self.serving.set_focus(focus)
@@ -1551,13 +1367,6 @@ impl Descriptions for Instances {
         for entry in self.entries.values_mut() {
             entry.actions.clear();
         }
-    }
-}
-
-fn shown_block(content: &ChildContent) -> Option<Uuid> {
-    match content {
-        ChildContent::Block { block_id, .. } => Some(Uuid::from_bytes(*block_id)),
-        _ => None,
     }
 }
 

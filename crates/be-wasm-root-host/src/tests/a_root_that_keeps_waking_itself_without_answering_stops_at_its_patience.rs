@@ -15,6 +15,7 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now(),
     );
@@ -34,6 +35,7 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT
         )

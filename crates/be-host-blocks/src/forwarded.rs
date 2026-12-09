@@ -303,6 +303,16 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Asks the editor `instance` to show the host's panel `panel`, as be-host asks its shell
     /// (`show_panel`): it hears it with its shows.
+    /// Answers the editor `instance`'s `audio-status-watch` with how the sound it plays plays,
+    /// as its root's host said (`be3:root`'s `host.audio`), as be-host answers its own
+    /// editors' from its players.
+    pub fn audio_status(&mut self, instance: EditorInstanceId, status: be_sdk_api::AudioStatus) {
+        self.wire.send(vec![Outbound::Editor(
+            instance,
+            EditorCall::AudioStatus(status),
+        )]);
+    }
+
     pub fn show_panel(&mut self, instance: EditorInstanceId, panel: be_sdk_api::HostPanel) {
         self.serving.show_panel(instance, panel);
     }

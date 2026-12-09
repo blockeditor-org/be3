@@ -46,7 +46,11 @@ GROUP = 8
 # cargo_test: the tests that stage the same apps, GROUP at most to a group, in
 # the order of their names, run against one be-host (BE3_DRIVE_SHARED,
 # crates/be-tool-drive/src/shared.rs) as :test-shared-<apps>-<n>.
-def host_test_apps(apps):
+#
+# The tests named in `thorough` are grouped apart, as :test-thorough-<apps>-<n>,
+# each group a thorough test of its own (THOROUGH in buck/dev/test.bzl), which
+# ./scripts/verify leaves out.
+def host_test_apps(apps, thorough = []):
     every = [package.removeprefix("crates/be-app-") for package in app_packages()]
     hosts = {"host-with-all": every + ["//crates/be-root", "//crates/be-host-stack-instance"]}
     apart_env = {}
@@ -70,15 +74,23 @@ def host_test_apps(apps):
     for name, staged in hosts.items():
         _host_with(name, staged, "include" if name == "host-with-all" else "exclude")
     _host_with("host-libraries", every, "only")
+    for test in thorough:
+        if test not in tests:
+            fail("thorough names {}, which is no test under crates/be-host-tests/src/tests".format(test))
     by_host = {}
     for test in sorted(tests):
-        by_host.setdefault(hosted.get(test, "host-with-all"), []).append(test)
+        kind = "thorough" if test in thorough else "shared"
+        by_host.setdefault((kind, hosted.get(test, "host-with-all")), []).append(test)
     groups = {}
-    for host, grouped in by_host.items():
+    for (kind, host), grouped in by_host.items():
         env = apart_env.get(grouped[0], {}) | {"BE3_DRIVE_SHARED": "1"}
         count = (len(grouped) + GROUP - 1) // GROUP
         for index in range(count):
             # Spread evenly, so the last group is not left with one or two.
             parts = grouped[index * len(grouped) // count : (index + 1) * len(grouped) // count]
-            groups["shared-{}-{}".format(host.removeprefix("host-with-"), index + 1)] = {"env": env, "parts": parts}
+            groups["{}-{}-{}".format(kind, host.removeprefix("host-with-"), index + 1)] = {
+                "env": env,
+                "parts": parts,
+                "thorough": kind == "thorough",
+            }
     return apart_env, groups

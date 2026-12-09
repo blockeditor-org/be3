@@ -379,7 +379,9 @@ tests that stage the same apps, `GROUP` (8) at most to a group, are one action,
 `:test-shared-<apps>-<n>` (crates/be-host-tests/apps.bzl), which runs them one after another
 against one be-host. A start costs about the same whatever the test does next (V8 compiling the
 apps' and libraries' modules, reading and checking them), so a group pays it once; in December
-2026 that took the host tests from 1,485 CPU s to 1,003.
+2026 that took the host tests from 1,485 CPU s to 1,003. A test in process (below) runs its hosts
+in the group's own process, and `be_host::testing` keeps every module it compiled there too, and
+each pure guest's check: a group of seven text tests went from 61.6 CPU s to 42.4.
 
 - `BE3_DRIVE_SHARED=1` (the group's environment) makes `Driven` run each start of be-host as a
   session of a be-host it keeps between starts (crates/be-tool-drive/src/shared.rs), which
@@ -397,6 +399,10 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
   libtest runs them in the order of their names.
 - A group fails as a whole and keeps none of its paintings, and a painting that changed reruns
   the whole group (`_again` in buck/dev/test.bzl), so groups stay small.
+- A test that stays costly however it is written is named in `THOROUGH` in
+  crates/be-host-tests/BUCK: it runs in a group of its own, `:test-thorough-<apps>-<n>`, a
+  thorough test (guides/buck2.md) that `./scripts/verify` leaves out. Such a group keeps no
+  accepted paintings, so a thorough host test paints nothing.
 
 ### The test host or be-host
 

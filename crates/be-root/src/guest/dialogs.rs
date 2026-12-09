@@ -328,7 +328,8 @@ pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> No
 /// is `pending` it asks for no other, so the answer it shows is the latest request's.
 ///
 /// Opened to `invite`, it is be-host's Invite member instead: the link it asked for, as text
-/// and as a QR code, with Copy link and Done, which closes it.
+/// and as a QR code, with Copy link, Share where the host has a share sheet (`host.share`), and
+/// Done, which closes it.
 #[component]
 pub(super) fn InvitationsDialog(
     core: Signal<RootView>,
@@ -369,6 +370,14 @@ pub(super) fn InvitationsDialog(
     let done_action = match invite {
         true => DialogAction::cancel("Done"),
         false => DialogAction::secondary("Done", move || link.set(None)),
+    };
+    let sheet = beui::reactive::use_share_sheet();
+    let share = move || {
+        if let Some(text) =
+            link.with_untracked(|link| link.as_ref().and_then(Held::link).map(str::to_owned))
+        {
+            beui::reactive::share(beui::Clip::text(text));
+        }
     };
     let copy = move || {
         if let Some(text) =
@@ -447,6 +456,10 @@ pub(super) fn InvitationsDialog(
                             DialogAction::primary("Copy link", copy)
                                 .disabled(move || !made.get())
                                 .named("copy"),
+                            DialogAction::secondary("Share", share)
+                                .disabled(move || !made.get())
+                                .shown(sheet)
+                                .named("share"),
                             done_action,
                         ]}
                         on_dismiss={move || done.call(Closed::Dismissed)}

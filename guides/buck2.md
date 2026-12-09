@@ -209,8 +209,8 @@ A `-sys` crate's pkg-config is answered from the sysroot by the `_PKG_CONFIG` fi
 Every test is one rule, `be_test` (buck/dev/test.bzl): a harness (`:test-harness`, the test
 binary, or a wasm module, a fuzz target, a browser script), its arguments and environment, run
 through crates/be-tool-run-test, which gives it a short `TMPDIR` of its own, its
-`LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` then waits for no disk, and does not
-flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
+`LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` and a wasm guest's `fd_sync` then wait for no disk, and
+do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (guides/performance.md, Keeping verify cheap). Its
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless a worker ran it and
@@ -333,6 +333,8 @@ as unused. They are:
   the block stack's instance), which recompiles
   be-host and the crates under it for `wasi`: about 680 CPU seconds after an edit beneath them
   in December 2026.
+- the host tests named in `THOROUGH` in crates/be-host-tests/BUCK, each with what it costs,
+  grouped apart as `:test-thorough-<apps>-<n>`.
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//crates/beui-demo:web-html-test` and
   `//crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component

@@ -60,6 +60,7 @@
 //! (be-sdk-root-testing); both families may link be-sdk. A root draws its own surfaces with
 //! beui through be-sdk-beui-root, beside this.
 
+mod audio;
 mod camera;
 mod children;
 mod embedded;
@@ -73,9 +74,9 @@ pub mod stack;
 mod windows;
 
 pub use children::{
-    ALREADY_OPEN_ABOVE, Around, Children, KeyboardMove, NOT_SHOWN_YET, PanelPlace, PanelReport,
-    Spawning, child_screen, embed_pooled, framing_screen, main_screen, presented_layers,
-    preview_screen, preview_screen_of, release_pooled, set_window,
+    ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
+    PanelReport, Spawning, child_screen, embed_pooled, framing_screen, main_screen, preview_screen,
+    preview_screen_of, release_pooled, set_host_popups, set_window,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
@@ -1201,10 +1202,14 @@ impl Embedding {
     pub fn take_host_input(&mut self) -> Vec<be_wasm_root_api::HostInput> {
         let delivered = std::mem::take(&mut self.host_input);
         delivered
-            .chunk_by(|left, right| left.surface == right.surface)
+            .chunk_by(|left, right| (left.surface, left.over) == (right.surface, right.over))
             .filter_map(|run| {
                 let Surface::Host(surface) = run[0].surface else {
                     return None;
+                };
+                let over = match run[0].over {
+                    Some(Surface::Host(over)) => Some(over),
+                    _ => None,
                 };
                 let events: Vec<input::Timed> = run
                     .iter()
@@ -1216,6 +1221,7 @@ impl Embedding {
                 Some(be_wasm_root_api::HostInput {
                     surface,
                     events: input::encode(&events),
+                    over,
                 })
             })
             .collect()
@@ -1671,7 +1677,11 @@ impl Embedding {
             };
             if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
                 let shortcut = pastes(&delivery);
-                app.input(surface, delivery.input, delivery.time, delivery.over);
+                let over = delivery.over.and_then(|over| match over {
+                    Surface::Screen { surface, .. } => Some(surface),
+                    _ => None,
+                });
+                app.input(surface, delivery.input, delivery.time, over);
                 // The app hears the key, and, unless the root's host delivers the paste shortcut
                 // itself (`host.paste-shortcut`, a page's browser), the paste it asks for.
                 if let Some(plain) = shortcut.filter(|_| !self.paste_shortcut) {
@@ -1817,6 +1827,9 @@ pub struct Requests {
     /// Whether the window hands the root every sample of the pointer's moves, rather than
     /// merging a frame's into its last.
     pub every_sample: bool,
+    /// The program window the pointer is over (a surface the host owns), whose own cursor the
+    /// host shows in place of `cursor`.
+    pub cursor_window: Option<u64>,
 }
 
 /// What `window` asks for its layers, given what the surface each shows asks of its window
@@ -1826,10 +1839,14 @@ pub(crate) fn requests(
     window: Option<u64>,
     asks: impl Fn(&Surface) -> Option<WindowRequests>,
 ) -> Requests {
-    let cursor = windows
-        .hovered(window)
+    let hovered = windows.hovered(window);
+    let cursor = hovered
         .and_then(|layer| asks(&layer.surface))
         .map_or(CursorIcon::Default, |asked| asked.cursor);
+    let cursor_window = hovered.and_then(|layer| match layer.surface {
+        Surface::Host(window) => Some(window),
+        _ => None,
+    });
     let pointer_locked = windows
         .locked(window)
         .is_some_and(|layer| asks(&layer.surface).is_some_and(|asked| asked.pointer_locked));
@@ -1842,6 +1859,7 @@ pub(crate) fn requests(
         cursor,
         pointer_locked,
         every_sample,
+        cursor_window,
     }
 }
 

@@ -35,6 +35,7 @@ fn a_window_asks_for_what_the_screens_it_shows_ask_of_theirs() {
             cursor: CursorIcon::Default,
             pointer_locked: false,
             every_sample: true,
+            cursor_window: None,
         },
         "the pointer is over nothing yet, but the screen shown wants every sample"
     );
@@ -50,6 +51,12 @@ fn a_window_asks_for_what_the_screens_it_shows_ask_of_theirs() {
         requests_now(&windows, &asked).cursor,
         CursorIcon::Default,
         "over the root's own surface, which asks nothing, the default one"
+    );
+
+    assert_eq!(
+        requests_now(&windows, &asked).cursor_window,
+        None,
+        "over no program window, the window shows its own cursor"
     );
 
     asked.pointer_locked = true;

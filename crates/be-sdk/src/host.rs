@@ -2428,6 +2428,9 @@ impl EditorHost {
     pub fn set_audio(&self, status: AudioStatus) {
         *self.audio_status.borrow_mut() = status;
         self.push(Pushed::Audio);
+        // A status comes from a task watching the host's player, not from a call the host made
+        // to the editor, so nothing else tells the runtime this editor has a frame to draw.
+        self.waker.wake();
     }
 
     /// Sends `request` through the host, the app's only network on any platform, and answers

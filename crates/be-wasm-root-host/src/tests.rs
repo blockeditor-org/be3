@@ -27,6 +27,8 @@ mod a_root_shows_its_hosts_statistics_in_a_panel_watching_them_while_it_is_open;
 mod a_root_spawns_the_block_stack_with_its_grants_and_starts_it;
 mod a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience;
 mod a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them;
+mod a_roots_dialog_shares_through_its_hosts_share_sheet;
+mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
 mod a_roots_document_draws_again_when_the_frame_it_asked_for_comes;
 mod a_roots_watch_of_program_windows_hears_each_change_once;
 mod a_surface_a_child_let_go_of_shows_only_while_the_list_names_it;
@@ -211,6 +213,7 @@ fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Pai
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -347,6 +350,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

@@ -551,6 +551,11 @@ struct StackAssignSizeArgs
   2 editor
   3 size
 
+struct StackAudioStatusArgs
+  1 instance
+  2 editor
+  3 status
+
 struct StackBlockNamesArgs
   1 blocks
 
@@ -825,3 +830,4 @@ interface stack
   47 set_push_address
   48 open_pushed
   49 store_dropped
+  50 audio_status

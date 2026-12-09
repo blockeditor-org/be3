@@ -70,7 +70,7 @@ What be-host keeps:
 - Compositing the layer list the root answers each frame (The layer list, below): natively a
   wgpu pass that draws each layer's texture as a quad (`beui::native::compose`, in
   `src/root/window.rs`, redrawing only the area that changed), on the web a canvas per layer in
-  `#layers`, placed and stacked by CSS (`src/root/page.rs`, be-host-runtime's `canvas_style`).
+  `#layers`, placed and stacked by CSS (`src/root/page.rs`, `src/root/canvases.rs`'s `canvas_style`).
   Program windows are layers of the host's own (`Surface::Host`).
 - No routing of its own. The root routes every input with be-lib-input-router; be-host delivers
   only what the root hands back for the host's own surfaces (`frame-done.host-input` to
@@ -222,7 +222,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
   granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
   reaches the stack's instance as `Lifecycle::Hurried` and `Unhurried`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
-- **Sound** is PCM output from the host, decoded in guests (steps 28 and 29); hardware video
+- **Sound** is PCM output from the host, decoded in guests (step 29); hardware video
   decoding into textures, if it comes, stays in the host.
 - **Memory:** the root decides which idle apps to stop; the host enforces hard limits and reports
   memory pressure (step 25).
@@ -274,45 +274,6 @@ Each step lands on its own.
       `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
-
-20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
-    and `src/root.rs`:
-    - Where the compositor thinks a composited window is (`place_windows`) is its layer's origin,
-      upright and unscaled, so a window placed zoomed or turned opens its popups where it would be
-      unzoomed and upright.
-    - A drag a program starts (a Wayland data-device drag, a window's move) stays over the window
-      it began on: `Catch` carries no `Over`.
-    - A window's popups show only within its place, clipped by its layer; the pointer shape a
-      program asks for is not shown.
-    - Of what the core asks of its window (`host::finish`), `RootShell` hands on only `copied` and
-      `close`: repaints, a paste, the pointer grab, full screen, file picks and unsent saves are
-      dropped, and a pick's slot dropped leaves the app's pick unanswered
-      (be-host-blocks' `serving/services.rs`).
-    - A program window's tab sits at about (186,186) under the root
-     (`be_root_lists_a_programs_window_on_the_desktop`) but sat at (154,154) under the own UI
-     (`the_host_lists_a_programs_window_on_the_desktop`): not yet looked into. Find whether the
-     root's placement is right on its own terms, not by matching the own UI, which is gone.
-   - Add a test of a program window that minimized itself coming back from its chip.
-
-21. **What `be3:root` lacks for text and the clipboard.** be-wasm-root-api, be-wasm-root-host,
-    be-sdk-root, be-sdk-beui-root, be-host's `src/root.rs`:
-    - Missing characters (an app's `MissingCharacters`, a `BeuiSurface`'s own) have no host call: a
-      `host.fallbacks(characters)` answers from the system's fonts, as be-host-runtime's
-      `Fallbacks` does.
-    - A lazy clip (`ClipData::Lazy`) the root copies is never rendered: a `render-clip` export the
-      host calls when a paste asks for it. An editor the root embeds offers unrendered pastes as
-      nothing, since `be_host_runtime::render_clip` reaches only be-host's own apps.
-    - Invite member offers no Share: a `host.share` call for the platform's share sheet.
-    - Intercepted chords are the same in every window (`Embedding::intercept`); they become per
-      window with step 23.
-    - `drive paint` places the root's surfaces without their layer's opacity
-      (`beui_root_painting::compose`).
-
-22. **The lock under the root.** be-root, be-wasm-root-api, be-host's `src/root/platform.rs`:
-    `frame-done` marks a frame locked, and the host shows nothing new after a resume or a lock
-    request until one comes; the login session's "drawn twice" before a suspend counts such frames,
-    not the root's frames since it was shown the lock. Lock is among the palette's rows while the
-    host can lock, as in the own UI's palette.
 
 23. **The root opens OS windows and offscreen windows.** The root has the host's one window today.
     `be3:root` gains window requests and reports (`WindowRequests`, `WindowReports`): the root opens
@@ -380,15 +341,9 @@ Each step lands on its own.
     be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-blocks'
     `platform_grant`.
 
-28. **Apps the root embeds play sound.** An app of be-host's own plays audio
-    (`shell-message.play-audio`, be-host-runtime's `audio.rs`); under the root the shell message is
-    dropped (`Forwarded::shell`). The root relays an editor's PlayAudio to its host, as it relays a
-    copy, and the host plays it with be-host-audio. Done when: a host test under the root plays a sound
-    the host hears asked for. Touches be-sdk-root, be-wasm-root-api, be-host-blocks, be-host.
-
-29. **Sound as PCM, decoded in guests.** Depends on step 28. `be3:capabilities` gains sound output
+29. **Sound as PCM, decoded in guests.** `be3:capabilities` gains sound output
     as PCM streams, granted as the network is; decoding (rodio and symphonia in be-host-audio) moves
-    into a guest library apps link, and the PlayAudio relay of step 28 goes. Natively over cpal, on
+    into a guest library apps link, and the root's PlayAudio relay (`host.play-audio`, `host.audio`) goes. Natively over cpal, on
     the web over Web Audio from the worker. Done when: an app plays a sound through the capability in a
     test on Linux; be-host-audio keeps only output.
 

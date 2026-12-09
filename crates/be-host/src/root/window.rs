@@ -68,6 +68,37 @@ impl Surfaces {
         (document, surfaces)
     }
 
+    /// The popups of the program windows the last frame showed: each popup surface's rect, in
+    /// its window's logical pixels, by the window's surface.
+    pub(super) fn host_popups(&self) -> Vec<be_wasm_root_api::HostPopup> {
+        let mut popups: Vec<be_wasm_root_api::HostPopup> = Vec::new();
+        let mut seen = Vec::new();
+        for (layer, shown) in self.drawn.borrow().iter() {
+            let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
+                continue;
+            };
+            // Its popups' layers show the same picture: its popups count once.
+            if seen.contains(&surface) {
+                continue;
+            }
+            seen.push(surface);
+            popups.extend(
+                picture
+                    .surfaces
+                    .iter()
+                    .filter(|shown| shown.popup)
+                    .map(|shown| be_wasm_root_api::HostPopup {
+                        surface,
+                        x: shown.rect.min.x,
+                        y: shown.rect.min.y,
+                        width: shown.rect.width(),
+                        height: shown.rect.height(),
+                    }),
+            );
+        }
+        popups
+    }
+
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings.
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
@@ -99,7 +130,7 @@ impl Surfaces {
                 .collect();
         root.retain(|instance, surface| named.contains(&(instance, surface)));
         let mut layers = Vec::new();
-        let mut placed = Vec::new();
+        let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
         for layer in list
             .windows
             .into_iter()
@@ -120,17 +151,16 @@ impl Surfaces {
                 Surface::Root(surface) => painted(root.own_surface(surface)),
                 // A program window the root placed, which the desktop host configures to its
                 // layer's size (its pixels are the window's logical pixels) and draws once it
-                // drew something (`DesktopHost::picture`).
-                // Where it is placed is its layer's origin and its size, upright and unscaled:
-                // a window placed zoomed or turned is configured to its place's size and hears
-                // its pointer in its own pixels (the root's router maps it), but where the
-                // compositor thinks it is, which its popups follow, does not follow the zoom or
-                // the turn.
+                // drew something (`DesktopHost::picture`). It is placed as its layer shows it,
+                // zoomed or turned too, so its popups are kept on the screen as it shows there;
+                // it hears its pointer in its own pixels (the root's router maps it).
+                // Its popups' layer (what it draws past its place) shows the same picture.
                 Surface::Host(window) if desktop => {
                     let window = HostWindowId(window);
-                    let origin = layer.transform.apply(beui::pos2(0.0, 0.0));
-                    let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
-                    placed.push((window, beui::Rect::from_min_size(origin, size)));
+                    if !placed.iter().any(|(held, ..)| *held == window) {
+                        let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
+                        placed.push((window, size, layer.transform));
+                    }
                     Host::picture(window).map(Shown::Window)
                 }
                 Surface::Host(_) => None,
@@ -254,9 +284,9 @@ pub(super) fn start(
         .map(|gpu| (gpu.device.clone(), gpu.queue.clone()))
         .or_else(|| sim.map(|_| wgpu::Device::noop(&wgpu::DeviceDescriptor::default())));
     let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
-    let mut started = be_host_runtime::start_root(
+    let mut started = super::start::start_root(
         app,
-        be_host_runtime::RootStart {
+        super::start::RootStart {
             display,
             granted,
             net: Arc::new(net),

@@ -286,7 +286,7 @@ struct State {
     /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
     focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
     /// Its editors that present (`shell-message.present`), which the root shows over the whole
-    /// window (`Children::presented_layers`), and those it closed, whose word no longer counts.
+    /// window (`Escaping::presented`), and those it closed, whose word no longer counts.
     presenting: Presenting,
     /// The focus its root last told its host as its shell's (`Embedded::tell_focus`).
     focus_told: Option<be_sdk_api::shell_types::Focus>,
@@ -529,6 +529,7 @@ impl Embedded {
             state.presenting.close(editor);
             state.views.remove(&editor);
         }
+        crate::audio::close(self.instance, editor);
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -2660,6 +2661,7 @@ impl State {
                 );
             }
             Heard::FrameNeeded => self.run.pacing.need(),
+            Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);
                 self.wake();
@@ -2671,10 +2673,9 @@ impl State {
                     .fail(SessionFailure::Protocol(failure.clone()));
                 self.fail(failure);
             }
-            // The root bundles no fonts and offers no published values yet; a watch it never
-            // sets waits until the app drops it.
-            Heard::MissingCharacters(_)
-            | Heard::Watch(..)
+            // The root offers no published values yet; a watch it never sets waits until the
+            // app drops it.
+            Heard::Watch(..)
             | Heard::Unwatch(..)
             | Heard::Ended(_)
             | Heard::Withdrawn(_)
@@ -2751,6 +2752,35 @@ impl State {
         });
     }
 
+    /// Asks the root's host for faces that draw `characters`, which no face the app has draws
+    /// (`host.fallbacks`), and tells the app those there are, as be-host tells its own apps. The
+    /// app asks for a character once.
+    fn ask_fallbacks(&mut self, characters: Vec<char>) {
+        let asked = host::fallbacks(characters);
+        let state = self.this.clone();
+        be_wasm_ops::guest::spawn(async move {
+            let Some(fonts) = asked
+                .await
+                .ok()
+                .flatten()
+                .and_then(|fonts| be_wasm_ops::decode::<Fonts>(&fonts))
+            else {
+                return;
+            };
+            if let Some(state) = state.upgrade() {
+                let mut state = state.borrow_mut();
+                if state.failure.is_some() {
+                    return;
+                }
+                let send = state
+                    .run
+                    .send_for_frame(vec![AppCall::Fonts(fonts).into()], Some);
+                state.wire.send(send);
+                state.flush();
+            }
+        });
+    }
+
     /// Hands `screen` what a paste read for it brought, while it still has the keyboard.
     fn paste_into(&mut self, screen: ScreenId, item: be_lib_ui_types::ClipItem) {
         if self.failure.is_some() || !self.keyboard.contains(&screen) {
@@ -2793,6 +2823,11 @@ impl State {
                 | ShellMessage::LeaveFrame => {
                     self.told.push((instance, message));
                     self.wake();
+                    continue;
+                }
+                // Sound it plays, which the root's host plays (`audio`).
+                ShellMessage::PlayAudio(command) => {
+                    crate::audio::play(self.instance.op(), instance, &command);
                     continue;
                 }
                 // A paste it asks for, read for its screen that has the keyboard (`ask_paste`).
@@ -3021,6 +3056,8 @@ impl State {
         }
         self.failure.get_or_insert(failure);
         self.opening.clear();
+        // Its sound stops with it.
+        crate::audio::close_app(self.instance.op());
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();

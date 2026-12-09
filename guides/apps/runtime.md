@@ -86,10 +86,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
     itself. An app run as `Presenting` reports what it presented
     each step (`PresentedTexture`), for an instance as for be-host-runtime's apps. A type module
     runs as a plain `App`, which presents nothing.
-    be-host-runtime's `staged_app(app id, module)` is the one place that maps a
-    module's name to a file: the manifest's `entry_point`, or one of its
-    `workers` under `workers/<app id>/`; any other name is refused. Its own app
-    starts load through `Staged` too.
+    be-host's `staged_app(app id, module)` (`src/root/start.rs`) is the one place that
+    maps a module's name to a file for a root: the manifest's `entry_point`, or one
+    of its `workers` under `workers/<app id>/` (be-host-stack's
+    `discovery::worker_file`); any other name is refused. be-host-runtime's own app
+    starts load through `Staged` too (`discovery::staged_module`).
 
   `crates/be-wasm-sandbox-host` serves it to a guest as `be3:sandbox`
   (`crates/be-wasm-sandbox-api`), whose `instance` constructor takes a
@@ -265,9 +266,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   pointer lock (`pointer-locked`) and every sample of the pointer's moves
   (`every-sample`). `host.fonts` answers the fonts the host bundles as the
   app protocol's `Fonts` (be3:ui's, which beui-font-skrifa's
-  `FontSources::of_faces` reads), encoded (`Root::with_fonts`; be-host's
-  `be_host_runtime::bundled_fonts`, which it tells its apps), which a root
-  asks once, draws its text in and tells the apps it embeds. `host.notices`
+  `FontSources::of_faces` reads and `FontSources::to_fonts` writes), encoded
+  (`Root::with_fonts`; be-host's `root_fonts`), which a root
+  asks once, draws its text in and tells the apps it embeds; `host.fallbacks`
+  answers faces from the system's fonts for characters those lack
+  (`Root::with_fallbacks`, beui-font-skrifa's `system::fallback_fonts`; none on
+  the web), which the root asks for each app that misses one and for its own
+  surfaces. `host.notices`
   answers the host's own notices (what of its own failed, or why it refused
   something, each with the report it offers to copy and the link it offers to
   open: `be3:stack`'s `notice`, which the stack's instance serves its own in
@@ -278,14 +283,17 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   and `host.dismiss-notice` tells the host a notice is gone, dismissed or
   done, which the host takes after the frame (`Root::take_dismissed_notices`)
   and lets go of, an account's notice on the server too. The clipboard is the host's: `host.copy`
-  puts a copy's items on it (each the app protocol's `ClipItem`, encoded; only
-  what the root rendered, since the host never asks back for a lazy one), which
+  puts a copy's items on it (each the app protocol's `ClipItem`, encoded; a lazy
+  one rendered as the root copies, since the host never asks back for one), which
   the host takes after the frame (`Root::take_copies`), and `host.paste` asks
   for the first of some formats it holds, which the host takes
   (`Root::take_pastes`), reads from its clipboard and answers by id, in a
   later frame if its platform is slow (`Root::answer_paste`); `host.paste-shortcut`
   says whether the host delivers Ctrl+V as a paste itself, as a web page does
-  (`Root::with_paste_shortcut`), so the root does not ask again; such a host
+  (`Root::with_paste_shortcut`), so the root does not ask again; `host.share-sheet`
+  says whether the host's window has a share sheet, as its runner finds before
+  each frame (`Root::set_share_sheet`), and `host.share` hands it a clip's items,
+  which the host takes after the frame (`Root::take_shares`); such a host
   reads its paste event as the formats the focused surface takes, which
   `frame-done.pastes` says. The host trusts its root with the clipboard as it
   trusts no app: an app it embeds never calls these itself, and the root reads
@@ -421,7 +429,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   a sample came. It serves the root what it keeps of the platform
   (`root/platform.rs`): the login session's screen lock in a login session and
   under `--desktop` (`host.lock`: the password goes to PAM, `host.lock-session`
-  locks it, `host.lock-power` does an offered power action), and the displays'
+  locks it, `host.lock-power` does an offered power action; while it is locked
+  only a frame that drew the lock screen, `frame-done.locked`, is shown), and the displays'
   question while display settings wait to be kept (`host.displays`), with
   times on the root's clock. What the root
   copies it puts on the window's clipboard (`Context::requests().copy`), and each paste it
@@ -819,8 +828,8 @@ drawn, the instance closes, or the app restarts, and only the eight views of an 
 keep theirs (`MOST_KEPT`): one hidden longer may show empty for a frame when shown again.
 On the web the kept frame is a canvas: the page hides a canvas whose surface the root's list
 names unshown or whose app still holds it, rather than removing it, with what was last drawn
-into it, and a layer that shows that surface again takes it back (be-host-runtime's `Canvases`
-in `web/canvases.rs`, which `root/page.rs` drives). No worker draws into the page: each app's worker sends a picture of each
+into it, and a layer that shows that surface again takes it back (be-host's `Canvases`
+in `root/canvases.rs`, which `root/page.rs` drives). No worker draws into the page: each app's worker sends a picture of each
 present of a surface the page shows (the gpu shim's `export_surfaces`, an
 `ImageBitmap` in its step's report), which the root's sandbox keeps with the
 frames that carry the present, the root host hands over once it stepped the root
@@ -856,16 +865,11 @@ both editors in the same frame (guides/pan_and_zoom.md).
 
 ### Events for the host
 
-What an instance asks of be-host one way (to leave its frame, move its view, open a
-block, the answer to a clip render, its focus, its children's commits, the child it
-gives the keyboard to, ...) is an `InstanceEvent` that be-host-runtime posts, as
-the app's call arrives, to the
-mailboxes handed to `be_host_runtime::listen` for that instance or for every
-instance; nothing in be-host polls per instance for it. A mailbox hears it when its
-desk delivers: be-host delivers the frame's mail in the document after
-`be_host_runtime::poll`, so an owner acts in the frame the app spoke and may touch
-the document (focus, a drag); be-host's `src/frame.rs` hears the clip renders it
-asked for (`InstanceEvent::Rendered`). An instance's last event is `Closed`.
+What an instance asks of its host one way (to leave its frame, move its view, open a
+block, its focus, the child it gives the keyboard to, ...) has no owner in a headless
+runtime: be-host-runtime's `Outside` hands only a dock that shows the instance its details
+and menus, and drops the rest. Under a root, the stack's instance serves editors and the
+root acts on what they ask.
 
 ### Late answers and idle editors
 
@@ -890,7 +894,7 @@ renders at the texture's size and lays out at the canvas's (`PaintTarget`'s
 `texture`). In the browser
 a layer's canvas keeps its natural size, that of what was last drawn into it,
 placed with a matrix from its pixels and clipped in them
-(be-host-runtime's `canvas_style`), so the browser never scales it into a box of
+(be-host's `canvas_style`), so the browser never scales it into a box of
 another size. A block preview is a picture and is fitted to each place it is
 shown at. In the browser the answer always lands in a later frame, since the
 host cannot block on a worker: the first frame after a page grows shows the
@@ -915,13 +919,10 @@ and the app asks for a frame through `request_repaint` or a
 `be_host_runtime::Headless` runs the same runtime with no beui: no window, no
 presenter, no gpu and no audio output (`install_headless`, so an app that asks
 for the device is told there is none, and one that plays hears an error in its
-`AudioStatus`). be-host hands `be_host_runtime::install` its audio output
-(`be_host_audio::open`, which plays through rodio); the runtime links none, so
-`be` needs no ALSA. It steps when something wakes the host, or when the
-runtime asked to step again, rather than when a display wants a frame: a step
-starts the host frame (`begin_host_frame`, which be-host's beui frame calls
-too), then `begin_frame`, `poll`, `flush` and `settle`, as be-host's frame
-does. Nothing in it is laid out or painted, so it runs only instances with no
+`AudioStatus`: its player is be-host-audio's `silent`, and `be` links no audio library). It
+steps when something wakes the host, or when the runtime asked to step again,
+rather than when a display wants a frame: a step starts the host frame
+(`begin_host_frame`), then `begin_frame`, `poll`, `flush` and `settle`. Nothing in it is laid out or painted, so it runs only instances with no
 screen, host components (guides/apps/host_services.md, "Host components").
 The runtime keeps passing while one runs (`Instances::has_hosts`) without
 asking for frames. Libraries are trimmed to what the apps with a host component

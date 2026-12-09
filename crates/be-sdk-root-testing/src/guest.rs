@@ -341,6 +341,7 @@ impl Root {
         let delivers = host::paste_shortcut().await.unwrap_or(false);
         beui.set_paste_shortcut(delivers);
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
+        beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
         let fonts: Fonts = be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
         *self.fonts.borrow_mut() = Some(Rc::new(fonts));
         let waker = self.waker.clone();
@@ -923,12 +924,15 @@ fn chords(escape: bool) -> Vec<KeyChord> {
     chords
 }
 
-/// The dialog: a name, which it focuses, and Cancel and Rename, filling its surface. `done`
-/// hears how it closed: with the name, or none.
+/// The dialog: a name, which it focuses, and Cancel, Share where its host has a share sheet
+/// (which hands the name to it), and Rename, filling its surface. `done` hears how it closed:
+/// with the name, or none.
 #[component]
 fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
     let name = create_signal(String::new());
     let rename = move || done.call(Some(name.get()));
+    let sheet = use_share_sheet();
+    let share_name = move || share(beui::Clip::text(name.get_untracked()));
     // Escape closes it once nothing inside it, such as a popup, took the key first.
     on_key(
         KeyAt::Node(component_node()),
@@ -955,7 +959,11 @@ fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
             <DialogBody
                 title=DIALOG_TITLE
                 scrolls=false
-                actions={vec![DialogAction::cancel("Cancel"), DialogAction::primary("Rename", rename)]}
+                actions={vec![
+                    DialogAction::cancel("Cancel"),
+                    DialogAction::secondary("Share", share_name).shown(sheet),
+                    DialogAction::primary("Rename", rename),
+                ]}
                 on_dismiss={move || done.call(None)}
             >
                 <TextInput
@@ -1406,6 +1414,7 @@ impl frames::exports::Guest for Root {
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
+                cursor_window: requests.cursor_window,
                 pointer_locked: requests.pointer_locked,
                 fullscreen: false,
                 accessibility: match root.invalid_tree.take() {
@@ -1413,6 +1422,7 @@ impl frames::exports::Guest for Root {
                     false => said_tree(request.describe),
                 },
                 host_input,
+                locked: root.lock.borrow().is_some(),
             }
         })
     }

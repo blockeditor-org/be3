@@ -11,6 +11,7 @@ mod a_root_asks_its_host_to_lock_on_super_l;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
 mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
+mod a_root_locks_from_its_palette_while_its_host_can;
 mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 mod a_root_shows_its_hosts_lock_screen;
 
@@ -154,6 +155,7 @@ fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Pai
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -207,6 +209,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

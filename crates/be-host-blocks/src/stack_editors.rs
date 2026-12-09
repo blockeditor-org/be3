@@ -994,6 +994,16 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
     }
 
+    fn audio_status(&mut self, instance: u64, editor: u64, status: Vec<u8>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        // A root that encodes what no editor can read has nothing to tell it.
+        if let Some(status) = be_sdk_api::ops::decode::<be_sdk_api::AudioStatus>(&status) {
+            forwarded.audio_status(EditorInstanceId(editor), status);
+        }
+    }
+
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>) {
         let Some(forwarded) = self.served.get_mut(&instance) else {
             return;

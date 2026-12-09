@@ -155,7 +155,12 @@ fn Track(editor: Editor) -> NodeId {
                     {elapsed}
                 </Text>
                 <Show value={failed}>
-                    <Text style=TextStyle::CAPTION align=TextAlign::Center color=TextColor::Danger>
+                    <Text
+                        style=TextStyle::CAPTION
+                        align=TextAlign::Center
+                        color=TextColor::Danger
+                        @test_id={"audio.error"}
+                    >
                         {reason}
                     </Text>
                 </Show>

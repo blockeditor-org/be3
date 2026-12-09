@@ -4,11 +4,9 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
-# Apps' audio output, which be-host hands be-host-runtime when it installs it
-# (`be_host_runtime::install`). `be` runs host components headless and plays
-# nothing, so it does not take this crate, and runs where there is no ALSA.
+# Apps' sound, the one place it is played: be-host's players for the apps its root
+# embeds, and the silent player of an app `be` runs headless (be-host-runtime's).
 [dependencies]
-be-host-runtime = { path = "../be-host-runtime" }
 be-sdk-api = { path = "../be-sdk-api" }
 
 # rodio (via cpal) reaches ALSA/CoreAudio/WASAPI on desktop and Oboe on

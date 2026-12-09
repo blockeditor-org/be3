@@ -77,6 +77,8 @@ APPS = {
     "a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab": ["example-beui-gallery"],
     "a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck": ["infinite-canvas", "presentation", "text"],
     "a_press_outside_a_menu_and_its_submenu_closes_both_and_reaches_what_it_landed_on": ["example-block-debug", "text"],
+    "a_program_window_that_minimized_itself_comes_back_from_its_chip": ["desktop"],
+    "a_programs_popup_shows_and_takes_presses_past_its_window": ["desktop"],
     "a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost": ["settings"],
     "a_root_in_place_of_the_hosts_ui_hands_its_editor_keys_presses_and_touches": ["example-triangle", "//crates/be-sdk-root-testing"],
     "a_root_in_place_of_the_hosts_ui_opens_a_dialog_on_the_hosts_clipboard_and_input_method": ["example-triangle", "//crates/be-sdk-root-testing"],
@@ -105,6 +107,7 @@ APPS = {
     "adds_an_account_on_a_local_or_custom_server": [],
     "adds_an_image_a_canvas_picks_through_the_root": ["image", "infinite-canvas"],
     "an_active_child_pans_in_the_frame_its_canvas_pans": ["infinite-canvas", "example-pan-zoom"],
+    "an_app_under_the_root_plays_sound_through_its_host": ["audio"],
     "an_edit_made_offline_reads_as_kept_on_the_device_and_syncs_without_an_error": ["text"],
     "an_editor_closed_while_its_menu_is_open_takes_the_menu_with_it": ["text"],
     "an_idle_text_steps_the_root_once_a_frame": ["text"],
@@ -244,9 +247,17 @@ APPS = {
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
 }
 
+# The host tests that stay costly however they are written, which run under
+# `./scripts/verify --thorough` (guides/buck2.md, Thorough tests), with what one
+# run costs.
+THOROUGH = [
+    # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
+    "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
+]
+
 cargo_library()
 
-APART_ENV, GROUPS = host_test_apps(APPS)
+APART_ENV, GROUPS = host_test_apps(APPS, THOROUGH)
 
 # To reproduce a flake that shows only under load, run
 # `./scripts/buck run //crates/be-tool-local:bin -- stress NAME`

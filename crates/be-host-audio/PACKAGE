@@ -17,7 +17,6 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:cpal-0.15.3",
                 "//third-party/rust:rodio-0.20.1",
@@ -30,7 +29,6 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
@@ -42,7 +40,6 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
@@ -54,7 +51,6 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
@@ -66,7 +62,6 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
@@ -78,7 +73,6 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:js-sys-0.3.107",
                 "//third-party/rust:wasm-bindgen-0.2.130",
@@ -92,7 +86,6 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
@@ -104,7 +97,6 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-sdk-api:be-sdk-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
