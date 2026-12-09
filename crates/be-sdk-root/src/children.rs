@@ -2741,6 +2741,11 @@ impl Children {
         };
         if let Some(at) = self.shown.iter().position(shows) {
             let child = self.shown.remove(at);
+            // As a child gone from its placer's layout: what the placer commits of it still
+            // reaches its editor (`released`).
+            if let Some((app, opened)) = child.editor.hosted() {
+                self.released.push((child.placer, child.child, app, opened));
+            }
             release(&child, embedding, docks);
             return true;
         }

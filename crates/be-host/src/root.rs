@@ -465,6 +465,7 @@ impl RootShell {
         self.shell_named_by = None;
         self.session_shows = false;
         self.editors.served.close_all();
+        self.editors.closing.clear();
         self.next = None;
         self.owes.clear();
         self.requests = Requests::default();
@@ -1123,20 +1124,33 @@ impl beui::native::Program for RootShell {
 
     /// The root asks the person about the changes not saved yet to the stack it reaches, and
     /// closes the host once they answer (`host.close-asked`, `host-command.close`); with no root
-    /// running, the host closes as its own UI would.
+    /// running, the host closes as its own UI would. The login session's power is asked first
+    /// on every close, whose log out closes the session's programs. Where the host knows the
+    /// stack the root reaches, its own (and on the web, whose tab close must answer at once),
+    /// it closes at once when nothing is unsaved.
     fn close_requested(&mut self) -> bool {
-        let Some(root) = self.root.as_mut() else {
+        if self.root.is_none() {
             return self.core.close_requested();
-        };
-        if !self.core.power_allows_close() {
-            return false;
         }
-        if self.core.allow_close {
-            return true;
+        // The tab's close on the web, and a root on be-host's own stack, are answered here, at
+        // once; the instance's root counts what is unsaved itself (`ask_close`).
+        let own_stack = cfg!(target_arch = "wasm32") || self.reached_instance().is_none();
+        let discard_answered = self.core.discard_answered;
+        match crate::closing::close_answer(
+            || self.core.power_allows_close(),
+            discard_answered,
+            || !own_stack || be_host_stack::flush() != 0,
+        ) {
+            crate::closing::CloseAnswer::Wait => false,
+            crate::closing::CloseAnswer::Close => true,
+            crate::closing::CloseAnswer::Ask => {
+                if let Some(root) = self.root.as_mut() {
+                    root.ask_close();
+                }
+                self.core.stay_open();
+                false
+            }
         }
-        root.ask_close();
-        self.core.stay_open();
-        false
     }
 
     /// The host's own stack hears it, and the root, which tells the stack's instance it reaches.

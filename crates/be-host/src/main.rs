@@ -3,6 +3,7 @@ use beui_reactive::Set;
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
+mod closing;
 mod compositor;
 mod debug;
 mod display;
@@ -701,7 +702,10 @@ struct HostCore {
     close_discards: bool,
     /// Blocks opened at a place, which their editors are told once open (`reveal_opened`).
     reveals: be_host_blocks::reveals::Reveals,
-    allow_close: bool,
+    /// Whether the person answered closing already (discarding what is not saved, or nothing to
+    /// discard): the next close asks them nothing more. The login session's power, whose log
+    /// out closes the session's programs first, is asked on every close all the same.
+    discard_answered: bool,
     data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     _handoffs: Option<host::Mailbox>,
@@ -1024,7 +1028,7 @@ impl HostCore {
             programs: be_host_desktop::programs::Programs::default(),
             close_discards: false,
             reveals: be_host_blocks::reveals::Reveals::default(),
-            allow_close: false,
+            discard_answered: false,
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
@@ -1482,17 +1486,17 @@ impl HostCore {
         self.unsent_open = false;
         self.discarding_unsent = None;
         self.close_discards = false;
-        self.allow_close = false;
+        self.discard_answered = false;
     }
 
-    /// Whether the window may close as far as the login session's power says (a log out asked
-    /// of it goes on first), once the person no longer needs asking (`allow_close`).
+    /// Whether the window may close as far as the login session's power says: in a login
+    /// session its log out (or close) closes the session's programs first, and the window once
+    /// they did.
     fn power_allows_close(&mut self) -> bool {
         #[cfg(target_os = "linux")]
-        if !self.allow_close
-            && !self
-                .power
-                .close(&mut login_session::Live::of(self.login_session.as_ref()))
+        if !self
+            .power
+            .close(&mut login_session::Live::of(self.login_session.as_ref()))
         {
             host::request_repaint();
             return false;
@@ -1510,15 +1514,20 @@ impl HostCore {
     /// Whether be-host's own UI closes now, else asks the person to discard the changes not
     /// saved yet (`close_discards`). Under a root, the root asks (`RootShell::close_requested`).
     fn close_requested(&mut self) -> bool {
-        if !self.power_allows_close() {
-            return false;
+        let discard_answered = self.discard_answered;
+        match closing::close_answer(
+            || self.power_allows_close(),
+            discard_answered,
+            || be_host_stack::flush() != 0,
+        ) {
+            closing::CloseAnswer::Wait => false,
+            closing::CloseAnswer::Close => true,
+            closing::CloseAnswer::Ask => {
+                self.stay_open();
+                self.close_discards = true;
+                false
+            }
         }
-        if be_host_stack::flush() == 0 || self.allow_close {
-            return true;
-        }
-        self.stay_open();
-        self.close_discards = true;
-        false
     }
 
     /// What discarding unsaved changes would be for, while be-host's own UI asks the person.
@@ -1532,7 +1541,7 @@ impl HostCore {
 
     fn discard(&mut self, context: &beui::native::Context) {
         if std::mem::take(&mut self.close_discards) {
-            self.allow_close = true;
+            self.discard_answered = true;
             context.close_window();
         } else {
             self.stack

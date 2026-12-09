@@ -514,6 +514,8 @@ impl be_host_stack::instance::Editors for StackEditors {
     }
 
     fn let_go(&mut self, instance: u64) {
+        // What it was asked to close goes with it.
+        self.closing.retain(|(of, _)| *of != instance);
         if let Some(forwarded) = self.served.get(&instance) {
             let app = forwarded.app_id().to_owned();
             let editors: Vec<u64> = self
@@ -965,11 +967,13 @@ impl RaisedTargets for Acting<'_> {
     fn close_placed(&mut self, from: (u64, u64), block: Uuid) -> bool {
         let editors = &mut *self.editors;
         let shell = editors.shell(self.showing);
-        let closed = editors.opened.iter().find_map(|(key, shown)| {
-            (*shown == block
-                && (Some(from) == shell || editors.placers.get(key) == Some(&from)))
-            .then_some(*key)
-        });
+        let closed = crate::placing::closed_by(
+            from,
+            shell,
+            &block,
+            editors.opened.iter().map(|(key, shown)| (*key, *shown)),
+            |key| editors.placers.get(key).copied(),
+        );
         let Some(closed) = closed else {
             return false;
         };

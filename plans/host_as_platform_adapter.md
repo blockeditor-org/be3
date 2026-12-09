@@ -240,9 +240,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-4. **The switch, natively.**
-
-   4b. **The switch.** be-root spawns the stack's instance at start
+4. **The switch, natively.** be-root spawns the stack's instance at start
    when its host can grant it (natively), calls `reach_instance`, and again for an instance
    spawned in place of one that stopped; on a host that cannot (the web until step 6) it stays on
    `Reach::Host`. be-host natively under the root runs a host of the platform's parts alone (its
@@ -270,7 +268,10 @@ Each step lands on its own.
    serves only `?root=none`). On the web a page opens only within a press, so the root drops the
    stack's sign-in pages there and the person presses Open browser. The root relays the host's
    push subscription and the pushes it receives to the instance's `push-key`, `register-push`,
-   `unregister-push` and `open-push`, and hands the notification each answers to the host. Done when:
+   `unregister-push` and `open-push`, and hands the notification each answers to the host. A tab's
+   close (`beforeunload`) must answer at once, which be-host answers from its own stack today
+   (`RootShell::close_requested`): the root keeps the host told whether closing must ask the
+   person (the instance's `saving`), so the page answers without waiting on the root. Done when:
    the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `main.rs`), be-root.
 
 7. **Android runs the root.** be-host's `android_main` (`src/main.rs`) runs the own UI's `Shell`,

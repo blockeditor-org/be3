@@ -511,8 +511,12 @@ impl Root {
             children.let_go_of(instance, EditorInstanceId(editor), &mut embedding)
         });
         drop(embedding);
-        if let_go == Some(true) {
-            self.waker.wake();
+        match let_go {
+            Some(true) => self.waker.wake(),
+            _ => eprintln!(
+                "be-root: no place the session shows holds editor {editor} of instance {instance}, \
+                 which its stack closed"
+            ),
         }
     }
 

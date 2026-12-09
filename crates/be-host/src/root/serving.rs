@@ -266,6 +266,10 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         }
     }
     served.retain(|instance, _| root.app_of(*instance).is_some());
+    // What the instances gone were asked to close goes with them.
+    editors
+        .closing
+        .retain(|(instance, _)| root.app_of(*instance).is_some());
     editors.opened.retain(|(instance, editor), opened| {
         let kept = served.contains_key(instance);
         if !kept {
@@ -863,7 +867,7 @@ pub(super) struct Editors {
     /// How many times the session's editor closed itself (`host.closing`).
     session_closes: u64,
     /// The editors the shell or a placer closed, until the root closed them (`close-editor`).
-    closing: Vec<(u64, u64)>,
+    pub(super) closing: Vec<(u64, u64)>,
     /// Each editor opened, by the root's instance and the editor: what its app's manifest says
     /// of it, for the statuses of the children it shows.
     pub(super) opened: HashMap<(u64, u64), OpenedFor>,
@@ -942,20 +946,28 @@ fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
             continue;
         };
         if shows == Some(block) {
-            if Some(from) == shell {
-                editors.session_closes += 1;
+            match Some(from) == shell {
+                true => editors.session_closes += 1,
+                false => eprintln!(
+                    "be-host: the root's editor {from:?} asked to close itself, which only what \
+                     places it may ask about, which be-host's root serving cannot yet"
+                ),
             }
             continue;
         }
-        let closed = editors.opened.iter().find_map(|(key, opened)| {
-            (opened.block == Some(block)
-                && (Some(from) == shell || editors.placers.get(key) == Some(&from)))
-            .then_some(*key)
-        });
-        if let Some(closed) = closed
-            && !editors.closing.contains(&closed)
-        {
-            editors.closing.push(closed);
+        let closed = be_host_blocks::placing::closed_by(
+            from,
+            shell,
+            &Some(block),
+            editors.opened.iter().map(|(key, opened)| (*key, opened.block)),
+            |key| editors.placers.get(key).copied(),
+        );
+        match closed {
+            Some(closed) if !editors.closing.contains(&closed) => editors.closing.push(closed),
+            Some(_) => {}
+            None => eprintln!(
+                "be-host: no editor of block {block} is one the root's editor {from:?} may close"
+            ),
         }
     }
 }

@@ -88,9 +88,12 @@ impl BlockStack {
             core.hear_stack();
         }
         for command in host_commands {
-            // The root asked the person about the changes not saved yet: the host closes now.
+            // The root asked the person about the changes not saved yet: the host closes now,
+            // asking the login session's power still (`RootShell::close_requested`).
             if command == HostCommand::Close {
-                core.allow_close = true;
+                core.discard_answered = true;
+                context.close_window();
+                continue;
             }
             for command in self::host_command(command) {
                 core.command(context, command);
@@ -137,7 +140,8 @@ fn host_command(command: HostCommand) -> Vec<ui::UiCommand> {
             Ui::ConfirmErrorAction,
         ],
         HostCommand::Exit => vec![Ui::Exit],
-        HostCommand::Close => vec![Ui::CloseApp],
+        // Closed above, as the root answered.
+        HostCommand::Close => Vec::new(),
         HostCommand::OpenInspector => vec![Ui::OpenInspector],
     }
 }
