@@ -389,7 +389,7 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
   once (devices) gets a host each; a restart runs on the host the test ran on. A host whose
   session did not end cleanly is killed, never reused.
 - What be-host keeps per process outlives a session: keep per-host state in the host (its
-  `HostCore`) or on its thread, or let go of it as a session starts (`forget_last_session` in
+  platform, `host_platform::Platform`) or on its thread, or let go of it as a session starts (`forget_last_session` in
   sessions.rs, which clears the notices, the desktop flag and the cut blocks).
 - A test that passes alone but fails in its group depends on what a test before it left:
   run the group, `./scripts/test //crates/be-host-tests:test-shared-<apps>-<n>`, then narrow
