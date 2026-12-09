@@ -391,6 +391,10 @@ struct Reauthenticating
   3 busy
   4 error
 
+enum ReceivedPush
+  1 Opened
+  2 Sealed
+
 struct RecoveryArea
   1 words
   2 checked
@@ -656,7 +660,8 @@ struct StackOpenHeadlessArgs
   2 key
 
 struct StackOpenPushArgs
-  1 message
+  1 retired message
+  2 push
 
 struct StackPushKeyArgs
 
@@ -665,6 +670,9 @@ struct StackRegisterPushArgs
 
 struct StackSavingArgs
   1 seen
+
+struct StackSetPushAddressArgs
+  1 address
 
 struct StackShowChildrenArgs
   1 instance
@@ -830,3 +838,4 @@ interface stack
   44 in_step
   45 retired closing
   46 editor_asks
+  47 set_push_address

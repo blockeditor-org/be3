@@ -621,6 +621,18 @@ pub mod types {
     /// The notification a push this device opened shows: titled with the
     /// block's name and naming its sender as this device knows them, never
     /// from what the sender wrote; pressing it opens the block.
+    /// A push this device received (`open-push`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ReceivedPush {
+        /// Its payload as the browser decrypted it, with the subscription's keys it holds (the
+        /// web): be-block-protocol's `PushMessage`, encoded.
+        Opened(Vec<u8>),
+        /// Its body as the distributor handed it (Android's UnifiedPush), sealed to this device's
+        /// own keys (`set-push-address`), which the stack opens (RFC 8291).
+        Sealed(Vec<u8>),
+    }
+
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ShownNotification {
@@ -1504,6 +1516,7 @@ pub mod stack {
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
     use super::types::PushEndpoint;
+    use super::types::ReceivedPush;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
@@ -1638,11 +1651,15 @@ pub mod stack {
         async fn register_push(endpoint: PushEndpoint) -> Result<(), String>;
         /// Forgets the push endpoint at `address` for the account signed in, or says why not.
         async fn unregister_push(address: String) -> Result<(), String>;
-        /// Opens a push this device received, `message` its decrypted payload (be-block-protocol's
-        /// `PushMessage`, encoded), by the stack's own clock: the notification to show, or none
-        /// where this device cannot open it (no key yet, another block's, too old, no stack
-        /// running).
-        async fn open_push(message: Vec<u8>) -> Option<ShownNotification>;
+        /// The address a distributor gave this device for its pushes (Android's UnifiedPush), or
+        /// none once it took it back: the stack keeps it beside the keys it makes for this device
+        /// (RFC 8291) and registers the endpoint for the account signed in, or forgets the one it
+        /// registered, or says why not.
+        async fn set_push_address(address: Option<String>) -> Result<(), String>;
+        /// Opens a push this device received, by the stack's own clock: the notification to show,
+        /// or none where this device cannot open it (it does not decrypt with this device's keys,
+        /// it was shown already, no key yet, another block's, too old, no stack running).
+        async fn open_push(push: ReceivedPush) -> Option<ShownNotification>;
         /// The browser sign-in pages the stack asked to open since this was last answered, oldest
         /// first, which the root opens through its host's `open-page` as sign-in pages: answered
         /// once there are some.
@@ -1861,9 +1878,9 @@ pub use types::{
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    PushDeviceState, PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
+    PushDeviceState, PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea,
+    Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind,
+    SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
     ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
     ShownNotification, ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState,
     ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
