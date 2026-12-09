@@ -7,7 +7,7 @@ fn reasons(graph: &Graph) -> (Vec<String>, Vec<String>) {
         connected: true,
         ..Default::default()
     };
-    (seen.busy_with(false, 0, false, None), seen.unsynced())
+    (seen.busy_with(false, 0, None), seen.unsynced())
 }
 
 /// A listing's first read is what shows it waits for (`loading`, busy); reading it again after
