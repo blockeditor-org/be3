@@ -132,8 +132,9 @@ pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) 
 
 /// The memory rows the root was last handed, and the sample they are of.
 pub(super) struct MemoryRows {
+    // Android allows dead code throughout be-host (main.rs).
     #[cfg_attr(
-        not(target_os = "linux"),
+        not(any(target_os = "linux", target_os = "android")),
         expect(dead_code, reason = "only Linux samples memory")
     )]
     generation: u64,

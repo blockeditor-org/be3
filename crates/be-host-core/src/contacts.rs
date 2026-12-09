@@ -203,7 +203,6 @@ impl Contacts {
 }
 
 /// What a root guest is handed (`be3:root`'s `make-secret`; root/block_stack.rs).
-#[cfg(not(target_os = "android"))]
 impl Contacts {
     /// How the contact link `new_link` asked for stands: the link once made, or why it
     /// failed; none while it is being made.
@@ -225,7 +224,6 @@ impl Contacts {
 }
 
 /// What a root is shown of it (`be3:stack`'s `core-view`).
-#[cfg(not(target_os = "android"))]
 impl Contacts {
     /// The person's self and the link opened as a root shows them, whether or not the
     /// host's own dialog is open.

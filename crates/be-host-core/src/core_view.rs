@@ -5,7 +5,6 @@ use be_block_protocol::{InvitationState, OrganizationKind};
 use be_host_base::host_state::SavedAccount;
 pub use be_wasm_root_api::CoreWait;
 use be_wasm_root_api::Invitation;
-#[cfg(not(target_os = "android"))]
 use be_wasm_root_api::{
     AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
@@ -42,7 +41,6 @@ impl StackState {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 impl StackState {
     /// The block stack as a root is shown it (`be3:stack`'s `core-view`).
     pub fn core_view(&self) -> CoreView {
@@ -284,7 +282,6 @@ fn sentence(text: &str) -> String {
 }
 
 /// Why a block's changes were set aside, as the root words it.
-#[cfg(not(target_os = "android"))]
 fn set_aside(aside: be_block_client::Aside) -> SetAside {
     use be_block_protocol::ErrorCode;
     match aside {

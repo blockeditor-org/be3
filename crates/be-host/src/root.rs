@@ -166,10 +166,11 @@ pub(crate) fn spawns_stack_instance() -> bool {
 /// opens `dev_workspace`.
 pub(crate) async fn run(
     app: String,
-    core: crate::HostCore,
+    mut core: crate::HostCore,
     #[cfg(not(target_arch = "wasm32"))] dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
+    core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
@@ -247,6 +248,10 @@ struct RootShell {
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
+    /// Whether the root's frames showed something yet, which lets Android's splash screen go
+    /// (`MainActivity.rootShown`).
+    #[cfg(target_os = "android")]
+    splash_gone: bool,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
@@ -411,6 +416,8 @@ impl RootShell {
             shell_named_by: None,
             session_shows: false,
             file_dialogs: Default::default(),
+            #[cfg(target_os = "android")]
+            splash_gone: false,
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
@@ -890,6 +897,12 @@ impl RootShell {
             && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
         {
             self.layers.clone_from(main);
+        }
+        // Android keeps its splash screen up until the root's first frame shows something.
+        #[cfg(target_os = "android")]
+        if !self.splash_gone && list.windows.iter().any(|window| !window.layers.is_empty()) {
+            self.splash_gone = true;
+            crate::android_activity::root_shown();
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.surfaces
