@@ -1,7 +1,8 @@
 //! What the page's push notifications (web/push.js, web/sw.js) call into the host:
 //! subscribing registers an endpoint with the server, the service worker hands a push
 //! to be opened and named, and pressing a notification asks the host to open its block.
-//! guides/blocks/server.md, "Notifications", has the design.
+//! Under a root each goes through it to the stack's instance it reaches (`root::push`); else to
+//! be-host's own stack. guides/blocks/server.md, "Notifications", has the design.
 
 use be_block_protocol::{PushEndpoint, PushMessage, PushService};
 use tokio::sync::oneshot;
@@ -26,11 +27,34 @@ where
         .map_err(|error| JsValue::from_str(&error))
 }
 
+/// What the stack the root reaches answered `ask`, as `answered` answers.
+async fn asked_root(
+    ask: be_wasm_root_api::PushAskKind,
+) -> Result<be_wasm_root_api::PushAnswer, JsValue> {
+    crate::root::push::ask(ask)
+        .await
+        .ok_or_else(|| JsValue::from_str("the root stopped"))
+}
+
+/// What a `PushAnswer::Done` said, as `answered` answers.
+fn done(answer: be_wasm_root_api::PushAnswer) -> Result<(), JsValue> {
+    match answer {
+        be_wasm_root_api::PushAnswer::Done(done) => done.map_err(|error| JsValue::from_str(&error)),
+        other => Err(JsValue::from_str(&format!("the root answered {other:?}"))),
+    }
+}
+
 /// The server's VAPID public key, which the browser subscribes with.
 #[wasm_bindgen]
 pub async fn push_server_key() -> Result<Vec<u8>, JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
+    if crate::root::push::under_root() {
+        return match asked_root(be_wasm_root_api::PushAskKind::Key).await? {
+            be_wasm_root_api::PushAnswer::Key(key) => key.map_err(|error| JsValue::from_str(&error)),
+            other => Err(JsValue::from_str(&format!("the root answered {other:?}"))),
+        };
+    }
     answered(be_host_stack::push_key).await
 }
 
@@ -39,6 +63,15 @@ pub async fn push_server_key() -> Result<Vec<u8>, JsValue> {
 pub async fn push_register(address: String, p256dh: Vec<u8>, auth: Vec<u8>) -> Result<(), JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
+    if crate::root::push::under_root() {
+        let endpoint = be_wasm_root_api::PushEndpoint {
+            service: be_wasm_root_api::PushService::WebPush,
+            address,
+            p256dh,
+            auth,
+        };
+        return done(asked_root(be_wasm_root_api::PushAskKind::Register(endpoint)).await?);
+    }
     let endpoint = PushEndpoint {
         service: PushService::WebPush,
         address,
@@ -52,6 +85,9 @@ pub async fn push_register(address: String, p256dh: Vec<u8>, auth: Vec<u8>) -> R
 pub async fn push_unregister(address: String) -> Result<(), JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
+    if crate::root::push::under_root() {
+        return done(asked_root(be_wasm_root_api::PushAskKind::Unregister(address)).await?);
+    }
     answered(|reply| be_host_stack::unregister_push_endpoint(address, reply)).await
 }
 
@@ -65,6 +101,18 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     let Some(message) = PushMessage::decode(&bytes) else {
         return Ok(JsValue::NULL);
     };
+    if crate::root::push::under_root() {
+        let opened = be_wasm_root_api::PushAskKind::Open(be_wasm_root_api::ReceivedPush::Opened(bytes));
+        let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
+            return Ok(JsValue::NULL);
+        };
+        return notification(
+            shown.title,
+            shown.body,
+            Uuid::from_bytes(shown.organization),
+            Uuid::from_bytes(shown.block),
+        );
+    }
     let Ok(opened) = answered(|reply| be_host_stack::open_push(message, reply)).await else {
         return Ok(JsValue::NULL);
     };
@@ -72,9 +120,19 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     let Some((organization, block)) = shown.opens else {
         return Ok(JsValue::NULL);
     };
+    notification(shown.title, shown.body, organization, block)
+}
+
+/// The notification the service worker shows: `{ title, body, block, organization }`.
+fn notification(
+    title: String,
+    body: String,
+    organization: Uuid,
+    block: Uuid,
+) -> Result<JsValue, JsValue> {
     let answer = js_sys::Object::new();
-    js_sys::Reflect::set(&answer, &"title".into(), &shown.title.into())?;
-    js_sys::Reflect::set(&answer, &"body".into(), &shown.body.into())?;
+    js_sys::Reflect::set(&answer, &"title".into(), &title.into())?;
+    js_sys::Reflect::set(&answer, &"body".into(), &body.into())?;
     js_sys::Reflect::set(&answer, &"block".into(), &block.to_string().into())?;
     js_sys::Reflect::set(
         &answer,
@@ -168,6 +226,19 @@ pub(crate) fn install() {
         });
     }));
     wasm_bindgen_futures::spawn_local(refresh());
+}
+
+/// Drops this browser's subscription (`bePush.unsubscribe`), once no account is signed in on
+/// this device: the stack forgot its endpoint with the server as it signed out.
+pub(crate) fn unsubscribe() {
+    wasm_bindgen_futures::spawn_local(async {
+        if let Err(error) = call("unsubscribe").await {
+            web_sys::console::warn_1(&JsValue::from_str(&format!(
+                "be-host: the browser's push subscription was not dropped: {error}"
+            )));
+        }
+        refresh().await;
+    });
 }
 
 /// Tells the server about this browser's subscription for the open organization

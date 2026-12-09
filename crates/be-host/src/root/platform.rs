@@ -217,10 +217,6 @@ fn serve_displays(
 /// platform asked it by, and how the root answered them and what it told the platform to do
 /// (`host.sync-push`) wait for the platform to take them.
 #[derive(Default)]
-#[cfg_attr(
-    target_arch = "wasm32",
-    allow(dead_code, reason = "the page asks through it from step 6")
-)]
 pub(super) struct PushRelay {
     next: u64,
     /// Asked, by their id, until the root takes them.
@@ -231,10 +227,6 @@ pub(super) struct PushRelay {
     syncs: Vec<be_wasm_root_api::PushSync>,
 }
 
-#[cfg_attr(
-    target_arch = "wasm32",
-    allow(dead_code, reason = "the page asks through it from step 6")
-)]
 impl PushRelay {
     /// Asks `ask`, answered by the id this answers with.
     pub(super) fn ask(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {

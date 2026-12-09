@@ -283,11 +283,22 @@ fn schedule() {
     let Some(window) = web_sys::window() else {
         return;
     };
+    // A hidden page is given no animation frames, so what wakes it (an answer its program
+    // waits on, a push its service worker asks about) runs on a task instead.
+    let hidden = window
+        .document()
+        .is_some_and(|document| document.hidden());
     let requested = FRAME.with(|frame| {
-        frame.borrow().as_ref().is_some_and(|frame| {
-            window
+        frame.borrow().as_ref().is_some_and(|frame| match hidden {
+            true => window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    frame.as_ref().unchecked_ref(),
+                    0,
+                )
+                .is_ok(),
+            false => window
                 .request_animation_frame(frame.as_ref().unchecked_ref())
-                .is_ok()
+                .is_ok(),
         })
     });
     INPUT.with(|input| input.scheduled.set(requested));
@@ -1237,10 +1248,16 @@ fn listen(
     on(document_target, "visibilitychange", {
         let document = document.clone();
         move |_event: web_sys::Event| {
-            lifecycle(match document.hidden() {
+            let hidden = document.hidden();
+            lifecycle(match hidden {
                 true => Lifecycle::Background,
                 false => Lifecycle::Foreground,
             });
+            // An animation frame asked for as the page hid comes only once it shows again:
+            // what it was asked for runs on a task now (`schedule`).
+            if hidden && INPUT.with(|input| input.scheduled.replace(false)) {
+                schedule();
+            }
         }
     })?;
     on(window_target, "beforeunload", |event: web_sys::Event| {

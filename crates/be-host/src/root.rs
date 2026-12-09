@@ -67,6 +67,8 @@ mod file_dialogs;
 mod page;
 mod painting;
 mod platform;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod push;
 mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod window;
@@ -247,6 +249,8 @@ pub(crate) async fn run(
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     core.under_root = true;
+    #[cfg(target_arch = "wasm32")]
+    push::run_under_root();
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
@@ -664,7 +668,9 @@ impl RootShell {
         eprintln!("be-host: {why}");
         self.stopped.borrow_mut().get_or_insert(why);
         #[cfg(target_arch = "wasm32")]
-        self.surfaces.clear(self.root.as_ref());
+        {
+            self.surfaces.clear(self.root.as_ref());
+        }
         self.root = None;
         self.let_go_of_root();
     }
@@ -753,7 +759,6 @@ impl RootShell {
     /// Asks the block stack the root reaches for this device's pushes, as its platform asks
     /// (`host.push-asks`): answered by the id this answers with (`take_push_answers`), once the
     /// root runs and its instance answered.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn ask_push(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {
         let id = self.push.ask(ask);
         if let Some(waker) = &self.waker {
@@ -763,14 +768,12 @@ impl RootShell {
     }
 
     /// How the root answered the platform's push asks since this was last asked, by their ids.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn take_push_answers(&mut self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
         self.push.take_answers()
     }
 
     /// What the root told the platform to do of its pushes since this was last asked
     /// (`host.sync-push`).
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn take_push_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
         self.push.take_syncs()
     }
@@ -1347,6 +1350,9 @@ impl beui::native::Program for RootShell {
         // What Android's push receiver asks of the stack, through this root while it runs.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
+        // What the page's push notifications ask of the stack, through this root.
+        #[cfg(target_arch = "wasm32")]
+        push::serve(self);
         if std::mem::take(&mut self.active) {
             self.document.note_input();
         }
