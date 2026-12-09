@@ -97,7 +97,8 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
     let gone = Gone(shell);
     // As be-host's `main` does: watches and other standing ops never hold up settle.
     be_host_base::ops::install_op_kinds();
-    let mut core = crate::HostCore::new(Some(seams.data_dir)).map_err(|why| why.to_string())?;
+    let mut core =
+        crate::host_platform::Platform::open(seams.data_dir).map_err(|why| why.to_string())?;
     core.under_root = true;
     let mut shell = RootShell::new(seams.app, core, Rc::default());
     shell.dev_workspace = seams.dev_workspace;

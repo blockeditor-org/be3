@@ -3,7 +3,6 @@
 //! children, quick open and the windows they show, which do not depend on where the root's
 //! frames are drawn.
 
-
 use super::*;
 
 /// The catalog a root was handed: the registry's block types.
