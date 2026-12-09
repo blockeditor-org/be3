@@ -142,6 +142,10 @@ struct Inner {
     dispatch: RefCell<Option<Dispatch>>,
     /// Asks the guest's host for a step (`set_waker`).
     wake: RefCell<Option<Box<dyn Fn()>>>,
+    /// The tasks waiting for the next step (`next_step`), woken as it begins.
+    later: RefCell<Vec<Waker>>,
+    /// How many steps it began, by which `next_step` knows one began since it waited.
+    steps: Cell<u64>,
     /// Which executor this is, unique in the process (`executor`).
     id: u64,
 }
@@ -201,6 +205,8 @@ impl Executor {
                 request: Cell::new(None),
                 dispatch: RefCell::new(Some(dispatch)),
                 wake: RefCell::new(None),
+                later: RefCell::new(Vec::new()),
+                steps: Cell::new(0),
                 id: {
                     static NEXT: std::sync::atomic::AtomicU64 =
                         std::sync::atomic::AtomicU64::new(1);
@@ -211,6 +217,20 @@ impl Executor {
     }
 
     pub fn step(&self, frames: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<(), String> {
+        self.inner.steps.set(self.inner.steps.get() + 1);
+        for later in std::mem::take(&mut *self.inner.later.borrow_mut()) {
+            later.wake();
+        }
+        self.step_again(frames, outbound)
+    }
+
+    /// `step` again within the step its host began (a guest that steps until nothing changes):
+    /// what waits for the next step (`next_step`) waits on.
+    pub fn step_again(
+        &self,
+        frames: Vec<Vec<u8>>,
+        outbound: &mut Vec<Vec<u8>>,
+    ) -> Result<(), String> {
         let _entered = Entered::enter(&self.inner);
         let mut failure = None;
         // Each frame is zeroed once taken in, and any left if a native guest panics.
@@ -228,6 +248,12 @@ impl Executor {
         }
         self.inner.settle();
         outbound.extend(self.inner.connection.borrow_mut().take_outbound());
+        // What waits for the next step asks for it, once this one ends.
+        if !self.inner.later.borrow().is_empty()
+            && let Some(wake) = &*self.inner.wake.borrow()
+        {
+            wake();
+        }
         match failure {
             Some(failure) => Err(failure),
             None => Ok(()),
@@ -524,6 +550,22 @@ pub fn request() -> Option<OpId> {
 /// one test's app ends and another's starts on the same thread.
 pub fn executor() -> u64 {
     current().id
+}
+
+/// Answers in the executor's next step, which it asks its host for: what would hold one step
+/// for as long as its work takes (resealing a large part, say) does it a piece a step, so the
+/// guest's steps stay short and what else it serves goes on between them.
+pub async fn next_step() {
+    let inner = current();
+    let began = inner.steps.get();
+    std::future::poll_fn(|context| {
+        if inner.steps.get() != began {
+            return Poll::Ready(());
+        }
+        inner.later.borrow_mut().push(context.waker().clone());
+        Poll::Pending
+    })
+    .await;
 }
 
 pub fn spawn(future: impl Future<Output = ()> + 'static) {
