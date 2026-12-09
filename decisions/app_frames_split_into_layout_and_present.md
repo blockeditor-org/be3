@@ -1,6 +1,6 @@
 # An app's frame is a layout commit and then a present
 
-An app answers a host draw in two commits with the same serial: a layout commit (sizes, frame reports, window requests, child placements, docks) sent through the host's `laid-out` call as soon as it has laid out, and then a present commit once it has painted. The host applies the layout commit at once, so a child its placer resized gets its new screens and is asked to draw in the same host frame, while the placer paints. A host frame runs in rounds until no commit changes what it lays out, waiting at most until the display's next present. A view whose frame arrives at a size it was not laid out at is drawn at its own size from the top left, cropped, never scaled.
+An app answers a host draw in two commits with the same serial: a layout commit (sizes, frame reports, window requests, child placements, docks) sent through the host's `laid-out` call as soon as it has laid out, and then a present commit once it has painted. The host applies the layout commit at once, so a child its placer resized gets its new screens and is asked to draw in the same host frame, while the placer paints. The root, which hosts the apps be-host runs, runs each of its frames in rounds until no commit changes what it lays out, waiting at most until its deadline, the display's next present less its own work. A view whose frame arrives at a size it was not laid out at is drawn at its own size from the top left, cropped, never scaled.
 
 ## Why
 
