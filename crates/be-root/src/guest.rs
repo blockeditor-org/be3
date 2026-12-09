@@ -13,6 +13,7 @@ use std::{
 use be_lib_geometry::pos2;
 use be_lib_layers::{Area, LayerId, LayerInput, LayerList, WindowLayers};
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
+use be_lib_ui_types::window::TabEnd;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
 use be_sdk_root::{Delivery, Embedding, OwnSurface, Wants};
@@ -649,7 +650,7 @@ impl Root {
         )?;
         let waker = self.waker.clone();
         let parts = self.menu_parts(MENU_SURFACE);
-        let menu = BeuiSurface::new(
+        let mut menu = BeuiSurface::new(
             &beui,
             OwnSurface::new(MENU_SURFACE, window.whole()),
             window.pixels_per_point,
@@ -660,11 +661,14 @@ impl Root {
                 }
             },
         )?;
+        // Its button and the session's notice sit beside the session's views: Tab walks on out
+        // of them, where its dialogs keep it.
+        menu.hand_tab_on();
         *self.menu.borrow_mut() = Some(menu);
         let waker = self.waker.clone();
         let notice_shown = Rc::clone(&self.session_notice_shown);
         let reload = Rc::clone(&self.session_reload);
-        let notice = BeuiSurface::new(
+        let mut notice = BeuiSurface::new(
             &beui,
             OwnSurface::new(SESSION_NOTICE_SURFACE, window.whole()),
             window.pixels_per_point,
@@ -679,6 +683,7 @@ impl Root {
                 }
             },
         )?;
+        notice.hand_tab_on();
         *self.session_notice.borrow_mut() = Some(notice);
         // F2 opens the dialog, wherever the focus is.
         self.embedding.borrow_mut().intercept(chords(false));
@@ -1126,6 +1131,57 @@ impl Root {
         }
         let told = self.embedding.borrow_mut().cycle_focus(None, back);
         self.heard(&told);
+    }
+
+    /// Moves the keyboard on from a surface of its own whose document Tab went past an end
+    /// (`BeuiSurface::take_tabbed_past`), to the layer after it or before it
+    /// (`Embedding::tab_on`): an app's view, or a surface of its own, focused at the end Tab came
+    /// in by, or passed over, as Tab passes a part with no stops, when it has none.
+    fn tab_on(&self) {
+        let mut past = None;
+        self.each_surface(&mut |surface| {
+            if let Some(end) = surface.take_tabbed_past() {
+                past = Some((surface.id(), end));
+            }
+        });
+        let Some((surface, past)) = past else {
+            return;
+        };
+        let Some(mut from) = self
+            .embedding
+            .borrow()
+            .focused(None)
+            .filter(|layer| layer.surface == be_lib_layers::Surface::Root(surface))
+            .map(|layer| layer.id)
+        else {
+            return;
+        };
+        let into = match past {
+            TabEnd::First => TabEnd::Last,
+            TabEnd::Last => TabEnd::First,
+        };
+        let mut passed = vec![from];
+        loop {
+            let (told, own) = self.embedding.borrow_mut().tab_on(None, from, past);
+            self.heard(&told);
+            let Some(own) = own else {
+                return;
+            };
+            let mut focused = false;
+            self.each_surface(&mut |surface| {
+                if surface.id() == own {
+                    focused = surface.tab_into(into);
+                }
+            });
+            let Some(now) = self.embedding.borrow().focused(None).map(|layer| layer.id) else {
+                return;
+            };
+            if focused || passed.contains(&now) {
+                return;
+            }
+            passed.push(now);
+            from = now;
+        }
     }
 
     /// Follows the editors that present: Escape or the system back over one asked the topmost
@@ -2118,6 +2174,7 @@ impl frames::exports::Guest for Root {
             // ends by that frame's deadline at the latest.
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
             layers.extend(root.session_frame(time).await);
+            root.tab_on();
             layers.extend(root.session_notice_layer());
             // Its accounts while the block stack waits for one, over the app, taking every press.
             if let Some(accounts) = &*root.onboarding.borrow() {

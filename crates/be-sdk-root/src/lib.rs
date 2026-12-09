@@ -1144,6 +1144,54 @@ impl Embedding {
         self.focus(window, Some(screens[next]))
     }
 
+    /// Moves the keyboard in `window` on from the layer `from`, a surface of the root's own
+    /// whose document Tab went past its end `past` (`window-requests.tabbed-past`): to the next
+    /// layer that takes the keyboard in the order the layers drawn last show them, or the
+    /// previous past its first, wrapping, as Tab in be-host's window walks from its own controls
+    /// into an app's view and on. An app's screen or another surface of the root's own counts,
+    /// as `cycle_focus` counts a layer, and over a layer that captures presses only those from it
+    /// up. Says which of the root's own surfaces it went to, for its caller to focus at the end
+    /// Tab came in by (`TabEnd::First` going on, `Last` going back), with what the layers it
+    /// left and went to hear.
+    pub fn tab_on(
+        &mut self,
+        window: Option<u64>,
+        from: LayerId,
+        past: be_lib_ui_types::window::TabEnd,
+    ) -> (Vec<Delivery>, Option<u32>) {
+        let layers = self.windows.layers(window);
+        let first = layers
+            .iter()
+            .rposition(|layer| layer.shown && layer.input.captures)
+            .unwrap_or(0);
+        let order: Vec<&Layer> = layers[first..]
+            .iter()
+            .filter(|layer| {
+                layer.id == from
+                    || matches!(layer.surface, Surface::Screen { .. } | Surface::Root(_))
+                        && layer.shown
+                        && layer.input.focuses
+                        && layer.input.hit != Area::Nowhere
+            })
+            .collect();
+        let Some(at) = order.iter().position(|layer| layer.id == from) else {
+            return (Vec::new(), None);
+        };
+        let count = order.len();
+        let back = past == be_lib_ui_types::window::TabEnd::First;
+        let next = match back {
+            true => order[(at + count - 1) % count],
+            false => order[(at + 1) % count],
+        };
+        let (id, surface) = (next.id, next.surface);
+        let told = self.focus(window, Some(id));
+        let own = match surface {
+            Surface::Root(surface) => Some(surface),
+            _ => None,
+        };
+        (told, own)
+    }
+
     /// What changed of the root's accessibility tree for `window`, `size` points large, in its
     /// points, while the root's host asks for it (`set_describing`): a window node whose
     /// children are what each layer drawn last shows, in z-order, each grafted in a document of

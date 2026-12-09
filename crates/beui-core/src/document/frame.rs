@@ -128,6 +128,9 @@ impl Document {
         if self.wants_back {
             ctx.handle_back();
         }
+        if let Some(end) = self.tabbed_past.take() {
+            ctx.tabbed_past(end);
+        }
         let layers = self.layers();
         let focused_modal = self
             .input

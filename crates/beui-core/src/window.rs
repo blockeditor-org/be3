@@ -12,6 +12,7 @@ pub enum WindowFit {
 use beui_types::Color32;
 use beui_types::Vec2;
 
+pub use beui_types::window::TabEnd;
 use beui_types::window::WindowRequests;
 
 /// Which `Window`s the host opens as real windows; the rest show as overlays inside the

@@ -440,6 +440,20 @@ pub mod types {
         /// Otherwise a frame hears each pointer's moves coalesced into its
         /// latest (`ui_types::input::enqueue`).
         pub every_sample: bool,
+        /// The end of the document Tab went past this frame, in a document that
+        /// hands Tab on at its ends rather than wrapping (beui's
+        /// `Document::set_tab_hands_on`): its host moves the keyboard on.
+        pub tabbed_past: Option<TabEnd>,
+    }
+
+    /// An end of a document's Tab order.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum TabEnd {
+        /// Its first stop: Shift+Tab goes past it.
+        First,
+        /// Its last stop: Tab goes past it.
+        Last,
     }
 
     /// Where a window opens: at the pointer, with its top-left corner at `at`

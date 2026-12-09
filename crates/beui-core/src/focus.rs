@@ -15,6 +15,7 @@ pub type KeyCallback = Callback<KeyPress, bool>;
 
 const TAB_BUILD_LIMIT: usize = 4096;
 
+#[derive(Clone)]
 enum TabStop {
     Node(NodeId),
     Yielded(NodeId),
@@ -374,6 +375,27 @@ impl Document {
         self.move_focus(1);
     }
 
+    /// Makes Tab hand on at the ends of the document's base layer rather than wrap, for a
+    /// document that is one of several its window shows (a root's own surface beside its
+    /// apps'): Tab past its last stop, or Shift+Tab past its first, leaves it with no focus and
+    /// says so in the window's requests (`tabbed_past`), for its host to move the keyboard on.
+    /// A layer that traps the focus (a dialog, a menu) still wraps.
+    pub fn set_tab_hands_on(&mut self, hands_on: bool) {
+        self.tab_hands_on = hands_on;
+    }
+
+    /// Focuses the document's first Tab stop, or its last for `TabEnd::Last`, as Tab or
+    /// Shift+Tab into it from another document its window shows does. Whether it has one.
+    pub fn tab_into(&mut self, from: beui_types::window::TabEnd) -> bool {
+        self.update_focus(None);
+        match from {
+            beui_types::window::TabEnd::First => self.move_focus(1),
+            beui_types::window::TabEnd::Last => self.move_focus(-1),
+        }
+        self.tabbed_past = None;
+        self.input.focused.is_some()
+    }
+
     pub fn focus_previous(&mut self) {
         self.move_focus(-1);
     }
@@ -385,8 +407,16 @@ impl Document {
         if let Some(start) = layers[layers.keyboard()].content {
             self.collect_tab_stops(start, &mut order, &blocked);
         }
+        let hands_on = self.tab_hands_on && layers.keyboard() == 0;
+        let past = match step >= 0 {
+            true => beui_types::window::TabEnd::Last,
+            false => beui_types::window::TabEnd::First,
+        };
         if order.is_empty() {
             self.update_focus(None);
+            if hands_on {
+                self.tabbed_past = Some(past);
+            }
             return;
         }
         let index = self.input.focused.and_then(|focused| {
@@ -394,6 +424,25 @@ impl Document {
                 |stop| matches!(stop, TabStop::Node(id) | TabStop::Yielded(id) if *id == focused),
             )
         });
+        // In the base layer of a document that hands Tab on, only the stops past the focus
+        // count: past the last, it hands on rather than wrapping.
+        if let Some(index) = index
+            && hands_on
+        {
+            let onward: Vec<TabStop> = match step >= 0 {
+                true => order[index + 1..].to_vec(),
+                false => order[..index].iter().rev().cloned().collect(),
+            };
+            for stop in &onward {
+                if let Some(found) = self.tab_stop_at(stop, step, &blocked) {
+                    self.update_focus(Some(found));
+                    return;
+                }
+            }
+            self.update_focus(None);
+            self.tabbed_past = Some(past);
+            return;
+        }
         let start = index.map_or_else(
             || if step >= 0 { 0 } else { order.len() - 1 },
             |index| (index as isize + step).rem_euclid(order.len() as isize) as usize,

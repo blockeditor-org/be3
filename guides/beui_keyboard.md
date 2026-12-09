@@ -312,6 +312,12 @@ in one frame (the inspector beside the program) gives each its share with
 ## Focus
 
 Tab walks visible controls in tree order and wraps within the document. A
+document that is one of several its window shows (a root's own surface beside its
+apps') calls `Document::set_tab_hands_on`: Tab past the last stop of its base
+layer, or Shift+Tab past the first, leaves it with no focus and says so in the
+window's requests (`tabbed_past`) instead, for its host to move the keyboard on
+and `Document::tab_into` the next document at the end Tab came in by; a layer
+that traps the focus still wraps. A
 hidden or removed node loses the focus and hears `on_focus_change(false)`.
 `tab_stop=false` keeps a control focusable by pointer and code but off Tab
 (single-stop groups use it). `press_focus=false` on any `Interactive` or

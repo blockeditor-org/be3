@@ -45,6 +45,7 @@ use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
 use beui_core::clipboard::{Clip, PasteAnswer};
+use beui_core::window::TabEnd;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{Painting, Punches};
@@ -193,6 +194,8 @@ pub struct BeuiSurface {
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
+    /// The end of its document Tab went past since the root last took it (`take_tabbed_past`).
+    tabbed_past: Option<TabEnd>,
 }
 
 thread_local! {
@@ -343,6 +346,7 @@ impl BeuiSurface {
             describing: false,
             described: None,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
+            tabbed_past: None,
         })
     }
 
@@ -459,6 +463,9 @@ impl BeuiSurface {
         };
         let frame = self.runner.frame(&mut window, SafeArea::default());
         self.runner.present();
+        if let Some(past) = self.runner.window().requests.tabbed_past {
+            self.tabbed_past = Some(past);
+        }
         if self.describing {
             self.keep_description();
         }
@@ -541,6 +548,40 @@ impl BeuiSurface {
     pub fn ime(&self, layer: &Layer) -> Option<ImeArea> {
         let area = self.runner.window().requests.ime.clone()?;
         Some(be_sdk_root::ime_in_window(area, self.raster, layer))
+    }
+
+    /// Makes Tab hand on at the ends of the document rather than wrap
+    /// (`Document::set_tab_hands_on`), for a surface shown beside the root's others and its
+    /// apps' that does not keep the keyboard while open, as a dialog does.
+    pub fn hand_tab_on(&mut self) {
+        self.showing().document.set_tab_hands_on(true);
+    }
+
+    /// The end of its document Tab went past in a frame since this was last asked, as that
+    /// frame's window requests said: the root moves the keyboard on (`Embedding::tab_on`).
+    pub fn take_tabbed_past(&mut self) -> Option<TabEnd> {
+        self.tabbed_past.take()
+    }
+
+    /// Focuses the document's first Tab stop, or its last from `TabEnd::Last`, as Tab or
+    /// Shift+Tab into it from the surface before or after it does. Whether it has a stop to
+    /// focus. Its next frame is due at once.
+    pub fn tab_into(&mut self, from: TabEnd) -> bool {
+        let showing = self.showing();
+        let focused = beui_core::current::enter(&mut showing.document, || {
+            beui_core::current::with_document(|document| document.tab_into(from))
+        });
+        self.due = Some(Duration::ZERO);
+        self.woken.store(true, Ordering::Release);
+        (self.wake)();
+        focused
+    }
+
+    fn showing(&mut self) -> &mut Showing {
+        let program: &mut dyn Any = self.runner.program_mut();
+        program
+            .downcast_mut::<Showing>()
+            .expect("a root's surface runs only the program that shows its document")
     }
 
     /// The clipboard formats the document's focus takes a paste in, preferred first, as its
