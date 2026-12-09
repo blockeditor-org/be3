@@ -555,3 +555,11 @@ step, as a dropped one does, but the platform's picker reads all of it into memo
 (beui's `PickedFile` holds bytes), where a native drop hands over its path. Done when: a native
 pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
 drop keep the browser's `File` rather than its bytes.
+
+## 81. A second whole-text rewrite by another client never lands
+
+In be-host-runtime's naming test, a `TextBlock::rewrite` of a text another client had already
+rewritten stayed owed ("edits owed: 1") until the test timed out after 60 s, where an insert at 0
+landed at once (found removing web views, which made the test use a text block). It may be
+rewrite's replace over a text already rewritten, or the stack reading a stale `content()`. Done
+when: the cause is found, and a be-host-stack test rewrites one text from two clients in turn.

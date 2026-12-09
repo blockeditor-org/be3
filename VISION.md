@@ -352,9 +352,8 @@ engine.
 
 ### Browser tab
 
-Paused. A system web view never worked well, so the tab, its block type and the
-app protocol's web views were removed until one is built properly. A real browser means embedding Chromium, and would
-make sense once be-host can be your whole desktop. Sharing a tab, so someone
+Paused. A system web view never worked well. A real browser means embedding
+Chromium, and would make sense once be-host can be your whole desktop. Sharing a tab, so someone
 else sees your browser live, is one possible direction.
 
 ### Games

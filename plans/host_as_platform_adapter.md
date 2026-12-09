@@ -284,11 +284,6 @@ Each step lands on its own.
       What the root still uses moves to where the root needs it.
     Touches be-host, be-host-runtime, be-host-core, be-host-blocks, be-host-base.
 
-19. **Floating windows under the root.** be-sdk-root's `floating.rs`:
-    - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
-      the root asks children without windows: ask them with windows, so the root floats them as
-      its own (`HostView::Window`), as be-host's desktop floats every dock window.
-
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
     - Where the compositor thinks a composited window is (`place_windows`) is its layer's origin,
