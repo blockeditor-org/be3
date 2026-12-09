@@ -24,8 +24,9 @@ Where code belongs:
   to run it;
 - inside an action on a worker: a tool the action depends on, built by buck2.
 
-A command is one buck2 invocation, which the bootstrap runs;
-`BE3_BOOTSTRAP=source` (below) is the one command that takes two.
+A command is one buck2 invocation, which the bootstrap runs, but for `./scripts/verify` and
+`./scripts/ci`, which run one for each of their rounds (guides/buck2.md, What verify builds), and
+`BE3_BOOTSTRAP=source` (below), which builds the bootstrap first.
 
 Every question the bootstrap or `crates/be-tool-local` asks at a terminal goes
 through `crates/be-lib-prompt`: a menu moved with

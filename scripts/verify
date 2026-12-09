@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# The full check, in one buck2 command (guides/buck2.md).
+# The full check, in rounds of one buck2 command each (guides/buck2.md, What verify builds).
 #
 # Usage:
 #   ./scripts/verify [--check] [--lint] [--tests] [--app-tests] [--thorough] [--verbose]
