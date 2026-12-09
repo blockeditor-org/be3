@@ -289,6 +289,14 @@ impl Gpu {
         &self.device
     }
 
+    /// Polls the device without waiting for the maps and finished work the app waits on, as a
+    /// host with no thread to poll in the background (the web, whose WebGL settles them only as
+    /// it is polled) does between the app's steps, until none is pending: each settled wakes the
+    /// app. Answers whether any is still pending.
+    pub fn poll_pending(&self) -> bool {
+        self.settling.poll_pending(&self.device)
+    }
+
     pub fn queue(&self) -> &wgpu::Queue {
         &self.queue
     }

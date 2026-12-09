@@ -362,6 +362,20 @@ impl Settling {
         Ok(())
     }
 
+    /// Polls the device without waiting while a map or finished work is pending, which runs the
+    /// callbacks that settled it (each waking the app): where no thread polls in the background
+    /// (the web), its host calls it between the app's steps (`Gpu::poll_pending`). Answers
+    /// whether any is still pending.
+    pub(crate) fn poll_pending(&self, device: &wgpu::Device) -> bool {
+        if self.shared.held().pending == 0 {
+            return false;
+        }
+        let _ = device.poll(wgpu::PollType::Poll);
+        self.shared.held().pending > 0
+    }
+
+    /// The web's browser runs WebGPU's callbacks itself; under WebGL they run as the host polls
+    /// (`poll_pending`).
     #[cfg(target_arch = "wasm32")]
     fn poll_in_background(&mut self, _device: &wgpu::Device) {}
 
