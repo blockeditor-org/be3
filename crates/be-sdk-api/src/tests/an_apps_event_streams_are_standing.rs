@@ -10,16 +10,10 @@ fn kind(methods: &[Method], name: &str) -> OpKind {
         .op
 }
 
-/// What an app keeps asking for as its host has more (its input, what to show, a web view's
-/// events, a replica's frames) is standing, so it never holds up settle, while the calls its
-/// host answers as work are awaited.
+/// What an app keeps asking for as its host has more (its input, what to show, a replica's
+/// frames) is standing, so it never holds up settle.
 #[test]
 fn an_apps_event_streams_are_standing() {
-    assert_eq!(
-        kind(shell::METHODS, "#web_view.next_events"),
-        OpKind::Standing
-    );
-    assert_eq!(kind(shell::METHODS, "#web_view.load"), OpKind::Awaited);
     assert_eq!(kind(blocks::METHODS, "#replica.frames"), OpKind::Standing);
     assert_eq!(
         kind(blocks::METHODS, "#show_requests.next"),

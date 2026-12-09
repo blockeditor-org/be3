@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
-use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, WebViewId};
+use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId};
 use uuid::Uuid;
 
 use crate::state::{Callbacks, Subscription};
@@ -81,7 +81,6 @@ impl ChildTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SubregionContent {
     Block(ChildTarget),
-    WebView(WebViewId),
     Host(HostPanel),
     Window(HostWindowId),
     Creation {
@@ -121,7 +120,6 @@ impl SubregionContent {
                 view_block: target.view_block.map(Uuid::into_bytes),
                 editor: target.editor.map(Uuid::into_bytes),
             },
-            Self::WebView(web_view) => ChildContent::WebView(*web_view),
             Self::Host(panel) => ChildContent::Host(*panel),
             Self::Window(window) => ChildContent::Window(*window),
             Self::Creation { editor, template } => ChildContent::Creation {

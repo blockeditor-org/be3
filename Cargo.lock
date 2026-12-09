@@ -885,17 +885,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-app-browser-tab"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-browser-tab",
- "beui",
- "uuid",
-]
-
-[[package]]
 name = "be-app-chat"
 version = "0.1.0"
 dependencies = [
@@ -1867,7 +1856,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-sdk-worker",
  "be-sdk-worker-echo",
- "be-type-browser-tab",
  "be-type-checklist",
  "be-type-database",
  "be-type-example-counter",
@@ -3248,17 +3236,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-type-browser-tab"
-version = "0.1.0"
-dependencies = [
- "be-block-commit",
- "be-block-content",
- "be-block-model",
- "be-sdk-type-guest",
- "uuid",
-]
-
-[[package]]
 name = "be-type-bundle"
 version = "0.1.0"
 dependencies = [
@@ -3266,7 +3243,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-type-audio",
  "be-type-boat",
- "be-type-browser-tab",
  "be-type-chat",
  "be-type-checklist",
  "be-type-database",
