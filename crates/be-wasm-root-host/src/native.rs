@@ -16,11 +16,12 @@ use be_wasm_sandbox_host::{Loader, Server};
 
 use crate::{Core, Inline, Password, Progress};
 
+/// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
+/// frame's bound does not depend on how fast the machine runs it.
+const SIM_ROUNDS: usize = 10_000;
+
 /// The root guest, run inline on the thread that holds it. Dropping it stops the root and every
 /// instance it spawned.
-/// How long a frame under `sim` may take on the wall clock at most, past which it fails.
-const SIM_PATIENCE: Duration = Duration::from_secs(60);
-
 pub struct Root {
     core: Core<App>,
     bell: Arc<Bell>,
@@ -184,7 +185,7 @@ impl Root {
     /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
     /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
     /// whenever that is on the wall clock; and a frame nothing can answer fails, naming what the
-    /// root waits on. Only tests ask for it.
+    /// root waits on, as does one that runs past `SIM_ROUNDS`. Only tests ask for it.
     pub fn paced(mut self, pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>) -> Self {
         self.pacer = Some(pacer);
         self
@@ -788,16 +789,18 @@ impl Root {
     /// A frame under `sim` (`paced`): the root steps until it waits on its instances, which then
     /// step a round, and so on. Once a round runs nothing and none is left to run, the frame's
     /// deadline passes, as nothing more could arrive before it; once that too leaves the root
-    /// waiting, nothing can answer it, and the frame fails naming what it waits on. The wall
-    /// clock only bounds a frame that never ends, at its patience.
+    /// waiting, nothing can answer it, and the frame fails naming what it waits on.
     fn frame_in_rounds(
         &mut self,
         pacer: &dyn be_wasm_guest_host::thread::Pacer,
         request: FrameRequest,
     ) -> Result<FrameDone, String> {
-        let far = Instant::now() + self.core.patience.max(SIM_PATIENCE);
+        // Its deadline passes once nothing is left to run, and its bound is a count of rounds:
+        // the wall clock never ends it, short of the root's own patience past a far deadline.
+        let far = Instant::now() + Duration::from_secs(24 * 60 * 60);
         self.core.begin(request, far)?;
         self.waited = Duration::ZERO;
+        let mut rounds = 0;
         loop {
             match self.core.advance(None) {
                 Progress::Drawn(drawn) => {
@@ -805,6 +808,12 @@ impl Root {
                     return drawn;
                 }
                 Progress::Pending { .. } => {
+                    rounds += 1;
+                    if rounds > SIM_ROUNDS {
+                        return self.core.fail_frame(format!(
+                            "the root's frame ran {SIM_ROUNDS} rounds without an answer"
+                        ));
+                    }
                     let ran = match pacer.round() {
                         Ok(ran) => ran,
                         Err(why) => return self.core.fail_frame(why),
