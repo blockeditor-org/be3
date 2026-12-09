@@ -1640,6 +1640,7 @@ dependencies = [
  "be-sdk-window-stack",
  "be-type-text",
  "be-type-workspace",
+ "be-wasm-guest-host",
  "be-wasm-host",
  "be-wasm-panic",
  "be-wasm-password",
@@ -2882,6 +2883,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-client",
  "be-block-protocol",
+ "be-host",
  "be-host-runtime",
  "be-host-server",
  "be-host-stack",
@@ -2890,9 +2892,11 @@ dependencies = [
  "be-sdk-root-testing",
  "be-sim",
  "be-wasm-capabilities-api",
+ "be-wasm-guest-host",
  "be-wasm-host",
  "be-wasm-root-api",
  "be-wasm-root-host",
+ "beui",
  "uuid",
  "wgpu",
 ]

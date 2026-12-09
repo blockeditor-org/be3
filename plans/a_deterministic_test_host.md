@@ -1,7 +1,6 @@
 # A deterministic test host
 
-Depends on: plans/host_as_platform_adapter.md step 4 for `HostTest` in process (step 11 here);
-step 10 needs nothing from it.
+Depends on: plans/host_as_platform_adapter.md step 4 for `HostTest` in process (step 11 here).
 
 Two things, the first useful without the second:
 
@@ -195,24 +194,23 @@ the stack's instance and a type module in rounds, with no shell).
   `root` and `embedding`), but those about the native frame clock `sim` replaces. The block
   stack's test runs its root as `SimHost` does.
 
+  be-host's root path runs on the same seams (`be_host::testing::root`): `RootShell` under
+  `sim` (`root::Sim`) grants the test's `net`, steps its root paced by the rounds, which it runs
+  until none is left before each pass rather than waiting on its apps' threads, decides a re-pass
+  by what serving sent alone, says UTC, and gives a root a no-op device where the window has no
+  renderer. beui's `Stepped` steps it with its clock moved by drive alone
+  (`clock_moved_by_drive_alone`, drive's `clock stop`), the guests' clock starting at
+  `be_wasm_host::Clock::origin` and the wall clock pinned. be-sdk-root-testing's root (spawning
+  the stack, a press, `synced`, `paint`) and be-root reaching its account picker give the same
+  tree, painting and trace one at a time and in parallel (be-sim-host's tests). One be-host runs
+  in a process at a time (`testing::InProcess` holds a lock, and each starts with the process's
+  notices cleared) until step 12 keys its globals per shell. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
+  thread leaves waking its spawner to the pacer's barrier.
+
 ## Steps
 
-10. **be-host's root under `sim`.**
-    `RootShell` takes the seams be-sim-host builds: `net` dialing the server in memory; a pacer,
-    with rounds run until none is left between its passes in place of `finish_app_steps`; no
-    re-pass decided on wall time (`Instant::now`, `FrameClock`'s deadline and
-    `another_root_pass`); a fixed UTC offset; and the guests' clock starting at
-    `be_wasm_host::Clock::origin`. A `pub` `be_host::testing` entry builds `HostCore::new` on a
-    temporary directory and `RootShell`, and returns a `Stepped`, which gains a clock mode that
-    moves only as drive's stopped clock does (`pause`, `synced`) rather than a frame interval each
-    frame. What of be-sim-host this makes redundant goes. Done when: be-sdk-root-testing's root,
-    and be-root reaching its account picker, run in `Stepped<RootShell>`, with the tree, `click`,
-    `paint`, `settle` and `synced` answered by beui-layer-drive, and the same trace and tree one
-    at a time and in parallel. Touches be-host (root.rs, root/window.rs, a testing module),
-    beui-platform-headless, be-sim-host.
-
 11. **`HostTest` in process.**
-    Depends on: step 10; plans/host_as_platform_adapter.md step 4.
+    Depends on: plans/host_as_platform_adapter.md step 4.
     `HostTest` sends its commands (`driven().request`) to a `Stepped<RootShell>` in process
     rather than over drive's socket, for every host test that needs no GPU, `shot` or desktop.
     Done when: the two tests in plans/backlog.md item 60 pass in process 200 times under `stress`

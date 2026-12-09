@@ -237,27 +237,38 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// instances it spawns to the grants it is given. It may grant them the network, timers on the
 /// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
 /// such as the block stack's instance's own (plans/host_as_platform_adapter.md, The block stack),
-/// which the root spawns to start as `stack_start` says, if given.
+/// which the root spawns to start as `stack_start` says, if given. Under `sim` the network is
+/// the test's and the root runs in its rounds (`Root::paced`).
 pub(super) fn start(
     app: &str,
     setup: &beui::native::Setup,
     root: u64,
     granted: std::path::PathBuf,
     stack_start: Option<be_wasm_root_api::StartConfig>,
+    sim: Option<&super::Sim>,
 ) -> Result<Root, String> {
+    // Under `sim` with no renderer, a stand-in for a device, which takes the root's and its
+    // apps' work and draws nothing: what they paint is asked of them.
     let display = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
-        .map(|gpu| (gpu.device.clone(), gpu.queue.clone()));
-    let started = be_host_runtime::start_root(
+        .map(|gpu| (gpu.device.clone(), gpu.queue.clone()))
+        .or_else(|| {
+            sim.map(|_| wgpu::Device::noop(&wgpu::DeviceDescriptor::default()))
+        });
+    let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
+    let mut started = be_host_runtime::start_root(
         app,
         be_host_runtime::RootStart {
             display,
             granted,
-            net: Arc::new(be_block_client::net::Native::default()),
+            net: Arc::new(net),
             platform: Some(platform(root)),
             stack_start,
         },
     )?;
+    if let Some(sim) = sim {
+        started = started.paced(Arc::clone(&sim.pacer));
+    }
     let waker = setup.waker.clone();
     started.on_wake(move || waker.wake());
     Ok(started)

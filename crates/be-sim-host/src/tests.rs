@@ -3,6 +3,8 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT, STARTS_STACK
 use super::*;
 
 mod a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it;
+mod be_hosts_root_path_drives_the_test_root_by_target_alike_one_at_a_time_and_in_parallel;
+mod be_root_in_be_hosts_root_path_reaches_its_account_picker_the_same_every_run;
 mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel;
 
@@ -25,4 +27,32 @@ fn stack_started(setup: Setup) -> (SimHost, usize) {
         .expect("the instance shows a session of the organization the root opened");
     let frames = host.now().as_millis() as usize / FRAME.as_millis() as usize;
     (host, frames)
+}
+
+/// be-host's root path in process on the seams (`be_host::testing`): the host first, which its
+/// root's instances are stepped by, then the seams they step on.
+struct InHost {
+    host: be_host::testing::InProcess,
+    seams: Seams,
+}
+
+/// Starts be-host with the staged app `app` as its root, on seams whose rounds run as `run` says,
+/// in a fresh data directory, its window `WINDOW`'s size.
+fn in_host(app: &str, run: Run) -> InHost {
+    let seams = Seams::new(&Setup {
+        run,
+        ..Setup::default()
+    })
+    .expect("the seams are made");
+    let host = be_host::testing::root(be_host::testing::Seams {
+        app: app.to_owned(),
+        data_dir: seams.directory().join("host"),
+        net: seams.net().clone(),
+        pacer: seams.pacer(),
+        advance: Box::new(seams.advance()),
+        wall: WALL,
+        window: beui::vec2(WINDOW.width, WINDOW.height),
+    })
+    .expect("be-host starts");
+    InHost { host, seams }
 }

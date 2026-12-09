@@ -18,10 +18,10 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
     .expect("the root starts");
     let events = Arc::new(Mutex::new(Vec::new()));
     let fetched = Arc::new(Mutex::new(None));
-    let url = host.server().url();
+    let url = host.seams().server().url();
     let mut socket = {
         let events = Arc::clone(&events);
-        host.net().connect(
+        host.seams().net().connect(
             format!("{}/", url.replacen("http", "ws", 1)),
             Vec::new(),
             Box::new(move |event| {
@@ -39,7 +39,7 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
     );
     {
         let fetched = Arc::clone(&fetched);
-        host.net().fetch(
+        host.seams().net().fetch(
             Request {
                 method: "GET".to_owned(),
                 url: format!("{url}/auth"),

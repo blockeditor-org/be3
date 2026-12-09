@@ -93,8 +93,10 @@ directories-next.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 # The root linked and drawn on the window's device (src/root.rs).
 be-wasm-host = { path = "../be-wasm-host" }
+# The root's instances stepped in a test's rounds (src/testing.rs).
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
-wgpu.workspace = true
+wgpu = { workspace = true, features = ["noop"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # The block stack with the apps' type modules in process.
