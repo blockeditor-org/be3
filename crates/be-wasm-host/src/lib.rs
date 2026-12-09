@@ -84,7 +84,16 @@ pub struct Host {
     files: Option<PathBuf>,
     /// The clock the monotonic clock of an app it loads reads (`with_clock`).
     clock: Option<Clock>,
+    /// This host's number, above 32 bits of which the generations of its app's textures are
+    /// (`PresentedTexture::generation`): the app numbers its own (be-wasm-gpu-host), so nothing
+    /// it does during a step reads a count another instance changes, and an app started again
+    /// never shows a generation the one before showed. Numbered as its spawner makes it, on the
+    /// spawner's own thread.
+    epoch: u64,
 }
+
+/// The number the next host takes (`Host::epoch`).
+static EPOCHS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 #[derive(Clone)]
 enum Devices {
@@ -149,6 +158,7 @@ impl Host {
             name: None,
             files: None,
             clock: None,
+            epoch: EPOCHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         })
     }
 
@@ -738,6 +748,8 @@ pub struct App {
     wake: Arc<Wake>,
     stopped: bool,
     gauge: Arc<gauge::Gauge>,
+    /// Its host's number (`Host::epoch`).
+    epoch: u64,
 }
 
 impl App {
@@ -770,6 +782,7 @@ impl App {
             wake,
             stopped: false,
             gauge: gauge::Gauge::register(host.name.clone().unwrap_or_else(|| "wasm".to_owned())),
+            epoch: host.epoch,
         };
         app.gauge.set(app.running.measure() as u64);
         Ok(app)
@@ -873,13 +886,18 @@ impl App {
     /// The texture `surface` showed when the app last presented it, and its generation, kept
     /// while the app configures it afresh until it presents again.
     /// What `surface` last presented, as a host draws it.
+    /// The generation the app numbered `own` as its host shows it: above its host's number.
+    fn generation(&self, own: u64) -> u64 {
+        self.epoch << 32 | own
+    }
+
     pub fn presented_surface(&self, surface: u32) -> Option<PresentedTexture> {
         let state = self.state();
         let shown = state.device.ready()?.presented_surface(surface)?;
         Some(PresentedTexture {
             surface,
             texture: shown.texture.clone(),
-            generation: shown.generation,
+            generation: self.generation(shown.generation),
             size: shown.canvas,
             serial: shown.serial,
             previous: shown.previous,
@@ -892,7 +910,7 @@ impl App {
             .device
             .ready()?
             .surface(surface)
-            .map(|(texture, generation)| (texture.clone(), generation))
+            .map(|(texture, generation)| (texture.clone(), self.generation(generation)))
     }
 
     pub fn attach_surface(&mut self, surface: u32, texture: wgpu::Texture) {

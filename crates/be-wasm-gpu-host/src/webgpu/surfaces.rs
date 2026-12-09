@@ -283,7 +283,8 @@ impl Host for Gpu {
             }
             let (texture, generation) = target.shown().clone();
             let previous = self.last_presented.get(&surface).map(|last| last.serial);
-            let serial = crate::PRESENTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let serial = self.next_present;
+            self.next_present += 1;
             self.last_presented.insert(
                 surface,
                 crate::Presentation {
