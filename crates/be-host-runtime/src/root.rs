@@ -72,9 +72,13 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
         Some((device, queue)) => be_wasm_host::Host::new(device, queue)?,
         None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
     };
-    let module = crate::staged_app(app, &manifest.entry_point)?.load(&host)?;
+    // The root's own sleeps and monotonic clock follow the host's frame clock, as the timers it
+    // grants its instances do: one clock for all of them.
+    let clock = be_wasm_host::Clock::default();
+    let module =
+        crate::staged_app(app, &manifest.entry_point)?.load(&host.with_clock(clock.clone()))?;
     let mut root =
-        be_wasm_root_host::Root::start(module, Box::new(crate::staged_app), start.display)?
+        be_wasm_root_host::Root::start(module, Box::new(crate::staged_app), start.display, clock)?
             .with_fonts(root_fonts());
     if let Some(stack_start) = start.stack_start {
         root = root.with_stack_start(stack_start);

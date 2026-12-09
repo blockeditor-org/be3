@@ -1,3 +1,4 @@
 use super::*;
 
 mod a_server_in_memory_makes_accounts_and_answers_a_dialed_connection_on_the_tests_thread;
+mod going_offline_in_memory_cuts_the_connections_made_before_even_when_it_comes_back_at_once;

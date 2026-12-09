@@ -10,7 +10,7 @@ be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
 be-server = { path = "../be-server" }
 uuid = { workspace = true, features = ["default", "v4"] }
-tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-sim = { path = "../be-sim" }

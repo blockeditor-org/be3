@@ -140,6 +140,7 @@ fn embedding() -> Root {
             Err(format!("{app_id} stages no module named {module:?}"))
         }),
         Some((device, queue)),
+        be_wasm_host::Clock::default(),
     )
     .expect("the root starts")
     .with_fonts(fonts())
