@@ -41,6 +41,8 @@ pub(crate) struct DockedTabs {
     built: Cell<Option<bool>>,
     asking: OwnedSignal<Option<TabId>>,
     windows: RefCell<HashMap<u64, beui::WindowId>>,
+    /// Whether the host has said it holds the dock since it last let it go (`heard_hosted`).
+    hosted: Cell<bool>,
 }
 
 impl Default for DockedTabs {
@@ -54,6 +56,7 @@ impl Default for DockedTabs {
             built: Cell::new(None),
             asking: OwnedSignal::new(None),
             windows: RefCell::default(),
+            hosted: Cell::new(false),
         }
     }
 }
@@ -254,6 +257,22 @@ impl DockedTabs {
     /// Forgets the windows of the tabs `gone` says are gone for good, in the document too
     /// (`Document::forget_window`): a tab's window keeps its id, and the focus it had, only
     /// while the tab is in the dock.
+    /// Forgets the windows of the tabs the dock no longer holds, as the host says it holds it
+    /// (`kept`, its tabs and what else stays the dock's): one it said it held and now lets go of
+    /// (an editor whose dock no longer joins, `DockUpdate::Hosted` with none) holds none of its
+    /// tabs any more, so each of their windows goes, not only once the editor goes. One not
+    /// hosted yet says nothing of them.
+    pub(crate) fn heard_hosted(&self, kept: Option<&[TabId]>) {
+        match kept {
+            Some(kept) => {
+                self.hosted.set(true);
+                self.forget_windows(|tab| !kept.contains(&TabId::new(tab)));
+            }
+            None if self.hosted.replace(false) => self.forget_windows(|_| true),
+            None => {}
+        }
+    }
+
     fn forget_windows(&self, gone: impl Fn(u64) -> bool) {
         let forgotten: Vec<beui::WindowId> = {
             let mut windows = self.windows.borrow_mut();
@@ -661,11 +680,9 @@ impl DockHostLink for ProtocolLink {
             let held = hosted.with(|hosted| hosted.as_ref().map(|hosted| hosted.tabs.clone()));
             if let Some(link) = this.upgrade() {
                 untrack(|| link.keep(held.as_deref().unwrap_or_default()));
-                // Only a dock the host says it holds tells which tabs left it: one not hosted
-                // yet (or no longer) says nothing of them.
-                if let (Some(held), Some(docked)) = (&held, link.tabs.upgrade()) {
-                    let kept = link.kept_tabs(held);
-                    docked.forget_windows(|tab| !kept.contains(&TabId::new(tab)));
+                if let Some(docked) = link.tabs.upgrade() {
+                    let kept = held.as_deref().map(|held| link.kept_tabs(held));
+                    docked.heard_hosted(kept.as_deref());
                 }
             }
         });
