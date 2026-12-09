@@ -348,8 +348,6 @@ Each step lands on its own.
 17. **Children under the root.** In three parts, each an agent session of its own.
 
    17a. **Placing children, and input to them.** be-sdk-root's `children.rs`:
-   - A block's revision error (`be_host_stack::revisions::error`) reaches its placer's status only
-     when the root shows its children again, not as the revision changes.
    - An editor's keyboard ask is acted on even while a popover or keyboard-taking layer of the
      editor's is open, since they are inside its screen and the root sees none.
    - A layer's rotation is not in its accessibility graft's placing, which only translates and
@@ -357,8 +355,6 @@ Each step lands on its own.
      over a child placed above its placer hides it from presses but not from sight.
    - The children the root places get no backdrop of their own (be-host fills each child's laid box
      with its backdrop); only the session's view does.
-   - Quick open's text opened at a hit shows no selection, though its editor is told where
-     (`editor-event.reveal`).
    - Tab between surfaces: under the root, Tab in a surface of the root's own (its menu, a host
      panel) wraps within that document; handing it on at a document's ends needs beui to say when
      Tab would wrap.
