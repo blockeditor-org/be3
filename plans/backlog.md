@@ -237,6 +237,10 @@ plans/a_deterministic_test_host.md step 11 runs both in process under its test h
 - **`a_device_restarted_offline_catches_up_once_it_reconnects`** (crates/be-host-tests). It timed
   out in a verify in December 2026 with one edit waiting to be sent (unsealed, holding the lease),
   and passed alone. Done when: it runs on the test host with the server in process.
+- **`an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened`**
+  (crates/be-host-tests). It timed out in a verify in December 2026, just after the flip, with
+  five edits in the outbox and the connection gone ("WebSocket protocol error: Handshake not
+  finished"), and passed on a rerun. Done when: it runs on the test host, the same every run.
 - **`be_root_in_place_of_the_hosts_ui_settles_while_an_app_is_held`** (crates/be-host-tests). It
   timed out at 120 s once on the default path in December 2026 and passed on a rerun. Done when:
   it runs on the test host, the same every run.
