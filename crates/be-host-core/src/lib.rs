@@ -950,7 +950,13 @@ impl StackState {
     /// mutes, what its settings keep offline, the reads kinds' layers) published, `changes`
     /// being what the block stack changed since the last call.
     pub fn serve_open(&mut self, changes: &be_host_stack::Changes) {
-        let connected = be_host_stack::status().connected;
+        let status = be_host_stack::status();
+        // The server ended the account's sign-in: the person is asked to sign in again, as an
+        // organization request refused for its token asks.
+        if status.signed_out && self.signed_in {
+            self.begin_reauth();
+        }
+        let connected = status.connected;
         if connected && !self.connected {
             self.retry_organizations();
         }

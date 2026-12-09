@@ -535,13 +535,3 @@ What is left of a 32 MiB file dropped on a canvas (be-host-tests'
   debug build. A smaller maximum, or sealing a chunk across steps, would shorten it.
 Done when: each is done or set aside in decisions/, and the test's memory bound is tightened to
 match.
-
-## 78. A session the server ends while an organization is open is never asked to sign in again
-
-The host asks to sign in again (`StackState::begin_reauth`, the root's Session expired) only when
-an organization request finds the account's token refused (`AccountError::invalid_token`):
-listing or switching organizations. A device working in an open organization whose session the
-server ends (be-host-server's `testing::Server::end_sessions`) keeps reconnecting its stack's
-connection with the refused token and asks nothing. Done when: the stack reports a token its
-connection is refused with, the host begins the question from it, and a host test ends a session
-in an open organization and sees the question without any organization request.
