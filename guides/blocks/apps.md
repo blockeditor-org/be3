@@ -306,8 +306,8 @@ block the app already holds in content of its own, so the two stay apart.
 owner-only)` makes one with the id the app picked, so it can use the block
 before the host has seen it. Its `content`, like `write-content`'s, is
 `be_block_store::WrittenContent`, the bytes of its new parts and its shape in
-pre-order (`BlockContent::written`), so a part the app holds by its ref
-alone, such as a dropped file the host stored (`Blob::stored`), travels as
+pre-order (`BlockContent::written`, whole as one part unless it reuses a
+part), so a part the app holds by its ref alone, such as a dropped file the host stored (`Blob::stored`), travels as
 that ref and is resealed under the new block's key as the host writes it. An
 open block's replica takes a replacement whole, so the host refuses a
 replacing `write-content` that reuses a part while the block is open; be-sdk sends it, `set-parent` and `define` in the

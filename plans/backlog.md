@@ -230,8 +230,15 @@ Each fails a whole `./scripts/verify` when it flakes.
   unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
   when: what the close waits on is found, and the test passes 100 stressed runs.
 - **`a_second_checkout_copies_the_tree_under_the_same_local_ids`** (crates/be-host-stack). It
-  failed once in a run of the whole crate in December 2026 and passed alone on reruns, with and
-  without the change under test. Done when: what it waits on is found, and it passes 200 runs.
+  failed twice in full runs in December 2026, the copied folder listing the original note beside
+  its copy, while a change had blocks made whole content in parts. A checkout's copy reuses the
+  original's manifest, whose nodes name blocks by their local ids, and `Peer::references_of` adds
+  those to the commit's own references through the graph's resolver
+  (`resolve_through_graph`), which maps one to its copy only once the graph holds the copy
+  (`Graph::to_real`): read before then, the copy lists the original. Any content saved in nodes
+  that reference blocks (a model document a replica published) meets it. Done when: a copy's
+  references never name the original, and the test passes 200 runs with the folder made in
+  parts.
 - **`:root-shown-again-web-host-test`'s `drive synced`** (crates/be-host web-test). In December
   2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
   edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
