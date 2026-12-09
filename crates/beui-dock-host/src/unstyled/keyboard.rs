@@ -146,7 +146,9 @@ impl State {
         let Some(panel) = self.panel_node(tab) else {
             return false;
         };
-        let focused = focused_node().filter(|_| panel.focus_is_within());
+        // As its window keeps it: a window of the document given the keyboard (a dialog its
+        // editor placed) leaves the focus this panel held remembered there.
+        let focused = kept_focus_within(panel);
         let Some(focused) = focused else {
             return self.content_keyboard.get() == Some(tab) && !self.keyboard.get_untracked();
         };

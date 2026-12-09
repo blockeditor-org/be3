@@ -214,6 +214,13 @@ pub fn focused_node() -> Option<NodeId> {
     core::focused_node()
 }
 
+/// The node within `root` that `root`'s window holds the focus at: the focused one while the
+/// keyboard is in that window, else the one the window kept when the keyboard went to another of
+/// the document's windows, which it gets back when the keyboard returns.
+pub fn kept_focus_within(root: NodeId) -> Option<NodeId> {
+    core::kept_focus_within(root)
+}
+
 pub fn set_focus(node: Option<NodeId>) {
     core::set_focus(node);
 }
