@@ -120,6 +120,7 @@ pub fn root(seams: Seams) -> Result<InProcess, String> {
     };
     let mut stepped = Stepped::new(context, shell, window, seams.screen);
     stepped.clock_moved_by_drive_alone();
+    stepped.frames_between_commands();
     Ok(InProcess {
         stepped,
         _gone: gone,
