@@ -447,6 +447,20 @@ impl Platform {
         }
     }
 
+    /// A block stack the holder reaches afresh (a root that started, which an instance it spawns
+    /// hears through) is told the device as it is now at the next `take_told`: its rest, and
+    /// whether it shows notifications.
+    pub(crate) fn tell_again(&mut self) {
+        self.push_told = Default::default();
+        #[cfg(target_os = "linux")]
+        if self.battery.is_some() {
+            let (away, on_power) = self.rest.get();
+            self.told
+                .borrow_mut()
+                .push(Lifecycle::Rest { away, on_power });
+        }
+    }
+
     /// What the platform told of the device since this was last asked, oldest first, for its
     /// holder to tell the block stack it runs: its rest, and whether it shows notifications
     /// once that changed (the handler the platform installed keeps it, `push_device`).

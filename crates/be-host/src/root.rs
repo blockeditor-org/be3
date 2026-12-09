@@ -663,6 +663,7 @@ impl RootShell {
             Ok(root) => {
                 self.root = Some(root);
                 self.roots_started += 1;
+                self.core.tell_again();
             }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
@@ -801,6 +802,7 @@ impl RootShell {
                 Some(Ok(root)) => {
                     self.root = Some(root);
                     self.roots_started += 1;
+                    self.core.tell_again();
                 }
                 Some(Err(why)) => return self.stopped(&format!("it did not start: {why}")),
                 None => {}
@@ -1395,7 +1397,13 @@ impl beui::native::Program for RootShell {
         self.relay_push_device();
         self.core.frame();
         // What the platform told of the device, to the stack the root reaches.
-        for change in self.core.take_told() {
+        // Only to a root that runs, which hears the device as it is now once it starts
+        // (`tell_again`): told to none, it would never hear it.
+        let told = match self.root.is_some() {
+            true => self.core.take_told(),
+            false => Vec::new(),
+        };
+        for change in told {
             self.tell_lifecycle(change);
         }
         // The display settings' preferences (the theme among them) over the system's, as
