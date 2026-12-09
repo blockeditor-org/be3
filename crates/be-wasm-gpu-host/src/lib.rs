@@ -30,11 +30,6 @@ const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMEN
     .union(wgpu::TextureUsages::COPY_SRC)
     .union(wgpu::TextureUsages::COPY_DST);
 
-static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
-/// Numbers every present of every surface, so a host tells whether it saw the one before.
-static PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
 /// A part of a canvas, in its pixels from its top left (be3:gpu's `canvas-rect`).
 pub use be_wasm_gpu_abi::host::CanvasRect;
 
@@ -121,6 +116,14 @@ pub struct Gpu {
     /// What each surface showed when the app last presented it: what its host draws, whatever
     /// the app configured since.
     last_presented: HashMap<u32, Presentation>,
+    /// The next generation a texture made here takes: this instance's own count, so what one
+    /// instance numbers during a step depends on nothing another does
+    /// (plans/a_deterministic_test_host.md, Rounds). Its host tells textures apart within the
+    /// instance's surfaces alone.
+    next_generation: u64,
+    /// The next number a present of one of its surfaces takes, its own count likewise, so a host
+    /// tells whether it saw the present before.
+    next_present: u64,
     /// Whether a canvas resized within its textures keeps them (`growing`).
     grows: bool,
     /// How many surface textures were made, for tests that count them.
@@ -246,6 +249,8 @@ impl Gpu {
             imports: Imports::default(),
             presented: Vec::new(),
             last_presented: HashMap::default(),
+            next_generation: 1,
+            next_present: 1,
             grows: false,
             textures_made: 0,
             released: Vec::new(),
@@ -310,7 +315,8 @@ impl Gpu {
         let textures: Vec<(wgpu::Texture, u64)> = textures
             .into_iter()
             .map(|texture| {
-                let generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let generation = self.next_generation;
+                self.next_generation += 1;
                 (texture, generation)
             })
             .collect();
@@ -342,13 +348,15 @@ impl Gpu {
             return;
         }
         target.look = look;
+        let next_generation = &mut self.next_generation;
         target.shown = match look.plain() {
             true => Vec::new(),
             false => target
                 .textures
                 .iter()
                 .map(|(canvas, _)| {
-                    let generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let generation = *next_generation;
+                    *next_generation += 1;
                     self.looks.shown(&self.device, canvas, generation)
                 })
                 .collect(),
