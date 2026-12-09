@@ -806,7 +806,7 @@ impl App {
         self.wake.notify(notify);
     }
 
-    /// Paces its gpu for a test's rounds (plans/a_deterministic_test_host.md, Rounds): every
+    /// Paces its gpu for a test's rounds (guides/test_host.md, Rounds): every
     /// completion reaches the app at its next poll, whenever it finished, and none wakes it, so
     /// its steps come only from its spawner. An app loaded on a thread a pacer runs
     /// (`be_wasm_guest_host::thread::paced`) is paced already; one loaded before its spawner

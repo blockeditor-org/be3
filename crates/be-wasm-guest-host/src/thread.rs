@@ -30,7 +30,7 @@ pub trait Runnable {
     fn stop(&mut self);
 }
 
-/// What paces the steps of the guests spawned under it (plans/a_deterministic_test_host.md,
+/// What paces the steps of the guests spawned under it (guides/test_host.md,
 /// Rounds). With none, as in production, a guest's thread runs each step as soon as it is asked
 /// for and its spawner takes what it produced as soon as it is sent. Under a pacer (be-sim's
 /// rounds, which only tests ask for) each guest has a `Gate`: its thread runs a step only once

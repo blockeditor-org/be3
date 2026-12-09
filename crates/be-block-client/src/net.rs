@@ -34,7 +34,7 @@ pub struct Native {
 impl Native {
     /// Every socket and request over a connection `dial` makes, whatever its URL's host, run on
     /// `runtime`: a server in process, reached over streams in memory on the runtime the
-    /// deterministic test host polls (plans/a_deterministic_test_host.md, The server inside).
+    /// deterministic test host polls (guides/test_host.md, The server inside).
     pub fn dialing(dial: crate::Dial, runtime: tokio::runtime::Handle) -> Self {
         Self {
             dialing: Some((dial, runtime)),

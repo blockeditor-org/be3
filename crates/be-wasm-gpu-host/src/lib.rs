@@ -118,7 +118,7 @@ pub struct Gpu {
     last_presented: HashMap<u32, Presentation>,
     /// The next generation a texture made here takes: this instance's own count, so what one
     /// instance numbers during a step depends on nothing another does
-    /// (plans/a_deterministic_test_host.md, Rounds). Its host tells textures apart within the
+    /// (guides/test_host.md, Rounds). Its host tells textures apart within the
     /// instance's surfaces alone.
     next_generation: u64,
     /// The next number a present of one of its surfaces takes, its own count likewise, so a host
@@ -307,7 +307,7 @@ impl Gpu {
     }
 
     /// Delivers every completion at the app's next poll, waiting for what has not finished by
-    /// then (plans/a_deterministic_test_host.md, Rounds): for an app stepped in a test's rounds,
+    /// then (guides/test_host.md, Rounds): for an app stepped in a test's rounds,
     /// so a completion never lands in whichever step happens to poll first after it finished.
     pub fn pace(&mut self) {
         self.paced = true;

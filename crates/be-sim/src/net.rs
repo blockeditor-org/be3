@@ -1,5 +1,5 @@
-//! A network for guests in rounds (plans/a_deterministic_test_host.md, Capabilities on the
-//! scheduler): every answer it gives comes in the step that asked for it, on the guest's own
+//! A network for guests in rounds (guides/test_host.md,
+//! Rounds): every answer it gives comes in the step that asked for it, on the guest's own
 //! thread, so which round a guest hears it in depends only on the guest's steps, never on how
 //! fast another thread ran.
 

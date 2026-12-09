@@ -1,5 +1,5 @@
-//! be-host's root path run in process for a test (plans/a_deterministic_test_host.md, steps 11
-//! and 12): `be_host::testing`'s `RootShell`, each on a thread of its own, its instances in
+//! be-host's root path run in process for a test (guides/test_host.md,
+//! The test host): `be_host::testing`'s `RootShell`, each on a thread of its own, its instances in
 //! be-sim's rounds and its server in memory (be-sim-host's `Seams`), which drive's commands reach
 //! without a socket. A test's devices share one world: the rounds and the server. They are
 //! stepped in turn: while a command runs on one, each frame it runs is followed by a frame of

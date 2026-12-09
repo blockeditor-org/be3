@@ -984,7 +984,7 @@ where
                 }
                 let roomy = queued.roomy();
                 // In a fixed order, so what the client is sent follows only from what happened
-                // (plans/a_deterministic_test_host.md, The server inside): a sign-out first,
+                // (guides/test_host.md, The server inside): a sign-out first,
                 // then what others did, then answers to what it asked, then a ping.
                 tokio::select! {
                     biased;

@@ -26,7 +26,7 @@ fn frames_for_a_key(host: &mut HostTest, key: &str) -> u32 {
 fn a_keystroke_into_a_text_settles_in_two_frames_under_every_seed() {
     let mut host = HostTest::start(Options::default());
     // Under a seed (`stress --seeds`), what its rounds hold back lands within the frame that
-    // held it, so the count holds under every seed (plans/a_deterministic_test_host.md, Seeds).
+    // held it, so the count holds under every seed (guides/test_host.md, Seeds).
     host.run(&["holds", "within-frame"]);
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");

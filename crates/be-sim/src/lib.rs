@@ -1,4 +1,4 @@
-//! Rounds (plans/a_deterministic_test_host.md, Rounds): a scheduler the guests a test spawns
+//! Rounds (guides/test_host.md, Rounds): a scheduler the guests a test spawns
 //! step under, through be-wasm-guest-host's `Pacer` seam, in place of each running a step as soon
 //! as it is asked. Each round every guest with a step to run steps once, each on its own thread
 //! as in production, one at a time or all at once; what they produce is held until every step of

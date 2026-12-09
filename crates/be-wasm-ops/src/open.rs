@@ -1,5 +1,5 @@
 //! What a host that relays frames between two instances knows of the ops they started: which
-//! are open, and which of those are awaited (plans/a_deterministic_test_host.md, Settled, from
+//! are open, and which of those are awaited (guides/test_host.md, Settled, from
 //! the executor). It reads each frame's head as it passes, never what the frame carries.
 
 use std::collections::{BTreeMap, HashMap};

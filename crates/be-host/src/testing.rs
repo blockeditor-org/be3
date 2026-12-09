@@ -1,4 +1,4 @@
-//! be-host's root path in process under `sim`, for tests (plans/a_deterministic_test_host.md,
+//! be-host's root path in process under `sim`, for tests (guides/test_host.md,
 //! The test host): `RootShell` stepped by beui's `Stepped` on the test's thread, which drive's
 //! commands reach through beui-layer-drive as they reach a window, with the seams a test builds
 //! (be-sim-host): the rounds its instances step in, the network to a server in process, and a
