@@ -143,6 +143,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `running` lists what the program runs (`Program::running`): under be-host's root, each editor
   the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
   which a test reads to see an editor closed or which editors share an app.
+- `memory` lists the memory the program holds (`Program::memory`), `NAME BYTES` a line: be-host's
+  resident memory (`resident`), then each wasm guest's linear memory by its name, which a test
+  reads to bound what something costs (a large dropped file) and to see who holds it.
 
 ## Targets
 
