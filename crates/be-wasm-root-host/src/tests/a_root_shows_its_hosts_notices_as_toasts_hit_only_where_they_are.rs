@@ -18,12 +18,16 @@ const SETTLED: u64 = 1_000_000_000;
 fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
     let mut root = embedding();
     let toasts = |done: &FrameDone| -> Option<Layer> {
-        LayerList::decode(&done.layers)
-            .expect("the frame is a layer list")
-            .windows
-            .into_iter()
-            .flat_map(|window| window.layers)
-            .find(|layer| layer.id == TOAST_LAYER)
+        LayerList::decode(
+            done.layers
+                .as_deref()
+                .expect("the root host fills in the layers"),
+        )
+        .expect("the frame is a layer list")
+        .windows
+        .into_iter()
+        .flat_map(|window| window.layers)
+        .find(|layer| layer.id == TOAST_LAYER)
     };
     let first = draw(&mut root, 1);
     assert!(
@@ -83,7 +87,13 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
     );
     // As the root's router hits its layers: the strip of text under the toasts' surface takes
     // a press beside them, and the toasts one on them.
-    let windows = LayerList::decode(&drawn.layers).expect("the frame is a layer list");
+    let windows = LayerList::decode(
+        drawn
+            .layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
     let layers = &windows.windows[0].layers;
     let under = |x: f32, y: f32| {
         layers

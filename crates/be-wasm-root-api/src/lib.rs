@@ -976,8 +976,10 @@ pub mod frames {
     pub struct FrameDone {
         /// Its layer list, each window's surfaces in z-order
         /// (plans/host_as_platform_adapter.md, The layer list), in
-        /// be-lib-layers' encoding (`LayerList::encode`).
-        pub layers: Vec<u8>,
+        /// be-lib-layers' encoding (`LayerList::encode`); none when it is the
+        /// last frame's. be-wasm-root-host fills that in, so what it hands its
+        /// host always has one.
+        pub layers: Option<Vec<u8>>,
         /// The frame clock's time, in nanoseconds, the root wants its next frame drawn for:
         /// at once if it is not after this frame's, and none while it wants no frame until its
         /// input or something it spawned wakes it, which wakes its host too. A host that draws
@@ -992,9 +994,10 @@ pub mod frames {
         pub owes: Vec<String>,
         /// The input method's area in the host's one window, in its points: the field
         /// the focused surface edits, as be-lib-ui-types' `ImeArea` in its encoding
-        /// (`ImeArea::encode`). None while no surface edits text; the host shows the
-        /// platform's input method there.
-        pub ime: Option<Vec<u8>>,
+        /// (`ImeArea::encode`); the host shows the platform's input method there.
+        /// `Unchanged` when it is the last frame's, which be-wasm-root-host fills in as it
+        /// does `layers`.
+        pub ime: ImeShown,
         /// The clipboard formats the focused surface takes a paste in, preferred
         /// first, as its window asks (be-lib-ui-types' `WindowRequests::pastes`):
         /// what a host that delivers the paste shortcut itself
@@ -1033,6 +1036,19 @@ pub mod frames {
         /// frame, in order: the host hands each to what it owns, as its own UI
         /// hands a program window what its view catches.
         pub host_input: Vec<HostInput>,
+    }
+
+    /// Where a frame shows the platform's input method (`frame-done.ime`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ImeShown {
+        /// Where the last frame showed it.
+        Unchanged,
+        /// Nowhere: no surface edits text.
+        Hidden,
+        /// The field the focused surface edits, as be-lib-ui-types' `ImeArea` in its
+        /// encoding (`ImeArea::encode`).
+        At(Vec<u8>),
     }
 
     /// What the root delivered to one surface the host owns: input events in
@@ -1152,7 +1168,7 @@ pub use be_wasm_stack_api::{
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
     WindowMenuAsk, WindowState,
 };
-pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
+pub use frames::{FrameDone, FrameRequest, HostInput, ImeShown, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
     KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,

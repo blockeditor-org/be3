@@ -1398,10 +1398,13 @@ impl frames::exports::Guest for Root {
             drop(embedding);
             let host_input = root.embedding.borrow_mut().take_host_input();
             FrameDone {
-                layers: drawn.layers,
+                layers: Some(drawn.layers),
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
                 owes,
-                ime: ime.map(|area| area.encode()),
+                ime: match ime {
+                    Some(area) => be_wasm_root_api::ImeShown::At(area.encode()),
+                    None => be_wasm_root_api::ImeShown::Hidden,
+                },
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),

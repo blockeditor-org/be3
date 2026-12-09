@@ -4,6 +4,7 @@ use be_wasm_root_api::{HostView, LockState, PowerAction};
 
 use super::*;
 use crate::{LOCK_LAYER, LOCK_SURFACE};
+use be_wasm_root_api::ImeShown;
 
 fn locked(refused: Option<&str>, retry_at: Option<u64>) -> LockState {
     LockState {
@@ -33,7 +34,7 @@ fn a_root_shows_its_hosts_lock_screen() {
         &mut time,
         Vec::new(),
         "the lock screen shows, its password field taking the input method",
-        |done| layer_of(done, LOCK_LAYER).is_some() && done.ime.is_some(),
+        |done| layer_of(done, LOCK_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
     );
     assert_eq!(
         shown(&locked_frame).last(),

@@ -319,6 +319,11 @@ struct HostWithdrawPictureArgs
   1 placer
   2 image
 
+enum ImeShown
+  1 Unchanged
+  2 Hidden
+  3 At
+
 struct InputActArgs
   1 window
   2 request

@@ -182,12 +182,14 @@ async fn frame(
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Result<Vec<LayerId>, String> {
-    Ok(LayerList::decode(&done.layers)
-        .map_err(|error| format!("the frame is no layer list: {error}"))?
-        .windows
-        .iter()
-        .flat_map(|window| window.layers.iter().map(|layer| layer.id))
-        .collect())
+    Ok(
+        LayerList::decode(done.layers.as_deref().unwrap_or_default())
+            .map_err(|error| format!("the frame is no layer list: {error}"))?
+            .windows
+            .iter()
+            .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+            .collect(),
+    )
 }
 
 fn check(holds: bool, why: impl FnOnce() -> String) -> Result<(), JsValue> {
@@ -272,7 +274,7 @@ async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<(String, Rc
     let canvas = web_sys::OffscreenCanvas::new(SIZE.0, SIZE.1)?;
     root.show_surface(1, &canvas, ROOT_SURFACE);
     let done = frame(&root, 1, Duration::from_secs(2)).await??;
-    let list = LayerList::decode(&done.layers)
+    let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let own = list
         .windows
@@ -315,7 +317,7 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
     let root = Rc::clone(&linked.root);
     // The first frame waits for the triangle to start and show its screen.
     let done = linked.frame(PATIENT).await??;
-    let list = LayerList::decode(&done.layers)
+    let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let screen = list
         .windows
@@ -384,7 +386,7 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
     use be_sdk_api::shell_types::ShellMessage;
     let root = Rc::clone(&linked.root);
     let done = linked.frame(PATIENT).await??;
-    let list = LayerList::decode(&done.layers)
+    let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let screen = list
         .windows
@@ -499,7 +501,7 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(
     let mut pastes = Vec::new();
     for _ in 0..12 {
         let done = linked.frame(PATIENT).await??;
-        if done.ime.is_some() {
+        if matches!(done.ime, be_wasm_root_api::ImeShown::At(_)) {
             pastes = done.pastes;
             break;
         }
