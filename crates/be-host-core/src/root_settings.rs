@@ -41,7 +41,10 @@ pub struct ProfileEntry {
     pub current: bool,
 }
 
-fn device_name(class: DeviceClass) -> &'static str {
+/// The name a host gives the device it runs on, which a device profile and a session it makes
+/// for it take: its class's, or "Browser" for be-host's page. Read where be-host itself is
+/// built: a guest running the stack (the stack's instance) is handed it (`StartConfig`).
+pub fn device_name(class: DeviceClass) -> &'static str {
     match cfg!(target_arch = "wasm32") {
         true => "Browser",
         false => class.name(),
@@ -562,7 +565,7 @@ impl RootSettings {
         self.chosen_profile = Some(profile);
     }
 
-    pub fn ensure_profile(&mut self, client: Uuid, class: DeviceClass) -> Option<Uuid> {
+    pub fn ensure_profile(&mut self, client: Uuid, class: DeviceClass, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
         let stored = settings.profile(client);
@@ -592,7 +595,7 @@ impl RootSettings {
                 display_block,
             ));
         }
-        let profile = self.create_profile(device_name(class).to_owned(), &content)?;
+        let profile = self.create_profile(name.to_owned(), &content)?;
         if defaults {
             be_host_stack::create(
                 display_block,
@@ -613,7 +616,7 @@ impl RootSettings {
         self.set_up.take()
     }
 
-    pub fn ensure_session(&mut self, client: Uuid, class: DeviceClass) -> Option<Uuid> {
+    pub fn ensure_session(&mut self, client: Uuid, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
         let stored = settings.session(self.shell, client);
@@ -632,7 +635,7 @@ impl RootSettings {
         }
         let name = match self.shell == DESKTOP_EDITOR {
             true => "Desktop",
-            false => device_name(class),
+            false => name,
         };
         let session = self.create_session(self.shell, name.to_owned())?;
         self.edit(&Settings::add_session(self.shell, client, session));

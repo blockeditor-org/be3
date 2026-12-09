@@ -19,6 +19,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
+        device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),
