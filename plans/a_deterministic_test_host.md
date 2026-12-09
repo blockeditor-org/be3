@@ -134,7 +134,10 @@ rounds, until it answers its frame.
   one app leaves the decisions about others as they were.
 - **A seed that fails becomes a test that states its holds**, in drive's terms (hold this app's
   calls to that method for N rounds), since a seed does not survive code changes and a hold says
-  which race it covers.
+  which race it covers. The holds `stress --seeds` prints fail the test again as `hold` lines
+  in it, though not always with the same count: they say which calls landed late, not how the
+  seed ordered what landed within a round (the keystroke test without its holds within the
+  frame: seed 2 counts `[3, 2, 2]`, its 346 holds `[3, 2, 1]`).
 - Tests assert on settled outcomes (`paint`, `wait`), which a correct program reaches under any
   schedule. A test that counts frames or steps, as the keystroke test does, changes when a hop is
   added, which is the point of it; keep such tests few.
@@ -153,8 +156,10 @@ rounds, until it answers its frame.
   server would be polled and work the canonical schedule leaves for the next frame would land.
   Seeds then still reorder what lands within each frame, and the frames and root passes a test
   counts hold under every seed (be-sim-host's
-  `be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_did`, seeds 1 to 12),
-  while other tests see the frame counts a late answer gives. The rounds a frame runs still
+  `be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_did`, seeds 1 to 12;
+  be-host-tests' `a_keystroke_into_a_text_settles_in_two_frames_under_every_seed`, seeds 1 to
+  100), while other tests see the frame counts a late answer gives (the keystroke test without
+  its holds within the frame takes 3 frames for some key under each of 40 seeds tried). The rounds a frame runs still
   differ: a hold lets one guest's steps overlap another's (62 rounds under seed 1 where the
   canonical schedule runs 65).
 
@@ -249,24 +254,15 @@ the stack's instance and a type module in rounds, with no shell).
   written `GUEST METHOD CALL ROUNDS`). A seeded schedule holds a call a round by a hash of those;
   a test holds one by `Setup::holds` or drive's `hold APP METHOD CALL ROUNDS` (`Program::hold_call`,
   which `RootShell` hands its pacer under `sim`); the holds a seeded run made
-  (`Rounds::holds_made`), held on the canonical schedule, give the same run again.
-  `stress NAME --seeds N` runs be-sim-host's tests under the seeds 1 to N (`BE_SIM_SEED`), and a
-  failing seed's holds are printed as a test holds them. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
+  (`Rounds::holds_made`), held on the canonical schedule, give the same holds again (Seeds).
+  `stress NAME --seeds N` runs the host tests, or else be-sim-host's, under the seeds 1 to N
+  (`BE_SIM_SEED`), and a failing seed's holds are printed as a test holds them. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
   thread leaves waking its spawner to the pacer's barrier.
 
 ## Steps
 
-13. **Seeds.**
-    Built for the test host's own tests (Built): holds, drive's `hold APP METHOD CALL ROUNDS`, and
-    `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests,
-    which run in process. A frame's deadline in rounds and `within_frame` are
-    built (Seeds). Done when: a host test made to fail only if one app's
-    answer lands a round late is found by `stress --seeds`, and the holds it printed fail it again
-    as a test; and the keystroke test passes under 100 seeds with its holds within the frame and
-    shows a different count under some seed without. Touches be-tool-local (`stress`), crates/be-host-tests.
-
 14. **Host tests move to the test host.**
-    Depends on: step 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
+    Depends on: plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
     Every host test that is not about what the test host leaves out (Why) runs on it; the rest stay
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,

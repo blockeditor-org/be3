@@ -493,6 +493,14 @@ Debugging:
   A run whose painting differs from the accepted one, as be-tool-paint-compare compares them
   for verify, fails with what changed, and keeps that variant in target/stress/NAME/N/changed/
   with a `.why` beside it (`rasterize`, then compare the pictures).
+- A race between apps: `stress NAME --seeds N` runs the host tests whose names contain NAME, or
+  else be-sim-host's own, once under each seed 1 to N (`BE_SIM_SEED`), each holding some calls
+  back a round as a slow thread would (plans/a_deterministic_test_host.md, Seeds). A failing
+  seed prints the calls it held as `GUEST METHOD CALL ROUNDS`; drive's
+  `hold GUEST METHOD CALL ROUNDS` lines in the test hold them again on the canonical schedule,
+  which fails it again (the order within a round, which the seed also changed, is not kept). A
+  test that counts frames sends `holds within-frame` first, so a held call lands in the frame
+  that held it and the count holds under every seed.
 - A crate's own test under load (`stress` runs host tests only): build its harness,
   `./scripts/buck build -M all //crates/NAME:test-harness --show-full-output`, and run it as verify's
   part does, through `//crates/be-tool-run-test:bin` with `--one-test`, the sysroot's
