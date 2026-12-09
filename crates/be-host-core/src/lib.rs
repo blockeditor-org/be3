@@ -1259,14 +1259,6 @@ impl StackState {
         self.forget_account(account);
     }
 
-    pub fn close_reauth(&mut self) {
-        self.reauth = None;
-        self.signed_in = false;
-        if let Err(error) = self.store.clear_active_account() {
-            self.book.error = Some(error.to_string());
-        }
-        self.marked_clean = None;
-    }
     pub fn account_by_key(&self, key: &str) -> Option<Account> {
         self.book.by_key(key)
     }
