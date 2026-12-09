@@ -589,18 +589,21 @@ impl RootShell {
         for (id, answer) in self.file_dialogs.answered(self.roots_started) {
             match answer {
                 file_dialogs::Answered::Save(saved) => root.answer_save(id, saved),
-                // The file picked is kept as a dropped one is, which the root reads by range.
+                // The file picked is kept as a dropped one is, where it is, which the root reads
+                // by range.
                 file_dialogs::Answered::Pick(picked) => {
-                    let picked = picked.map(|picked| {
-                        picked.map(|picked| {
-                            let size = picked.data.len() as u64;
-                            let file = beui::DroppedFile {
-                                name: picked.name,
-                                path: None,
-                                bytes: Some(picked.data.into()),
-                            };
-                            keep_file(&mut self.dropped, &mut self.last_dropped, file, size)
-                        })
+                    let picked = picked.and_then(|picked| {
+                        picked
+                            .map(|file| match dropped_size(&file) {
+                                Some(size) => Ok(keep_file(
+                                    &mut self.dropped,
+                                    &mut self.last_dropped,
+                                    file,
+                                    size,
+                                )),
+                                None => Err(format!("{} could not be read", file.name)),
+                            })
+                            .transpose()
                     });
                     root.answer_pick(id, picked);
                 }

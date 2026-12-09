@@ -6625,7 +6625,7 @@ mod watch;
 pub use be_lib_ui_types::clipboard;
 pub use be_lib_ui_types::geometry::{Pos2, Rect, Vec2};
 pub use be_lib_ui_types::{
-    BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FilePick, FileSave, ImeEvent, ImeText,
+    BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FileSave, ImeEvent, ImeText,
     Input, Key, KeyChord, Keyboard, Keystroke, Modifiers, Pen, PenPhase, PickedFile, PointerButton,
     SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };

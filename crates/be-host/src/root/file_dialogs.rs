@@ -10,7 +10,8 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use be_sdk_api::{FileFilter, FilePick, FileSave, SavedFile};
+use be_sdk_api::{FileFilter, FileSave, SavedFile};
+use be_lib_ui_types::FilePick;
 use be_wasm_root_host::{FileAsk, FileAskKind};
 
 /// Why a dialog for no app the host runs is refused.

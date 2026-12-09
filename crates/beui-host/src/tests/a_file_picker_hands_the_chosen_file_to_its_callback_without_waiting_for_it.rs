@@ -46,9 +46,11 @@ fn a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it() 
     std::fs::write(&file, [1, 2, 3]).expect("the file is written");
     harness.drive(&["upload", &file.display().to_string()]);
     let _ = std::fs::remove_dir_all(&directory);
-    let photo = PickedFile {
+    // Picked where it is, as a native dialog picks it.
+    let photo = DroppedFile {
         name: "photo.png".into(),
-        data: vec![1, 2, 3],
+        path: Some(file),
+        bytes: None,
     };
     assert_eq!(chosen.get_untracked(), [Ok(photo)]);
 
