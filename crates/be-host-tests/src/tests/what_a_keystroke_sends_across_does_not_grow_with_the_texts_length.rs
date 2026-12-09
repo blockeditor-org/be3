@@ -51,6 +51,7 @@ fn sent_per_key(host: &mut HostTest) -> BTreeMap<(String, String), u64> {
 #[test]
 fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
     const PUBLISH: (&str, &str) = ("be3.text", "be3:block-type/host#publish");
+    const SEARCH_TEXT: &str = "be3:block-type/replicas#search_text";
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
@@ -79,6 +80,15 @@ fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
         .get(&(PUBLISH.0.to_owned(), PUBLISH.1.to_owned()))
         .copied()
         .unwrap_or(0);
+    // Each save is indexed once, though a local account's device queues it twice.
+    let searched = long
+        .get(&(PUBLISH.0.to_owned(), SEARCH_TEXT.to_owned()))
+        .copied()
+        .unwrap_or(0);
+    assert!(
+        searched < 3 * 1_000_000 / 2,
+        "a key into a text of a megabyte has its text read for search more than once: {searched} bytes"
+    );
     assert!(
         published < 128 * 1024,
         "a key into a text of a megabyte publishes {published} bytes, not only the parts it changed"

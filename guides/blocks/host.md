@@ -799,7 +799,9 @@ index and search it locally.
   (`will_want_index`), so no search is complete without it. Each round of the worker's
   loop takes the queued blocks whose root it may edit, reads each one's name
   from the mirror and its documents' text at its head with `search-text`
-  (`Replicas::search_text`; a type that answers nothing is found by its name),
+  (`Replicas::search_text`; a type that answers nothing is found by its name;
+  a head the index already holds the block at in full is not read again, as a
+  local account's device queues each seal twice),
   and for a type with a signed log its log's documents (`log_puts`,
   `Replicas::search_log`): one per entry the type says is searchable, keyed
   `log.` and the entry's place, put or removed as of the arrival of the entry
