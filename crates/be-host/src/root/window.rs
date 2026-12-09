@@ -121,17 +121,13 @@ impl Surfaces {
                 Surface::Root(surface) => painted(root.own_surface(surface)),
                 // A program window the root placed, which the desktop host configures to its
                 // layer's size (its pixels are the window's logical pixels) and draws once it
-                // drew something (`DesktopHost::picture`).
-                // Where it is placed is its layer's origin and its size, upright and unscaled:
-                // a window placed zoomed or turned is configured to its place's size and hears
-                // its pointer in its own pixels (the root's router maps it), but where the
-                // compositor thinks it is, which its popups follow, does not follow the zoom or
-                // the turn.
+                // drew something (`DesktopHost::picture`). It is placed as its layer shows it,
+                // zoomed or turned too, so its popups are kept on the screen as it shows there;
+                // it hears its pointer in its own pixels (the root's router maps it).
                 Surface::Host(window) if desktop => {
                     let window = HostWindowId(window);
-                    let origin = layer.transform.apply(beui::pos2(0.0, 0.0));
                     let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
-                    placed.push((window, beui::Rect::from_min_size(origin, size)));
+                    placed.push((window, size, layer.transform));
                     Host::picture(window).map(Shown::Window)
                 }
                 Surface::Host(_) => None,

@@ -59,6 +59,7 @@ mod a_toplevel_and_its_popup_are_panels_of_their_own_in_space;
 mod a_turned_wheel_reaches_a_window_as_wheel_notches_and_a_trackpad_as_a_slide;
 mod a_wake_from_the_host_counts_as_activity;
 mod a_window_a_host_composites_itself_hears_its_input_and_lets_go_of_the_keyboard_once_let_go;
+mod a_window_a_host_shows_zoomed_keeps_its_popups_on_the_screen_as_it_shows_there;
 mod a_window_asked_fullscreen_on_an_output_fills_that_monitor;
 mod a_window_asked_to_take_the_focus_by_its_placer_gets_the_keyboard;
 mod a_window_asking_for_fullscreen_before_it_is_shown_is_answered;
@@ -131,6 +132,7 @@ use beui::{Input, Key, Keystroke, NodeId, native::FrameOutput, pos2};
 use beui_host::native::testing::Stepped;
 
 use crate::test_client::{Heard, TestClient, TestWindow};
+use crate::Placed;
 use crate::view::WindowView;
 use beui::{LayerLevel, Placement};
 use beui_host::native::build;

@@ -328,22 +328,28 @@ impl DesktopHost for Linux {
         })
     }
 
-    fn place_windows(placed: &[(HostWindowId, Rect)]) {
+    fn place_windows(placed: &[(HostWindowId, beui::Vec2, be_lib_layers::Affine)]) {
         let Some(windows) = windows() else {
             return;
         };
-        let before = PLACED.replace(placed.iter().map(|(window, _)| *window).collect());
+        let before = PLACED.replace(placed.iter().map(|(window, ..)| *window).collect());
         CATCHES.with_borrow_mut(|catches| {
-            catches.retain(|window, _| placed.iter().any(|(placed, _)| placed == window));
+            catches.retain(|window, _| placed.iter().any(|(placed, ..)| placed == window));
         });
         for gone in before
             .into_iter()
-            .filter(|window| !placed.iter().any(|(placed, _)| placed == window))
+            .filter(|window| !placed.iter().any(|(placed, ..)| placed == window))
         {
             windows.place(WindowId(gone.0), None);
         }
-        for (window, rect) in placed {
-            windows.place(WindowId(window.0), Some(*rect));
+        for (window, size, to_host) in placed {
+            windows.place(
+                WindowId(window.0),
+                Some(be_host_wayland::Placed {
+                    size: *size,
+                    to_host: *to_host,
+                }),
+            );
         }
     }
 

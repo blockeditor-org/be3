@@ -286,9 +286,6 @@ Each step lands on its own.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
-    - Where the compositor thinks a composited window is (`place_windows`) is its layer's origin,
-      upright and unscaled, so a window placed zoomed or turned opens its popups where it would be
-      unzoomed and upright.
     - A drag a program starts (a Wayland data-device drag, a window's move) stays over the window
       it began on: `Catch` carries no `Over`.
     - A window's popups show only within its place, clipped by its layer; the pointer shape a

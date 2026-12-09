@@ -925,12 +925,15 @@ impl Compositor {
                 Command::Configure(id) => {
                     let hidden = self.windows.suspended(id);
                     self.server.state.set_hidden(id, hidden);
-                    if let Some(rect) = self.windows.rect(id) {
-                        let position = rect.min - self.area.min;
-                        self.server.state.place(
-                            id,
-                            (position.x.round() as i32, position.y.round() as i32).into(),
+                    // Its place carried into the compositor's space, the host window's area's
+                    // corner at its origin.
+                    if let Some(to_host) = self.windows.to_host(id) {
+                        let area = be_lib_layers::Affine::from_axes(
+                            beui::vec2(1.0, 0.0),
+                            beui::vec2(0.0, 1.0),
+                            beui::Pos2::ZERO - self.area.min.to_vec2(),
                         );
+                        self.server.state.place(id, to_host.then(&area));
                     }
                     let size = self
                         .windows
