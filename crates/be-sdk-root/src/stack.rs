@@ -1198,6 +1198,46 @@ async fn relay_in_step() {
     }
 }
 
+/// Follows a watch of the stack the root reaches, for the root's life: `ask` asks it for the
+/// value once it differs from the generation `seen`, `generation` reads a value's, and `heard`
+/// takes each. It starts afresh, from generation 0, as the root reaches another stack
+/// (`InStepRelay::reach_epoch`), so a watch asked of the host before the root reached its
+/// instance does not wait on the host for good.
+pub fn follow<T: 'static>(
+    ask: impl Fn(&Reach, u64) -> Answer<T> + 'static,
+    generation: impl Fn(&T) -> u64 + 'static,
+    mut heard: impl FnMut(T) + 'static,
+) {
+    be_wasm_ops::guest::spawn(async move {
+        loop {
+            let (reach, epoch) = IN_STEP.with_borrow(|relay| (reach(), relay.reach_epoch));
+            let changed = move || until_in_step(move |relay| relay.reach_epoch != epoch);
+            let mut seen = 0;
+            loop {
+                let mut asked = ask(&reach, seen);
+                let mut moved = Box::pin(changed());
+                let said = poll_fn(|context| {
+                    // A reach changed meanwhile wins, so the old stack's answer is not taken.
+                    if moved.as_mut().poll(context).is_ready() {
+                        return Poll::Ready(None);
+                    }
+                    asked.as_mut().poll(context).map(Some)
+                })
+                .await;
+                let Some(Ok(value)) = said else {
+                    // Gone or replaced: the next reach is heard afresh.
+                    if matches!(said, Some(Err(_))) {
+                        changed().await;
+                    }
+                    break;
+                };
+                seen = generation(&value);
+                heard(value);
+            }
+        }
+    });
+}
+
 /// Does what the editors of the stack the root reaches asked to close (`Reach::closing`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,

@@ -691,7 +691,7 @@ impl Root {
             guest.toast_failure("Settings were not saved", &why)
         });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
-        be_wasm_ops::guest::spawn(self.clone().hear_saving());
+        self.clone().hear_saving();
         be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
@@ -793,25 +793,28 @@ impl Root {
         }
     }
 
-    /// Shows whether its host's changes are saved as each change of it comes, until the host
-    /// stops answering: the slow save's toast, in the toasts' document.
-    async fn hear_saving(self) {
-        let mut seen = 0;
-        while let Ok(saving) = be_sdk_root::stack::reach().saving(seen).await {
-            seen = saving.generation;
-            *self.saving_now.borrow_mut() = saving.clone();
-            self.menus_show(None, Some(&saving));
-            if let (Some(onboarding), Some(losing)) = (
-                &mut *self.onboarding.borrow_mut(),
-                self.onboarding_losing.get(),
-            ) {
-                onboarding.surface.enter(|| losing.set(saving.losing));
-            }
-            if let (Some(surface), Some(shown)) =
-                (&mut *self.toasts.borrow_mut(), self.saving.get())
-            {
-                surface.enter(|| shown.set(saving));
-            }
+    /// Shows whether the changes are saved to the stack the root reaches as each change of it
+    /// comes, following the reach as it changes: the menu's status row, and the slow save's
+    /// toast, in the toasts' document.
+    fn hear_saving(self) {
+        be_sdk_root::stack::follow(
+            |reach, seen| reach.saving(seen),
+            |saving| saving.generation,
+            move |saving| self.saving_heard(saving),
+        );
+    }
+
+    fn saving_heard(&self, saving: SavingState) {
+        *self.saving_now.borrow_mut() = saving.clone();
+        self.menus_show(None, Some(&saving));
+        if let (Some(onboarding), Some(losing)) = (
+            &mut *self.onboarding.borrow_mut(),
+            self.onboarding_losing.get(),
+        ) {
+            onboarding.surface.enter(|| losing.set(saving.losing));
+        }
+        if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.saving.get()) {
+            surface.enter(|| shown.set(saving));
         }
     }
 
