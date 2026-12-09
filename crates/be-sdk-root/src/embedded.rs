@@ -1180,9 +1180,10 @@ impl Embedded {
                 .is_some_and(|painted| painted.instance == editor)
         };
         state.anchored.keys().any(of_editor)
-            || state.windows.iter().any(|(screen, window)| {
-                window.wants_keyboard && of_editor(screen)
-            })
+            || state
+                .windows
+                .iter()
+                .any(|(screen, window)| window.wants_keyboard && of_editor(screen))
     }
 
     pub fn anchored(&self) -> Vec<AnchoredView> {
@@ -1486,8 +1487,7 @@ impl Embedded {
         Some(graft.grafted(
             Placing {
                 title: name.as_deref().filter(|_| titled),
-                transform: placing.transform
-                    * be_sdk_api::accesskit::Affine::scale(raster.into()),
+                transform: placing.transform * be_sdk_api::accesskit::Affine::scale(raster.into()),
                 ..placing
             },
             focused,

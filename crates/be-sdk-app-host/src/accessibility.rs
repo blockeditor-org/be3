@@ -8,8 +8,7 @@
 use be_lib_geometry::Rect;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::accesskit::{
-    Action, ActionData, ActionRequest, Affine, Node, NodeId, Rect as AccessRect, Role,
-    TreeUpdate,
+    Action, ActionData, ActionRequest, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate,
 };
 
 /// A host id is `document << DOCUMENT_SHIFT | local`: each grafted screen numbers its nodes in a

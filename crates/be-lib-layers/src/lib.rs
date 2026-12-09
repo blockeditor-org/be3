@@ -306,13 +306,11 @@ impl Layer {
     /// Whether a pointer at `at` lands on this layer.
     pub fn takes(&self, at: Pos2) -> bool {
         self.shown
-            && self
-                .local(at)
-                .is_some_and(|local| {
-                    self.clip.contains(local)
-                        && self.input.hit.contains(local)
-                        && !self.input.holes.iter().any(|hole| hole.contains(local))
-                })
+            && self.local(at).is_some_and(|local| {
+                self.clip.contains(local)
+                    && self.input.hit.contains(local)
+                    && !self.input.holes.iter().any(|hole| hole.contains(local))
+            })
     }
 
     /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the

@@ -271,7 +271,10 @@ impl Placed {
         told: &std::collections::HashMap<Uuid, Option<String>>,
         block_of: impl Fn(&be_wasm_stack_api::OpenedIn) -> Option<Uuid>,
         error: impl Fn(Uuid) -> Option<String>,
-    ) -> (Vec<PlacingView>, std::collections::HashMap<Uuid, Option<String>>) {
+    ) -> (
+        Vec<PlacingView>,
+        std::collections::HashMap<Uuid, Option<String>>,
+    ) {
         let mut errors = std::collections::HashMap::new();
         let mut changed = Vec::new();
         let mut views: Vec<&PlacingView> = self.shown.keys().collect();

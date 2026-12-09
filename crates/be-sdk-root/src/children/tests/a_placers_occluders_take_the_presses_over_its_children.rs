@@ -30,7 +30,10 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     let hits = |placer: &Layer, at: (f32, f32)| placer.takes(pos2(at.0, at.1));
     assert!(hits(&placer, (10.0, 10.0)), "over the occluder");
     assert!(hits(&placer, (70.0, 40.0)), "beside the child");
-    assert!(!hits(&placer, (10.0, 40.0)), "in the child, outside the occluder");
+    assert!(
+        !hits(&placer, (10.0, 40.0)),
+        "in the child, outside the occluder"
+    );
 
     // Two children side by side, and an occluder over both placed after only the first: it
     // hides the first, so the placer takes the presses over it there, but not the second,

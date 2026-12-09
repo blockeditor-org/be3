@@ -2627,15 +2627,11 @@ impl Children {
         }
         for child in &self.shown {
             let app = child.hosted().map(|(app, _)| app);
-            let inner = child
-                .editor
-                .nested
-                .borrow_mut()
-                .keyboard_at(
-                    &|editor| app.as_ref().is_some_and(|app| app.traps_keyboard(editor)),
-                    focused,
-                    drawn,
-                );
+            let inner = child.editor.nested.borrow_mut().keyboard_at(
+                &|editor| app.as_ref().is_some_and(|app| app.traps_keyboard(editor)),
+                focused,
+                drawn,
+            );
             moved = moved.or(inner);
         }
         moved
@@ -3373,8 +3369,8 @@ fn framing_hit(
 /// where the child is clipped away, stay its placer's, and so do those on the occluders placed
 /// after it, which hide it, as be-host-runtime's holes say: the caller adds those.
 fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, clip: Rect) -> Hole {
-    let to_pixels = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0))
-        .then(&Affine::scaling(pixels));
+    let to_pixels =
+        placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0)).then(&Affine::scaling(pixels));
     Hole {
         corners: to_pixels.corners(Rect::from_min_size(pos2(0.0, 0.0), room)),
         clip: scaled(placement.clip, pixels).intersect(clip),

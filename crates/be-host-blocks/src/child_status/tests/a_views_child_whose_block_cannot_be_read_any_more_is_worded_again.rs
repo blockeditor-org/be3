@@ -16,11 +16,22 @@ fn a_views_child_whose_block_cannot_be_read_any_more_is_worded_again() {
         _ => None,
     };
     let (changed, told) = placed.errors_changed(&Default::default(), block_of, |_| None);
-    assert!(changed.is_empty(), "children first shown were worded with their errors");
+    assert!(
+        changed.is_empty(),
+        "children first shown were worded with their errors"
+    );
 
-    let unreadable = |block: Uuid| (block == previewed).then(|| "This file cannot be previewed.".to_owned());
+    let unreadable =
+        |block: Uuid| (block == previewed).then(|| "This file cannot be previewed.".to_owned());
     let (changed, told) = placed.errors_changed(&told, block_of, unreadable);
-    assert_eq!(changed, vec![preview], "only the view whose child's block cannot be read");
+    assert_eq!(
+        changed,
+        vec![preview],
+        "only the view whose child's block cannot be read"
+    );
     let (changed, _) = placed.errors_changed(&told, block_of, unreadable);
-    assert!(changed.is_empty(), "once told, it is not worded again until it changes");
+    assert!(
+        changed.is_empty(),
+        "once told, it is not worded again until it changes"
+    );
 }

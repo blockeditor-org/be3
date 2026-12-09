@@ -28,7 +28,10 @@ fn a_placer_is_hit_everywhere_but_where_its_children_that_take_input_are() {
     turned.rotation = std::f32::consts::FRAC_PI_4;
     let cut = hole(&turned, turned.rect.size(), 1.0, whole);
     assert!(cut.contains(pos2(50.0, 50.0)), "its middle");
-    assert!(cut.contains(pos2(50.0, 24.0)), "its top corner, above its place unturned");
+    assert!(
+        cut.contains(pos2(50.0, 24.0)),
+        "its top corner, above its place unturned"
+    );
     assert!(
         !cut.contains(pos2(33.0, 33.0)),
         "the top left of its place, outside it turned"

@@ -67,9 +67,9 @@ fn a_turned_layers_tree_is_turned_with_it() {
         action: be_sdk_api::accesskit::Action::ScrollToPoint,
         target_tree: TreeId::ROOT,
         target_node: *scroll,
-        data: Some(be_sdk_api::accesskit::ActionData::ScrollToPoint(Point::new(
-            40.0, 30.0,
-        ))),
+        data: Some(be_sdk_api::accesskit::ActionData::ScrollToPoint(
+            Point::new(40.0, 30.0),
+        )),
     };
     let Acted::Own(7, request, _) = embedding.act(None, request) else {
         panic!("the action goes to the surface");
