@@ -294,25 +294,27 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the lock again with none once the wait is over), checks it, drops it, which zeroes it,
   and shows the lock as it then stands. The call's arguments are zeroed once
   decoded (the bindings' `secret` option, for this call alone) and the frames
-  that carried it once read; the guest's own buffers are not. `host.saving` is a
-  watch of whether the person's changes are saved (unsaved, the saves finished,
-  the changes not yet sent, the sync's state; `Root::show_saving`), apart from
-  anything slower since it moves at the rate the person types. The rest of
-  the block stack's state is one watch, `host.core`, a `host-view`: the stack's `core-view`
-  (`stack`, defined by `be3:stack`), with a field per area (`unsent`, the blocks whose changes
-  could not be sent, and why, as data the root words; what the stack waits for the person to
-  do, `waits-for`; the accounts, the sign-in in progress and why one failed; the organizations
-  and the invitation opened; whether the person is choosing a session, the sessions and
-  profiles, and the block of the session it shows), and beside it what only the host knows:
-  its failure, the blocks it hosts, its About and whether it closes (`Root::show_core`).
-  One call, `host.ask-core(core-command)`, takes a case per request of a stack's area
-  (restoring or discarding unsent changes; opening, forgetting and adding accounts; listing,
-  opening, creating and joining organizations; the invitations, members and agents; contacts,
-  share links and leaving a block; switching organization and the discard it waits for
-  (`core-view.switch-discards`), since the stack knows the changes not saved; recovery,
-  unlocking and pairing; sessions and profiles; `Root::take_core_commands`), and another,
-  `host.ask-host(host-command)`, the host's own (the theme, hosting, restarting, closing, the
-  inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
+  that carried it once read; the guest's own buffers are not. The block
+  stack's state the root reads of the stack's instance it reaches, through
+  `be3:stack`: `saving` is a watch of whether the person's changes are saved
+  (unsaved, the saves finished, the changes not yet sent, the sync's state),
+  apart from anything slower since it moves at the rate the person types, and
+  `core` one watch of the rest, a `core-view` with a field per area (`unsent`,
+  the blocks whose changes could not be sent, and why, as data the root words;
+  what the stack waits for the person to do, `waits-for`; the accounts, the
+  sign-in in progress and why one failed; the organizations and the invitation
+  opened; whether the person is choosing a session, the sessions and profiles,
+  and the block of the session it shows). `host.core`, a `host-view`, is what
+  only the host knows: its failure, its About and whether it closes
+  (`Root::show_core`). One call of the instance, `ask-core(core-command)`, takes
+  a case per request of a stack's area (restoring or discarding unsent changes;
+  opening, forgetting and adding accounts; listing, opening, creating and
+  joining organizations; the invitations, members and agents; contacts, share
+  links and leaving a block; switching organization and the discard it waits
+  for (`core-view.switch-discards`), since the stack knows the changes not
+  saved; recovery, unlocking and pairing; sessions and profiles), and
+  `host.ask-host(host-command)` takes the host's own (the theme, restarting,
+  closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
   `Root::ask_close`) and stays open; the root reads `saving` of the stack it reaches, asks the
   person to discard what is not saved, if anything is, and closes the host
@@ -328,12 +330,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   settings as the instance holds them, to layer, apply and keep (`Root::take_applied_settings`),
   and `host.settings-writes` hands the root the host's writes to them, once there are some
   (`Root::write_settings`).
-  A secret the host hands the person (an
+  A secret the stack hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
-  pairing code) comes from a call of its own,
-  `host.make-secret`, answered
-  once with it (`Root::take_secret_requests`, `Root::answer_secret`), never in
-  the view. The root
+  pairing code) comes from a call of its own, `be3:stack`'s `make-secret`,
+  answered once with it, never in the view. The root
   holds what it has open and what it asks the person itself. A secret the
   person types into a command (an account's gateway token, a pasted
   invitation, contact or share link) is a `password`,
@@ -499,25 +499,21 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the surface it focused hearing `Focus(false)`; one never drawn routes
   against none. A screen that went still hears what ends a press. When the
   last `Embedded` of an app goes (`Embedding::remove`), its instance stops.
-  `Embedded::spawn_block` embeds a block's editor that the root's host opens and serves
-  until it reaches the stack's instance
-  (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
-  be-sdk-root makes these calls, and `saving`, `ask-core` and `make-secret`, through
-  `stack::reach()`: the host's, or the stack's instance the root spawned once it says so
-  (`reach_through`), whose `be3:stack` calls are the same:
-  - `be3:root`'s `host.editor-of` names the app, once the host's stack read the block's listing
-    (be-host asks for it, `Owner::Root`);
-  - `host.open-editor` opens the editor in it, which the host does with be-host-runtime's
+  `Embedded::spawn_block` embeds a block's editor that the stack's instance the root reaches
+  opens and serves. be-sdk-root makes these calls, and `saving`, `ask-core` and `make-secret`,
+  of that instance (`stack::reach()`, `reach_through`) through `be3:stack`:
+  - `editor-of` names the app, once the stack read the block's listing;
+  - `open-editor` opens the editor in it, which the instance does with be-host-runtime's
     `Forwarded`, whose connection's ops carry be-wasm-ops' `RELAYED_BIT`;
-  - the root's `Wire` sends the host every frame on those ops and on what the app starts under
-    them (`Wire::take_forwarded`, through `host.forward`), and relays the host's answers
-    unread (`host.forwarded`, `Wire::relay_forwarded`);
+  - the root's `Wire` sends the instance every frame on those ops and on what the app starts
+    under them (`Wire::take_forwarded`, through `forward`), and relays its answers unread
+    (`forwarded`, `Wire::relay_forwarded`);
   - what the root shows of an editor's children, what it saw of them and what its docks have
-    for the editor, the host tells the editor (`host.show-children`, `host.tell-placer`,
-    `host.dock`; guides/apps/children.md, Under a root).
+    for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;
+    guides/apps/children.md, Under a root).
 
-  An instance the root lets go of, or one that broke the protocol, the host stops serving
-  after closing its editors (`Forwarded::close_all`), which detach from their blocks'
+  An instance the root lets go of, or one that broke the protocol, the stack's instance stops
+  serving after closing its editors (`Forwarded::close_all`), which detach from their blocks'
   replicas as a closed editor does.
 
   What else an app asks of a host the root refuses (`Wire::refuse_unserved`: block calls,
@@ -529,8 +525,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   down owes its hello or its going and wants a frame by `FRAME_TIMEOUT`; one
   that runs and draws owes a frame due or in flight, and wants one at once
   while one is due or it animates, or when its pacing says; one with no
-  surface or that closed wants and owes nothing. What the root's host forwards
-  an app (`host.forwarded`: a screen its host asked anew, an answer) is a frame
+  surface or that closed wants and owes nothing. What the stack's instance forwards
+  an app (`be3:stack`'s `forwarded`: a screen it asked anew, an answer) is a frame
   due, as `Run::send_for_frame`'s messages are, so the root owes it until the
   app draws it: a host waiting for its root to settle never ends between the
   relay and the app's own `FrameNeeded`. A `FrameNeeded` heard later
