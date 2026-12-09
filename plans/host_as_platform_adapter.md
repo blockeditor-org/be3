@@ -307,12 +307,6 @@ Each step lands on its own.
       `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
-14. **Own-UI host tests to the root: the rest.**
-    The own UI's twins of root tests (`..._in_the_hosts_own_ui`,
-    `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
-    `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`) go with step 16 rather than
-    moving.
-
 15. **The web on the root alone.** Depends on step 6.
     - `:web-dist` stages be-root, and `web_host_test` signs in under the root rather than on the
       own UI, so nothing on the web needs `?root=none`.
@@ -327,9 +321,12 @@ Each step lands on its own.
     Touches be-host (`BUCK`, `src/root/page.rs`, `web-test/`), be-root, be-wasm-root-host's
     `web.rs`.
 
-16. **Delete be-host's own UI.** Depends on steps 14 and 15. Delete `src/ui`,
+16. **Delete be-host's own UI.** Depends on step 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
-    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`), the own UI's twin tests and src/ui's component tests (`ui/tests`,
+    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`), the own UI's twins of root tests (`..._in_the_hosts_own_ui`,
+    `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,
+    `be_host_stops_an_app_that_describes_a_tree_that_is_not_one`, each with its counterpart under
+    the root) and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
     `ui/organization/tests`, covered by be-root's). The counterparts drop their
     `be_root_in_place_of_the_hosts_ui_` prefix. be-root's copies go to one: `SlowSave` and the
