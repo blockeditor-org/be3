@@ -22,6 +22,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         refused: None,
         kept_edits: 0,
         name: None,
+        belongs_to: None,
     };
     let unsent = [
         lost.clone(),

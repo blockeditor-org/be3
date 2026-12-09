@@ -653,6 +653,10 @@ pub struct UnsentBlock {
     pub kept_edits: usize,
     /// Its name as this device has it.
     pub name: Option<String>,
+    /// The block it belongs to, when it is one its parent holds by its metadata (its settings,
+    /// search index, thumbnail or an edit kind: `be_block_graph::held_by_metadata`), which a
+    /// person knows only as that block.
+    pub belongs_to: Option<Uuid>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
