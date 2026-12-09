@@ -24,8 +24,10 @@ fn frames(setup: Setup, within: bool) -> Vec<String> {
 }
 
 /// be-host's root path takes drive's `holds within-frame`, which on the canonical schedule,
-/// holding nothing, counts the frames it counted without; and `holds` refuses anything but
-/// within-frame and across-frames.
+/// holding nothing, counts the frames it counted without, and under every seed counts the same
+/// frames and root passes as the canonical schedule, though each seed holds calls back (the
+/// rounds they take differ: a hold lets one guest's steps overlap another's); and `holds`
+/// refuses anything but within-frame and across-frames.
 #[test]
 fn be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_did() {
     assert_eq!(
@@ -33,6 +35,18 @@ fn be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_di
         frames(Setup::default(), false),
         "holding nothing, holds within the frame change no count"
     );
+    let canonical = frames(Setup::default(), false);
+    for seed in 1..=12 {
+        let seeded = Setup {
+            schedule: Schedule::Seeded(seed),
+            ..Setup::default()
+        };
+        assert_eq!(
+            frames(seeded, true),
+            canonical,
+            "seed {seed}, with its holds within the frame"
+        );
+    }
     let mut running = in_host_with(ROOT, Setup::default(), false);
     let refused = running.host.ask(&["holds", "sometimes"]);
     assert!(

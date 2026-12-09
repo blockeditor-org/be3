@@ -142,14 +142,15 @@ rounds, until it answers its frame.
   frames keeps its holds within the frame (`Setup::within_frame`, drive's `holds within-frame`):
   no frame then has a deadline in rounds, and what a frame held is released as it ends, stepping
   nothing for it (`Pacer::frame_done`), so with the clock stopped the root is passed again in the
-  same host frame for what was released. That is not yet enough for a count to hold under every
-  seed: from F6 to the stack's instance in step on be-host's root path, the canonical schedule
-  runs 13 window frames and 22 root passes; seeds 1 to 8 without `within_frame` run 13 and 21
-  to 23, and with it 13 and 21 or 22, but seeds 3 and 7 run 12 and 20. Releasing at the frame's
-  end changed none of those counts, so what moves them is a hold inside a frame: a frame that
-  waits on a held release runs more rounds, in which the server is polled and other guests
-  step, and work the canonical schedule left for the next frame lands in this one. Find which
-  before relying on a count under seeds.
+  same host frame for what was released; and once no guest is ready to step, a round releases
+  what is held at its barrier, so a frame never runs empty rounds waiting on a hold, in which the
+  server would be polled and work the canonical schedule leaves for the next frame would land.
+  Seeds then still reorder what lands within each frame, and the frames and root passes a test
+  counts hold under every seed (be-sim-host's
+  `be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_did`, seeds 1 to 12),
+  while other tests see the frame counts a late answer gives. The rounds a frame runs still
+  differ: a hold lets one guest's steps overlap another's (62 rounds under seed 1 where the
+  canonical schedule runs 65).
 
 ## The test host
 

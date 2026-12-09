@@ -331,7 +331,8 @@ behind it (be-sim's `Hold`). A program that steps nothing in rounds refuses it.
 Under a seed a frame may also have a deadline in rounds, past which what is held lands in a later
 frame, as a slow thread's answer does natively. `drive holds within-frame` keeps what is held
 within the frame that held it instead (no frame has a deadline in rounds, and what a frame held is
-released as it ends), for a test that counts frames (be-sim-host's `Setup::within_frame`);
+released once no app is ready to step, or as the frame ends), for a test that counts frames, whose
+frames and root passes then count the same under every seed (be-sim-host's `Setup::within_frame`);
 `drive holds across-frames` turns it off.
 
 A driven program takes shortcuts a person never sees so that it settles sooner: be-host seals

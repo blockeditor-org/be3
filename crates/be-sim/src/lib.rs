@@ -321,6 +321,7 @@ impl Rounds {
             holds,
             calls,
             made,
+            within_frame,
             ..
         } = &mut *state;
         for &at in &picked {
@@ -352,6 +353,17 @@ impl Rounds {
                 }
             }
             guest.releases.push_back(round + late);
+        }
+        // Kept within the frame, a hold never makes the frame run a round the canonical
+        // schedule would not: once no guest is ready to step, what is held is released here,
+        // where the frame would otherwise run empty rounds waiting on it, and polling the server
+        // and stepping others in them.
+        if *within_frame && !guests.iter().any(Guest::ready) {
+            for guest in guests.iter_mut() {
+                for due in &mut guest.releases {
+                    *due = (*due).min(round);
+                }
+            }
         }
         let wakes: Vec<Wake> = guests
             .iter()

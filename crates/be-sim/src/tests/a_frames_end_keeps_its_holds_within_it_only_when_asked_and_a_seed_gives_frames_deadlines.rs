@@ -23,7 +23,11 @@ fn heard_at_frames_end(within: bool) -> bool {
         "the canonical schedule gives no frame a deadline"
     );
     rounds.round().expect("the round runs");
-    assert!(rounds.holding(), "its start's call is held");
+    assert_eq!(
+        rounds.holding(),
+        !within,
+        "its start's call is held, unless kept within the frame, where no other guest is ready"
+    );
     pacer.frame_done().expect("the frame ends");
     assert_eq!(a.poll(), None, "a runs");
     let heard = !a.take_received().is_empty();
@@ -31,8 +35,9 @@ fn heard_at_frames_end(within: bool) -> bool {
     heard
 }
 
-/// A frame's end runs rounds until nothing held is left only while holds are kept within the
-/// frame (`Pacer::hold_within_frame`); else what is held lands after it. A seed gives some
+/// Kept within the frame (`Pacer::hold_within_frame`), what is held lands in it: at the round's
+/// barrier once no guest is ready to step, else as the frame ends; otherwise it lands after the
+/// frame. A seed gives some
 /// frames a deadline of one to three rounds and others none, the same for the same seed, and
 /// none while holds are kept within the frame.
 #[test]

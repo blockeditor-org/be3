@@ -70,7 +70,8 @@ pub trait Pacer: Send + Sync {
 
     /// Whether what it holds back lands within the frame that held it (drive's
     /// `holds within-frame`): no frame then has a deadline in rounds, and what each held is
-    /// released as it ends (`frame_done`), for a test that counts frames. A pacer that holds
+    /// released once no guest is ready to step, or as it ends (`frame_done`), for a test that
+    /// counts frames. A pacer that holds
     /// nothing refuses it.
     fn hold_within_frame(&self, within: bool) -> Result<(), String> {
         let _ = within;
