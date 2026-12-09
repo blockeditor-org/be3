@@ -107,7 +107,10 @@ fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    println!("frames for {} keys into a short text: {short_frames}, into a long one: {long_frames}", KEYS.len());
+    println!(
+        "frames for {} keys into a short text: {short_frames}, into a long one: {long_frames}",
+        KEYS.len()
+    );
     println!("bytes sent per key into a short text:\n{}", report(&short));
     println!(
         "bytes sent per key into a text of a megabyte:\n{}",
