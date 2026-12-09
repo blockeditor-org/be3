@@ -20,7 +20,7 @@ pub use modules::{
 };
 pub use replicas::{
     Ctx, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged, NotSearched, Owing,
-    Replicas, Searched,
+    Reach, Replicas, Searched, write_held,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
