@@ -1168,7 +1168,11 @@ impl RootShell {
                         (timed.input, at)
                     })
                     .collect();
-                Host::deliver(HostWindowId(delivered.surface), input);
+                Host::deliver(
+                    HostWindowId(delivered.surface),
+                    input,
+                    delivered.over.map(HostWindowId),
+                );
             }
         }
         if let Err(why) = take_tree(&mut self.tree, done.accessibility.as_deref()) {

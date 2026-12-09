@@ -353,7 +353,11 @@ impl DesktopHost for Linux {
         }
     }
 
-    fn deliver(window: HostWindowId, input: Vec<(beui::Input, std::time::Instant)>) {
+    fn deliver(
+        window: HostWindowId,
+        input: Vec<(beui::Input, std::time::Instant)>,
+        over: Option<HostWindowId>,
+    ) {
         let Some(windows) = windows() else {
             return;
         };
@@ -367,7 +371,7 @@ impl DesktopHost for Linux {
                 .or_default()
                 .caught(input, beui::WindowId::MAIN, size)
         });
-        windows.deliver(id, caught);
+        windows.deliver(id, caught, over.map(|over| WindowId(over.0)));
     }
 
     fn busy() -> Option<String> {

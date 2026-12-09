@@ -50,7 +50,7 @@ fn a_window_a_host_composites_itself_hears_its_input_and_lets_go_of_the_keyboard
         beui::WindowId::MAIN,
         place.size(),
     );
-    windows.deliver(id, pressed);
+    windows.deliver(id, pressed, None);
     harness.settle();
     assert!(
         harness.client.received.keyboard_entered,
