@@ -211,7 +211,9 @@ the stack's instance and a type module in rounds, with no shell).
   only thing that moves the clock; and be-root's stack, given a dev workspace on the test's server
   (`testing::Seams::dev_workspace`, which has the root spawn the stack's instance), goes `offline`
   as the server cuts its connections and comes back in step after `network` (be-sim-host's
-  `Seams::connections` counts what it dialed). A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
+  `Seams::connections` counts what it dialed). The test server's `stall`, `hold_new` and `cut`
+  act on its connections in memory as on its devices' relays, so a network that silently stops
+  carrying anything (`HostTest::unreachable`) is declared lost on the clock drive moves. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
   thread leaves waking its spawner to the pacer's barrier.
 
 ## Steps
