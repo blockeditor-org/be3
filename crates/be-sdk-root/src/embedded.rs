@@ -309,6 +309,9 @@ struct State {
     asked: Vec<ScreenRequest>,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
+    /// The windows it opened that have yet to be given the keyboard, as be-host's desktop
+    /// gives a window it opens, once each is drawn (`Embedded::drawn_openings`).
+    opened: Vec<ScreenId>,
     floating: Vec<Floating>,
     /// The last press on one of those windows, which a move or resize it asks for starts from.
     pressed: Option<floating::Pressed>,
@@ -750,6 +753,7 @@ impl Embedded {
             used: HashMap::default(),
             anchored: HashMap::default(),
             asked: Vec::new(),
+            opened: Vec::new(),
             floating: Vec::new(),
             pressed: None,
             held: None,
@@ -914,6 +918,27 @@ impl Embedded {
             .contents
             .get(&screen)
             .is_none_or(Option::is_some)
+    }
+
+    /// The layers of the windows it opened that `drawn` says are drawn now, each once, to be
+    /// given the keyboard: one that closed before it was drawn is forgotten.
+    pub fn drawn_openings(&self, drawn: impl Fn(LayerId) -> bool) -> Vec<LayerId> {
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        let floats = &state.floating;
+        state
+            .opened
+            .retain(|screen| floats.iter().any(|window| window.screen == *screen));
+        let mut layers = Vec::new();
+        state.opened.retain(|screen| {
+            let layer = screen_layer(self.instance, *screen);
+            let shown = drawn(layer);
+            if shown {
+                layers.push(layer);
+            }
+            !shown
+        });
+        layers
     }
 
     /// Where its screen `screen`'s overlays take input (its floating chrome), in the screen's
@@ -2294,6 +2319,8 @@ impl State {
                 // windows, which it is asked for (or no longer) at once.
                 let requests = std::mem::take(&mut commit.window_requests);
                 let screens = self.run.screens.clone();
+                let before: Vec<ScreenId> =
+                    self.floating.iter().map(|window| window.screen).collect();
                 let (changed, held) = floating::hear(
                     &mut self.floating,
                     &screens,
@@ -2301,6 +2328,13 @@ impl State {
                     self.pressed,
                     self.pointer,
                 );
+                let opened: Vec<ScreenId> = self
+                    .floating
+                    .iter()
+                    .map(|window| window.screen)
+                    .filter(|screen| !before.contains(screen))
+                    .collect();
+                self.opened.extend(opened);
                 // A press starts one move or resize: the next asks from where it then is.
                 if held.is_some() {
                     self.held = held;

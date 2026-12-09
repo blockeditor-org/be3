@@ -647,6 +647,25 @@ impl Embedding {
         }
     }
 
+    /// Gives each window an app opened the keyboard once it is drawn, as be-host's desktop gives
+    /// a window it opens (`Embedded::drawn_openings`). Answers what the root's own surfaces
+    /// hear of it.
+    fn key_opened(&mut self) -> Vec<Delivery> {
+        let mut told = Vec::new();
+        let windows = &self.windows;
+        let opened: Vec<LayerId> = self
+            .apps
+            .iter()
+            .flat_map(|app| app.drawn_openings(|layer| windows.window_of(layer).is_some()))
+            .collect();
+        for layer in opened {
+            if let Some(window) = self.windows.window_of(layer) {
+                told.extend(self.windows.focus(window, Some(layer)));
+            }
+        }
+        told
+    }
+
     /// Gives the keyboard as the anchored views that ask for it open and close, as be-host does
     /// (be-host-runtime's `gives_keyboard`): to the child placed in one, once it shows, else to
     /// the screen of the view it hangs from, which keeps it; once one closes, that screen takes
@@ -1454,6 +1473,7 @@ impl Embedding {
         told.extend(self.lift());
         self.carry();
         told.extend(self.key_anchored());
+        told.extend(self.key_opened());
         self.follow_interceptor();
         let apps = &self.apps;
         told.extend(self.windows.lock(|layer| {
