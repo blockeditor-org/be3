@@ -17,7 +17,10 @@ fn escape_closes_a_dialog_that_has_the_focus() {
         "Escape, which the dialog has while it has the focus, closes it",
         |done| layer_of(done, DIALOG_LAYER).is_none(),
     );
-    assert!(closed.ime == ImeShown::Hidden, "the field went with the dialog");
+    assert!(
+        closed.ime == ImeShown::Hidden,
+        "the field went with the dialog"
+    );
 
     // Closed, Escape is not the root's: it opens nothing, and F2 opens a dialog afresh.
     root.input(

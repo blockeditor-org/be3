@@ -263,7 +263,10 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         "the question replaces the share link dialog",
         |done| layer_of(done, DIALOG_LAYER).is_some() && done.ime == ImeShown::Hidden,
     );
-    assert!(asked.ime == ImeShown::Hidden, "the dialog's field went with it");
+    assert!(
+        asked.ime == ImeShown::Hidden,
+        "the dialog's field went with it"
+    );
     root.input(
         None,
         be_lib_ui_types::input::encode(&chord(Key::Escape, Modifiers::NONE)),

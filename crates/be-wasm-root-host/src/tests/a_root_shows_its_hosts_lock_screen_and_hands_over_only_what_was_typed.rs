@@ -144,7 +144,13 @@ fn a_root_shows_its_hosts_lock_screen_and_hands_over_only_what_was_typed() {
         lock.input.captures && lock.input.focuses,
         "the lock screen takes every press and the focus"
     );
-    let layers = LayerList::decode(shown.layers.as_deref().expect("the root host fills in the layers")).expect("the frame is a layer list");
+    let layers = LayerList::decode(
+        shown
+            .layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
     let over_app = pos2(ORIGIN.0 + 10.0, ORIGIN.1 + 10.0);
     assert_eq!(
         layers.windows[0]

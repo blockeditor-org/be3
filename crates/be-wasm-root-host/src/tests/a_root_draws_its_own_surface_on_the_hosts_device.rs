@@ -27,7 +27,12 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             Instant::now() + PATIENT,
         )
         .expect("the root draws");
-    let list = LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers")).expect("the frame is a layer list");
+    let list = LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
     let own = &list.windows[0].layers[0];
     assert_eq!(own.id, EMBEDDING_ROOT_LAYER);
     assert_eq!(

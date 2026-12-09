@@ -24,7 +24,12 @@ fn a_root_names_what_its_child_presented_only_by_handle() {
         vec![ROOT_LAYER, PAINTER_LAYER],
         "the frame waited for the painter, so it shows the painter's surface over the root"
     );
-    let list = LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers")).expect("the frame is a layer list");
+    let list = LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
     let painted = list.windows[0].layers[1].surface;
     let Surface::Screen { instance, surface } = painted else {
         panic!("the painter's layer shows a screen, not {painted:?}");

@@ -24,7 +24,12 @@ fn drawn(root: &mut Root, time: u64) -> Vec<Layer> {
             Instant::now() + PATIENT,
         )
         .expect("the root draws");
-    let list = LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers")).expect("the frame is a layer list");
+    let list = LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
     let [window] = &list.windows[..] else {
         panic!("the root shows one window, not {:?}", list.windows);
     };

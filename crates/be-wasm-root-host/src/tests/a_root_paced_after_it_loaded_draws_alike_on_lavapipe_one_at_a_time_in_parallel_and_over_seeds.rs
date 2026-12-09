@@ -43,16 +43,20 @@ fn drawn(
                 .own_surface(ROOT_SURFACE)
                 .expect("the root presented its own surface");
             let own = read_back(&device, &queue, &own.texture, own.size);
-            let screen = LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
-                .expect("the frame is a layer list")
-                .windows
-                .into_iter()
-                .flat_map(|window| window.layers)
-                .find_map(|layer| match layer.surface {
-                    Surface::Screen { instance, surface } => root.surface(instance, surface),
-                    _ => None,
-                })
-                .map(|screen| read_back(&device, &queue, &screen.texture, screen.size));
+            let screen = LayerList::decode(
+                done.layers
+                    .as_deref()
+                    .expect("the root host fills in the layers"),
+            )
+            .expect("the frame is a layer list")
+            .windows
+            .into_iter()
+            .flat_map(|window| window.layers)
+            .find_map(|layer| match layer.surface {
+                Surface::Screen { instance, surface } => root.surface(instance, surface),
+                _ => None,
+            })
+            .map(|screen| read_back(&device, &queue, &screen.texture, screen.size));
             (own, screen)
         })
         .collect();

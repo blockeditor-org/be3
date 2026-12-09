@@ -44,7 +44,7 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
         ImeShown::At(area) => area,
         _ => panic!("the field edits text"),
     })
-        .expect("the input method's area reads back");
+    .expect("the input method's area reads back");
     assert!(
         dialog.contains_rect(ime.rect),
         "the dialog took the focus, and the input method sits on its field, in the window's \

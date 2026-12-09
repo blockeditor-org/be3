@@ -3,8 +3,8 @@ use be_lib_ui_types::{Key, Modifiers};
 use be_wasm_root_api::{HostView, LockState, PowerAction};
 
 use super::*;
-use be_wasm_root_api::ImeShown;
 use crate::{LOCK_LAYER, LOCK_SURFACE};
+use be_wasm_root_api::ImeShown;
 
 fn locked(refused: Option<&str>, retry_at: Option<u64>) -> LockState {
     LockState {

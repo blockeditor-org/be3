@@ -205,13 +205,17 @@ fn painting_of(root: &mut Root, time: &mut u64, surface: u32) -> beui_paint_form
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Vec<LayerId> {
-    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
-        .expect("the frame is a layer list")
-        .windows
-        .iter()
-        .flat_map(|window| window.layers.iter().filter(|layer| layer.shown))
-        .map(|layer| layer.id)
-        .collect()
+    LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list")
+    .windows
+    .iter()
+    .flat_map(|window| window.layers.iter().filter(|layer| layer.shown))
+    .map(|layer| layer.id)
+    .collect()
 }
 
 /// Draws a frame of the root for the frame clock's `time`.
@@ -235,12 +239,16 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
 
 /// The layer `id` of a frame's one window, if it shows.
 fn layer_of(done: &FrameDone, id: LayerId) -> Option<be_lib_layers::Layer> {
-    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
-        .expect("the frame is a layer list")
-        .windows
-        .into_iter()
-        .flat_map(|window| window.layers)
-        .find(|layer| layer.id == id && layer.shown)
+    LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list")
+    .windows
+    .into_iter()
+    .flat_map(|window| window.layers)
+    .find(|layer| layer.id == id && layer.shown)
 }
 
 /// The key `key` pressed and let go, with `modifiers` held around it.

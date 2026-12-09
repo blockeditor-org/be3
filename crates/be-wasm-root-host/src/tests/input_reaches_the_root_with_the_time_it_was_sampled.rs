@@ -7,13 +7,17 @@ use super::*;
 /// The time, in microseconds, the frame `done`'s timed marker says the child last heard input
 /// at.
 fn timed(done: &FrameDone) -> Option<f32> {
-    LayerList::decode(done.layers.as_deref().expect("the root host fills in the layers"))
-        .expect("the frame is a layer list")
-        .windows
-        .into_iter()
-        .flat_map(|window| window.layers)
-        .find(|layer| layer.id == TIMED_LAYER)
-        .map(|layer| layer.transform.origin().x)
+    LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list")
+    .windows
+    .into_iter()
+    .flat_map(|window| window.layers)
+    .find(|layer| layer.id == TIMED_LAYER)
+    .map(|layer| layer.transform.origin().x)
 }
 
 #[test]
