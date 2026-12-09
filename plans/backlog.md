@@ -271,11 +271,26 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
   and an active one keeps its occluders' cut-outs, which `layers` silently undid before. Done when:
   such a test.
 - In `a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside`, the inner canvas's
-  style pill (`#infinite-canvas.selection-bar`) sits behind its tool bar in frame 0, where the own
-  UI drew it above: the canvas's ToolBar `measure(pill)` flips between Some and None while its bar
-  is a joined dock's window (be-sdk-beui's `DockedTabBody` portal), and whichever comes last sets
-  the offset. Done when: the measurement holds steady (likely beui-core dropping a portalled node's
-  placement in another window's layout pass) and the painting shows the pill above the bar.
+  ToolBar `measure(pill)` reads none for one effect run when the outer canvas's dock windows close
+  in the same app's document, which be-app-infinite-canvas's `toolbar.rs` guards by keeping the
+  last size while open. The root keeps asking the inner's tabs throughout (logged), so the cause is
+  in beui's layout of a document whose other windows close in the same frame. Done when: fixed
+  there, the guard deleted, and a test closes one `DockedTabs`' windows while another's stay
+  placed.
+- `Embedded::dismissing` loses an editor only on `HandlesDismiss(false)`. Done when: pruned as the
+  editor closes, as the other per-editor maps are.
+- be-lib-layers' `WindowLayers::placed_at` builds a `Vec` of every placer on each pointer move,
+  where `hit` takes only the first. Done when: an allocation-free `topmost(at)` for `hit` and a
+  `placers(id)` iterator for drive's `hit` and `over`.
+- A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
+  change only at its next press, release or wheel, in be-lib-input-router as in be-host's
+  `Replay`. Done when: decided, and held pointer moves restate too if so.
+- drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
+  weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
+- With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
+  paints the image dialog at the picker card's earlier height after the card grows, though its
+  tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
+  resize, and the test runs under the root (plans/host_as_platform_adapter.md step 14).
 
 ## 64. The stack's state across the root
 
@@ -307,3 +322,21 @@ be-host-stack):
   until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
 - `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
   awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
+
+## 66. Closing through the root
+
+Left from plans/host_as_platform_adapter.md's step 4a (closing, be-host's `closing.rs`, the
+stack's `closing`):
+- Under the root, `ask_close` counts the stack's instance's `saving.unsaved` with no flush, so an
+  edit still on its way from an editor to the instance, or newer than the last count, is missed.
+  Done when: forwarded edits reach the instance before the count (ordered or drained), with step 4.
+- In a login session with programs open, a close logs out without asking about unsaved changes
+  (power's `exit()` skips the question), where one with no programs asks. Done when: both ask.
+- beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
+  borrowed as it fires. Done when: it prevents the unload then.
+- be-host's own UI picks the editor a close targets with `may_close`, beside
+  `placing::closed_by`. Done when: one rule, or with step 16.
+- No host test closes through drive with a root running and something unsaved. Done when: one
+  answers the root's discard question and sees be-host exit.
+- `Root::stop_instance` is only used by a test: an end-to-end test of `relay_broken` needs the
+  testing root to have the host open an editor. Done when: such a fixture, and `stop_instance` gone.
