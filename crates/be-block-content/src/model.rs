@@ -83,12 +83,16 @@ pub trait Root: Model + Send + Sync + 'static {
     }
 
     /// `BlockContent::search_text` for a document, which is loaded whole: every document,
-    /// which the host narrows to the keys it asked for.
-    fn search_text_in(document: &Document<Self>) -> Vec<crate::SearchDocument>
+    /// which the host narrows to the keys it asked for. A document whose `source` is in
+    /// `indexed` may leave out its body, which the index holds.
+    fn search_text_in(
+        document: &Document<Self>,
+        indexed: &std::collections::HashSet<crate::PartRef>,
+    ) -> Vec<crate::SearchDocument>
     where
         Self: Sized,
     {
-        let _ = document;
+        let _ = (document, indexed);
         Vec::new()
     }
 }
@@ -141,10 +145,10 @@ impl<R: Root> BlockContent for Document<R> {
     fn search_text(
         &self,
         _: Option<&std::collections::HashSet<String>>,
-        _: &std::collections::HashSet<crate::PartRef>,
+        indexed: &std::collections::HashSet<crate::PartRef>,
         _: crate::PartReader,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<crate::SearchDocument>, String>>>> {
-        Box::pin(std::future::ready(Ok(R::search_text_in(self))))
+        Box::pin(std::future::ready(Ok(R::search_text_in(self, indexed))))
     }
 }
 

@@ -182,6 +182,10 @@ impl TextBlock {
     }
 }
 
+/// How many bytes either side of a seam between two parts of a long text its search document
+/// holds (`search_text_in`): a phrase up to this long across the two is found.
+const SEAM: usize = 256;
+
 impl Root for TextBlock {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6f4d_8f85_7991_4cdf_ae41_b526_30df_014b);
 
@@ -221,9 +225,58 @@ impl Root for TextBlock {
         Some(edit)
     }
 
-    /// One document of the whole text, Markdown as written.
-    fn search_text_in(document: &Document<Self>) -> Vec<SearchDocument> {
-        vec![SearchDocument::whole(Self::text(document))]
+    /// The text, Markdown as written: one document of the whole text, or for a text saved in
+    /// parts one per part, keyed by its hash with that part as its source, and one per seam
+    /// between two parts holding `SEAM` bytes either side of it, keyed by both parts' hashes
+    /// with the later as its source, so a phrase across two parts is found in the seam. A
+    /// document leaves out its body when the index holds it already: a part's when the part is
+    /// in `indexed`, a seam's when both its parts are (its key is then one the index holds). So
+    /// reindexing a long text after an edit reads the part it changed and the seams beside it.
+    fn search_text_in(
+        document: &Document<Self>,
+        indexed: &std::collections::HashSet<be_block_content::PartRef>,
+    ) -> Vec<SearchDocument> {
+        let parts = document.text_parts(ObjectId::ROOT, Self::BODY);
+        if parts.is_empty() {
+            return vec![SearchDocument::whole(Self::text(document))];
+        }
+        let body = Self::body(document)
+            .map(|body| body.items())
+            .unwrap_or_default();
+        let held = |source: Option<be_block_content::PartRef>| {
+            source.is_some_and(|source| indexed.contains(&source))
+        };
+        let text =
+            |range: std::ops::Range<usize>| String::from_utf8_lossy(&body[range]).into_owned();
+        let mut documents = Vec::with_capacity(parts.len() * 2);
+        for (at, (range, hash, source)) in parts.iter().enumerate() {
+            documents.push(SearchDocument {
+                key: format!("part.{}", hash.to_hex()),
+                source: *source,
+                name: None,
+                body: (!held(*source)).then(|| text(range.clone())),
+            });
+            let Some((next, next_hash, next_source)) = parts.get(at + 1) else {
+                continue;
+            };
+            // On characters, which a part's edge may split.
+            let continues = |at: usize| body.get(at).is_some_and(|byte| byte & 0xc0 == 0x80);
+            let mut from = range.end.saturating_sub(SEAM).max(range.start);
+            while from < range.end && continues(from) {
+                from += 1;
+            }
+            let mut to = (next.start + SEAM).min(next.end);
+            while to > next.start && continues(to) {
+                to -= 1;
+            }
+            documents.push(SearchDocument {
+                key: format!("seam.{}.{}", hash.to_hex(), next_hash.to_hex()),
+                source: *next_source,
+                name: None,
+                body: (!(held(*source) && held(*next_source))).then(|| text(from..to)),
+            });
+        }
+        documents
     }
 }
 
