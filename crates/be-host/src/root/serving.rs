@@ -1397,15 +1397,9 @@ fn offer_pictures(
     });
 }
 
-/// Said of a child the root shows nothing of and gave no reason for: one whose editor is still
-/// being opened.
-pub(super) const CHILD_OPENING: &str = "the block's editor is opening";
-
-/// The status of a child an editor the root embeds placed, as the root shows it
-/// (`host.show-children`): available once an editor shows it, with what its app's manifest
-/// says of that editor (be-host's `status_of`, for its own children). A preview is available
-/// at once, as under be-host (`preview_of`): waiting while its editor opens, then shown in its
-/// placer as a picture, or drawn as its block's label by its placer when its editor draws none.
+/// The status of a child an editor the root embeds placed (`host.show-children`), as
+/// be-host-blocks' `child_status` words it from what be-host knows of it: the editor showing it
+/// once open, the one that will until then, and how far a creation's block got.
 pub(super) fn child_status(
     core: &crate::HostCore,
     opened: &HashMap<(u64, u64), OpenedFor>,
@@ -1416,112 +1410,43 @@ pub(super) fn child_status(
     if let Some(window) = child.window {
         return window_child_status(core, child, window, by_shell);
     }
-    let shown = child
-        .shown_in
-        .as_ref()
-        .and_then(|shown| opened.get(&(shown.instance, shown.editor)));
-    let manifest = shown.and_then(|shown| shown.app.editor(shown.editor.into_bytes()));
-    // Until its editor is open, the editor that will show it says how it is placed (its
-    // interaction, capabilities and resizing), as be-host knows it at once.
+    let shown_in = child.shown_in.as_ref();
+    let open = shown_in.and_then(|shown| {
+        let opened = opened.get(&(shown.instance, shown.editor))?;
+        let forwarded = served.get(&shown.instance)?;
+        let manifest = opened.app.editor(opened.editor.into_bytes())?;
+        Some((manifest, opened.block, forwarded, EditorInstanceId(shown.editor)))
+    });
+    // Until its editor is open, the editor that will show it says how it is placed.
     let edits = child
         .shows
         .as_ref()
-        .filter(|_| manifest.is_none())
+        .filter(|_| open.is_none())
         .and_then(|shows| shown_editor(core, shows).ok());
-    let described = manifest.or_else(|| {
-        edits
-            .as_ref()
-            .and_then(|(app, editor, _)| app.editor(editor.into_bytes()))
-    });
-    let preview = match child.preview {
-        ShownPreview::None => ChildPreview::Hosted,
-        ShownPreview::Label => ChildPreview::Label,
-        // Its picture, once offered (`offer_pictures`), says it is an image.
-        ShownPreview::View => ChildPreview::Waiting,
-    };
-    // A dialog (a picker, a rename form, an Export dialog) is available at once, as be-host's
-    // own are: its placer shows its frame while its editor opens.
-    let dialog_shown = matches!(child.shows, Some(be_wasm_root_api::Shown::Dialog(_)));
-    let available = manifest.is_some()
-        || (dialog_shown && child.error.is_none())
-        || (child.preview != ShownPreview::None && child.error.is_none());
-    // A dialog's pick, answer and card, as what it told the shell that the root relays says
-    // (`host.tell-shell`), as be-host's `picker_status` says them.
-    let dialog = child
-        .shown_in
-        .as_ref()
-        .filter(|_| shown.is_some_and(|shown| shown.block.is_none()))
-        .and_then(|shown| {
-            let forwarded = served.get(&shown.instance)?;
-            let editor = EditorInstanceId(shown.editor);
-            Some((
-                forwarded.picked(editor),
-                forwarded.dialog_status(editor),
-                forwarded.card(editor),
-            ))
+    // How far a creation's block got, as be-host's `creation_status` says: one whose editor
+    // failed could not make it, as be-host says of a template that fails to open.
+    let creation = shown_in
+        .and_then(|shown| opened.get(&(shown.instance, shown.editor)))
+        .and_then(|opened| opened.creation.as_ref())
+        .and_then(|creation| creation.progress.clone())
+        .or_else(|| match (&child.error, &edits) {
+            (Some(error), Some((_, _, Shows::Creation(target)))) => {
+                Some(be_sdk_api::CreationProgress::Failed(
+                    crate::editors::creation_failed(target.name, error),
+                ))
+            }
+            _ => None,
         });
-    let error = shown
-        .and_then(|shown| shown.block)
-        .and_then(be_host_stack::revisions::error)
-        .or_else(|| child.error.clone())
-        .or_else(|| (!available).then(|| CHILD_OPENING.to_owned()));
-    HostChildStatus {
-        child: ChildId(child.child),
-        available,
-        intrinsic: child
-            .intrinsic
-            .as_ref()
-            .map(|size| beui::vec2(size.width, size.height)),
-        active: available && child.active,
-        interaction: described.map_or(InteractionMode::Preview, |editor| editor.interaction),
-        capabilities: described
-            .map_or_else(EditorCapabilities::default, |editor| editor.capabilities),
-        resize: described.map_or(ResizeMode::None, |editor| editor.resize),
-        error,
-        // A root that encodes what no editor can read shows the child with no menu.
-        menu: be_sdk_api::ops::decode::<Vec<be_sdk_api::MenuItem>>(&child.menu)
-            .and_then(|items| be_sdk_api::MenuEntry::nest(items).ok())
-            .unwrap_or_default(),
-        // How far a creation's block got, as be-host's `creation_status` says: one whose editor
-        // failed could not make it, as be-host says of a template that fails to open.
-        creation: child
-            .shown_in
-            .as_ref()
-            .and_then(|shown| opened.get(&(shown.instance, shown.editor)))
-            .and_then(|opened| opened.creation.as_ref())
-            .and_then(|creation| creation.progress.clone())
-            .or_else(|| match (&child.error, &edits) {
-                (Some(error), Some((_, _, Shows::Creation(target)))) => {
-                    Some(be_sdk_api::CreationProgress::Failed(
-                        crate::editors::creation_failed(target.name, error),
-                    ))
-                }
-                _ => None,
-            }),
-        preview,
-        // A host panel the root draws says it is done as be-host's own does: its dialog
-        // accepted, which closes the popover holding it.
-        dialog: match &child.shows {
-            Some(be_wasm_root_api::Shown::Dialog(shown)) if shown.done => DialogStatus {
-                answer: Some(be_sdk_api::DialogAnswer::Accepted),
-                ..DialogStatus::default()
-            },
-            _ => dialog
+    be_host_blocks::child_status::child_status(
+        child,
+        be_host_blocks::child_status::ChildFacts {
+            shown: open,
+            will_show: edits
                 .as_ref()
-                .map_or_else(DialogStatus::default, |(_, dialog, _)| *dialog),
+                .and_then(|(app, editor, _)| app.editor(editor.into_bytes())),
+            creation,
         },
-        picked: dialog.as_ref().and_then(|(picked, ..)| picked.clone()),
-        card: dialog.as_ref().is_some_and(|(.., card)| *card),
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
-    }
+    )
 }
 
 /// Said of a program window placed by an editor other than the shell, which alone places them,

@@ -58,7 +58,16 @@ pub trait Editors {
     /// Lets go of every editor opened in the root's `instance`, which is gone.
     fn let_go(&mut self, instance: u64);
     fn forward(&mut self, instance: u64, frames: Vec<Vec<u8>>);
-    fn show_children(&mut self, instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
+    /// The children the view `view` of an editor places, as the root shows them, whose
+    /// statuses its editor is told; the `shell` is the session's editor.
+    fn show_children(
+        &mut self,
+        instance: u64,
+        editor: u64,
+        view: u64,
+        children: Vec<ShownChild>,
+        shell: Option<Shell>,
+    );
     fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>);
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
     fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
@@ -1076,10 +1085,11 @@ impl stack::Guest for Stack {
         view: u64,
         children: Vec<ShownChild>,
     ) -> LocalFuture<()> {
+        let shell = self.shell();
         self.0
             .editors
             .borrow_mut()
-            .show_children(instance, editor, view, children);
+            .show_children(instance, editor, view, children, shell);
         Box::pin(async {})
     }
 
