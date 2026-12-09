@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }

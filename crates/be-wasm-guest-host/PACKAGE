@@ -114,6 +114,21 @@ write_package_value("be3.cargo", {
             "test_deps": [],
             "test_features": [],
         },
+        "wasm32-bindgen": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//crates/be-wasm-ops:be-wasm-ops",
+                "//crates/be-wasm-panic:be-wasm-panic",
+                "//third-party/rust:js-sys-0.3.107",
+                "//third-party/rust:wasm-bindgen-0.2.130",
+                "//third-party/rust:web-sys-0.3.107",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "windows-arm64": {
             "binaries": {},
             "deps": [

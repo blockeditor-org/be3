@@ -64,6 +64,24 @@ pub(super) fn wire(app: &AppManifest) -> super::wire::Wire {
         ))
 }
 
+/// The staged apps' type modules by the app's id, each staged beside the page under the name its
+/// manifest gives it, which a guest granted the sandbox spawns (be-wasm-sandbox-host's
+/// `TypeModules`), as natively.
+pub fn staged_type_modules() -> be_wasm_sandbox_host::TypeModules {
+    std::sync::Arc::new(
+        be_host_stack::discovery::manifests()
+            .into_iter()
+            .filter_map(|manifest| {
+                let module = manifest.type_module()?.to_owned();
+                Some((
+                    manifest.identity.id.clone(),
+                    be_wasm_sandbox_host::Staged::new(module),
+                ))
+            })
+            .collect(),
+    )
+}
+
 /// The module `module` of the staged app with the id `app_id`, as a root's sandbox spawns it
 /// (`be_wasm_sandbox_host::Loader`), as natively: the manifest's `entry_point`, staged beside the
 /// page, or one of its `workers`, under `workers/<app id>/`. Any other name is refused.

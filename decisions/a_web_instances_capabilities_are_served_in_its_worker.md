@@ -1,6 +1,6 @@
 # A web instance's capabilities are served in its worker
 
-On the web, a sandbox instance granted `be3:capabilities` has its calls answered in its own worker, as natively they are on its own thread: a
+On the web, a sandbox instance granted `be3:capabilities` (or the sandbox, below) has its calls answered in its own worker, as natively they are on its own thread: a
 small capabilities host, be-wasm-capabilities-shim, a wasm-bindgen module as the gpu shim is,
 which be-wasm-guest-host's `guest.js` loads beside a granted instance. Its frame routing is
 native `Capable`'s, shared rather than copied. It splits what the guest sends into the calls it answers and the frames for
@@ -20,6 +20,25 @@ reads and out what it writes, by one table of what each call's arguments are (`F
 beside `FILE_CALLS`), and splits a read or write longer than the window into calls of what fits.
 be-wasm-guest-host's `WebGuest`, which starts the instance's worker, starts the files worker
 beside it and ends it with it.
+
+## One spawn API; a guest's children run wherever its own capabilities are served
+
+There is one API for spawning wasm, be-wasm-sandbox-host's `Server` (`be3:sandbox`), and a guest
+granted the sandbox is served it as `type_module_sandbox`, wherever that guest's capabilities are
+served: natively on its own thread, on the web in its worker, by be-wasm-capabilities-shim's
+`Serving`, which links the sandbox's web half (`granted_sandbox`). Its children are then that
+worker's own nested workers, started as the page starts its own. The page hands the grant on as
+it hands on the others: be-wasm-sandbox-host makes it (the type modules it may spawn, each at the
+URL it is staged at, made absolute on the page since the worker runs from a blob),
+be-wasm-guest-host's `Grants::sandbox` and `guest.js` carry it without reading it, and the shim
+gives it back to be-wasm-sandbox-host. Native and web differ only inside be-wasm-sandbox-host;
+nothing outside it names what the granted guest spawns.
+
+Rejected: **the page serving a guest's sandbox** (its frames split on the page, the sandbox's
+calls answered there and the rest passed to its spawner). It is less to build, but it is a second
+path beside the one spawn API, and every frame between the guest and its children (a block
+stack's content with its type modules) would cross the page's main thread twice, which is what
+serving net on the page was rejected for above.
 
 Two live instances granted the same name each have a files worker, so the second finds a file
 the first holds busy (`EBUSY`), where natively both reach the one directory (plans/backlog.md, §47).

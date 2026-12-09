@@ -166,7 +166,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   lets its root grant the network with `Capabilities::net`. Files granted on the web are a
   directory of the origin private file system (`Capabilities::files` names where they are
   kept), which a files.js worker started beside the instance answers as its `/data`. The web
-  grants staged apps everything but the sandbox so far (`NO_GRANTS_YET`). The block stack's instance
+  grants staged apps everything but a platform extension so far (`NO_GRANTS_YET`). A guest granted
+  the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
+  children as nested workers (decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
+  be-host's page lets its root grant the network, timers, the staged apps' type modules and a
+  directory each under `/be-host/granted` (be-host-runtime's `staged_type_modules`). The block stack's instance
   (`crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`crates/be-wasm-stack-api`:
   `start` with the staged apps, their type modules' session tags and whether the dev

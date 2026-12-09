@@ -396,6 +396,17 @@ impl Root {
         self
     }
 
+    /// Lets the root grant the instances it spawns `capabilities`, as natively
+    /// (`native::Root::with_capabilities`).
+    pub fn with_capabilities(self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
+        self.shared
+            .core
+            .borrow_mut()
+            .sandbox
+            .set_capabilities(capabilities);
+        self
+    }
+
     /// Whether the page delivers the paste shortcut as a paste itself, as input, from the
     /// browser's paste event (`host.paste-shortcut`), which a page does, so every page that
     /// runs a root sets it (be-wasm-root-web-testing's does): false unless set.

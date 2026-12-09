@@ -3,14 +3,17 @@ use super::*;
 #[test]
 fn an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else() {
     let mut pump = Pump::granting(Capabilities {
-        type_modules: Some(Arc::new(|app: &str| match app {
+        type_modules: Some(Arc::new(
             // The pure echo guest stands in for a type module: a pure guest staged beside its app.
-            be_wasm_guest_echo::APP_ID => Ok(Staged::new(
-                "echo-types.wasm".to_owned(),
-                Arc::new(|_| Ok(Stored::Bytes(ECHO.to_vec()))),
-            )),
-            _ => Err(format!("{app} has no type module")),
-        })),
+            [(
+                be_wasm_guest_echo::APP_ID.to_owned(),
+                Staged::new(
+                    "echo-types.wasm".to_owned(),
+                    Arc::new(|_| Ok(Stored::Bytes(ECHO.to_vec()))),
+                ),
+            )]
+            .into(),
+        )),
         ..Capabilities::default()
     });
     let reports = pump.run(async {

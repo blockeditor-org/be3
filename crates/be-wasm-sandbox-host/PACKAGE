@@ -17,6 +17,7 @@ write_package_value("be3.cargo", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",
@@ -41,6 +42,7 @@ write_package_value("be3.cargo", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",
@@ -65,6 +67,7 @@ write_package_value("be3.cargo", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",
@@ -89,6 +92,7 @@ write_package_value("be3.cargo", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",
@@ -113,6 +117,7 @@ write_package_value("be3.cargo", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",
@@ -137,6 +142,26 @@ write_package_value("be3.cargo", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
+                "//crates/be-wasm-dylink:be-wasm-dylink",
+                "//crates/be-wasm-guest-host:be-wasm-guest-host",
+                "//crates/be-wasm-ops:be-wasm-ops",
+                "//crates/be-wasm-pure-wasi:be-wasm-pure-wasi",
+                "//crates/be-wasm-sandbox-api:be-wasm-sandbox-api",
+                "//third-party/rust:js-sys-0.3.107",
+                "//third-party/rust:wasm-bindgen-0.2.130",
+                "//third-party/rust:wasm-bindgen-futures-0.4.80",
+                "//third-party/rust:web-sys-0.3.107",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasm32-bindgen": {
+            "binaries": {},
+            "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-ops:be-wasm-ops",
@@ -155,6 +180,7 @@ write_package_value("be3.cargo", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",
@@ -179,6 +205,7 @@ write_package_value("be3.cargo", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//crates/be-wasm-capabilities-host:be-wasm-capabilities-host",
                 "//crates/be-wasm-dylink:be-wasm-dylink",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//crates/be-wasm-host:be-wasm-host",

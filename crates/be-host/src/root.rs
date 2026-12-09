@@ -170,8 +170,8 @@ impl Sim {
 pub(crate) const BE_ROOT: &str = "be3.root";
 
 /// The directory under be-host's data directory that holds the directories the root grants the
-/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them.
-#[cfg(not(target_arch = "wasm32"))]
+/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
+/// the web it is a directory of the origin private file system beside be-host's own files.
 const GRANTED_FILES: &str = "granted";
 
 /// Whether the staged apps hold `app` as a root (`root_manifest`): a bundle that stages none
@@ -1061,7 +1061,11 @@ impl beui::native::Program for RootShell {
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
         #[cfg(target_arch = "wasm32")]
-        if let Err(why) = self.surfaces.load(&self.app, setup.waker.clone()) {
+        if let Err(why) = self.surfaces.load(
+            &self.app,
+            self.core.data_dir.join(GRANTED_FILES),
+            setup.waker.clone(),
+        ) {
             self.stopped(&format!("it did not start: {why}"));
         }
     }

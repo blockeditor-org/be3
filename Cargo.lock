@@ -3541,6 +3541,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
+ "be-wasm-sandbox-host",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -3874,6 +3875,7 @@ dependencies = [
  "be-sdk-worker-echo",
  "be-sim",
  "be-wasm-capabilities-api",
+ "be-wasm-capabilities-host",
  "be-wasm-capabilities-testing",
  "be-wasm-dylink",
  "be-wasm-guest-asking",

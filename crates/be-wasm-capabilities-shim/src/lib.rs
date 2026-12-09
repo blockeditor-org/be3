@@ -32,16 +32,24 @@ thread_local! {
     static SLEEPS: RefCell<Sleeps> = RefCell::default();
 }
 
-/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and asks
+/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and the
+/// sandbox if its spawner granted it (`sandbox`, as be-wasm-sandbox-host hands it on, else null),
+/// which runs the instance's children from this worker as natively from its thread; and asks
 /// `step` (called with nothing, later, from the browser's own task) for a step of the guest
 /// whenever answers wait for it.
 #[wasm_bindgen]
-pub fn start(net: bool, timers: bool, step: Function) {
+pub fn start(net: bool, timers: bool, sandbox: JsValue, step: Function) -> Result<(), JsError> {
+    let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
+        true => Vec::new(),
+        false => vec![
+            be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?,
+        ],
+    };
     STEP.set(Some(step));
     let serving = Serving::new(Grants {
         net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
-        interfaces: Vec::new(),
+        interfaces,
     });
     serving.set_step(Arc::new(|| {
         STEP.with_borrow(|step| {
@@ -52,6 +60,7 @@ pub fn start(net: bool, timers: bool, step: Function) {
         });
     }));
     SERVING.set(Some(serving));
+    Ok(())
 }
 
 /// How much of a frame's start `claims` needs.

@@ -199,19 +199,20 @@ pub struct Config {
     pub grants: Grants,
 }
 
-/// Why an instance on the web may not be granted the sandbox yet: plans/host_as_platform_adapter.md
-/// grants it type modules in step 5.
-pub const NO_GRANTS_YET: &str =
-    "instances on the web may be granted only the network, timers and files yet";
+/// Why an instance on the web may not be granted a platform extension yet.
+pub const NO_GRANTS_YET: &str = "instances on the web may be granted no extension yet";
 
 /// What an instance may do beside its frames (be_wasm_host::capabilities natively), answered in
 /// its worker by the capabilities shim (be-wasm-capabilities-shim), and files by a files.js
-/// worker of its own: all but the sandbox so far. An instance asking for it does not start.
+/// worker of its own: everything but an extension so far. An instance asking for one does not
+/// start.
 #[derive(Default)]
 pub struct Grants {
     pub net: Option<()>,
     pub timers: Option<Clock>,
     pub files: Option<std::path::PathBuf>,
+    /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`).
+    pub type_modules: Option<crate::TypeModules>,
     pub interfaces: Vec<()>,
 }
 
@@ -220,8 +221,43 @@ impl Grants {
         self.net.is_none()
             && self.timers.is_none()
             && self.files.is_none()
+            && self.type_modules.is_none()
             && self.interfaces.is_empty()
     }
+}
+
+/// The sandbox an instance is granted, as its worker is handed it: each type module's app and the
+/// URL it is staged at, made absolute here on the page, since the worker runs from a blob.
+fn sandbox_value(type_modules: &crate::TypeModules) -> wasm_bindgen::JsValue {
+    let pairs = js_sys::Array::new();
+    for (app, staged) in type_modules.iter() {
+        let pair = js_sys::Array::new();
+        pair.push(&app.into());
+        pair.push(&be_wasm_guest_host::web::absolute(&staged.url).into());
+        pairs.push(&pair);
+    }
+    pairs.into()
+}
+
+/// The sandbox an instance's worker was handed (`sandbox_value`), as the interface its
+/// capabilities serve there (`type_module_sandbox`), as natively they serve it on its thread.
+pub fn granted_sandbox(
+    value: &wasm_bindgen::JsValue,
+) -> Result<be_wasm_capabilities_host::MakeInterface, String> {
+    let pairs: &js_sys::Array = value
+        .dyn_ref()
+        .ok_or("the sandbox granted is not a list of type modules")?;
+    let mut type_modules = std::collections::BTreeMap::new();
+    for pair in pairs.iter() {
+        let pair: js_sys::Array = pair
+            .dyn_into()
+            .map_err(|_| "a type module granted is not an app and a URL")?;
+        let (Some(app), Some(url)) = (pair.get(0).as_string(), pair.get(1).as_string()) else {
+            return Err("a type module granted is not an app and a URL".to_owned());
+        };
+        type_modules.insert(app, Staged::new(url));
+    }
+    Ok(crate::type_module_sandbox(Arc::new(type_modules)))
 }
 
 /// The page's frame clock as the instances granted timers follow it, best-effort: where the page
@@ -271,11 +307,13 @@ fn milliseconds(at: std::time::Instant) -> f64 {
 pub enum Source {
     Module { module: Module, seed: [u8; 32] },
     App(Staged),
+    /// A pure guest staged at a URL, with its randomness from `seed`: a type module.
+    Pure { staged: Staged, seed: [u8; 32] },
 }
 
 /// A staged app's module: the URL it is staged at, relative to the page, such as
 /// `workers/be3.map/tiles.wasm`. Its libraries lie at the bundle's root.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Staged {
     url: String,
 }
@@ -306,6 +344,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         net,
         timers,
         files,
+        type_modules,
         interfaces,
     } = &config.grants;
     if !interfaces.is_empty() {
@@ -319,10 +358,11 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         files: files
             .as_ref()
             .map(|directory| directory.to_string_lossy().into_owned()),
+        sandbox: type_modules.as_ref().map(sandbox_value),
     });
-    if granted.is_some() && matches!(source, Source::Module { .. }) {
+    if granted.is_some() && !matches!(source, Source::App(_)) {
         return Err(format!(
-            "{} is a module from bytes, which is granted nothing",
+            "{} is a pure guest, which is granted nothing",
             config.name
         ));
     }
@@ -342,6 +382,9 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                     Arc::clone(&waiting),
                 )
             }),
+        Source::Pure { staged, seed } => {
+            WebGuest::start_pure(&staged.url, seed, wake, Arc::clone(&waiting))
+        }
         Source::App(staged) => {
             let extension = match config.display {
                 true => DISPLAY_EXTENSION,

@@ -92,7 +92,8 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
             passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
             passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
-            passed.push(the_web_refuses_what_it_cannot_grant_yet().await?);
+            passed.push(a_module_from_bytes_granted_anything_does_not_start().await?);
+            passed.push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
             passed.push(
@@ -1234,18 +1235,17 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
     )
 }
 
-/// What only the web refuses, as its sandbox says: a module from bytes granted anything, which
-/// natively is refused too but here before its worker starts, and a staged app granted the sandbox,
-/// which the web cannot grant yet (`NO_GRANTS_YET`).
-async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
+/// A module from bytes granted anything does not start: natively it is refused too, but here
+/// before its worker starts.
+async fn a_module_from_bytes_granted_anything_does_not_start() -> Result<String, JsValue> {
     let bytes = fetch(ECHO).await?;
     let mut pump = Pump::new();
-    let (from_bytes, staged) = pump
+    let from_bytes = pump
         .run(async move {
             let module = guest::sandbox::compile(bytes)
                 .await
                 .map_err(|error| error.to_string())??;
-            let from_bytes = guest::sandbox::Instance::new(
+            guest::sandbox::Instance::new(
                 Source::Module(FromBytes {
                     module,
                     seed: [0; 32],
@@ -1258,8 +1258,32 @@ async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
             )
             .started()
             .await
-            .map_err(|error| error.to_string())?;
-            let staged = guest::sandbox::Instance::new(
+            .map_err(|error| error.to_string())
+        })
+        .await?;
+    check(
+        matches!(&from_bytes, Err(why) if why.contains("pure guest")),
+        || format!("a module from bytes granted timers started with {from_bytes:?}"),
+    )?;
+    Ok("a module from bytes granted timers did not start".to_owned())
+}
+
+/// An instance granted the sandbox spawns the type modules it may from its own worker, as natively
+/// from its own thread, the sandbox served there with its other capabilities; it spawns no staged
+/// app and compiles nothing.
+async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
+-> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        // The pure echo guest stands in for a type module: a pure guest staged in the bundle.
+        type_modules: Some(std::sync::Arc::new(
+            [(CHILD.to_owned(), Staged::new(ECHO.to_owned()))].into(),
+        )),
+        ..Capabilities::default()
+    });
+    let reports = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
                 Source::App(StagedModule {
                     app: capabilities::APP_ID.to_owned(),
                     module: capabilities::ENTRY.to_owned(),
@@ -1269,22 +1293,30 @@ async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
                     memory_limit: 1 << 30,
                     grants: vec![Grant::Sandbox],
                 },
+            );
+            ran(
+                &instance,
+                [
+                    format!("type {CHILD}").as_str(),
+                    format!("app {CHILD} {CHILD_ENTRY}").as_str(),
+                    "compile",
+                ],
             )
-            .started()
             .await
-            .map_err(|error| error.to_string())?;
-            Ok::<_, String>((from_bytes, staged))
         })
         .await?;
-    check(
-        matches!(&from_bytes, Err(why) if why.contains("module from bytes")),
-        || format!("a module from bytes granted timers started with {from_bytes:?}"),
-    )?;
-    check(
-        matches!(&staged, Err(why) if why == be_wasm_sandbox_host::NO_GRANTS_YET),
-        || format!("a staged app granted the sandbox started with {staged:?}"),
-    )?;
-    Ok("the web refused a module from bytes granted timers, and the sandbox".to_owned())
+    check(reports[0] == "typed hello", || {
+        format!("the type module spawned from the instance's worker answered {:?}", reports[0])
+    })?;
+    let refused = format!("failed {}", be_wasm_sandbox_host::TYPE_MODULES_ONLY);
+    check(reports[1] == refused && reports[2] == refused, || {
+        format!("a staged app and a compile asked of the granted sandbox answered {reports:?}")
+    })?;
+    Ok(
+        "an instance granted the sandbox spawned a type module from its worker, and no staged \
+        app, and compiled nothing"
+            .to_owned(),
+    )
 }
 
 /// The echo sockets the page's server opened and closed so far (buck/program/browser.mjs).

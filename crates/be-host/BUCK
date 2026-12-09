@@ -106,25 +106,33 @@ web_files = glob(["web/*.js"]) + ["//crates/be-tool-local:host-index"] + ["//buc
     for shim in ["wasi.js", "files.js", "threads.js", "thread.js", "dylink.js", "env.js", "app.js", "worker.js"]
 ]
 
-program(
-    name = "web",
-    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
-    bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
-    data = ["//{}:data".format(package) for package in app_packages() + roots],
-    files = web_files + [":app-hashes"],
-    index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
-    modules = ["//{}:module".format(package) for package in app_packages() + roots],
-    run_with = [
-        "sh",
-        "$(location :serve.sh)",
-        "$(location //buck/tools:caddy)",
-        "$(location :Caddyfile)",
-        "$(location //crates/be-server-bin:bin)",
-    ],
-    wasm_bindgen = "//buck/cargo:wasm-bindgen",
-    visibility = ["//crates/be-tool-local:"],
-)
+# The web bundle with every app and be-root (:web), and with the root built on be-sdk-root staged
+# beside them too, for the web host tests that run it (`?root=be3.root-testing`).
+[
+    program(
+        name = name,
+        app_types = ["//{}:types".format(package) for package in packages],
+        bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
+        data = ["//{}:data".format(package) for package in packages],
+        files = web_files + [":app-hashes"],
+        index = True,
+        manifests = ["//{}:manifest".format(package) for package in packages],
+        modules = ["//{}:module".format(package) for package in packages],
+        run_with = [
+            "sh",
+            "$(location :serve.sh)",
+            "$(location //buck/tools:caddy)",
+            "$(location :Caddyfile)",
+            "$(location //crates/be-server-bin:bin)",
+        ],
+        wasm_bindgen = "//buck/cargo:wasm-bindgen",
+        visibility = visibility,
+    )
+    for name, packages, visibility in [
+        ("web", app_packages() + roots, ["//crates/be-tool-local:"]),
+        ("web-root-testing", app_packages() + roots + ["crates/be-sdk-root-testing"], []),
+    ]
+]
 
 # What CI publishes: the bundle without the apps, which :apps builds once
 # for every platform, and with an index of none, since a bundle whose
@@ -332,6 +340,17 @@ web_host_test(
     caddyfile = ":Caddyfile",
     server = "//crates/be-server-bin:bin",
     test = "web-test/a_grown_page_shows_the_workspaces_backdrop_beyond_its_last_frame.mjs",
+)
+
+# The root built on be-sdk-root spawns the block stack's instance on the page (`?root=be3.root-testing`):
+# its worker is granted the network, timers, its own directory and the sandbox, which spawns its
+# type modules from that worker, and the root adds a local account through it.
+web_host_test(
+    name = "root-stack-web-host-test",
+    bundle = ":web-root-testing",
+    caddyfile = ":Caddyfile",
+    server = "//crates/be-server-bin:bin",
+    test = "web-test/a_root_spawns_the_block_stack_and_adds_an_account_through_it.mjs",
 )
 
 # be-root in place of the host's own UI on the page (`?root=be3.root`): its canvas and its

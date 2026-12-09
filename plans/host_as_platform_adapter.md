@@ -198,7 +198,9 @@ Grants are interfaces a spawner hands its child
 `timers`, `files`), the sandbox for type modules, and the platform's extensions. Only the root's
 sandbox grants; an app's workers are granted nothing (`APPS_GRANT_NOTHING`) until one first needs a
 grant, when the rule that a spawner grants only what it holds reaches them. On the web instances
-are granted only the network, timers and files (`NO_GRANTS_YET`).
+are granted everything but the platform's extensions (`NO_GRANTS_YET`), the sandbox served in the
+granted instance's worker as natively on its thread
+(decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
 
 ## The block stack
 
@@ -266,16 +268,10 @@ Each step lands on its own.
    guides/apps/runtime.md and guides/blocks/workspaces.md say where the accounts live. Touches
    be-host (`src/root*`, `main.rs`), be-root, be-sdk-root, be-host-stack, be-host-core.
 
-5. **The stack's instance on the web.** Depends on step 4. `?root=` spawns the instance in a
-   worker with its grants: the network, timers and files on OPFS already work (guides/running/web.md),
-   and the web sandbox grants type modules too (it refuses every grant but those three today,
-   `NO_GRANTS_YET`). The instance's directory is its own in the origin's storage; the host's
-   worker keeps no accounts for it. Done when: a web host test script has be-sdk-root-testing's root
-   spawn it and add a local account. Touches be-wasm-sandbox-host's `web.rs`, be-host's
-   `src/root/page.rs`.
-
-6. **The switch on the web.** Depends on step 5. be-root reaches the instance on the page as
-   natively, and be-host's page under the root runs no stack of its own (`be-worker.js`'s stack
+6. **The switch on the web.** be-root reaches the instance on the page as natively: the page
+   offers `host.stack-start` (as natively `RootShell::stack_start`, with the apps staged on the
+   page), so be-root spawns it with the grants the page already lets it give (`page.rs`'s `load`;
+   `//crates/be-host:root-stack-web-host-test` spawns it from be-sdk-root-testing's root), and be-host's page under the root runs no stack of its own (`be-worker.js`'s stack
    serves only `?root=none`). On the web a page opens only within a press, so the root drops the
    stack's sign-in pages there and the person presses Open browser. The root relays the host's
    push subscription and the pushes it receives to the instance's `push-key`, `register-push`,

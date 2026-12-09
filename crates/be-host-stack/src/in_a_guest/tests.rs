@@ -114,13 +114,14 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
                 files: Some(directory),
                 timers: Some(be_wasm_host::Clock::default()),
                 interfaces: vec![be_wasm_sandbox_host::type_module_sandbox(Arc::new(
-                    |app: &str| match app {
-                        "be3.counter" => Ok(Staged::new(
+                    [(
+                        "be3.counter".to_owned(),
+                        Staged::new(
                             "counter_types.wasm".to_owned(),
                             Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
-                        )),
-                        _ => Err(format!("{app} stages no type module here")),
-                    },
+                        ),
+                    )]
+                    .into(),
                 ))],
                 ..Grants::default()
             },

@@ -156,8 +156,16 @@ impl Surfaces {
     }
 
     /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
-    /// apps it spawns are found (be-host-runtime's `staged_app`), waking the host once it has.
-    pub(super) fn load(&mut self, app: &str, waker: beui::native::Waker) -> Result<(), String> {
+    /// apps it spawns are found (be-host-runtime's `staged_app`), waking the host once it has. It
+    /// may grant the instances it spawns what it may natively: the network, timers, the staged
+    /// apps' type modules through the sandbox, and a directory of its own each under `granted`
+    /// in the origin private file system, apart from be-host's own files.
+    pub(super) fn load(
+        &mut self,
+        app: &str,
+        granted: std::path::PathBuf,
+        waker: beui::native::Waker,
+    ) -> Result<(), String> {
         let manifest = be_host_runtime::root_manifest(app)?;
         let url = manifest.entry_point.clone();
         let loaded = Rc::clone(&self.loaded);
@@ -170,6 +178,11 @@ impl Surfaces {
                 .map(|root| {
                     root.with_fonts(be_host_runtime::root_fonts())
                         .with_paste_shortcut(true)
+                        .with_capabilities(be_wasm_root_host::Capabilities {
+                            net: true,
+                            files: Some(granted),
+                            type_modules: Some(be_host_runtime::staged_type_modules()),
+                        })
                 });
             if let Ok(root) = &root {
                 let waker = waker.clone();
