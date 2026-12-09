@@ -6,10 +6,9 @@ guides/blocks/host.md, "Thumbnails".)
 Under a root on the web no thumbnail is drawn or shown: every preview is drawn live
 (`Root::passes_pictures` is false). The page's sandbox draws each app in a worker of its own and
 hands no surface to another, so be-wasm-root-host's web `Root::offer_surface`, `offer_pixels`
-and `read_surface` answer nothing. be-host's own web UI does pass pictures (its web runtime
-offers previews as `ImageBitmap`s), so these steps must land before plans/host_as_platform_adapter.md step 16
-deletes that UI on the web (`?root=none` and `src/ui`), or the files pane's thumbnails and the
-pickers' previews regress there.
+and `read_surface` answer nothing. be-host's own web UI passed pictures (its web runtime offered
+previews as `ImageBitmap`s), and it is gone, so the files pane's thumbnails and the pickers'
+previews show nothing on the web until these steps land.
 
 ## Steps
 

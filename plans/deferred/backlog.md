@@ -23,7 +23,7 @@ Items set aside until the user picks them up.
   see a translation or scroll inside the parent app's document, so a host painting of a back
   swipe or a half-scrolled child fails as "cut off by a clip nothing scrolls". Let the parent
   report that the child's window moves with its content, and exempt it as a pannable canvas is.
-  This is be-host's own UI's check, deleted with it (plans/host_as_platform_adapter.md, step 16):
+  This was be-host's own UI's check, deleted with it:
   under the root no one checks the clips it places children in (be-root's `paintings` reports no
   overflows of its own). If the root gains that check, this applies to it.
 

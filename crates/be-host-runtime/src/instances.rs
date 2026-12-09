@@ -553,13 +553,6 @@ impl Instances {
         })]
     }
 
-    pub(super) fn mounted(&self, instance: EditorInstanceId, region: ViewId) -> bool {
-        self.entries
-            .get(&instance)
-            .and_then(|entry| entry.screens.get(&region))
-            .is_some_and(|screen| screen.mounted > 0)
-    }
-
     fn screen_mut(&mut self, instance: EditorInstanceId, region: ViewId) -> Option<&mut Screen> {
         self.entries
             .get_mut(&instance)
@@ -885,13 +878,6 @@ impl Instances {
             }
         }
         changed
-    }
-
-    pub(super) fn fits(&self, instance: EditorInstanceId, view: ViewId) -> bool {
-        self.entries
-            .get(&instance)
-            .and_then(|entry| entry.screens.get(&view))
-            .is_some_and(|screen| screen.request.fit)
     }
 
     pub(super) fn set_windows(&mut self, windows: Vec<ScreenWindow>) -> bool {
@@ -1530,9 +1516,6 @@ impl Instances {
         self.serving.take_calls(accept)
     }
 
-    pub(super) fn set_shell(&mut self, shell: Option<EditorInstanceId>) -> bool {
-        self.serving.set_shell(shell)
-    }
 
     pub(super) fn set_focus(&mut self, focus: Focus) -> bool {
         self.serving.set_focus(focus)

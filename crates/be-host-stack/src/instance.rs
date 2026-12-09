@@ -138,8 +138,9 @@ pub trait Editors {
 }
 
 /// The block stack as the person deals with it: its accounts, organizations, keys and what
-/// they share, which `core`, `ask-core` and `make-secret` answer from. be-host-core's state
-/// (`StackState`), which this crate cannot link, as be-host keeps it.
+/// they share, which `core`, `ask-core` and `make-secret` answer from: be-host-core's state
+/// (`StackState`), which this crate cannot link, as the stack's instance keeps it
+/// (crates/be-host-stack-instance).
 pub trait Core {
     /// What the stack shows the person now (`core`), built only once something it shows may have
     /// changed since it was last asked: none when nothing did.

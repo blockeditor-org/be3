@@ -64,23 +64,6 @@ fn place_editor(
     instances.report_creation(instance, Uuid::nil(), &block_types, role);
 }
 
-/// The app calls `method` of a published interface with `args`, its arguments' struct.
-fn host_call<A: be_wasm_schema::Encode>(
-    instances: &mut Instances,
-    method: be_sdk_api::ops::MethodId,
-    args: &A,
-) -> bool {
-    instances.published_call(
-        INSTANCE,
-        be_sdk_api::ops::Started::new(
-            next_op(),
-            None,
-            method,
-            be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(args),
-        ),
-    )
-}
-
 fn child(rect: Rect, follows_view: bool) -> ChildPlacements {
     ChildPlacements {
         instance: INSTANCE,
@@ -292,7 +275,6 @@ mod a_host_component_reaches_only_its_own_block_and_asks_no_one;
 mod a_paste_names_where_a_cut_reference_was_cut_from_once;
 mod a_preview_keeps_the_menu_of_a_tell_and_drops_its_leave;
 mod a_publish_right_after_a_revoke_lands_without_waiting;
-mod a_published_call_is_acknowledged_in_its_protocols_encoding;
 mod a_render_still_asked_is_answered_with_nothing_when_its_instance_goes;
 mod a_restarted_app_lets_go_of_its_revision_previews_and_numbers_them_afresh;
 mod a_revision_preview_dropped_before_it_opens_is_let_go_once_it_opens;
@@ -309,7 +291,6 @@ mod an_editor_closing_lets_go_of_its_revision_previews;
 mod an_instance_inside_a_checkout_speaks_in_its_local_ids;
 mod an_instance_that_stops_keeps_no_opening_waiting;
 mod clearing_a_name_names_the_block_after_its_content_at_once;
-mod host_calls_are_taken_by_kind_in_the_order_they_came;
 mod revision_history_editors_cannot_mutate_any_block;
 mod what_a_root_relays_from_a_checkout_names_the_real_blocks;
 

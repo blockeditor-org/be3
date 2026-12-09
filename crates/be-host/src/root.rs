@@ -122,11 +122,10 @@ pub(crate) fn headless(
 #[cfg(target_os = "android")]
 pub(crate) fn run_background(
     app: String,
-    mut core: Platform,
+    core: Platform,
     asks: Vec<be_wasm_root_api::PushAskKind>,
 ) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
     use beui::native::Program;
-    core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
     shell.background = true;
@@ -235,12 +234,11 @@ const GRANTED_FILES: &str = "granted";
 /// `dev_workspace`, and `opened_link`, the link the host was opened at.
 pub(crate) async fn run(
     app: String,
-    mut core: Platform,
+    core: Platform,
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     opened_link: Option<String>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
-    core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
