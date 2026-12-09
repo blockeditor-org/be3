@@ -73,6 +73,11 @@ pub trait Host: Sized + 'static {
     /// Tells the person that an `owned` block was reset.
     fn reset_notice() {}
 
+    /// Whether opening a replica waits for its join or for the clock to reach `EARLY_OPEN`,
+    /// whichever comes first (`Replicas::open`): while it does, the host's commands wait on the
+    /// clock and a join in flight, which counts on its own (an awaited request), not on work.
+    fn parked_on_clock(_shared: &Arc<Mutex<Self>>, _parked: bool) {}
+
     /// A head of `block` the host heard of beyond the server's, which an opening replica merges
     /// in. None by default.
     fn known_head(_shared: &Arc<Mutex<Self>>, _block: Uuid) -> Option<CommitId> {
