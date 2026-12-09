@@ -151,6 +151,8 @@ pub struct State {
     pub(crate) interrupt: Arc<Interrupt>,
     pub(crate) wake: Arc<Wake>,
     pub(crate) wasi: Arc<crate::wasi::Wasi>,
+    /// Whether its gpu delivers every completion at the app's next poll (`App::pace`).
+    pub(crate) paced: bool,
     pub(crate) gpu_time: Duration,
     pub(crate) submit_time: Duration,
     /// Terminated when the host is interrupted (Interrupt::watch).
@@ -184,16 +186,17 @@ impl State {
         if let Device::Unconnected { connect, wakes } = &self.device {
             self.device = match connect() {
                 Ok((device, queue)) => {
-                    let gpu = crate::paced(
-                        Gpu::new(device, queue)
-                            .sharing(Arc::clone(&self.imports))
-                            .growing(),
-                    );
+                    let mut gpu = Gpu::new(device, queue)
+                        .sharing(Arc::clone(&self.imports))
+                        .growing();
                     let wake = Arc::clone(&self.wake);
-                    Device::Ready(Box::new(match wakes {
-                        true => gpu.waking(Arc::new(move || wake.wake())),
-                        false => gpu,
-                    }))
+                    // Paced, the app's next step comes from its spawner, never a gpu wake.
+                    if self.paced {
+                        gpu.pace();
+                    } else if *wakes {
+                        gpu = gpu.waking(Arc::new(move || wake.wake()));
+                    }
+                    Device::Ready(Box::new(gpu))
                 }
                 Err(message) => Device::Unavailable(format!(
                     "the app used the gpu, and no device could be opened: {message}"

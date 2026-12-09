@@ -185,8 +185,11 @@ impl Root {
     /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
     /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
     /// whenever that is on the wall clock; and a frame nothing can answer fails, naming what the
-    /// root waits on, as does one that runs past `SIM_ROUNDS`. Only tests ask for it.
+    /// root waits on, as does one that runs past `SIM_ROUNDS`. The root's own gpu is paced as its
+    /// instances' are (`be_wasm_host::App::pace`). Only tests ask for it.
     pub fn paced(mut self, pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>) -> Self {
+        // The root was loaded before it was paced, outside the pacer's threads.
+        self.core.guest.pace();
         self.pacer = Some(pacer);
         self
     }

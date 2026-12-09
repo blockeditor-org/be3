@@ -1,13 +1,14 @@
 use super::web::*;
 use super::*;
 
-/// A gpu under a test's rounds (`Gpu::paced`) delivers every completion it promised at the
+/// A gpu under a test's rounds (`Gpu::pace`) delivers every completion it promised at the
 /// app's next poll, waiting for what has not finished, so which poll hears it depends only on
 /// the app's own steps; and it says how many it owes until then (`Gpu::outstanding`).
 #[test]
 fn a_paced_gpu_delivers_what_it_promised_at_the_next_poll() {
     for _ in 0..20 {
-        let mut gpu = gpu().paced();
+        let mut gpu = gpu();
+        gpu.pace();
         let device = device(&mut gpu, Vec::new()).unwrap();
         let module = module(&mut gpu, device, "@compute @workgroup_size(1) fn main() {}");
         let _ = be_wasm_gpu_abi::embed::webgpu::Host::settle(&mut gpu, false, &[]);

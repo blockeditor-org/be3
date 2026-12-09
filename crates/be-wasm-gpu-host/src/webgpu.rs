@@ -721,7 +721,17 @@ impl Gpu {
             true => {
                 self.collect_settled(false);
                 while self.web.outstanding() > 0 {
+                    let before = self.web.outstanding();
                     self.collect_settled(true);
+                    // A completion waiting on something the app has yet to do (a map of a buffer
+                    // whose write was never submitted) finishes in no wait: leave it for a
+                    // later poll rather than spin.
+                    if self.web.outstanding() == before {
+                        self.web.log(format!(
+                            "{before} completions the app was promised did not finish however long the gpu was waited for"
+                        ));
+                        break;
+                    }
                 }
             }
             // Something settled already answers a waiting poll.

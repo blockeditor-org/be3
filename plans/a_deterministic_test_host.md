@@ -51,8 +51,9 @@ send each other. Together they are the executor, and they record:
 - **Open ops:** each op an instance started (its `OpId` and method) and has had no answer to, read
   from the frames relayed.
 - **Timers:** a capability sleep, which counts once it is due on the frame clock.
-- **Completions held:** a compile, a GPU pipeline or map, a socket's or request's answer that has
-  arrived and not been delivered.
+- **Completions held:** none on the GPU: a paced GPU (`be_wasm_gpu_host::Gpu::pace`) delivers
+  every completion at the app's next poll, waiting for any not finished, and never wakes the app,
+  whose next step comes only from its spawner.
 
 Not every open op is work: a watch answers when something changes (`be3:stack`'s
 `saving(seen)`, `core(seen)`), a parent waits on its child's next frame (`instance.next`), a
@@ -101,14 +102,16 @@ A step depends only on its instance's state and what it was handed as the step b
 thread finished first changes nothing. That holds only while nothing a guest reaches during a step
 is shared and changes: what it calls into must be its own (its memory, its directory, its seeded
 randomness), fixed for the round (the virtual clock, the staged files), or a request held to the
-barrier. Known breaks of that: be-wasm-gpu-host numbers surfaces and presents from two global
-atomics (`GENERATIONS`, `PRESENTS`), and any id handed out from a counter shared across instances
-during a step; GPU submissions on the shared queue, wherever one guest reads what another wrote;
+barrier. Known breaks of that: any id handed out from a counter shared across instances during a
+step; GPU submissions on the shared queue, wherever one guest reads what another wrote;
 a directory granted to two instances; a cache whose hit or miss a guest can see. Rounds run
 steps one at a time or in parallel with the same trace, which is how the rest are found.
 
-Completions (a compile, a GPU pipeline, a socket's message) are delivered in the round the
-scheduler picks, never when they finished: one not finished by then is waited for.
+Completions never land when they happened to finish. A paced GPU delivers every one at the app's
+next poll, waiting for any not finished (`Gpu::pace`, which be-wasm-host sets for an app loaded
+under a pacer, and `App::pace` for a root loaded before it); an app's next step comes only from its
+spawner, never a GPU wake, so the executor holds no GPU completion. A socket's or request's answer
+reaches an instance through its spawner's capabilities, in the step that asked (be-sim's `Echo`).
 
 The root runs inline on the test's thread, as be-host runs it (be-wasm-root-host's `Core`), between
 rounds, until it answers its frame.
@@ -173,8 +176,8 @@ test (Rust, in process)
 
 9. **The test host.**
    Depends on: step 8.
-   A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with step 7's
-   capabilities and step 8's server, composes its paintings with the code moved out of be-host's
+   A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with the held
+   clock and be-sim's `Echo` and step 8's server, composes its paintings with the code moved out of be-host's
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
    target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as calls. Done when:
    be-sdk-root-testing's root runs in it, spawns the stack's instance and adds a local account
@@ -222,3 +225,9 @@ test (Rust, in process)
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,
     guides.
+
+14. **A paced app on a real device.**
+    A test on lavapipe in which an app, stepped in rounds, awaits an async pipeline and a buffer map
+    across its steps, and whose trace and presented frames are the same one at a time and in
+    parallel and over a few seeds. Done when: it passes 40 runs. Touches be-wasm-host or
+    be-wasm-root-host's tests, be-sim.
