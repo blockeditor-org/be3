@@ -2019,6 +2019,20 @@ impl Children {
                     // One heard since this settle began goes at its end.
                     ShellMessage::CommitChild(creation) => self.commits.push((editor, creation)),
                     ShellMessage::DismissChild(child) => self.dismiss_child(editor, child),
+                    // A close of a program window the session's editor placed (the editor of
+                    // `parent` that nothing places), which the root asks the host for
+                    // (`host.close-window`), as be-host closes one for its shell alone; a close
+                    // of any other child is nothing yet.
+                    ShellMessage::CloseChild(child) => {
+                        let by_shell = app.instance() == parent.instance()
+                            && self.placer_of(editor).is_none();
+                        if by_shell && let Some(window) = app.placed_window(editor, child) {
+                            be_wasm_ops::guest::spawn(async move {
+                                // A host that stopped answering stops the root too.
+                                let _ = be_wasm_root_api::host::guest::close_window(window).await;
+                            });
+                        }
+                    }
                     _ => {}
                 }
             }

@@ -954,6 +954,7 @@ impl<G: Inline> Core<G> {
 
     /// Shows the root the program windows the host shows (`host.windows`), in place of those it
     /// showed. Answers whether a root's call waited for them.
+    #[cfg(not(target_arch = "wasm32"))]
     fn show_windows(&mut self, windows: Vec<be_wasm_root_api::ProgramWindow>) -> bool {
         if windows == self.windows.windows {
             return false;
@@ -971,6 +972,7 @@ impl<G: Inline> Core<G> {
     }
 
     /// The windows the root asked to close since the last call (`host.close-window`).
+    #[cfg(not(target_arch = "wasm32"))]
     fn take_window_closes(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.window_closes)
     }

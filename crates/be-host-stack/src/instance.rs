@@ -115,6 +115,9 @@ pub trait Editors {
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
     /// they asked for, under way.
     fn busy(&self) -> Vec<String>;
+    /// As the stack starts (`start`): whether the session's editor is the desktop shell
+    /// (`StartConfig`'s `desktop`).
+    fn start(&mut self, desktop: bool);
     /// Each editor it opened, as drive's `running` lists it (`in-step.running`).
     fn running(&self) -> Vec<String>;
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
@@ -727,6 +730,7 @@ impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
         let (device, desktop) = (config.device, config.desktop);
         let dev_workspace = start(config);
+        self.0.editors.borrow_mut().start(desktop);
         self.with_core(|core| {
             core.start(CoreStart {
                 dev_workspace,

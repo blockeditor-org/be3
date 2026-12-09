@@ -48,8 +48,9 @@ impl Surfaces {
             // desktop app.
             if desktop {
                 Host::create();
-                // Its windows reach the desktop app the root shows.
+                // Its windows reach the desktop app the root shows, and the root.
                 be_host_desktop::desktop_host::publish_windows();
+                super::platform::publish_windows();
             }
             let drawing = create_signal(None::<GpuDrawing>);
             shown = Some(drawing);

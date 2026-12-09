@@ -338,8 +338,7 @@ impl Root {
     }
 
     /// Shows the root the program windows the host shows (`host.windows`), each by its id with
-    /// what it says of itself, in place of those it showed: the host calls it each frame, and
-    /// the root hears only a change.
+    /// what it says of itself, in place of those it showed: the root hears only a change.
     pub fn show_windows(&mut self, windows: Vec<be_wasm_root_api::ProgramWindow>) {
         if self.core.show_windows(windows) {
             self.bell.ring();

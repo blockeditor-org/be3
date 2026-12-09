@@ -38,6 +38,9 @@ pub struct StackEditors {
     /// The children each view of an editor places and the editor placing each, as the root
     /// last showed them (`show_children`).
     placed: Placed,
+    /// Whether the session's editor is the desktop shell (`StartConfig`'s `desktop`), which
+    /// alone shows program windows.
+    desktop: bool,
     /// What the `InstanceHost` of each app it serves shares: the person's focus, and what each
     /// dialog it opened runs.
     shared: crate::instance_host::Shared,
@@ -273,7 +276,7 @@ impl StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) {
         self.read_templates();
-        let (opened, served) = (&self.opened, &self.served);
+        let (opened, served, desktop) = (&self.opened, &self.served, self.desktop);
         let (templates, creations) = (&self.templates, &self.creations);
         let opening_of = |shows: &Shown| opening(templates, shows, shell);
         let mut worded = Vec::new();
@@ -318,6 +321,7 @@ impl StackEditors {
                             .and_then(|(app, id, _)| app.editor(id.into_bytes())),
                         creation,
                         by_shell,
+                        desktop,
                     },
                 )
             },
@@ -584,6 +588,10 @@ impl be_host_stack::instance::Editors for StackEditors {
             .collect()
     }
 
+    fn start(&mut self, desktop: bool) {
+        self.desktop = desktop;
+    }
+
     fn running(&self) -> Vec<String> {
         crate::child_status::running(
             self.opened
@@ -598,9 +606,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<EditorApp, String>> {
         let chosen = self.chosen(shown, shell)?;
-        // The desktop shell's windows float on the desktop, when the session's editor is the
-        // desktop shell (`StartConfig`'s `desktop`).
-        let desktop = shell.is_some_and(|shell| shell.editor == be_block::DESKTOP_EDITOR);
+        // The desktop shell's windows float on the desktop, as be-host's own UI floats them.
+        let desktop = self.desktop;
         Some(chosen.map(|(app, editor, _)| {
             crate::apps::to_spawn(&app, editor, desktop && editor == be_block::DESKTOP_EDITOR)
         }))

@@ -1093,6 +1093,7 @@ pub(super) fn child_status(
                 .and_then(|(app, editor, _)| app.editor(editor.into_bytes())),
             creation,
             by_shell,
+            desktop: core.desktop,
         },
     )
 }

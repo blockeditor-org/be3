@@ -382,6 +382,13 @@ impl DesktopHost for Win32 {
         Vec::new()
     }
 
+    fn window_statuses() -> Vec<(HostWindowId, WindowStatus)> {
+        Self::listed(&[])
+            .into_iter()
+            .filter_map(|window| Some((window.id, Self::window_status(window.id)?)))
+            .collect()
+    }
+
     fn window_status(window: HostWindowId) -> Option<WindowStatus> {
         let signals = signals()?;
         let id = entry_id(window);

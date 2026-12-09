@@ -39,6 +39,8 @@ impl Platform {
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
         self.due = None;
         self.serve_lock(core, root, on_roots);
+        // The web runs no desktop.
+        #[cfg(not(target_arch = "wasm32"))]
         serve_windows(core, root);
         let revert = serve_displays(core, root, on_roots);
         self.need(revert.map(|at| at.saturating_sub(host_now)));
@@ -210,9 +212,36 @@ fn nanos(at: Duration) -> u64 {
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
 
-/// Closes the program windows the root asked to (`host.close-window`), and shows it each window
-/// the desktop host shows with what it says of itself (`host.windows`), which the root hears
-/// only once it changed. None without a desktop.
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// The program windows the desktop host shows, with what each says of itself, as they last
+    /// changed (`publish_windows`), until the root is shown them (`serve_windows`).
+    static WINDOWS: std::cell::RefCell<Option<Vec<be_wasm_root_api::ProgramWindow>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Keeps the program windows the desktop host shows for the root (`host.windows`), from an
+/// effect in the current scope that runs again whenever one changes: under `--desktop` alone,
+/// as the desktop host runs only there.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn publish_windows() {
+    use be_host_desktop::desktop_host::{DesktopHost, Host};
+    beui::reactive::create_effect(|| {
+        let windows = Host::window_statuses()
+            .into_iter()
+            .map(|(id, status)| be_wasm_root_api::ProgramWindow {
+                id: id.0,
+                state: window_state(status),
+            })
+            .collect();
+        WINDOWS.set(Some(windows));
+        be_host_base::host::wake();
+    });
+}
+
+/// Closes the program windows the root asked to (`host.close-window`), and shows it the windows
+/// the desktop host shows once they changed (`publish_windows`). None without a desktop.
+#[cfg(not(target_arch = "wasm32"))]
 fn serve_windows(core: &HostCore, root: &mut Root) {
     use be_host_desktop::desktop_host::{DesktopHost, Host};
     for window in root.take_window_closes() {
@@ -220,23 +249,13 @@ fn serve_windows(core: &HostCore, root: &mut Root) {
             Host::close(be_sdk_api::HostWindowId(window));
         }
     }
-    let windows = match core.desktop {
-        true => Host::listed(&[])
-            .into_iter()
-            .filter_map(|window| {
-                let status = Host::window_status(window.id)?;
-                Some(be_wasm_root_api::ProgramWindow {
-                    id: window.id.0,
-                    state: window_state(status),
-                })
-            })
-            .collect(),
-        false => Vec::new(),
-    };
-    root.show_windows(windows);
+    if let Some(windows) = WINDOWS.take() {
+        root.show_windows(windows);
+    }
 }
 
 /// What a program window says of itself, as the desktop host keeps it, as `be3:root` carries it.
+#[cfg(not(target_arch = "wasm32"))]
 fn window_state(
     status: be_host_desktop::window_body::WindowStatus,
 ) -> be_wasm_root_api::WindowState {

@@ -16,6 +16,9 @@
 //! A frame at `PAINTS` instead spawns a child that paints (`PAINTER`), asks it for a frame, and
 //! shows the surface it presented, named only by the instance's handle (its `instance` resource's
 //! op) and the surface's id: the root never sees the pixels, which stay on the host's device.
+//!
+//! A frame at `WATCHES_WINDOWS` instead watches the host's program windows (`host.windows`), from
+//! the first such frame on, and shows what the watch heard as `WINDOWS_LAYER`.
 
 use std::{
     cell::{Cell, RefCell},
@@ -59,6 +62,10 @@ pub const WAKES_ONCE: u64 = u64::MAX - 3;
 
 const HANG: &[u8] = b"hang";
 
+/// A frame at this time answers at once, showing the root and `WINDOWS_LAYER`; the first starts
+/// a watch of the host's program windows (`host.windows`) that lasts the root's life.
+pub const WATCHES_WINDOWS: u64 = u64::MAX - 4;
+
 /// A frame at this time spawns `PAINTER` rather than settling the echo guest, and shows the
 /// surface it presents (`PAINTED_SURFACE`) as `PAINTER_LAYER`.
 pub const PAINTS: u64 = u64::MAX - 2;
@@ -89,6 +96,10 @@ pub const HEARD_LAYER: LayerId = LayerId(3);
 /// Marks the time of the last input routed to the child that the host timed: its transform's
 /// origin's x is that time, in microseconds of the frame clock.
 pub const TIMED_LAYER: LayerId = LayerId(4);
+
+/// What a `WATCHES_WINDOWS` frame's watch heard, as its layer's origin: how many times the host
+/// answered it (x), and how many windows its last answer held (y).
+pub const WINDOWS_LAYER: LayerId = LayerId(5);
 
 /// The cursor a frame asks for while the pointer is over the child's screen, by its CSS name.
 pub const CHILD_CURSOR: &str = "crosshair";
@@ -121,6 +132,9 @@ struct Frames {
     timed: Rc<Cell<Option<u64>>>,
     /// Whether the last frame showed the child.
     shows_child: Rc<Cell<bool>>,
+    /// What its watch of the host's program windows heard, once a `WATCHES_WINDOWS` frame
+    /// started it: how many answers, and how many windows the last held.
+    windows_heard: Rc<Cell<Option<(u64, usize)>>>,
 }
 
 impl Default for Frames {
@@ -135,6 +149,7 @@ impl Default for Frames {
             routed: Rc::default(),
             timed: Rc::default(),
             shows_child: Rc::default(),
+            windows_heard: Rc::default(),
         }
     }
 }
@@ -166,6 +181,13 @@ impl frames::exports::Guest for Frames {
         if request.time == SPINS {
             self.spinning.set(true);
             return Box::pin(std::future::pending());
+        }
+        if request.time == WATCHES_WINDOWS {
+            let heard = self.watch_windows();
+            let mut list = layers(false);
+            list.windows[0].layers.push(windows_layer(heard));
+            let drawn = self.drew(list);
+            return Box::pin(async move { drawn });
         }
         if request.time == WAKES_ONCE {
             self.waking.set(true);
@@ -249,6 +271,24 @@ impl paintings::exports::Guest for Frames {
 }
 
 impl Frames {
+    /// What its watch of the host's program windows heard, starting it if it has not.
+    fn watch_windows(&self) -> (u64, usize) {
+        if let Some(heard) = self.windows_heard.get() {
+            return heard;
+        }
+        self.windows_heard.set(Some((0, 0)));
+        let heard = Rc::clone(&self.windows_heard);
+        be_wasm_ops::guest::spawn(async move {
+            let mut seen = 0;
+            while let Ok(told) = host::windows(seen).await {
+                seen = told.generation;
+                let answers = heard.get().map_or(0, |(answers, _)| answers);
+                heard.set(Some((answers + 1, told.windows.len())));
+            }
+        });
+        (0, 0)
+    }
+
     /// Routes `events` by the layers drawn last for `window`, and answers the frames that send
     /// the child what is for it.
     fn route(&self, window: Option<u64>, events: Vec<Timed>) -> Vec<Vec<u8>> {
@@ -432,6 +472,18 @@ fn layers(echoed: bool) -> LayerList {
 fn heard_layer(heard: Pos2) -> Layer {
     let mut marker = layer(HEARD_LAYER, Surface::Root(1), (1, 1));
     marker.transform = Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), heard);
+    marker.input.hit = be_lib_layers::Area::Nowhere;
+    marker
+}
+
+/// Marks what a watch of the host's program windows heard (`WINDOWS_LAYER`).
+fn windows_layer((answers, windows): (u64, usize)) -> Layer {
+    let mut marker = layer(WINDOWS_LAYER, Surface::Root(3), (1, 1));
+    marker.transform = Affine::from_axes(
+        vec2(1.0, 0.0),
+        vec2(0.0, 1.0),
+        pos2(answers as f32, windows as f32),
+    );
     marker.input.hit = be_lib_layers::Area::Nowhere;
     marker
 }

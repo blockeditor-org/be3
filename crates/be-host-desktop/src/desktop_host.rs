@@ -164,6 +164,12 @@ pub trait DesktopHost {
         None
     }
 
+    /// What each program window listed says of itself (`window_status`), each built once,
+    /// tracking what they are read from, so an effect over them runs again when they change.
+    fn window_statuses() -> Vec<(HostWindowId, WindowStatus)> {
+        Vec::new()
+    }
+
     /// What `window` shows, for a host that composites program windows itself rather than in
     /// their views (be-host's `RootShell`): none until it drew, and none on a platform whose
     /// windows are not textures.

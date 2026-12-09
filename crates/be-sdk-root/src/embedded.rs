@@ -833,9 +833,26 @@ impl Embedded {
         ))
     }
 
+    /// The program window `editor` placed as its child `child` (`ChildContent::Window`), if it
+    /// placed one so.
+    pub(crate) fn placed_window(&self, editor: EditorInstanceId, child: be_sdk_api::ChildId) -> Option<u64> {
+        let state = self.state.borrow();
+        let placements = state
+            .placed
+            .iter()
+            .find(|placements| placements.instance == editor)?;
+        placements
+            .children
+            .iter()
+            .find_map(|placed| match (placed.child == child, &placed.content) {
+                (true, be_sdk_api::ChildContent::Window(window)) => Some(window.0),
+                _ => None,
+            })
+    }
+
     /// What its editors told the shell around them that the root acts on since the last call, in
-    /// order: each editor's menus, asks for its details, picks from its children's menus, and
-    /// asks to leave the frame it takes.
+    /// order: each editor's menus, asks for its details, picks from its children's menus, closes
+    /// of their children, and asks to leave the frame it takes.
     pub fn take_told(&self) -> Vec<(EditorInstanceId, ShellMessage)> {
         std::mem::take(&mut self.state.borrow_mut().told)
     }
@@ -2534,6 +2551,7 @@ impl State {
                 | ShellMessage::ChildMenuPick(_)
                 | ShellMessage::CommitChild(_)
                 | ShellMessage::DismissChild(_)
+                | ShellMessage::CloseChild(_)
                 | ShellMessage::LeaveFrame => {
                     self.told.push((instance, message));
                     self.wake();
@@ -2543,31 +2561,6 @@ impl State {
                 ShellMessage::Paste => {
                     if let Some(screen) = self.keyboard_screen(instance) {
                         self.ask_paste(screen, false);
-                    }
-                    continue;
-                }
-                // A close of a program window it placed, which the root asks the host for
-                // (`host.close-window`); a close of any other child is nothing yet.
-                ShellMessage::CloseChild(child) => {
-                    let window = self.placed.iter().find_map(|placements| {
-                        (placements.instance == instance)
-                            .then(|| {
-                                placements.children.iter().find_map(|placed| {
-                                    match (placed.child == child, &placed.content) {
-                                        (true, be_sdk_api::ChildContent::Window(window)) => {
-                                            Some(window.0)
-                                        }
-                                        _ => None,
-                                    }
-                                })
-                            })
-                            .flatten()
-                    });
-                    if let Some(window) = window {
-                        be_wasm_ops::guest::spawn(async move {
-                            // A host that stopped answering stops the root too.
-                            let _ = host::close_window(window).await;
-                        });
                     }
                     continue;
                 }

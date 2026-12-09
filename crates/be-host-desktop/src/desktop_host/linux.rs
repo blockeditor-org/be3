@@ -374,13 +374,19 @@ impl DesktopHost for Linux {
         let id = WindowId(window.0);
         windows.list().with(|list| {
             let info = list.iter().find(|info| info.id == id)?;
-            let parent = info
-                .parent
-                .and_then(|parent| list.iter().find(|info| info.id == parent))
-                .map(|parent| known_window(windows, parent.clone(), &[]));
-            let drawn = info.drawn;
-            let record = known_window(windows, info.clone(), &[]);
-            Some(WindowStatus::of(&record, parent.as_ref(), drawn))
+            Some(status_of(windows, list, info))
+        })
+    }
+
+    fn window_statuses() -> Vec<(HostWindowId, WindowStatus)> {
+        let Some(windows) = windows() else {
+            return Vec::new();
+        };
+        windows.changes().track();
+        windows.list().with(|list| {
+            list.iter()
+                .map(|info| (HostWindowId(info.id.0), status_of(windows, list, info)))
+                .collect()
         })
     }
 
@@ -698,3 +704,17 @@ impl ProgramSource for LinuxPrograms {
 
 #[cfg(test)]
 mod tests;
+
+/// What `info`, one of the windows `list` holds, says of itself (`DesktopHost::window_status`).
+fn status_of(
+    windows: Windows,
+    list: &[be_host_wayland::WindowInfo],
+    info: &be_host_wayland::WindowInfo,
+) -> WindowStatus {
+    let parent = info
+        .parent
+        .and_then(|parent| list.iter().find(|info| info.id == parent))
+        .map(|parent| known_window(windows, parent.clone(), &[]));
+    let record = known_window(windows, info.clone(), &[]);
+    WindowStatus::of(&record, parent.as_ref(), info.drawn)
+}

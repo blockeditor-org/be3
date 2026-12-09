@@ -34,10 +34,13 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
     /// Whether its placer is the session's editor, the shell, which alone places program
     /// windows.
     pub by_shell: bool,
+    /// Whether the session's editor is the desktop shell (`StartConfig`'s `desktop`), which
+    /// alone shows program windows.
+    pub desktop: bool,
 }
 
-/// Said of a program window placed by an editor other than the shell, which alone places them,
-/// or one its host tells nothing of, as a host with no desktop.
+/// Said of a program window placed by an editor other than the desktop shell, which alone
+/// places them.
 pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window";
 
 /// The status of `child`: available once an editor shows it, with what its app's manifest says
@@ -50,7 +53,7 @@ pub fn child_status<H: ServingHost + Default>(
     facts: ChildFacts<'_, H>,
 ) -> HostChildStatus {
     if let Some(window) = &child.window {
-        return window_status(child, window, facts.by_shell);
+        return window_status(child, window, facts.desktop && facts.by_shell);
     }
     let manifest = facts.shown.map(|(manifest, ..)| manifest);
     let described = manifest.or(facts.will_show);
@@ -139,15 +142,14 @@ pub fn child_status<H: ServingHost + Default>(
 }
 
 /// The status of a program window `child` shows (`shown-child.window`), as a desktop's own shell
-/// hears it: worded from what the window says of itself, available to the shell alone, once its
-/// host tells of it.
+/// hears it: available to the desktop shell alone (`available`), and worded from what the window
+/// says of itself once its host tells of it, untitled until then.
 fn window_status(
     child: &ShownChild,
     window: &be_wasm_stack_api::ShownWindow,
-    by_shell: bool,
+    available: bool,
 ) -> HostChildStatus {
-    let state = window.state.as_ref().filter(|_| by_shell);
-    let available = state.is_some();
+    let state = window.state.as_ref().filter(|_| available);
     HostChildStatus {
         child: ChildId(child.child),
         available,
