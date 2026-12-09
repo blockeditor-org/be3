@@ -504,3 +504,4 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
+mod a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair;
