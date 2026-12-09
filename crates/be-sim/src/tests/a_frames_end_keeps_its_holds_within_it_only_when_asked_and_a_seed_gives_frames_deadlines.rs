@@ -31,7 +31,11 @@ fn heard_at_frames_end(within: bool) -> bool {
     pacer.frame_done().expect("the frame ends");
     assert_eq!(a.poll(), None, "a runs");
     let heard = !a.take_received().is_empty();
-    assert_eq!(heard, !rounds.holding(), "what was heard is what was released");
+    assert_eq!(
+        heard,
+        !rounds.holding(),
+        "what was heard is what was released"
+    );
     heard
 }
 
@@ -56,7 +60,10 @@ fn a_frames_end_keeps_its_holds_within_it_only_when_asked_and_a_seed_gives_frame
         "a seed gives some frames a deadline and others none: {seeded:?}"
     );
     assert!(
-        seeded.iter().flatten().all(|rounds| (1..=3).contains(rounds)),
+        seeded
+            .iter()
+            .flatten()
+            .all(|rounds| (1..=3).contains(rounds)),
         "each deadline is one to three rounds: {seeded:?}"
     );
     assert_eq!(deadlines(false), seeded, "the same for the same seed");

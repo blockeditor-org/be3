@@ -48,9 +48,7 @@ impl Schedule {
     pub fn holds(self, guest: &str, method: &str, call: u64) -> u64 {
         match self {
             Self::Canonical => 0,
-            Self::Seeded(seed) => {
-                u64::from(hash(seed, guest, method, call) % 3 == 0)
-            }
+            Self::Seeded(seed) => u64::from(hash(seed, guest, method, call) % 3 == 0),
         }
     }
 

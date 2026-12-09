@@ -19,7 +19,12 @@ fn frames(setup: Setup, within: bool) -> Vec<String> {
     host.drive(&["frames"])
         .lines()
         .filter(|line| line.starts_with("window") || line.starts_with("root passes"))
-        .map(|line| line.split(", the longest").next().unwrap_or(line).to_owned())
+        .map(|line| {
+            line.split(", the longest")
+                .next()
+                .unwrap_or(line)
+                .to_owned()
+        })
         .collect()
 }
 
