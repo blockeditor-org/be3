@@ -324,10 +324,6 @@ Each step lands on its own.
     - Background sync has no caller until a platform schedules one.
 
 15. **The web on the root alone.** Depends on step 6.
-    - `:web-dist` stages be-root, and `web_host_test` signs in under the root rather than on the
-      own UI, so nothing on the web needs `?root=none`.
-    - The web's note that a local account lives only in this browser (be-host's
-      `ui/onboarding.rs`) shows in be-root's onboarding.
     - The page steps the root again within a host frame, as natively (`ROOT_PASSES`): from the
       answer's callback while the page's frame has time left.
     - The root's canvases follow the host's present, not the root's frames; be-host's `busy` on
