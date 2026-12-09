@@ -437,10 +437,14 @@ impl Root {
         children.show_panels(&self.settle_panels(children.panels()));
         let session_layer = layer.id;
         let mut layers = Vec::new();
+        // What escapes where it is placed (program windows' popups, presentations), drawn
+        // over every window.
+        let mut escaping = be_sdk_root::Escaping::default();
         children.layers(
             &screen(hosted.editor, self.window.get(), hosted.hosts_windows),
             layer,
             &mut layers,
+            &mut escaping,
         );
         // Its overlays as the children it placed left its layer, cut where they show.
         let overlays = layers
@@ -455,21 +459,26 @@ impl Root {
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
-            children.layers(&request, layer, &mut layers);
+            children.layers(&request, layer, &mut layers, &mut escaping);
         }
         // And those its children's editors opened, over them.
-        children.window_layers(&mut layers);
+        children.window_layers(&mut layers, &mut escaping);
         // Its overlays (the desktop's bars), over them, as be-host draws a view's overlays over
         // the windows it opens: a window carried over a bar passes under it.
         layers.extend(overlays);
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
-        children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
-        // What program windows draw past their place, their popups, over every window.
-        layers.extend(be_sdk_root::program_popup_layers());
-        // The editors that present fill the window in its place
-        // (`be_sdk_root::presented_layers`): what they cover is left out of the frame, so a presentation draws none of the workspace under it.
-        match be_sdk_root::presented_layers() {
+        children.anchored_layers(
+            &hosted.app,
+            Some(hosted.editor),
+            &mut layers,
+            &mut escaping,
+        );
+        // The popups of program windows, over every window.
+        layers.extend(escaping.popups);
+        // The editors that present fill the window in its place: what they cover is left out of
+        // the frame, so a presentation draws none of the workspace under it.
+        match escaping.presented {
             presented if presented.is_empty() => layers,
             presented => presented,
         }

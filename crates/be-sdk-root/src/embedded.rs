@@ -286,7 +286,7 @@ struct State {
     /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
     focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
     /// Its editors that present (`shell-message.present`), which the root shows over the whole
-    /// window (`Children::presented_layers`), and those it closed, whose word no longer counts.
+    /// window (`Escaping::presented`), and those it closed, whose word no longer counts.
     presenting: Presenting,
     /// The focus its root last told its host as its shell's (`Embedded::tell_focus`).
     focus_told: Option<be_sdk_api::shell_types::Focus>,
