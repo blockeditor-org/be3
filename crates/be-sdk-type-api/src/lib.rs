@@ -25,8 +25,8 @@ pub mod types {
     };
     pub use be_block_protocol::{Journal, JournalBase, JournalEntry, Participant, SessionState};
     pub use be_block_session::Resume;
-    pub use be_block_store::{ChunkRef, Hash, NodeRef, PartRef};
     use be_block_store::WrittenPart;
+    pub use be_block_store::{ChunkRef, Hash, NodeRef, PartRef};
     use be_wasm_schema::Schema;
 
     /// A participant of a block's session, numbered by the server.

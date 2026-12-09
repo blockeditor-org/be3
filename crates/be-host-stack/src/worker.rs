@@ -4710,16 +4710,15 @@ async fn apply(
                     .map(|kind| kind.blank),
             };
             if let Some(bytes) = bytes
-                && let Err(error) =
-                    publish_written(
-                        peer,
-                        replicas,
-                        shared,
-                        to,
-                        content_type,
-                        be_block_store::WrittenContent::whole(bytes),
-                    )
-                    .await
+                && let Err(error) = publish_written(
+                    peer,
+                    replicas,
+                    shared,
+                    to,
+                    content_type,
+                    be_block_store::WrittenContent::whole(bytes),
+                )
+                .await
             {
                 record(shared, error);
             }

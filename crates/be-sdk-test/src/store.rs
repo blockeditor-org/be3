@@ -475,10 +475,7 @@ impl Inner {
                             .write(
                                 SEALING,
                                 Uuid::nil(),
-                                be_block_store::written_parts(
-                                    &content.bytes,
-                                    &content.parts,
-                                ),
+                                be_block_store::written_parts(&content.bytes, &content.parts),
                             )
                             .ok()
                             .and_then(|manifest| self.vault.read(&manifest).ok()),

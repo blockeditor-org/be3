@@ -6536,11 +6536,11 @@ pub mod editor_app {
 
 pub use accessibility::DescribedAction;
 pub use app::ShellDialog;
+/// Content an editor hands the host in its written form (`blocks.create-block`, `write-content`).
+pub use be_block_store::WrittenContent;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
-/// Content an editor hands the host in its written form (`blocks.create-block`, `write-content`).
-pub use be_block_store::WrittenContent;
 pub use be_wasm_ops::access::AccessLevel;
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,

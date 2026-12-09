@@ -406,15 +406,6 @@ struct Written
   3 references
   4 derived
 
-struct WrittenNode
-  1 parts
-  2 references
-
-enum WrittenPart
-  1 Bytes
-  2 Node
-  3 Reused
-
 interface host
   1 part_writer.new
   2 part_writer.write

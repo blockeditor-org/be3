@@ -6,7 +6,9 @@ use crate::{Part, PartRef};
 
 /// One part of a written form, in pre-order: a part of its next this-many bytes, a node, or a
 /// saved part kept as it is, whose bytes the form leaves out (`be_block::Loads::FirstPart`).
-#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize,
+)]
 #[schema(unfrozen, closed)]
 pub enum WrittenPart {
     Bytes(u32),
@@ -16,13 +18,14 @@ pub enum WrittenPart {
 
 /// A node holding the next this-many parts, and the blocks it references
 /// itself (not its parts').
-#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize,
+)]
 #[schema(unfrozen)]
 pub struct WrittenNode {
     pub parts: u32,
     pub references: Vec<uuid::Uuid>,
 }
-
 
 /// `part` as a written form: the bytes of its new parts, and its shape in pre-order, a `Reused`
 /// part kept by its ref. None only for a part too long to describe.
@@ -33,11 +36,7 @@ pub fn written_shape(part: &Part<'_>) -> Option<(Vec<u8>, Vec<WrittenPart>)> {
     Some((bytes, shape))
 }
 
-fn shape_into(
-    part: &Part<'_>,
-    bytes: &mut Vec<u8>,
-    shape: &mut Vec<WrittenPart>,
-) -> Option<()> {
+fn shape_into(part: &Part<'_>, bytes: &mut Vec<u8>, shape: &mut Vec<WrittenPart>) -> Option<()> {
     match part {
         Part::Bytes(held) => {
             shape.push(WrittenPart::Bytes(u32::try_from(held.len()).ok()?));
@@ -96,13 +95,19 @@ fn take_part<'a>(
     }
 }
 
-
 /// Content in its written form, as an editor hands it to the host to make or write a block
 /// (`blocks.create-block`, `blocks.write-content`): the bytes of its new parts and its shape
 /// (`written_shape`). A part it reuses (a dropped file the host stored, say) travels by its ref
 /// alone; an empty shape saves the bytes as one part.
 #[derive(
-    Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema, serde::Serialize, serde::Deserialize,
+    Clone,
+    Debug,
+    Default,
+    Eq,
+    PartialEq,
+    be_wasm_schema::Schema,
+    serde::Serialize,
+    serde::Deserialize,
 )]
 #[schema(unfrozen)]
 pub struct WrittenContent {

@@ -16,12 +16,12 @@ pub use manifest::{
     encode_value,
 };
 pub use store::{FileStore, MemoryStore, ObjectStore};
-pub use written::{WrittenContent, WrittenNode, WrittenPart, written_parts, written_shape};
 #[cfg(feature = "vault")]
 pub use vault::{
     ContentKey, Keyring, Ledger, Noted, PartWriter, Pins, Unnamed, Vault, VaultStore, WeakUnnamed,
     Written, sealed_key,
 };
+pub use written::{WrittenContent, WrittenNode, WrittenPart, written_parts, written_shape};
 
 #[derive(Debug)]
 pub enum StoreError {
