@@ -66,7 +66,11 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     );
     assert_eq!(served.answer(kept), Err(refused()));
     let opened = stack::open_push(&mut served.connection, ReceivedPush::Sealed(vec![3; 120]));
-    assert_eq!(served.answer(opened), None, "a body it cannot unseal shows nothing");
+    assert_eq!(
+        served.answer(opened),
+        None,
+        "a body it cannot unseal shows nothing"
+    );
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
 }

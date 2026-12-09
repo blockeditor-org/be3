@@ -14,9 +14,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeadlessEditor,
     HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
-    OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames, SavingState, SecretCommand,
-    SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
-    StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
+    OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames, SavingState,
+    SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification,
+    StartConfig, StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;

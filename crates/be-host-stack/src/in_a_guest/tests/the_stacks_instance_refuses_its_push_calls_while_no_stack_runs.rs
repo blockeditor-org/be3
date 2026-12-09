@@ -41,7 +41,10 @@ fn the_stacks_instance_refuses_its_push_calls_while_no_stack_runs() {
     };
     let opened = stack::open_push(&mut served.connection, ReceivedPush::Opened(push.encode()));
     assert_eq!(served.answer(opened), None, "no stack runs to open it");
-    let opened = stack::open_push(&mut served.connection, ReceivedPush::Opened(b"not a push".to_vec()));
+    let opened = stack::open_push(
+        &mut served.connection,
+        ReceivedPush::Opened(b"not a push".to_vec()),
+    );
     assert_eq!(served.answer(opened), None, "a push too short to decode");
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
