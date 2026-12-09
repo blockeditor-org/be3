@@ -324,15 +324,13 @@ A thorough test may paint: the `thorough` part compares its paintings, and when 
 without it, verify names each accepted one as `kept` so crates/be-tool-verify does not delete it
 as unused. They are:
 
-- every `web_host_test` (buck/program/drive.bzl): `//crates/be-host:web-host-test`,
-  `//crates/be-host:push-web-host-test`, `//crates/be-host:own-memory-web-host-test`,
-  `//crates/be-host:shown-again-web-host-test` (about 79 CPU seconds) and
-  `//crates/be-host:grown-web-host-test` (about 44 CPU seconds and 1.5 GB), the
-  whole web page with every app in Chromium, drawn on
-  SwiftShader. In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
+- every `web_host_test` (buck/program/drive.bzl): be-host's `root-*-web-host-test` targets, the
+  whole web page under be-root with every app in Chromium, drawn on SwiftShader
+  (`:root-push-web-host-test` about 287 CPU seconds). In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
   when every test reran, and depends on be-host and every app (guides/performance.md, Keeping
   verify cheap). The `thorough` part also builds `//crates/be-host:web-dist` (the bundle
-  without its apps: be-host for wasi, the gpu shim, wasm-bindgen and the page), which recompiles
+  without its editing apps: be-host for wasi, the gpu shim, wasm-bindgen, the page, be-root and
+  the block stack's instance), which recompiles
   be-host and the crates under it for `wasi`: about 680 CPU seconds after an edit beneath them
   in December 2026.
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`

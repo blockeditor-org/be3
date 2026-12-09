@@ -109,9 +109,10 @@ page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and lin
 ## A root on the page
 
 The page runs be-root (`be3.root`) in place of be-host's own UI, as `--root` does natively
-(be-host's `src/root.rs`), when the bundle stages it, as `:web` does; `?root=APP` runs another
-staged root, and `?root=none`, or a bundle that stages no be-root (`:web-dist`, whose apps ship
-beside it), shows be-host's own UI. The root runs on the page, linked through app.js on a WASI of
+(be-host's `src/root.rs`), when the bundle stages it, as `:web` and `:web-dist` do (CI's, whose
+editing apps ship beside it); `?root=APP` runs another staged root, and `?root=none`, or a bundle
+that stages no be-root, shows be-host's own UI, until step 16 of
+plans/host_as_platform_adapter.md deletes it. The root runs on the page, linked through app.js on a WASI of
 its own, and draws its own surfaces on the page's gpu shim, one linked root a page
 (be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
 `#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
@@ -137,11 +138,12 @@ screens painted, placed where its layers show them (`beui_root_painting::compose
 the root's frames say its apps owe, but not an app's step in flight, which in its worker
 outlasts the page's frames while it animates: what an app shows for a click settles after the
 click does, so a script waits for its target and settles before pressing it, or a press on a
-view still moving into place lands beside it. `web_host_test` signs in on be-host's own UI
-(`?root=none`) and, for a target with `root`, opens the page again under that root (be-root by
-the page's default); `//crates/be-host:root-web-host-test` runs be-root, and the
-`root-*-web-host-test` targets run other scripts under it (`test.root`). A target with no `root`
-tests be-host's own UI.
+view still moving into place lands beside it. `web_host_test` signs in under
+the root its target names (`root`, be-root by default, the page's own default), whose block
+stack's instance signs in through the portal: `//crates/be-host:root-web-host-test` runs be-root,
+and the `root-*-web-host-test` targets run other scripts under it (`test.root`). An account's
+`close()` closes its page and waits until be-server logs that its connection ended ("a connection
+ended", naming the account), as a closed tab does not tell the server at once.
 
 ## Files and offline
 
@@ -239,7 +241,7 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     of another organization first opens that organization, unless changes are unsaved; the host
     holds it until the organizations, the graph or the unsaved changes change, and drops it
     after 30 s. A worker killed before a loading page says it is ready (30 s) loses a press.
-  - *Tests.* `//crates/be-host:push-web-host-test` runs the whole page (`web_host_test`, below):
+  - *Tests.* `//crates/be-host:root-push-web-host-test` runs the whole page (`web_host_test`, below):
     Ada writes in a chat Dev shared while Dev's tab is closed, be-server pushes it to Dev's
     endpoint, and Dev's worker shows it named, once, or "New message" without a tab or the key;
     signing out forgets the endpoint. `//crates/be-host:push-web-test` runs the real `sw.js` and

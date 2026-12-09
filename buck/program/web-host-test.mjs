@@ -4,16 +4,16 @@
 //   node web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE [--root=APP] TEST.mjs
 //
 // It starts be-server and Caddy in front of the bundle in a directory of its own, as web-dev.sh
-// does, opens the page in Chromium with `?dev-workspace&root=none&automation`, the host's own UI,
-// signs in as dev@localhost through the portal (web-sign-in.mjs), waits for the workspace (with
-// --root, under the staged root in place of the host's own UI, whose block stack's instance
-// signs in: on no `root` at all for be-root, the page's default, else on `?root=APP`), and calls TEST.mjs's default export
-// with a `test` object, which is Dev's account (below) with:
+// does, opens the page in Chromium with `?dev-workspace&automation` under the staged root --root
+// names (be-root, the page's default, unless it names another, `?root=APP`), whose block
+// stack's instance signs in as dev@localhost through the portal (web-sign-in.mjs), waits for the
+// workspace, and calls TEST.mjs's default export with a `test` object, which is Dev's account
+// (below) with:
 //
 //   await test.account(name)   another account, `name` (its address is name@localhost), signed
 //                               in on a page of its own browser context, so of its own storage
 //   test.serverLog             the server's log file
-//   test.root                  the staged root in place of the host's own UI (--root), if any
+//   test.root                  the staged root the page runs (--root, be3.root by default)
 //   await test.endpoints()      the push endpoints the server holds, [{ account, address }]
 //   await test.until(check, what)   check()'s first truthy answer, asked again until one comes:
 //                               for state nothing announces, such as the server's database
@@ -24,11 +24,11 @@
 //   await drive(...words)      a drive command the host answers in the page, as web-drive.mjs
 //                               sends it; it throws what the host says when it fails, and
 //                               `paint FILE …` answers the painting's bytes, writing no file
+//   await close()              closes its page, and waits until the server saw its connection end
 //   await openPage(query)      opens the host on a new page of the context (after the test
 //                               closed `page`, say), with `query` before `automation` in its
-//                               address (by default the root --root names, else `root=none`),
-//                               and
-//                               waits for its workspace
+//                               address (by default the root --root names), and waits for its
+//                               workspace
 //   await deliverPush(data)    has the context's service worker take a push whose payload is
 //                               data (bytes or text), as a push service would deliver it, and
 //                               resolves once the worker has handled it, with a tab or without
@@ -61,6 +61,7 @@ import { launch } from "./browser.mjs";
 import { signIn } from "./web-sign-in.mjs";
 
 const TIMEOUT = 120;
+const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
 // The page's size. SwiftShader draws every pixel on the CPU, and the build server is short of CPU: at 1280×800
 // these tests took a third more CPU than at this size, which is still the desktop layout.
 const VIEWPORT = { width: 960, height: 600 };
@@ -69,11 +70,10 @@ const bundle = resolve(option("bundle"));
 const server = resolve(option("server"));
 let caddy = resolve(option("caddy"));
 const caddyfile = resolve(option("caddyfile"));
-// The staged root that shows each account's page in place of the host's own UI, once signed in.
-const root = option("root");
-// What a page's address says of the root: nothing for be-root, which the page runs by default,
-// and `root=none` for the host's own UI.
-const rootQuery = root === undefined ? "root=none" : root === "be3.root" ? undefined : `root=${root}`;
+// The staged root each account's page runs.
+const root = option("root") ?? "be3.root";
+// What a page's address says of the root: nothing for be-root, which the page runs by default.
+const rootQuery = root === "be3.root" ? undefined : `root=${root}`;
 const script = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
 if (!bundle || !server || !caddy || !caddyfile || !script) {
     console.error("usage: web-host-test.mjs --bundle=DIR --server=BIN --caddy=DIR --caddyfile=FILE [--root=APP] TEST.mjs");
@@ -116,8 +116,9 @@ async function until(check, what, seconds = TIMEOUT) {
     }
 }
 
-// A queue of values, each taken once by `next()`.
-function queue() {
+// A queue of values, each taken once by `next()`, which fails naming `what` once TIMEOUT passes
+// with none.
+function queue(what) {
     const held = [];
     const waiting = [];
     return {
@@ -127,7 +128,18 @@ function queue() {
             else held.push(value);
         },
         next() {
-            return held.length ? Promise.resolve(held.shift()) : new Promise((resolve) => waiting.push(resolve));
+            if (held.length) return Promise.resolve(held.shift());
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    waiting.splice(waiting.indexOf(taker), 1);
+                    reject(new Error(`no ${what} came within ${TIMEOUT} seconds`));
+                }, TIMEOUT * 1000);
+                const taker = (value) => {
+                    clearTimeout(timer);
+                    resolve(value);
+                };
+                waiting.push(taker);
+            });
         },
     };
 }
@@ -168,7 +180,7 @@ function decryptPush(body) {
 
 const endpoints = new Map();
 function endpointQueue(path) {
-    if (!endpoints.has(path)) endpoints.set(path, queue());
+    if (!endpoints.has(path)) endpoints.set(path, queue(`push to ${path}`));
     return endpoints.get(path);
 }
 const pushServer = createHttpServer((request, response) => {
@@ -376,6 +388,28 @@ try {
             await opened.page.goto(`${origin}/?${query ? `${query}&` : ""}automation`);
             await ready();
         };
+        // Closes its page and waits until the server has seen the page's connection end (be-server
+        // logs it, naming the account): only then is the account no longer connected, for whom a
+        // push is sent, which a closed tab does not tell the server at once.
+        opened.close = async () => {
+            const database = new DatabaseSync(join(serverData, "metadata.sqlite"), { readOnly: true });
+            const id = (() => {
+                try {
+                    return database.prepare("SELECT id FROM accounts WHERE email = ?").get(email)?.id;
+                } finally {
+                    database.close();
+                }
+            })();
+            const ended = async () =>
+                (await readFile(serverLog, "utf8"))
+                    // Its fields are coloured: `account=` is split by escapes.
+                    .replace(/\x1b\[[0-9;]*m/g, "")
+                    .split("\n")
+                    .filter((line) => line.includes("a connection ended") && line.includes(`account=${id}`)).length;
+            const before = await ended();
+            await opened.page.close();
+            await until(async () => (await ended()) > before, `the server seeing ${name}'s page's connection end`);
+        };
         opened.deliverPush = async (data) => {
             if (!worker) throw new Error(`${name}: no service worker is registered`);
             const bytes = typeof data === "string" ? data : Array.from(data);
@@ -391,16 +425,14 @@ try {
         const invite = execFileSync(server, ["invite-code", "create", "--data-dir", serverData], {
             encoding: "utf8",
         }).trim();
-        // Under a root the block stack is its instance's, which keeps its own accounts: the page
-        // signs in there, through the root.
-        const signing = root === undefined ? "root=none" : rootQuery;
-        await opened.page.goto(`${origin}/?dev-workspace&${signing ? `${signing}&` : ""}automation`);
+        // The block stack is the root's instance's, which keeps its own accounts: the page signs
+        // in there, through the root.
+        await opened.page.goto(`${origin}/?dev-workspace&${rootQuery ? `${rootQuery}&` : ""}automation`);
         await signIn(opened.page, serverLog, invite, TIMEOUT, { name, email });
         await ready();
         return opened;
     };
 
-    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
     const test = await account({ name: "Dev", email: "dev@localhost" });
     Object.assign(test, {
         account: (name) => account({ name, email: `${name.toLowerCase()}@localhost` }),

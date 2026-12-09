@@ -134,16 +134,17 @@ web_files = glob(["web/*.js"]) + ["//crates/be-tool-local:host-index"] + ["//buc
     ]
 ]
 
-# What CI publishes: the bundle without the apps, which :apps builds once
-# for every platform, and with an index of none, since a bundle whose
-# apps.json cannot be fetched is an error where one with no apps is not.
+# What CI publishes: the bundle with be-root and the block stack's instance, which the page
+# runs, and without the editing apps, which :apps builds once for every platform, beside it.
 program(
     name = "web-dist",
+    app_types = ["//{}:types".format(package) for package in roots],
     bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
+    data = ["//{}:data".format(package) for package in roots],
     files = web_files,
     index = True,
-    manifests = [],
-    modules = [],
+    manifests = ["//{}:manifest".format(package) for package in roots],
+    modules = ["//{}:module".format(package) for package in roots],
     wasm_bindgen = "//buck/cargo:wasm-bindgen",
 )
 
@@ -302,46 +303,6 @@ page_test(
     },
 )
 
-# The whole web page in Chromium: the :web bundle served by Caddy in front of be-server,
-# signed in as web-dev is (buck/program/web-host-test.mjs).
-web_host_test(
-    name = "web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/a_child_placed_in_a_popover_shows_above_it.mjs",
-)
-
-# Two pages share a chat with no memory shared between a page and its host's worker, and the
-# page makes no file call (decisions/the_web_page_never_waits.md).
-web_host_test(
-    name = "own-memory-web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs",
-)
-
-# A tab shown again shows its views' last frames until their app draws them anew, as natively;
-# then the idle page runs no frames.
-web_host_test(
-    name = "shown-again-web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/a_tab_shown_again_shows_its_last_frame_before_its_app_answers.mjs",
-)
-
-# The first frame after the page grows shows the workspace's backdrop beyond its last frame,
-# which its app's worker has not yet drawn at the new size.
-web_host_test(
-    name = "grown-web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/a_grown_page_shows_the_workspaces_backdrop_beyond_its_last_frame.mjs",
-)
-
 # The root built on be-sdk-root spawns the block stack's instance on the page (`?root=be3.root-testing`):
 # its worker is granted the network, timers, its own directory and the sandbox, which spawns its
 # type modules from that worker, and the root adds a local account through it.
@@ -418,10 +379,13 @@ web_host_test(
     test = "web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs",
 )
 
+# A push the server sends shows who wrote what where, once, and signing out forgets the browser's
+# endpoint, through the root and its block stack's instance (`root::push`).
 web_host_test(
-    name = "push-web-host-test",
+    name = "root-push-web-host-test",
     bundle = ":web",
     caddyfile = ":Caddyfile",
+    root = "be3.root",
     server = "//crates/be-server-bin:bin",
     test = "web-test/a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs",
 )

@@ -107,7 +107,7 @@ An agent shows a visual change with a painting (guides/testing_a_gui.md).
 | `./scripts/buck test //crates/be-lib-geometry:test` | one crate's tests through buck2 test, which prints only a failing test's output (`./scripts/test` runs the same and prints every test's); `build //crates/be-lib-geometry:test[run]` is the action verify runs, and `build //crates/be-lib-geometry:fix` the crate's autofixes |
 | `./scripts/buck build //crates/be-host:native-dist --out DIR` | a platform's release of the host; `//crates/be-server-bin:dist` is the server's |
 | `./scripts/buck build //crates/be-host:apps --out DIR` | the apps alone, shared by every platform |
-| `./scripts/buck build //crates/be-host:web --out DIR` | the web bundle with every app (`:web-dist` without) |
+| `./scripts/buck build //crates/be-host:web --out DIR` | the web bundle with every app (`:web-dist` with only be-root and the block stack's instance) |
 | `./scripts/buck run //crates/be-host:web` | the web bundle and `be-server`, on http://127.0.0.1:8080 |
 | `./scripts/buck run //crates/be-host:android -- --install` | the APK, signed with this machine's key, installed and started (`build :android-dist` is the build helper's unsigned template, which it signs with CI's key) |
 | `./scripts/buck run //crates/beui-demo:native` | beui's demo in a window; `:web` in a browser drawn with wgpu (http://127.0.0.1:8070), `:web-html` on the HTML core (http://127.0.0.1:8075) |
