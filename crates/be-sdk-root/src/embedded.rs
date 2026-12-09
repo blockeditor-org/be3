@@ -44,7 +44,7 @@ use be_sdk_api::accessibility::Color;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::DragStart;
-use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
     calls::{AppCall, Heard, Outbound},
@@ -838,6 +838,21 @@ impl Embedded {
     /// asks to leave the frame it takes.
     pub fn take_told(&self) -> Vec<(EditorInstanceId, ShellMessage)> {
         std::mem::take(&mut self.state.borrow_mut().told)
+    }
+
+    /// The creations its editors committed (`commit-child`) since the last call, in order, taken
+    /// from what they told (`take_told`) ahead of the rest.
+    pub fn take_commits(&self) -> Vec<(EditorInstanceId, ChildCreation)> {
+        let mut state = self.state.borrow_mut();
+        let mut commits = Vec::new();
+        state.told.retain(|(editor, message)| match message {
+            ShellMessage::CommitChild(creation) => {
+                commits.push((*editor, creation.clone()));
+                false
+            }
+            _ => true,
+        });
+        commits
     }
 
     /// The room its screen `screen`, asked for to fit its content (`screen-request.fit`), used,
@@ -2535,7 +2550,9 @@ impl State {
                 // Escape itself or shows as a card), which its host words that status from, the
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it, and a close of a child, which its host acts on for a
-                // program window (`shown-child.window`). And what it copied, which its host
+                // program window (`shown-child.window`). What an artifact's exporter, a headless
+                // editor the root runs, says it makes or why making it failed, which its host
+                // tells the editors watching the artifact. And what it copied, which its host
                 // puts on the clipboard as be-host's own shell does.
                 ShellMessage::CloseChild(_)
                 | ShellMessage::Copy(_)
@@ -2543,7 +2560,9 @@ impl State {
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
                 | ShellMessage::ShowCard(_)
-                | ShellMessage::ArtifactEdited(_) => {
+                | ShellMessage::ArtifactEdited(_)
+                | ShellMessage::ArtifactDescribed(_)
+                | ShellMessage::ArtifactFailed(_) => {
                     if let ShellMessage::HandlesDismiss(handles) = message {
                         match handles {
                             true => self.dismissing.insert(instance),

@@ -250,9 +250,6 @@ Each step lands on its own.
    moves its part of `serving.rs` into be-host-blocks, which be-host's serving and the
    instance's `StackEditors` both call (as be-host-blocks' `child_status`, `dialogs` and `creations` are), and is done when
    the root's host tests it reaches pass with the variable set:
-   - Artifacts: an artifact's editor shows its state Loading… (`be_root_shows_an_artifacts_settings`
-     with the variable set): its states (`set_artifact_states`) or its exporter, a headless
-     editor the root runs (`be3:stack`'s `headless`), do not reach it.
    - Thumbnails and previews' pictures: `serve_thumbnails`, `offer_pictures`.
    - Program windows: `window_child_status`, `windows_restated`, `close_window`.
 

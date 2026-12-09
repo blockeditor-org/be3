@@ -191,8 +191,9 @@ impl Placed {
 }
 
 /// What an editor the root embeds told the shell (`tell-shell`), relayed to `forwarded`: the
-/// block the shell says has the focus is the host's, whether a block's editor presents and what
-/// any editor copied go on, and a dialog's placer hears the rest, which its status says. For a
+/// block the shell says has the focus is the host's, whether a block's editor presents, what
+/// any editor copied, and what an artifact's exporter (a headless editor) says it makes or why
+/// making it failed go on, and a dialog's placer hears the rest, which its status says. For a
 /// dialog that told its placer more, answers what it committed (`commit-child`), if anything,
 /// so the host makes a creation's block or applies an artifact's settings; none otherwise.
 pub fn relay_shell_tell<H: ServingHost + Default>(
@@ -205,7 +206,15 @@ pub fn relay_shell_tell<H: ServingHost + Default>(
     forwarded.shell_focus(editor, &messages);
     let for_any_editor: Vec<ShellMessage> = messages
         .iter()
-        .filter(|message| matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_)))
+        .filter(|message| {
+            matches!(
+                message,
+                ShellMessage::Present(_)
+                    | ShellMessage::Copy(_)
+                    | ShellMessage::ArtifactDescribed(_)
+                    | ShellMessage::ArtifactFailed(_)
+            )
+        })
         .cloned()
         .collect();
     if !for_any_editor.is_empty() {
