@@ -511,6 +511,15 @@ impl HostTest {
         self.run(&["type", text])
     }
 
+    /// How many bytes each guest of a host in process sent so far, by name: what crosses from
+    /// the apps and the block stack to the host as the test does something.
+    pub fn sent(&self) -> std::collections::BTreeMap<String, u64> {
+        match self.driven() {
+            Host::InProcess(host) => host.sent(),
+            Host::Process(_) => self.fail("only a host in process counts what its guests send"),
+        }
+    }
+
     pub fn key(&mut self, chord: &str) -> String {
         self.run(&["key", chord])
     }

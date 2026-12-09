@@ -147,8 +147,8 @@ pub trait Gate: Send + Sync {
     /// On its thread: waits until the step it is about to run may run.
     fn enter(&self);
     /// On its thread: the step ran and what it produced was sent, which started calls of
-    /// `started`, in order.
-    fn left(&self, started: &[be_wasm_ops::MethodId]);
+    /// `started`, in order, in frames of `sent` bytes in all.
+    fn left(&self, started: &[be_wasm_ops::MethodId], sent: usize);
     /// On the spawner's side: whether what one more step produced may be taken now.
     fn take(&self) -> bool;
     /// As `take`, waiting up to `timeout` for a release.
@@ -363,7 +363,7 @@ pub fn spawn<R: Runnable + 'static>(
                 failing();
                 // The step it panicked in ended with the failure sent.
                 if let Some(gate) = &closing {
-                    gate.left(&[]);
+                    gate.left(&[], 0);
                 }
             }
             if let Some(gate) = closing {
@@ -412,6 +412,13 @@ fn run<R: Runnable>(
     };
     let report = |event: Event<R::Presented>, woken: bool| {
         let quiet = event.quiet(woken);
+        // Under a pacer, the bytes the step sent, which a test counts.
+        let bytes: usize = match (&gate, &event) {
+            (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
+                produced.outbound.iter().map(Vec::len).sum()
+            }
+            _ => 0,
+        };
         // Under a pacer, the calls the step started, which it may hold back by method.
         let started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
             (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
@@ -428,7 +435,7 @@ fn run<R: Runnable>(
         };
         let sent = reports.send(event).is_ok();
         if let Some(gate) = &gate {
-            gate.left(&started);
+            gate.left(&started, bytes);
         }
         crate::bell::ring();
         // Under a pacer, the pacer wakes the spawner as it releases what the step produced, at
