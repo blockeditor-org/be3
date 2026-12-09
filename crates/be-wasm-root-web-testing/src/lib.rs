@@ -383,7 +383,6 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
 ) -> Result<String, JsValue> {
     use be_lib_ui_types::input::{Input, Keystroke, PointerButton, Timed, encode};
     use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
-    use be_sdk_api::shell_types::ShellMessage;
     let root = Rc::clone(&linked.root);
     let done = linked.frame(PATIENT).await??;
     let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
@@ -443,18 +442,13 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
         check(root.take_pastes().is_empty(), || {
             "the root read the clipboard for a key its page delivers the paste of".to_owned()
         })?;
+        // What the triangle copied the stack's instance puts on the clipboard through the root.
         copied = root
-            .take_shell_tells()
+            .take_copies()
             .into_iter()
-            .filter_map(|(_, _, told)| be_wasm_ops::decode::<Vec<ShellMessage>>(&told))
             .flatten()
-            .find_map(|message| match message {
-                ShellMessage::Copy(offer) => offer
-                    .items
-                    .into_iter()
-                    .find_map(|item| String::from_utf8(item.body?.data).ok()),
-                _ => None,
-            });
+            .filter_map(|item| be_wasm_ops::decode::<ClipItem>(&item))
+            .find_map(|item| item.as_text());
         if copied.is_some() {
             break;
         }

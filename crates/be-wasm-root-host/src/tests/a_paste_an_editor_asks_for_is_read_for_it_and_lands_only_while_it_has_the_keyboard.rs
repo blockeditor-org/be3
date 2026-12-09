@@ -1,24 +1,18 @@
 use be_lib_geometry::pos2;
 use be_lib_ui_types::input::{ImeEvent, Input};
 use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
-use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_root_testing::{ORIGIN, SCREEN_SIZE};
 
 use super::*;
 
-/// The text the triangle copied back since last asked: what a paste brought it.
+/// The text the triangle copied back since last asked: what a paste brought it, which the
+/// stack's instance puts on the clipboard through the root (`host.copy`).
 fn copied_back(root: &mut Root) -> Option<String> {
-    root.take_shell_tells()
+    root.take_copies()
         .into_iter()
-        .filter_map(|(_, _, messages)| be_wasm_ops::decode::<Vec<ShellMessage>>(&messages))
         .flatten()
-        .find_map(|message| match message {
-            ShellMessage::Copy(offer) => offer.items.into_iter().find_map(|item| {
-                let body = item.body?;
-                String::from_utf8(body.data).ok()
-            }),
-            _ => None,
-        })
+        .filter_map(|item| be_wasm_ops::decode::<ClipItem>(&item))
+        .find_map(|item| item.as_text())
 }
 
 /// Has the triangle, which has the keyboard, ask for a paste with P: the root reads the

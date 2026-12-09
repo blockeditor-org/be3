@@ -216,6 +216,11 @@ Each fails a whole `./scripts/verify` when it flakes.
   December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
   or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
   200 runs.
+- **`an_edit_made_offline_is_lacking_until_the_drain_publishes_it`** (crates/be-host-stack). It
+  failed a verify in December 2026 at line 43, `count_of(block)` being `Some(2)` where `Some(5)` was
+  expected right after the editor's mirror stopped lacking: it seems to read the server's count
+  before the server applied what the drain sent. Done when: it waits on the server having
+  applied the drain, and passes 200 runs.
 - **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
   (crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
   painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
@@ -365,8 +370,9 @@ stack's `editor-asks`):
   `placing::closed_by`. Done when: one rule, or with step 16.
 - No host test closes through drive with a root running and something unsaved. Done when: one
   answers the root's discard question and sees be-host exit.
-- `Root::stop_instance` is only used by a test: an end-to-end test of `relay_broken` needs the
-  testing root to have the host open an editor. Done when: such a fixture, and `stop_instance` gone.
+- `Root::stop_instance` is only used by a test: the host opens no editor in the root's apps since
+  the stack's instance does (`relay_broken` went with `host.forwarded`). Done when: it and its
+  test are gone, or something of the host's stops an instance again.
 
 ## 67. Rounds
 
