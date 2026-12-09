@@ -64,7 +64,9 @@ impl OwnStack {
 
 /// What drive reads of the block stack the root reaches, which on the page is be-host's own.
 impl RootShell {
-    pub(super) fn stack_busy(&self) -> Vec<String> {
+    /// Why the stack keeps a driver waiting, all its own: none of it waits behind the server as
+    /// `stack_on_server` says.
+    pub(super) fn stack_busy(&self) -> (Vec<String>, Vec<String>) {
         let mut busy = self.core.busy(self.hurried);
         let editors = &self.own_stack.editors;
         if editors
@@ -83,7 +85,11 @@ impl RootShell {
         if self.core.root_session_pending {
             busy.push("the session's block is not listed yet".to_owned());
         }
-        busy
+        (busy, Vec::new())
+    }
+
+    pub(super) fn stack_on_server(&self) -> bool {
+        false
     }
 
     pub(super) fn stack_out_of_step(&self) -> Vec<String> {

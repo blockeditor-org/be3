@@ -2054,6 +2054,39 @@ pub fn busy(hurried: bool) -> Vec<String> {
     reasons
 }
 
+/// Whether everything the block store is busy with (`busy`) waits behind its server: a request
+/// the server has yet to answer, with the commands queued and the graph loading behind it, and
+/// no work of its own (a type module, the journal, an upload, the search, a task yet to start).
+/// Only the server's answer, or the connection being declared lost on the clock, moves it on,
+/// so a stopped clock's `pause` moves past it (guides/running/drive.md, The clock).
+pub fn busy_on_server(hurried: bool) -> bool {
+    let Some((own, shared)) = with_stack(|stack| {
+        let view = stack.view();
+        let own = view.uploading > 0
+            || !view.typing.is_empty()
+            || view.undurable > 0
+            || (hurried && view.owing > 0)
+            || view.search_busy.is_some()
+            || !view.asking.is_empty();
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
+        let shared = Some(Arc::clone(&stack.shared));
+        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
+        let shared: Option<Arc<Mutex<Shared>>> = None;
+        (own, shared)
+    }) else {
+        return false;
+    };
+    let Some(shared) = shared.filter(|_| !own) else {
+        return false;
+    };
+    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.starting.load(Ordering::Acquire) == 0
+        && held
+            .connection
+            .as_ref()
+            .is_some_and(|connection| !connection.awaited_requests().is_empty())
+}
+
 /// The requests to the server the block client awaits answers to, each a reason to be busy
 /// until it is answered or its connection is declared lost (`Connection::awaited_requests`), and
 /// the worker's tasks that have yet to run and make theirs (`Shared::starting`).
