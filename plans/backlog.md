@@ -233,6 +233,13 @@ plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds
   (crates/be-host-stack). It hung a verify in December 2026 (1 s of CPU in 20 minutes, waiting)
   and passed in 1.8 s alone. Done when: what it waits on is found and made certain, and the test
   passes 200 runs.
+- **`a_deleted_database_row_is_no_longer_found`** (crates/be-host-stack). It failed a verify in
+  December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
+  or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
+  200 runs.
+- **`a_block_added_to_my_files_from_a_slow_server_stays_in_it`** (crates/be-host-tests). It
+  timed out in a full host run in December 2026 waiting for an edit to be numbered, and passed
+  on a rerun. Done when: it passes 100 stressed runs, or runs on the test host.
 
 ## 61. Ops, awaited and standing
 
