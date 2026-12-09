@@ -77,7 +77,11 @@ pub fn dismissed_by_press(layers: &[Hung], pos: Pos2) -> Vec<ViewId> {
 /// layout that placed them (`laid`, the space then with the raster it was laid out at), as a
 /// scroll or a pan of the view moves them before the app lays them out again. With no earlier
 /// space, `now` at `raster`.
-pub fn anchor_shift(now: AnchorSpace, laid: Option<(AnchorSpace, f32)>, raster: f32) -> (Vec2, f32) {
+pub fn anchor_shift(
+    now: AnchorSpace,
+    laid: Option<(AnchorSpace, f32)>,
+    raster: f32,
+) -> (Vec2, f32) {
     let (laid, raster) = laid.unwrap_or((now, raster));
     let shift = now.to_host.origin - laid.to_host.origin;
     let scale = laid.to_host.scale.x;

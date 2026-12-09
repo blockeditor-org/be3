@@ -22,7 +22,9 @@ fn a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it() {
     host.gone("#infinite-canvas.menu.canvas.add");
     host.run(&["settle"]);
     assert!(
-        !host.tree().contains("TextInput \"New checklist item\" focused"),
+        !host
+            .tree()
+            .contains("TextInput \"New checklist item\" focused"),
         "the press that closed the menu reached nothing under it"
     );
     host.click("#checklist.draft");

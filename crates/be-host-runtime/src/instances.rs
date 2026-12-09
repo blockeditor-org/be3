@@ -244,11 +244,8 @@ impl Screen {
         self.request.anchor_space?;
         let now = self.fresh_space.or(self.request.anchor_space)?;
         let laid = self.spaces.at(self.serial).copied().flatten();
-        let (shift, pixels_per_point) = be_sdk_app_host::anchored::anchor_shift(
-            now,
-            laid,
-            self.request.metrics.raster,
-        );
+        let (shift, pixels_per_point) =
+            be_sdk_app_host::anchored::anchor_shift(now, laid, self.request.metrics.raster);
         Some((now, shift, pixels_per_point))
     }
 

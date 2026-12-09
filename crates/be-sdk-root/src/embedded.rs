@@ -1237,11 +1237,10 @@ impl Embedded {
                 // Within the bounds of the view it hangs from, as that view's space says, and
                 // moved as far as that space moved since the layout that placed it.
                 let owner = hung_from(painted, &hanging.placement);
-                let asked = state
-                    .run
-                    .screens
-                    .iter()
-                    .find(|request| (request.instance, request.view) == (painted.instance, owner));
+                let asked =
+                    state.run.screens.iter().find(|request| {
+                        (request.instance, request.view) == (painted.instance, owner)
+                    });
                 let bounds = asked
                     .and_then(|request| request.anchor_space)
                     .map(|space| space.bounds);
@@ -1256,7 +1255,9 @@ impl Embedded {
                             .flatten();
                         Some(anchored::anchor_shift(now, laid, request.metrics.raster).0)
                     })
-                    .map_or(Vec2::ZERO, |shift| anchored::shifted(&hanging.placement, shift));
+                    .map_or(Vec2::ZERO, |shift| {
+                        anchored::shifted(&hanging.placement, shift)
+                    });
                 let mut placement = hanging.placement.clone();
                 placement.rect = placement.rect.translate(shift);
                 placement.trigger = placement.trigger.map(|rect| rect.translate(shift));

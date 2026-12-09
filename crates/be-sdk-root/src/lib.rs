@@ -506,7 +506,9 @@ impl Embedding {
             };
             let raw = event.input.clone();
             let mut delivered = self.windows.route(window, vec![event]);
-            delivered.retain(|delivery| !(points(&delivery.input) && blocked.contains(&delivery.target)));
+            delivered.retain(|delivery| {
+                !(points(&delivery.input) && blocked.contains(&delivery.target))
+            });
             let delivered = self.hand_intercepted(window, delivered, modifiers);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).

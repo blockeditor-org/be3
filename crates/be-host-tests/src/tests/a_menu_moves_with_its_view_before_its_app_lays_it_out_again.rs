@@ -34,7 +34,10 @@ fn a_menu_moves_with_its_view_before_its_app_lays_it_out_again() {
     let (_, draft_after, _, _) = host.place("#checklist.draft");
     let (_, menu_after, _, _) = first_item(&mut host);
     let moved = draft_after - draft_before;
-    assert!(moved.abs() > 20.0, "the canvas panned the checklist: {moved}");
+    assert!(
+        moved.abs() > 20.0,
+        "the canvas panned the checklist: {moved}"
+    );
     assert!(
         (menu_after - menu_before - moved).abs() < 1.0,
         "the menu moved with it, {} for {moved}",
