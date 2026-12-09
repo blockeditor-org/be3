@@ -186,6 +186,9 @@ impl Content {
 pub struct Status {
     pub running: bool,
     pub connected: bool,
+    /// The server refused the account's token as the stack connected: its sign-in ended
+    /// (`Seen::signed_out`).
+    pub signed_out: bool,
     pub connecting: bool,
     pub blocks: usize,
     pub wakes: u64,
@@ -1946,6 +1949,7 @@ pub fn status() -> Status {
     Status {
         running: true,
         connected: shared.connected,
+        signed_out: shared.signed_out,
         connecting: !shared.connected && !shared.reached,
         blocks: shared.blocks.len(),
         wakes: shared.wakes,
@@ -1965,6 +1969,12 @@ pub fn status() -> Status {
             .len(),
         local: shared.local,
     }
+}
+
+/// The unsent edits as the stack holds them, whose part is the same (`Part::same`) until they
+/// change: a caller rebuilds what it shows of them (`unsent`) only then.
+pub fn unsent_part() -> Option<Part<Vec<be_block_client::UnsentBlock>>> {
+    with_seen(|shared| shared.unsent.clone())
 }
 
 /// The block a person knows `unsent`'s edits by: the block it belongs to when its parent holds
@@ -3486,6 +3496,19 @@ pub fn export(block: Uuid, reply: impl FnOnce(Exported) + Send + 'static) {
     send(Command::Export {
         block,
         reply: replies::expect(reply),
+    });
+}
+
+/// Reads a file stored for an editor (a file picked to import, `store_dropped`), whole, by its
+/// part as `stored` names it (be-sdk-api's `StoredFile`): `reply` hears its bytes.
+pub fn read_stored(stored: &[u8], reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
+    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
+    else {
+        return reply(Err("the stored file names no part".to_owned()));
+    };
+    send(Command::ReadStored {
+        part,
+        reply: replies::expect_or(reply, || Err(replies::NO_STACK.to_owned())),
     });
 }
 

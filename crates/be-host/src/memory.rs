@@ -14,7 +14,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use be_host_base::performance::PerformanceRow;
 
-
 /// be-host's memory at one moment, or the peak of each through a minute, in bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MemoryUsage {

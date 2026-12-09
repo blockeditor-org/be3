@@ -80,18 +80,17 @@ pub(super) enum MenuShape {
         wants: Callback<Vec2>,
         done: Callback<()>,
     },
-    /// A sheet it draws itself over its place, rising from the bottom, as be-host's own does on
-    /// a phone: a pick, Escape or a swipe down goes to `done`.
+    /// A sheet it draws itself over its place, rising from the bottom, as on a phone: a pick,
+    /// Escape or a swipe down goes to `done`.
     Sheet { done: Callback<()> },
 }
 
-/// The root's menu, as be-host's own organization menu shows it: how its changes sync; its
-/// unsent edits while there are some; why the escrow key is not trusted yet, while it is not;
-/// the blocks it keeps hosting, each to stop; contacts and opening a share link; inviting a
-/// member to a company's organization, and its members and invitations for an administrator;
-/// agents, sessions, switching organization or account, and a new recovery phrase; About, and
-/// Close be-host where the host can close; every host panel, and the host's inspector. Each row
-/// has be-host's test id.
+/// The root's menu, the organization's: how its changes sync; its unsent edits while there are
+/// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
+/// to stop; contacts and opening a share link; inviting a member to a company's organization, and
+/// its members and invitations for an administrator; agents, sessions, switching organization or
+/// account, and a new recovery phrase; About, and Close be-host where the host can close; every
+/// host panel, and the host's inspector. Each row has be-host's test id.
 #[component]
 pub(super) fn HostMenu(
     core: Signal<RootView>,
@@ -338,10 +337,9 @@ pub(super) fn HostMenu(
             />
         },
         MenuShape::Rows { wants, done } => {
-            // The popover starts at a size of its own and grows to what the rows want, which
-            // they measure against what that start gave them: that plus what their scroll holds
-            // beyond its viewport, as be-host's own menu panel reports it. Only a window too
-            // short for them scrolls, in the menu's own scroll.
+            // The popover starts at a size of its own and grows to what the rows want, which they
+            // measure against what that start gave them: that plus what their scroll holds beyond
+            // its viewport. Only a window too short for them scrolls, in the menu's own scroll.
             let scrolled = create_signal(ScrollPosition::ZERO);
             let rows = view! {
                 <MenuRows active=true items on_scroll={move |position| scrolled.set(position)} />

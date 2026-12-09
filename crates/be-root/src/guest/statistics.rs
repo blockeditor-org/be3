@@ -54,10 +54,10 @@ pub(super) fn StatisticsPanel(
     }
 }
 
-/// The host's memory over time, as be-host's own panel graphs it: resident, anonymous,
-/// shared and wasm memory a point a minute, each line in its own colour role, against a top of
-/// the peak resident size rounded up to 64 MiB, a gap of more than two minutes breaking a line,
-/// each line's name below it in its colour. Nothing shows until a minute is measured.
+/// The host's memory over time: resident, anonymous, shared and wasm memory a point a minute, each
+/// line in its own colour role, against a top of the peak resident size rounded up to 64 MiB, a gap
+/// of more than two minutes breaking a line, each line's name below it in its colour. Nothing shows
+/// until a minute is measured.
 #[component]
 pub(super) fn MemoryGraph(history: Signal<MemoryMinutes>) -> NodeId {
     let measured = create_memo(move || history.with(|history| !history.points.is_empty()));

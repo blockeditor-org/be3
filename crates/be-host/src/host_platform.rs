@@ -1,9 +1,8 @@
 //! What the host keeps of the platform (plans/host_as_platform_adapter.md, What the host
 //! keeps): its own state and the settings it applies itself, the displays, the input devices,
 //! the lock and power, the desktop's services and the login session, and the programs the
-//! desktop runs. be-host's own UI keeps it beside its block stack (`HostCore`); under a root it
-//! is all be-host keeps natively, the root reaching the block stack through the stack's
-//! instance (`RootShell`).
+//! desktop runs. It is all be-host keeps natively, the root reaching the block stack through
+//! the stack's instance (`RootShell`).
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -38,8 +37,8 @@ pub(crate) struct Platform {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) login_session_mode: bool,
     pub(crate) desktop: bool,
-    /// Whether a root guest shows the host in place of its own UI (`--root=APP`): the host
-    /// opens no editor of the session's own, which the root embeds (root.rs).
+    /// Whether a root guest runs on the platform (root.rs): the host opens no editor of the
+    /// session's own, which the root embeds.
     pub(crate) under_root: bool,
     /// The host's writes to the display settings it applies itself under a root, until the
     /// root's shell takes them at its next frame (`take_display_writes`) and sends them to the
@@ -94,7 +93,7 @@ pub(crate) struct Platform {
     #[cfg(target_os = "linux")]
     rest: Rc<std::cell::Cell<(bool, bool)>>,
     /// What the platform told of the device (its rest) since its holder last passed it on to
-    /// the block stack it runs (`take_told`): be-host's own, or the instance the root reaches.
+    /// the block stack it runs (`take_told`): the instance the root reaches.
     told: Rc<std::cell::RefCell<Vec<Lifecycle>>>,
     /// Whether the device shows notifications, as it last told (`take_told`).
     push_told: be_host_base::push_device::PushDevice,
@@ -260,8 +259,8 @@ impl Platform {
     }
 
     /// Starts what the host keeps of the platform once its window opened (the plan's What the
-    /// host keeps), under be-host's own UI and under a root alike: the input devices and the
-    /// displays, the login session on a seat it owns, and the settings each was left with.
+    /// host keeps): the input devices and the displays, the login session on a seat it owns,
+    /// and the settings each was left with.
     pub(crate) fn start_platform(&mut self, setup: &beui::native::Setup) {
         input::start(setup);
         #[cfg(target_os = "linux")]
@@ -390,7 +389,8 @@ impl Platform {
     }
 
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn handed_over(&mut self, (): ()) {        host::raise_window();
+    fn handed_over(&mut self, (): ()) {
+        host::raise_window();
         host::request_repaint();
     }
 
@@ -597,8 +597,8 @@ impl Platform {
     }
 
     /// Writes `writes` to the display settings: under a root, at its shell's next frame, to the
-    /// stack the root reaches (`drain_display_writes`); else to the host's own UI's stack, applying
-    /// them at once.
+    /// stack the root reaches (`drain_display_writes`); else to the display settings the host
+    /// holds, applying them at once.
     pub(crate) fn write_display(&mut self, writes: DisplayWrites) {
         match self.under_root {
             true => {
@@ -610,7 +610,7 @@ impl Platform {
     }
 
     /// Applies the writes to the display settings queued under a root (`write_display`) at
-    /// once, as be-host's own UI would, and sends them on to `instance` too while the
+    /// once, and sends them on to `instance` too while the
     /// root reaches the stack's instance, which holds them in the account's layers and has the
     /// host apply what it holds (`apply-settings`): a layer with no block keeps them on the
     /// device alone.
@@ -680,7 +680,7 @@ impl Platform {
 /// What the host does with the platform alone, under a root (`root::RootShell`): the root
 /// reaches the block stack through the stack's instance, natively and on the page.
 impl Platform {
-    /// A frame of the platform alone, under a root: what `HostCore::run_frame` does of it.
+    /// A frame of the platform alone, under a root.
     pub(crate) fn frame(&mut self) {
         guarded(self, |platform| platform, Self::run_frame);
     }
@@ -779,7 +779,7 @@ impl Platform {
     }
 
     /// Deletes the host state, answering why it could not: the block stack's database is its
-    /// own (be-host's own UI's accounts, or the stack's instance's).
+    /// own (the stack's instance's).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn delete_host_state(&mut self) -> Option<String> {
         let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());

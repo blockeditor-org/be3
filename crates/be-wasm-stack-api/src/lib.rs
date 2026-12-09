@@ -902,12 +902,70 @@ pub mod types {
         pub profiles: Vec<ProfileRow>,
     }
 
+    /// Defines `CoreView` and `CoreChanges`, a field of the one for each of the other's, so a
+    /// field added to the view is compared and sent on its own with no list to keep in step.
+    macro_rules! core_view {
+        (
+            $(#[$meta:meta])*
+            pub struct CoreView {
+                $(#[$generation_meta:meta])*
+                pub generation: u64,
+                $( $(#[$field_meta:meta])* pub $field:ident : $ty:ty ),* $(,)?
+            }
+        ) => {
+            $(#[$meta])*
+            #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+            #[schema(unfrozen)]
+            pub struct CoreView {
+                $(#[$generation_meta])*
+                pub generation: u64,
+                $( $(#[$field_meta])* pub $field: $ty ),*
+            }
+
+            /// What changed of the `CoreView` since the generation a root named (`core`): each
+            /// field that changed, whole, and none that did not; every field for a root that
+            /// saw none.
+            #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+            #[schema(unfrozen)]
+            pub struct CoreChanges {
+                /// The generation the view comes to with them.
+                pub generation: u64,
+                $( pub $field: Option<$ty> ),*
+            }
+
+            impl CoreView {
+                /// What makes `old` into this view: every field when there is none.
+                pub fn changes_since(&self, old: Option<&CoreView>) -> CoreChanges {
+                    CoreChanges {
+                        generation: self.generation,
+                        $( $field: match old {
+                            Some(old) if old.$field == self.$field => None,
+                            _ => Some(self.$field.clone()),
+                        } ),*
+                    }
+                }
+
+                /// Takes in `changes`, coming to their generation.
+                pub fn apply(&mut self, changes: CoreChanges) {
+                    self.generation = changes.generation;
+                    $( if let Some(changed) = changes.$field {
+                        self.$field = changed;
+                    } )*
+                }
+
+                /// Whether this view differs from `other` but for their generations.
+                pub fn differs(&self, other: &CoreView) -> bool {
+                    false $( || self.$field != other.$field )*
+                }
+            }
+        };
+    }
+
+    core_view! {
     /// What the block stack shows the person, a field per area, each the
     /// plain data its area shows; the root words it, and holds what is open
     /// and what is being asked itself. It changes at the rate its slowest
     /// areas do; saving, which is fast, is `saving`.
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
     pub struct CoreView {
         /// Which change of it this is, which the next `core` call names as
         /// `seen`: never 0.
@@ -984,6 +1042,7 @@ pub mod types {
         /// The blocks this device keeps hosting with no editor open (Keep hosting), by name,
         /// which the root offers to stop (`core-command.stop-hosting`).
         pub hosting: Vec<HostedBlock>,
+    }
     }
 
     /// The server a build signs in to unless the person names another.
@@ -1515,9 +1574,9 @@ pub mod types {
 #[be_wasm_ops::interface(package = "be3:stack", export)]
 pub mod stack {
     use super::types::BlockCatalog;
+    use super::types::CoreChanges;
     use super::types::CoreCommand;
     use super::types::CoreSecret;
-    use super::types::CoreView;
     use super::types::EditorApp;
     use super::types::EditorAsks;
     use super::types::HeadlessEditors;
@@ -1623,10 +1682,10 @@ pub mod stack {
         /// generation `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn saving(seen: u64) -> SavingState;
-        /// What the stack shows the person, once it differs from the generation `seen`: at once for
-        /// any other generation, such as 0.
+        /// What changed of what the stack shows the person since the generation `seen`, once
+        /// something did: every field for a generation it does not hold, such as 0.
         #[standing]
-        async fn core(seen: u64) -> CoreView;
+        async fn core(seen: u64) -> CoreChanges;
         /// Does what the person asked; what it changed `core` shows. It answers at once. A command
         /// naming what the view no longer lists (it went while the person was asked) changes
         /// nothing: a block, an account, a contact by its account, a pairing request by its id, or
@@ -1868,15 +1927,19 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    use be_wasm_ops::ids::BlockId;
+
     // Each names the root's instance the editor runs in and `app`, the staged app the stack
     // opened the editor in, which the root checks the instance runs, refusing the call
     // (`denied`) if it does not.
     pub trait Services {
-        /// Asks the person to pick a file (be-sdk-api's `FileFilter`): answered with the
-        /// `FilePick`, once picked.
+        /// Asks the person to pick a file (be-sdk-api's `FileFilter`) for an editor of `block`:
+        /// answered once picked with be-sdk-api's `StoredPick`, the file stored as a part of
+        /// `block` as a dropped one is (`store-dropped`), which the root reads from its host a
+        /// chunk at a time.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn pick_file(instance: u64, app: String, filter: Vec<u8>) -> Vec<u8>;
+        async fn pick_file(instance: u64, app: String, block: BlockId, filter: Vec<u8>) -> Vec<u8>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`): answered with the
         /// `FileSave`.
         /// Standing: it waits for a person to choose, which is no work of the host's.
@@ -1905,16 +1968,17 @@ pub mod services {
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole,
-    HeldLayers, HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
-    LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
-    PushDeviceState, PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea,
-    Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind,
-    SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
-    ShownNotification, ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState,
-    ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
+    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
+    HeadlessRole, HeldLayers, HostedBlock, InStep, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea,
+    NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea,
+    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture,
+    ProfileRow, PushDeviceState, PushEndpoint, PushService, Reauthenticating, ReceivedPush,
+    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownNotices, ShownNotification, ShownPreview, ShownWindow, SigningIn, StoredThumbnail,
+    SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk,
+    WindowState,
 };

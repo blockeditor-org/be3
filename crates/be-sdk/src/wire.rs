@@ -403,15 +403,7 @@ fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
                 .files
                 .into_iter()
                 // A file whose part does not decode is no file the host stored.
-                .filter_map(|file| {
-                    Some(crate::DroppedFile {
-                        stored: be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(
-                            &file.stored,
-                        )?,
-                        name: file.name,
-                        size: file.size,
-                    })
-                })
+                .filter_map(crate::StoredFile::of)
                 .collect(),
             dropped: drag.dropped,
         })),

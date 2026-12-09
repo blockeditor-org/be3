@@ -299,6 +299,9 @@ struct State {
     /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
     /// as its last layout's frame report said (`frame-report.floating`).
     floats: HashMap<ScreenId, Vec<Rect>>,
+    /// What each screen's overlays paint, less its marks, in its points, as its last layout's
+    /// frame report said (`frame-report.floating-painted`): drawn over the windows it opens.
+    overlays: HashMap<ScreenId, Vec<Rect>>,
     /// Where each screen takes a press while modifiers are held, ahead of the children it
     /// places, in its points, as its last layout's frame report said (`frame-report.claims`).
     claims: HashMap<ScreenId, Vec<be_sdk_api::PressClaim>>,
@@ -564,7 +567,7 @@ impl Embedded {
         let mut state = self.state.borrow_mut();
         state.views.insert(editor, view);
         if now {
-            state.ask_screens();
+            state.ask_moved();
         }
     }
 
@@ -602,7 +605,7 @@ impl Embedded {
                 ..
             } => {
                 if floating::drag(&mut state.floating, held, *at) {
-                    state.ask_screens();
+                    state.ask_moved();
                     state.wake();
                 }
                 true
@@ -781,6 +784,7 @@ impl Embedded {
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
+            overlays: HashMap::default(),
             claims: HashMap::default(),
             laid_views: HashMap::default(),
             backdrops: HashMap::default(),
@@ -963,6 +967,41 @@ impl Embedded {
             .get(&screen)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Its screen `screen`'s overlays (its dock's bars, its panels) drawn again over the windows
+    /// it opens, as be-host draws a view's overlays over its windows and its marks under them
+    /// (`frame-report.floating-painted`): `base`, the screen's layer, clipped to each. Each takes
+    /// presses where it shows, but for the holes the children under it show through, so a press
+    /// on a bar a window is carried over reaches the screen; it leaves the keyboard where it is.
+    pub fn overlay_layers(&self, screen: ScreenId, base: &Layer) -> Vec<Layer> {
+        let state = self.state.borrow();
+        let Some(placement) = state.painted.get(&screen) else {
+            return Vec::new();
+        };
+        let raster = raster(placement);
+        state
+            .overlays
+            .get(&screen)
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(at, painted)| {
+                let clip = painted.scaled(raster).intersect(base.clip);
+                clip.is_positive().then(|| Layer {
+                    id: overlay_layer(base.id, at),
+                    clip,
+                    // Its holes, where the children placed under it show, stay the children's.
+                    input: LayerInput {
+                        focuses: false,
+                        placer: None,
+                        claims: Vec::new(),
+                        ..base.input.clone()
+                    },
+                    ..base.clone()
+                })
+            })
+            .collect()
     }
 
     /// The view the editor was handed when it last laid out the screen its surface `surface`
@@ -1574,8 +1613,7 @@ impl Embedded {
     }
 
     /// Stops its editor `editor` presenting, as Escape or the system back does over a
-    /// presentation: its host tells it so (`editor-event.presenting-changed`), as be-host's own
-    /// UI stops one.
+    /// presentation: its host tells it so (`editor-event.presenting-changed`).
     pub fn stop_presenting(&self, editor: EditorInstanceId) {
         if !self.state.borrow_mut().presenting.stop(editor) {
             return;
@@ -1593,7 +1631,7 @@ impl Embedded {
 
     /// Tells its host where the focus is, as its shell `shell` reports it
     /// (`shell-message.focused`), once that changed: the host takes the shell's as the focus
-    /// every editor it serves hears (`Forwarded::shell_focus`), as be-host's own UI does.
+    /// every editor it serves hears (`Forwarded::shell_focus`).
     pub(crate) fn tell_focus(
         &self,
         shell: EditorInstanceId,
@@ -1666,14 +1704,14 @@ impl Embedded {
         Some((area, raster(placement)))
     }
 
-    /// What the screen `screen` asks of its window, as its last layout applied said, and the
-    /// surface it is painted on, once it is.
     /// How many times its layouts changed what a screen asks of its window: what it asks is read
     /// again only once this moves.
     pub(crate) fn window_changes(&self) -> u64 {
         self.state.borrow().window_changes
     }
 
+    /// What the screen `screen` asks of its window, as its last layout applied said, and the
+    /// surface it is painted on, once it is.
     pub(crate) fn screen_window(&self, screen: ScreenId) -> Option<(u32, WindowRequests)> {
         let state = self.state.borrow();
         let surface = state.painted.get(&screen)?.surface;
@@ -1692,10 +1730,9 @@ impl Embedded {
     }
 
     /// The paste shortcut (Ctrl+V, or Ctrl+Shift+V for plain text, `plain`) the root routed to
-    /// its surface `surface`, as be-host's own UI hands an app's view the paste its key asks
-    /// for: a paste read for the screen it shows (`State::ask_paste`), unless that screen's
-    /// window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a terminal's),
-    /// which hears the key alone.
+    /// its surface `surface`: a paste read for the screen it shows (`State::ask_paste`), unless
+    /// that screen's window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a
+    /// terminal's), which hears the key alone.
     pub(crate) fn paste_shortcut(&self, surface: u32, plain: bool) {
         let mut state = self.state.borrow_mut();
         let Some(screen) = state
@@ -2034,11 +2071,22 @@ impl State {
     }
 
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
-    /// asked for those already.
+    /// asked for those already, each window kept within its opener's work area anew: for a
+    /// change to its windows, their openers or the work areas.
     fn ask_screens(&mut self) {
-        // Each window at its opener's pixels per point and within its bounds, as asked now, and
-        // kept within its opener's work area unless it is being moved or resized.
-        floating::follow_openers(&mut self.floating, &self.asked);
+        self.ask_kept(true);
+    }
+
+    /// Asks the app for its screens with its windows where they are: as one is moved or resized,
+    /// or the camera moves, neither of which changes where the others are kept, as be-host's
+    /// desktop keeps them only as its work areas or the window held change.
+    fn ask_moved(&mut self) {
+        self.ask_kept(false);
+    }
+
+    /// Keeps each window but the one held within its opener's work area
+    /// (`floating::keep_in_work_areas`).
+    fn keep_windows(&mut self) {
         let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
         let work = |opener: be_sdk_api::ViewRef| {
             let request = self.asked.iter().chain(&windows).find(|request| {
@@ -2057,6 +2105,14 @@ impl State {
         };
         let moving = self.held.map(|held| held.view());
         floating::keep_in_work_areas(&mut self.floating, moving, work);
+    }
+
+    fn ask_kept(&mut self, keep: bool) {
+        // Each window at its opener's pixels per point and within its bounds, as asked now.
+        floating::follow_openers(&mut self.floating, &self.asked);
+        if keep {
+            self.keep_windows();
+        }
         let mut screens: Vec<ScreenRequest> = self
             .asked
             .iter()
@@ -2332,6 +2388,7 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
+                self.overlays.retain(|screen, _| laid_out(screen));
                 self.claims.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
@@ -2406,6 +2463,15 @@ impl State {
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
+                    self.overlays.insert(
+                        report.screen,
+                        report
+                            .floating_painted
+                            .iter()
+                            .filter(|painted| !report.marks_painted.contains(painted))
+                            .copied()
+                            .collect(),
+                    );
                     self.claims.insert(
                         report.screen,
                         report
@@ -2677,8 +2743,7 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it. What an artifact's exporter, a headless editor the root runs,
                 // says it makes or why making it failed, which its host tells the editors watching
-                // the artifact. And what it copied, which its host puts on the clipboard as
-                // be-host's own shell does.
+                // the artifact. And what it copied, which its host puts on the clipboard.
                 ShellMessage::Copy(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
@@ -3242,6 +3307,15 @@ fn screen_layer(instance: u64, screen: ScreenId) -> LayerId {
     LayerId(std::hash::BuildHasher::hash_one(
         &be_lib_stable_hash::State::default(),
         ("screen", instance, screen.0),
+    ))
+}
+
+/// The layer drawing the `at`th overlay of the screen `screen_layer` shows
+/// (`Embedded::overlay_layers`): hashed from both under a tag of its own.
+fn overlay_layer(screen_layer: LayerId, at: usize) -> LayerId {
+    LayerId(std::hash::BuildHasher::hash_one(
+        &be_lib_stable_hash::State::default(),
+        ("overlay", screen_layer.0, at),
     ))
 }
 

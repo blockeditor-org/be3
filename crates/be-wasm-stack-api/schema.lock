@@ -116,36 +116,6 @@ enum CoreSecret
   3 Phrase
   4 Code
 
-struct CoreView
-  1 generation
-  2 accounts
-  3 signing_in
-  4 account_error
-  5 unsent
-  6 waits_for
-  7 organizations
-  8 reauthenticating
-  9 invitations
-  10 members
-  11 agents
-  12 contacts
-  13 share_links
-  14 leaving
-  15 recovery
-  16 unlock
-  17 pairing
-  18 organization
-  19 company
-  20 local
-  21 administrator
-  22 escrow_warning
-  23 default_server
-  24 choosing_session
-  25 sessions
-  26 showing
-  27 hosting
-  28 switch_discards
-
 enum CoreWait
   1 Account
   2 Organization
@@ -455,6 +425,7 @@ struct ServicesPickFileArgs
   1 instance
   2 filter
   3 app
+  4 block
 
 struct ServicesReadDataArgs
   1 instance

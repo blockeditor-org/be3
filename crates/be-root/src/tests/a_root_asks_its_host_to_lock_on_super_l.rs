@@ -44,8 +44,8 @@ fn a_root_asks_its_host_to_lock_on_super_l() {
         "Super+L asks nothing of a host that cannot lock"
     );
 
-    // One that can is asked to by Super+L, wherever the keyboard is, as be-host's own UI locks
-    // on it: be-root's menu has no Lock entry.
+    // One that can is asked to by Super+L, wherever the keyboard is: be-root's menu has no Lock
+    // entry.
     root.show_lock(lock(true, false));
     hand(&mut root, &mut time, Vec::new());
     assert!(

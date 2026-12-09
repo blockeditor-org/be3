@@ -16,6 +16,8 @@ mod an_image_on_a_phone_on_its_side_shows_its_panel_beside_the_picture;
 mod an_image_on_a_phone_shows_its_panel_below_the_picture;
 mod an_image_still_loading_shows_its_thumbhash;
 mod an_image_that_will_not_decode_says_so;
+mod an_image_whose_payload_arrives_late_shows_it;
+mod an_image_whose_read_failed_reads_again_at_the_next_revision;
 
 fn editor(data: Vec<u8>) -> BeuiTest<ImageRoot> {
     let block = Uuid::new_v4();

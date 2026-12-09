@@ -20,8 +20,7 @@ fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let mut served = Served::new(directory.clone());
 
-    let core = stack::core(&mut served.connection, 0);
-    let first = served.answer(core);
+    let first = served.core(&be_wasm_stack_api::CoreView::default());
     let asked = stack::make_secret(&mut served.connection, SecretCommand::RecoveryPhrase);
     assert!(
         served.answer(asked).is_none(),
@@ -30,8 +29,7 @@ fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
 
     let asked = stack::ask_core(&mut served.connection, CoreCommand::NewRecoveryPhrase);
     served.answer(asked);
-    let core = stack::core(&mut served.connection, first.generation);
-    let writing = served.answer(core);
+    let writing = served.core(&first);
     assert!(
         writing.recovery.replacing,
         "a new phrase is being written down"
@@ -53,8 +51,7 @@ fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
 
     let asked = stack::ask_core(&mut served.connection, CoreCommand::CancelRecovery);
     served.answer(asked);
-    let core = stack::core(&mut served.connection, writing.generation);
-    let cancelled = served.answer(core);
+    let cancelled = served.core(&writing);
     assert_eq!(cancelled.recovery.words, 0, "the phrase is let go of");
     let asked = stack::make_secret(&mut served.connection, SecretCommand::RecoveryPhrase);
     assert!(

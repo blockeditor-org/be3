@@ -63,11 +63,10 @@ pub(super) fn Onboarding(
     }
 }
 
-/// The recovery phrase, while the person writes it down, as be-host's own asks it: its words,
-/// asked for as it shows and held only while it does, numbered in rows of four; a field for
-/// each word at the checked positions, typed back as one secret, the words in order and
-/// separated by spaces, and cleared; I saved them; and Cancel (or Escape) while replacing an old
-/// phrase, or Switch account.
+/// The recovery phrase, while the person writes it down: its words, asked for as it shows and held
+/// only while it does, numbered in rows of four; a field for each word at the checked positions,
+/// typed back as one secret, the words in order and separated by spaces, and cleared; I saved them;
+/// and Cancel (or Escape) while replacing an old phrase, or Switch account.
 #[component]
 pub(super) fn RecoveryCard(
     core: Signal<RootView>,
@@ -219,9 +218,9 @@ pub(super) fn RecoveryCard(
     }
 }
 
-/// Unlocking the account's keys on this device, as be-host's own asks it: with its recovery
-/// phrase, handed over as a secret and cleared; or with another device, whose code, asked for,
-/// shows until it is withdrawn; or Switch account.
+/// Unlocking the account's keys on this device: with its recovery phrase, handed over as a secret
+/// and cleared; or with another device, whose code, asked for, shows until it is withdrawn; or
+/// Switch account.
 #[component]
 pub(super) fn UnlockCard(
     core: Signal<RootView>,
@@ -969,8 +968,7 @@ pub(super) fn AddAccountDialog(
             false => {}
         }
     });
-    // Where to keep it: the default server, this device, or another server, as be-host's own
-    // dialog offers them.
+    // Where to keep it: the default server, this device, or another server.
     let default = create_memo(move || core.with(|view| view.stack.default_server.clone()));
     let has_default = create_memo(move || default.with(Option::is_some));
     let default_name = create_memo(move || {

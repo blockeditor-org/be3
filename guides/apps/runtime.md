@@ -229,7 +229,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   off the frame's thread) into the stack (`stack.store-dropped`), which seals
   it as a part of the block of the editor it was dropped on, held by that
   block's open replica; the editor then hears it as a `be3/stored-files` clip
-  (be-sdk's `DroppedFile`) and makes a block of the part (`Blob::stored`).
+  (be-sdk's `StoredFile`) and makes a block of the part (`Blob::stored`). A
+  file picked for an editor (`Host::pick_file`) goes the same way: the host
+  keeps what its platform picked by an id (`host.pick-file`), and the root
+  streams it into the block of the editor that picked it, or of its nearest
+  placer for an editor of no block (a creation's dialog), before answering
+  the pick (be-sdk-root's `stack::store_file`); beui's own picker, which hands
+  over the bytes, is refused under an app.
   The new block's first write reseals the part under its own key a piece a
   step of the stack's (`resealed` in be-host-stack's worker, awaiting
   be-wasm-ops' `guest::next_step`), so no step of the stack's grows with the
@@ -590,29 +596,40 @@ presents again for the move (`EmbedState::hold`, `Document::show_content`).
 
 ## The layer list
 
-Every app surface the host shows is drawn from a `be_lib_layers::Layer`
+Every surface a window shows is drawn from a `be_lib_layers::Layer`
 (plans/host_as_platform_adapter.md, The layer list): its surface by handle (`Surface::Screen` or
-`Surface::Anchored`, with the runtime's slot), a transform from the surface's pixels to the
+`Surface::Anchored` for an app's, with the runtime's slot, `Surface::Root` for the root's own,
+`Surface::Host` for a program window), a transform from the surface's pixels to the
 window's points, the clip in its pixels, the rounding of its own corners and its opacity.
-`be-host-runtime/src/layers.rs` makes one from each blit the host's frame paints
-(`Blit::screen_layer`, `Blit::anchored_layer`).
+The root makes each frame's list (be-sdk-root's `Embedded::layer` and `Embedded::kept_layers`
+for an app's screens, `Windows` per window) and hands it to its host.
 
-Natively each of the host's windows is composited from its list (`beui_draw::compose`, which
-`presenter::install` turns on; beui-renderer-wgpu's `composite.rs`). The window's renderer
-(present.rs's, and each display's in beui-platform-drm) renders the host's UI into textures of
-its own: `Surface::Root(0)`, and above each anchored view it shows, one more for what the UI
-paints after that view (`Root(1)` above the first, as the web stacks `#layers` over its canvas). Every drawing that
-shows a surface lists it (`Draw::layers`): `AppDrawing` its screens and anchored views,
-be-host-wayland's `WindowDraw` and a `TextureDraw` made `hosted` (win32's captured windows) their
-program windows as `Surface::Host`. Screens and program windows are still drawn in place, in the
-UI's paint order (`Placed::inline`), so they blend over what lies beneath them and fade with the
-groups they are in; only an anchored view, which lies over the UI, is left to the renderer,
-which draws the window from the list in a pass of its own: `Root(0)`, the first anchored view,
-`Root(1)`, the next, and so on, so what the UI paints between two anchored views (a second
-view's scrim) lies between them. An anchored view inside a group or filter splits the roots
-after it, so it ignores the group's opacity and filter, and what the group paints after it lands
-below it; the renderer says so once on stderr. Each anchored view shown costs a root texture the
-window's size, on top of `Root(0)`.
+Natively be-host draws the list in its window as one drawing (`Surfaces` in
+`src/root/window.rs`): each texture the root resolves (`Root::surface`, `Root::own_surface`)
+placed as `beui::native::compose::quad` places it, and under `--desktop` each program window the
+root placed. When a frame lists the same layers in the same order, it redraws only where a
+layer's place or texture changed, or where a present said its surface changed
+(`changed_area`), so an app's frame recomposites its own layer and not the whole window. On the
+web each layer shows in a canvas of its own (guides/running/web.md, A root on the page). The
+window's input goes to the root, which routes it between surfaces over the list's hit test
+(be-sdk-root's `Windows`; guides/beui_keyboard.md, One input path).
+
+A beui window can also be composited from a list its own drawings make (`beui_draw::compose`,
+turned on by `composite_windows`, which be-host-runtime's `presenter::install` calls natively;
+beui-renderer-wgpu's `composite.rs`). The renderer (present.rs's, and each display's in
+beui-platform-drm) renders the UI into textures of its own: `Surface::Root(0)`, and above each
+anchored view it shows, one more for what the UI paints after that view (`Root(1)` above the
+first). Every drawing that shows a surface lists it (`Draw::layers`): be-host-wayland's
+`WindowDraw` and a `TextureDraw` made `hosted` (win32's captured windows) their program windows
+as `Surface::Host`. Screens and program windows are drawn in place, in the UI's paint order
+(`Placed::inline`), so they blend over what lies beneath them and fade with the groups they are
+in; only an anchored view, which lies over the UI, is left to the renderer, which draws the
+window from the list in a pass of its own: `Root(0)`, the first anchored view, `Root(1)`, the
+next, and so on, so what the UI paints between two anchored views (a second view's scrim) lies
+between them. An anchored view inside a group or filter splits the roots after it, so it
+ignores the group's opacity and filter, and what the group paints after it lands below it; the
+renderer says so once on stderr. Each anchored view shown costs a root texture the window's
+size, on top of `Root(0)`.
 
 The renderer finds every drawing the window shows each frame by walking only the displays
 that hold drawings (`Display::drawings`), and keeps what each placed while it stays where it
@@ -621,15 +638,10 @@ visits a drawing that placed an anchored view whether or not it is damaged, so t
 where it paints; when the anchored views change, the frame is painted whole, since what the UI
 paints after them moves between the roots. Finding the drawings costs a walk of the displays
 that hold them and their ancestors each composited frame, on the CPU; keeping the list across
-frames and patching it from the tree's changes would remove it. A layer's id names the drawing that shows it
-(`layers::id`), so a view's parts below and above its children, or a preview shown twice, never
-share one. The pass draws again only where the list's damage against last frame's says
-(`WindowLayers::damage`, each root's own damage through its layer, overlapping rects merged),
-which is what `Renderer::scissors` reports and the e-paper display reads. Paintings are
-unchanged: they come from `Paints`, not from the GPU. On the web `layers::frame` makes the
-frame's list (Apps on the page in guides/running/web.md) and the page applies it as CSS. The
-host's input goes through beui's forwarding catchers, which route by
-`be-lib-input-router`'s rules over beui's hit test; the list's own hit test is not used yet.
+frames and patching it from the tree's changes would remove it. The pass draws again only where
+the list's damage against last frame's says (`WindowLayers::damage`, each root's own damage
+through its layer, overlapping rects merged), which is what `Renderer::scissors` reports and the
+e-paper display reads. Paintings are unchanged: they come from `Paints`, not from the GPU.
 
 ## Frames and pacing
 
@@ -792,25 +804,23 @@ app whose child shows is asked for frames, so one the root let go of (`Embedding
 child closed) would hold them for good: it answers `paintings` with nothing, even while the
 root waits for it, as one that stopped does.
 
-A view its app has not reported a frame of yet (a dock tab's body, mounted
-again each time its tab is shown) is filled with the backdrop its instance
-last reported for another view, else with what its placer's view is filled
-with (`Behind` in `app_view.rs`), so it never shows what is behind its placer
-while its app draws it.
+A view its app has not reported a frame of yet is backed by a color rather than what lies
+behind it: be-sdk-root's `Embedded::backdrop` answers the view's last reported backdrop, or
+before it reported, the one the app last reported for a view it does not anchor, and be-root
+fills its own surface, under everything, with the backdrop of the view its session shows
+(`settle_backdrop`).
 
-A view the host stops showing (a dock tab, or a dock bar hidden with its tab)
-is left out of the app's next layout, which lets its surface go. The host keeps
-that view's last frame (`Shown::keep_left_out` in be-sdk-app-host's `holds`: its placement, textures and
-painting) while it still holds the view, and draws it if the view is shown
-again, until the app's new frame of it has been drawn; so a text's format bar
-never blanks for a frame when a tab switch brings it back before its app
-answers. The kept frame goes when that frame is drawn, the instance closes, or
-the app restarts, and only the eight views of an app hidden last keep theirs
-(`MOST_KEPT`): one hidden longer may show empty for a frame when shown again.
-On the web the kept frame is a canvas: the page hides a canvas whose surface the
-runtime retains (the app's layout or a kept frame) rather than removing it, with what the app's worker last drew
-into it, and a layer that shows that surface again takes it back (`Canvases` in
-be-host-runtime's `web/canvases.rs`). No worker draws into the page: each app's worker sends a picture of each
+An app's layout that leaves out a view its host still holds (a dock tab, or a dock bar hidden
+with its tab) lets that view's surface go, and the host keeps the view's last frame
+(`Shown::keep_left_out` in be-sdk-app-host's `holds`: its placement, textures and painting)
+until the app's new frame of it has been drawn, so a text's format bar never blanks for a frame
+when a tab switch brings it back before its app answers. The kept frame goes when that frame is
+drawn, the instance closes, or the app restarts, and only the eight views of an app hidden last
+keep theirs (`MOST_KEPT`): one hidden longer may show empty for a frame when shown again.
+On the web the kept frame is a canvas: the page hides a canvas whose surface the root's list
+names unshown or whose app still holds it, rather than removing it, with what was last drawn
+into it, and a layer that shows that surface again takes it back (be-host-runtime's `Canvases`
+in `web/canvases.rs`, which `root/page.rs` drives). No worker draws into the page: each app's worker sends a picture of each
 present of a surface the page shows (the gpu shim's `export_surfaces`, an
 `ImageBitmap` in its step's report), which the root's sandbox keeps with the
 frames that carry the present, the root host hands over once it stepped the root
@@ -861,18 +871,12 @@ asked for (`InstanceEvent::Rendered`). An instance's last event is `Closed`.
 
 An editor that answers late is shown in a later frame without holding the host
 up. Until then its last painting is drawn at the size it was painted, from the
-view's top-left, cropped where the view is smaller and never stretched; where
-the view is larger, the rest shows the view's backdrop (the app's clear colour,
-`Backdrop` in `app_view.rs`, which fills the view's laid box, not its last placement), until
-the app reports the new size. A
+view's top-left, never stretched, until the app reports the new size. A
 present says the placement each surface was painted at
-(`presented-frame.painted`), which the host keeps per surface, pruned against each layout it publishes
-(`presenter::Shared::holds`): every path that draws a painting into its view
-(the native texture, the web's canvas and the hole it punches for it, paint
-snapshots, damage) places it through `Blit::shown_at` and `presenter::unscaled`
-from that size and raster over the view's zoom, never from the size the layout
-asked for, since a layout commit can land before the present that brings
-textures of its size. Natively the size is the canvas's
+(`presented-frame.painted`), which the root keeps per surface and makes the view's layer from
+(be-sdk-root's `Embedded::layer`: the surface at the size and raster it was painted at, placed at
+the view's origin), never from the size the layout asked for, since a layout commit can land
+before the present that brings textures of its size. Natively the size is the canvas's
 (`PresentedTexture::size`), the part of the texture from its top left the frame
 painted: the host's gpu makes a canvas that is resized textures in 256-pixel
 steps larger than it and keeps them while it resizes within them
@@ -881,17 +885,17 @@ two textures a frame, and makes it textures of its own size again once it held
 one size for 30 presents (`SETTLED`), so it draws nothing beyond it; one that
 presents fewer times at a size keeps its larger textures until it does. A host
 draws that part alone, giving a layer the texture's own size when it draws it,
-since a root and the presenter name layers at the painted size. The guest
+since a root names layers at the painted size. The guest
 renders at the texture's size and lays out at the canvas's (`PaintTarget`'s
 `texture`). In the browser
-the canvas keeps its natural size, the backing store its worker last showed,
+a layer's canvas keeps its natural size, that of what was last drawn into it,
 placed with a matrix from its pixels and clipped in them
-(`presenter::canvas_style`), so the browser never scales it into a box of
+(be-host-runtime's `canvas_style`), so the browser never scales it into a box of
 another size. A block preview is a picture and is fitted to each place it is
 shown at. In the browser the answer always lands in a later frame, since the
 host cannot block on a worker: the first frame after a page grows shows the
-workspace's old frame, and beyond it its backdrop in the host's canvas, around
-the hole cut at the old frame's size (`grown-web-host-test`).
+workspace's old frame, and beyond it the workspace view's backdrop, which be-root fills its own
+surface with under it (`root-grown-web-host-test`).
 
 Each frame an app draws is two steps of its guest: one lays out and sends
 `laid-out`, the next paints. The calls an app makes without waiting on them

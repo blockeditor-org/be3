@@ -307,7 +307,7 @@ On the host, `be_host_base::watches::publish::<W>(&value)` sets a value,
 `watched::<W>()` says whether any watch is open (the host starts PulseAudio
 only then), `openings::<W>()` counts openings and `take_calls(be_sdk_api::requested::power)` takes what instances
 asked. `be-sdk-app-host/src/wire.rs` refuses an extension the manifest does
-not grant or the platform cannot back (be-host-runtime's `published::offered`,
+not grant or the platform cannot back (be-host-blocks' `published::offered`,
 which it passes as `Wire::offering`). Adding one is a resource or
 function of its interface, a `publish` or `take_calls` on the host, and `watch` or `act` in the
 editor; nothing else lists them. Tests use `BeuiTest::set_watched::<W>`,
@@ -370,7 +370,9 @@ editor in, which the root checks that instance runs (`embedded::runs`), refusing
 the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard once its editor
 rendered every representation it offered (`host.copy`), a file picked or
-saved (`host.pick-file`, `host.save-file`), the device's notifications turned
+saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
+editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, so an
+import the stack makes of one reads it back, `be_host_stack::read_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
 its platform's handler), and the app's staged data read
 (`list-data`, `read-data`; `host.read-data`, which the host reads with
@@ -533,8 +535,9 @@ An editor hears whether this device hosts its block as `editor-event.hosting`
 hosting while it is anything but `no` (`Editor::hosting`,
 `Editor::keep_hosting`). It sends the block command `keep-hosting`: be-host
 then counts the block as edited here once its editors close, so its component
-runs on, and lists it in the host menu with Stop (`UiCommand::StopHosting`), saying
-whether it hosts the block now or stands by while another device does (`KeptHost::now`).
+runs on, and the root lists it in its host menu with Stop (be-root's `guest/menu.rs`,
+`CoreCommand::StopHosting`), saying whether it hosts the block now or stands by while another
+device does (be-wasm-stack-api's `HostedBlock::now`).
 While kept, be-host holds the block's replica open itself
 (`be_host_stack::open`, let go with `close`), so a lease lost to a disconnect
 comes back and the component starts again; only Stop, or the account no

@@ -150,6 +150,8 @@ struct Inner {
     held_appends: Vec<(Option<Uuid>, Uuid, Vec<u8>, be_sdk_type_guest::api::Along)>,
     /// Why the server refuses appends, while it does (`refuse_appends`).
     refuse_appends: Option<String>,
+    /// Why part reads fail, while they do (`refuse_reads`).
+    refuse_reads: Option<String>,
     /// The appends the server refused that the device keeps until let go: each block, entry
     /// id, bytes and why.
     not_appended: Vec<(Option<Uuid>, Uuid, Vec<u8>, String)>,
@@ -235,6 +237,7 @@ impl Default for Inner {
             hold_appends: false,
             held_appends: Vec::new(),
             refuse_appends: None,
+            refuse_reads: None,
             not_appended: Vec::new(),
             appends: 0,
             logged: Vec::new(),
@@ -544,10 +547,13 @@ impl Inner {
             }
             call @ Call::ReadPart { .. } if self.hold_reads => self.held_reads.push((block, call)),
             Call::ReadPart { reply, part, range } => {
-                let result = self
-                    .vault
-                    .read_part(part, range.offset, range.length)
-                    .map_err(|error| error.to_string());
+                let result = match &self.refuse_reads {
+                    Some(why) => Err(why.clone()),
+                    None => self
+                        .vault
+                        .read_part(part, range.offset, range.length)
+                        .map_err(|error| error.to_string()),
+                };
                 reply.send(&mut self.host, &result);
             }
             Call::Append {
@@ -1432,6 +1438,12 @@ impl ContentStore {
         if !hold && !inner.offline {
             inner.release_appends();
         }
+    }
+
+    /// Has part reads fail, saying `why`, until called with none: what a read the store could
+    /// not answer for now (a part not reached yet) answers.
+    pub fn refuse_reads(&self, why: Option<&str>) {
+        self.0.borrow_mut().refuse_reads = why.map(str::to_owned);
     }
 
     /// Has the server refuse appends to signed logs, saying `why`, until called with none.

@@ -43,9 +43,8 @@ impl Surfaces {
     pub(super) fn document(desktop: bool) -> (beui::native::Document, Self) {
         let mut shown = None;
         let document = beui_host::native::build(|| {
-            // Under `--desktop` the platform's desktop host runs here as under be-host's own UI
-            // (the Wayland compositor on Linux), so programs run and their windows reach the
-            // desktop app.
+            // Under `--desktop` the platform's desktop host runs here (the Wayland compositor on
+            // Linux), so programs run and their windows reach the desktop app.
             if desktop {
                 Host::create();
                 // Its windows reach the desktop app the root shows, and the root.
@@ -483,7 +482,7 @@ impl Draw for ShownLayers {
                     };
                     let quad = Quad {
                         clip: at.clip,
-                        // An app presents sRGB-encoded values, as it does to the host's own UI.
+                        // An app presents sRGB-encoded values.
                         srgb_encoded: true,
                         ..compose::quad(&held, at.pixels_per_point, [0.0; 2])
                     };

@@ -1,8 +1,8 @@
 //! Quick open's blocks, as a host finds them for what a person types: those the graph holds
 //! that an editor shows, ranked by name (be-lib-rank's fuzzy score), then the search index's
-//! hits (guides/blocks/host.md, "Search"). be-host's own palette and the stack's instance, which
-//! answers a root's `find-blocks`, both find them here. A block type's name comes from whoever
-//! asks (`type_name`), which knows the apps' block types.
+//! hits (guides/blocks/host.md, "Search"). The stack's instance, which answers a root's
+//! `find-blocks`, finds them here. A block type's name comes from whoever asks (`type_name`),
+//! which knows the apps' block types.
 
 use uuid::Uuid;
 

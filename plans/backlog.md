@@ -536,12 +536,11 @@ What is left of a 32 MiB file dropped on a canvas (be-host-tests'
 Done when: each is done or set aside in decisions/, and the test's memory bound is tightened to
 match.
 
-## 78. A session the server ends while an organization is open is never asked to sign in again
+## 79. A test's `settle` returns before a wake that lands after its last frame
 
-The host asks to sign in again (`StackState::begin_reauth`, the root's Session expired) only when
-an organization request finds the account's token refused (`AccountError::invalid_token`):
-listing or switching organizations. A device working in an open organization whose session the
-server ends (be-host-server's `testing::Server::end_sessions`) keeps reconnecting its stack's
-connection with the refused token and asks nothing. Done when: the stack reports a token its
-connection is refused with, the host begins the question from it, and a host test ends a session
-in an open organization and sees the question without any organization request.
+beui-platform-headless' `Gui::settle` (`testing/gui.rs`) returns after a frame that changed
+nothing, even when the app woke after that frame: an async answer that arrives a moment later
+(an image's payload read, be-sdk-beui's payload memo) is not drawn, and tests that wait for one
+use `settle_until` instead (be-sdk-beui's `an_image_whose_payload_arrives_late_shows_it`). In the
+real host a wake asks for a frame. Done when: `settle` runs until no frame is asked for and no wake
+is pending, and the tests that worked around it use `settle`.

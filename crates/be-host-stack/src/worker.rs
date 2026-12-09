@@ -143,6 +143,12 @@ pub(super) enum Command {
         last: bool,
         reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
     },
+    /// The bytes of `part`, a file stored for an editor (`StoreDropped`), read whole: a file
+    /// picked to import, which the import parses.
+    ReadStored {
+        part: be_block_store::PartRef,
+        reply: Reply<Result<Vec<u8>, String>>,
+    },
     Open {
         block: Uuid,
         content_type: Uuid,
@@ -488,6 +494,7 @@ impl Command {
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
             Command::StoreDropped { .. } => "store dropped",
+            Command::ReadStored { .. } => "read stored",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -694,6 +701,7 @@ impl Command {
             | Command::HearHead { block, .. }
             | Command::HearHost { block, .. } => Some(*block),
             Command::Export { .. }
+            | Command::ReadStored { .. }
             | Command::Unsent { .. }
             | Command::Import(_)
             | Command::ContentOfFile { .. }
@@ -1131,6 +1139,7 @@ impl Shared {
         if self.connected != connected {
             self.connected = connected;
             if connected {
+                self.signed_out = false;
                 self.counting.reconnected();
             }
             self.graph.revision += 1;
@@ -1487,7 +1496,10 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
                         nudged.mark_unchanged();
                         return Some((Arc::new(peer), Some(open)));
                     }
-                    Err(error) => fail(shared, error.to_string()),
+                    Err(error) => {
+                        note_signed_out(shared, &error);
+                        fail(shared, error.to_string());
+                    }
                 }
             }
             Err(error) => fail(shared, error),
@@ -1813,6 +1825,7 @@ impl Session<'_> {
                         Err(error) => {
                             peer.detach();
                             let failures = self.failures();
+                            note_signed_out(shared, &error);
                             fail(shared, error.to_string());
                             self.depart(failures + 1);
                         }
@@ -1821,6 +1834,7 @@ impl Session<'_> {
                 }
                 Woken::Reached(Err(error)) => {
                     let failures = self.failures();
+                    note_signed_out(shared, &error);
                     fail(shared, error.to_string());
                     self.depart(failures + 1);
                     false
@@ -4467,6 +4481,12 @@ async fn apply(
             );
             false
         }
+        Command::ReadStored { part, reply } => {
+            let read = peer.read_part(part, 0, part.length()).await;
+            reply.send(read.map_err(|error| error.to_string()));
+            crate::changes::wake();
+            false
+        }
         Command::Thumbnail {
             block,
             request: request @ super::thumbnails::Asked::Read,
@@ -6413,6 +6433,24 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .sync_error = Some(error.to_string());
+}
+
+/// Notes that the server refused the account's token as the stack connected, if `error` says so:
+/// its sign-in ended (`Seen::signed_out`), which no try again mends.
+fn note_signed_out(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+    if matches!(
+        error,
+        ClientError::Refused(
+            be_block_protocol::ErrorCode::InvalidCredentials
+                | be_block_protocol::ErrorCode::NotAuthenticated,
+            _
+        )
+    ) {
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .signed_out = true;
+    }
 }
 
 fn fail(shared: &Arc<Mutex<Shared>>, error: String) {

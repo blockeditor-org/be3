@@ -3,7 +3,6 @@ use be_sdk_api::DescribedAction;
 use be_sdk_api::HostView;
 use be_sdk_api::WindowOpen;
 use be_sdk_api::WindowRequests;
-use be_sdk_api::app::{EditorEvent, MenuChoice};
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell::embed::Call as ShellCall;
@@ -11,21 +10,21 @@ use be_sdk_api::shell_types::ChildMenuChoice;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, ArtifactDescription, AudioCommand, BlockPick, ChildContent,
-    ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus, DialogStatus,
-    EditorInstanceId, FrameReport, FrameSpec, Occluder, ScreenId, ScreenLayout, ScreenRequest,
-    ScreenWindow, Stopped, View, ViewAnchor, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
+    AnchorSpace, AnchoredPlacement, AudioCommand, ChildContent,
+    ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus,
+    EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout, ScreenRequest,
+    ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
-use beui::{ImeArea, Pos2, Rect, Vec2, pos2, vec2};
+use beui::{Rect, Vec2};
 use std::sync::Arc;
 use uuid::Uuid;
 
 use super::{
-    EditorBlock, HostAnchored, HostChild, HostChildStatus, InstanceRole, MAX_LIVE_CHILDREN,
+    InstanceRole,
     calls::{self, AppCall, BlockIds, EditorAnswer, EditorCall, Outbound},
     events::InstanceEvent,
-    input::{DragEvent, InputForwarder, viewport_metrics},
+    input::{InputForwarder, viewport_metrics},
     sent::Sent,
 };
 use be_host_base::host;
@@ -33,12 +32,11 @@ use be_host_base::host;
 mod serving;
 
 use be_host_blocks::serving::{
-    AppCatalog, EditorView, Focus, InstanceBlocks, ScreenTelling, Screens, Serving, report_statuses,
+    AppCatalog, EditorView, Focus, InstanceBlocks, ScreenTelling, Screens, Serving,
 };
 pub use serving::Outside;
 
 thread_local! {
-    static LAYERS_OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static PRESENCE_WANTED: std::cell::RefCell<be_lib_stable_hash::HashSet<EditorInstanceId>> =
         std::cell::RefCell::default();
 }
@@ -62,15 +60,6 @@ thread_local! {
         std::cell::RefCell::new(HashMap::default());
 }
 
-/// Says this device hosts `block` (guides/blocks/hosted.md, "Hosting"), keeps hosting it, or no
-/// longer hosts it (`HostingHere::No`): its editors hear it as `editor-event.hosting`.
-pub fn set_hosting(block: Uuid, hosting: be_sdk_api::blocks::HostingHere) {
-    HOSTING.with(|held| match hosting {
-        be_sdk_api::blocks::HostingHere::No => held.borrow_mut().remove(&block),
-        hosting => held.borrow_mut().insert(block, hosting),
-    });
-}
-
 fn hosting_of(block: Uuid) -> be_sdk_api::blocks::HostingHere {
     HOSTING.with(|held| {
         held.borrow()
@@ -83,7 +72,6 @@ fn hosting_of(block: Uuid) -> be_sdk_api::blocks::HostingHere {
 #[derive(Default)]
 pub(super) struct Instances {
     entries: HashMap<EditorInstanceId, Instance>,
-    next_screen: u64,
     announced: HashSet<ScreenId>,
     mail: Mail,
     mailed: Vec<Outbound>,
@@ -133,12 +121,6 @@ struct Instance {
 
 pub(super) type OpenRequest = crate::BlockOpen;
 
-#[derive(Clone, Copy)]
-pub(super) struct Held {
-    pub(super) rect: Rect,
-    pub(super) drawn: (u32, u32),
-}
-
 impl Instance {
     fn new() -> Self {
         Self {
@@ -156,32 +138,14 @@ impl Instance {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct Placement {
-    pub(super) rect: Rect,
-    pub(super) clip: Rect,
-}
-
-pub(super) struct Described<'a> {
-    pub(super) screen: ScreenId,
-    pub(super) actions: &'a [DescribedAction],
-    pub(super) focused: bool,
-    pub(super) tree: &'a mut Graft,
-}
-
 struct Screen {
     input: InputForwarder,
-    placement: Option<Placement>,
     request: ScreenRequest,
     last_seen: u64,
     mounted: u32,
-    presented: Option<(Rect, Rect)>,
-    holding: bool,
     used: Option<Vec2>,
     report: Option<FrameReport>,
     accessibility: Graft,
-    /// Whether a block is dragged over it, which it heard (`drag`).
-    dragging: bool,
     window: WindowRequests,
     stopped: Option<Stopped>,
     children: ChildTable,
@@ -199,16 +163,12 @@ impl Screen {
     fn new(request: ScreenRequest, pass: u64, heard: &beui::Heard) -> Self {
         Self {
             input: InputForwarder::new(heard.clone(), false),
-            placement: None,
             request,
             last_seen: pass,
             mounted: 0,
-            presented: None,
-            holding: false,
             used: None,
             report: None,
             accessibility: Graft::new(beui::native::accessibility::next_document_id()),
-            dragging: false,
             window: WindowRequests::default(),
             stopped: None,
             children: ChildTable::default(),
@@ -223,124 +183,20 @@ impl Screen {
         }
     }
 
-    fn shown_scale(&self, rect: Rect) -> Vec2 {
-        let metrics = &self.request.metrics;
-        let painted = self
-            .scales
-            .at(self.serial)
-            .copied()
-            .unwrap_or(metrics.scale_factor);
-        let fitted = match self.request.fit {
-            true => Vec2::splat(1.0),
-            false => vec2(
-                ratio(rect.width(), metrics.logical.x),
-                ratio(rect.height(), metrics.logical.y),
-            ),
-        };
-        fitted * ratio(painted, metrics.scale_factor)
-    }
-
-    fn anchor_shift(&self) -> Option<(AnchorSpace, Vec2, f32)> {
-        self.request.anchor_space?;
-        let now = self.fresh_space.or(self.request.anchor_space)?;
-        let laid = self.spaces.at(self.serial).copied().flatten();
-        let (shift, pixels_per_point) =
-            be_sdk_app_host::anchored::anchor_shift(now, laid, self.request.metrics.raster);
-        Some((now, shift, pixels_per_point))
-    }
-
-    fn unplace(&mut self) {
-        self.placement = None;
-        self.request.metrics = viewport_metrics(Vec2::ZERO, Rect::ZERO, 1.0, 1.0);
-    }
 }
 
 struct AnchoredScreen {
     view: ViewId,
     root: ViewId,
-    opened: u64,
     placement: AnchoredPlacement,
     surface: u32,
     screen: Screen,
-}
-
-fn host_anchored(root: &Screen, anchored: &[AnchoredScreen], region: ViewId) -> Vec<HostAnchored> {
-    let (Some(_), Some((space, shift, pixels_per_point))) = (root.placement, root.anchor_shift())
-    else {
-        return Vec::new();
-    };
-    let bounds = space.bounds;
-    anchored
-        .iter()
-        .filter(|anchored| anchored.root == region)
-        .filter_map(|anchored| {
-            let report = anchored.screen.report.as_ref()?;
-            let placement = &anchored.placement;
-            let shift = be_sdk_app_host::anchored::shifted(placement, shift);
-            let to_host = placement.rect.min.to_vec2() + shift;
-            let within = |rects: &[Rect]| -> Vec<Rect> {
-                rects
-                    .iter()
-                    .map(|rect| rect.translate(to_host).intersect(bounds))
-                    .filter(|rect| rect.is_positive())
-                    .collect()
-            };
-            Some(HostAnchored {
-                id: anchored.view,
-                parent: (placement.parent != region).then_some(placement.parent),
-                opened: anchored.opened,
-                screen: anchored.screen.request.screen,
-                rect: placement.rect.translate(shift),
-                bounds,
-                painted: within(&report.painted),
-                floating: within(&report.floating),
-                scrims: report
-                    .scrims
-                    .iter()
-                    .filter_map(|scrim| {
-                        let rect = scrim.rect.translate(to_host).intersect(bounds);
-                        rect.is_positive().then(|| beui::layer::Scrim {
-                            rect,
-                            color: crate::runtime::reported_color(&scrim.color),
-                            radius: scrim.radius,
-                        })
-                    })
-                    .collect(),
-                surface: anchored.surface,
-                pixels_per_point,
-                dismiss_on_outside_press: placement.dismiss_on_outside_press,
-                trigger: placement.trigger.map(|rect| rect.translate(shift)),
-                keyboard: placement.keyboard,
-                blocks_owner: placement.blocks_owner,
-                edge: matches!(placement.anchor, ViewAnchor::Edge(_)),
-            })
-        })
-        .collect()
 }
 
 #[derive(Default, PartialEq)]
 struct ChildTable {
     children: Vec<ChildPlacement>,
     occluders: Vec<Occluder>,
-}
-
-struct Hole {
-    rect: Rect,
-    occluders: Vec<Rect>,
-}
-
-#[derive(Default)]
-pub(super) struct Holes {
-    holes: Vec<Hole>,
-}
-
-impl Holes {
-    pub(super) fn parts(&self) -> Vec<(Rect, Vec<Rect>)> {
-        self.holes
-            .iter()
-            .map(|hole| (hole.rect, hole.occluders.clone()))
-            .collect()
-    }
 }
 
 /// The screens of an app's instances, as a pass over them asks (`Screens`).
@@ -449,13 +305,6 @@ impl Drop for Instances {
 }
 
 impl Instances {
-    /// Each instance with its role.
-    pub(crate) fn roles(&self) -> impl Iterator<Item = (EditorInstanceId, InstanceRole)> + '_ {
-        self.serving
-            .blocks
-            .iter()
-            .map(|(instance, blocks)| (*instance, blocks.role))
-    }
 
     pub(super) fn translate(&self, message: &mut impl BlockIds, inward: bool) {
         self.serving.translate(message, inward);
@@ -526,108 +375,6 @@ impl Instances {
     fn take_in(&mut self, instance: EditorInstanceId, role: InstanceRole) {
         self.serving.take_in(instance, role);
         self.entries.entry(instance).or_insert_with(Instance::new);
-    }
-
-    pub(super) fn report(
-        &mut self,
-        instance: EditorInstanceId,
-        shown: View,
-        client_id: Uuid,
-        role: InstanceRole,
-        block_types: &Arc<AppCatalog>,
-        frame: Option<FrameSpec>,
-        size: Vec2,
-        visible: Rect,
-        scale_factor: f32,
-        pass: u64,
-    ) -> ScreenId {
-        self.serving.connect(client_id, block_types);
-        let blocks = self
-            .serving
-            .blocks
-            .entry(instance)
-            .or_insert_with(|| InstanceBlocks::new(role));
-        let entry = self.entries.entry(instance).or_insert_with(Instance::new);
-        if let Some(shows) = self.serving.early_shows.remove(&instance) {
-            for show in shows {
-                be_sdk_api::blocks::ShowRequest::queue(&mut blocks.shows, show);
-            }
-        }
-        let next_screen = &mut self.next_screen;
-        let heard = &self.heard;
-        let screen = entry.screens.entry(shown.id).or_insert_with(|| {
-            *next_screen += 1;
-            Screen::new(
-                ScreenRequest {
-                    screen: ScreenId(*next_screen),
-                    instance,
-                    view: shown.id,
-                    placement: shown.placement,
-                    metrics: viewport_metrics(size, visible, scale_factor, scale_factor),
-                    frame,
-                    windows: false,
-                    host_place: None,
-                    origin: None,
-                    docked: false,
-                    anchor_space: None,
-                    fit: false,
-                    view_frame: None,
-                },
-                pass,
-                heard,
-            )
-        });
-        screen.request.metrics = viewport_metrics(size, visible, scale_factor, scale_factor);
-        screen.request.frame = frame;
-        screen.last_seen = pass;
-        screen.request.screen
-    }
-
-    pub(super) fn mount(
-        &mut self,
-        instance: EditorInstanceId,
-        shown: View,
-        client_id: Uuid,
-        role: InstanceRole,
-        block_types: &Arc<AppCatalog>,
-    ) {
-        // A view mounted again keeps the frame it was last placed with until its next placing,
-        // so a child taking that frame keeps it meanwhile (`framing`).
-        let frame = self
-            .screen_mut(instance, shown.id)
-            .and_then(|screen| screen.request.frame.clone());
-        self.report(
-            instance,
-            shown,
-            client_id,
-            role,
-            block_types,
-            frame,
-            Vec2::ZERO,
-            Rect::ZERO,
-            1.0,
-            0,
-        );
-        if let Some(screen) = self.screen_mut(instance, shown.id) {
-            screen.mounted += 1;
-        }
-    }
-
-    pub(super) fn unmount(&mut self, instance: EditorInstanceId, region: ViewId) {
-        let Some(screen) = self.screen_mut(instance, region) else {
-            return;
-        };
-        screen.mounted = screen.mounted.saturating_sub(1);
-        if screen.mounted > 0 {
-            return;
-        }
-        screen.unplace();
-    }
-
-    pub(super) fn unplace(&mut self, instance: EditorInstanceId, region: ViewId) {
-        if let Some(screen) = self.screen_mut(instance, region) {
-            screen.unplace();
-        }
     }
 
     pub(super) fn awaiting_content(&self) -> bool {
@@ -703,48 +450,6 @@ impl Instances {
             .collect()
     }
 
-    pub(super) fn place_mounted(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        frame: Option<FrameSpec>,
-        size: Vec2,
-        visible: Rect,
-        scale_factor: f32,
-        raster: f32,
-        windows: bool,
-        host_place: Option<String>,
-        origin: Option<Pos2>,
-        anchor_space: Option<AnchorSpace>,
-        fit: bool,
-    ) {
-        let Some(screen) = self.screen_mut(instance, region) else {
-            return;
-        };
-        screen.fresh_space = anchor_space;
-        if !only_moved(screen.request.anchor_space, anchor_space) {
-            screen.request.anchor_space = anchor_space;
-        }
-        let metrics = viewport_metrics(size, visible, scale_factor, raster);
-        if region == ViewId::MAIN && metrics.pixel_width > 0 && metrics.pixel_height > 0 {
-            screen.kept = Some(metrics);
-        }
-        if screen.request.metrics != metrics
-            || screen.request.frame != frame
-            || screen.request.windows != windows
-            || screen.request.host_place != host_place
-            || screen.request.origin != origin
-            || screen.request.fit != fit
-        {
-            screen.request.fit = fit;
-            screen.request.metrics = metrics;
-            screen.request.frame = frame;
-            screen.request.windows = windows;
-            screen.request.host_place = host_place;
-            screen.request.origin = origin;
-        }
-    }
-
     pub(super) fn refresh_anchoring_views(&mut self) -> bool {
         let hosting: Vec<(EditorInstanceId, ViewId)> = self
             .entries
@@ -775,23 +480,6 @@ impl Instances {
         let changed = screen.request.anchor_space != fresh;
         screen.request.anchor_space = fresh;
         changed
-    }
-
-    pub(super) fn stopped(&self, instance: EditorInstanceId, region: ViewId) -> Option<&Stopped> {
-        self.entries
-            .get(&instance)?
-            .screens
-            .get(&region)?
-            .stopped
-            .as_ref()
-    }
-
-    pub(super) fn placement(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Option<Placement> {
-        self.entries.get(&instance)?.screens.get(&region)?.placement
     }
 
     pub(super) fn view_request_of(&self, screen: ScreenId) -> Option<&ScreenRequest> {
@@ -826,85 +514,6 @@ impl Instances {
         )
     }
 
-    pub(super) fn back(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        gesture: beui::BackGesture,
-    ) -> Vec<AppCall> {
-        let announced = &self.announced;
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-            .filter(|screen| announced.contains(&screen.request.screen))
-        else {
-            return Vec::new();
-        };
-        vec![AppCall::Input(be_sdk_api::InputBatch {
-            screen: screen.request.screen,
-            every_sample: false,
-            events: vec![be_sdk_api::Input::Back(gesture).into()],
-            dismissed: Vec::new(),
-        })]
-    }
-
-    pub(super) fn intercepted(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        press: Option<beui::KeyPress>,
-        modifiers: beui::Modifiers,
-    ) -> Vec<AppCall> {
-        let announced = &self.announced;
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-            .filter(|screen| announced.contains(&screen.request.screen))
-            .filter(|screen| press.is_none() || !screen.input.focused())
-        else {
-            return Vec::new();
-        };
-        let events = screen.input.intercepted(press, modifiers);
-        if events.is_empty() {
-            return Vec::new();
-        }
-        vec![AppCall::Input(be_sdk_api::InputBatch {
-            screen: screen.request.screen,
-            every_sample: false,
-            events,
-            dismissed: Vec::new(),
-        })]
-    }
-
-    pub(super) fn intercepted_tap(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        key: beui::Key,
-    ) -> Vec<AppCall> {
-        let announced = &self.announced;
-        let Some(screen) = self
-            .entries
-            .get(&instance)
-            .and_then(|entry| entry.screens.get(&region))
-            .filter(|screen| announced.contains(&screen.request.screen))
-            .filter(|screen| !screen.input.focused())
-        else {
-            return Vec::new();
-        };
-        if key == beui::Key::Unidentified {
-            return Vec::new();
-        }
-        vec![AppCall::Input(be_sdk_api::InputBatch {
-            screen: screen.request.screen,
-            every_sample: false,
-            events: vec![be_sdk_api::Input::InterceptedTap(key).into()],
-            dismissed: Vec::new(),
-        })]
-    }
-
     /// The view of the editor `instance`, or one it anchors, that has the keyboard: of two (in
     /// two windows), the first by screen id, the same every time.
     fn keyboard_screen(&self, instance: EditorInstanceId) -> Option<&Screen> {
@@ -916,17 +525,6 @@ impl Instances {
             .chain(anchored)
             .filter(|screen| screen.input.focused())
             .min_by_key(|screen| screen.request.screen)
-    }
-
-    /// For a paste the editor `instance` asked for: its view with the keyboard, and the
-    /// formats that view's window takes a paste in (`window-requests.pastes`). None without
-    /// the keyboard: nothing is read for an editor without it.
-    pub(super) fn paste_formats(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Option<(ScreenId, Vec<String>)> {
-        let screen = self.keyboard_screen(instance)?;
-        Some((screen.request.screen, screen.window.pastes.clone()))
     }
 
     /// What a paste read for the editor `instance`'s view `screen` brought, for that view while
@@ -955,13 +553,6 @@ impl Instances {
         })]
     }
 
-    pub(super) fn has_keyboard(&self, instance: EditorInstanceId, region: ViewId) -> bool {
-        self.entries
-            .get(&instance)
-            .and_then(|entry| entry.screens.get(&region))
-            .is_some_and(|screen| screen.input.focused())
-    }
-
     pub(super) fn mounted(&self, instance: EditorInstanceId, region: ViewId) -> bool {
         self.entries
             .get(&instance)
@@ -969,100 +560,10 @@ impl Instances {
             .is_some_and(|screen| screen.mounted > 0)
     }
 
-    pub(super) fn view_placement(
-        &self,
-        instance: EditorInstanceId,
-        view: ViewId,
-    ) -> Option<ViewPlacement> {
-        Some(
-            self.entries
-                .get(&instance)?
-                .screens
-                .get(&view)?
-                .request
-                .placement,
-        )
-    }
-
     fn screen_mut(&mut self, instance: EditorInstanceId, region: ViewId) -> Option<&mut Screen> {
         self.entries
             .get_mut(&instance)
             .and_then(|entry| entry.screens.get_mut(&region))
-    }
-
-    pub(super) fn forward(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        input: &beui::ForwardedInput,
-        aim: &dyn Fn(Option<beui::Over>, beui::Pos2) -> beui::Aim,
-        target: &dyn Fn(beui::NodeId) -> Option<(EditorInstanceId, ViewId)>,
-    ) -> (Vec<Outbound>, bool) {
-        let screens: Vec<(EditorInstanceId, ViewId, ScreenId)> = self
-            .entries
-            .iter()
-            .flat_map(|(instance, entry)| {
-                entry
-                    .screens
-                    .iter()
-                    .filter(|(_, screen)| self.announced.contains(&screen.request.screen))
-                    .map(|(region, screen)| (*instance, *region, screen.request.screen))
-            })
-            .collect();
-        let screen_of = |node: beui::NodeId| {
-            let (instance, region) = target(node)?;
-            screens
-                .iter()
-                .find(|(held, at, _)| *held == instance && *at == region)
-                .map(|(_, _, screen)| *screen)
-        };
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-        else {
-            return (Vec::new(), false);
-        };
-        let id = screen.request.screen;
-        let pressed = input
-            .pointer_events()
-            .any(|event| matches!(event.phase, beui::PointerPhase::Down(_)));
-        let escaped = input.focused
-            && input
-                .inputs()
-                .filter_map(beui::Event::press)
-                .any(|press| press.key == beui::Key::Escape && press.pressed);
-        let zoom = match screen.request.metrics.logical.x > 0.0 && !screen.request.fit {
-            true => input.rect.width() / screen.request.metrics.logical.x,
-            false => 1.0,
-        };
-        let every_sample = screen.window.every_sample;
-        let messages: Vec<Outbound> = screen
-            .input
-            .forward(input, id, zoom, every_sample, aim, &screen_of)
-            .into_iter()
-            .map(Outbound::from)
-            .collect();
-        // A press in the placer takes its active children back, keyboard and frame; an Escape it
-        // does not handle takes back only the frame a child took over: the keyboard stays where
-        // it is, as under a root (be-sdk-root's `Children::revoke`).
-        let revoked = pressed && input.hovered && self.revoke_active(instance, region);
-        let framed_back = escaped && self.revoke_frame_children(instance, region);
-        (messages, revoked || framed_back)
-    }
-
-    pub(super) fn shown_anchored(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Vec<HostAnchored> {
-        self.entries
-            .get(&instance)
-            .and_then(|entry| {
-                let root = entry.screens.get(&region)?;
-                Some(host_anchored(root, &entry.anchored, region))
-            })
-            .unwrap_or_default()
     }
 
     pub(super) fn adopt_anchored(&mut self, reports: &[FrameReport], layout: &ScreenLayout) {
@@ -1101,14 +602,9 @@ impl Instances {
                 continue;
             }
             let size = placement.rect.size();
-            let opened = LAYERS_OPENED.with(|opened| {
-                opened.set(opened.get() + 1);
-                opened.get()
-            });
             entry.anchored.push(AnchoredScreen {
                 view: placed.view,
                 root,
-                opened,
                 placement,
                 surface: placed.surface,
                 screen: Screen::new(
@@ -1162,32 +658,6 @@ impl Instances {
         }
     }
 
-    pub(super) fn anchored_views(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Vec<(ViewId, Rect, Rect)> {
-        self.shown_anchored(instance, region)
-            .into_iter()
-            .map(|layer| (layer.id, layer.rect, layer.bounds))
-            .collect()
-    }
-
-    fn view_focused(&self, instance: EditorInstanceId, view: ViewId) -> bool {
-        let Some(entry) = self.entries.get(&instance) else {
-            return false;
-        };
-        if let Some(screen) = entry.screens.get(&view) {
-            return screen.input.focused();
-        }
-        entry
-            .anchored
-            .iter()
-            .find(|held| held.view == view)
-            .and_then(|held| entry.screens.get(&held.root))
-            .is_some_and(|root| root.input.focused())
-    }
-
     pub(super) fn is_anchored_screen(&self, screen: ScreenId) -> bool {
         self.entries.values().any(|entry| {
             entry
@@ -1220,192 +690,6 @@ impl Instances {
         }
     }
 
-    pub(super) fn forward_anchored(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        layer: ViewId,
-        input: &beui::ForwardedInput,
-    ) -> Vec<Outbound> {
-        let Some(rect) = self
-            .shown_anchored(instance, region)
-            .into_iter()
-            .find(|held| held.id == layer)
-            .map(|held| held.rect)
-        else {
-            return Vec::new();
-        };
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.anchored.iter_mut().find(|held| held.view == layer))
-            .map(|held| &mut held.screen)
-        else {
-            return Vec::new();
-        };
-        let events = input
-            .events
-            .iter()
-            .filter(|event| {
-                matches!(
-                    event,
-                    beui::Forwarded::Pointer { .. } | beui::Forwarded::Left
-                )
-            })
-            .cloned()
-            .collect();
-        let input = beui::ForwardedInput {
-            events,
-            rect,
-            focused: false,
-            ..input.clone()
-        };
-        let every_sample = screen.window.every_sample;
-        let id = screen.request.screen;
-        screen
-            .input
-            .forward(
-                &input,
-                id,
-                1.0,
-                every_sample,
-                &|_, _| beui::Aim::Own,
-                &|_| None,
-            )
-            .into_iter()
-            .map(Outbound::from)
-            .collect()
-    }
-
-    pub(super) fn dismiss_anchored_views(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        dismissed: Vec<ViewId>,
-    ) -> Vec<Outbound> {
-        let announced = &self.announced;
-        let Some(screen) = self
-            .entries
-            .get(&instance)
-            .and_then(|entry| entry.screens.get(&region))
-            .filter(|screen| announced.contains(&screen.request.screen))
-        else {
-            return Vec::new();
-        };
-        let open: Vec<ViewId> = self
-            .entries
-            .get(&instance)
-            .map(|entry| {
-                entry
-                    .anchored
-                    .iter()
-                    .filter(|held| held.root == region)
-                    .map(|held| held.view)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let dismissed: Vec<ViewId> = dismissed
-            .into_iter()
-            .filter(|id| open.contains(id))
-            .collect();
-        if dismissed.is_empty() {
-            return Vec::new();
-        }
-        vec![Outbound::from(AppCall::Input(be_sdk_api::InputBatch {
-            screen: screen.request.screen,
-            every_sample: false,
-            events: Vec::new(),
-            dismissed,
-        }))]
-    }
-
-    pub(super) fn hold(&mut self, instance: EditorInstanceId, region: ViewId) {
-        if let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-        {
-            screen.holding = true;
-        }
-    }
-
-    pub(super) fn held(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        rect: Option<Rect>,
-        clip: Rect,
-        drawn: Option<((u32, u32), f32)>,
-    ) -> Option<Held> {
-        let screen = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))?;
-        let stale = drawn
-            .filter(|(drawn, finer)| {
-                *drawn != super::input::requested_at(&screen.request.metrics, *finer)
-            })
-            .map(|(drawn, _)| drawn);
-        if screen.holding
-            && let (Some(drawn), Some((rect, _))) = (stale, screen.presented)
-        {
-            return Some(Held { rect, drawn });
-        }
-        screen.holding = false;
-        if let Some(rect) = rect {
-            screen.presented = Some((rect, clip));
-        }
-        None
-    }
-
-    pub(super) fn presenting(&self, instance: EditorInstanceId) -> bool {
-        self.serving.presenting(instance)
-    }
-
-    pub(super) fn set_presenting(&mut self, instance: EditorInstanceId, presenting: bool) -> bool {
-        self.serving.set_presenting(instance, presenting)
-    }
-
-    pub(super) fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) -> bool {
-        self.serving.set_presented(instance, presented)
-    }
-
-    pub(super) fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
-        self.serving.resized(instance, size)
-    }
-
-    pub(super) fn menu(&self, instance: EditorInstanceId) -> Vec<be_sdk_api::MenuEntry> {
-        self.serving
-            .blocks
-            .get(&instance)
-            .and_then(|entry| {
-                entry
-                    .state
-                    .menus
-                    .get(&self.content_view(instance))
-                    .or_else(|| entry.state.menus.get(&ViewId::MAIN))
-                    .cloned()
-            })
-            .unwrap_or_default()
-    }
-
-    pub(super) fn menu_pick(
-        &mut self,
-        instance: EditorInstanceId,
-        id: String,
-        anchor: Option<Rect>,
-    ) -> Vec<Outbound> {
-        if !self.entries.contains_key(&instance) {
-            return Vec::new();
-        }
-        self.note_menu_pick(instance);
-        let view = entry_menu_holds(self, instance).unwrap_or(ViewId::MAIN);
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::MenuPick(MenuChoice { view, id, anchor }),
-        )]
-    }
-
     pub(super) fn report_creation(
         &mut self,
         instance: EditorInstanceId,
@@ -1419,56 +703,6 @@ impl Instances {
             .blocks
             .get(&instance)
             .is_some_and(|blocks| blocks.state.opened)
-    }
-
-    pub(super) fn report_artifact(
-        &mut self,
-        instance: EditorInstanceId,
-        client_id: Uuid,
-        block_types: &Arc<AppCatalog>,
-        editor: Uuid,
-        block: EditorBlock,
-        source: Uuid,
-        exporter: &str,
-        data: &[u8],
-        resync: bool,
-    ) -> Vec<Outbound> {
-        self.serving.connect(client_id, block_types);
-        let role = InstanceRole::Artifact(editor, block, source);
-        self.entries.entry(instance).or_insert_with(Instance::new);
-        self.serving.blocks.entry(instance).or_insert_with(|| {
-            let mut entry = InstanceBlocks::new(role);
-            entry.state.artifact.exporter = exporter.to_owned();
-            entry.state.artifact.data = data.to_vec();
-            entry
-        });
-        self.serving.artifact_settings(instance, data, resync)
-    }
-
-    pub(super) fn artifact_description(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Option<ArtifactDescription> {
-        self.serving.artifact_description(instance)
-    }
-
-    pub(super) fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
-        self.serving.artifact_failure(instance)
-    }
-
-    pub(super) fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.serving.artifact_draft(instance)
-    }
-
-    pub(super) fn regenerate_artifact(
-        &mut self,
-        instance: EditorInstanceId,
-        data: &[u8],
-    ) -> Vec<Outbound> {
-        let Some(_) = self.entries.get(&instance) else {
-            return Vec::new();
-        };
-        self.serving.regenerate_artifact(instance, data)
     }
 
     pub(super) fn allow_network(&mut self, hosts: Vec<String>) {
@@ -1587,10 +821,6 @@ impl Instances {
         Some(AppCall::Configure(serial))
     }
 
-    pub(super) fn serial(&self) -> u64 {
-        self.serial
-    }
-
     fn screen_by_id(&mut self, screen: ScreenId) -> Option<&mut Screen> {
         self.entries
             .values_mut()
@@ -1673,57 +903,6 @@ impl Instances {
             }
         }
         changed
-    }
-
-    pub(super) fn drag(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        event: Option<DragEvent>,
-    ) -> Vec<Outbound> {
-        let Some(entry) = self.entries.get_mut(&instance) else {
-            return Vec::new();
-        };
-        let Some(screen) = entry.screens.get_mut(&region) else {
-            return Vec::new();
-        };
-        match event {
-            Some(event) => {
-                screen.dragging = !event.dropped;
-                if event.dropped {
-                    entry.drag_accepted = false;
-                }
-                vec![Outbound::Event(
-                    instance,
-                    EditorEvent::Drag(Some(be_sdk_api::shell_types::DragOver {
-                        view: region,
-                        pos: event.position,
-                        items: event.items,
-                        action: event.action,
-                        dropped: event.dropped,
-                    })),
-                )]
-            }
-            None if screen.dragging => {
-                screen.dragging = false;
-                entry.drag_accepted = false;
-                vec![Outbound::Event(instance, EditorEvent::Drag(None))]
-            }
-            None => Vec::new(),
-        }
-    }
-
-    pub(super) fn dragging(&self, instance: EditorInstanceId, region: ViewId) -> bool {
-        self.entries
-            .get(&instance)
-            .and_then(|entry| entry.screens.get(&region))
-            .is_some_and(|screen| screen.dragging)
-    }
-
-    pub(super) fn drag_accepted(&self, instance: EditorInstanceId) -> bool {
-        self.entries
-            .get(&instance)
-            .is_some_and(|entry| entry.drag_accepted)
     }
 
     pub(super) fn set_children(&mut self, placements: ChildPlacements) -> bool {
@@ -1823,21 +1002,6 @@ impl Instances {
         }
     }
 
-    /// The host asks that `child` of `instance` take the keyboard, as a view that hands the
-    /// keyboard it has to the child that fills it does: the compositor moves it there as it
-    /// would for the editor's own ask.
-    pub(super) fn ask_keyboard(&mut self, instance: EditorInstanceId, child: ChildId) -> bool {
-        if !self.entries.contains_key(&instance) {
-            return false;
-        }
-        super::events::emit(
-            &self.serving.app_id,
-            instance,
-            InstanceEvent::KeyboardAsked(Some(child)),
-        );
-        true
-    }
-
     pub(super) fn only_moves(&self, placements: &ChildPlacements) -> bool {
         let Some(screen) = self.any_screen(placements.instance, placements.view) else {
             return false;
@@ -1864,261 +1028,6 @@ impl Instances {
                         next.intrinsic,
                     )
                 })
-    }
-
-    pub(super) fn host_children(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        rect: Rect,
-        clip: Rect,
-        view: Option<EditorView>,
-    ) -> (Vec<HostChild>, Holes) {
-        let Some((entry, screen)) = self
-            .entries
-            .get(&instance)
-            .and_then(|entry| Some((entry, entry.screens.get(&region)?)))
-        else {
-            return (Vec::new(), Holes::default());
-        };
-        let table = &screen.children;
-        let origin = rect.min.to_vec2();
-        let scale = screen.shown_scale(rect);
-        let laid_view = entry.views.at(screen.serial).copied();
-        let mut children = Vec::new();
-        let mut holes = Holes::default();
-        let mut live = 0;
-        let mut shown_tabs = HashSet::default();
-        let layers = host_anchored(screen, &entry.anchored, region);
-        let framing = self
-            .framing(instance)
-            .filter(|(view, ..)| *view == region)
-            .map(|(_, child, _)| child);
-        if let Some(report) = &screen.report {
-            let painted: Vec<Rect> = report
-                .painted
-                .iter()
-                .map(|painted| host_rect(*painted, origin, scale))
-                .collect();
-            if !painted.is_empty() {
-                for piece in rect.intersect(clip).subtract(&painted) {
-                    holes.holes.push(Hole {
-                        rect: piece,
-                        occluders: Vec::new(),
-                    });
-                }
-            }
-        }
-        let in_layers = entry.anchored.iter().filter_map(|held| {
-            let layer = layers.iter().find(|layer| layer.id == held.view)?;
-            let from = layer.rect.min.to_vec2();
-            let moved = layer.rect.min - held.placement.rect.min;
-            Some(held.screen.children.children.iter().map(move |child| {
-                let mut child = child.clone();
-                child.rect = child.rect.translate(from);
-                child.clip = child.clip.translate(from);
-                child.anchor = child.anchor.map(|anchor| anchor.translate(moved));
-                (usize::MAX, child, Some(layer))
-            }))
-        });
-        let placed: Vec<(usize, ChildPlacement, Option<&HostAnchored>)> = table
-            .children
-            .iter()
-            .enumerate()
-            .map(|(index, child)| (index, child.clone(), None))
-            .chain(in_layers.flatten())
-            .collect();
-        let mut keyboards = Vec::new();
-        for (index, child, layer) in placed {
-            let child = &child;
-            if self
-                .serving
-                .role(instance)
-                .and_then(InstanceRole::block)
-                .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some())
-                && !matches!(
-                    child.content,
-                    ChildContent::Block { .. } | ChildContent::WebView(_)
-                )
-            {
-                continue;
-            }
-            let content = match &child.content {
-                ChildContent::Block {
-                    block_id,
-                    block_type,
-                    view_block,
-                    editor,
-                } => super::HostContent::Block {
-                    block_id: self
-                        .serving
-                        .role(instance)
-                        .and_then(InstanceRole::block)
-                        .map_or_else(
-                            || Uuid::from_bytes(*block_id),
-                            |parent| {
-                                be_host_stack::revisions::alias(
-                                    parent.id,
-                                    Uuid::from_bytes(*block_id),
-                                )
-                            },
-                        ),
-                    block_type: Uuid::from_bytes(*block_type),
-                    view_block: if self
-                        .serving
-                        .role(instance)
-                        .and_then(InstanceRole::block)
-                        .is_some_and(|parent| be_host_stack::revisions::source(parent.id).is_some())
-                    {
-                        None
-                    } else {
-                        view_block.map(Uuid::from_bytes)
-                    },
-                    editor: editor.map(Uuid::from_bytes),
-                },
-                ChildContent::Host(panel) => super::HostContent::Panel(*panel),
-                ChildContent::Window(window) => super::HostContent::Window(*window),
-                ChildContent::Creation { editor, template } => super::HostContent::Creation {
-                    editor: Uuid::from_bytes(*editor),
-                    template: template.clone(),
-                },
-                ChildContent::ArtifactSettings { block_id } => {
-                    super::HostContent::ArtifactSettings(Uuid::from_bytes(*block_id))
-                }
-                ChildContent::DockTab(path) => match super::docks::resolve(instance, path) {
-                    Some((block, tab)) if shown_tabs.insert((block, tab)) => {
-                        super::HostContent::DockTab { block, tab }
-                    }
-                    _ => continue,
-                },
-                ChildContent::Picker { filter, parent } => super::HostContent::Picker {
-                    filter: filter.clone(),
-                    parent: *parent,
-                },
-                ChildContent::Rename(block) => super::HostContent::Rename(Uuid::from_bytes(*block)),
-                ChildContent::Export { block_id, request } => super::HostContent::Export {
-                    block: Uuid::from_bytes(*block_id),
-                    request: request.clone(),
-                },
-                ChildContent::WebView(_) => continue,
-            };
-            if !child.rect.is_positive() && child.mode != ChildMode::Hidden {
-                continue;
-            }
-            let requested = match (region, child.mode) {
-                (_, ChildMode::Hidden) => ChildMode::Hidden,
-                (ViewId::PREVIEW, _) => ChildMode::Preview,
-                (_, ChildMode::Active) if screen.revoked.contains(&child.child) => {
-                    ChildMode::Passive
-                }
-                (_, mode) => mode,
-            };
-            let mode = match requested {
-                ChildMode::Preview | ChildMode::Hidden => requested,
-                mode => {
-                    live += 1;
-                    match live > MAX_LIVE_CHILDREN {
-                        true => ChildMode::Preview,
-                        false => mode,
-                    }
-                }
-            };
-            let anchor = child.anchor.map(|anchor| match layer {
-                Some(_) => anchor,
-                None => host_rect(anchor, origin, scale),
-            });
-            let (child_rect, view_rect, child_clip, occluders) = match layer {
-                Some(layer) => {
-                    let rect = child.rect;
-                    let clip = child.clip.intersect(layer.rect).intersect(layer.bounds);
-                    (rect, rect, clip, Vec::new())
-                }
-                None => {
-                    let child_rect = host_rect(child.rect, origin, scale);
-                    let (view_rect, child_clip) = match (child.follows_view, laid_view, view) {
-                        (true, Some(laid_view), Some(view)) => (
-                            host_rect(through(child.rect, laid_view, view), origin, scale),
-                            host_rect(followed_clip(child, laid_view, view), origin, scale),
-                        ),
-                        _ => (child_rect, host_rect(child.clip, origin, scale)),
-                    };
-                    let occluders: Vec<Rect> = table
-                        .occluders
-                        .iter()
-                        .filter(|occluder| occluder.after as usize > index)
-                        .map(|occluder| host_rect(occluder.rect, origin, scale))
-                        .collect();
-                    (child_rect, view_rect, child_clip.intersect(clip), occluders)
-                }
-            };
-            if layer.is_none()
-                && matches!(
-                    mode,
-                    ChildMode::Active | ChildMode::Live | ChildMode::InPlace
-                )
-            {
-                let interactive = child_rect.intersect(child_clip);
-                if interactive.is_positive() {
-                    holes.holes.push(Hole {
-                        rect: interactive,
-                        occluders: occluders.clone(),
-                    });
-                }
-            }
-            children.push(HostChild {
-                child: child.child,
-                frame_owner: matches!(mode, ChildMode::Active | ChildMode::Live)
-                    && !screen.frame_revoked.contains(&child.child),
-                own_frame: child.own_frame,
-                takes_frame: layer.is_none() && framing == Some(child.child),
-                top_bar: child.top_bar,
-                content,
-                rect: child_rect,
-                view_rect,
-                occluders,
-                clip: child_clip,
-                layer: child.layer,
-                mode,
-                intrinsic: child.intrinsic,
-                fit: child.fit.map(|size| size * scale),
-                rotation: child.rotation,
-                opacity: child.opacity,
-                corner_radius: match layer {
-                    Some(_) => child.corner_radius,
-                    None => child.corner_radius * scale.x.min(scale.y),
-                },
-                dialog: child.dialog,
-                anchored: layer.map(|layer| layer.id),
-                keyboard: layer.is_some_and(|layer| {
-                    layer.keyboard && {
-                        let first = !keyboards.contains(&layer.id);
-                        keyboards.push(layer.id);
-                        first
-                    }
-                }),
-                sheet: layer.is_some_and(|layer| layer.edge),
-                anchor,
-                fullscreen: child.fullscreen,
-            });
-        }
-        (children, holes)
-    }
-
-    pub(super) fn revoke_active(&mut self, instance: EditorInstanceId, region: ViewId) -> bool {
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-        else {
-            return false;
-        };
-        let mut revoked = false;
-        for child in &screen.children.children {
-            if child.mode == ChildMode::Active {
-                revoked |= screen.revoked.insert(child.child);
-            }
-        }
-        revoked
     }
 
     pub(super) fn content_view(&self, instance: EditorInstanceId) -> ViewId {
@@ -2153,13 +1062,6 @@ impl Instances {
             .filter(|(_, screen)| screen.request.placement == ViewPlacement::Dock)
             .map(|(view, _)| *view)
             .find(holds)
-    }
-
-    pub(super) fn frame_child(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Option<(ViewId, ChildId, Uuid)> {
-        self.framing(instance)
     }
 
     /// The child that takes the frame of `instance`'s content view over, if any: the first
@@ -2205,172 +1107,6 @@ impl Instances {
                 (*instance, framed)
             })
             .collect()
-    }
-
-    /// Takes back the frame the children of `instance`'s view `region` took over, keeping them
-    /// active: whether any had it.
-    fn revoke_frame_children(&mut self, instance: EditorInstanceId, region: ViewId) -> bool {
-        let Some(screen) = self.screen_mut(instance, region) else {
-            return false;
-        };
-        let mut revoked = false;
-        for child in &screen.children.children {
-            if matches!(child.mode, ChildMode::Active | ChildMode::Live)
-                && !child.own_frame
-                && !screen.revoked.contains(&child.child)
-            {
-                revoked |= screen.frame_revoked.insert(child.child);
-            }
-        }
-        revoked
-    }
-
-    pub(super) fn revoke_frame_child(&mut self, instance: EditorInstanceId) {
-        let view = self.content_view(instance);
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&view))
-        else {
-            return;
-        };
-        for child in &screen.children.children {
-            if matches!(child.mode, ChildMode::Active | ChildMode::Live) && !child.own_frame {
-                screen.frame_revoked.insert(child.child);
-            }
-        }
-    }
-
-    pub(super) fn set_child_statuses(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        statuses: Vec<HostChildStatus>,
-    ) -> Vec<Outbound> {
-        let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-        else {
-            return Vec::new();
-        };
-        report_statuses(instance, region, &mut screen.reported_statuses, statuses)
-    }
-
-    /// Sets the statuses of the children an editor a root guest embeds placed in its view
-    /// `region`, as the root shows them (`Forwarded::show_children`): what changed since the
-    /// last, for the editor to hear.
-    pub(super) fn picked(&self, instance: EditorInstanceId) -> Option<BlockPick> {
-        self.serving.picked(instance)
-    }
-
-    pub(super) fn card(&self, instance: EditorInstanceId) -> bool {
-        self.serving.card(instance)
-    }
-
-    pub(super) fn statuses(&self, layout: &ScreenLayout, pass: u64) -> Vec<super::InstanceStatus> {
-        let mut statuses: Vec<_> = self
-            .entries
-            .iter()
-            .filter_map(|(instance, entry)| {
-                let served = self.serving.blocks.get(instance)?;
-                let role = served.role;
-                let mut screens: Vec<_> = entry
-                    .screens
-                    .values()
-                    .map(|screen| {
-                        let metrics = &screen.request.metrics;
-                        let placement = layout
-                            .screens
-                            .iter()
-                            .find(|placement| placement.screen == screen.request.screen)
-                            .map(|placement| {
-                                [placement.surface, placement.width, placement.height]
-                            });
-                        super::ScreenStatus {
-                            screen: screen.request.screen,
-                            view: screen.request.view,
-                            logical: metrics.logical,
-                            pixels: [metrics.pixel_width, metrics.pixel_height],
-                            scale_factor: metrics.scale_factor,
-                            raster: metrics.raster,
-                            used: screen.used,
-                            placement,
-                            drawn: screen.mounted > 0 || screen.last_seen >= pass,
-                            children: screen.children.children.len(),
-                            serial: screen.serial,
-                        }
-                    })
-                    .collect();
-                screens.sort_by_key(|screen| screen.screen.0);
-                Some(super::InstanceStatus {
-                    instance: *instance,
-                    block: role.block().map(|block| block.id),
-                    role: match role {
-                        InstanceRole::Editor(..) => "editor",
-                        InstanceRole::Creation(..) => "creation",
-                        InstanceRole::Picker(..) => "picker",
-                        InstanceRole::Rename(..) => "rename",
-                        InstanceRole::Export(..) => "export",
-                        InstanceRole::Artifact(..) => "artifact",
-                        InstanceRole::Host(..) => "host",
-                    },
-                    opened: served.state.opened,
-                    intrinsic: entry.intrinsic,
-                    view: served.state.view.map(|view| view.rect),
-                    artifact: matches!(role, InstanceRole::Artifact(..)).then(|| {
-                        super::ArtifactStatus {
-                            data: served.state.artifact.data.len(),
-                            draft: served.state.artifact.draft.as_ref().map(Vec::len),
-                            description: served.state.artifact.description.as_ref().map(
-                                |description| match description {
-                                    ArtifactDescription::Described(summary) => summary.clone(),
-                                    ArtifactDescription::Unreadable(error) => {
-                                        format!("unreadable: {error}")
-                                    }
-                                },
-                            ),
-                        }
-                    }),
-                    screens,
-                })
-            })
-            .collect();
-        statuses.sort_by_key(|status| status.instance.0);
-        statuses
-    }
-
-    pub(super) fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
-        self.serving.dialog_status(instance)
-    }
-
-    pub(super) fn forget_dialog_answer(&mut self, instance: EditorInstanceId) {
-        self.serving.forget_dialog_answer(instance)
-    }
-
-    pub(super) fn dismiss(&self, instance: EditorInstanceId) -> Vec<Outbound> {
-        if !self.entries.contains_key(&instance) {
-            return Vec::new();
-        }
-        vec![Outbound::Event(instance, EditorEvent::Dismiss)]
-    }
-
-    pub(super) fn commit_creation(&self, instance: EditorInstanceId) -> Vec<Outbound> {
-        self.serving.commit_creation(instance)
-    }
-
-    pub(super) fn intrinsic_size(&self, instance: EditorInstanceId) -> Option<Vec2> {
-        self.entries.get(&instance)?.intrinsic
-    }
-
-    pub(super) fn reported_a_frame(&self, instance: EditorInstanceId) -> bool {
-        self.entries
-            .get(&instance)
-            .is_some_and(|entry| entry.screens.values().any(|screen| screen.report.is_some()))
-    }
-
-    pub(super) fn view_size(&self, instance: EditorInstanceId, region: ViewId) -> Option<Vec2> {
-        self.entries.get(&instance)?.screens.get(&region)?.used
     }
 
     pub(super) fn adopt_window(&mut self, open: &WindowOpen, layout: &ScreenLayout) {
@@ -2471,159 +1207,13 @@ impl Instances {
         Ok(changed)
     }
 
-    pub(super) fn backdrop(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Option<&be_sdk_api::accessibility::Color> {
-        self.entries.get(&instance)?.backdrop.as_ref()
-    }
-
-    pub(super) fn frame_report(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Option<&FrameReport> {
-        self.entries
-            .get(&instance)?
-            .screens
-            .get(&region)?
-            .report
-            .as_ref()
-    }
-
-    pub(super) fn described(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Option<Described<'_>> {
-        let focused = self.view_focused(instance, region);
-        let entry = self.entries.get_mut(&instance)?;
-        let actions = entry
-            .actions
-            .get(&region)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let screen = match entry.screens.get_mut(&region) {
-            Some(screen) => screen,
-            None => entry
-                .anchored
-                .iter_mut()
-                .find(|held| held.view == region)
-                .map(|held| &mut held.screen)?,
-        };
-        screen.report.as_ref()?.description.as_ref()?;
-        Some(Described {
-            screen: screen.request.screen,
-            actions,
-            focused,
-            tree: &mut screen.accessibility,
-        })
-    }
-
-    /// The actions every view of the instance last described, the view `first` names first,
-    /// each with the view it came from. A window or dock view the host does not show now offers
-    /// none, and its own again once the host shows it again (`offers_actions`).
-    pub(super) fn instance_actions(
-        &self,
-        instance: EditorInstanceId,
-        first: ViewId,
-    ) -> Vec<(ViewId, DescribedAction)> {
-        let Some(entry) = self.entries.get(&instance) else {
-            return Vec::new();
-        };
-        let mut views: Vec<ViewId> = entry
-            .actions
-            .keys()
-            .copied()
-            .filter(|view| offers_actions(entry, *view))
-            .collect();
-        views.sort_by_key(|view| (*view != first, view.0));
-        views
-            .into_iter()
-            .flat_map(|view| {
-                entry.actions[&view]
-                    .iter()
-                    .map(move |action| (view, action.clone()))
-            })
-            .collect()
-    }
-
-    /// Whether the instance may open the host's palette (`shell-message.open-palette`): it is no
-    /// revision preview, shows a view, and either one of its views has the keyboard or the
-    /// person picked from its frame menu within its last `MENU_PICK_COMMITS` layout commits
-    /// (whose "Command palette" asks for it while a menu the host draws has the focus), so an
-    /// instance in the background cannot, however long ago someone used its menu.
-    pub(super) fn may_open_palette(&mut self, instance: EditorInstanceId) -> bool {
-        let Some(served) = self.serving.blocks.get_mut(&instance) else {
-            return false;
-        };
-        let role = served.role;
-        let state = &mut served.state;
-        self.entries.get_mut(&instance).is_some_and(|entry| {
-            let preview = role
-                .block()
-                .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-            let picked = state.menu_picked.take().is_some();
-            let shown = entry.screens.values().any(|screen| screen.mounted > 0);
-            let keyboard = entry.screens.values().any(|screen| screen.input.focused());
-            !preview && shown && (keyboard || picked)
-        })
-    }
-
     /// The person picked from the instance's frame menu (`editor.menu-pick`).
     pub(super) fn note_menu_pick(&mut self, instance: EditorInstanceId) {
         self.serving.note_menu_pick(instance)
     }
 
-    /// The screen that runs the view's action `id`, while the view still describes it.
-    pub(super) fn action_screen(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        id: &str,
-    ) -> Option<ScreenId> {
-        let entry = self.entries.get(&instance)?;
-        entry
-            .actions
-            .get(&region)?
-            .iter()
-            .any(|action| action.id == id)
-            .then_some(())?;
-        offers_actions(entry, region).then_some(())?;
-        match entry.screens.get(&region) {
-            Some(screen) => Some(screen.request.screen),
-            None => entry
-                .anchored
-                .iter()
-                .find(|held| held.view == region)
-                .map(|held| held.screen.request.screen),
-        }
-    }
-
-    pub(super) fn request_focus(&mut self, screen: ScreenId) {
-        for (instance, entry) in &self.entries {
-            for (view, placed) in &entry.screens {
-                if placed.request.screen == screen {
-                    super::events::emit(
-                        &self.serving.app_id,
-                        *instance,
-                        InstanceEvent::FocusRequested(*view),
-                    );
-                }
-            }
-        }
-    }
-
     pub(super) fn drive_web_views(&mut self) -> Vec<Outbound> {
         self.serving.drive_web_views()
-    }
-
-    pub(super) fn set_presence_visible(
-        &mut self,
-        instance: EditorInstanceId,
-        visible: bool,
-    ) -> Vec<Outbound> {
-        self.serving.set_presence_visible(instance, visible)
     }
 
     /// Asks the instance to render representation `format` of its copy
@@ -2642,42 +1232,6 @@ impl Instances {
             .values()
             .flat_map(|entry| entry.screens.values())
             .any(|screen| screen.window.pointer_locked)
-    }
-
-    pub(super) fn ime(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        rect: Rect,
-    ) -> Option<ImeArea> {
-        let screen = self.entries.get(&instance)?.screens.get(&region)?;
-        let area = screen.window.ime.as_ref()?;
-        let origin = rect.min.to_vec2();
-        let scale = screen.shown_scale(rect);
-        Some(ImeArea {
-            rect: host_rect(area.rect, origin, scale),
-            cursor: host_rect(area.cursor, origin, scale),
-            text: area.text.clone(),
-            keyboard: area.keyboard,
-        })
-    }
-
-    pub(super) fn window(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Option<&WindowRequests> {
-        let screen = self.entries.get(&instance)?.screens.get(&region)?;
-        Some(&screen.window)
-    }
-
-    pub(super) fn cursor(
-        &self,
-        instance: EditorInstanceId,
-        region: ViewId,
-    ) -> Option<beui::CursorIcon> {
-        let screen = self.entries.get(&instance)?.screens.get(&region)?;
-        Some(screen.window.cursor)
     }
 
     /// Tells the app its screens: the `Screens` call, then `Input::Focus` for each newly
@@ -2757,21 +1311,6 @@ impl Instances {
             items: pastes.collect(),
         };
         self.translate(&mut pasted, false);
-    }
-
-    pub(super) fn place(
-        &mut self,
-        instance: EditorInstanceId,
-        region: ViewId,
-        placement: Placement,
-    ) {
-        if let Some(screen) = self
-            .entries
-            .get_mut(&instance)
-            .and_then(|entry| entry.screens.get_mut(&region))
-        {
-            screen.placement = Some(placement);
-        }
     }
 
     pub(super) fn pending(&mut self) -> Vec<Outbound> {
@@ -2979,24 +1518,6 @@ impl Instances {
         self.serving.debug_call(instance, call)
     }
 
-    pub(super) fn show_dialog(
-        &self,
-        instance: EditorInstanceId,
-        block: Uuid,
-        dialog: be_sdk_api::ShellDialog,
-    ) -> Vec<Outbound> {
-        self.serving.show_dialog(instance, block, dialog)
-    }
-
-    /// Tells the instance where in its block it was opened (`editor-event.reveal`).
-    pub(super) fn reveal(
-        &self,
-        instance: EditorInstanceId,
-        at: be_sdk_api::SearchLocation,
-    ) -> Vec<Outbound> {
-        self.serving.reveal(instance, at)
-    }
-
     pub(super) fn publish(&mut self, open: be_sdk_api::ops::MethodId, value: Arc<Vec<u8>>) -> bool {
         self.serving.publish(open, value)
     }
@@ -3018,74 +1539,8 @@ impl Instances {
     }
 }
 
-fn through(rect: Rect, laid_view: EditorView, view: EditorView) -> Rect {
-    if (laid_view.rect.min, laid_view.scale) == (view.rect.min, view.scale) {
-        return rect;
-    }
-    let scale = ratio(view.scale, laid_view.scale);
-    Rect::from_min_size(
-        view.rect.min + (rect.min - laid_view.rect.min) * scale,
-        rect.size() * scale,
-    )
-}
-
-fn followed_clip(child: &ChildPlacement, laid_view: EditorView, view: EditorView) -> Rect {
-    let clip = child.clip;
-    let swept = beui::Rotation::new(child.rect.center(), child.rotation).bounds(child.rect);
-    let held = |clipped: f32, own: f32, open: f32| match (clipped - own).abs() > 0.01 {
-        true => clipped,
-        false => open,
-    };
-    let held = Rect::from_min_max(
-        pos2(
-            held(clip.min.x, swept.min.x, f32::MIN),
-            held(clip.min.y, swept.min.y, f32::MIN),
-        ),
-        pos2(
-            held(clip.max.x, swept.max.x, f32::MAX),
-            held(clip.max.y, swept.max.y, f32::MAX),
-        ),
-    );
-    through(swept, laid_view, view).intersect(held)
-}
-
-fn host_rect(rect: Rect, origin: Vec2, scale: Vec2) -> Rect {
-    Rect::from_min_size(
-        pos2(rect.min.x * scale.x, rect.min.y * scale.y) + origin,
-        vec2(rect.width() * scale.x, rect.height() * scale.y),
-    )
-}
-
-fn ratio(current: f32, published: f32) -> f32 {
-    match published > 0.0 && current > 0.0 {
-        true => current / published,
-        false => 1.0,
-    }
-}
-
-fn only_moved(sent: Option<AnchorSpace>, now: Option<AnchorSpace>) -> bool {
-    match (sent, now) {
-        (Some(sent), Some(now)) => {
-            sent.bounds == now.bounds && sent.to_host.scale == now.to_host.scale
-        }
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests;
-
-fn entry_menu_holds(instances: &Instances, instance: EditorInstanceId) -> Option<ViewId> {
-    let view = instances.content_view(instance);
-    instances
-        .serving
-        .blocks
-        .get(&instance)?
-        .state
-        .menus
-        .contains_key(&view)
-        .then_some(view)
-}
 
 /// The origin of the web page the host runs in, empty natively (`OpenBlock::page_origin`).
 fn page_origin() -> String {
@@ -3102,18 +1557,6 @@ fn page_origin() -> String {
     {
         String::new()
     }
-}
-
-/// Whether the view's actions stand in the host's palette: the main view's always (an instance
-/// whose content a dock view shows may never mount it), any other view's while the host shows
-/// it, an anchored view's while it is open.
-fn offers_actions(entry: &Instance, view: ViewId) -> bool {
-    view.is_main()
-        || entry
-            .screens
-            .get(&view)
-            .is_some_and(|screen| screen.mounted > 0)
-        || entry.anchored.iter().any(|held| held.view == view)
 }
 
 /// What the app's views described, which a restart forgets (`Run::restart`).

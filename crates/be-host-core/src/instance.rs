@@ -35,6 +35,51 @@ pub struct InstanceCore {
     /// The address a browser's subscription was registered at, as its host registered it
     /// (`note_push_address`): its host registers it again as each stack connects.
     registered_push: Option<String>,
+    /// Whether what the stack shows the person may have changed since `view` last built it: a
+    /// call that changed its state, a letter delivered, or what the block stack changed.
+    dirty: bool,
+    /// What `view` read of the block stack as it last built it, which it reads again each time
+    /// to tell whether that changed.
+    marks: Option<Marks>,
+}
+
+/// What the view shows of the block stack that it posts no `Changes` for, each cheap to read
+/// again: the unsent edits' part, held so it is never another's, the pairing requests, the
+/// connection, and the session shown.
+#[derive(Clone, PartialEq)]
+struct Marks {
+    unsent: Option<be_host_stack::Part<Vec<be_block_client::UnsentBlock>>>,
+    pairing: Vec<be_host_stack::PairingRequest>,
+    connected: bool,
+    signed_out: bool,
+    showing: Option<Uuid>,
+}
+
+impl Marks {
+    fn read(stack: &StackState) -> Self {
+        let status = be_host_stack::status();
+        Self {
+            unsent: be_host_stack::unsent_part(),
+            pairing: be_host_stack::pairing_requests(),
+            connected: status.connected,
+            signed_out: status.signed_out,
+            showing: stack.showing,
+        }
+    }
+
+    /// Whether `other` holds what this does, the unsent edits' very part.
+    fn same(&self, other: &Self) -> bool {
+        let unsent = match (&self.unsent, &other.unsent) {
+            (Some(mine), Some(theirs)) => mine.same(theirs),
+            (None, None) => true,
+            _ => false,
+        };
+        unsent
+            && self.pairing == other.pairing
+            && self.connected == other.connected
+            && self.signed_out == other.signed_out
+            && self.showing == other.showing
+    }
 }
 
 /// The directory the instance was granted, which the block stack keeps its data in.
@@ -57,6 +102,8 @@ impl InstanceCore {
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
+            dirty: true,
+            marks: None,
         }))
     }
 
@@ -100,6 +147,7 @@ impl InstanceCore {
         }
         state.load_organizations_if_needed();
         let changes = self.changes.take();
+        self.dirty |= !changes.is_empty();
         state.root_settings.heard(&changes);
         // What its editors watch of the account, polled and published as be-host's frame does,
         // before the stack starts, which reads what its settings keep offline.
@@ -146,8 +194,7 @@ impl InstanceCore {
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
                 // The block stack of the organization open before stops, and what it published
-                // for its editors goes with it, as be-host's own frame forgets it: `run` starts
-                // the next one's.
+                // for its editors goes with it: `run` starts the next one's.
                 StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
                     if self.running {
                         be_host_stack::stop();
@@ -164,23 +211,31 @@ impl InstanceCore {
 }
 
 impl Core for InstanceCore {
-    fn view(&self) -> CoreView {
-        self.stack.core_view()
+    fn view(&mut self) -> Option<CoreView> {
+        let marks = Marks::read(&self.stack);
+        let moved = !self.marks.as_ref().is_some_and(|last| last.same(&marks));
+        if !std::mem::take(&mut self.dirty) && !moved {
+            return None;
+        }
+        self.marks = Some(marks);
+        Some(self.stack.core_view())
     }
 
     fn ask(&mut self, command: CoreCommand) {
+        self.dirty = true;
         self.stack.core_command(command);
         self.settle();
     }
 
     fn make_secret(&mut self, id: u64, command: SecretCommand, answer: &mut Answer<'_>) {
+        self.dirty = true;
         self.secrets
             .ask(&mut self.stack, vec![(id, command)], &mut *answer);
         self.settle();
     }
 
     fn step(&mut self, answer: &mut Answer<'_>) {
-        crate::desk().deliver(&mut self.stack);
+        self.dirty |= crate::desk().deliver(&mut self.stack);
         self.secrets.answer_made(&mut self.stack, &mut &mut *answer);
         // An agent deferred until the organization's last request was answered.
         self.secrets.ask(&mut self.stack, Vec::new(), &mut *answer);
@@ -200,8 +255,9 @@ impl Core for InstanceCore {
     }
 
     fn ask_to_leave(&mut self, block: Uuid) {
-        // One asked about already is answered first, as be-host's own UI asks.
+        // One asked about already is answered first.
         if self.stack.leaving.is_none() {
+            self.dirty = true;
             self.stack.leaving = Some(block);
         }
     }
@@ -230,6 +286,7 @@ impl Core for InstanceCore {
     }
 
     fn start(&mut self, start: be_host_stack::instance::CoreStart) {
+        self.dirty = true;
         let be_host_stack::instance::CoreStart {
             dev_workspace,
             device,
@@ -252,6 +309,7 @@ impl Core for InstanceCore {
     }
 
     fn stop(&mut self) {
+        self.dirty = true;
         self.running = false;
         self.stack.ended_cleanly();
     }
@@ -279,6 +337,7 @@ impl Core for InstanceCore {
     }
 
     fn note_push_address(&mut self, address: Option<String>) {
+        self.dirty = true;
         self.registered_push = address;
     }
 }

@@ -38,7 +38,7 @@ pub trait BlobFile: BlobKind {
     }
 
     /// The content of a file named `name` the host stored as `part`, a file dropped on an editor
-    /// (be-sdk's `DroppedFile`): its header as `header` makes it, its bytes left in the store
+    /// (be-sdk's `StoredFile`): its header as `header` makes it, its bytes left in the store
     /// (`Blob::stored`), so a block made of it reuses the part.
     fn from_stored(name: impl AsRef<str>, part: be_block_store::PartRef) -> Blob<Self>
     where

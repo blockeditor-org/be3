@@ -12,11 +12,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeadlessEditor,
-    HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
-    OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames, SavingState,
-    SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification,
-    StartConfig, StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
+    HeadlessEditor, HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice,
+    OpenableBlock, OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames,
+    SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
+    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -140,8 +141,9 @@ pub trait Editors {
 /// they share, which `core`, `ask-core` and `make-secret` answer from. be-host-core's state
 /// (`StackState`), which this crate cannot link, as be-host keeps it.
 pub trait Core {
-    /// What the stack shows the person now (`core`), its generation for the instance to count.
-    fn view(&self) -> CoreView;
+    /// What the stack shows the person now (`core`), built only once something it shows may have
+    /// changed since it was last asked: none when nothing did.
+    fn view(&mut self) -> Option<CoreView>;
     /// Does what the person asked (`ask-core`).
     fn ask(&mut self, command: CoreCommand);
     /// Starts making the secret `command` asks for, which `answer` hands over by `id` once
@@ -277,7 +279,9 @@ struct Served {
     /// The editors it wants the root to run with no view (`headless`).
     headless: Watch<HeadlessEditors>,
     /// What the stack shows the person (`core`).
-    core: Watch<CoreView>,
+    core: CoreWatch,
+    /// The blocks kept hosting as `core` last showed them, which the editors hold.
+    hosting_shown: RefCell<Vec<be_wasm_stack_api::HostedBlock>>,
     /// The stack's notices (`notices`), be-host-base's in this guest.
     notices: Watch<ShownNotices>,
     /// The generation of be-host-base's notices `notices` last counted.
@@ -400,13 +404,63 @@ fn kind_slot(kind: SettingsKind) -> usize {
 
 const KINDS: [SettingsKind; 2] = [SettingsKind::Display, SettingsKind::Input];
 
-impl Generations for CoreView {
-    fn generation(&self) -> u64 {
-        self.generation
+/// What the stack shows the person (`core`), answered as what changed of it: a field that did
+/// not change is not sent again.
+#[derive(Default)]
+struct CoreWatch {
+    /// The view as last counted, and what changed in it from the generation before.
+    held: RefCell<Option<(CoreView, CoreChanges)>>,
+    watching: RefCell<Vec<oneshot::Sender<CoreChanges>>>,
+}
+
+impl CoreWatch {
+    /// The view last counted.
+    fn view(&self) -> Option<CoreView> {
+        self.held.borrow().as_ref().map(|(view, _)| view.clone())
     }
 
-    fn at(self, generation: u64) -> Self {
-        Self { generation, ..self }
+    /// Counts `now`, a change if any field differs from what it held, answering those waiting
+    /// with what changed. Whether it answered any.
+    fn count(&self, now: CoreView) -> bool {
+        let mut held = self.held.borrow_mut();
+        let last = held.as_ref().map(|(view, _)| view);
+        if last.is_some_and(|last| !now.differs(last)) {
+            return false;
+        }
+        let now = CoreView {
+            generation: last.map_or(0, |last| last.generation) + 1,
+            ..now
+        };
+        let changes = now.changes_since(last);
+        let watching = std::mem::take(&mut *self.watching.borrow_mut());
+        let answered = !watching.is_empty();
+        for watching in watching {
+            let _ = watching.send(changes.clone());
+        }
+        *held = Some((now, changes));
+        answered
+    }
+
+    /// What changed since the generation `seen`, once something did: the last change for the
+    /// generation before it, every field for any other. `served` is held while it waits, so the
+    /// watch is answered before it goes (`count`).
+    fn get(&self, seen: u64, served: Rc<Served>) -> LocalFuture<CoreChanges> {
+        if let Some((view, changes)) = &*self.held.borrow()
+            && view.generation != seen
+        {
+            let changes = match seen + 1 == view.generation {
+                true => changes.clone(),
+                false => view.changes_since(None),
+            };
+            return Box::pin(async move { changes });
+        }
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        self.watching.borrow_mut().push(answer);
+        Box::pin(async move {
+            let changes = answered.await;
+            drop(served);
+            changes.expect("a watch is answered before it is let go of")
+        })
     }
 }
 
@@ -475,7 +529,8 @@ impl Stack {
             hurried: std::cell::Cell::new(false),
             block_types: Watch::default(),
             headless: Watch::default(),
-            core: Watch::default(),
+            core: CoreWatch::default(),
+            hosting_shown: RefCell::default(),
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
             open_core,
@@ -574,8 +629,12 @@ impl Stack {
             .count(self.0.editors.borrow().editor_asks());
         let catalog = self.0.editors.borrow_mut().changed_block_types();
         let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
-        let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
-            (Some(core), _) => Some(core.view()),
+        // Built only once something it shows may have changed (`Core::view`).
+        let built = match (
+            &mut *self.0.core_state.borrow_mut(),
+            &*self.0.unread.borrow(),
+        ) {
+            (Some(core), _) => core.view(),
             // A device whose accounts cannot be read shows why, as adding one failing does.
             (None, Some(why)) => Some(CoreView {
                 account_error: Some(why.clone()),
@@ -584,11 +643,15 @@ impl Stack {
             (None, None) => None,
         };
         // The blocks kept hosting are the editors' (their host components), shown with the rest.
-        let core = core.map(|view| CoreView {
-            hosting: self.0.editors.borrow().kept_hosting(),
-            ..view
-        });
-        let shown = core.is_some_and(|core| self.0.core.count(core));
+        let hosting = self.0.editors.borrow().kept_hosting();
+        let hosted = *self.0.hosting_shown.borrow() != hosting;
+        if hosted {
+            *self.0.hosting_shown.borrow_mut() = hosting.clone();
+        }
+        let shown = match built.or_else(|| hosted.then(|| self.0.core.view()).flatten()) {
+            Some(view) => self.0.core.count(CoreView { hosting, ..view }),
+            None => false,
+        };
         // Read again only once they changed.
         let generation = be_host_base::notices::generation();
         let noticed = self.0.notices_seen.replace(Some(generation)) != Some(generation)
@@ -875,7 +938,7 @@ impl stack::Guest for Stack {
         self.0.block_types.get(seen, Rc::clone(&self.0))
     }
 
-    fn core(&self, seen: u64) -> LocalFuture<CoreView> {
+    fn core(&self, seen: u64) -> LocalFuture<CoreChanges> {
         // Read now, so the step that took the call counts it, or why it could not be read.
         self.with_core(|_| ());
         self.0.core.get(seen, Rc::clone(&self.0))

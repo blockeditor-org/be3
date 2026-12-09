@@ -116,8 +116,8 @@ pub fn child_status<H: ServingHost + Default>(
             .unwrap_or_default(),
         creation: facts.creation,
         preview,
-        // A host panel the root draws says it is done as be-host's own does: its dialog
-        // accepted, which closes the popover holding it.
+        // A host panel the root draws says it is done with its dialog accepted, which closes the
+        // popover holding it.
         dialog: match &child.shows {
             Some(Shown::Dialog(shown)) if shown.done => DialogStatus {
                 answer: Some(be_sdk_api::DialogAnswer::Accepted),

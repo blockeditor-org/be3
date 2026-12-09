@@ -10,8 +10,8 @@ use be_host_base::host_state::{HostStateError, HostStateStore};
 
 mod guard;
 
-pub(crate) use guard::{Prompt, Screen};
 use guard::{Change, Guard, written};
+pub(crate) use guard::{Prompt, Screen};
 
 #[cfg(target_os = "linux")]
 mod linux;

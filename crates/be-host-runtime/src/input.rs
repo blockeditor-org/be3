@@ -1,5 +1,5 @@
-use be_sdk_api::{Input, InputBatch, ScreenId, ScreenPlacement, TimedInput, ViewportMetrics};
-use beui::{Pos2, Rect, Replay, Replayed, Vec2};
+use be_sdk_api::{Input, ScreenPlacement, ViewportMetrics};
+use beui::{Pos2, Rect, Replay, Vec2};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,16 +8,8 @@ pub struct BlockDrag {
     pub block_type: Uuid,
 }
 
-pub(super) struct DragEvent {
-    pub(super) position: Pos2,
-    pub(super) items: Vec<be_sdk_api::ClipItem>,
-    pub(super) action: be_sdk_api::DropAction,
-    pub(super) dropped: bool,
-}
-
 pub(super) struct InputForwarder {
     replay: Replay,
-    started: bool,
 }
 
 impl InputForwarder {
@@ -27,7 +19,6 @@ impl InputForwarder {
     pub(super) fn new(heard: beui::Heard, focused: bool) -> Self {
         Self {
             replay: Replay::hearing(heard, focused),
-            started: false,
         }
     }
 
@@ -45,55 +36,6 @@ impl InputForwarder {
         self.replay.forget_presses();
     }
 
-    pub(super) fn forward(
-        &mut self,
-        input: &beui::ForwardedInput,
-        screen: ScreenId,
-        zoom: f32,
-        every_sample: bool,
-        aim: &dyn Fn(Option<beui::Over>, Pos2) -> beui::Aim,
-        screen_of: &dyn Fn(beui::NodeId) -> Option<ScreenId>,
-    ) -> Vec<super::calls::AppCall> {
-        let mut batch = InputBatch::new(screen, every_sample);
-        let input = match std::mem::replace(&mut self.started, true) || !input.focused {
-            true => std::borrow::Cow::Borrowed(input),
-            false => {
-                let mut focused = input.clone();
-                focused.events.insert(0, beui::Forwarded::Focus(true));
-                std::borrow::Cow::Owned(focused)
-            }
-        };
-        for Replayed { input, time, over } in self.replay.replay(&input, zoom, aim) {
-            match input {
-                Input::Paste(item) => {
-                    for piece in be_sdk_api::paste_events(item) {
-                        batch.push(piece);
-                    }
-                }
-                input => batch.push(TimedInput {
-                    input,
-                    time_micros: time.map(be_host_base::host::micros_at),
-                    over: over.and_then(screen_of),
-                }),
-            }
-        }
-        match batch.events.is_empty() {
-            true => Vec::new(),
-            false => vec![super::calls::AppCall::Input(batch)],
-        }
-    }
-
-    pub(super) fn intercepted(
-        &mut self,
-        press: Option<beui::KeyPress>,
-        modifiers: beui::Modifiers,
-    ) -> Vec<TimedInput> {
-        self.replay
-            .intercepted(press, modifiers)
-            .into_iter()
-            .map(TimedInput::from)
-            .collect()
-    }
 }
 
 pub(super) fn finer(placement: &ScreenPlacement) -> f32 {

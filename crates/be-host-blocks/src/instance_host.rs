@@ -25,7 +25,7 @@ pub type Raised = Rc<RefCell<Vec<(EditorInstanceId, ServedEvent)>>>;
 pub type Hosting = Rc<RefCell<be_lib_stable_hash::HashMap<Uuid, be_sdk_api::blocks::HostingHere>>>;
 
 /// What the `InstanceHost` of every app the stack's instance serves shares: where the person's
-/// focus is, which the shell sets and every editor hears, as be-host's own one focus; and what
+/// focus is, which the shell sets and every editor hears, one focus for all; and what
 /// each dialog it opened runs (`dialogs::Dialog`), by its editor: a picker's picks and an Export
 /// dialog's request, which its host answers.
 #[derive(Clone, Default)]
@@ -141,7 +141,7 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             BlockCommand::Redo if targets.may_edit(block) => targets.redo(block),
             BlockCommand::Leave => targets.leave(block),
             BlockCommand::Artifact { action } => targets.artifact(block, action),
-            // Only an editor of the block keeps hosting it, as be-host's own.
+            // Only an editor of the block keeps hosting it.
             BlockCommand::KeepHosting(keep) => {
                 if let Some(editor) = from
                     && targets.block_of(editor) == Some(block)
@@ -255,7 +255,7 @@ impl ServingHost for InstanceHost {
         &self,
         instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
+        deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     ) {
         self.services.pick(instance, filter, deliver);
     }
@@ -752,7 +752,7 @@ impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact 
         };
         let editor = EditorInstanceId(self.key);
         // A remake that failed as the source changed, which no one asked for, or the next
-        // that worked, reads as an outcome too, as be-host's own sessions read it.
+        // that worked, reads as an outcome too.
         let failure = forwarded.artifact_failure(editor);
         if failure != self.failure {
             self.failure.clone_from(&failure);

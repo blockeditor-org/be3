@@ -51,6 +51,12 @@ impl<T> Part<T> {
     pub fn new(value: T) -> Self {
         Self(Arc::new(value))
     }
+
+    /// Whether `other` is this very part, not one written since: a caller holding the one it
+    /// read knows it unchanged without comparing what it holds.
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl<T: Default> Default for Part<T> {
@@ -296,6 +302,9 @@ pub struct Seen, delta SeenDelta {
     /// change them (`BlockInfo::out_of_reach`); empty while connected.
     pub out_of_reach: imbl::OrdSet<Uuid>,
     pub reached: bool,
+    /// The server refused the account's token as the stack connected: its sign-in ended, which
+    /// its host asks to sign in again for. Until it connects again.
+    pub signed_out: bool,
     /// A local account's stack, which has no server (`Config::is_local`): what it makes is saved
     /// as it is made, and nothing waits to reach a server.
     pub local: bool,

@@ -2,7 +2,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, PickedFile};
+use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
 use be_type_pdf::{BlobFile, PdfContent, PdfFile};
 
 mod pages;
@@ -55,10 +55,8 @@ pub(crate) fn filter() -> FileFilter {
     FileFilter::new("PDF", PdfFile::FILE_EXTENSIONS, PdfFile::MIME_TYPES)
 }
 
-pub(crate) fn imported(file: PickedFile) -> Result<PdfContent, String> {
-    let PickedFile { name, data } = file;
-    if !PdfFile::is_pdf(&data) {
-        return Err(format!("Could not import {name}: it is not a PDF file"));
-    }
-    Ok(PdfFile::from_file(name, data))
+/// A PDF of the file picked, its bytes left where the host stored them: one that is not a PDF
+/// says so in its editor (`pdf.error`).
+pub(crate) fn imported(file: StoredFile) -> Result<PdfContent, String> {
+    Ok(PdfFile::from_stored(file.name, file.stored))
 }

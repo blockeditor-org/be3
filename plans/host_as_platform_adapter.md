@@ -252,36 +252,6 @@ Each step lands on its own.
    Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
    `src/web_push.rs`), be-root, be-host-core.
 
-9. **Smaller updates.** Within the instance the reader reads the worker's
-   `Seen` on its own thread, so the postcard handover and its diff (`seen::publish`, `Handover`)
-   go for the guest; only native be-host's own stack keeps them until step 31b. Across to the root,
-   `core-view` is built only when the stack or an area changed and is split into a watch per area,
-   as `saving` is, so a keystroke sends no account or session. The same holds for everything that
-   crosses between the root and the instance, editors' frames included, not only `core-view`: an
-   update sends whole what is not a persistent map, and a map's changed entry whole (an open
-   block's `Content` on each of its edits, the outbox and the owing lists on each change, an
-   editor's queued frames), so send content as its edit (the block's own operations or a byte
-   delta), or keep a value's `Arc` identity across updates so one not replaced is never sent
-   again. Measured by be-host-tests'
-   `what_a_keystroke_sends_across_does_not_grow_with_the_texts_length` (the bytes each paced
-   guest sends by method, `Rounds::sent`), per key into a short text and into one of a
-   megabyte, each key settled and so sealed: the text's type module's `publish` sends 0.4 and
-   18.7 KB (one changed part, `BlockContent::saved`) and its `search-text` 45 bytes and 22.5 KB
-   (a document per part and per seam, `TextBlock::search_text_in`), which the test asserts stay within a
-   part or two of each other; the text editor's `laid_out` 2.1 and 3.2 KB (its accessibility
-   tree as what changed, the text area's value as its edit, `SentTree`), which it asserts too;
-   the root (counted under `root`, `sent_inline`) answers `frame` with 1.7 and 2.7 KB, its
-   layer list and input method area sent only when they change (`frame-done.layers`,
-   `ImeShown`): the rest is that settling a key into the long text takes about twice the
-   frames when they run freely; under `step on`, which the test measures with, a key takes
-   the same frames into both (2 each), which it asserts. Between the root and the stack's instance it is flat too: the stack's `forwarded` 7.3
-   KB, its `in-step` 2.9 KB and the root's `instance.send` 10.3 KB in both, and `core` sends
-   nothing a key. What is left of the step is the instance building the whole `CoreView` (and
-   `be_host_stack::unsent()`) and comparing it at every step, and a change of one area
-   sending them all. Done when: the instance builds an area of the core view only once
-   what it shows changed, and sends it as a watch of its own. Touches
-   be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
-
 9e. **Seal a long text incrementally.** A save hands back the parts that did not change
     (`BlockContent::saved`), but finding them costs the whole text: `Document::to_parts`
     re-encodes the document and content-chunks and hashes all of it at every seal, and search
@@ -323,28 +293,14 @@ Each step lands on its own.
       What the root still uses moves to where the root needs it.
     Touches be-host, be-host-runtime, be-host-core, be-host-blocks, be-host-base.
 
-17. **Children under the root.** In two parts, each an agent session of its own.
-
-   17a. **An app's picked file streams into the store.** be-sdk's file picks
-   (`Host::pick_file`, relayed through the root's `host.pick-file`) still hand an editor the
-   picked file's bytes,
-   read whole and copied through the root's memory into the app's, as a dropped file was before
-   it went by an id. Read a picked file as a dropped one is read (`host.read-dropped` and
-   `stack.store-dropped`): staged as a part of the picking editor's block under that block's key,
-   pinned in its open replica, and handed to the editor as a stored file (be-sdk's
-   `DroppedFile`), whose child's first write reseals it under its own key a piece a step.
-   Done when a host test picks a file of 32 MiB into a canvas with the stack's and the root's
-   longest steps within a small factor of a small file's.
-
-   17b. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
-   be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as
-   nothing (`NOT_SHOWN_YET`), and an editor's `web-view.new` fails (`web_view_new`), under the
-   root as under be-host's own UI, which shows none either. It needs a web view the host owns
-   and draws into a surface of its own, opened as the editor asks (`ShellCall::WebViewNew`) and
-   answered with its events, and placed by `Children::layers` as a program window is
-   (`Surface::Host` at its place, within its clip, taking the presses there, the keyboard by
-   `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
-   types into it.
+17. **A web view placed as a child is shown.** be-sdk-root's `children.rs`, be-wasm-root-api,
+    be-host's `src/root*`, be-host-blocks' `serving`: a `ChildContent::WebView` is placed as
+    nothing (`NOT_SHOWN_YET`), and an editor's `web-view.new` fails (`web_view_new`). It needs a web view the host owns
+    and draws into a surface of its own, opened as the editor asks (`ShellCall::WebViewNew`) and
+    answered with its events, and placed by `Children::layers` as a program window is
+    (`Surface::Host` at its place, within its clip, taking the presses there, the keyboard by
+    `keyboard-ask`). Done when a host test shows a page in a Web Browser Tab under the root and
+    types into it.
 
 19. **Floating windows under the root.** be-sdk-root's `floating.rs`:
     - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
@@ -353,25 +309,7 @@ Each step lands on its own.
     - The springs that pull a moved window to the displays' edges and other windows (`Spring`), and
       a gesture held by the pointer that began it (the own UI's `Gesture::pointer`): any pointer's
       moves follow it.
-    - A window carried over the desktop's bars is drawn above them and takes their presses; the bars
-      belong above it, so a press on the Windows bar's chip reaches the shell.
-    - A window opened over one being moved is kept in the work area each time the root asks its
-      screens, so it lags while held over a bar.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
-    - The intercepts of a window's editor (`hosts-windows`) are not taken, as be-host takes them.
-      An app reports its chords only from the view holding its keyboard (be-sdk-beui-platform's
-      `requests`, `keyboard == Some(id)`). A design: `Intercepting` takes a list of
-      screens, the session's last, then each editor placed in one of the session app's windows
-      (a layer whose `placer` is a window of the app's, `Embedded::floating_screens`), registers
-      the union of their chords with the router, and hands a chord to the innermost one around
-      the focus (following `placer` up from the focused layer) that asks for it.
-      Tried with `ctrl_tab_walks_the_tabs_of_a_session_in_a_desktop_window` (a desktop window's
-      workspace, a text in it with the keyboard, Ctrl+Tab): the layers placed in the window (two
-      apps' screens) ask for no chords, and the workspace editor's main screen
-      (`main_screen(editor)` of what `screen_at` names) is not painted, so nothing asks for
-      Ctrl+Tab. Find which of the windowed workspace's views holds its keyboard under the root,
-      and why it reports none; likely tied to the first item (a child's app asked without
-      windows).
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:

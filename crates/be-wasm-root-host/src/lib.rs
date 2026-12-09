@@ -48,10 +48,10 @@ mod web;
 pub use web::Root;
 
 /// A file dialog the root asked of the host for an editor (`host.pick-file`, `host.save-file`),
-/// which the host answers (`Root::answer_file`).
+/// which the host answers (`Root::answer_save`, `Root::answer_pick`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileAsk {
-    /// What `answer_file` names it by.
+    /// What `answer_save` or `answer_pick` names it by.
     pub id: u64,
     /// The app the host runs in the root's instance the editor runs in, as the host knows it,
     /// which the dialog is for: none for an instance it runs no app in, which it refuses.
@@ -84,10 +84,15 @@ pub struct DroppedRead {
     pub length: u32,
 }
 
+/// What the host answers a pick with (`host.pick-file`): the file it keeps for the root by id,
+/// none for a pick the person cancelled, or why it failed.
+pub type PickAnswer = Result<Option<be_wasm_root_api::input::DroppedFile>, String>;
+
 /// What a `FileAsk` asks, in the app protocol's encoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileAskKind {
-    /// Pick a file, filtered by be-sdk-api's `FileFilter`; answered with its `FilePick`.
+    /// Pick a file, filtered by be-sdk-api's `FileFilter`; answered with the file the host
+    /// keeps (`Root::answer_pick`).
     Pick(Vec<u8>),
     /// Save be-sdk-api's `SavedFile`; answered with its `FileSave`.
     Save(Vec<u8>),
@@ -269,8 +274,10 @@ struct Core<G> {
     /// The instance the root last named its session's editor's (`host.set-shell`), until the
     /// host takes it.
     shell: Option<Option<u64>>,
-    /// The root's file dialog calls the host has yet to answer, by the id it answers them by.
+    /// The root's file dialog calls the host has yet to answer, by the id it answers them by:
+    /// its saves, and its picks (`pick_replies`).
     file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
+    pick_replies: std::collections::BTreeMap<u64, Reply<PickAnswer, be_wasm_ops::wire::Schema>>,
     /// The id the next file dialog is asked by.
     next_file: u64,
     /// The reads of staged data the root asked for that the host has not taken yet.
@@ -503,6 +510,7 @@ impl<G: Inline> Core<G> {
             file_asks: Vec::new(),
             shell: None,
             file_replies: std::collections::BTreeMap::new(),
+            pick_replies: std::collections::BTreeMap::new(),
             next_file: 0,
             data_reads: Vec::new(),
             dropped_reads: Vec::new(),
@@ -889,18 +897,13 @@ impl<G: Inline> Core<G> {
     }
 
     /// Keeps a file dialog the root asked for, for the host to take (`take_file_asks`): the app
-    /// it is for is the one the host runs in `instance`.
-    fn ask_file(
-        &mut self,
-        instance: u64,
-        kind: FileAskKind,
-        reply: Reply<Vec<u8>, be_wasm_ops::wire::Schema>,
-    ) {
+    /// it is for is the one the host runs in `instance`. Answers the id it is answered by.
+    fn ask_file(&mut self, instance: u64, kind: FileAskKind) -> u64 {
         self.next_file += 1;
         let id = self.next_file;
         let app = self.app_of(instance);
         self.file_asks.push(FileAsk { id, app, kind });
-        self.file_replies.insert(id, reply);
+        id
     }
 
     /// The instance the root named its session's editor's since the last call
@@ -914,10 +917,20 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.file_asks)
     }
 
-    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` encoded.
-    /// Whether the root still waited for it.
-    fn answer_file(&mut self, id: u64, answer: Vec<u8>) -> bool {
+    /// Answers the save dialog `id` with `answer`, its `FileSave` encoded. Whether the root
+    /// still waited for it.
+    fn answer_save(&mut self, id: u64, answer: Vec<u8>) -> bool {
         let Some(reply) = self.file_replies.remove(&id) else {
+            return false;
+        };
+        reply.send(&mut self.connection, &answer);
+        true
+    }
+
+    /// Answers the pick `id` with the file the host keeps for it, or why not. Whether the root
+    /// still waited for it.
+    fn answer_pick(&mut self, id: u64, answer: PickAnswer) -> bool {
+        let Some(reply) = self.pick_replies.remove(&id) else {
             return false;
         };
         reply.send(&mut self.connection, &answer);
@@ -1572,12 +1585,18 @@ impl<G: Inline> Core<G> {
                 instance,
                 filter,
                 reply,
-            } => self.ask_file(instance, FileAskKind::Pick(filter), reply),
+            } => {
+                let id = self.ask_file(instance, FileAskKind::Pick(filter));
+                self.pick_replies.insert(id, reply);
+            }
             host::embed::Call::SaveFile {
                 instance,
                 file,
                 reply,
-            } => self.ask_file(instance, FileAskKind::Save(file), reply),
+            } => {
+                let id = self.ask_file(instance, FileAskKind::Save(file));
+                self.file_replies.insert(id, reply);
+            }
             host::embed::Call::ReadData {
                 instance,
                 path,

@@ -1,4 +1,4 @@
-//! be-host with a root guest in place of its own UI (natively be-root, or `--root=APP`;
+//! be-host's root guest (natively be-root, or `--root=APP`;
 //! plans/host_as_platform_adapter.md, The root guest): the staged app `APP`'s entry point runs as the
 //! root (be-wasm-root-host's `Root`) on the window's device, loaded and linked against the app
 //! libraries as an app is (decisions/a_root_links_beui_as_an_app_does.md), with the fonts be-host
@@ -18,19 +18,18 @@
 //! are given none and draw nothing, and each layer is shown by its painting alone, which is
 //! all `drive paint` reads (`window`'s `Shown::Painted`).
 //!
-//! This is be-host's default path natively, so it runs on be-host's real
-//! startup path and window, through beui's runner; only what the window shows comes from the
-//! root. The root takes the window's input as the platform delivered it, before beui makes
-//! events of it (`Program::input`): beui's document hears none of it, so keys the root
-//! does not route reach nothing in be-host. What the root asks of the window, its input method's
-//! area, cursor shape, pointer lock and every sample of the pointer's moves, are the window's
-//! requests (`frame-done`); each input it is handed carries the frame clock's time it was
-//! sampled at, when the platform said.
+//! It runs on be-host's startup path and window, through beui's runner; only what the window shows
+//! comes from the root. The root takes the window's input as the platform delivered it, before beui
+//! makes events of it (`Program::input`): beui's document hears none of it, so keys the root does
+//! not route reach nothing in be-host. What the root asks of the window, its input method's area,
+//! cursor shape, pointer lock and every sample of the pointer's moves, are the window's requests
+//! (`frame-done`); each input it is handed carries the frame clock's time it was sampled at, when
+//! the platform said.
 //!
 //! The host's own notices (be-host-base's `notices`: what of its own failed, or why it refused
 //! something) reach the root through `be3:root`'s `host.notices`, which shows them as toasts,
 //! each with its report and link, which the root copies and opens with its own host;
-//! dismissing one (`dismiss-notice`) be-host does as its own toasts' dismissal.
+//! dismissing one (`dismiss-notice`) dismisses it in be-host, and an account's notice on the server.
 //!
 //! Its documents' clipboard is the window's: what the root copies (`host.copy`) be-host puts on
 //! it, and a paste it asks for (`host.paste`) be-host reads from it and answers with a later
@@ -44,8 +43,8 @@
 //! It keeps the platform alone (`host_platform::Platform`): natively its data directory and the
 //! lock that keeps a second be-host off it, stepped every frame before the root's; the root
 //! reaches the block stack, its accounts and sessions through the stack's instance it spawns,
-//! natively and on the page. It keeps of the platform what be-host's own UI does
-//! (`platform`): the input devices and displays,
+//! natively and on the page. Of the platform it keeps (`platform`): the input devices and
+//! displays,
 //! the login session (`BEUI_PLATFORM=drm`), and under it or `--desktop` the screen lock with its
 //! password check and power actions, which the root shows (`host.lock`); the displays' keep
 //! changes (`host.displays`); and under `--desktop` the desktop's OS services (notifications,
@@ -69,9 +68,9 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
-mod thumbnails;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod window;
 
@@ -288,8 +287,8 @@ pub struct RootShell {
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
-    /// The deadline each frame waits for the root's children until, as be-host's own UI
-    /// keeps it (`FrameClock`): with drive's clock stopped, a long one, so which frame shows
+    /// The deadline each frame waits for the root's children until (`FrameClock`): with
+    /// drive's clock stopped, a long one, so which frame shows
     /// what a child drew does not depend on how fast the machine is.
     clock: FrameClock,
     /// The host's frames so far.
@@ -327,11 +326,11 @@ pub struct RootShell {
     /// The reads of staged data the root asked for its stack's instance's editors, once read,
     /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
     data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
-    /// The files dropped on the window, by the id the root names each by, until it lets it go
-    /// (`host.let-go-dropped`): where it is, or what it holds where the platform handed that
-    /// over (a browser).
+    /// The files dropped on the window or picked for an editor, by the id the root names each
+    /// by, until it lets it go (`host.let-go-dropped`): where it is, or what it holds where the
+    /// platform handed that over (a browser, a picker).
     dropped: std::collections::HashMap<u64, beui::DroppedFile>,
-    /// The id the last file dropped on the window was given.
+    /// The id the last file dropped or picked was given (`keep_file`).
     last_dropped: u64,
     /// The reads of dropped files the root asked for, once read off the frame's thread, each
     /// with the root it was asked for and its id (`relay_dropped_reads`).
@@ -369,8 +368,8 @@ pub struct RootShell {
     /// the root took before beui's document could hear it: the desktop host counts the time to
     /// lock the screen and turn the displays off from the document's input.
     active: bool,
-    /// Whether the last frame was hurried (`Drive::hurried`), as be-host's own UI keeps it:
-    /// the block stack seals what its blocks owe at once, and `busy` waits for that.
+    /// Whether the last frame was hurried (`Drive::hurried`): the block stack seals what its blocks
+    /// owe at once, and `busy` waits for that.
     hurried: bool,
     /// Whether a driver holds the device's storage (`drive store hold`), as the root and the
     /// stack's instance were last told (`Lifecycle::SavesHeld`).
@@ -484,8 +483,8 @@ struct Requests {
 
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
-        // The root draws the one command palette over every app, as be-host's own UI does, so
-        // the editors it opens draw none of their own (`open-block.host-palette`).
+        // The root draws the one command palette over every app, so the editors it opens draw
+        // none of their own (`open-block.host-palette`).
         be_host_runtime::draw_palette(true);
         let (document, surfaces) = Surfaces::document(core.desktop);
         Self {
@@ -580,7 +579,24 @@ impl RootShell {
             return;
         };
         for (id, answer) in self.file_dialogs.answered(self.roots_started) {
-            root.answer_file(id, answer);
+            match answer {
+                file_dialogs::Answered::Save(saved) => root.answer_save(id, saved),
+                // The file picked is kept as a dropped one is, which the root reads by range.
+                file_dialogs::Answered::Pick(picked) => {
+                    let picked = picked.map(|picked| {
+                        picked.map(|picked| {
+                            let size = picked.data.len() as u64;
+                            let file = beui::DroppedFile {
+                                name: picked.name,
+                                path: None,
+                                bytes: Some(picked.data.into()),
+                            };
+                            keep_file(&mut self.dropped, &mut self.last_dropped, file, size)
+                        })
+                    });
+                    root.answer_pick(id, picked);
+                }
+            }
         }
         self.file_dialogs.ask(
             self.roots_started,
@@ -966,9 +982,8 @@ impl RootShell {
                 };
                 // With the clock stopped, what the root's apps still do with what they were sent
                 // (their answer to a key, or to what the last pass served them: the calls that
-                // rename the block) is in before each pass, as be-host's own frame waits for its
-                // own apps, so which pass takes it in does not depend on how fast their threads
-                // run.
+                // rename the block) is in before each pass, so which pass takes it in does not
+                // depend on how fast their threads run.
                 // Natively only: the page never waits. Under `sim` the rounds run until none is
                 // left, whatever the clock.
                 if let Some(sim) = &self.sim {
@@ -1171,7 +1186,7 @@ impl RootShell {
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {
-            // As be-host's own toasts are dismissed: an account's notice on the server too.
+            // Dismissed in be-host, and an account's notice on the server too.
             for id in dismissed {
                 self.core.dismiss_notice(id);
             }
@@ -1413,7 +1428,7 @@ impl beui::native::Program for RootShell {
     }
 
     fn renderer_replaced(&mut self, setup: &beui::native::Setup) {
-        // The host's own apps move to the new device as be-host's own UI moves them.
+        // be-host's own apps (be-host-runtime's) move to the new device.
         be_host_runtime::replace_gpu(setup);
         if self.core.desktop {
             Host::replace_gpu(setup);
@@ -1438,9 +1453,8 @@ impl beui::native::Program for RootShell {
         let now = context.now();
         let origin = *self.time_origin.get_or_insert(now);
         let time = now.saturating_duration_since(origin);
-        // The host's frame, as be-host's own UI begins it (`Shell::update`): its clock, which the
-        // screen lock and the displays' question count on. It is not ended as be-host's own UI
-        // ends it (`frame::end`): what the core asks of the window is read below.
+        // The host's frame begins: its clock, which the screen lock and the displays' question
+        // count on. What the core asks of the window is read below.
         crate::frame::begin(context);
         // What Android's push receiver asks of the stack, through this root while it runs.
         #[cfg(target_os = "android")]
@@ -1467,8 +1481,8 @@ impl beui::native::Program for RootShell {
         if std::mem::replace(&mut self.saves_held, held) != held {
             self.tell_lifecycle(be_wasm_root_api::Lifecycle::SavesHeld(held));
         }
-        // The desktop host before the core, as be-host's own UI steps them (`Shell::update`): a
-        // window it took in this frame is in the list the core publishes in it.
+        // The desktop host before the core: a window it took in this frame is in the list the
+        // core publishes in it.
         if self.core.desktop {
             Host::before(context, rect, &mut self.document);
         }
@@ -1490,24 +1504,22 @@ impl beui::native::Program for RootShell {
         for change in told {
             self.tell_lifecycle(change);
         }
-        // The display settings' preferences (the theme among them) over the system's, as
-        // be-host's own UI applies them (`Shell::update`): the root is told them as resolved.
+        // The display settings' preferences (the theme among them) over the system's: the root
+        // is told them as resolved.
         self.core.sync_ui_settings();
         if let Some(preferences) = self.core.preferences.take() {
             context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
-        // Programs own their windows' input while the session's editor shows, as be-host's own
-        // UI says while it shows the organization's screen: the root says whether it does, by
-        // naming its instance or none (`host.set-shell`), whichever stack it reaches.
+        // Programs own their windows' input while the session's editor shows: the root says whether
+        // it does, by naming its instance or none (`host.set-shell`), whichever stack it reaches.
         let owned = self.core.desktop && self.session_shows;
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
         // The apps be-host runs itself (on the page an artifact's exporter making it again, its
-        // blocks' host components) start and are asked for their frames as be-host's own window
-        // asks them, once it laid out (`on_interacted`, `on_laid_out`): the root's apps are the
-        // root's.
+        // blocks' host components) start and are asked for their frames: the root's apps are
+        // the root's.
         be_host_runtime::start_frames(false);
-        // Whether their answers change what be-host lays out does not matter here: under the
-        // root be-host's window shows none of their views, only what the root drew.
+        // Whether their answers change a layout does not matter here: be-host's window shows
+        // none of their views, only what the root drew.
         let _relaid = be_host_runtime::settle();
         // What the host's apps did in this frame's `poll` reaches whoever waits on it.
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
@@ -1548,17 +1560,16 @@ impl beui::native::Program for RootShell {
         // root reads its pastes itself (`host.paste`).
         context.accept_pastes(&self.pastes);
         // The core closes the window once the session it was asked to end has ended (its
-        // programs' windows closed first, `close_requested`), as be-host's own frame closes it
-        // (`frame::end`). Its frames come as the root's do, and as what it waits on wakes it
-        // (`host::wake`): the repaints it asks for, which its own UI's frames answer, are not
-        // the root's, which asks for its own (`next`).
+        // programs' windows closed first, `close_requested`). Its frames come as the root's do,
+        // and as what it waits on wakes it (`host::wake`): the repaints it asks for are not the
+        // root's, which asks for its own (`next`).
         let output = be_host_base::host::finish();
         // What an editor the stack's instance serves copied, which its shell would hear: on the
-        // clipboard as be-host's own frame puts it.
+        // window's clipboard.
         if let Some(copied) = output.copied {
             context.requests().copy(crate::frame::app_clip(copied));
         }
-        // The file dialogs its editors and the root asked for, as be-host's own frame opens them.
+        // The file dialogs its editors and the root asked for.
         crate::frame::open_file_dialogs(context, output.file_picks);
         if self.stopped.borrow().is_some() || output.close {
             context.close_window();
@@ -1594,7 +1605,7 @@ impl beui::native::Program for RootShell {
     /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
     /// dropped together reach it together.
     fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
-        use be_wasm_root_api::input::{DroppedFile, FileDrag};
+        use be_wasm_root_api::input::FileDrag;
         let drag = match drag {
             beui::FileDrag::Hovered => FileDrag::Hovered,
             beui::FileDrag::Cancelled => FileDrag::Cancelled,
@@ -1602,15 +1613,12 @@ impl beui::native::Program for RootShell {
             // drop is handed on all the same, so the root ends the drag.
             beui::FileDrag::Dropped(file) => {
                 let dropped = dropped_size(file).map(|size| {
-                    self.last_dropped += 1;
-                    self.dropped.insert(self.last_dropped, file.clone());
-                    DroppedFile {
-                        id: self.last_dropped,
-                        name: Some(file.name.clone())
-                            .filter(|name| !name.is_empty())
-                            .unwrap_or_else(|| "File".to_owned()),
+                    keep_file(
+                        &mut self.dropped,
+                        &mut self.last_dropped,
+                        file.clone(),
                         size,
-                    }
+                    )
                 });
                 if let Some(Taken::Files(FileDrag::Dropped(held))) = self.input.last_mut() {
                     held.extend(dropped);
@@ -1699,9 +1707,9 @@ impl beui::native::Program for RootShell {
         self.stack_due()
     }
 
-    /// The root asks the person about the changes not saved yet to the stack it reaches, and
-    /// closes the host once they answer (`host.close-asked`, `host-command.close`); with no root
-    /// running, the host closes as its own UI would. The login session's power is asked first
+    /// The root asks the person about the changes not saved yet to the stack it reaches, and closes
+    /// the host once they answer (`host.close-asked`, `host-command.close`); with no root running,
+    /// the platform decides (`Platform::close_requested`). The login session's power is asked first
     /// on every close, whose log out closes the session's programs. It closes at once when the
     /// stack's instance last said nothing is unsaved (`unsaved_here`), which is how the web, whose
     /// tab close must answer at once, answers.
@@ -1753,8 +1761,8 @@ impl beui::native::Program for RootShell {
         self.painting && self.root.is_some()
     }
 
-    /// What a program `drive exec` starts is given to reach the desktop host's compositor, as
-    /// under be-host's own UI: nothing without `--desktop`.
+    /// What a program `drive exec` starts is given to reach the desktop host's compositor:
+    /// nothing without `--desktop`.
     fn environment(&self) -> Vec<(String, String)> {
         match self.core.desktop {
             true => Host::environment(),
@@ -1814,8 +1822,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_os = "android")]
         crate::android_push::left();
         // Stops the root and every instance it spawned first, which draw on the window's device
-        // and are served by the host; then the desktop host and be-host's own apps, as be-host's
-        // own UI stops them (`Shell::exiting`).
+        // and are served by the host; then the desktop host and be-host's own apps.
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
@@ -1856,6 +1863,27 @@ enum Taken {
     Files(be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree, in the root's ids.
     Act(be_sdk_api::accessibility::ActionRequest),
+}
+
+/// Keeps `file`, of `size` bytes, dropped on the window or picked for an editor, in `files`
+/// under the next id after `last`, by which the root reads it (`host.read-dropped`) until it
+/// lets it go: what the root is told of it.
+fn keep_file(
+    files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
+    last: &mut u64,
+    file: beui::DroppedFile,
+    size: u64,
+) -> be_wasm_root_api::input::DroppedFile {
+    *last += 1;
+    let name = Some(file.name.clone())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "File".to_owned());
+    files.insert(*last, file);
+    be_wasm_root_api::input::DroppedFile {
+        id: *last,
+        name,
+        size,
+    }
 }
 
 /// How many bytes a dropped file holds, or none for one that cannot be read (a folder, or one

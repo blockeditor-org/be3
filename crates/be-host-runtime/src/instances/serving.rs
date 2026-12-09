@@ -81,13 +81,17 @@ impl ServingHost for Outside {
         be_host_base::notices::report(message);
     }
 
+    /// A file is picked only under the root, which stores it in the editor's block: the apps
+    /// be-host runs itself pick none.
     fn pick_file(
         &self,
         _: EditorInstanceId,
-        filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
+        _: be_sdk_api::FileFilter,
+        deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     ) {
-        host::pick_file(filter, deliver);
+        deliver(Err(
+            "a file is picked only for an editor the root runs".to_owned()
+        ));
     }
 
     /// The handler the platform installed turns them on or off (`push_device::set`).
@@ -143,9 +147,7 @@ impl ServingHost for Outside {
         super::hosting_of(block)
     }
 
-    fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool) {
-        crate::runtime::ask_phone_layout(app_id, instance, on);
-    }
+    fn ask_phone_layout(&self, _: &str, _: EditorInstanceId, _: bool) {}
 
     fn presence_wanted(&self, instance: EditorInstanceId) -> bool {
         super::presence_wanted(instance)
@@ -184,32 +186,6 @@ impl Instances {
 
     pub fn take_accepted(&mut self) -> Vec<OpId> {
         self.serving.take_accepted()
-    }
-
-    /// Asks a shell to show a block's version history, at `commit` when named.
-    pub fn show_history(
-        &mut self,
-        instance: EditorInstanceId,
-        block: Uuid,
-        commit: Option<[u8; 32]>,
-    ) {
-        self.serving.show_history(instance, block, commit);
-    }
-
-    pub fn show_panel(&mut self, instance: EditorInstanceId, panel: be_sdk_api::HostPanel) {
-        self.serving.show_panel(instance, panel);
-    }
-
-    pub fn show_block(&mut self, instance: EditorInstanceId, open: OpenRequest) {
-        self.serving.show_block(instance, open.into());
-    }
-
-    pub fn set_artifact_states(
-        &mut self,
-        instance: EditorInstanceId,
-        states: Vec<be_sdk_api::ArtifactState>,
-    ) {
-        self.serving.set_artifact_states(instance, states);
     }
 
     pub fn network(&mut self, instance: EditorInstanceId, call: NetworkCall) {

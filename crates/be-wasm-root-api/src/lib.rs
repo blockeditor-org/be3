@@ -28,6 +28,8 @@ pub mod host {
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::WindowState;
 
+    use super::input::DroppedFile;
+
     /// The program windows the host shows (`host.windows`), each by its id with what it says of
     /// itself; the generation counts each change.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -512,8 +514,8 @@ pub mod host {
         /// How many times the host was asked to close (its window's close, a
         /// login session's log out), once it differs from `seen`: the root
         /// asks the person to discard the changes not saved yet, if any
-        /// (`saving`), and closes it (`host-command.close`), as be-host's own
-        /// UI does. Never 0 once asked.
+        /// (`saving`), and closes it (`host-command.close`). Never 0 once
+        /// asked.
         #[standing]
         async fn close_asked(seen: u64) -> u64;
         /// Whether the host asks the person to keep display settings, once it
@@ -541,10 +543,10 @@ pub mod host {
         async fn ask_host(command: HostCommand);
         /// Opens the page at `url` in the person's browser, with the host's own
         /// capability. A browser sign-in's page (`sign-in`: `signing-in`'s
-        /// `browser`, or one the block stack asks to open) opens as be-host's own
-        /// Open browser opens it: none in a login session, whose own sign-in
-        /// shows it, and why it could not as `account-error`. Any other (a
-        /// notice's `link`) the host opens as an app's link: one the browser
+        /// `browser`, or one the block stack asks to open) opens in the
+        /// browser but in a login session, whose own sign-in shows it, and
+        /// why it could not as `account-error`. Any other (a notice's `link`)
+        /// the host opens as an app's link: one the browser
         /// blocked it offers in a notice of its own, and why it could not open
         /// one it says in a notice. It answers at once.
         async fn open_page(url: String, sign_in: bool);
@@ -593,11 +595,13 @@ pub mod host {
         async fn set_shell(instance: Option<u64>);
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
-        /// names in the dialog where the platform can: answered with the `FilePick`, once
-        /// picked. An instance the host runs no app in is refused.
+        /// names in the dialog where the platform can: answered once picked with the file, which
+        /// the host keeps by its id as it keeps a dropped one and the root reads as it reads
+        /// those (`read-dropped`, `let-go-dropped`), or none for a pick the person cancelled, or
+        /// why it failed. An instance the host runs no app in is refused.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn pick_file(instance: u64, filter: Vec<u8>) -> Vec<u8>;
+        async fn pick_file(instance: u64, filter: Vec<u8>) -> Result<Option<DroppedFile>, String>;
         /// Asks the person where to save `file` (be-sdk-api's `SavedFile`) for an editor in the
         /// root's `instance`, as `pick-file` asks: answered with the `FileSave`.
         /// Standing: it waits for a person to choose, which is no work of the host's.
@@ -678,9 +682,10 @@ pub mod host {
 pub mod input {
     use be_wasm_schema::Schema;
 
-    /// A file dropped on the host's window from outside it, which the host keeps where it is
-    /// and reads by range as the root asks (`host.read-dropped`), by `id`, until the root lets
-    /// it go (`host.let-go-dropped`). `size` is how many bytes it holds.
+    /// A file dropped on the host's window from outside it, or picked for an editor
+    /// (`host.pick-file`), which the host keeps where it is and reads by range as the root asks
+    /// (`host.read-dropped`), by `id`, until the root lets it go (`host.let-go-dropped`). `size`
+    /// is how many bytes it holds.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DroppedFile {
@@ -856,8 +861,7 @@ pub mod frames {
         /// surface holds the lock.
         pub pointer_locked: bool,
         /// Whether the host's one window fills the screen: while an editor the
-        /// root shows presents (`shell-message.present`), as be-host's own UI
-        /// makes its window fullscreen for a presentation.
+        /// root shows presents (`shell-message.present`).
         pub fullscreen: bool,
         /// The root's accessibility tree for the host's one window, while the
         /// host asks for it (`frame-request.describe`): be-sdk-api's
@@ -868,8 +872,7 @@ pub mod frames {
         pub accessibility: Option<Vec<u8>>,
         /// What the root delivered to the surfaces the host owns (the layers
         /// showing a surface of the host's: program windows) since its last
-        /// frame, in order: the host hands each to what it owns, as its own UI
-        /// hands a program window what its view catches.
+        /// frame, in order: the host hands each to what it owns.
         pub host_input: Vec<HostInput>,
     }
 
