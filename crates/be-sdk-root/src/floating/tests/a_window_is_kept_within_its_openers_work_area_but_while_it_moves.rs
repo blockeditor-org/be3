@@ -13,10 +13,11 @@ fn a_window_is_kept_within_its_openers_work_area_but_while_it_moves() {
         None,
         Pos2::ZERO,
     );
-    let work = |_: ViewRef| Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 560.0)));
-    assert!(!keep_in_work_areas(&mut windows, Some(ViewId(7)), work));
+    let work = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 560.0)));
+    let areas = [areas_of(&windows[0], work)];
+    assert!(!keep_in_work_areas(&mut windows, Some(ViewId(7)), &areas));
     assert_eq!(windows[0].rect.max.y, 640.0, "left alone while it moves");
-    assert!(keep_in_work_areas(&mut windows, None, work));
+    assert!(keep_in_work_areas(&mut windows, None, &areas));
     assert_eq!(
         windows[0].rect.min,
         pos2(40.0, 560.0 - be_sdk_window_stack::KEPT.y),

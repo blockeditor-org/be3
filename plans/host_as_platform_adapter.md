@@ -353,9 +353,6 @@ Each step lands on its own.
     - Windows of a child's app (an editor placed in the session) are drawn in its own views, since
       the root asks children without windows: ask them with windows, so the root floats them as
       its own (`HostView::Window`), as be-host's desktop floats every dock window.
-    - The springs that pull a moved window to the displays' edges and other windows (`Spring`), and
-      a gesture held by the pointer that began it (the own UI's `Gesture::pointer`): any pointer's
-      moves follow it.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)

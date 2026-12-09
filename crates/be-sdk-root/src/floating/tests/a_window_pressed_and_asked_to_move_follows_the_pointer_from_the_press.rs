@@ -12,7 +12,7 @@ fn a_window_pressed_and_asked_to_move_follows_the_pointer_from_the_press() {
         None,
         Pos2::ZERO,
     );
-    let pressed = press(&mut windows, ScreenId::opened(1), pos2(50.0, 35.0));
+    let pressed = press(&mut windows, ScreenId::opened(1), pos2(50.0, 35.0), None);
     assert!(pressed.is_some());
     let views = |windows: &[Floating]| windows.iter().map(|window| window.view).collect::<Vec<_>>();
     assert_eq!(
@@ -28,7 +28,7 @@ fn a_window_pressed_and_asked_to_move_follows_the_pointer_from_the_press() {
         pos2(70.0, 45.0),
     );
     let held = held.expect("the move begins");
-    assert!(drag(&mut windows, held, pos2(150.0, 135.0)));
+    assert!(dragged(&mut windows, held, pos2(150.0, 135.0)));
     let rect = |windows: &[Floating], view| {
         windows
             .iter()
@@ -50,7 +50,7 @@ fn a_window_pressed_and_asked_to_move_follows_the_pointer_from_the_press() {
             .map(|space| space.to_host.origin),
         Some(pos2(140.0, 130.0))
     );
-    let pressed = press(&mut windows, ScreenId::opened(1), pos2(70.0, 45.0));
+    let pressed = press(&mut windows, ScreenId::opened(1), pos2(70.0, 45.0), None);
     let (_, held) = hear(
         &mut windows,
         &[main_screen(true)],
@@ -62,7 +62,7 @@ fn a_window_pressed_and_asked_to_move_follows_the_pointer_from_the_press() {
         pos2(70.0, 45.0),
     );
     let held = held.expect("the resize begins");
-    assert!(drag(&mut windows, held, pos2(80.0, 65.0)));
+    assert!(dragged(&mut windows, held, pos2(80.0, 65.0)));
     assert_eq!(
         rect(&windows, ViewId(7)),
         Some(Rect::from_min_size(pos2(140.0, 130.0), vec2(210.0, 120.0)))

@@ -3,10 +3,11 @@ use super::*;
 #[test]
 fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     // Under the root, a desktop window dragged by its grip down onto the desktop's bottom bar
-    // follows the pointer under the bar while held, as be-host draws a view's overlays over the
-    // windows it opens, so a press on the bar's chip of the window still reaches the bar. Once
-    // released it is kept with its grip clear of the bar, on the work area the desktop's view
-    // keeps (`frame-report.work-area`), as be-host's desktop keeps one.
+    // follows the pointer while held, on a rubber band once its grip is past the work area the
+    // desktop's view keeps (`frame-report.work-area`). It passes under the bar, as be-host draws
+    // a view's overlays over the windows it opens, so a press on the bar's chip of the window
+    // still reaches the bar. Let go, it springs back until its grip is clear of the bar, as
+    // be-host's desktop springs one.
     let mut host = HostTest::start(Options {
         desktop: true,
         ..Options::default()
@@ -56,6 +57,10 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     host.snapshot("a_window_held_over_the_desktops_bar_passes_under_it");
     host.run(&["up"]);
     host.run(&["settle"]);
+    // Let go past where its grip can be reached, it springs back on the stopped clock: the
+    // window's spring (`Pull`, critically damped) lands within a quarter point in well under a
+    // second.
+    host.pause(1000);
     let kept = host.place(&grip);
     assert!(
         kept.1 + kept.3 <= band.1 + 0.5,
