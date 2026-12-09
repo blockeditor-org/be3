@@ -32,6 +32,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -56,6 +57,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -80,6 +82,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -104,6 +107,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -128,6 +132,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -152,6 +157,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -176,6 +182,7 @@ write_package_value("be3.cargo", {
             "features": [],
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
+                "//crates/be-host-stack:be-host-stack",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",

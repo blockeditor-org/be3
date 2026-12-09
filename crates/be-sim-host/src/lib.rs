@@ -50,6 +50,9 @@ pub struct Setup {
     /// The platform's published interfaces the root grants an app whose manifest names them,
     /// as be-host grants them (be-host-blocks' `platform_grant`); none unless set.
     pub platform: Option<be_wasm_root_host::Platform>,
+    /// What the block stack's instance the root spawns starts with (`host.stack-start`), as
+    /// be-host says it; none unless set.
+    pub stack_start: Option<be_wasm_root_api::StartConfig>,
 }
 
 impl Default for Setup {
@@ -59,6 +62,7 @@ impl Default for Setup {
             schedule: Schedule::Canonical,
             seed: 1,
             platform: None,
+            stack_start: None,
         }
     }
 }
@@ -125,7 +129,7 @@ impl SimHost {
                 granted,
                 net: Arc::new(net.clone()),
                 platform: setup.platform,
-                stack_start: None,
+                stack_start: setup.stack_start,
             },
         )?
         .paced(Arc::new(rounds.clone()));

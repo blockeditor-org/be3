@@ -188,6 +188,12 @@ test (Rust, in process)
   a frame drawn already past its deadline while its app starts
   (`a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them`). The block stack's
   test runs its root as `SimHost` does, its clock moved a frame at a time.
+  A type module steps in the trace too: handed the bundle's apps (`Setup::stack_start`, which the
+  test root starts the instance with, as be-root does `host.stack-start`), the stack's instance
+  opens the session it makes, a view block, and spawns the workspace app's type module for it;
+  the root, the instance, that module and the triangle give the same trace one at a time and in
+  parallel. No command of the instance makes a block of a type the test chooses (`NewSession`
+  makes a view block), so the counter's module is not the one.
 
 ## Steps
 
@@ -196,17 +202,11 @@ test (Rust, in process)
    and adds a local account through it; the root, the instance and the triangle give the same
    trace one at a time and in parallel, and the network reaches the server alike either way.
    Left:
-   - A type module in that trace. The test root hands the instance no apps
-     (`StartConfig::apps`), so it knows no type module: it hands it a staged app's manifest whose
-     type is a module (the counter's) and makes a block of that type through it.
    - Paintings with beui-root-painting as be-host composes them, and drive's commands (the tree,
      input by target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as
      calls on `SimHost`.
-   Done when: the stack's instance and a type module it spawns give the same trace one at a
-   time and in parallel (their spawner, the stack, then steps between rounds, so
-   be-block-type-host's type-module test can compare the whole trace, not only what it comes
-   to); and a test paints the root's window and drives it by target through `SimHost`'s calls.
-   Touches be-sim-host, be-sdk-root-testing.
+   Done when: a test paints the root's window and drives it by target through `SimHost`'s
+   calls. Touches be-sim-host.
 
 10. **be-root under the test host.**
     Depends on: step 9; plans/host_as_platform_adapter.md step 4.
