@@ -308,10 +308,6 @@ Each step lands on its own.
       its own (`HostView::Window`), as be-host's desktop floats every dock window.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
 
-20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
-    and `src/root.rs`:
-   - Add a test of a program window that minimized itself coming back from its chip.
-
 21. **What `be3:root` lacks for text and the clipboard.** be-wasm-root-api, be-wasm-root-host,
     be-sdk-root, be-sdk-beui-root, be-host's `src/root.rs`:
     - Missing characters (an app's `MissingCharacters`, a `BeuiSurface`'s own) have no host call: a
