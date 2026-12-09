@@ -2072,8 +2072,13 @@ pub fn could_end_now() -> bool {
 /// the server has yet to answer, with the commands queued and the graph loading behind it, and
 /// no work of its own (a type module, the journal, an upload, the search, a task yet to start).
 /// Only the server's answer, or the connection being declared lost on the clock, moves it on,
-/// so a stopped clock's `pause` moves past it (guides/running/drive.md, The clock).
+/// so a stopped clock's `pause` moves past it (guides/running/drive.md, The clock). So does
+/// everything while the device's storage is held (`Lifecycle::SavesHeld`), which only its
+/// release moves on.
 pub fn busy_on_server(hurried: bool) -> bool {
+    if worker::saves_are_held() {
+        return true;
+    }
     let Some((own, shared)) = with_stack(|stack| {
         let view = stack.view();
         let own = view.uploading > 0
@@ -2193,6 +2198,7 @@ pub fn lifecycle(change: be_wasm_stack_api::Lifecycle) {
         // Published to the editors that watch it (`PushDeviceWatch`): the stack's instance's,
         // which hear it from the root's host.
         Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
+        Lifecycle::SavesHeld(held) => return worker::hold_saves(held),
     };
     LIFECYCLE_HEARD[slot].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }

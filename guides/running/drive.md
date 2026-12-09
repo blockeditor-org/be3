@@ -321,6 +321,13 @@ stopped clock never lets happen (guides/apps/runtime.md, Layout and present comm
 takes in its own apps' presents the same way (`frame-request.presents-late`). Busy names
 the app whose present is held. `drive present now` takes them in as they come again.
 
+`drive store hold` holds the device's storage, as a slow disk would (`Lifecycle::SavesHeld`,
+through the root to the stack's instance): the block store takes no command in, so what the
+person changes waits unsaved, and the root shows the slow save's toast once it waits long enough.
+Everything the block store is busy with then counts as waiting outside the program, as a silent
+server's request does, so a stopped clock's `pause` moves past it; `settle` would wait for good,
+so use `--no-settle` until `drive store now` releases it, which settles.
+
 `drive hold APP` has be-host hold back what the app `APP` (its id, such as `be3.text`) sends,
 as though it were slow to answer: its layouts, presents and calls wait, its last frame stays
 shown, and it counts as settled. Its hello, its stopping and a crash are still heard at once.

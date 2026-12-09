@@ -467,6 +467,17 @@ impl Drive<'_> {
         self.context.inner.drive.unhurried.set(!hurried);
     }
 
+    /// Holds the program's storage, or releases it (`drive store hold`, `store now`): a fault a
+    /// test injects, as a slow disk would hold what the program saves.
+    pub fn set_store_held(&self, held: bool) {
+        self.context.inner.drive.store_held.set(held);
+    }
+
+    /// Whether a driver holds the program's storage (`set_store_held`).
+    pub fn store_held(&self) -> bool {
+        self.context.inner.drive.store_held.get()
+    }
+
     /// Whether frames come as fast as they settle: automated and not asked otherwise.
     pub fn hurried(&self) -> bool {
         self.automated() && !self.context.inner.drive.unhurried.get()

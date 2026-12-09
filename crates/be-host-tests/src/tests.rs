@@ -494,3 +494,4 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
+mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;

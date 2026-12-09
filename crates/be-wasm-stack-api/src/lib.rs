@@ -681,6 +681,10 @@ pub mod types {
         /// Whether this device shows the account's notifications, as its platform says
         /// (Settings' push switch shows it): until told, it cannot.
         PushDevice(PushDeviceState),
+        /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`,
+        /// a test's fault): while it is, the stack takes no command in, so what the person
+        /// changes waits unsaved until it is released.
+        SavesHeld(bool),
     }
 
     /// Whether a device shows the account's notifications (`Lifecycle::PushDevice`).

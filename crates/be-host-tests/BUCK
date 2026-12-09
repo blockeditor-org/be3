@@ -55,6 +55,7 @@ APPS = {
     "a_joined_blocks_tabs_carry_its_menu": ["example-beui-gallery"],
     "a_joined_demos_tab_bodies_are_in_the_accessibility_tree": ["example-beui-gallery"],
     "a_keystroke_into_a_text_settles_in_five_frames_or_fewer": ["text"],
+    "a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved": ["text"],
     "a_local_accounts_block_menus_offer_no_share": ["text"],
     "a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed": ["text"],
     "a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on": ["text"],

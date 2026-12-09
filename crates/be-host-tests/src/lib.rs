@@ -659,6 +659,18 @@ impl HostTest {
 
     pub fn snapshot(&mut self, name: &str) {
         self.record();
+        self.accept_recorded(name);
+    }
+
+    /// As [`HostTest::snapshot`], of the next frame as it is: for a window a test keeps from
+    /// settling (the device's storage held, drive's `store hold`), which a settled painting
+    /// would wait on for good.
+    pub fn snapshot_unsettled(&mut self, name: &str) {
+        self.record_frame();
+        self.accept_recorded(name);
+    }
+
+    fn accept_recorded(&mut self, name: &str) {
         let recorded = self.recorded.take().expect("a painting was just recorded");
         beui_paint_snapshot::assert_accepted(name, &recorded, beui_paint_snapshot::HOW_TO_ACCEPT);
         let mut found = std::mem::take(&mut self.overflows);

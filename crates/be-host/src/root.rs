@@ -372,6 +372,9 @@ pub struct RootShell {
     /// Whether the last frame was hurried (`Drive::hurried`), as be-host's own UI keeps it:
     /// the block stack seals what its blocks owe at once, and `busy` waits for that.
     hurried: bool,
+    /// Whether a driver holds the device's storage (`drive store hold`), as the root and the
+    /// stack's instance were last told (`Lifecycle::SavesHeld`).
+    saves_held: bool,
     /// What the root said last of the block stack it reaches, which drive's `busy`, `synced`
     /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
     /// reaches no instance yet. None until it first answers.
@@ -529,6 +532,7 @@ impl RootShell {
             platform: platform::Shown::default(),
             active: false,
             hurried: false,
+            saves_held: false,
             in_step: None,
             dev_workspace: None,
             opened_links: Vec::new(),
@@ -1373,6 +1377,10 @@ impl beui::native::Program for RootShell {
             }
         } else if was_hurried {
             self.tell_lifecycle(be_wasm_root_api::Lifecycle::Unhurried);
+        }
+        let held = context.drive().store_held();
+        if std::mem::replace(&mut self.saves_held, held) != held {
+            self.tell_lifecycle(be_wasm_root_api::Lifecycle::SavesHeld(held));
         }
         // The desktop host before the core, as be-host's own UI steps them (`Shell::update`): a
         // window it took in this frame is in the list the core publishes in it.
