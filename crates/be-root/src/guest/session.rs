@@ -561,8 +561,13 @@ impl Root {
 
     /// Tells the editors placing the child the keyboard went into, each time it goes into one,
     /// pressed or moved there: each hears which of its children holds it (`child-focused`), from
-    /// the innermost out. The keyboard going anywhere else, the root's own surfaces included,
-    /// is followed too, so going back into the child is heard again.
+    /// the innermost out. A placer is told again only once something was pressed or the
+    /// keyboard went into another of its children, or left them (the root's own surfaces
+    /// included) and came back: the keyboard moving within a child it was told of (from a picker
+    /// the child's editor placed back to the editor) tells it nothing. So a tell follows from
+    /// a press or a move of the keyboard between children, never from layers coming and going,
+    /// and what an app does in answer to a press (opening a tab) comes after the tell the press
+    /// made, whenever each reaches the app.
     pub(super) fn follow_focus(&self) {
         let now = self.embedding.borrow().focused(None).map(|layer| layer.id);
         if self.followed_focus.replace(now) == now {
@@ -574,18 +579,23 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
-        if into.is_empty() {
-            return;
-        }
+        let told = self.focused_children.replace(into.clone());
+        let mut telling = false;
         for (instance, editor, child) in into {
+            if told.contains(&(instance, editor, child)) {
+                continue;
+            }
             be_sdk_root::tell_editor(
                 instance,
                 editor,
                 &be_sdk_api::app::EditorEvent::ChildFocused(child),
             );
+            telling = true;
         }
         // Its host takes what it was told with the next frame.
-        self.waker.wake();
+        if telling {
+            self.waker.wake();
+        }
     }
 
     /// The session's notice over its editor, while it shows one: taking every press, for its
