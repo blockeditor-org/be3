@@ -1275,7 +1275,7 @@ impl Drop for Ending {
         }
         let store = self.store.clone();
         let outside = store.outside().clone();
-        drop(spawn_blocking(move || {
+        drop(spawn_blocking(&outside.clone(), move || {
             if let Err(error) = crate::outside::scoped(&outside, || Ending::end(&store, &held, false)) {
                 tracing::error!(%error, "rolling back a batch let go of failed");
             }
@@ -1295,31 +1295,29 @@ fn outside_any_transaction(store: &ServerStore, database: &Connection) {
 }
 
 /// Runs file work (SQLite, objects on disk), with `outside` its current one, on tokio's
-/// blocking pool, or in place on a
-/// current-thread runtime: there the server runs on one thread a test polls
-/// (plans/a_deterministic_test_host.md, The server inside), and work on another would finish
-/// when that thread's timing says.
+/// blocking pool, or in place for a server a test runs in process (`Outside::in_place`), which
+/// a test polls on one thread (plans/a_deterministic_test_host.md, The server inside): work on
+/// another would finish when that thread's timing says.
 pub(crate) async fn blocking<R: Send + 'static>(
     outside: &Outside,
     work: impl FnOnce() -> Result<R, ServerError> + Send + 'static,
 ) -> Result<R, ServerError> {
-    let outside = outside.clone();
-    spawn_blocking(move || crate::outside::scoped(&outside, work))
+    let scoped = outside.clone();
+    spawn_blocking(outside, move || crate::outside::scoped(&scoped, work))
         .await
         .map_err(|error| ServerError::Io(std::io::Error::other(error)))?
 }
 
-/// `tokio::task::spawn_blocking`, or `work` run in place on a current-thread runtime
+/// `tokio::task::spawn_blocking`, or `work` run in place for a server in process
 /// ([`blocking`]).
 pub(crate) fn spawn_blocking<R: Send + 'static>(
+    outside: &Outside,
     work: impl FnOnce() -> R + Send + 'static,
 ) -> impl Future<Output = Result<R, tokio::task::JoinError>> {
     use futures_util::FutureExt;
-    match tokio::runtime::Handle::current().runtime_flavor() {
-        tokio::runtime::RuntimeFlavor::CurrentThread => {
-            std::future::ready(Ok(work())).left_future()
-        }
-        _ => tokio::task::spawn_blocking(work).right_future(),
+    match outside.in_place() {
+        true => std::future::ready(Ok(work())).left_future(),
+        false => tokio::task::spawn_blocking(work).right_future(),
     }
 }
 
