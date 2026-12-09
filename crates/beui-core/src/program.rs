@@ -80,6 +80,14 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
+    /// Whether everything `busy` names waits on something outside the process (a server's
+    /// answer), or on what waits on that: nothing in the process has work to do for it, so only
+    /// that answer, or the clock reaching a timer such as a connection being declared lost, ends
+    /// it. A stopped clock's `pause` moves on past it rather than waiting.
+    fn waits_on_outside(&self) -> bool {
+        false
+    }
+
     /// What the program still waits on outside its window before it is in step with it, one
     /// reason each: `None` for a program with nothing outside to keep in step with (be-host
     /// names its server). drive's `synced` waits until it gives none.

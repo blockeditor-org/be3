@@ -1143,6 +1143,7 @@ fn relay_in_step() {
                 unsynced: vec![format!(
                     "the block stack's instance did not say whether it is in step: {why}"
                 )],
+                on_server: false,
                 connected: false,
                 running: Vec::new(),
             })),
