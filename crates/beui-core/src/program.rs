@@ -111,6 +111,15 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
+    /// Holds back one call of its apps' under a test's rounds (`drive hold APP METHOD CALL
+    /// ROUNDS`, the words of `hold`): the CALLth call of METHOD the app APP starts reaches what
+    /// it called ROUNDS rounds late. A program that steps nothing in rounds refuses it.
+    fn hold_call(&mut self, hold: &str) -> Result<(), String> {
+        Err(format!(
+            "hold {hold}: the program steps nothing in rounds, so it holds no calls"
+        ))
+    }
+
     /// What the program runs, one line each, that drive's `running` lists: `None` for a
     /// program with nothing of its own to list (be-host names each editor its root opened).
     fn running(&self) -> Option<Vec<String>> {

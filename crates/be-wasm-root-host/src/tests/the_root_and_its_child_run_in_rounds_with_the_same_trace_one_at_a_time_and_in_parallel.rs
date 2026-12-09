@@ -18,8 +18,8 @@ fn frames_in_rounds(
 
 /// Under `sim` the root runs inline and steps between the rounds its instances step in
 /// (be-sim): its frames show the same layers, run after run, whether a round runs its steps one
-/// at a time or all at once; and the same frames under every seed, which only moves when its
-/// instances' steps run.
+/// at a time or all at once; and under every seed, which holds some of what its child sends back
+/// a round, so a frame may show its animating child late, the same frames and trace either way.
 #[test]
 fn the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel() {
     for start in [root_unpaced as fn() -> Root, embedding_unpaced] {
@@ -38,7 +38,6 @@ fn the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in
         }
         for seed in 1..=6 {
             let seeded = frames_in_rounds(start, Run::Parallel, Schedule::Seeded(seed));
-            assert_eq!(seeded.0, frames, "seed {seed} shows the same frames");
             assert_eq!(
                 seeded,
                 frames_in_rounds(start, Run::OneAtATime, Schedule::Seeded(seed)),

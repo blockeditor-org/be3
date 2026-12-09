@@ -136,11 +136,12 @@ keeps the outbox of writes not yet written. A kind the host applies implements
 be-host's `local_settings::LocalSettings` and is kept by a `SettingsSync`, which
 wraps a `HeldSettings` with the value last applied; its `apply` answers whether
 the settings may be saved now. The stack's instance serves the same through
-`be3:stack`'s `hold-settings`, `held-settings` and `write-settings`
-(be-host-core's `instance::InstanceSettings`). A root that reaches the stack
-through its instance relays them (be-sdk-root's `stack::relay_settings`): the
-blocks the host names (`be3:root`'s `settings-blocks`) to `hold-settings`, what
-the stack holds to the host's `apply-settings`, which layers and applies it
+`be3:stack`'s `held-settings` and `write-settings` (be-host-core's
+`instance::InstanceSettings`), holding the layer blocks its own `RootSettings`
+names for this device (`Core::settings_layers`), as be-host's
+`sync_local_settings` names its own. A root that reaches the stack through its
+instance relays them (be-sdk-root's `stack::relay_settings`): what the stack
+holds to the host's `apply-settings`, which layers and applies it
 (`SettingsSync::apply_held`), for each instance it reaches; and the host's
 writes (`settings-writes`) to `write-settings` of whichever instance it reaches
 then (`stack::relay_settings_writes`). be-host hands no writes until it stops holding the settings

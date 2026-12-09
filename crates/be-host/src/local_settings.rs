@@ -63,11 +63,6 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         &self.held
     }
 
-    /// The blocks of its layers, as the host names them.
-    pub(crate) fn blocks(&self) -> Layers {
-        self.held.blocks()
-    }
-
     pub(crate) fn set_layers(&mut self, layers: Layers) {
         self.held.set_layers(layers);
     }

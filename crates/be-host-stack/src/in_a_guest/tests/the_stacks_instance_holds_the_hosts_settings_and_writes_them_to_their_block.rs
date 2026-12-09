@@ -2,39 +2,26 @@ use be_block::{DisplaySettings, DisplaySettingsContent, ThemeKind};
 use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{
-    HeldLayers, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, StartConfig,
-};
+use be_wasm_stack_api::{HeldLayers, SettingsKind, SettingsLayer, SettingsWrite, StartConfig};
 
 use super::*;
 
-/// The stack's instance holds the blocks the host names for a kind of its settings
-/// (`hold-settings`), answers each layer's content once read (`held-settings`), and writes what
-/// the host writes (`write-settings`) to the layer's block: a guest started again over the same
-/// directory, with nothing on its way, reads it from the block. A call with a write that does
-/// not decode is refused whole.
+/// The stack's instance holds the blocks of a kind of the host's settings that the account's
+/// settings at the root name for this device, answers each layer's content once read
+/// (`held-settings`), and writes what the host writes (`write-settings`) to the layer's block: a
+/// guest started again over the same directory, with nothing on its way, reads it from the
+/// block. A call with a write that does not decode is refused whole.
 #[test]
 fn the_stacks_instance_holds_the_hosts_settings_and_writes_them_to_their_block() {
     let kept = Directory::new();
     let directory = kept.0.clone();
-    let block = uuid::Uuid::new_v4();
-    let blocks = SettingsBlocks {
-        every_device: None,
-        this_device: Some(*block.as_bytes()),
-    };
 
     let mut served = started(directory.clone());
-    let held = stack::hold_settings(&mut served.connection, SettingsKind::Display, blocks);
-    served.answer(held);
     let first = read(&mut served, 0, |_| true);
     assert_eq!(
         theme(&first),
         ThemeKind::Dark,
-        "a new block holds the default"
-    );
-    assert!(
-        first.read.as_ref().unwrap().every_device.is_none(),
-        "a layer with no block has no content"
+        "a new profile's display settings hold the default theme"
     );
 
     let base = DisplaySettings::default();
@@ -73,8 +60,6 @@ fn the_stacks_instance_holds_the_hosts_settings_and_writes_them_to_their_block()
     drop(served);
 
     let mut served = started(directory.clone());
-    let held = stack::hold_settings(&mut served.connection, SettingsKind::Display, blocks);
-    served.answer(held);
     let again = read(&mut served, 0, |_| true);
     assert_eq!(
         theme(&again),
@@ -112,7 +97,9 @@ fn started(directory: PathBuf) -> Served {
     let mut served = Served::new(directory);
     let config = StartConfig {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
-        device: be_wasm_stack_api::DeviceClass::Desktop,
+        // A tablet's profile, unlike a computer's, holds display settings of its own, so this
+        // device's layer has a block.
+        device: be_wasm_stack_api::DeviceClass::Tablet,
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: Vec::new(),

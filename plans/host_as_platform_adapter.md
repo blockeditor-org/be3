@@ -256,9 +256,7 @@ Each step lands on its own.
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
    services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
    `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,
-   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16. Add the end-to-end host
-   tests the instance had none of: a transfer an editor asks for (moving a block in the files
-   pane), and an editor picking a file through the root (`be3:stack`'s `services`).
+   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16.
    Under the root be-host reports none of the in-process stack's busy reasons
    (`be_host_stack::busy`, `Seen::busy_with`, `Shared::starting`): the instance's steps and its
    awaited ops say what it does (plans/a_deterministic_test_host.md, Settled, from the
@@ -291,9 +289,7 @@ Each step lands on its own.
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
    `saving`, `ask-core`, `make-secret`, the editor calls, the block reads (`block-types`,
    `find-blocks`, `block-names`, `open-block`, `thumbnail`, `keep-thumbnail`), `host-view.stack`,
-   `host-view.hosting` and `host-command.stop-hosting`, and `settings-blocks` with `be3:stack`'s
-   `hold-settings` (the instance names its layer blocks itself, holding the sessions and profiles
-   since `RootSettings` moved into it), which be-wasm-root-host stops serving. Rewrite
+   `host-view.hosting` and `host-command.stop-hosting`, which be-wasm-root-host stops serving. Rewrite
    decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md as the stack's
    instance serving them. Touches be-sdk-root, be-root, be-wasm-root-api, be-wasm-root-host,
    be-wasm-stack-api, be-host.

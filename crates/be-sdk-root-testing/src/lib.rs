@@ -40,6 +40,8 @@
 //! host test waits on.
 //! Its field hands what was typed to the host to check (`host.unlock`), cleared as it does, and
 //! shows why the host refused it. F4 (`LOCKS_SESSION`) asks the host to lock the session.
+//! F10 (`PICKS_FILE`) and F12 (`SAVES_FILE`) ask the host's file dialogs for the triangle, as an
+//! editor's are asked for, and say how they were answered (`PICKED`, `SAVED`).
 //! A frame at `CLOSES` lets go of the app, which stops it. The window's input is routed by the
 //! library over the layers it drew last; what lands on `TEXT_SURFACE` its beui document hears,
 //! and what lands on its own surface beside the strip nothing does.
@@ -231,6 +233,31 @@ pub const LOSES_STACK: Key = Key::F8;
 /// one it reaches, started as `STARTS_STACK` starts it: the one before is let go of, and the
 /// root opens `STACK_LET_GO` through its host once nothing keeps it alive.
 pub const RESPAWNS_STACK: Key = Key::F9;
+
+/// The key that makes the root ask its host to pick a file for the triangle's instance
+/// (`host.pick-file`), as an editor's file dialog is asked for, and say what was picked
+/// (`PICKED`): intercepted wherever the focus is.
+pub const PICKS_FILE: Key = Key::F10;
+
+/// What the root says through its host once its host answered `PICKS_FILE`, followed by the
+/// file's name and its length in bytes, as NAME:LENGTH, or `none` if the person cancelled, or why
+/// it could not.
+pub const PICKED: &str = "picked:";
+
+/// The key that makes the root ask its host where to save `SAVED_FILE`, holding `SAVED_TEXT`,
+/// for the triangle's instance (`host.save-file`), and say how it went (`SAVED`): intercepted
+/// wherever the focus is.
+pub const SAVES_FILE: Key = Key::F12;
+
+/// The name of the file `SAVES_FILE` saves.
+pub const SAVED_FILE: &str = "saved-by-the-root.txt";
+
+/// What the file `SAVES_FILE` saves holds.
+pub const SAVED_TEXT: &str = "The root saved this";
+
+/// What the root says through its host once its host answered `SAVES_FILE`, followed by
+/// `saved`, `cancelled` or why it failed.
+pub const SAVED: &str = "saved:";
 
 /// The page the root opens through its host, once it started the stack (`STARTS_STACK`), each
 /// time it tells its apps a new catalog

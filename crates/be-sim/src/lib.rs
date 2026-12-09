@@ -6,10 +6,13 @@
 //! A guest's step depends only on its state and what it was handed, so a round's outcome is the
 //! same however its threads raced, and one at a time or in parallel give the same trace.
 //!
-//! The canonical schedule steps every guest with a step each round (Seeds). A seeded one holds a
-//! guest's step back a round, as a slow thread would, by a hash of the seed and a stable name for
-//! the decision (the guest's name and its step's number, `Schedule::holds`), never a draw from
-//! one stream, so a change in one guest leaves the decisions about the others as they were.
+//! The canonical schedule releases what every step produced at its round's barrier (Seeds). A
+//! seeded one holds some of it back a round, as a slow guest would: a step that started a call is
+//! released late when a hash of the seed and a stable name for the call (its guest's name, its
+//! method's and its number among that guest's calls of that method, `Schedule::holds`) says so,
+//! never a draw from one stream, so a change in one guest leaves the decisions about the others
+//! as they were. A test names a call to hold the same way (`Hold`, `Pacer::hold`, drive's `hold`),
+//! and the holds a run made (`Rounds::holds_made`) are what a test writes to make them again.
 //!
 //! What runs on tokio, as be-server does, runs on a [`Polled`] runtime (`Rounds::poll`), which
 //! each round polls on the spawner's thread until nothing in it is ready, before its guests step.
@@ -23,39 +26,42 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub use be_wasm_guest_host::thread::Hold;
 use be_wasm_guest_host::{
     Wake,
     thread::{Gate, Pacer},
 };
 
-/// Which steps a round holds back.
+/// Which calls a round holds back.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Schedule {
-    /// Every guest with a step steps each round.
+    /// What every step produced is released at its round's barrier.
     #[default]
     Canonical,
-    /// A step waits one round when a hash of the seed, the guest's name and the step's number
-    /// says so (one in three).
+    /// A call is held back a round when a hash of the seed, its guest's name, its method's and
+    /// its number says so (one in three).
     Seeded(u64),
 }
 
 impl Schedule {
-    /// Whether the step `step` of the guest named `guest` waits a round.
-    pub fn holds(self, guest: &str, step: u64) -> bool {
+    /// How many rounds the `call`th call of `method` by the guests named `guest` is held back.
+    pub fn holds(self, guest: &str, method: &str, call: u64) -> u64 {
         match self {
-            Self::Canonical => false,
+            Self::Canonical => 0,
             Self::Seeded(seed) => {
                 let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
                 let named = seed
                     .to_le_bytes()
                     .into_iter()
                     .chain(guest.bytes())
-                    .chain(step.to_le_bytes());
+                    .chain([0])
+                    .chain(method.bytes())
+                    .chain(call.to_le_bytes());
                 for byte in named {
                     hash ^= u64::from(byte);
                     hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
                 }
-                hash % 3 == 0
+                u64::from(hash % 3 == 0)
             }
         }
     }
@@ -99,6 +105,12 @@ struct State {
     trace: Vec<Stepped>,
     /// Whether a round is running: rounds run one at a time, on the spawner's thread.
     rounding: bool,
+    /// The calls a test asked to hold back (`Pacer::hold`).
+    holds: Vec<Hold>,
+    /// How many calls of each method the guests of each name started, by name and method.
+    calls: std::collections::BTreeMap<(String, String), u64>,
+    /// The holds the rounds made so far, asked for or seeded, in order (`Rounds::holds_made`).
+    made: Vec<Hold>,
 }
 
 struct Guest {
@@ -111,12 +123,12 @@ struct Guest {
     permits: u64,
     /// Steps let run that have yet to leave.
     in_flight: u64,
-    /// What steps produced that its spawner may take.
-    released: u64,
+    /// The calls its steps since the last barrier started, by method, in order.
+    started: Vec<be_wasm_ops::MethodId>,
+    /// What each step it ran produced, in order, by the round its spawner may take it from.
+    releases: std::collections::VecDeque<u64>,
     /// Steps run, its start the first.
     steps: u64,
-    /// The step the schedule held back a round, which the next round runs.
-    held: Option<u64>,
     closed: bool,
 }
 
@@ -134,6 +146,9 @@ impl Rounds {
                 guests: Vec::new(),
                 trace: Vec::new(),
                 rounding: false,
+                holds: Vec::new(),
+                calls: std::collections::BTreeMap::new(),
+                made: Vec::new(),
             }),
             changed: Condvar::new(),
             polled: Mutex::new(None),
@@ -158,14 +173,34 @@ impl Rounds {
         self.0.lock().trace.clone()
     }
 
-    /// Whether some guest has a step to run.
-    pub fn wanted(&self) -> bool {
-        self.0.lock().guests.iter().any(Guest::ready)
+    /// How many calls of `method` the guests named `guest` started so far, as holds number them.
+    pub fn calls(&self, guest: &str, method: &str) -> u64 {
+        self.0
+            .lock()
+            .calls
+            .get(&(guest.to_owned(), method.to_owned()))
+            .copied()
+            .unwrap_or(0)
     }
 
-    /// Runs one round: every guest with a step to run (and that the schedule does not hold back,
-    /// a step at most one round) steps once, and what each produced is released at the barrier,
-    /// once every step returned. Answers how many steps it ran, or why it gave up: a step that
+    /// The holds the rounds made so far, those asked for and those the schedule's seed made, in
+    /// order: what a test holds (`Pacer::hold`) to make a seeded run's again.
+    pub fn holds_made(&self) -> Vec<Hold> {
+        self.0.lock().made.clone()
+    }
+
+    /// Whether some guest has a step to run, or what a step produced is held back to a later
+    /// round, which only more rounds release.
+    pub fn wanted(&self) -> bool {
+        let state = self.0.lock();
+        state
+            .guests
+            .iter()
+            .any(|guest| guest.ready() || guest.holding(state.round))
+    }
+
+    /// Runs one round: every guest with a step to run steps once, and what each produced is
+    /// released at the barrier, once every step returned, unless it started a call held back. Answers how many steps it ran, or why it gave up: a step that
     /// ran past `STEP_TIMEOUT` of wall time, which only fails the test.
     /// Rounds run one at a time, from the spawner's thread: a second caller while one runs (a
     /// guest's own thread among them, which the round would wait on) is refused.
@@ -200,20 +235,9 @@ impl Rounds {
         let mut state = inner.lock();
         state.round += 1;
         let round = state.round;
-        let schedule = state.schedule;
-        let mut picked = Vec::new();
-        for at in 0..state.guests.len() {
-            let guest = &mut state.guests[at];
-            if !guest.ready() {
-                continue;
-            }
-            let next = guest.steps + 1;
-            if guest.held != Some(next) && schedule.holds(&guest.name, next) {
-                guest.held = Some(next);
-                continue;
-            }
-            picked.push(at);
-        }
+        let picked: Vec<usize> = (0..state.guests.len())
+            .filter(|&at| state.guests[at].ready())
+            .collect();
         for &at in &picked {
             let guest = &mut state.guests[at];
             guest.wanted -= 1;
@@ -257,13 +281,52 @@ impl Rounds {
                     .0;
             }
         }
-        // The barrier: what the round's steps produced reaches their spawners, in join order.
-        let mut wakes = Vec::with_capacity(picked.len());
+        // The barrier: what the round's steps produced reaches their spawners, in join order,
+        // but a step that started a call held back, which is released as many rounds late; what
+        // was held back to this round is released with it.
+        let State {
+            guests,
+            schedule,
+            holds,
+            calls,
+            made,
+            ..
+        } = &mut *state;
         for &at in &picked {
-            let guest = &mut state.guests[at];
-            guest.released += 1;
-            wakes.push(Arc::clone(&guest.released_wake));
+            let guest = &mut guests[at];
+            let mut late = 0;
+            for method in std::mem::take(&mut guest.started) {
+                let method = be_wasm_guest_host::thread::method_name(method);
+                let call = calls
+                    .entry((guest.name.clone(), method.clone()))
+                    .or_default();
+                *call += 1;
+                let rounds = holds
+                    .iter()
+                    .filter(|hold| {
+                        hold.guest == guest.name && hold.method == method && hold.call == *call
+                    })
+                    .map(|hold| hold.rounds)
+                    .max()
+                    .unwrap_or(0)
+                    .max(schedule.holds(&guest.name, &method, *call));
+                if rounds > 0 {
+                    made.push(Hold {
+                        guest: guest.name.clone(),
+                        method,
+                        call: *call,
+                        rounds,
+                    });
+                    late = late.max(rounds);
+                }
+            }
+            guest.releases.push_back(round + late);
         }
+        let wakes: Vec<Wake> = guests
+            .iter()
+            .filter(|guest| guest.releases.contains(&round))
+            .map(|guest| Arc::clone(&guest.released_wake))
+            .collect();
         inner.changed.notify_all();
         drop(state);
         be_wasm_guest_host::bell::ring();
@@ -296,19 +359,26 @@ impl std::ops::DerefMut for PolledGuard<'_> {
 }
 
 impl Guest {
-    /// Takes what one step produced, or the end once it closed with nothing left.
-    fn take(&mut self) -> bool {
-        match self.released {
-            0 => self.closed,
-            _ => {
-                self.released -= 1;
+    /// Takes what one step produced, once round `round` released it, or the end once it closed
+    /// with nothing left.
+    fn take(&mut self, round: u64) -> bool {
+        match self.releases.front() {
+            None => self.closed,
+            Some(due) if *due <= round => {
+                self.releases.pop_front();
                 true
             }
+            Some(_) => false,
         }
     }
 
     fn ready(&self) -> bool {
         self.wanted > 0 && !self.closed
+    }
+
+    /// Whether what a step produced is held back past round `round`.
+    fn holding(&self, round: u64) -> bool {
+        self.releases.back().is_some_and(|due| *due > round)
     }
 }
 
@@ -330,6 +400,11 @@ impl Pacer for Rounds {
         Ok(ran > 0 || self.wanted())
     }
 
+    fn hold(&self, hold: Hold) -> Result<(), String> {
+        self.0.lock().holds.push(hold);
+        Ok(())
+    }
+
     fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate> {
         let mut state = self.0.lock();
         state.guests.push(Guest {
@@ -338,9 +413,9 @@ impl Pacer for Rounds {
             wanted: 1,
             permits: 0,
             in_flight: 0,
-            released: 0,
+            started: Vec::new(),
+            releases: std::collections::VecDeque::new(),
             steps: 0,
-            held: None,
             closed: false,
         });
         self.0.changed.notify_all();
@@ -393,21 +468,27 @@ impl Gate for Place {
         }
     }
 
-    fn left(&self) {
-        self.with(|guest| guest.in_flight = guest.in_flight.saturating_sub(1));
+    fn left(&self, started: &[be_wasm_ops::MethodId]) {
+        self.with(|guest| {
+            guest.in_flight = guest.in_flight.saturating_sub(1);
+            guest.started.extend_from_slice(started);
+        });
     }
 
     /// Once it closed and nothing it produced is left, the channel's end comes through, so its
     /// spawner hears it stopped.
     fn take(&self) -> bool {
-        self.with(Guest::take)
+        let mut state = self.inner.lock();
+        let round = state.round;
+        state.guests[self.at].take(round)
     }
 
     fn take_within(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let mut state = self.inner.lock();
         loop {
-            if state.guests[self.at].take() {
+            let round = state.round;
+            if state.guests[self.at].take(round) {
                 return true;
             }
             let left = deadline.saturating_duration_since(Instant::now());

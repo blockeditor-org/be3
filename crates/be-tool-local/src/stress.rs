@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use std::{env, fs, thread};
 
-const USAGE: &str = "usage: be-tool-local stress NAME [--repeat N] [--parallel K] [--limit SECONDS] [--apart] [--latency MS]\n       be-tool-local stress --group shared-APPS-N [--repeat N] [--parallel K] [--limit SECONDS] [--latency MS]";
+const USAGE: &str = "usage: be-tool-local stress NAME [--repeat N] [--parallel K] [--limit SECONDS] [--apart] [--latency MS]\n       be-tool-local stress --group shared-APPS-N [--repeat N] [--parallel K] [--limit SECONDS] [--latency MS]\n       be-tool-local stress NAME --seeds N [--parallel K] [--limit SECONDS]";
 /// The host tests' package, whose `:test` runs every test against the host that has every app
 /// and whose `:test-FILE` runs one against the host that stages the apps it names
 /// (crates/be-host-tests/BUCK).
@@ -15,6 +15,18 @@ const PACKAGE: &str = "//crates/be-host-tests";
 /// named after the file (run_apart in buck/cargo/defs.bzl).
 const SOURCES: &str = "crates/be-host-tests/src";
 const REPEAT: usize = 20;
+
+/// The test host's package and sources, whose tests `--seeds` runs (crates/be-sim-host).
+const SIM_PACKAGE: &str = "//crates/be-sim-host";
+const SIM_SOURCES: &str = "crates/be-sim-host/src";
+
+/// The environment variable a be-sim-host test's rounds take their seed from (be-sim-host's
+/// `SEED`).
+const SIM_SEED: &str = "BE_SIM_SEED";
+
+/// What a failing be-sim-host test prints before each call its rounds held back, as a test holds
+/// it again (be-sim-host's `HELD`).
+const SIM_HELD: &str = "the rounds held: ";
 
 /// A run that takes longer than this is stopped, with everything it started, and counted as
 /// timed out: a hung host would otherwise stop the whole stress run. Every step of a host test
@@ -38,6 +50,11 @@ const OUTPUT: &str = "target/stress";
 /// needs the smaller host's timing shows too. `--group shared-APPS-N` runs the shared group
 /// `:test-shared-APPS-N` whole instead, its tests one after another against one be-host, as
 /// verify runs them, so a flake that needs what an earlier test in the group left shows too.
+///
+/// `--seeds N` runs the test host's tests (crates/be-sim-host) whose names contain NAME instead,
+/// once under each of the seeds 1 to N (be-sim-host's `SEED`), each holding calls back a round
+/// as that seed says (plans/a_deterministic_test_host.md, Seeds), and says for each seed that
+/// failed which calls it held, as a test holds them again (be-sim-host's `Setup::holds`).
 pub fn main(arguments: Vec<String>) -> ExitCode {
     match run(arguments) {
         Ok(failed) => match failed {
@@ -63,6 +80,9 @@ struct Options {
     group: Option<String>,
     /// How long the server takes to answer a device of a test's `Server`, through its relay.
     latency: Option<Duration>,
+    /// Runs the test host's tests under the seeds 1 to this, one run each, in place of the
+    /// host tests.
+    seeds: Option<usize>,
 }
 
 /// Twice the cores: enough to slow every step down, short of the load at which single steps
@@ -79,6 +99,7 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
     let mut apart = false;
     let mut group = None;
     let mut latency = None;
+    let mut seeds = None;
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         let mut number = |what: &str| -> Result<usize, String> {
@@ -95,6 +116,7 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
             "--latency" => {
                 latency = Some(Duration::from_millis(number("--latency")? as u64));
             }
+            "--seeds" => seeds = Some(number("--seeds")?),
             "--apart" => apart = true,
             "--group" => {
                 group = Some(
@@ -109,6 +131,11 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
             _ => name = Some(argument),
         }
     }
+    if seeds.is_some() && (apart || group.is_some() || latency.is_some()) {
+        return Err(format!(
+            "--seeds runs the test host's tests, with no --apart, --group or --latency\n{USAGE}"
+        ));
+    }
     let name = match (name, &group) {
         (Some(_), Some(_)) => return Err(format!("--group takes no NAME\n{USAGE}")),
         (Some(name), None) => name,
@@ -117,12 +144,14 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
     };
     Ok(Options {
         name,
-        repeat,
+        // One run under each seed.
+        repeat: seeds.unwrap_or(repeat),
         parallel,
         limit,
         apart,
         group,
         latency,
+        seeds,
     })
 }
 
@@ -130,14 +159,21 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
 struct Failure {
     reason: String,
     log: PathBuf,
+    /// The seed the run's rounds ran under, and the calls they held back, as a test holds them
+    /// (`--seeds`).
+    seeded: Option<(u64, Vec<String>)>,
 }
 
 fn run(arguments: Vec<String>) -> Result<usize, String> {
     let options = options(arguments, default_parallel())?;
-    let tests = tests_named(&test_files(Path::new(SOURCES))?, &options.name);
+    let sources = match options.seeds {
+        Some(_) => SIM_SOURCES,
+        None => SOURCES,
+    };
+    let tests = tests_named(&test_files(Path::new(sources))?, &options.name);
     if tests.is_empty() && options.group.is_none() {
         return Err(format!(
-            "No host test's name contains {}: stress runs only the host tests (the files in a tests/ directory under {SOURCES}), and matches NAME against each one's full name, such as tests::STEM::STEM.",
+            "No test's name contains {}: stress runs only the host tests, or with --seeds the test host's (the files in a tests/ directory under {sources}), and matches NAME against each one's full name, such as tests::STEM::STEM.",
             options.name
         ));
     }
@@ -162,15 +198,21 @@ fn run(arguments: Vec<String>) -> Result<usize, String> {
                             _ => format!("{run}-{index}"),
                         };
                         let log = output.join(format!("{name}.log"));
-                        if let Err(reason) = once(job, &options, &log, &output.join(&name)) {
+                        let seed = options.seeds.map(|_| run as u64 + 1);
+                        if let Err(reason) = once(job, &options, seed, &log, &output.join(&name)) {
                             let reason = match &job.test {
                                 Some(test) if jobs.len() > 1 => format!("{test}: {reason}"),
                                 _ => reason,
                             };
+                            let seeded = seed.map(|seed| (seed, held(&log)));
                             failures
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .push(Failure { reason, log });
+                                .push(Failure {
+                                    reason,
+                                    log,
+                                    seeded,
+                                });
                         }
                     }
                 }
@@ -188,6 +230,7 @@ fn run(arguments: Vec<String>) -> Result<usize, String> {
         options.parallel
     );
     print!("{}", report(&failures));
+    print!("{}", seeds_report(&failures));
     if !failures.is_empty() {
         println!(
             "The failing runs' output is in {}/, as N.log, the whole logs of the programs each drove in N.logs/, and the paintings of run N that differ from the accepted ones in N/changed/.",
@@ -195,6 +238,42 @@ fn run(arguments: Vec<String>) -> Result<usize, String> {
         );
     }
     Ok(failures.len())
+}
+
+/// The calls a failing seeded run's rounds held back, as its log says (be-sim-host's `HELD`).
+fn held(log: &Path) -> Vec<String> {
+    fs::read_to_string(log)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            line.split_once(SIM_HELD)
+                .map(|(_, hold)| hold.trim().to_owned())
+        })
+        .collect()
+}
+
+/// Each seed that failed, with the calls its rounds held back, as a test holds them again
+/// (be-sim-host's `Setup::holds`, each `GUEST METHOD CALL ROUNDS`).
+fn seeds_report(failures: &[Failure]) -> String {
+    let mut seeded: Vec<&(u64, Vec<String>)> = failures
+        .iter()
+        .filter_map(|failure| failure.seeded.as_ref())
+        .collect();
+    seeded.sort_by_key(|(seed, _)| *seed);
+    let mut text = String::new();
+    for (seed, holds) in seeded {
+        text.push_str(&format!("  seed {seed} ({SIM_SEED}={seed}) held:"));
+        match holds.is_empty() {
+            true => text.push_str(" nothing\n"),
+            false => {
+                text.push('\n');
+                for hold in holds {
+                    text.push_str(&format!("    {hold}\n"));
+                }
+            }
+        }
+    }
+    text
 }
 
 /// Failures grouped by their reason, with the first three logs of each.
@@ -377,12 +456,16 @@ impl Job {
 /// The `[command]` of `:test`, with `--apart` of each test's `:test-STEM`, or with `--group` of
 /// that group's `:test-GROUP`, built in one buck2 invocation with everything they run.
 fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
+    let package = match options.seeds {
+        Some(_) => SIM_PACKAGE,
+        None => PACKAGE,
+    };
     let targets: Vec<(Option<String>, String)> = match (&options.group, options.apart) {
         (Some(group), _) => vec![(
             Some(group.clone()),
             format!("{PACKAGE}:test-{group}[command]"),
         )],
-        (None, false) => vec![(None, format!("{PACKAGE}:test[command]"))],
+        (None, false) => vec![(None, format!("{package}:test[command]"))],
         (None, true) => tests
             .iter()
             .map(|test| {
@@ -400,7 +483,7 @@ fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
         .output()
         .map_err(|error| format!("could not run ./scripts/buck: {error}"))?;
     if !output.status.success() {
-        return Err("Building the host tests failed.".to_owned());
+        return Err("Building the tests failed.".to_owned());
     }
     let listed = String::from_utf8_lossy(&output.stdout);
     targets
@@ -428,7 +511,15 @@ fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
 /// be-tool-paint-compare compares those with the accepted ones into `paintings`, so that every
 /// run keeps its own: those that differ stay in `paintings`/changed with a `.why` beside each,
 /// and the rest is removed.
-fn once(job: &Job, options: &Options, log: &Path, paintings: &Path) -> Result<(), String> {
+/// Under `--seeds`, `seed` is the one its rounds run (be-sim-host's `SEED`), and no painting is
+/// compared: the test host's tests accept none.
+fn once(
+    job: &Job,
+    options: &Options,
+    seed: Option<u64>,
+    log: &Path,
+    paintings: &Path,
+) -> Result<(), String> {
     let record = paintings.with_extension("run");
     let _ = fs::remove_dir_all(&record);
     // Each program the run drives writes its whole log here, beside the run's own output, so a
@@ -444,6 +535,9 @@ fn once(job: &Job, options: &Options, log: &Path, paintings: &Path) -> Result<()
     let mut command = Command::new(launcher);
     if let Some(latency) = options.latency {
         command.env("HOST_TEST_LATENCY_MS", latency.as_millis().to_string());
+    }
+    if let Some(seed) = seed {
+        command.env(SIM_SEED, seed.to_string());
     }
     let ran = command
         .args(flags)
@@ -468,7 +562,10 @@ fn once(job: &Job, options: &Options, log: &Path, paintings: &Path) -> Result<()
         text.push_str(&String::from_utf8_lossy(&ran.stdout));
         text.push_str(&String::from_utf8_lossy(&ran.stderr));
     }
-    let changed = compare(&record.join("made"), &job.accepted(), paintings);
+    let changed = match seed {
+        Some(_) => Ok(Vec::new()),
+        None => compare(&record.join("made"), &job.accepted(), paintings),
+    };
     let _ = fs::remove_dir_all(&record);
     let _ = fs::remove_dir_all(paintings.join("used"));
     if changed.as_ref().is_ok_and(Vec::is_empty) {

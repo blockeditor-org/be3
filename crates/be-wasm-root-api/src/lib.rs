@@ -33,7 +33,6 @@ pub mod host {
     use be_wasm_stack_api::types::RelayedFrames;
     use be_wasm_stack_api::types::SavingState;
     use be_wasm_stack_api::types::SecretCommand;
-    use be_wasm_stack_api::types::SettingsBlocks;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::Shown;
@@ -339,18 +338,6 @@ pub mod host {
         Kept(KeptThumbnail),
     }
 
-    /// The layer blocks of each kind of settings the host applies itself, as
-    /// the host names them (`settings-blocks`).
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct HostSettingsBlocks {
-        /// Which change of them they are, which the next `settings-blocks`
-        /// call names as `seen`: never 0.
-        pub generation: u64,
-        pub display: SettingsBlocks,
-        pub input: SettingsBlocks,
-    }
-
     /// The host's writes to a kind of its settings, in order (`settings-writes`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -546,15 +533,6 @@ pub mod host {
         /// blocked it offers in a notice of its own, and why it could not open
         /// one it says in a notice. It answers at once.
         async fn open_page(url: String, sign_in: bool);
-        /// Which layer blocks hold each kind of the settings the host applies
-        /// itself, as the host names them from its own settings until the
-        /// stack keeps the sessions and profiles that name them
-        /// (plans/host_as_platform_adapter.md, step 8), once they differ from the
-        /// generation `seen`, as `notices` answers. A root that reaches the
-        /// stack through its instance holds them there (`be3:stack`'s
-        /// `hold-settings`).
-        #[standing]
-        async fn settings_blocks(seen: u64) -> HostSettingsBlocks;
         /// Applies `kind` as the stack's instance holds it (`be3:stack`'s
         /// `held-settings`, which a root that reaches the stack through its
         /// instance watches and hands on): the host layers each layer's
@@ -1077,17 +1055,16 @@ pub use be_wasm_stack_api::{
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
     Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
-    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
-    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownNotices, ShownPreview, ShownWindow, SigningIn, StagedApp,
-    StartConfig, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
-    WindowIcon, WindowMenuAsk, WindowState,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer,
+    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownNotices, ShownPreview, ShownWindow, SigningIn, StagedApp, StartConfig,
+    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
+    WindowMenuAsk, WindowState,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
-    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostSettingsBlocks,
-    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows, StatisticRow,
-    ThumbnailAnswer, ViewRect,
+    AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
+    KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,
+    ProgramEditors, ProgramWindow, ProgramWindows, StatisticRow, ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;

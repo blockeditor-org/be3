@@ -671,15 +671,6 @@ pub mod types {
         ThisDevice,
     }
 
-    /// The block of each layer of a kind of settings, none for a layer that
-    /// has none.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SettingsBlocks {
-        pub every_device: Option<BlockId>,
-        pub this_device: Option<BlockId>,
-    }
-
     /// Each layer's settings as the stack holds them: its block's content
     /// with the host's writes it does not hold yet over it, each as a
     /// document's encoding (be-block-model's `Document`) of the kind's type,
@@ -1484,7 +1475,6 @@ pub mod stack {
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
-    use super::types::SettingsBlocks;
     use super::types::SettingsKind;
     use super::types::SettingsWrite;
     use super::types::Shown;
@@ -1656,14 +1646,10 @@ pub mod stack {
         /// the session's editor would for none: the nearest editor placing it that shows blocks
         /// shows it, as the stack routes an editor's own.
         async fn open_block(opener: Option<OpenedIn>, block: OpenableBlock);
-        /// Holds the blocks of each layer of `kind`, which the host names until the stack keeps
-        /// the sessions and profiles that name them (plans/host_as_platform_adapter.md, step 8): read
-        /// as they change, and the writes on their way to a layer whose block changed let go of.
-        /// The blocks are not otherwise checked: one whose content is not of `kind`'s type is
-        /// never read, so it is sent nothing, and `held-settings` stays unread.
-        async fn hold_settings(kind: SettingsKind, blocks: SettingsBlocks);
         /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
-        /// any other generation, such as 0.
+        /// any other generation, such as 0. The stack holds the blocks of `kind`'s layers that the
+        /// account's settings at the root name for this device (the profile's and every
+        /// device's), read again as they change.
         #[standing]
         async fn held_settings(kind: SettingsKind, seen: u64) -> HeldLayers;
         /// Writes `writes` in order, each to the layer it names, or to the other while only that
@@ -1832,8 +1818,8 @@ pub use types::{
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
     PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification,
-    ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
-    UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
+    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview,
+    ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize, WindowIcon, WindowMenuAsk, WindowState,
 };

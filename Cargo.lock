@@ -2874,6 +2874,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-guest-host",
+ "be-wasm-ops",
  "tokio",
 ]
 
@@ -2884,6 +2885,7 @@ dependencies = [
  "be-block-client",
  "be-block-protocol",
  "be-host",
+ "be-host-base",
  "be-host-runtime",
  "be-host-server",
  "be-host-stack",
