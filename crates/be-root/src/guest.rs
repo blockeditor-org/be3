@@ -715,8 +715,10 @@ impl Root {
                 self.toast_failure("The block stack did not start", &why);
                 return;
             }
-            let started = be_sdk_root::now();
             self.reach_instance(stack.clone());
+            // On a fresh frame's clock, as are the stop's, since the root may draw nothing
+            // for a long while between.
+            let started = be_sdk_root::next_frame().await;
             // Held until it stops, which the root reaching it keeps it from doing otherwise.
             stack
                 .downgrade()
@@ -725,7 +727,7 @@ impl Root {
             let why = stack
                 .failure()
                 .unwrap_or_else(|| "it was let go of".to_owned());
-            if !be_sdk_root::stack::respawns(started, be_sdk_root::now()) {
+            if !be_sdk_root::stack::respawns(started, be_sdk_root::next_frame().await) {
                 self.toast_failure(
                     "The block stack stopped as it started",
                     &format!("{why}\n\nIt is not started again."),

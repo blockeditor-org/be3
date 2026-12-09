@@ -3110,11 +3110,44 @@ thread_local! {
 /// reaches only apps that start after).
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
+    FRAMES.set(FRAMES.get() + 1);
+    for waker in FRAME_WAITERS.take() {
+        waker.wake();
+    }
 }
 
-/// The frame clock's time, as the root's frame last said (`set_clock`).
+thread_local! {
+    /// How many frames the root was handed (`set_clock`).
+    static FRAMES: Cell<u64> = const { Cell::new(0) };
+    /// The tasks waiting for the next frame (`next_frame`).
+    static FRAME_WAITERS: std::cell::RefCell<Vec<std::task::Waker>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The frame clock's time, as the root's frame last said (`set_clock`): however long ago that
+/// frame was, while the root draws none. `next_frame` waits for a fresh one.
 pub fn now() -> Duration {
     CLOCK.get().0
+}
+
+/// The frame clock's time at the next frame the root is handed, which the root asks its host
+/// for (`Embedding::wants`), drawing nothing else: what `now` is while the root drew nothing
+/// for a while.
+pub async fn next_frame() -> Duration {
+    let seen = FRAMES.get();
+    std::future::poll_fn(|context| {
+        if FRAMES.get() != seen {
+            return std::task::Poll::Ready(now());
+        }
+        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(context.waker().clone()));
+        std::task::Poll::Pending
+    })
+    .await
+}
+
+/// Whether a task waits for the next frame (`next_frame`), which the root then wants at once.
+pub(crate) fn frame_awaited() -> bool {
+    FRAME_WAITERS.with_borrow(|waiters| !waiters.is_empty())
 }
 
 thread_local! {

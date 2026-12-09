@@ -13,7 +13,6 @@ be-block-store = { path = "../be-block-store", default-features = false }
 postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
 be-lib-ui-preferences = { path = "../be-lib-ui-preferences" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 
 [lints]
