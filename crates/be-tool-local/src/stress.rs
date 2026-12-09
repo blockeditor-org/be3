@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use std::{env, fs, thread};
 
-const USAGE: &str = "usage: be-tool-local stress NAME [--repeat N] [--parallel K] [--limit SECONDS] [--apart] [--latency MS]\n       be-tool-local stress --group shared-APPS-N [--repeat N] [--parallel K] [--limit SECONDS] [--latency MS]\n       be-tool-local stress NAME --seeds N [--parallel K] [--limit SECONDS]";
+const USAGE: &str = "usage: be-tool-local stress NAME [--repeat N] [--parallel K] [--limit SECONDS] [--apart] [--latency MS]\n       be-tool-local stress --group shared-APPS-N|thorough-APPS-N [--repeat N] [--parallel K] [--limit SECONDS] [--latency MS]\n       be-tool-local stress NAME --seeds N [--parallel K] [--limit SECONDS]";
 /// The host tests' package, whose `:test` runs every test against the host that has every app
 /// and whose `:test-FILE` runs one against the host that stages the apps it names
 /// (crates/be-host-tests/BUCK).
@@ -48,7 +48,8 @@ const OUTPUT: &str = "target/stress";
 /// app, unless `--apart`: then each test runs as its own part, staging only the apps it names
 /// in `APPS` in crates/be-host-tests/BUCK, as `./scripts/test` and verify do, so a flake that
 /// needs the smaller host's timing shows too. `--group shared-APPS-N` runs the shared group
-/// `:test-shared-APPS-N` whole instead, its tests one after another against one be-host, as
+/// `:test-shared-APPS-N` (or a thorough group's `:test-thorough-APPS-N`) whole instead, its tests
+/// one after another against one be-host, as
 /// verify runs them, so a flake that needs what an earlier test in the group left shows too.
 ///
 /// `--seeds N` runs the tests whose names contain NAME, the host tests (which run in process) or
@@ -124,8 +125,12 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
                 group = Some(
                     arguments
                         .next()
-                        .filter(|group| group.starts_with("shared-"))
-                        .ok_or_else(|| format!("--group takes a group, shared-APPS-N\n{USAGE}"))?,
+                        .filter(|group| {
+                            group.starts_with("shared-") || group.starts_with("thorough-")
+                        })
+                        .ok_or_else(|| {
+                            format!("--group takes a group, shared-APPS-N or thorough-APPS-N\n{USAGE}")
+                        })?,
                 );
             }
             flag if flag.starts_with('-') => return Err(format!("unknown flag {flag}\n{USAGE}")),

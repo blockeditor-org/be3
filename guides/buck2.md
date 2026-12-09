@@ -333,6 +333,8 @@ as unused. They are:
   the block stack's instance), which recompiles
   be-host and the crates under it for `wasi`: about 680 CPU seconds after an edit beneath them
   in December 2026.
+- the host tests named in `THOROUGH` in crates/be-host-tests/BUCK, each with what it costs,
+  grouped apart as `:test-thorough-<apps>-<n>`.
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//crates/beui-demo:web-html-test` and
   `//crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component

@@ -1,4 +1,4 @@
-load("@root//buck/dev:test.bzl", "be_test")
+load("@root//buck/dev:test.bzl", "THOROUGH", "be_test")
 load("@root//buck/dev:verify.bzl", "package_fix")
 load("@root//buck/platforms:cross.bzl", "PLAN_SETTINGS")
 load("@root//buck/platforms:profile.bzl", "RUSTC_THREADS", "RUST_LOCAL", "SYMBOL_FLAGS", "dev_only", "opt_flags")
@@ -245,7 +245,9 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # groups, by name, are files a run_apart test runs together, each group in one
 # process, one test after another (--test-threads=1), as :test-<group> with its
 # env added to run_env: crates/be-host-tests runs the tests that stage the same
-# apps against one be-host (guides/testing_a_gui.md, 6, Shared starts). Each
+# apps against one be-host (guides/testing_a_gui.md, 6, Shared starts). A group
+# whose entry has `thorough` is a thorough test of its own (THOROUGH in
+# buck/dev/test.bzl), not one of :test's. Each
 # file still has its :test-<file>, which runs it alone, and which ./scripts/test
 # NAME runs; :test, which ./scripts/verify and buck2 test run, is then its
 # groups, and every file must be in one.
@@ -324,14 +326,18 @@ def cargo_test(
             for part in entry["parts"]:
                 if part not in parts:
                     fail("group {} names {}, which is not a file under src/tests/".format(group, part))
+            # A thorough group is a test of its own, which verify leaves out (THOROUGH). It
+            # paints nothing, so no accepted painting is kept for it alone.
+            thorough = entry.get("thorough", False)
             be_test(
                 name = "{}-{}".format(name, group),
                 args = ["--exact", "--test-threads=1"] + [tests[part] for part in entry["parts"]],
                 env = run_env | entry["env"],
-                part_of = ":" + name,
-                **test,
+                part_of = None if thorough else ":" + name,
+                **(test | ({"labels": test["labels"] + [THOROUGH], "paintings": []} if thorough else {}))
             )
-            together[group] = ":{}-{}".format(name, group)
+            if not thorough:
+                together[group] = ":{}-{}".format(name, group)
     be_test(name = name, env = run_env, groups = together, parts = parts, **test)
 
 # One of the crate's [[bin]] targets: :bin, or, in a crate with several, the
