@@ -1,8 +1,9 @@
-//! What a press closes of the views an editor anchored outside its groups (menus, popovers,
-//! sheets), as every host decides it: be-host's compositor and a root guest alike.
+//! The views an editor anchored outside its groups (menus, popovers, sheets), as every host
+//! treats them, be-host's compositor and a root guest alike: what a press closes of them, and
+//! how far they move with a view that moved since the app laid them out.
 
-use be_lib_geometry::{Pos2, Rect};
-use be_sdk_api::ViewId;
+use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_sdk_api::{AnchorSpace, AnchoredPlacement, ViewAnchor, ViewId};
 
 /// A view an editor anchored, as a host shows it, in its host's coordinates.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +70,31 @@ pub fn dismissed_by_press(layers: &[Hung], pos: Pos2) -> Vec<ViewId> {
         }
     }
     dismissed
+}
+
+/// How far the views an app anchored from a view move, in its host's points, and the pixels per
+/// point that view is drawn at: by how far the view's anchor space moved (`now`) since the
+/// layout that placed them (`laid`, the space then with the raster it was laid out at), as a
+/// scroll or a pan of the view moves them before the app lays them out again. With no earlier
+/// space, `now` at `raster`.
+pub fn anchor_shift(now: AnchorSpace, laid: Option<(AnchorSpace, f32)>, raster: f32) -> (Vec2, f32) {
+    let (laid, raster) = laid.unwrap_or((now, raster));
+    let shift = now.to_host.origin - laid.to_host.origin;
+    let scale = laid.to_host.scale.x;
+    let pixels_per_point = match scale.is_finite() && scale > 0.0 {
+        true => raster / scale,
+        false => raster,
+    };
+    (shift, pixels_per_point)
+}
+
+/// How far `placement` moves by its view's `shift` (`anchor_shift`): a view anchored to a rect
+/// of it moves with it, one held to an edge of its bounds stays.
+pub fn shifted(placement: &AnchoredPlacement, shift: Vec2) -> Vec2 {
+    match placement.anchor {
+        ViewAnchor::Edge(_) => Vec2::ZERO,
+        ViewAnchor::Rect(_) => shift,
+    }
 }
 
 #[cfg(test)]
