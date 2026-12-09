@@ -5126,9 +5126,7 @@ async fn resealed(
         };
         let mut offset = 0;
         for length in chunks {
-            let chunk = peer
-                .read_part(*reused, offset, u64::from(length))
-                .await?;
+            let chunk = peer.read_part(*reused, offset, u64::from(length)).await?;
             offset += u64::from(length);
             writer.write(&chunk)?;
             drop(chunk);

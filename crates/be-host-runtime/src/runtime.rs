@@ -3397,9 +3397,7 @@ pub fn drag_over_view(
                 dropped,
             }
         });
-        let messages = runtime
-            .instances
-            .drag(instance, region, event);
+        let messages = runtime.instances.drag(instance, region, event);
         runtime.send_for_frame(messages);
         if was != runtime.instances.dragging(instance, region) {
             mark(app_id);

@@ -2429,7 +2429,7 @@ impl<H: Host> Replicas<H> {
     }
 
     /// The reach of `block`'s open replica (`Open::reach`): what holds a part written for it
-    /// beside its module's (`write_held`).
+    /// beside its module's (`write_dropped`).
     pub(crate) fn reach(&self, block: Uuid) -> Option<Arc<Mutex<Reach>>> {
         let (_, open) = self.replica_of(block)?;
         Some(Arc::clone(&open.reach))
@@ -2440,7 +2440,13 @@ impl<H: Host> Replicas<H> {
     /// answers it, pinned in the block's open replica's reach. A block with no open replica
     /// holds nothing that would keep the part, so its chunks are refused; so are those of a
     /// writer whose block's replica went meanwhile.
-    pub fn write_dropped(&mut self, peer: &Arc<Peer<H::Store>>, block: Uuid, writer: u64, chunk: DroppedChunk) {
+    pub fn write_dropped(
+        &mut self,
+        peer: &Arc<Peer<H::Store>>,
+        block: Uuid,
+        writer: u64,
+        chunk: DroppedChunk,
+    ) {
         self.dropping
             .retain(|_, (block, feed)| self.blocks.contains_key(block) && !feed.is_closed());
         let feed = match self.dropping.get(&writer) {

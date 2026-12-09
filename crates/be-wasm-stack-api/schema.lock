@@ -699,6 +699,12 @@ struct StackStartArgs
 
 struct StackStopArgs
 
+struct StackStoreDroppedArgs
+  1 block
+  2 writer
+  3 chunk
+  4 last
+
 struct StackTellEditorArgs
   1 instance
   2 editor
@@ -847,3 +853,4 @@ interface stack
   46 editor_asks
   47 set_push_address
   48 open_pushed
+  49 store_dropped

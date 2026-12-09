@@ -738,9 +738,9 @@ impl Reach {
                     "a dropped file is stored only through the stack's instance".to_owned(),
                 ))
             }),
-            Self::Instance(stack) => stack.ask(|connection| {
-                stack::store_dropped(connection, block, writer, chunk, last)
-            }),
+            Self::Instance(stack) => {
+                stack.ask(|connection| stack::store_dropped(connection, block, writer, chunk, last))
+            }
         }
     }
 

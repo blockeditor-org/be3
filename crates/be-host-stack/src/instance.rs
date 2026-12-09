@@ -1039,13 +1039,19 @@ impl stack::Guest for Stack {
         last: bool,
     ) -> LocalFuture<Result<Option<Vec<u8>>, String>> {
         answered(&self.0, |reply| {
-            crate::store_dropped(Uuid::from_bytes(block), writer, chunk, last, move |stored| {
-                reply(stored.map(|part| {
-                    part.map(|part| {
-                        be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(&part)
-                    })
-                }));
-            });
+            crate::store_dropped(
+                Uuid::from_bytes(block),
+                writer,
+                chunk,
+                last,
+                move |stored| {
+                    reply(stored.map(|part| {
+                        part.map(|part| {
+                            be_wasm_ops::wire::encode::<be_wasm_ops::wire::Schema, _>(&part)
+                        })
+                    }));
+                },
+            );
         })
     }
 

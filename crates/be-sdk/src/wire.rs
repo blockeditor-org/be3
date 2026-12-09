@@ -382,7 +382,10 @@ impl OpenEditor {
 fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
     use be_sdk_api::clipboard::{Blocks, StoredFiles};
     let blocks = drag.items.iter().find_map(|item| item.decode::<Blocks>());
-    let files = drag.items.iter().find_map(|item| item.decode::<StoredFiles>());
+    let files = drag
+        .items
+        .iter()
+        .find_map(|item| item.decode::<StoredFiles>());
     match (
         blocks.and_then(|blocks| blocks.blocks.into_iter().next()),
         files,
@@ -402,7 +405,9 @@ fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
                 // A file whose part does not decode is no file the host stored.
                 .filter_map(|file| {
                     Some(crate::DroppedFile {
-                        stored: be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(&file.stored)?,
+                        stored: be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(
+                            &file.stored,
+                        )?,
                         name: file.name,
                         size: file.size,
                     })

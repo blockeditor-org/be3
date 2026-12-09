@@ -837,7 +837,10 @@ impl Root {
                         size: file.size,
                         stored: part,
                     }),
-                    Err(why) => eprintln!("be-root: the dropped file {} was not stored: {why}", file.name),
+                    Err(why) => eprintln!(
+                        "be-root: the dropped file {} was not stored: {why}",
+                        file.name
+                    ),
                 }
             }
             let _ = host::let_go_dropped(file.id).await;

@@ -54,7 +54,11 @@ fn a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones
     // the drop waits on whatever frame comes next and the settle times out.
     host.run(&["clock", "run"]);
     let canvas = host.place("#infinite-canvas.canvas");
-    let at = format!("{:.0},{:.0}", canvas.0 + canvas.2 / 2.0, canvas.1 + canvas.3 / 2.0);
+    let at = format!(
+        "{:.0},{:.0}",
+        canvas.0 + canvas.2 / 2.0,
+        canvas.1 + canvas.3 / 2.0
+    );
     let drop_file = |host: &mut HostTest, file: &std::path::Path| {
         let before = cards(host).len();
         host.run(&["frames"]);
