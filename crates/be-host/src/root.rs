@@ -1234,7 +1234,10 @@ impl beui::native::Program for RootShell {
         // disk again, and the session it showed with it.
         #[cfg(not(target_arch = "wasm32"))]
         if self.root.take().is_some() {
-            eprintln!("be-host: the window's device was replaced: the root {} starts again on the new one", self.app);
+            eprintln!(
+                "be-host: the window's device was replaced: the root {} starts again on the new one",
+                self.app
+            );
             self.let_go_of_root();
             self.start_root(setup);
         }
