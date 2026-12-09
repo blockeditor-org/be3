@@ -199,8 +199,7 @@ fn run(arguments: Vec<String>) -> Result<usize, String> {
                         };
                         let log = output.join(format!("{name}.log"));
                         let seed = options.seeds.map(|_| run as u64 + 1);
-                        if let Err(reason) = once(job, &options, seed, &log, &output.join(&name))
-                        {
+                        if let Err(reason) = once(job, &options, seed, &log, &output.join(&name)) {
                             let reason = match &job.test {
                                 Some(test) if jobs.len() > 1 => format!("{test}: {reason}"),
                                 _ => reason,
@@ -246,15 +245,20 @@ fn held(log: &Path) -> Vec<String> {
     fs::read_to_string(log)
         .unwrap_or_default()
         .lines()
-        .filter_map(|line| line.split_once(SIM_HELD).map(|(_, hold)| hold.trim().to_owned()))
+        .filter_map(|line| {
+            line.split_once(SIM_HELD)
+                .map(|(_, hold)| hold.trim().to_owned())
+        })
         .collect()
 }
 
 /// Each seed that failed, with the calls its rounds held back, as a test holds them again
 /// (be-sim-host's `Setup::holds`, each `GUEST METHOD CALL ROUNDS`).
 fn seeds_report(failures: &[Failure]) -> String {
-    let mut seeded: Vec<&(u64, Vec<String>)> =
-        failures.iter().filter_map(|failure| failure.seeded.as_ref()).collect();
+    let mut seeded: Vec<&(u64, Vec<String>)> = failures
+        .iter()
+        .filter_map(|failure| failure.seeded.as_ref())
+        .collect();
     seeded.sort_by_key(|(seed, _)| *seed);
     let mut text = String::new();
     for (seed, holds) in seeded {

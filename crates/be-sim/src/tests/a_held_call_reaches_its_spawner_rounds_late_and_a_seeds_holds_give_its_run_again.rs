@@ -96,7 +96,11 @@ fn a_held_call_reaches_its_spawner_rounds_late_and_a_seeds_holds_give_its_run_ag
         call: 3,
         rounds: 2,
     };
-    let (held, made) = taken(Run::Parallel, Schedule::Canonical, std::slice::from_ref(&hold));
+    let (held, made) = taken(
+        Run::Parallel,
+        Schedule::Canonical,
+        std::slice::from_ref(&hold),
+    );
     assert_eq!(made, [hold.clone()], "the hold asked for is the one made");
     let of = |heard: &[(u64, String, usize)], name: &str| -> Vec<(u64, usize)> {
         heard
@@ -105,11 +109,23 @@ fn a_held_call_reaches_its_spawner_rounds_late_and_a_seeds_holds_give_its_run_ag
             .map(|(round, _, calls)| (*round, *calls))
             .collect()
     };
-    assert_eq!(of(&held, "b"), of(&canonical, "b"), "b's calls are not held");
-    assert_ne!(of(&held, "a"), of(&canonical, "a"), "a's third call is late");
+    assert_eq!(
+        of(&held, "b"),
+        of(&canonical, "b"),
+        "b's calls are not held"
+    );
+    assert_ne!(
+        of(&held, "a"),
+        of(&canonical, "a"),
+        "a's third call is late"
+    );
     assert_eq!(
         of(&held, "a").iter().map(|(_, calls)| calls).sum::<usize>(),
-        of(&canonical, "a").iter().map(|(_, calls)| calls).sum::<usize>() - 2,
+        of(&canonical, "a")
+            .iter()
+            .map(|(_, calls)| calls)
+            .sum::<usize>()
+            - 2,
         "the held call and the one after it are still held at the end, two rounds behind"
     );
 

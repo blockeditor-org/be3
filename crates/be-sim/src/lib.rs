@@ -297,7 +297,9 @@ impl Rounds {
             let mut late = 0;
             for method in std::mem::take(&mut guest.started) {
                 let method = be_wasm_guest_host::thread::method_name(method);
-                let call = calls.entry((guest.name.clone(), method.clone())).or_default();
+                let call = calls
+                    .entry((guest.name.clone(), method.clone()))
+                    .or_default();
                 *call += 1;
                 let rounds = holds
                     .iter()

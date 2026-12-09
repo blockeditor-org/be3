@@ -55,8 +55,7 @@ fn options_name_the_tests_and_how_many_runs_at_once() {
             .latency,
         Some(Duration::from_millis(100))
     );
-    let seeded = super::options(arguments(&["a", "--seeds", "30"]), 8)
-        .expect("--seeds is known");
+    let seeded = super::options(arguments(&["a", "--seeds", "30"]), 8).expect("--seeds is known");
     assert_eq!(
         (seeded.seeds, seeded.repeat),
         (Some(30), 30),

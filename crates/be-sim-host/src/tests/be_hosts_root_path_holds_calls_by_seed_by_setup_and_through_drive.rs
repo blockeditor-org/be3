@@ -16,9 +16,7 @@ fn started(setup: Setup, held: Option<&Hold>) -> (String, Vec<Hold>) {
             ..held.clone()
         }
         .to_string();
-        let words: Vec<&str> = std::iter::once("hold")
-            .chain(hold.split(' '))
-            .collect();
+        let words: Vec<&str> = std::iter::once("hold").chain(hold.split(' ')).collect();
         running.host.drive(&words);
     }
     let host = &mut running.host;
@@ -37,7 +35,10 @@ fn started(setup: Setup, held: Option<&Hold>) -> (String, Vec<Hold>) {
 #[test]
 fn be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive() {
     let canonical = started(Setup::default(), None);
-    assert!(canonical.1.is_empty(), "the canonical schedule holds nothing");
+    assert!(
+        canonical.1.is_empty(),
+        "the canonical schedule holds nothing"
+    );
     let seeded = started(
         Setup {
             schedule: Schedule::Seeded(3),
@@ -46,7 +47,10 @@ fn be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive() {
         None,
     );
     assert!(!seeded.1.is_empty(), "the seed holds calls back");
-    assert_eq!(seeded.0, canonical.0, "a held call changes what it comes to in no way");
+    assert_eq!(
+        seeded.0, canonical.0,
+        "a held call changes what it comes to in no way"
+    );
     for run in [Run::OneAtATime, Run::Parallel] {
         assert_eq!(
             started(
@@ -67,11 +71,15 @@ fn be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive() {
         ..seeded.1[0].clone()
     };
     let driven = started(Setup::default(), Some(&held));
-    assert_eq!(driven.0, canonical.0, "a call held through drive changes nothing it comes to");
+    assert_eq!(
+        driven.0, canonical.0,
+        "a call held through drive changes nothing it comes to"
+    );
     assert!(
-        driven.1.iter().any(|hold| hold.guest == held.guest
-            && hold.method == held.method
-            && hold.rounds == 2),
+        driven
+            .1
+            .iter()
+            .any(|hold| hold.guest == held.guest && hold.method == held.method && hold.rounds == 2),
         "the call drive named, a later {held}, was held: {:?}",
         driven.1
     );

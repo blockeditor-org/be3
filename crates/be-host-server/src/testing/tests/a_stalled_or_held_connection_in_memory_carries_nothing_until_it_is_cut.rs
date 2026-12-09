@@ -32,7 +32,10 @@ fn a_stalled_or_held_connection_in_memory_carries_nothing_until_it_is_cut() {
 
     let stalled = server.connect().expect("the server listens");
     server.stall();
-    assert!(asks(stalled).is_none(), "a stalled connection answers nothing");
+    assert!(
+        asks(stalled).is_none(),
+        "a stalled connection answers nothing"
+    );
 
     server.hold_new(true);
     let held = server.connect().expect("a held connection is accepted");

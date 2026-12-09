@@ -390,17 +390,16 @@ fn run<R: Runnable>(
         let quiet = event.quiet(woken);
         // Under a pacer, the calls the step started, which it may hold back by method.
         let started: Vec<be_wasm_ops::MethodId> = match (&gate, &event) {
-            (
-                Some(_),
-                Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced),
-            ) => produced
-                .outbound
-                .iter()
-                .filter_map(|frame| match be_wasm_ops::FrameHead::of_start(frame) {
-                    Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
-                    _ => None,
-                })
-                .collect(),
+            (Some(_), Event::Ready(produced) | Event::Stepped(produced) | Event::Ran(produced)) => {
+                produced
+                    .outbound
+                    .iter()
+                    .filter_map(|frame| match be_wasm_ops::FrameHead::of_start(frame) {
+                        Ok(be_wasm_ops::FrameHead::Start { method, .. }) => Some(method),
+                        _ => None,
+                    })
+                    .collect()
+            }
             _ => Vec::new(),
         };
         let sent = reports.send(event).is_ok();

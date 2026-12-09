@@ -46,5 +46,9 @@ fn recovered(run: Run) -> String {
 fn be_hosts_root_path_declares_a_silently_dropped_connection_lost_on_its_clock_alike_one_at_a_time_and_in_parallel()
  {
     let expected = recovered(Run::OneAtATime);
-    assert_eq!(recovered(Run::Parallel), expected, "in parallel, the same tree");
+    assert_eq!(
+        recovered(Run::Parallel),
+        expected,
+        "in parallel, the same tree"
+    );
 }
