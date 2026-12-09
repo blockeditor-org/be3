@@ -1344,7 +1344,9 @@ fn menu_view(editor: &Editor) -> ViewId {
 }
 
 impl Children {
-    /// Follows what `parent`'s editors placed now, at the frame clock's `now`: opens an editor
+    /// Follows what `editor`, the editor of `parent` these children are placed by, placed now,
+    /// at the frame clock's `now`: `parent` runs the children's editors of its staged app too
+    /// (`Embedded::spawn_block`), which are followed a level down. It opens an editor
     /// for each child newly placed to run one, lets go of those no longer placed, asks each
     /// editor for its screens at its place, and tells the host how each view's children are once that changed. `above` are
     /// the blocks open in `parent` and the editors that place it, which none of its children may
@@ -1354,6 +1356,7 @@ impl Children {
     pub fn settle(
         &mut self,
         parent: &Embedded,
+        editor: EditorInstanceId,
         above: &[[u8; 16]],
         embedding: &mut Embedding,
         spawning: &Spawning,
@@ -1375,7 +1378,7 @@ impl Children {
         // that editor, as the placer let go of the child it committed: its host applies the
         // commit (a dialog's accepted settings) only while the editor is open.
         self.take_commits(parent);
-        self.settle_in(parent, None, above, block, &mut settling, Vec::new(), true);
+        self.settle_in(parent, Some(editor), above, block, &mut settling, Vec::new(), true);
         // Each editor is asked for its screens once every level was followed. Its own children
         // were followed against the screens it was asked for before: one that changed them lays
         // out anew for them, and the placements of that layout bring the settle that follows its
@@ -2966,11 +2969,15 @@ impl Children {
     }
 
     /// Asks every child's app for a frame for the frame clock's `now` (`Embedded::frame`), any
-    /// number of levels deep, and answers once each presented or needed none.
-    pub fn frame(&self, now: Duration) -> impl Future<Output = ()> + use<> {
+    /// number of levels deep, and answers once each presented or needed none. All but `besides`,
+    /// the app of their placer, which its caller asks itself: the children's apps are a pool the
+    /// session's editor's is one of (`Embedded::spawn_block`), and an app is asked once a frame.
+    pub fn frame(&self, now: Duration, besides: &Embedded) -> impl Future<Output = ()> + use<> {
+        let besides = besides.instance();
         let frames: Vec<Pin<Box<dyn Future<Output = ()>>>> = self
             .apps()
             .into_iter()
+            .filter(|app| app.instance() != besides)
             .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
                 Box::pin(async move { app.frame(now).await })
             })
