@@ -161,15 +161,6 @@ test (Rust, in process)
 
 ## Steps
 
-7. **Capabilities on the scheduler.**
-   Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
-   a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
-   8's server, each answer a completion the scheduler delivers. Done when: every capability answer (a sleep, a socket's message, a fetch, a sandbox host's
-   answer to its guest) reaches a guest only through the scheduler, which `sim` relies on to tell
-   that nothing can answer a frame; and a test with
-   be-wasm-capabilities-testing sleeps on the virtual clock, which only advancing wakes, and opens
-   a socket that echoes through an in-memory peer. Touches be-wasm-host, be-sim.
-
 8. **be-server in process.**
    be-server's accept loop (`serve_with_mail`) takes connections from a source the caller gives: a
    TCP listener as today, or in-memory streams (`tokio::io::duplex`) with no peer address. The test
@@ -181,7 +172,7 @@ test (Rust, in process)
    be-host-server (its `testing` server takes either source), be-sim.
 
 9. **The test host.**
-   Depends on: steps 7 and 8.
+   Depends on: step 8.
    A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with step 7's
    capabilities and step 8's server, composes its paintings with the code moved out of be-host's
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by

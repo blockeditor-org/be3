@@ -379,5 +379,7 @@ impl Gate for Place {
     }
 }
 
+pub mod net;
+
 #[cfg(test)]
 mod tests;

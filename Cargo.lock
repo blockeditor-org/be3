@@ -2866,6 +2866,7 @@ dependencies = [
 name = "be-sim"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-capabilities-api",
  "be-wasm-guest-host",
 ]
 
@@ -3838,6 +3839,7 @@ version = "0.1.0"
 dependencies = [
  "be-sdk-worker",
  "be-sdk-worker-echo",
+ "be-sim",
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-testing",
  "be-wasm-dylink",

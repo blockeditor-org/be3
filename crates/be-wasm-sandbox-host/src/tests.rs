@@ -24,6 +24,7 @@ mod a_compile_under_way_is_work_in_flight;
 mod a_files_grant_names_one_directory_directly_under_the_hosts;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
 mod a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_clock;
+mod a_granted_instance_sleeps_and_hears_an_in_memory_peer_alike_in_rounds;
 mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
 mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
 mod a_module_from_bytes_is_granted_nothing;
@@ -244,6 +245,8 @@ struct Pump {
     to_guest: Vec<Vec<u8>>,
     /// Whether a call the guest made was answered as the server took it (`Server::call`).
     answered_in_call: bool,
+    /// The rounds its instances step in, if it runs them in rounds (`paced`): waiting runs one.
+    pacer: Option<Arc<dyn be_wasm_guest_host::thread::Pacer>>,
 }
 
 impl Pump {
@@ -283,7 +286,15 @@ impl Pump {
             woken,
             to_guest: Vec::new(),
             answered_in_call: false,
+            pacer: None,
         }
+    }
+
+    /// Runs the instances it spawns in `pacer`'s rounds (be-sim), which it steps between: call
+    /// it, and spawn, under `be_wasm_guest_host::thread::paced`.
+    fn paced(mut self, pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>) -> Self {
+        self.pacer = Some(pacer);
+        self
     }
 
     /// Runs `task` in the guest, passing frames both ways, until it finishes.
@@ -347,6 +358,13 @@ impl Pump {
     }
 
     fn wait(&self) {
+        if let Some(pacer) = &self.pacer {
+            match pacer.round() {
+                Ok(true) => return,
+                Ok(false) => panic!("nothing in the rounds can answer what the test waits on"),
+                Err(why) => panic!("{why}"),
+            }
+        }
         self.woken
             .recv_timeout(Duration::from_secs(60))
             .expect("the sandbox answers in time");
