@@ -6870,7 +6870,7 @@ pub struct Description {
 /// sent the tree whole by a new `SentTree`.
 #[derive(Default)]
 pub struct SentTree {
-    nodes: std::collections::HashMap<accesskit::NodeId, accesskit::Node>,
+    nodes: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::Node>,
     root: Option<accesskit::NodeId>,
 }
 
@@ -6904,7 +6904,7 @@ impl SentTree {
         }
         // What an update cuts off from the root the host lets go of, and so does this.
         if restructured && let Some(root) = self.root {
-            let mut reached = std::collections::HashSet::new();
+            let mut reached = be_lib_stable_hash::HashSet::default();
             let mut walk = vec![root];
             while let Some(at) = walk.pop() {
                 if reached.insert(at)
