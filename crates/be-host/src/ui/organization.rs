@@ -204,7 +204,6 @@ fn HostMenu(
                 on_click={move || pick(UiCommand::OpenInvitations)}
             />
         </Show>
-        // A local account has no server, which agents sign in to.
         <Show value={served}>
             <MenuItem
                 @test_id={"host.menu.agents".to_owned()}

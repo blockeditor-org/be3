@@ -254,7 +254,6 @@ pub(super) fn HostMenu(
                 on_click={move || want.call(Asking::Invitations)}
             />
         </Show>
-        // A local account has no server, which agents sign in to.
         <Show value={served}>
             <MenuItem
                 label="Agents"
