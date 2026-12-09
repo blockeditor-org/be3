@@ -347,11 +347,7 @@ Each step lands on its own.
     decisions/host_startup_overlaps_app_loading.md (with step 25). Touches be-host, be-host-tests,
     be-root, be-sdk-shell.
 
-17. **Children under the root.** In three parts, each an agent session of its own.
-
-   17a. **Placing children, and input to them.** be-sdk-root's `children.rs`:
-   - The children the root places get no backdrop of their own (be-host fills each child's laid box
-     with its backdrop); only the session's view does.
+17. **Children under the root.** In two parts, each an agent session of its own.
 
    17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
    be-host-blocks' `forwarded.rs`:
@@ -363,8 +359,6 @@ Each step lands on its own.
      main one does not land; the files are read whole on the frame's thread and copied through the
      root's memory with no cap; a drop on a tab's body is placed by the main view's scale (be-sdk's
      `editor_state`), as a block dragged there is.
-   - A placed child's `keep-fitted` and `fit` reach no camera (`Camera::hear_placed`); a presenting
-     editor's own menus and popovers are never drawn.
    - An editor first laid out undocked and later moved into a dock tab's body keeps its undocked
      frame (be-sdk-beui's `DockedTabs::key`), under the own UI too; a dock whose host withdraws it
      for good keeps its tabs' windows until its editor goes.
@@ -465,6 +459,16 @@ Each step lands on its own.
       called natively), so its deadline assumes the default.
     - Running Apps lists no runtime's surfaces, which the root does not know.
     - Block Stack State shows `PANEL_NOT_DRAWN`: its lines come from the instance natively.
+    - A child's place shows what lies under its placer, not a backdrop, until its app first draws
+      it and in the room it grew into before its app draws there again: be-host fills each placed
+      view's rect with the backdrop its app reports under its children (`Backdrop` in
+      `compositor/app_view.rs`), and one not drawn yet with its placer's. Settled frames match,
+      so no painting of a whole window shows it. The fill belongs on the child's layer, as one a
+      nested placer's layer cannot cover: a fill color on `be_lib_layers::Layer`, under its
+      surface over its clip; a layer for a child before its app draws, which needs one with a fill
+      and no surface; and that fill in be-host's wgpu compositor (its quads have no solid color
+      yet), in beui-root-painting's `compose` and in the web host. Demonstrate it with a painting
+      `compose` makes of a layer whose surface is smaller than its fill.
 
 25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
     - `HostCore::warm_apps` runs only under the own UI, so no app is compiled ahead of its first
