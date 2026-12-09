@@ -166,7 +166,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   lets its root grant the network with `Capabilities::net`. Files granted on the web are a
   directory of the origin private file system (`Capabilities::files` names where they are
   kept), which a files.js worker started beside the instance answers as its `/data`. The web
-  grants staged apps everything but a platform extension so far (`NO_GRANTS_YET`). A guest granted
+  grants staged apps everything but a platform extension, which it offers none of yet. An extension
+  a host offers nothing of is granted as nothing, natively too (be-host-blocks'
+  `platform_grant::grant`): the app runs without it, its calls of it refused as not offered. A guest granted
   the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
   children as nested workers (decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
   be-host's page lets its root grant the network, timers, the staged apps' type modules and a

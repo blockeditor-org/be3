@@ -86,14 +86,15 @@ fn name_shell(named: Option<Granted>) {
 }
 
 /// Makes the interface of `extension` for the instance `instance` (its handle, as the root
-/// `root` names it) of `app`, or says why it may not have it: its manifest does not name it, or
-/// this host offers none of its interfaces.
+/// `root` names it) of `app`, or says why it may not have it: its manifest does not name it. None
+/// where this host offers none of its interfaces, which the instance is granted nothing of: it
+/// runs without them, as an app's calls of an interface its host does not offer are refused.
 pub fn grant(
     app: &AppManifest,
     extension: &str,
     root: u64,
     instance: u64,
-) -> Result<MakeInterface, String> {
+) -> Result<Option<MakeInterface>, String> {
     let Some(extension) = extension_of(&format!("{extension}/")) else {
         return Err(format!("{extension} is no extension"));
     };
@@ -104,7 +105,7 @@ pub fn grant(
         ));
     }
     if !offers_any(extension) {
-        return Err(format!("this host offers nothing of {extension}"));
+        return Ok(None);
     }
     let can_be = crate::published::can_be_shell(app);
     let key = (be_host_base::shell::current(), root, instance);
@@ -123,7 +124,7 @@ pub fn grant(
     // Granted on the host's thread, whose published values the part reads, though the instance's
     // own thread makes it.
     let scope = be_host_base::watches::publishing_scope();
-    Ok(Arc::new(move |step: Arc<dyn Fn() + Send + Sync>| {
+    Ok(Some(Arc::new(move |step: Arc<dyn Fn() + Send + Sync>| {
         let part = be_host_base::watches::granted_part(scope);
         part.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -141,7 +142,7 @@ pub fn grant(
             watches: HashMap::default(),
             nexts: HashMap::default(),
         }) as Box<dyn Interface>
-    }))
+    })))
 }
 
 /// Whether this host offers any interface of `extension` (`published::offered`), as one of its

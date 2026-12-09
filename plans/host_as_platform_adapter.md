@@ -198,7 +198,8 @@ Grants are interfaces a spawner hands its child
 `timers`, `files`), the sandbox for type modules, and the platform's extensions. Only the root's
 sandbox grants; an app's workers are granted nothing (`APPS_GRANT_NOTHING`) until one first needs a
 grant, when the rule that a spawner grants only what it holds reaches them. On the web instances
-are granted everything but the platform's extensions (`NO_GRANTS_YET`), the sandbox served in the
+are granted everything but the platform's extensions, which the web host offers none of yet, so
+an app that names one runs without it, as natively where the host offers nothing of it; the sandbox is served in the
 granted instance's worker as natively on its thread
 (decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
 
