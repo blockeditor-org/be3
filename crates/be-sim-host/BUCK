@@ -32,7 +32,8 @@ program(
 # Its tests link be-host's library, to run its root path in process.
 cargo_test(
     env = HOST_TEST_ENVIRONMENT,
-    run_env = HOST_TEST_ENVIRONMENT | {
+    run_env = HOST_TEST_ENVIRONMENT
+    | {
         "BE_BUNDLE": "$(location :bundle)",
     },
 )

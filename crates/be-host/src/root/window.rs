@@ -252,9 +252,7 @@ pub(super) fn start(
     let display = setup
         .get::<beui_renderer_wgpu::present::GpuSetup>()
         .map(|gpu| (gpu.device.clone(), gpu.queue.clone()))
-        .or_else(|| {
-            sim.map(|_| wgpu::Device::noop(&wgpu::DeviceDescriptor::default()))
-        });
+        .or_else(|| sim.map(|_| wgpu::Device::noop(&wgpu::DeviceDescriptor::default())));
     let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
     let mut started = be_host_runtime::start_root(
         app,

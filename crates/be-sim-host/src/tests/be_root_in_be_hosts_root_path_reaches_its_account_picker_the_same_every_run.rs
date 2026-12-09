@@ -19,6 +19,10 @@ fn be_root_in_be_hosts_root_path_reaches_its_account_picker_the_same_every_run()
     };
     let expected = picker(Run::OneAtATime);
     for _ in 0..2 {
-        assert_eq!(picker(Run::Parallel), expected, "in parallel, the same tree");
+        assert_eq!(
+            picker(Run::Parallel),
+            expected,
+            "in parallel, the same tree"
+        );
     }
 }
