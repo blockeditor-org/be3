@@ -51,8 +51,8 @@ const OUTPUT: &str = "target/stress";
 /// `:test-shared-APPS-N` whole instead, its tests one after another against one be-host, as
 /// verify runs them, so a flake that needs what an earlier test in the group left shows too.
 ///
-/// `--seeds N` runs the test host's tests (crates/be-sim-host) whose names contain NAME instead,
-/// once under each of the seeds 1 to N (be-sim-host's `SEED`), each holding calls back a round
+/// `--seeds N` runs the tests whose names contain NAME, the host tests (which run in process) or
+/// else the test host's own (crates/be-sim-host), once under each of the seeds 1 to N (be-sim-host's `SEED`), each holding calls back a round
 /// as that seed says (plans/a_deterministic_test_host.md, Seeds), and says for each seed that
 /// failed which calls it held, as a test holds them again (be-sim-host's `Setup::holds`).
 pub fn main(arguments: Vec<String>) -> ExitCode {
@@ -80,9 +80,11 @@ struct Options {
     group: Option<String>,
     /// How long the server takes to answer a device of a test's `Server`, through its relay.
     latency: Option<Duration>,
-    /// Runs the test host's tests under the seeds 1 to this, one run each, in place of the
-    /// host tests.
+    /// Runs the tests under the seeds 1 to this, one run each: the host tests, which run in
+    /// process, or the test host's own (`sim`).
     seeds: Option<usize>,
+    /// Whether NAME is the test host's own tests' (crates/be-sim-host), with `--seeds`.
+    sim: bool,
 }
 
 /// Twice the cores: enough to slow every step down, short of the load at which single steps
@@ -133,7 +135,7 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
     }
     if seeds.is_some() && (apart || group.is_some() || latency.is_some()) {
         return Err(format!(
-            "--seeds runs the test host's tests, with no --apart, --group or --latency\n{USAGE}"
+            "--seeds takes no --apart, --group or --latency\n{USAGE}"
         ));
     }
     let name = match (name, &group) {
@@ -152,6 +154,7 @@ fn options(arguments: Vec<String>, parallel: usize) -> Result<Options, String> {
         group,
         latency,
         seeds,
+        sim: false,
     })
 }
 
@@ -165,12 +168,15 @@ struct Failure {
 }
 
 fn run(arguments: Vec<String>) -> Result<usize, String> {
-    let options = options(arguments, default_parallel())?;
-    let sources = match options.seeds {
-        Some(_) => SIM_SOURCES,
-        None => SOURCES,
-    };
-    let tests = tests_named(&test_files(Path::new(sources))?, &options.name);
+    let mut options = options(arguments, default_parallel())?;
+    let mut sources = SOURCES;
+    let mut tests = tests_named(&test_files(Path::new(sources))?, &options.name);
+    // With `--seeds`, a name no host test has is the test host's own.
+    if options.seeds.is_some() && tests.is_empty() {
+        sources = SIM_SOURCES;
+        options.sim = true;
+        tests = tests_named(&test_files(Path::new(sources))?, &options.name);
+    }
     if tests.is_empty() && options.group.is_none() {
         return Err(format!(
             "No test's name contains {}: stress runs only the host tests, or with --seeds the test host's (the files in a tests/ directory under {sources}), and matches NAME against each one's full name, such as tests::STEM::STEM.",
@@ -456,9 +462,9 @@ impl Job {
 /// The `[command]` of `:test`, with `--apart` of each test's `:test-STEM`, or with `--group` of
 /// that group's `:test-GROUP`, built in one buck2 invocation with everything they run.
 fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
-    let package = match options.seeds {
-        Some(_) => SIM_PACKAGE,
-        None => PACKAGE,
+    let package = match options.sim {
+        true => SIM_PACKAGE,
+        false => PACKAGE,
     };
     let targets: Vec<(Option<String>, String)> = match (&options.group, options.apart) {
         (Some(group), _) => vec![(
@@ -511,8 +517,8 @@ fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
 /// be-tool-paint-compare compares those with the accepted ones into `paintings`, so that every
 /// run keeps its own: those that differ stay in `paintings`/changed with a `.why` beside each,
 /// and the rest is removed.
-/// Under `--seeds`, `seed` is the one its rounds run (be-sim-host's `SEED`), and no painting is
-/// compared: the test host's tests accept none.
+/// Under `--seeds`, `seed` is the one its rounds run (be-sim-host's `SEED`); the test host's own
+/// tests accept no paintings, so theirs are not compared.
 fn once(
     job: &Job,
     options: &Options,
@@ -562,9 +568,9 @@ fn once(
         text.push_str(&String::from_utf8_lossy(&ran.stdout));
         text.push_str(&String::from_utf8_lossy(&ran.stderr));
     }
-    let changed = match seed {
-        Some(_) => Ok(Vec::new()),
-        None => compare(&record.join("made"), &job.accepted(), paintings),
+    let changed = match options.sim {
+        true => Ok(Vec::new()),
+        false => compare(&record.join("made"), &job.accepted(), paintings),
     };
     let _ = fs::remove_dir_all(&record);
     let _ = fs::remove_dir_all(paintings.join("used"));

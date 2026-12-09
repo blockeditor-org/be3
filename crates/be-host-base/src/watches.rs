@@ -63,6 +63,18 @@ fn with_store<R>(act: impl FnOnce(&mut Store) -> R) -> R {
     with_store_of(std::thread::current().id(), act)
 }
 
+/// Forgets what this thread published, as a be-host on it goes: one started on it again (a test's
+/// in-process host, restarted) publishes from nothing, as one in a process of its own does.
+pub fn forget() {
+    if let Some(stores) = STORES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_mut()
+    {
+        stores.remove(&std::thread::current().id());
+    }
+}
+
 /// How many changes were published so far: what an editor served outside the host's runtimes
 /// (be-host-runtime's `Forwarded`) compares with the last it took, to take what is published
 /// only when it changed.
