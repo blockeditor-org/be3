@@ -5,13 +5,14 @@ POST /__be3-stats/build (Caddy checks the token and forwards it here) takes the 
 makes of each build (guides/build_server.md, The dashboard), and stores it in /var/lib/nl-stats/builds.db, which
 Grafana reads (grafana-datasources.yaml).
 
-It also follows bb-worker's log, where Buildbarn writes every action it ran with the CPU time its processes used and the
-buck2 invocation that asked for it (the build record's id), and adds each build's up in build_cpu: what the build
-cost the server's CPUs, whose total over the cores is how long it would take with the server to itself.
+It also follows bb-worker's log, where Buildbarn writes every action it ran with the CPU time its processes used, when
+it took and gave back its slot, and the buck2 invocation that asked for it (the build record's id), and adds each
+build's up in build_cpu: a build cannot take less than its slot time over the worker's slots, however free the server.
 
 Python's standard library only, so nothing is installed for it.
 """
 
+import datetime
 import json
 import os
 import re
@@ -68,11 +69,14 @@ CREATE TABLE IF NOT EXISTS critical_path (
     queue_seconds REAL
 );
 CREATE INDEX IF NOT EXISTS critical_path_build ON critical_path (build_id);
--- The CPU time (user and system) of the actions bb-worker ran for each build, by the build's id, which its record
--- may not have arrived for yet. An action Buildbarn joined to one already running counts for the build that asked first.
+-- The actions bb-worker ran for each build, by the build's id, which its record may not have arrived for yet: their
+-- CPU time (user and system), and how long they held a worker slot, from taking it to giving it back (fetching inputs
+-- and storing outputs included). An action Buildbarn joined to one already running counts for the build that asked
+-- first.
 CREATE TABLE IF NOT EXISTS build_cpu (
     build_id TEXT PRIMARY KEY,
     cpu_seconds REAL NOT NULL,
+    slot_seconds REAL NOT NULL,
     executions INTEGER NOT NULL
 );
 -- How far into bb-worker's log build_cpu has read: the journal cursor of the last entry it counted.
@@ -88,6 +92,15 @@ WORKER_UNIT = "bb-worker.service"
 INVOCATION = re.compile(r'"toolInvocationId":"([0-9a-f-]{36})"')
 USER_TIME = re.compile(r'"userTime":"([0-9.]+)s"')
 SYSTEM_TIME = re.compile(r'"systemTime":"([0-9.]+)s"')
+WORKER_START = re.compile(r'"workerStartTimestamp":"([^"]+)"')
+WORKER_COMPLETED = re.compile(r'"workerCompletedTimestamp":"([^"]+)"')
+
+
+def timestamp(text):
+    """Seconds since the epoch of protobuf's JSON timestamp, such as 2026-12-09T02:39:14.130857418Z."""
+    whole, _, fraction = text.rstrip("Z").partition(".")
+    moment = datetime.datetime.strptime(whole, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+    return moment.timestamp() + (float("0." + fraction) if fraction else 0.0)
 
 
 def connect():
@@ -148,7 +161,8 @@ def store(record):
 
 
 def execution(entry):
-    """The build and CPU seconds of one bb-worker journal entry, or None for one that is not an action it ran."""
+    """The build, CPU seconds and slot seconds of one bb-worker journal entry, or None for one that is not an action it
+    ran."""
     message = entry.get("MESSAGE")
     if isinstance(message, list):  # journald's JSON gives a message that is not UTF-8 as its bytes
         message = bytes(message).decode("utf-8", "replace")
@@ -157,8 +171,10 @@ def execution(entry):
     build = INVOCATION.search(message)
     if not build:
         return None
-    seconds = sum(float(found.group(1)) for found in (USER_TIME.search(message), SYSTEM_TIME.search(message)) if found)
-    return build.group(1), seconds
+    cpu = sum(float(found.group(1)) for found in (USER_TIME.search(message), SYSTEM_TIME.search(message)) if found)
+    start, completed = WORKER_START.search(message), WORKER_COMPLETED.search(message)
+    slot = max(0.0, timestamp(completed.group(1)) - timestamp(start.group(1))) if start and completed else 0.0
+    return build.group(1), cpu, slot
 
 
 def count_executions(follow):
@@ -179,9 +195,10 @@ def count_executions(follow):
     def save():
         with connect() as database:
             database.executemany(
-                "INSERT INTO build_cpu VALUES (?, ?, ?) ON CONFLICT (build_id) DO UPDATE SET"
-                " cpu_seconds = cpu_seconds + excluded.cpu_seconds, executions = executions + excluded.executions",
-                [(build, seconds, count) for build, (seconds, count) in batch.items()],
+                "INSERT INTO build_cpu VALUES (?, ?, ?, ?) ON CONFLICT (build_id) DO UPDATE SET"
+                " cpu_seconds = cpu_seconds + excluded.cpu_seconds, slot_seconds = slot_seconds + excluded.slot_seconds,"
+                " executions = executions + excluded.executions",
+                [(build, cpu, slot, count) for build, (cpu, slot, count) in batch.items()],
             )
             database.execute(
                 "INSERT INTO journal_position VALUES (?, ?) ON CONFLICT (unit) DO UPDATE SET cursor = excluded.cursor",
@@ -198,9 +215,9 @@ def count_executions(follow):
             found = execution(entry)
             if not found:
                 continue
-            build, seconds = found
-            total, count = batch.get(build, (0.0, 0))
-            batch[build] = (total + seconds, count + 1)
+            build, cpu, slot = found
+            cpu_total, slot_total, count = batch.get(build, (0.0, 0.0, 0))
+            batch[build] = (cpu_total + cpu, slot_total + slot, count + 1)
             cursor = entry["__CURSOR"]
             pending += 1
             if pending >= batch_size:
@@ -245,6 +262,11 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     os.makedirs(os.path.dirname(DATABASE), exist_ok=True)
     with connect() as database:
+        # A build_cpu made before it had slot_seconds is counted again from the start of bb-worker's log.
+        columns = {row[1] for row in database.execute("PRAGMA table_info(build_cpu)")}
+        if columns and "slot_seconds" not in columns:
+            database.execute("DROP TABLE build_cpu")
+            database.execute("DROP TABLE IF EXISTS journal_position")
         database.executescript(SCHEMA)
         # A database made before actions had cpu_seconds.
         if "cpu_seconds" not in {row[1] for row in database.execute("PRAGMA table_info(actions)")}:
