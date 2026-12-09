@@ -276,6 +276,7 @@ impl KeyState {
         server_url: String,
         token: String,
         account: Uuid,
+        device: String,
         (mailbox, post): Answer<[u8; 32]>,
     ) {
         let code = be_block_keys::pairing_code();
@@ -285,7 +286,7 @@ impl KeyState {
             token,
             account,
             code.clone(),
-            std::env::consts::OS.to_owned(),
+            device,
             Box::pin(async move {
                 let _ = cancelled.await;
             }),
