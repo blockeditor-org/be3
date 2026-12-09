@@ -202,7 +202,10 @@ impl Root {
         be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_settings_writes(settings_refused);
         be_wasm_ops::guest::spawn(async move {
-            stack.start(stack_config()).await.expect("the stack starts");
+            stack
+                .start(stack_config().await)
+                .await
+                .expect("the stack starts");
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
             be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
@@ -535,7 +538,7 @@ impl Root {
                         let stack = self.respawn_stack(be_sdk_root::stack::STAGED_ENTRY);
                         be_wasm_ops::guest::spawn(async move {
                             stack
-                                .start(stack_config())
+                                .start(stack_config().await)
                                 .await
                                 .expect("the stack spawned again starts");
                         });
@@ -724,14 +727,18 @@ impl Root {
     }
 }
 
-/// What the stack the root starts starts with: no apps, and no dev workspace.
-fn stack_config() -> StartConfig {
-    StartConfig {
-        dev_workspace: None,
-        device: be_wasm_stack_api::DeviceClass::Desktop,
-        apps: Vec::new(),
-        build: None,
-        utc_offset: 0,
+/// What the stack the root starts starts with: what its host says (`host.stack-start`), as
+/// be-root starts it, else no apps and no dev workspace.
+async fn stack_config() -> StartConfig {
+    match host::stack_start().await {
+        Ok(Some(config)) => config,
+        _ => StartConfig {
+            dev_workspace: None,
+            device: be_wasm_stack_api::DeviceClass::Desktop,
+            apps: Vec::new(),
+            build: None,
+            utc_offset: 0,
+        },
     }
 }
 
