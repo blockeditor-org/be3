@@ -1550,6 +1550,7 @@ pub mod stack {
         /// The browser sign-in pages the stack asked to open since this was last answered, oldest
         /// first, which the root opens through its host's `open-page` as sign-in pages: answered
         /// once there are some.
+        #[standing]
         async fn sign_in_pages() -> Vec<String>;
         /// The names of `blocks`, in their order, as the graph holds them: none for one it does
         /// not list or that has no name.
@@ -1657,6 +1658,7 @@ pub mod stack {
         /// What the stack sent the apps the root spawned since the last call,
         /// each app's in order: be-wasm-ops frames, each as the stack encoded it.
         /// Answered once there are some.
+        #[standing]
         async fn forwarded() -> Vec<RelayedFrames>;
         /// The children the editor `editor`, opened in the root's `instance`,
         /// placed in its view `view` (a `view-id`), as the root shows them now:
