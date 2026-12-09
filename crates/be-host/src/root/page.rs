@@ -19,12 +19,12 @@ use std::{
 };
 
 use be_host_runtime::{CanvasPlacement, Canvases, DrawsCanvases};
-use wasm_bindgen::JsCast;
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
 use beui::reactive::*;
 use beui::styled::*;
+use wasm_bindgen::JsCast;
 
 use super::SHOWN;
 

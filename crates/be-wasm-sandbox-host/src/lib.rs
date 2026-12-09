@@ -313,7 +313,12 @@ impl Server {
         let mut pictures = Vec::new();
         for (op, served) in &mut self.instances {
             if let Ok(instance) = &mut served.instance {
-                pictures.extend(instance.take_pictures().into_iter().map(|picture| (*op, picture)));
+                pictures.extend(
+                    instance
+                        .take_pictures()
+                        .into_iter()
+                        .map(|picture| (*op, picture)),
+                );
             }
         }
         pictures
