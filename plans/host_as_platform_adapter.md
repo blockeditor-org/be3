@@ -346,7 +346,6 @@ Each step lands on its own.
 17. **Children under the root.** In three parts, each an agent session of its own.
 
    17a. **Placing children, and input to them.** be-sdk-root's `children.rs`:
-   - An occluder over a child placed above its placer hides it from presses but not from sight.
    - The children the root places get no backdrop of their own (be-host fills each child's laid box
      with its backdrop); only the session's view does.
 

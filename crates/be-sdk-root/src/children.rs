@@ -3379,8 +3379,17 @@ fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, cl
 }
 
 /// The occluders of `placements` that hide its child `index`: those placed after it, as
-/// be-host-runtime's `Instances` says, in the view's points.
+/// be-host-runtime's `Instances` says, in the view's points. None hides a child placed
+/// `ChildLayer::Above`, which nothing its placer draws covers: it keeps the presses where it
+/// shows, over them.
 fn occluders_of(placements: &ChildPlacements, index: usize) -> Vec<Rect> {
+    if placements
+        .children
+        .get(index)
+        .is_some_and(|child| child.layer == ChildLayer::Above)
+    {
+        return Vec::new();
+    }
     placements
         .occluders
         .iter()
