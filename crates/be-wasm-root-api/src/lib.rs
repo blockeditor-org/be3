@@ -476,6 +476,11 @@ pub mod host {
         /// protocol's `surface-spec.render`). The same every call: a root asks
         /// once.
         async fn draws() -> bool;
+        /// Whether the host runs the root without a UI (Android's push receiver, background
+        /// sync): the root starts the block stack's instance and relays what the host asks of it
+        /// (`push-asks`, `lifecycle`), and makes no surface, answering its frames with no layer.
+        /// The same every call: a root asks once, on its first frame.
+        async fn background() -> bool;
         /// What the block stack's instance starts with (`be3:stack`'s `start`), on a host that
         /// grants it what it needs (the network, timers, its own files and type modules), so
         /// the root spawns it and reaches the stack through it from then on: the apps staged,

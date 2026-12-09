@@ -12,6 +12,7 @@ mod be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive;
 mod be_hosts_root_path_moves_its_clock_only_by_drives_pause_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_did;
 mod be_root_in_be_hosts_root_path_reaches_its_account_picker_the_same_every_run;
+mod be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance;
 mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel;
 mod two_be_hosts_in_process_stepped_in_turn_keep_their_notices_apart;
@@ -66,6 +67,17 @@ fn in_host_signed_in(app: &str, run: Run, signed_in: bool) -> InHost {
 
 /// Starts be-host as `in_host_signed_in` does, on seams `setup` makes.
 fn in_host_with(app: &str, setup: Setup, signed_in: bool) -> InHost {
+    in_host_as(app, setup, signed_in, None)
+}
+
+/// Starts be-host as `in_host_with` does, its root run without a UI and handed `asks`
+/// (`be_host::testing::background`) when there are some.
+fn in_host_as(
+    app: &str,
+    setup: Setup,
+    signed_in: bool,
+    background: Option<Vec<be_wasm_root_api::PushAskKind>>,
+) -> InHost {
     let seams = Seams::new(&setup).expect("the seams are made");
     let dev_workspace = signed_in.then(|| {
         let server = seams.server();
@@ -75,7 +87,7 @@ fn in_host_with(app: &str, setup: Setup, signed_in: bool) -> InHost {
             token: Some(server.token(account.id)),
         }
     });
-    let host = be_host::testing::root(be_host::testing::Seams {
+    let seams_of = be_host::testing::Seams {
         app: app.to_owned(),
         data_dir: seams.directory().join("host"),
         net: seams.net().clone(),
@@ -85,7 +97,11 @@ fn in_host_with(app: &str, setup: Setup, signed_in: bool) -> InHost {
         window: beui::vec2(WINDOW.width, WINDOW.height),
         screen: None,
         dev_workspace,
-    })
+    };
+    let host = match background {
+        Some(asks) => be_host::testing::background(seams_of, asks),
+        None => be_host::testing::root(seams_of),
+    }
     .expect("be-host starts");
     InHost { host, seams }
 }

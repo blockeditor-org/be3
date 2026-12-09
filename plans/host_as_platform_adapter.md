@@ -290,15 +290,20 @@ Each step lands on its own.
    keystroke in a large text block are measured and do not grow with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
-10. **Without a UI.** An entry of the root that spawns only the stack
-    and starts no surface, for Android's push and background sync, run on Linux headless in a
-    test; its memory is measured and recorded here. Android's receiver is compile-checked only.
-    Under the root nothing writes be-host's own `accounts.sqlite3` any more, which Android's
-    receiver (`android_push.rs`, `state_in`) still reads for the push keys and endpoint: through
-    the entry, it hands the instance the distributor's address (`set-push-address`, which keeps
-    it beside keys the instance makes in its own directory and registers it) and each push's
-    sealed body (`open-push` with `ReceivedPush::Sealed`, which the instance decrypts), and its
-    native decryption (`device_push::receive`, `from_running_stack`, `from_refs`) goes.
+10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`): it
+    starts the stack's instance and relays the platform's push asks and lifecycle, making no
+    surface; be-host runs it so headless (`root::run_background`, and `testing::background` in
+    tests, one stepping path, `root::headless`). Measured in be-sim-host's
+    `be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance`: the test's
+    process peaked at 581 MB resident (be-host, be-root and the stack's instance signed in, with
+    the test's server in the same process), against 613 MB for be-root's account picker with
+    its UI in the same harness, not signed in.
+    Left: Android's receiver goes through it (compile-checked only). Its JNI calls
+    (`android_push.rs`'s `nativeNewEndpoint`, `nativeUnregistered`, `nativeMessage`) run
+    `root::run_background` with `PushAskKind::Address` and `PushAskKind::Open(ReceivedPush::Sealed)`
+    in place of reading be-host's own `accounts.sqlite3` (`state_in`), which nothing writes under
+    the root, and the native decryption (`device_push::receive`, `from_running_stack`,
+    `from_refs`) goes. Background sync has no caller until a platform schedules one.
 
 11. **A GPU device lost under the root.** `RootShell::renderer_replaced` stops the root, whose
     children drew on the lost device, so a lost device ends be-host natively, the whole login

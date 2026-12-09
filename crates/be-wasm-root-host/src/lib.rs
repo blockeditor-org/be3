@@ -174,6 +174,8 @@ struct Core<G> {
     paste_shortcut: bool,
     /// Whether the host draws: whether the root and its apps have a display (`host.draws`).
     draws: bool,
+    /// Whether the host runs the root without a UI (`host.background`).
+    background: bool,
     /// What the block stack's instance starts with, where the host grants it
     /// (`host.stack-start`).
     stack_start: Option<be_wasm_root_api::StartConfig>,
@@ -566,6 +568,7 @@ impl<G: Inline> Core<G> {
             next_paste: 0,
             paste_shortcut: false,
             draws,
+            background: false,
             stack_start: None,
             watching_statistics: false,
             statistics: HostStatistics {
@@ -2409,6 +2412,9 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::Draws { reply } => {
                 reply.send(&mut self.connection, &self.draws);
+            }
+            host::embed::Call::Background { reply } => {
+                reply.send(&mut self.connection, &self.background);
             }
             host::embed::Call::StackStart { reply } => {
                 reply.send(&mut self.connection, &self.stack_start);
