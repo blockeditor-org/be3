@@ -1,6 +1,5 @@
-use be_sdk_api::clipboard::{ClipFile, Files};
 use be_sdk_api::{Input, InputBatch, ScreenId, ScreenPlacement, TimedInput, ViewportMetrics};
-use beui::{Event, Pos2, Rect, Replay, Replayed, Vec2};
+use beui::{Pos2, Rect, Replay, Replayed, Vec2};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,59 +13,6 @@ pub(super) struct DragEvent {
     pub(super) items: Vec<be_sdk_api::ClipItem>,
     pub(super) action: be_sdk_api::DropAction,
     pub(super) dropped: bool,
-}
-
-pub(super) fn file_drop(input: &beui::ForwardedInput, dropping: bool) -> Option<DragEvent> {
-    let mut hovering = dropping;
-    let mut dropped = false;
-    let mut files = Vec::new();
-    for event in input.inputs() {
-        match event {
-            Event::FileHovered => hovering = true,
-            Event::FileHoverCancelled => hovering = false,
-            Event::FileDropped(file) => {
-                dropped = true;
-                files.extend(read_dropped(file.clone()));
-            }
-            _ => {}
-        }
-    }
-    if !hovering && !dropped {
-        return None;
-    }
-    let pointer = input.pointer.filter(|_| input.hovered)?;
-    Some(DragEvent {
-        position: Pos2::ZERO + (pointer - input.rect.min),
-        items: vec![be_sdk_api::clipboard::ClipFormat::encode(&Files { files })],
-        action: be_sdk_api::DropAction::Copy,
-        dropped,
-    })
-}
-
-/// A file dropped on a window as a view hears it: its name (`File` when it has none) and what it
-/// holds, read from where it is when the platform did not hand its bytes over. None for one that
-/// cannot be read.
-pub fn read_dropped(file: beui::DroppedFile) -> Option<ClipFile> {
-    let name = Some(file.name.clone())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "File".to_owned());
-    let data = match file.bytes {
-        Some(bytes) => bytes.to_vec(),
-        None => read_path(file.path.as_ref()?)?,
-    };
-    Some(ClipFile { name, data })
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn read_path(path: &std::path::Path) -> Option<Vec<u8>> {
-    std::fs::read(path).ok()
-}
-
-/// A browser hands a dropped file's bytes over, and the web's page reads no files
-/// (decisions/the_web_page_never_waits.md).
-#[cfg(target_arch = "wasm32")]
-fn read_path(_path: &std::path::Path) -> Option<Vec<u8>> {
-    None
 }
 
 pub(super) struct InputForwarder {

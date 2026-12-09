@@ -19,8 +19,8 @@ pub use modules::{
     is_known, kind_of, known, known_revision, plain_of, started, tag_of,
 };
 pub use replicas::{
-    Ctx, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged, NotSearched, Owing,
-    Reach, Replicas, Searched, write_held,
+    Ctx, DroppedChunk, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged,
+    NotSearched, Owing, Replicas, Searched,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]

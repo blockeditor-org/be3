@@ -3530,7 +3530,7 @@ impl CanvasState {
                 .map(|(index, file)| {
                     let offset = IMPORT_CASCADE_OFFSET * index as f32;
                     (
-                        ImageFile::from_file(file.name, file.data),
+                        ImageFile::from_stored(file.name, file.stored),
                         CanvasPoint::new(base.x + offset, base.y + offset),
                     )
                 })

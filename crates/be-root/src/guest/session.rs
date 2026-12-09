@@ -81,6 +81,15 @@ impl Session {
         self.children
             .editors_around(instance, editor, &outermost, Some(self.block))
     }
+
+    /// The block the editor `editor` edits: the session's own, or one its children show, any
+    /// number of levels deep.
+    pub(super) fn block_of(&self, editor: EditorInstanceId) -> Option<[u8; 16]> {
+        match &self.state {
+            Showing::Running(hosted) if hosted.editor == editor => Some(self.block),
+            _ => self.children.block_of(editor),
+        }
+    }
 }
 
 pub(super) enum Showing {

@@ -180,7 +180,8 @@ struct Screen {
     used: Option<Vec2>,
     report: Option<FrameReport>,
     accessibility: Graft,
-    dragging: Option<DragKind>,
+    /// Whether a block is dragged over it, which it heard (`drag`).
+    dragging: bool,
     window: WindowRequests,
     stopped: Option<Stopped>,
     children: ChildTable,
@@ -192,12 +193,6 @@ struct Screen {
     fresh_space: Option<AnchorSpace>,
     serial: u64,
     kept: Option<ViewportMetrics>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum DragKind {
-    Block,
-    Files,
 }
 
 impl Screen {
@@ -213,7 +208,7 @@ impl Screen {
             used: None,
             report: None,
             accessibility: Graft::new(beui::native::accessibility::next_document_id()),
-            dragging: None,
+            dragging: false,
             window: WindowRequests::default(),
             stopped: None,
             children: ChildTable::default(),
@@ -1054,14 +1049,12 @@ impl Instances {
             false => 1.0,
         };
         let every_sample = screen.window.every_sample;
-        let mut messages: Vec<Outbound> = screen
+        let messages: Vec<Outbound> = screen
             .input
             .forward(input, id, zoom, every_sample, aim, &screen_of)
             .into_iter()
             .map(Outbound::from)
             .collect();
-        let files = super::input::file_drop(input, screen.dragging == Some(DragKind::Files));
-        messages.extend(self.drag(instance, region, DragKind::Files, files));
         // A press in the placer takes its active children back, keyboard and frame; an Escape it
         // does not handle takes back only the frame a child took over: the keyboard stays where
         // it is, as under a root (be-sdk-root's `Children::revoke`).
@@ -1698,7 +1691,6 @@ impl Instances {
         &mut self,
         instance: EditorInstanceId,
         region: ViewId,
-        kind: DragKind,
         event: Option<DragEvent>,
     ) -> Vec<Outbound> {
         let Some(entry) = self.entries.get_mut(&instance) else {
@@ -1709,7 +1701,7 @@ impl Instances {
         };
         match event {
             Some(event) => {
-                screen.dragging = (!event.dropped).then_some(kind);
+                screen.dragging = !event.dropped;
                 if event.dropped {
                     entry.drag_accepted = false;
                 }
@@ -1724,8 +1716,8 @@ impl Instances {
                     })),
                 )]
             }
-            None if screen.dragging == Some(kind) => {
-                screen.dragging = None;
+            None if screen.dragging => {
+                screen.dragging = false;
                 entry.drag_accepted = false;
                 vec![Outbound::Event(instance, EditorEvent::Drag(None))]
             }
@@ -1737,7 +1729,7 @@ impl Instances {
         self.entries
             .get(&instance)
             .and_then(|entry| entry.screens.get(&region))
-            .is_some_and(|screen| screen.dragging.is_some())
+            .is_some_and(|screen| screen.dragging)
     }
 
     pub(super) fn drag_accepted(&self, instance: EditorInstanceId) -> bool {

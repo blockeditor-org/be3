@@ -14,7 +14,7 @@ impl BlobFile for AnyFile {
     const FILE_EXTENSIONS: &'static [&'static str] = &[];
     const MIME_TYPES: &'static [&'static str] = &[];
 
-    fn header(name: &str, _: &[u8]) -> FileHeader {
+    fn header(name: &str) -> FileHeader {
         FileHeader {
             source_name: name.to_owned(),
             media_type: media_type_of(name).to_owned(),

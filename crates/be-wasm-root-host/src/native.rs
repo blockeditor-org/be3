@@ -481,6 +481,27 @@ impl Root {
         }
     }
 
+    /// The reads of files dropped on the window the root asked for since the last call
+    /// (`host.read-dropped`), oldest first, which the host answers off its frame thread
+    /// (`answer_dropped_read`).
+    pub fn take_dropped_reads(&mut self) -> Vec<crate::DroppedRead> {
+        self.core.take_dropped_reads()
+    }
+
+    /// Answers the read of a dropped file `id` with `read`. If the root waits on it, it is
+    /// stepped for it.
+    pub fn answer_dropped_read(&mut self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.core.answer_dropped_read(id, read) {
+            self.bell.ring();
+        }
+    }
+
+    /// The files dropped on the window the root let go of since the last call
+    /// (`host.let-go-dropped`), which the host forgets.
+    pub fn take_dropped_let_go(&mut self) -> Vec<u64> {
+        self.core.take_dropped_let_go()
+    }
+
     /// The switches of the device's notifications the root asked for since the last call
     /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
     /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the

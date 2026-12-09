@@ -57,7 +57,7 @@ impl BlobFile for ImageFile {
     ];
     const MIME_TYPES: &'static [&'static str] = &["image/*"];
 
-    fn header(name: &str, _: &[u8]) -> ImageHeader {
+    fn header(name: &str) -> ImageHeader {
         ImageHeader {
             source_name: name.to_owned(),
             media_type: media_type_of(name).to_owned(),

@@ -27,11 +27,18 @@ fn a_task_awaiting_the_next_step_goes_on_only_in_it_which_the_step_asks_for() {
     });
     assert_eq!(pieces.get(), 1, "the first piece runs as the task starts");
     executor.step_again(Vec::new(), &mut outbound).unwrap();
-    assert_eq!(pieces.get(), 1, "a step again within the step is not the next");
+    assert_eq!(
+        pieces.get(),
+        1,
+        "a step again within the step is not the next"
+    );
     let before = asked.get();
     executor.step(Vec::new(), &mut outbound).unwrap();
     assert_eq!(pieces.get(), 2, "the next step runs the next piece");
-    assert!(asked.get() > before, "and asks for the one after as it ends");
+    assert!(
+        asked.get() > before,
+        "and asks for the one after as it ends"
+    );
     executor.step(Vec::new(), &mut outbound).unwrap();
     executor.step(Vec::new(), &mut outbound).unwrap();
     assert_eq!(pieces.get(), 3);
