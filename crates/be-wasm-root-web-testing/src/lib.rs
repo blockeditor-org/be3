@@ -182,12 +182,14 @@ async fn frame(
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Result<Vec<LayerId>, String> {
-    Ok(LayerList::decode(done.layers.as_deref().unwrap_or_default())
-        .map_err(|error| format!("the frame is no layer list: {error}"))?
-        .windows
-        .iter()
-        .flat_map(|window| window.layers.iter().map(|layer| layer.id))
-        .collect())
+    Ok(
+        LayerList::decode(done.layers.as_deref().unwrap_or_default())
+            .map_err(|error| format!("the frame is no layer list: {error}"))?
+            .windows
+            .iter()
+            .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+            .collect(),
+    )
 }
 
 fn check(holds: bool, why: impl FnOnce() -> String) -> Result<(), JsValue> {
