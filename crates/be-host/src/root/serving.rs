@@ -318,12 +318,8 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             continue;
         };
         // The commit of a creation its placer sent, which makes its block.
-        if let Some(creation) = opened.creation.as_mut() {
-            creation.commit = Some(be_host_runtime::ChildCommit {
-                child: commit.child,
-                parent: commit.parent,
-                name: commit.name,
-            });
+        if let Some(root) = opened.creation.as_mut() {
+            root.creation.commit = Some(commit);
         }
         // Accepted artifact settings its placer committed, which the host applies.
         if let Some(artifact) = opened.artifact
@@ -898,15 +894,10 @@ pub(super) struct OpenedFor {
     artifact: Option<Uuid>,
 }
 
-/// A creation a root's child runs, as be-host's `CreationChild` steps one: the template, the
-/// commit its placer sent (`commit-child`), and how far making its block got.
+/// A creation a root's child runs (be-host-blocks' `Creation`), with the block its editor made,
+/// or why not, as it answered (`InstanceEvent::Created`).
 pub(super) struct RootCreation {
-    target: crate::editors::app::CreationTarget,
-    commit: Option<be_host_runtime::ChildCommit>,
-    /// Whether its editor was asked to make the block (`Forwarded::commit_creation`).
-    committed: bool,
-    progress: Option<be_sdk_api::CreationProgress>,
-    /// The block its editor made, or why not, as it answered (`InstanceEvent::Created`).
+    creation: be_host_blocks::creations::Creation,
     created: crate::editors::app::Inbox<Result<Uuid, String>>,
 }
 
@@ -919,44 +910,13 @@ pub(super) fn step_creations(
 ) -> bool {
     let mut changed = false;
     for ((instance, editor), opened) in opened.iter_mut() {
-        let Some(creation) = opened.creation.as_mut() else {
+        let Some(RootCreation { creation, created }) = opened.creation.as_mut() else {
             continue;
         };
         let Some(forwarded) = served.get_mut(instance) else {
             continue;
         };
-        let editor = EditorInstanceId(*editor);
-        let RootCreation {
-            target,
-            commit,
-            committed,
-            progress,
-            created,
-        } = creation;
-        changed |= crate::editors::step_creation(target.name, commit, progress, || {
-            let ready = match target.dialog {
-                true => {
-                    forwarded.dialog_status(editor).answer
-                        == Some(be_sdk_api::DialogAnswer::Accepted)
-                }
-                false => forwarded.is_open(editor),
-            };
-            if !ready {
-                return Ok(None);
-            }
-            if !*committed {
-                *committed = true;
-                forwarded.commit_creation(editor);
-            }
-            match created.take_latest() {
-                None => Ok(None),
-                Some(Ok(block)) => Ok(Some(block)),
-                Some(Err(error)) => {
-                    *committed = false;
-                    Err(error)
-                }
-            }
-        });
+        changed |= creation.step(forwarded, EditorInstanceId(*editor), created.take_latest());
     }
     changed
 }
@@ -1321,20 +1281,17 @@ pub(super) fn child_status(
         .as_ref()
         .filter(|_| open.is_none())
         .and_then(|shows| shown_editor(core, shows).ok());
-    // How far a creation's block got, as be-host's `creation_status` says: one whose editor
-    // failed could not make it, as be-host says of a template that fails to open.
-    let creation = shown_in
-        .and_then(|shown| opened.get(&(shown.instance, shown.editor)))
-        .and_then(|opened| opened.creation.as_ref())
-        .and_then(|creation| creation.progress.clone())
-        .or_else(|| match (&child.error, &edits) {
-            (Some(error), Some((_, _, Shows::Creation(target)))) => {
-                Some(be_sdk_api::CreationProgress::Failed(
-                    crate::editors::creation_failed(target.name, error),
-                ))
-            }
+    let creation = be_host_blocks::creations::creation_status(
+        shown_in
+            .and_then(|shown| opened.get(&(shown.instance, shown.editor)))
+            .and_then(|opened| opened.creation.as_ref())
+            .map(|root| &root.creation),
+        child.error.as_ref(),
+        match &edits {
+            Some((_, _, Shows::Creation(target))) => Some(target),
             _ => None,
-        });
+        },
+    );
     be_host_blocks::child_status::child_status(
         child,
         be_host_blocks::child_status::ChildFacts {
@@ -1411,10 +1368,7 @@ pub(super) fn open_editor(
     let creation =
         match &shows {
             Shows::Creation(target) => Some(RootCreation {
-                target: *target,
-                commit: None,
-                committed: false,
-                progress: None,
+                creation: be_host_blocks::creations::Creation::new(*target),
                 created: crate::editors::app::Inbox::new(&app.identity.id, instance, |event| {
                     match event {
                         be_host_runtime::InstanceEvent::Created(created) => Some(created),

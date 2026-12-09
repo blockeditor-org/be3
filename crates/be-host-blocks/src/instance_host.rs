@@ -24,9 +24,15 @@ pub type Raised = Rc<RefCell<Vec<(EditorInstanceId, ServedEvent)>>>;
 /// `StackEditors` and the `InstanceHost` of each app it serves.
 pub type Hosting = Rc<RefCell<be_lib_stable_hash::HashMap<Uuid, be_sdk_api::blocks::HostingHere>>>;
 
-/// What each dialog the stack's instance opened runs (`dialogs::Dialog`), by its editor: a
-/// picker's picks and an Export dialog's request, which its `InstanceHost` answers.
-pub type Dialogs = Rc<RefCell<be_lib_stable_hash::HashMap<EditorInstanceId, crate::dialogs::Dialog>>>;
+/// What the `InstanceHost` of every app the stack's instance serves shares: where the person's
+/// focus is, which the shell sets and every editor hears, as be-host's own one focus; and what
+/// each dialog it opened runs (`dialogs::Dialog`), by its editor: a picker's picks and an Export
+/// dialog's request, which its host answers.
+#[derive(Clone, Default)]
+pub struct Shared {
+    pub focus: Rc<RefCell<Focus>>,
+    pub dialogs: Rc<RefCell<be_lib_stable_hash::HashMap<EditorInstanceId, crate::dialogs::Dialog>>>,
+}
 
 /// What acting on what an editor raised reaches (`act`): the stack's instance's editors and
 /// block stack, or a test's.
@@ -198,12 +204,11 @@ pub fn first_that<T>(
 /// asks of its root (`Services`).
 #[derive(Default)]
 pub struct InstanceHost {
-    focus: RefCell<Focus>,
     /// Where what its editors raise goes, for the stack to act on (`act`).
     raised: Raised,
     hosting: Hosting,
     services: crate::instance_services::Services,
-    dialogs: Dialogs,
+    shared: Shared,
 }
 
 impl InstanceHost {
@@ -214,14 +219,13 @@ impl InstanceHost {
         raised: Raised,
         hosting: Hosting,
         services: crate::instance_services::Services,
-        dialogs: Dialogs,
+        shared: Shared,
     ) -> Self {
         Self {
-            focus: RefCell::default(),
             raised,
             hosting,
             services,
-            dialogs,
+            shared,
         }
     }
 }
@@ -264,7 +268,7 @@ impl ServingHost for InstanceHost {
     }
 
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker {
-        match self.dialogs.borrow().get(&instance) {
+        match self.shared.dialogs.borrow().get(&instance) {
             Some(crate::dialogs::Dialog::Picker(picker)) => picker.clone(),
             _ => be_sdk_api::OpenPicker {
                 filter: Default::default(),
@@ -275,7 +279,7 @@ impl ServingHost for InstanceHost {
     }
 
     fn export_request(&self, instance: EditorInstanceId) -> Option<be_sdk_api::ExportRequest> {
-        match self.dialogs.borrow().get(&instance) {
+        match self.shared.dialogs.borrow().get(&instance) {
             Some(crate::dialogs::Dialog::Export(_, request)) => Some(request.clone()),
             _ => None,
         }
@@ -308,11 +312,11 @@ impl ServingHost for InstanceHost {
     }
 
     fn focus(&self) -> Focus {
-        self.focus.borrow().clone()
+        self.shared.focus.borrow().clone()
     }
 
     fn set_focus(&self, focus: Focus) {
-        *self.focus.borrow_mut() = focus;
+        *self.shared.focus.borrow_mut() = focus;
     }
 }
 
