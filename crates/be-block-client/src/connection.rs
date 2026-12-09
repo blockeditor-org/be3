@@ -955,6 +955,12 @@ async fn carry(
     let mut sending_message = false;
     let mut reading_first = false;
     let mut shut = Some(shut);
+    // The sleep to the next deadline, kept across passes and made again only when the deadline
+    // comes sooner: one that moved later (a frame heard puts the next ping off) is waited for
+    // as it is, the loop finding nothing due yet when it fires. In a guest each sleep is a call
+    // of its host's, which a sleep made afresh on every frame heard would ask, cancel and ask
+    // again, stepping the guest for each.
+    let mut timer: Option<(Duration, Pin<Box<_>>)> = None;
     loop {
         let now = clock.now();
         let early = asked.is_some_and(|at| now >= at + ANSWER_WAIT);
@@ -987,9 +993,12 @@ async fn carry(
             },
         };
         due.send_if_modified(|due| std::mem::replace(due, next) != next);
+        if timer.as_ref().is_none_or(|(at, _)| next < *at) {
+            timer = Some((next, Box::pin(clock.sleep_until(next))));
+        }
         let woke = {
             let mut frame = std::pin::pin!(reader.next());
-            let mut timer = std::pin::pin!(clock.sleep_until(next));
+            let (_, sleeping) = timer.as_mut().expect("the timer was armed above");
             let accepting = sending.is_none();
             std::future::poll_fn(|context| {
                 if let Some(shutting) = &mut shut
@@ -1015,7 +1024,7 @@ async fn carry(
                         return Poll::Ready(Woke::Outbound(outbound));
                     }
                 }
-                timer.as_mut().poll(context).map(|()| Woke::Timer)
+                sleeping.as_mut().poll(context).map(|()| Woke::Timer)
             })
             .await
         };
@@ -1036,6 +1045,7 @@ async fn carry(
                 }
             }
             Woke::Timer => {
+                timer = None;
                 let now = clock.now();
                 if pinged.is_some_and(|sent| now >= sent + PONG_WAIT)
                     || stuck.is_some_and(|stuck| now >= stuck)
