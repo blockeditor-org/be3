@@ -168,7 +168,6 @@ impl ShareLinks {
 }
 
 /// What a root is shown of it (`be3:stack`'s `core-view`).
-#[cfg(not(target_os = "android"))]
 impl ShareLinks {
     /// The share link opened as a root shows it, whether or not the host's own dialog is open:
     /// the block's name as its maker gave it, which the root shows as plain text alone.

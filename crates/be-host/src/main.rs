@@ -1,4 +1,11 @@
+// Android runs be-root alone (`android_main`): the host's own UI is built there but never run,
+// until plans/host_as_platform_adapter.md's step 16 deletes it. Native and the web still run it,
+// so dead code is still found there.
+#![cfg_attr(target_os = "android", allow(dead_code))]
+
 use beui_reactive::Set;
+#[cfg(target_os = "android")]
+mod android_activity;
 #[cfg(target_os = "android")]
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -21,7 +28,6 @@ mod login_session;
 mod memory;
 #[cfg(any(target_arch = "wasm32", target_os = "android"))]
 mod pressed_notifications;
-#[cfg(not(target_os = "android"))]
 mod root;
 #[cfg(target_os = "linux")]
 mod sessions;
@@ -183,7 +189,6 @@ async fn run_host(
         core.hear_handoffs(instance);
     }
     if let Some(app) = arguments.root {
-        core.under_root = true;
         // The stack's instance the root spawns opens it, signed in with the token, else
         // be-host's own stack, which the root reaches then.
         let dev_workspace = match root::spawns_stack_instance() {
@@ -358,7 +363,6 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         None => root::staged(root::BE_ROOT).then(|| root::BE_ROOT.to_owned()),
     };
     if let Some(app) = root {
-        core.under_root = true;
         return root::run(app, core, options).await;
     }
     beui_host_window::run_program(options, Shell::new(core)).await
@@ -386,12 +390,18 @@ fn android_main(android: beui_host_window::AndroidApp) {
     if let Some(files) = &storage_root {
         android_push::install(files.clone());
     }
-    let options = run_options();
+    // be-root runs here as natively, from the apps the APK's assets stage beside it.
     let exit_code = match HostCore::new(storage_root)
         .map_err(|error| error.to_string())
         .and_then(|core| {
-            beui_host_window::block_on(beui_host_window::run_program(options, Shell::new(core)))
-                .map_err(|error| error.to_string())
+            // Android has no dev workspace for the stack's instance to open.
+            beui_host_window::block_on(root::run(
+                root::BE_ROOT.to_owned(),
+                core,
+                None,
+                run_options(),
+            ))
+            .map_err(|error| error.to_string())
         }) {
         Ok(()) => 0,
         Err(error) => {
@@ -649,19 +659,15 @@ struct HostCore {
     display_writes: Vec<DisplayWrites>,
     /// Whether the organization's blocks are open under a root but the stack does not list the
     /// session's block yet: the host is busy until it does, so the root shows it.
-    #[cfg(not(target_os = "android"))]
     root_session_pending: bool,
     /// The blocks the root's editors asked to open (`open-block`), by the app and instance that
     /// asked, until the root's host routes them (root.rs, `open_blocks`).
-    #[cfg(not(target_os = "android"))]
     root_opens: Vec<(String, be_sdk_api::EditorInstanceId, BlockOpen)>,
     /// The blocks whose editors the root's editors asked to close (`close-editor`), by the app
     /// and instance that asked, until the root's host tells the root (`host.closing`).
-    #[cfg(not(target_os = "android"))]
     root_closes: Vec<(String, be_sdk_api::EditorInstanceId, Uuid)>,
     /// The dialogs editors asked the shell for under a root (a share, an export), by the block
     /// each is for, until the root's host asks the shell it embeds.
-    #[cfg(not(target_os = "android"))]
     root_dialogs: Vec<(Uuid, ShellDialog)>,
     /// A local account was just made: its stack's start says so if the browser will not keep
     /// its storage.
@@ -907,7 +913,6 @@ impl HostCore {
     /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's as its own
     /// Open browser does (`open_page`), any other as an app's link, which a notice offers where
     /// the browser blocked it, and why it could not open one a notice says.
-    #[cfg(not(target_os = "android"))]
     fn open_root_page(&mut self, url: &str, sign_in: bool) {
         if sign_in {
             self.open_page(url);
@@ -998,13 +1003,9 @@ impl HostCore {
             desktop: false,
             under_root: false,
             display_writes: Vec::new(),
-            #[cfg(not(target_os = "android"))]
             root_session_pending: false,
-            #[cfg(not(target_os = "android"))]
             root_opens: Vec::new(),
-            #[cfg(not(target_os = "android"))]
             root_closes: Vec::new(),
-            #[cfg(not(target_os = "android"))]
             root_dialogs: Vec::new(),
             tell_unkept_storage: false,
             warmed: false,
@@ -1610,7 +1611,6 @@ impl HostCore {
         self.stack.ensure_session(device_class())
     }
 
-    #[cfg(not(target_os = "android"))]
     /// The app and editor that show `shown`'s block in a root, and the block as it is opened:
     /// the editor and view block its placement names, else the session's own editor for the
     /// session's block, which it views (`view_block`), else its type's default editor. Why
@@ -1728,7 +1728,6 @@ impl HostCore {
     fn show_dialog(&mut self, from: Option<Uuid>, id: Uuid, dialog: ShellDialog) {
         // Under a root the shell is the session's editor the root embeds, which the root's host
         // asks (`serving::serve_editors`).
-        #[cfg(not(target_os = "android"))]
         if self.under_root {
             self.root_dialogs.push((id, dialog));
             return;
@@ -2432,7 +2431,6 @@ impl HostCore {
         };
         // Under a root the compositor that takes editors' actions does not run: the root's
         // host routes the blocks its editors open itself.
-        #[cfg(not(target_os = "android"))]
         if self.under_root
             && let be_host_runtime::InstanceEvent::Action(EditorAction::OpenBlock(open)) =
                 &heard.event
@@ -2443,7 +2441,6 @@ impl HostCore {
         }
         // Closing an editor, the root's to do: the session's closing itself closes the host as
         // the root's Close does, and another's the root lets go of the place of.
-        #[cfg(not(target_os = "android"))]
         if self.under_root
             && let be_host_runtime::InstanceEvent::Action(EditorAction::Command {
                 id,
@@ -2458,7 +2455,6 @@ impl HostCore {
         // leaving, which the root asks about in its own dialog) the host does as it does
         // be-host's own editors', for no editor of its own: what only be-host's shell shows
         // (a share or export dialog, history) waits on a shell the root has none of.
-        #[cfg(not(target_os = "android"))]
         if self.under_root
             && let be_host_runtime::InstanceEvent::Action(action) = &heard.event
         {
@@ -2478,7 +2474,6 @@ impl HostCore {
         // A root shows the session's block only while the organization's blocks are open: a
         // frame that returns before they are (signed out, no organization, locked, choosing a
         // session) leaves it none.
-        #[cfg(not(target_os = "android"))]
         {
             self.stack.showing = None;
             self.root_session_pending = false;
@@ -2549,7 +2544,6 @@ impl HostCore {
         );
         self.transfer(|transfers, host| transfers.step(host));
         match self.under_root {
-            #[cfg(not(target_os = "android"))]
             // Once the stack lists it: before, the root could not open it.
             true => {
                 self.hear_artifact_watches();

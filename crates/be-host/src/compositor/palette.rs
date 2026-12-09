@@ -250,14 +250,12 @@ fn found_blocks(typed: Memo<String>, opened: Memo<u64>) -> Memo<Vec<OpenableBloc
     })
 }
 
-#[cfg(not(target_os = "android"))]
 /// The blocks quick open offers by name before anything is typed, those `open` in an editor
 /// first.
 pub(crate) fn quick_open_blocks(open: &[Uuid]) -> Vec<OpenableBlock> {
     be_host_blocks::quick_open::graph_blocks(open, type_name)
 }
 
-#[cfg(not(target_os = "android"))]
 /// Quick open's blocks for what is `typed`, as be-host's own palette finds them (`found_blocks`),
 /// for an ask that cannot watch them (a root's `host.find-blocks`).
 pub(crate) fn quick_open(blocks: &[OpenableBlock], typed: &str) -> Vec<OpenableBlock> {

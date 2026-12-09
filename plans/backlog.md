@@ -193,9 +193,6 @@ test that two changes far apart leave the text between them untouched.
   directory with default permissions. Done when: the directory is made 0700.
 - **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
   upload, a 404, or another error. Done when: those paths tested against a fake storage zone.
-- **be-host's Android library.** A builder saw `//crates/be-host`'s `android_arm64` cdylib fail
-  to find `be_wasm_root_api`; verify does not build it. Done when: `./scripts/buck build
-  //crates/be-host:android` builds, and if it does not, fixed.
 
 ## 59. Audits
 
@@ -421,3 +418,14 @@ Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `di
 - be-host's `root/serving.rs` `shown_editor` and the instance's `stack_editors.rs` `opening`
   choose the same editors; they merge as serving.rs moves into the stack's instance
   (plans/host_as_platform_adapter.md, step 4).
+
+## 70. Android under the root
+
+Left from plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
+`android_activity.rs`, `MainActivity.java`):
+- `MainActivity` holds the splash screen until the root's first frame shows a layer, with no
+  ceiling: a root that loads but never shows one keeps it up for good. Done when: the hold ends
+  after a bound too, or a test shows the root always shows a layer or stops.
+- `on_activity` reads ndk_context's activity without beui-platform-android's `ACTIVITY` lock (as
+  `android_push` did before it). Done when: the platform hands out a cloned `Global` of the
+  activity under that lock, and `on_activity` takes it.

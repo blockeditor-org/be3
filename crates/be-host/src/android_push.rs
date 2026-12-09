@@ -11,12 +11,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::android_activity::on_activity;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_base::push_device::{PushDevice, set_state};
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::jobjectArray;
-use jni::vm::JavaVM;
 use jni::{EnvUnowned, jni_sig, jni_str};
 use uuid::Uuid;
 
@@ -43,21 +43,6 @@ fn state_in(files: &Path) -> Option<AccountStore> {
     AccountStore::open(files.join(ACCOUNTS_FILE))
         .map_err(|error| eprintln!("be-host: the host state did not open for a push: {error}"))
         .ok()
-}
-
-/// Calls `method` on the activity (`MainActivity`), whose class this thread may not find by
-/// name: a thread Rust started has only the system's class loader.
-fn on_activity<T>(
-    call: impl FnOnce(&mut jni::Env<'_>, &JObject<'_>) -> Result<T, JniError>,
-) -> Result<T, JniError> {
-    let context = ndk_context::android_context();
-    // unsafe(ffi)
-    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) };
-    vm.attach_current_thread_for_scope(|env| {
-        // unsafe(ffi)
-        let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
-        call(env, &activity)
-    })
 }
 
 /// Reads whether this device shows pushes from the activity (`MainActivity.pushState`).
