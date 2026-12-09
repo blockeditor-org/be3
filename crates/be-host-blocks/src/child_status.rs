@@ -262,6 +262,34 @@ impl Placed {
         view
     }
 
+    /// The views showing a child whose block's error (`error`, a revision's that cannot be read)
+    /// is not what `told` says its placer was last told, and each such block's error now: a
+    /// block `told` does not name was worded with its error as it was shown, so has not changed.
+    /// `block_of` is the block the editor a child is shown in edits.
+    pub fn errors_changed(
+        &self,
+        told: &std::collections::HashMap<Uuid, Option<String>>,
+        block_of: impl Fn(&be_wasm_stack_api::OpenedIn) -> Option<Uuid>,
+        error: impl Fn(Uuid) -> Option<String>,
+    ) -> (Vec<PlacingView>, std::collections::HashMap<Uuid, Option<String>>) {
+        let mut errors = std::collections::HashMap::new();
+        let mut changed = Vec::new();
+        let mut views: Vec<&PlacingView> = self.shown.keys().collect();
+        views.sort_unstable();
+        for view in views {
+            for child in &self.shown[view] {
+                let Some(block) = child.shown_in.as_ref().and_then(&block_of) else {
+                    continue;
+                };
+                let now = errors.entry(block).or_insert_with(|| error(block));
+                if told.get(&block).is_some_and(|told| told != now) && !changed.contains(view) {
+                    changed.push(*view);
+                }
+            }
+        }
+        (changed, errors)
+    }
+
     /// Lets go of what it kept of the editors `gone` names, which closed.
     pub fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
         self.placers

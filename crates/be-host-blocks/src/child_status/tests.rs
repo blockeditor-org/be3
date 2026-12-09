@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_views_child_whose_block_cannot_be_read_any_more_is_worded_again;
 mod an_editor_still_places_what_its_other_views_place_once_one_is_shown_anew;
 
 /// A child the root shows in the editor `editor` of its instance `instance`.

@@ -47,6 +47,10 @@ pub struct StackEditors {
     /// Whether a dialog told its placer something since the last step, which every view's
     /// statuses are worded again for.
     told: bool,
+    /// The revision error (`be_host_stack::revisions::error`) of each block a child the root
+    /// shows edits, as its placer's status last said it: a view whose child's changes is worded
+    /// again as it changes, as be-host words its own children each frame.
+    revision_errors: std::collections::HashMap<Uuid, Option<String>>,
     /// The templates of the apps staged, read again once they are others, which a creation's
     /// dialog is chosen from.
     templates: crate::creations::Templates,
@@ -258,6 +262,19 @@ impl StackEditors {
         if let Some(forwarded) = self.served.get_mut(&instance) {
             forwarded.show_block(EditorInstanceId(editor), request);
         }
+    }
+
+    /// The views showing a child whose block's revision error changed since its placer was last
+    /// told (`revision_errors`), which keeps each block's as it is now.
+    fn revision_errors_changed(&mut self) -> Vec<PlacingView> {
+        let opened = &self.opened;
+        let (changed, errors) = self.placed.errors_changed(
+            &self.revision_errors,
+            |shown| opened.get(&(shown.instance, shown.editor))?.block,
+            be_host_stack::revisions::error,
+        );
+        self.revision_errors = errors;
+        changed
     }
 
     /// Whether the editor `key` accepts `request` of what editors ask the shell.
@@ -1058,6 +1075,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         if std::mem::take(&mut self.told) {
             let views = self.placed.shown.keys().copied().collect();
             self.word_children(views, shell);
+        }
+        let changed = self.revision_errors_changed();
+        if !changed.is_empty() {
+            self.word_children(changed, shell);
         }
         self.transfer(showing, |transfers, host| transfers.step(host));
         self.served_watching.gather(self.served.iter_mut());
