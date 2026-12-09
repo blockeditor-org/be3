@@ -1025,9 +1025,9 @@ impl RootShell {
                 let Some(root) = &self.root else {
                     return;
                 };
-                let Some(done) = self
-                    .surfaces
-                    .frame(root, request.clone(), until, self.waker.clone())
+                let Some(done) =
+                    self.surfaces
+                        .frame(root, request.clone(), until, self.waker.clone())
                 else {
                     break true;
                 };
