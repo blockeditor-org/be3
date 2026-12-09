@@ -1523,6 +1523,7 @@ impl HostCore {
             closing::CloseAnswer::Wait => false,
             closing::CloseAnswer::Close => true,
             closing::CloseAnswer::Ask => {
+                eprintln!("be-host: closing waits on the person, as changes are unsaved");
                 self.stay_open();
                 self.close_discards = true;
                 false
