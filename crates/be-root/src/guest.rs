@@ -2119,6 +2119,7 @@ fn background_frame() -> FrameDone {
         pointer_locked: false,
         fullscreen: false,
         host_input: Vec::new(),
+        locked: false,
     }
 }
 
@@ -2495,6 +2496,7 @@ impl frames::exports::Guest for Root {
                     .iter()
                     .any(be_sdk_root::Embedded::is_presenting),
                 host_input: embedding.take_host_input(),
+                locked: root.lock.borrow().is_some(),
             }
         })
     }

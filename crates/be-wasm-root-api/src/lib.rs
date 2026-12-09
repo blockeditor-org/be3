@@ -890,6 +890,13 @@ pub mod frames {
         /// showing a surface of the host's: program windows) since its last
         /// frame, in order: the host hands each to what it owns.
         pub host_input: Vec<HostInput>,
+        /// Whether the frame shows the root's lock screen over everything:
+        /// it was shown the session locked (`host.lock`), and drew its lock
+        /// screen in this frame. While the session is locked the host shows
+        /// only such a frame, so nothing the lock hides shows after a lock
+        /// request or a resume, and counts them as the lock drawn, which a
+        /// suspend waits for.
+        pub locked: bool,
     }
 
     /// Where a frame shows the platform's input method (`frame-done.ime`).

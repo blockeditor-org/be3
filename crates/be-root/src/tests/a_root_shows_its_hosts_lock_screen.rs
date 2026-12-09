@@ -23,7 +23,10 @@ fn locked(refused: Option<&str>, retry_at: Option<u64>) -> LockState {
 fn a_root_shows_its_hosts_lock_screen() {
     let mut root = embedding();
     let mut time = 1;
-    step(&mut root, time);
+    assert!(
+        !step(&mut root, time).locked,
+        "a frame without the lock screen is not marked locked"
+    );
 
     // The host locks the session, which shows the lock screen over everything, its field
     // taking the input method.
@@ -39,6 +42,10 @@ fn a_root_shows_its_hosts_lock_screen() {
         shown(&locked_frame).last(),
         Some(&LOCK_LAYER),
         "over everything"
+    );
+    assert!(
+        locked_frame.locked,
+        "a frame that drew the lock screen says so, which the host waits for"
     );
 
     // What is typed is handed to the host as typed.
