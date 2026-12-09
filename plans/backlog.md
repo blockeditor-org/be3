@@ -363,4 +363,10 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - `Rounds::round() -> usize` and `Pacer::round() -> Result<bool, String>` share a name and mean
   different things. Done when: one is renamed (the trait's to `step_round`, say).
 - `Stepped.joined` is recorded but read by nothing. Done when: read by Seeds, or removed.
+- A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
+  the completion then lands whenever it finishes. No test reaches that path. Done when: a test
+  reaches it, and under `sim` it fails the step rather than logging.
+- be-sim's `net::Echo` serves one be-wasm-sandbox-host test and gives be-sim its dependency on
+  be-wasm-capabilities-api. Done when: it moves into that test, or goes once step 8's server
+  answers there.
 
