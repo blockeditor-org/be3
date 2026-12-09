@@ -134,13 +134,23 @@ rounds, until it answers its frame.
   added, which is the point of it; keep such tests few.
 - **A frame's deadline is a number of rounds.** Natively a host frame waits for its apps' steps
   only until its deadline, and what lands later waits a frame: that is where frame counts vary.
-  Under `sim` a frame runs rounds until none is left, so a hold moves when within the frame
-  something lands but never past it. A seed also chooses, per frame, a deadline in rounds (or
-  none), past which a held release waits for the next frame, so seeds explore late answers as a
-  slow thread makes them. A test that counts frames says that its holds stay within the frame
-  (`Setup::within_frame`, drive's `holds within-frame`): seeds then still reorder what lands
-  within each frame, and its count holds under every seed, while other tests see the frame
-  counts a late answer gives.
+  Under `sim` a root's frame runs rounds until it draws, which it can do before a held release
+  lands (it waits on other answers, not that one): the release then reaches the root at the next
+  pass, which with the clock running is the next host frame, so holds already cross frames. A
+  seed also gives each root frame a deadline in rounds or none (`Schedule::frame_rounds`), past
+  which the frame draws with what it has, as a slow thread's answer makes it. A test that counts
+  frames keeps its holds within the frame (`Setup::within_frame`, drive's `holds within-frame`):
+  no frame then has a deadline in rounds, and what a frame held is released as it ends, stepping
+  nothing for it (`Pacer::frame_done`), so with the clock stopped the root is passed again in the
+  same host frame for what was released; and once no guest is ready to step, a round releases
+  what is held at its barrier, so a frame never runs empty rounds waiting on a hold, in which the
+  server would be polled and work the canonical schedule leaves for the next frame would land.
+  Seeds then still reorder what lands within each frame, and the frames and root passes a test
+  counts hold under every seed (be-sim-host's
+  `be_hosts_root_path_takes_drives_holds_within_frame_and_counts_frames_as_it_did`, seeds 1 to 12),
+  while other tests see the frame counts a late answer gives. The rounds a frame runs still
+  differ: a hold lets one guest's steps overlap another's (62 rounds under seed 1 where the
+  canonical schedule runs 65).
 
 ## The test host
 
@@ -266,8 +276,8 @@ the stack's instance and a type module in rounds, with no shell).
     Depends on: step 11.
     Built for the test host's own tests (Built): holds, drive's `hold APP METHOD CALL ROUNDS`, and
     `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests
-    once they run in process (step 11), and a frame's deadline in rounds (Seeds), with
-    `within_frame` for the tests that count frames. Done when: a host test made to fail only if one app's
+    once they run in process (step 11). A frame's deadline in rounds and `within_frame` are
+    built (Seeds). Done when: a host test made to fail only if one app's
     answer lands a round late is found by `stress --seeds`, and the holds it printed fail it again
     as a test; and the keystroke test passes under 100 seeds with its holds within the frame and
     shows a different count under some seed without. Touches be-tool-local (`stress`), crates/be-host-tests.
