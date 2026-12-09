@@ -7012,7 +7012,12 @@ impl accessibility::ValueSplice {
         if end > value.len() || !value.is_char_boundary(at) || !value.is_char_boundary(end) {
             return None;
         }
-        Some(format!("{}{}{}", &value[..at], self.inserted, &value[end..]))
+        Some(format!(
+            "{}{}{}",
+            &value[..at],
+            self.inserted,
+            &value[end..]
+        ))
     }
 }
 
