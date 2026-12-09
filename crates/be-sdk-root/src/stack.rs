@@ -21,7 +21,7 @@ use be_wasm_sandbox_api::{
     sandbox::{Config, Grant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
-    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, InStep,
     OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
     ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
     stack::embed as stack,
@@ -832,12 +832,12 @@ impl Reach {
         }
     }
 
-    /// What the editors the stack serves asked to close (`Closing`), once it differs from the
+    /// What the editors the stack serves asked to close (`EditorAsks`), once it differs from the
     /// generation `seen`.
-    pub fn closing(&self, seen: u64) -> Answer<Closing> {
+    pub fn editor_asks(&self, seen: u64) -> Answer<EditorAsks> {
         match self {
-            Self::Host => hosted(host::closing(seen)),
-            Self::Instance(stack) => stack.ask(|connection| stack::closing(connection, seen)),
+            Self::Host => hosted(host::editor_asks(seen)),
+            Self::Instance(stack) => stack.ask(|connection| stack::editor_asks(connection, seen)),
         }
     }
 
@@ -1056,7 +1056,7 @@ struct InStepRelay {
     value: Option<StackInStep>,
     /// Whether the task relaying it runs.
     running: bool,
-    /// Counts each change of the reach, which starts the relay's watch, and `relay_closing`'s,
+    /// Counts each change of the reach, which starts the relay's watch, and `relay_editor_asks`'s,
     /// afresh.
     reach_epoch: u64,
     /// What waits on it to change.
@@ -1198,15 +1198,15 @@ pub fn follow<T: 'static>(
     });
 }
 
-/// Does what the editors of the stack the root reaches asked to close (`Reach::closing`), for
+/// Does what the editors of the stack the root reaches asked to close (`Reach::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
 /// whose place the root lets go of. It starts afresh as the root reaches another stack, whose
 /// count of the session's closes starts where it is.
-pub fn relay_closing(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
+pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     let mut session_closes = None;
     follow(
-        |reach, seen| Some(reach.closing(seen)),
+        |reach, seen| Some(reach.editor_asks(seen)),
         |closing| closing.generation,
         move |heard| match heard {
             Heard::Reached(_) => {

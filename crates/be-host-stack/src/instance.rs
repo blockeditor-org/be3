@@ -12,7 +12,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
-    BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeadlessEditor,
     HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
     OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
     SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
@@ -109,8 +109,8 @@ pub trait Editors {
     fn headless_failed(&mut self, key: u64, why: String);
     /// The blocks this device keeps hosting with no editor open (`core-view.hosting`).
     fn kept_hosting(&self) -> Vec<HostedBlock>;
-    /// What its editors asked to close (`closing`), with generation 0.
-    fn closing(&self) -> Closing;
+    /// What its editors asked of the root (`editor-asks`), with generation 0.
+    fn editor_asks(&self) -> EditorAsks;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -230,8 +230,8 @@ struct Served {
     saving: Watch<SavingState>,
     /// What drive waits on of the stack (`in-step`).
     in_step: Watch<InStep>,
-    /// What its editors asked to close (`closing`).
-    closing: Watch<Closing>,
+    /// What its editors asked of the root (`editor-asks`).
+    editor_asks: Watch<EditorAsks>,
     /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
     /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
@@ -293,7 +293,7 @@ impl Generations for SavingState {
     }
 }
 
-impl Generations for Closing {
+impl Generations for EditorAsks {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -433,7 +433,7 @@ impl Stack {
             paging: RefCell::default(),
             saving: Watch::default(),
             in_step: Watch::default(),
-            closing: Watch::default(),
+            editor_asks: Watch::default(),
             hurried: std::cell::Cell::new(false),
             block_types: Watch::default(),
             headless: Watch::default(),
@@ -525,7 +525,10 @@ impl Stack {
         }
         let saved = self.0.saving.count(saving_now());
         let stepped = self.0.in_step.count(self.in_step_now());
-        let closed = self.0.closing.count(self.0.editors.borrow().closing());
+        let closed = self
+            .0
+            .editor_asks
+            .count(self.0.editors.borrow().editor_asks());
         let catalog = self.0.editors.borrow_mut().changed_block_types();
         let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
         let core = match (&*self.0.core_state.borrow(), &*self.0.unread.borrow()) {
@@ -1020,8 +1023,8 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn closing(&self, seen: u64) -> LocalFuture<Closing> {
-        self.0.closing.get(seen, Rc::clone(&self.0))
+    fn editor_asks(&self, seen: u64) -> LocalFuture<EditorAsks> {
+        self.0.editor_asks.get(seen, Rc::clone(&self.0))
     }
 
     fn in_step(&self, seen: u64) -> LocalFuture<InStep> {

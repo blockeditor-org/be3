@@ -56,7 +56,7 @@ pub struct StackEditors {
     /// The block each creation's editor made, or why not, as it last answered, until its
     /// creation's next step.
     created: HashMap<(u64, u64), Result<Uuid, String>>,
-    /// How many times the session's editor closed itself (`Closing::session_closes`).
+    /// How many times the session's editor closed itself (`EditorAsks::session_closes`).
     session_closes: u64,
     /// The editors the shell or a placer closed, until the root closed them (`close_editor`).
     closing: Vec<(u64, u64)>,
@@ -882,8 +882,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.headless.failed(key);
     }
 
-    fn closing(&self) -> be_wasm_stack_api::Closing {
-        be_wasm_stack_api::Closing {
+    fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {
+        be_wasm_stack_api::EditorAsks {
             generation: 0,
             session_closes: self.session_closes,
             phone_layout: self.served.values().any(Forwarded::phone_layout),

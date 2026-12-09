@@ -691,7 +691,7 @@ impl Root {
         // and an editor the shell or a placer closed goes from its place.
         let closes = self.clone();
         let lets_go = self.clone();
-        be_sdk_root::stack::relay_closing(
+        be_sdk_root::stack::relay_editor_asks(
             move || closes.ask_close(),
             move |instance, editor| lets_go.let_go_of_editor(instance, editor),
         );

@@ -90,9 +90,6 @@ struct HostCloseEditorArgs
 struct HostCloseWindowArgs
   1 window
 
-struct HostClosingArgs
-  1 seen
-
 enum HostCommand
   1 retired OpenSignInPage
   2 CycleTheme
@@ -132,6 +129,9 @@ struct HostDockArgs
   3 updates
 
 struct HostDrawsArgs
+
+struct HostEditorAsksArgs
+  1 seen
 
 struct HostEditorOfArgs
   1 shown
@@ -458,12 +458,13 @@ interface host
   54 set_shell
   55 draws
   56 close_asked
-  57 closing
+  57 retired closing
   58 stack_start
   59 offer_picture
   60 withdraw_picture
   61 windows
   62 close_window
+  63 editor_asks
 
 interface input
   1 deliver

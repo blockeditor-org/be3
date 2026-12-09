@@ -202,10 +202,10 @@ struct Core<G> {
     window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows, be_wasm_ops::wire::Schema>>,
     /// The windows the root asked to close (`host.close-window`), until the host takes them.
     window_closes: Vec<u64>,
-    /// What the editors the host opened asked to close, which `host.closing` answers.
-    closing: be_wasm_root_api::Closing,
-    /// The root's `host.closing` calls waiting for it to change from what they saw.
-    closing_watchers: Vec<Reply<be_wasm_root_api::Closing, be_wasm_ops::wire::Schema>>,
+    /// What the editors the host opened asked to close, which `host.editor-asks` answers.
+    editor_asks: be_wasm_root_api::EditorAsks,
+    /// The root's `host.editor-asks` calls waiting for it to change from what they saw.
+    editor_asks_watchers: Vec<Reply<be_wasm_root_api::EditorAsks, be_wasm_ops::wire::Schema>>,
     /// How many times the host was asked to close, which `host.close-asked` answers.
     close_asked: u64,
     /// The root's `host.close-asked` calls waiting for it to change from what they saw.
@@ -267,7 +267,7 @@ struct Core<G> {
     next_secret: u64,
     /// The blocks the root asked the editor of (`host.editor-of`), by the id the host answers
     /// by, until the host takes them.
-    editor_asks: Vec<(u64, be_wasm_root_api::Shown)>,
+    editor_of_asks: Vec<(u64, be_wasm_root_api::Shown)>,
     /// The editors the root asked the host to open (`host.open-editor`), until it takes them.
     openings: Vec<EditorOpening>,
     /// The root's `host.editor-of` and `host.open-editor` calls, by that id, until the host
@@ -573,11 +573,11 @@ impl<G: Inline> Core<G> {
             },
             window_watchers: Vec::new(),
             window_closes: Vec::new(),
-            closing: be_wasm_root_api::Closing {
+            editor_asks: be_wasm_root_api::EditorAsks {
                 generation: 1,
-                ..be_wasm_root_api::Closing::default()
+                ..be_wasm_root_api::EditorAsks::default()
             },
-            closing_watchers: Vec::new(),
+            editor_asks_watchers: Vec::new(),
             close_asked: 0,
             close_watchers: Vec::new(),
             displays: be_wasm_root_api::DisplayState {
@@ -606,7 +606,7 @@ impl<G: Inline> Core<G> {
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
-            editor_asks: Vec::new(),
+            editor_of_asks: Vec::new(),
             openings: Vec::new(),
             editor_replies: Vec::new(),
             thumbnail_asks: Vec::new(),
@@ -897,26 +897,26 @@ impl<G: Inline> Core<G> {
         answered
     }
 
-    /// Shows the root what the editors the host opened asked to close (`host.closing`), in place
+    /// Shows the root what the editors the host opened asked to close (`host.editor-asks`), in place
     /// of what it showed: `shown`'s generation is the host's own counting. Answers whether a
     /// root's call waited for it.
-    fn show_closing(&mut self, shown: be_wasm_root_api::Closing) -> bool {
-        let generation = self.closing.generation;
-        if (be_wasm_root_api::Closing {
+    fn show_editor_asks(&mut self, shown: be_wasm_root_api::EditorAsks) -> bool {
+        let generation = self.editor_asks.generation;
+        if (be_wasm_root_api::EditorAsks {
             generation,
             ..shown.clone()
-        }) == self.closing
+        }) == self.editor_asks
         {
             return false;
         }
-        self.closing = be_wasm_root_api::Closing {
+        self.editor_asks = be_wasm_root_api::EditorAsks {
             generation: generation + 1,
             ..shown
         };
-        let watching = std::mem::take(&mut self.closing_watchers);
+        let watching = std::mem::take(&mut self.editor_asks_watchers);
         let answered = !watching.is_empty();
         for reply in watching {
-            reply.send(&mut self.connection, &self.closing);
+            reply.send(&mut self.connection, &self.editor_asks);
         }
         answered
     }
@@ -1150,8 +1150,8 @@ impl<G: Inline> Core<G> {
 
     /// The blocks the root asked the editor of since the last call, each by the id
     /// `answer_editor` answers it by.
-    fn take_editor_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
-        std::mem::take(&mut self.editor_asks)
+    fn take_editor_of_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
+        std::mem::take(&mut self.editor_of_asks)
     }
 
     /// Answers the root's `host.editor-of` of `id`: the app and entry point that edit its
@@ -1727,7 +1727,7 @@ impl<G: Inline> Core<G> {
                         .position(|(_, reply)| reply.op() == op)
                     {
                         let (id, reply) = self.editor_replies.remove(at);
-                        self.editor_asks.retain(|(asked, _)| *asked != id);
+                        self.editor_of_asks.retain(|(asked, _)| *asked != id);
                         self.openings.retain(|opening| opening.id != id);
                         reply.fail(&mut self.connection, OpError::Canceled);
                     } else if self
@@ -1747,11 +1747,11 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
-                        .closing_watchers
+                        .editor_asks_watchers
                         .iter()
                         .position(|reply| reply.op() == op)
                     {
-                        self.closing_watchers
+                        self.editor_asks_watchers
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
@@ -1974,10 +1974,12 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::Closing { seen, reply } => match seen == self.closing.generation {
-                true => self.closing_watchers.push(reply),
-                false => reply.send(&mut self.connection, &self.closing),
-            },
+            host::embed::Call::EditorAsks { seen, reply } => {
+                match seen == self.editor_asks.generation {
+                    true => self.editor_asks_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.editor_asks),
+                }
+            }
             host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
                 true => self.close_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.close_asked),
@@ -2035,7 +2037,7 @@ impl<G: Inline> Core<G> {
             host::embed::Call::EditorOf { shown, reply } => {
                 let id = self.next_editor;
                 self.next_editor += 1;
-                self.editor_asks.push((id, shown));
+                self.editor_of_asks.push((id, shown));
                 self.editor_replies.push((id, EditorReply::Of(reply)));
             }
             host::embed::Call::Thumbnail {

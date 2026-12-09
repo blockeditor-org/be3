@@ -161,7 +161,7 @@ pub(super) fn statistic_row(row: be_host_base::performance::PerformanceRow) -> S
 /// instance the root let go of, or that stopped, it stops serving.
 pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors: &mut Editors) {
     hear_closes(core, editors);
-    root.show_closing(be_wasm_root_api::Closing {
+    root.show_editor_asks(be_wasm_root_api::EditorAsks {
         generation: 0,
         session_closes: editors.session_closes,
         phone_layout: editors
@@ -193,7 +193,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
     }
     let asks: Vec<_> = std::mem::take(&mut editors.asks)
         .into_iter()
-        .chain(root.take_editor_asks())
+        .chain(root.take_editor_of_asks())
         .collect();
     let openings: Vec<_> = std::mem::take(&mut editors.openings)
         .into_iter()
@@ -728,7 +728,7 @@ impl std::ops::Deref for Served {
 #[derive(Default)]
 pub(super) struct Editors {
     pub(super) served: Served,
-    /// How many times the session's editor closed itself (`host.closing`).
+    /// How many times the session's editor closed itself (`host.editor-asks`).
     session_closes: u64,
     /// The editors the shell or a placer closed, until the root closed them (`close-editor`).
     pub(super) closing: Vec<(u64, u64)>,
@@ -768,7 +768,7 @@ pub(super) fn running(editors: &Editors) -> Vec<String> {
 /// Takes in the editors the root's editors asked to close (`HostCore::root_closes`), as the
 /// stack's instance takes them in (be-host-blocks' `instance_host::act`): the session's editor
 /// closing itself is a close of the host, and an editor closing one it placed, or the shell
-/// any, has the root let go of its place (`host.closing`). An editor other than the session's
+/// any, has the root let go of its place (`host.editor-asks`). An editor other than the session's
 /// closing itself is asked about by what places it, which be-host's editors cannot be yet.
 fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
     let shell = editors

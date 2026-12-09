@@ -666,7 +666,7 @@ struct HostCore {
     /// asked, until the root's host routes them (root.rs, `open_blocks`).
     root_opens: Vec<(String, be_sdk_api::EditorInstanceId, BlockOpen)>,
     /// The blocks whose editors the root's editors asked to close (`close-editor`), by the app
-    /// and instance that asked, until the root's host tells the root (`host.closing`).
+    /// and instance that asked, until the root's host tells the root (`host.editor-asks`).
     root_closes: Vec<(String, be_sdk_api::EditorInstanceId, Uuid)>,
     /// The dialogs editors asked the shell for under a root (a share, an export), by the block
     /// each is for, until the root's host asks the shell it embeds.

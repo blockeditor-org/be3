@@ -2784,7 +2784,7 @@ impl Children {
     }
 
     /// Lets go of the place showing the editor `editor` in the app the root runs as `instance`,
-    /// any number of levels deep, as the stack asked (`stack::relay_closing`: the shell or its
+    /// any number of levels deep, as the stack asked (`stack::relay_editor_asks`: the shell or its
     /// placer closed it): its editor closes, and its app once it runs no editor. Answers whether
     /// one did.
     pub fn let_go_of(

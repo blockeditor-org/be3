@@ -18,11 +18,11 @@ pub mod host {
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::stack::StartConfig;
     use be_wasm_stack_api::types::BlockCatalog;
-    use be_wasm_stack_api::types::Closing;
     use be_wasm_stack_api::types::CoreCommand;
     use be_wasm_stack_api::types::CoreSecret;
     use be_wasm_stack_api::types::CoreView;
     use be_wasm_stack_api::types::EditorApp;
+    use be_wasm_stack_api::types::EditorAsks;
     use be_wasm_stack_api::types::HostedBlock;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::Lifecycle;
@@ -672,12 +672,13 @@ pub mod host {
         /// the app (the app protocol's `close`), which keeps running its other
         /// editors. The root calls it once no place shows the editor.
         async fn close_editor(instance: u64, editor: u64);
-        /// What the editors the host opened asked to close (`Closing`), once it
-        /// differs from the generation `seen`, which a root that reaches the
-        /// stack through its host does (until step 8), as the stack's instance's
-        /// `closing` answers.
+        /// What the editors the host opened ask of the root (`EditorAsks`): the
+        /// closes they asked for and how the shell lays out, once it differs from
+        /// the generation `seen`, which a root that reaches the stack through its
+        /// host does (until step 8), as the stack's instance's `editor-asks`
+        /// answers.
         #[standing]
-        async fn closing(seen: u64) -> Closing;
+        async fn editor_asks(seen: u64) -> EditorAsks;
         /// Offers the root's `placer` instance, as `image`, a copy of what the
         /// surface `surface` of the root's `instance` shows (a live preview's
         /// editor's), which it imports by that id: its size, or none where it
@@ -1047,9 +1048,9 @@ pub fn executor<
 
 /// Defined by the stack's instance, which says them (`be3:stack`).
 pub use be_wasm_stack_api::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
-    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, DevWorkspace, DeviceClass, EditorApp, FoundApp, HeldLayers,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
+    ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView, CoreWait,
+    DefaultServer, DevWorkspace, DeviceClass, EditorApp, EditorAsks, FoundApp, HeldLayers,
     HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,

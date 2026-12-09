@@ -37,12 +37,6 @@ struct BrowserSignIn
   1 url
   2 code
 
-struct Closing
-  1 generation
-  2 session_closes
-  3 editors
-  4 phone_layout
-
 struct ContactCard
   1 name
   2 email
@@ -182,6 +176,12 @@ struct EditorApp
   7 pan
   8 hosts_windows
   9 extensions
+
+struct EditorAsks
+  1 generation
+  2 session_closes
+  3 editors
+  4 phone_layout
 
 struct FoundApp
   1 id
@@ -560,9 +560,6 @@ struct StackCloseEditorArgs
   1 instance
   2 editor
 
-struct StackClosingArgs
-  1 seen
-
 struct StackCoreArgs
   1 seen
 
@@ -573,6 +570,9 @@ struct StackDockArgs
   1 instance
   2 editor
   3 updates
+
+struct StackEditorAsksArgs
+  1 seen
 
 struct StackEditorOfArgs
   1 shown
@@ -803,4 +803,5 @@ interface stack
   42 retired service_requests
   43 retired answer_service
   44 in_step
-  45 closing
+  45 retired closing
+  46 editor_asks
