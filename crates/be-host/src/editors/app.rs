@@ -61,13 +61,7 @@ pub(crate) fn next_instance() -> EditorInstanceId {
     EditorInstanceId(NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed))
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct CreationTarget {
-    pub(crate) editor: Uuid,
-    pub(crate) template: &'static str,
-    pub(crate) dialog: bool,
-    pub(crate) name: &'static str,
-}
+pub(crate) use be_host_blocks::creations::CreationTarget;
 
 pub(super) struct AppCreation {
     app: Arc<AppManifest>,
