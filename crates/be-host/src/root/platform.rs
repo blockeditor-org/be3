@@ -309,11 +309,9 @@ pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::n
 pub(super) fn host_view(core: &Platform) -> HostView {
     HostView {
         generation: 0,
-        stack: Default::default(),
         failure: core.error.as_ref().map(|message| CoreFailure {
             message: message.clone(),
         }),
-        hosting: Vec::new(),
         about: AboutHost {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             build: crate::build().to_owned(),
