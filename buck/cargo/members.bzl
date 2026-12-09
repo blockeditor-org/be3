@@ -137,6 +137,7 @@ members = [
     "crates/be-server-bin",
     "crates/be-server-portal",
     "crates/be-server-portal-ui",
+    "crates/be-sim",
     "crates/be-tool-bench",
     "crates/be-tool-bootstrap",
     "crates/be-tool-browser-rasterizer",

@@ -2862,6 +2862,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-sim"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-guest-host",
+]
+
+[[package]]
 name = "be-tool-bench"
 version = "0.1.0"
 
