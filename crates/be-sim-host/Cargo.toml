@@ -11,6 +11,7 @@ be-host-runtime = { path = "../be-host-runtime" }
 be-host-server = { path = "../be-host-server" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sim = { path = "../be-sim" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
@@ -18,6 +19,9 @@ uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }
 
 [dev-dependencies]
+# be-host's root path, run in process on the seams (be_host::testing).
+be-host = { path = "../be-host" }
+beui = { path = "../beui" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-host-stack = { path = "../be-host-stack" }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }

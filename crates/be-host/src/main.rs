@@ -33,6 +33,8 @@ mod root;
 mod sessions;
 mod stack_views;
 mod surfaces;
+#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+pub mod testing;
 mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web_push;

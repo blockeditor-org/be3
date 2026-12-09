@@ -27,7 +27,7 @@ fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time
             stack_start: Some(staged_start()),
             ..Setup::default()
         });
-        (frames, host.trace())
+        (frames, host.seams().trace())
     };
     let (frames, one_at_a_time) = trace(Run::OneAtATime);
     let stepped = |guest: &str| one_at_a_time.iter().any(|stepped| stepped.guest == guest);
