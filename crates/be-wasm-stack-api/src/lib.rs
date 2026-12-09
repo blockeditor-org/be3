@@ -1530,6 +1530,7 @@ pub mod stack {
     use super::types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
+    use be_wasm_ops::ids::OrganizationId;
     use be_wasm_schema::Schema;
 
     /// An app staged on this device, which the stack knows the block types of.
@@ -1695,6 +1696,11 @@ pub mod stack {
         /// the session's editor would for none: the nearest editor placing it that shows blocks
         /// shows it, as the stack routes an editor's own.
         async fn open_block(opener: Option<OpenedIn>, block: OpenableBlock);
+        /// Opens `block` of `organization` as a pressed notification asks (the session's editor
+        /// shows it): the organization opened first if another is, and the block once the stack
+        /// lists it. Answered once it opened, or why not: no such organization of the account's,
+        /// or not listed within `PRESSED_PATIENCE` on the stack's clock.
+        async fn open_pushed(organization: OrganizationId, block: BlockId) -> Result<(), String>;
         /// `kind` as the stack holds it, once it differs from the generation `seen`: at once for
         /// any other generation, such as 0. The stack holds the blocks of `kind`'s layers that the
         /// account's settings at the root name for this device (the profile's and every
@@ -1820,6 +1826,10 @@ pub fn executor<G: stack::exports::Guest>(guest: G) -> ops::guest::Executor {
 /// How many calls of `services` wait for their answer at most, each side bounding its own: past
 /// it the stack's editors' asks wait in their queue, the oldest dropped, and its root refuses
 /// another.
+/// How long a pressed notification's block may take to open (`open-pushed`): its organization
+/// opened and listed, on the stack's clock.
+pub const PRESSED_PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
 pub const MAX_SERVICE_REQUESTS: usize = 64;
 
 /// What the stack's instance asks of the platform for the editors it serves, which only the

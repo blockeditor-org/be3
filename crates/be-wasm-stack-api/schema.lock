@@ -663,6 +663,10 @@ struct StackOpenPushArgs
   1 retired message
   2 push
 
+struct StackOpenPushedArgs
+  1 organization
+  2 block
+
 struct StackPushKeyArgs
 
 struct StackRegisterPushArgs
@@ -839,3 +843,4 @@ interface stack
   45 retired closing
   46 editor_asks
   47 set_push_address
+  48 open_pushed

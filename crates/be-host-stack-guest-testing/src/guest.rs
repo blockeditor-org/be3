@@ -248,6 +248,14 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                 });
                 Ok(None)
             }
+            // The organization the stack runs in, or none.
+            ["running"] => Ok(Some(format!(
+                "running {}",
+                be_host_stack::running_organization().map_or_else(
+                    || "none".to_owned(),
+                    |organization| organization.to_string()
+                )
+            ))),
             ["offset", seconds] => {
                 be_host_base::platform::set_utc_offset(
                     seconds.parse().map_err(|_| "not a number")?,

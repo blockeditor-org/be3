@@ -131,6 +131,9 @@ pub trait Editors {
     /// the session's editor would for none: the nearest editor placing it that shows blocks
     /// shows it, the session's editor being the one showing `showing`.
     fn open_block(&mut self, from: Option<(u64, u64)>, block: OpenableBlock, showing: Option<Uuid>);
+    /// Asks the stack to list `block` at its next step, as it lists those editors are asked
+    /// for (a pressed notification's, `open-pushed`).
+    fn want_listed(&mut self, block: Uuid);
 }
 
 /// The block stack as the person deals with it: its accounts, organizations, keys and what
@@ -206,6 +209,17 @@ pub trait Settings {
     fn held(&self, kind: SettingsKind) -> HeldLayers;
 }
 
+/// A pressed notification's block waiting to open (`open-pushed`).
+struct Pressed {
+    organization: Uuid,
+    block: Uuid,
+    /// When it is answered that it did not open, on the stack's clock.
+    until: std::time::Duration,
+    /// Whether its organization was asked to open.
+    asked: bool,
+    reply: oneshot::Sender<Result<(), String>>,
+}
+
 /// Hands over the secret of a `make-secret` call by its id, saying whether it was still waited
 /// for: a secret nobody waits for is dropped, which zeroes it.
 pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
@@ -231,6 +245,9 @@ struct Served {
     editors: RefCell<Box<dyn Editors>>,
     /// The asks for an editor that wait for the stack to list their block.
     asks: RefCell<Vec<Ask>>,
+    /// The pressed notifications' blocks that wait for their organization to open and the stack
+    /// to list them (`open-pushed`).
+    pressed: RefCell<Vec<Pressed>>,
     /// What the editors sent the apps that no `forwarded` call took yet.
     relayed: RefCell<Vec<RelayedFrames>>,
     /// The `forwarded` calls waiting for some.
@@ -440,6 +457,7 @@ impl Stack {
             settings: RefCell::new(Box::new(settings)),
             held: [Watch::default(), Watch::default()],
             asks: RefCell::default(),
+            pressed: RefCell::default(),
             relayed: RefCell::default(),
             forwarding: RefCell::default(),
             pages: RefCell::default(),
@@ -569,6 +587,7 @@ impl Stack {
             && self.0.notices.count(notices_now());
         let held = self.hold();
         let asked = self.ask_editors();
+        let pressed = self.open_pressed();
         let relayed = self.relay(executor);
         let headless = self.0.headless.count(HeadlessEditors {
             generation: 0,
@@ -582,6 +601,7 @@ impl Stack {
             || noticed
             || held
             || asked
+            || pressed
             || relayed
             || headless
             || handed
@@ -604,6 +624,63 @@ impl Stack {
         for kind in KINDS {
             answered |= self.0.held[kind_slot(kind)].count(settings.held(kind));
         }
+        answered
+    }
+
+    /// Opens the pressed notifications' blocks that wait (`open-pushed`): their organization
+    /// asked to open once, if another runs, and each shown once the stack lists it there, or
+    /// answered that it did not open past `PRESSED_PATIENCE`. Whether it answered any.
+    fn open_pressed(&self) -> bool {
+        let pressed = std::mem::take(&mut *self.0.pressed.borrow_mut());
+        if pressed.is_empty() {
+            return false;
+        }
+        let now = be_host_base::host::now();
+        let showing = self.showing();
+        let mut answered = false;
+        let mut waiting = Vec::new();
+        for mut pressed in pressed {
+            if pressed.reply.is_closed() {
+                continue;
+            }
+            let running = crate::running_organization() == Some(pressed.organization);
+            let listed = running
+                .then(|| crate::node(pressed.block))
+                .flatten();
+            if let Some(node) = listed {
+                self.0.editors.borrow_mut().open_block(
+                    None,
+                    OpenableBlock {
+                        block: pressed.block.into_bytes(),
+                        block_type: node.content_type.into_bytes(),
+                        name: node.metadata.name().unwrap_or_default(),
+                        detail: String::new(),
+                        at: Vec::new(),
+                    },
+                    showing,
+                );
+                let _ = pressed.reply.send(Ok(()));
+                answered = true;
+                continue;
+            }
+            if now >= pressed.until {
+                let _ = pressed.reply.send(Err(
+                    "the notification's block did not open in time".to_owned(),
+                ));
+                answered = true;
+                continue;
+            }
+            if running {
+                self.0.editors.borrow_mut().want_listed(pressed.block);
+            }
+            if !running && !pressed.asked {
+                pressed.asked = true;
+                let organization = pressed.organization.into_bytes();
+                self.with_core(|core| core.ask(CoreCommand::OpenOrganization(organization)));
+            }
+            waiting.push(pressed);
+        }
+        self.0.pressed.borrow_mut().extend(waiting);
         answered
     }
 
@@ -864,6 +941,23 @@ impl stack::Guest for Stack {
         let from = opener.map(|opener| (opener.instance, opener.editor));
         self.0.editors.borrow_mut().open_block(from, block, showing);
         Box::pin(async {})
+    }
+
+    fn open_pushed(&self, organization: [u8; 16], block: [u8; 16]) -> LocalFuture<Result<(), String>> {
+        let (reply, answer) = oneshot::channel();
+        self.0.pressed.borrow_mut().push(Pressed {
+            organization: Uuid::from_bytes(organization),
+            block: Uuid::from_bytes(block),
+            until: be_host_base::host::now() + be_wasm_stack_api::PRESSED_PATIENCE,
+            asked: false,
+            reply,
+        });
+        let served = Rc::clone(&self.0);
+        Box::pin(async move {
+            let opened = answer.await;
+            drop(served);
+            opened.unwrap_or_else(|_| Err("the stack stopped".to_owned()))
+        })
     }
 
     fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<ThumbnailRead> {
