@@ -214,9 +214,21 @@ pub struct ReauthState {
 impl StackState {
     /// The block stack's state over the accounts `store` keeps: signed in to the account it
     /// last had open, if any, with nothing listed or asked yet.
+    ///
+    /// A last run that did not end cleanly with the account open (`ended_cleanly`) starts on
+    /// the account list, whatever ended it: a panic, a kill, the power lost. Else the account
+    /// it opens is marked running until this run ends cleanly.
     pub fn open(store: AccountStore) -> Result<Self, String> {
         let accounts = store.accounts().map_err(|error| error.to_string())?;
+        if store.ran_uncleanly() {
+            store
+                .clear_active_account()
+                .map_err(|error| error.to_string())?;
+        }
         let active = store.active_account().map_err(|error| error.to_string())?;
+        if active.is_some() {
+            store.mark_running().map_err(|error| error.to_string())?;
+        }
         let account = active
             .and_then(|(server, id)| {
                 accounts
@@ -1159,6 +1171,25 @@ impl StackState {
             self.book.error = Some(error.to_string());
         }
         self.resume_organization();
+    }
+
+    /// The run ended cleanly (it stopped, closed or restarts), or went where it may be ended
+    /// without a word, having saved what it held (the background): the next start opens the
+    /// active account again (`open`).
+    pub fn ended_cleanly(&self) {
+        if let Err(error) = self.store.mark_clean() {
+            eprintln!("be-host-core: the run's clean end was not kept: {error}");
+        }
+    }
+
+    /// The run goes on after `ended_cleanly` (back from the background): until it ends cleanly
+    /// again, a start finds it ended some other way.
+    pub fn running_again(&self) {
+        if self.signed_in
+            && let Err(error) = self.store.mark_running()
+        {
+            eprintln!("be-host-core: that the run goes on was not kept: {error}");
+        }
     }
 
     pub fn forget_account(&mut self, account: &Account) {

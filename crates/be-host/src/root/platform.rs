@@ -22,11 +22,11 @@ use beui::Clip;
 use std::{cell::RefCell, rc::Rc};
 
 use super::RootCore;
-use crate::host_platform::Platform as HostCore;
+use crate::host_platform::Platform;
 
 /// What the root was last shown of the platform.
 #[derive(Default)]
-pub(super) struct Platform {
+pub(super) struct Shown {
     /// Whether the root was shown the session locked before its last frame, which therefore
     /// drew its lock screen: the login session holds back a suspend until it has been drawn
     /// (`ScreenLock::note_drawn`).
@@ -38,10 +38,10 @@ pub(super) struct Platform {
     due: Option<Duration>,
 }
 
-impl Platform {
+impl Shown {
     /// After the root's frame at `time` (its frame clock's): does what it asked of the lock and
     /// the displays, then shows it both as they stand, which its next frame hears.
-    pub(super) fn serve(&mut self, core: &mut HostCore, root: &mut Root, time: Duration) {
+    pub(super) fn serve(&mut self, core: &mut Platform, root: &mut Root, time: Duration) {
         // The host's clock and the root's are the same frame clock from different origins.
         let host_now = be_host_base::host::now();
         let on_roots = |at: Duration| nanos((time + at).saturating_sub(host_now));
@@ -68,7 +68,7 @@ impl Platform {
     #[cfg(target_os = "linux")]
     fn serve_lock(
         &mut self,
-        core: &mut HostCore,
+        core: &mut Platform,
         root: &mut Root,
         on_roots: impl Fn(Duration) -> u64,
     ) {
@@ -125,7 +125,7 @@ impl Platform {
     #[cfg(not(target_os = "linux"))]
     fn serve_lock(
         &mut self,
-        _core: &mut HostCore,
+        _core: &mut Platform,
         root: &mut Root,
         _on_roots: impl Fn(Duration) -> u64,
     ) {
@@ -138,7 +138,7 @@ impl Platform {
 /// What the lock screen offers besides unlocking, as be-host's own lock screen does
 /// (`HostCore::lock_view`).
 #[cfg(target_os = "linux")]
-fn lock_powers(core: &HostCore) -> Vec<be_sdk_api::PowerAction> {
+fn lock_powers(core: &Platform) -> Vec<be_sdk_api::PowerAction> {
     let offered = core.power.availability();
     [
         be_sdk_api::PowerAction::Suspend,
@@ -188,10 +188,10 @@ fn sdk_power(action: PowerAction) -> be_sdk_api::PowerAction {
 
 /// Does how the root answered the displays' question, then shows it the question as it stands:
 /// asked while display settings that just changed wait to be kept, with when the host reverts
-/// them on the root's clock (`HostCore::run_display_prompt` reverts them then).
+/// them on the root's clock (`Platform::run_display_prompt` reverts them then).
 /// Answers when, on the host's clock, the host reverts the settings it asks about, if it asks.
 fn serve_displays(
-    core: &mut HostCore,
+    core: &mut Platform,
     root: &mut Root,
     on_roots: impl Fn(Duration) -> u64,
 ) -> Option<Duration> {
@@ -235,7 +235,7 @@ pub(super) fn serve_host(core: &mut RootCore, root: &mut Root, context: &beui::n
     for command in root.take_host_commands() {
         core.ask_host(context, command);
     }
-    let platform: &mut HostCore = core;
+    let platform: &mut Platform = core;
     for (kind, held) in root.take_applied_settings() {
         match kind {
             SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
@@ -246,7 +246,7 @@ pub(super) fn serve_host(core: &mut RootCore, root: &mut Root, context: &beui::n
 
 /// What the root is shown of the host itself (`host.core`): its failure, its About and whether
 /// it closes. The block stack's part is the instance's, which the root reads there.
-pub(super) fn host_view(core: &HostCore) -> HostView {
+pub(super) fn host_view(core: &Platform) -> HostView {
     HostView {
         generation: 0,
         stack: Default::default(),
@@ -443,7 +443,7 @@ pub(super) fn publish_windows() {
 /// Closes the program windows the root asked to (`host.close-window`), and shows it the windows
 /// the desktop host shows once they changed (`publish_windows`). None without a desktop.
 #[cfg(not(target_arch = "wasm32"))]
-fn serve_windows(core: &HostCore, root: &mut Root) {
+fn serve_windows(core: &Platform, root: &mut Root) {
     use be_host_desktop::desktop_host::{DesktopHost, Host};
     for window in root.take_window_closes() {
         if core.desktop {

@@ -50,6 +50,10 @@ const SCHEMA: &str = "
 ";
 
 const ACTIVE: [&str; 2] = ["active_server", "active_account"];
+/// Set while the active account is open and the run has not ended cleanly (`mark_running`,
+/// `mark_clean`): found at start, the last run ended some other way (a panic, a kill, power
+/// lost), and the stack starts on the account list rather than open the account again.
+const UNCLEAN: &str = "active_unclean";
 
 fn organization_key(saved: &SavedAccount) -> String {
     format!("organization {} {}", saved.server.key(), saved.id)
@@ -264,15 +268,37 @@ impl AccountStore {
         self.write(AccountWrite::RemoveAccount(saved.clone()))
     }
 
+    /// Makes `saved` the active account, open and running (`mark_running`).
     pub fn set_active_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
         self.set_setting(ACTIVE[0], saved.server.key())?;
-        self.set_setting(ACTIVE[1], &saved.id.to_string())
+        self.set_setting(ACTIVE[1], &saved.id.to_string())?;
+        self.mark_running()
     }
 
     pub fn clear_active_account(&self) -> Result<(), HostStateError> {
         self.write(AccountWrite::RemoveSettings(
-            ACTIVE.iter().map(|key| (*key).to_owned()).collect(),
+            ACTIVE
+                .iter()
+                .chain([&UNCLEAN])
+                .map(|key| (*key).to_owned())
+                .collect(),
         ))
+    }
+
+    /// Records that the active account is open in a run that has not ended cleanly yet.
+    pub fn mark_running(&self) -> Result<(), HostStateError> {
+        self.set_setting(UNCLEAN, "1")
+    }
+
+    /// Records that the run ended cleanly (or went where it may be ended without a word, the
+    /// background, having saved what it held): the next start opens the active account again.
+    pub fn mark_clean(&self) -> Result<(), HostStateError> {
+        self.write(AccountWrite::RemoveSettings(vec![UNCLEAN.to_owned()]))
+    }
+
+    /// Whether the last run with an active account open ended without `mark_clean`.
+    pub fn ran_uncleanly(&self) -> bool {
+        self.setting(UNCLEAN).is_some()
     }
 
     pub fn active_account(&self) -> Result<Option<(String, Uuid)>, HostStateError> {

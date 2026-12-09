@@ -156,17 +156,6 @@ impl crate::HostCore {
 }
 
 impl crate::HostCore {
-    /// Opens the page the root asked to open (`host.open-page`): a browser sign-in's as its own
-    /// Open browser does (`open_page`), any other as an app's link, which a notice offers where
-    /// the browser blocked it, and why it could not open one a notice says.
-    pub(super) fn open_root_page(&mut self, url: &str, sign_in: bool) {
-        if sign_in {
-            self.open_page(url);
-        } else if let Err(error) = be_host_base::platform::open_link(url) {
-            be_host_base::notices::report(error);
-        }
-    }
-
     /// Does the root's command of the host itself (`ask-host`) as be-host's own UI sends it
     /// (`UiCommand`).
     pub(super) fn ask_host(
