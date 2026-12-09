@@ -9,6 +9,7 @@ license.workspace = true
 be-block-client = { path = "../be-block-client" }
 be-host-runtime = { path = "../be-host-runtime" }
 be-host-server = { path = "../be-host-server" }
+be-host-stack = { path = "../be-host-stack" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }

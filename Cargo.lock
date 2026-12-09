@@ -2884,6 +2884,7 @@ dependencies = [
  "be-block-protocol",
  "be-host-runtime",
  "be-host-server",
+ "be-host-stack",
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",

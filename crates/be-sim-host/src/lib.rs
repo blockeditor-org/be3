@@ -78,6 +78,19 @@ impl Default for Setup {
     }
 }
 
+/// How the block stack's instance the root spawns starts: with the apps staged and the build,
+/// on a desktop, at UTC, with no dev workspace.
+fn stack_start() -> be_wasm_root_api::StartConfig {
+    let (build, apps) = be_host_stack::types::staged_for_instance();
+    be_wasm_root_api::StartConfig {
+        dev_workspace: None,
+        device: be_wasm_stack_api::DeviceClass::Desktop,
+        apps,
+        build,
+        utc_offset: 0,
+    }
+}
+
 /// The test host: one root, its rounds and the server, on one virtual clock.
 pub struct SimHost {
     // Fields drop in order: the root and its instances first, then the server, then the rounds
@@ -154,7 +167,9 @@ impl SimHost {
                 granted,
                 net: Arc::new(net.clone()),
                 platform: setup.platform,
-                stack_start: None,
+                // It has no block stack of its own: the root reaches the one it spawns, which
+                // starts with the staged apps, as be-host's does with `STACK_INSTANCE`.
+                stack_start: Some(stack_start()),
             },
         )?
         .paced(Arc::new(rounds.clone()));
@@ -393,8 +408,9 @@ impl SimHost {
         ))
     }
 
-    /// Draws frames until the root settles, as drive's `settle` does: a frame owes no other,
-    /// the rounds after it ran no step, and the stack the root reaches is busy with nothing. The
+    /// Draws frames until the root settles, as drive's `settle` does with the clock stopped: a
+    /// frame owes no other, the rounds after it ran no step, and the stack the root reaches is
+    /// busy with nothing. The
     /// clock moves a frame at a time meanwhile, so a timer due in that time fires.
     pub fn settle(&mut self) -> Result<(), String> {
         for _ in 0..SETTLE_FRAMES {
