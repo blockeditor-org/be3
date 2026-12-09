@@ -250,21 +250,9 @@ fn found_blocks(typed: Memo<String>, opened: Memo<u64>) -> Memo<Vec<OpenableBloc
     })
 }
 
-/// The blocks quick open offers by name before anything is typed, those `open` in an editor
-/// first.
-pub(crate) fn quick_open_blocks(open: &[Uuid]) -> Vec<OpenableBlock> {
-    be_host_blocks::quick_open::graph_blocks(open, type_name)
-}
-
-/// Quick open's blocks for what is `typed`, as be-host's own palette finds them (`found_blocks`),
-/// for an ask that cannot watch them (a root's `host.find-blocks`).
-pub(crate) fn quick_open(blocks: &[OpenableBlock], typed: &str) -> Vec<OpenableBlock> {
-    be_host_blocks::quick_open::quick_open(blocks, typed, type_name)
-}
-
 /// The name of the block type `block_type`, as the editors' registry has it: none for a type
 /// no editor shows.
-fn type_name(block_type: Uuid) -> Option<String> {
+pub(crate) fn type_name(block_type: Uuid) -> Option<String> {
     super::editors::editors()
         .registry()
         .display_name(block_type)
