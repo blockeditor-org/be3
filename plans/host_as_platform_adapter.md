@@ -387,6 +387,13 @@ Each step lands on its own.
       screens, so it lags while held over a bar.
     - `above` and `fullscreen` are tested in be-sdk-window-stack alone, not under the root.
     - The intercepts of a window's editor (`hosts-windows`) are not taken, as be-host takes them.
+      Depends on the next item: an app reports its chords only from the view holding its
+      keyboard (be-sdk-beui-platform's `requests`, `keyboard == Some(id)`), and a workspace placed
+      in a session window never holds it under the root. With it, `Intercepting` takes a list of
+      screens, the session's last, then each editor placed in one of the session app's windows
+      (a layer whose `placer` is a window of the app's, `Embedded::floating_screens`), registers
+      the union of their chords with the router, and hands a chord to the innermost one around
+      the focus (following `placer` up from the focused layer) that asks for it.
     - A window opened (a session the desktop's Apps panel opens) takes no keyboard, where be-host
       gives it the keyboard: `be_root_in_place_of_the_hosts_ui_lists_the_desktops_window_keys_in_its_palette`
       presses into it first. Giving it the keyboard as be-root draws it (`Embedded` noting each
