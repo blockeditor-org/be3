@@ -221,9 +221,33 @@ impl Root for TextBlock {
         Some(edit)
     }
 
-    /// One document of the whole text, Markdown as written.
-    fn search_text_in(document: &Document<Self>) -> Vec<SearchDocument> {
-        vec![SearchDocument::whole(Self::text(document))]
+    /// The text, Markdown as written: one document of the whole text, or for a text saved in
+    /// parts one per part, keyed by its hash and its source that part, with no body for a part
+    /// the index already holds (`indexed`), so reindexing a long text after an edit reads only
+    /// the part it changed. A word or phrase across two parts is found in neither.
+    fn search_text_in(
+        document: &Document<Self>,
+        indexed: &std::collections::HashSet<be_block_content::PartRef>,
+    ) -> Vec<SearchDocument> {
+        let parts = document.text_parts(ObjectId::ROOT, Self::BODY);
+        if parts.is_empty() {
+            return vec![SearchDocument::whole(Self::text(document))];
+        }
+        let body = Self::body(document)
+            .map(|body| body.items())
+            .unwrap_or_default();
+        parts
+            .into_iter()
+            .map(|(range, hash, source)| SearchDocument {
+                key: format!("part.{}", hash.to_hex()),
+                source,
+                name: None,
+                body: match source.is_some_and(|source| indexed.contains(&source)) {
+                    true => None,
+                    false => Some(String::from_utf8_lossy(&body[range]).into_owned()),
+                },
+            })
+            .collect()
     }
 }
 

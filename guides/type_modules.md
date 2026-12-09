@@ -203,7 +203,7 @@ session edits a block (`be sync`, version control).
 `search-text` answers a commit's searchable text for the search index
 (guides/blocks/host.md, "Search"): `BlockContent::search_text`, whose default answers nothing,
 so a type that does not implement it is not content-searchable; a `Document`
-answers `Root::search_text_in`. Each `SearchDocument` has a key stable across
+answers `Root::search_text_in`, handed `indexed` too. Each `SearchDocument` has a key stable across
 edits (empty for a block that is one document), the part its text came from
 if it is one, an optional name of its own and its body. The type is handed
 `keys` (the documents asked for, a snippet's one) and `indexed` (parts the
@@ -215,7 +215,11 @@ the merges load by too), drops documents outside `keys`, drops a `source`
 that is no part of the commit, clears the body of a document whose source is
 in `indexed`, and refuses an answer naming a key twice or a document with
 neither text nor an indexed source (`NotSearched::Type`; a failed read is
-`NotSearched::Read`). Text, in any language, answers one document.
+`NotSearched::Read`). Text, in any language, answers one document, or one per
+part for a text saved in parts (`Document::text_parts`), keyed by the part's
+hash and leaving out the body of a part in `indexed`, so reindexing a long text
+after an edit reads the part it changed; a phrase across two parts is found in
+neither.
 
 Each open block is a `replica` resource; every call the module makes for it
 has the replica as parent, which is how the host knows the block. What the
