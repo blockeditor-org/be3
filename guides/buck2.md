@@ -210,7 +210,7 @@ Every test is one rule, `be_test` (buck/dev/test.bzl): a harness (`:test-harness
 binary, or a wasm module, a fuzz target, a browser script), its arguments and environment, run
 through crates/be-tool-run-test, which gives it a short `TMPDIR` of its own, its
 `LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` then waits for no disk, and does not
-flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`) and the outputs below, stops what the test
+flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (guides/performance.md, Keeping verify cheap). Its
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless a worker ran it and
