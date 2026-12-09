@@ -2423,9 +2423,13 @@ impl frames::exports::Guest for Root {
                 .borrow()
                 .as_ref()
                 .and_then(|accounts| accounts.surface.next());
+            // The apps it runs that held no editor for a while stop, as be-host's runtime
+            // stopped its own, and it wakes for the next.
+            let idle = be_sdk_root::stop_idle_apps(&mut embedding);
             let next = wants
                 .next
                 .into_iter()
+                .chain(idle)
                 .chain(root.panels_next())
                 .chain(documents)
                 .chain(dialog)

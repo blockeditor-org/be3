@@ -149,7 +149,7 @@ impl Root {
             {
                 let mut embedding = self.embedding.borrow_mut();
                 children.release(&mut embedding);
-                be_sdk_root::release_pooled(&hosted.app, &mut embedding);
+                be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                 self.let_go_panels();
                 name_shell(None);
             }
@@ -200,7 +200,7 @@ impl Root {
                         reload: hosted.app.started(),
                     };
                     children.release(&mut embedding);
-                    be_sdk_root::release_pooled(&hosted.app, &mut embedding);
+                    be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                     self.let_go_panels();
                     name_shell(None);
                     *state = Showing::Failed(failure);
