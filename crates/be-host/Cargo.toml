@@ -150,6 +150,7 @@ web-sys = { workspace = true, features = [
     "HtmlInputElement",
     "HtmlMediaElement",
     "ImageBitmap",
+    "ImageBitmapRenderingContext",
     "Location",
     "MessageEvent",
     "MessagePort",

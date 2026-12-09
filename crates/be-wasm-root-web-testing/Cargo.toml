@@ -34,6 +34,7 @@ web-sys = { workspace = true, features = [
     "HtmlElement",
     "Node",
     "ImageBitmap",
+    "ImageBitmapRenderingContext",
     "ImageData",
     "Location",
     "OffscreenCanvas",

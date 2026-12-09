@@ -118,7 +118,8 @@ the deadline passes, so a child the root resized or moved is drawn in its new pl
 frame, as guides/apps/runtime.md (Settling) says. The engine needs no async support, so this works
 on V8 natively and on the page's main thread alike. Natively a host frame may step the root more
 than once (`RootShell::frame`, `ROOT_PASSES`) so what the host serves after the root's frame
-reaches an app in the same frame; the page does not yet (step 15).
+reaches an app in the same frame; the page does too, from the host frame that shows the root's
+answer.
 
 Its rules: it is be-host's own module, staged with it, never one from user bytes; it never
 blocks its main thread (no waiting on atomics or on locks another thread may hold); its own calls
@@ -323,14 +324,7 @@ Each step lands on its own.
       `PushSync::Again`, which Android's host now ignores, or in the instance itself.
     - Background sync has no caller until a platform schedules one.
 
-15. **The web on the root alone.** Depends on step 6.
-    - The root's canvases follow the host's present, not the root's frames: an app's worker
-      shows a present in its canvas as it makes it, before the host shows the layer list that
-      places it.
-    Touches be-host (`BUCK`, `src/root/page.rs`, `web-test/`), be-root, be-wasm-root-host's
-    `web.rs`.
-
-16. **Delete be-host's own UI.** Depends on step 15. Delete `src/ui`,
+16. **Delete be-host's own UI.** Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
     `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`) (the own UI lands no file dropped on the window: be-host-runtime's `input.rs` no longer reads one), the own UI's twins of root tests (`..._in_the_hosts_own_ui`,
     `the_add_menu_takes_the_pointer_over_the_splitter_beneath_it_under_the_hosts_own_ui`,

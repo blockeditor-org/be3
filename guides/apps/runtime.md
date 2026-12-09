@@ -818,10 +818,18 @@ the app restarts, and only the eight views of an app hidden last keep theirs
 On the web the kept frame is a canvas: the page hides a canvas whose surface the
 runtime retains (the app's layout or a kept frame) rather than removing it, with what the app's worker last drew
 into it, and a layer that shows that surface again takes it back (`Canvases` in
-be-host-runtime's `web/canvases.rs`); since the worker shows a present on its
-canvases as it makes it, the kept frame goes once the present that draws the
-view anew is taken in (`Shown::draws_presents`), and the canvas moves to the
-new surface, which its worker then draws into it.
+be-host-runtime's `web/canvases.rs`); since under be-host's own UI the worker
+shows a present on its canvases as it makes it, the kept frame goes once the
+present that draws the view anew is taken in (`Shown::draws_presents`), and the
+canvas moves to the new surface, which its worker then draws into it. Under a
+root no worker draws into the page: each app's worker sends a picture of each
+present of a surface the page shows (the gpu shim's `export_surfaces`, an
+`ImageBitmap` in its step's report), which the root's sandbox keeps with the
+frames that carry the present, the root host hands over once it stepped the root
+with those frames (`Root::take_pictures`), and the page draws into the surface's
+`bitmaprenderer` canvas as it shows the layers of the frame that took the
+present in, in the same task: a present and the layout that places it show
+together, never one without the other.
 
 A root keeps the same frames (be-sdk-root's `Embedded`, through its `Run`'s `Shown`): what the
 app last painted of each screen of an editor the root still asks a screen of, but no view the

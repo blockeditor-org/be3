@@ -67528,6 +67528,7 @@ third_party = {
                     "HtmlTextAreaElement",
                     "HtmlVideoElement",
                     "ImageBitmap",
+                    "ImageBitmapRenderingContext",
                     "ImageData",
                     "InputEvent",
                     "KeyboardEvent",

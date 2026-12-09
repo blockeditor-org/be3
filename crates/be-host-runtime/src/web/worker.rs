@@ -152,8 +152,8 @@ impl WorkerChannel {
 impl DrawsCanvases for WorkerChannel {
     type Surface = u32;
 
-    fn show(&self, id: u32, canvas: &web_sys::OffscreenCanvas, surface: u32) -> Result<(), String> {
-        self.show_on(id, Some(canvas), surface)
+    fn show(&self, id: u32, canvas: &web_sys::HtmlCanvasElement, surface: u32) -> Result<(), String> {
+        self.show_on(id, Some(&super::canvases::offscreen(canvas)?), surface)
     }
 
     fn retarget(&self, id: u32, _from: u32, to: u32) -> Option<Result<(), String>> {

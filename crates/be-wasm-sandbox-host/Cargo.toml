@@ -22,7 +22,7 @@ be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["OffscreenCanvas"] }
+web-sys = { workspace = true, features = ["ImageBitmap", "OffscreenCanvas"] }
 
 [dev-dependencies]
 be-sim = { path = "../be-sim" }

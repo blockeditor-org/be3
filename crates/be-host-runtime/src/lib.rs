@@ -85,7 +85,9 @@ pub use runtime::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use wasm::{staged_app, staged_type_modules, staged_worker};
 #[cfg(target_arch = "wasm32")]
-pub use web::{CanvasPlacement, Canvases, DrawsCanvases, staged_app, staged_type_modules};
+pub use web::{
+    CanvasPlacement, Canvases, DrawsCanvases, offscreen, staged_app, staged_type_modules,
+};
 pub use windows::{forget_windows, request_windows, take_window_requests};
 
 pub fn exiting() {

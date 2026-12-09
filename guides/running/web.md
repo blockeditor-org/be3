@@ -116,7 +116,8 @@ plans/host_as_platform_adapter.md deletes it. The root runs on the page, linked 
 its own, and draws its own surfaces on the page's gpu shim, one linked root a page
 (be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
 `#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
-which that app's worker draws), placed by the layer's CSS as an app's screen is, in
+which shows the pictures that app's worker sends of its presents, drawn as the frame that took
+each present in shows its layers, guides/apps/runtime.md), placed by the layer's CSS as an app's screen is, in
 be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the list stays hidden
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a

@@ -26,11 +26,12 @@ pub trait DrawsCanvases {
     /// What a canvas shows, as its placements name it.
     type Surface: Copy + PartialEq;
 
-    /// Hands `canvas`, the canvas `id`, to whoever draws `surface` into it.
+    /// Has whoever draws `surface` draw it into `canvas`, the canvas `id`, just made: on the
+    /// page, or handed to a worker (`offscreen`).
     fn show(
         &self,
         id: u32,
-        canvas: &web_sys::OffscreenCanvas,
+        canvas: &web_sys::HtmlCanvasElement,
         surface: Self::Surface,
     ) -> Result<(), String>;
 
@@ -78,6 +79,14 @@ pub fn placements(layers: &WindowLayers, scale: f32) -> HashMap<u64, Vec<CanvasP
         });
     }
     placed
+}
+
+/// The canvas `canvas` as whoever draws it off the page's thread draws into it: its control moves
+/// there.
+pub fn offscreen(canvas: &web_sys::HtmlCanvasElement) -> Result<web_sys::OffscreenCanvas, String> {
+    canvas
+        .transfer_control_to_offscreen()
+        .map_err(|_| "a canvas could not be handed to whoever draws it".to_owned())
 }
 
 pub fn set_background(color: Color32) {
@@ -278,11 +287,7 @@ fn create<D: DrawsCanvases>(
         style: String::new(),
         above,
     };
-    let offscreen = shown
-        .element
-        .transfer_control_to_offscreen()
-        .map_err(|_| "a canvas could not be handed to whoever draws it".to_owned());
-    match offscreen.and_then(|offscreen| drawer.show(id, &offscreen, surface)) {
+    match drawer.show(id, &shown.element, surface) {
         Ok(()) => Ok(shown),
         Err(error) => {
             shown.element.remove();

@@ -307,28 +307,31 @@ impl Root {
         }
     }
 
-    /// Shows on `canvas` what the app the root spawned as the instance `instance` presents to its
-    /// surface `surface`, as the layer list names it (`Surface::Screen` and
-    /// `Surface::Anchored`), under the canvas's `id`: the canvas moves to the app's worker, which
-    /// draws into it as it presents. With no canvas, the one handed under `id` before shows
-    /// `surface` instead, keeping what it shows until the app's worker draws that there. Says why
-    /// it cannot: an instance that stopped, or one of a pure root, whose apps draw nothing.
-    pub fn show_app_surface(
-        &self,
-        id: u32,
-        canvas: Option<&web_sys::OffscreenCanvas>,
-        instance: u64,
-        surface: u32,
-    ) -> Result<(), String> {
+    /// Shows on the page's canvas `id` what the app the root spawned as the instance `instance`
+    /// presents to its surface `surface`, as the layer list names it (`Surface::Screen` and
+    /// `Surface::Anchored`): the app's worker sends a picture of each present, and of the last
+    /// one now, which the page draws at its own present once the root heard of it
+    /// (`take_pictures`). Says why it cannot: an instance that stopped, or one of a pure root,
+    /// whose apps draw nothing.
+    pub fn show_app_surface(&self, id: u32, instance: u64, surface: u32) -> Result<(), String> {
         self.shared
             .core
             .borrow()
             .sandbox
-            .show(instance, id, canvas, surface)
+            .show(instance, id, surface)
+    }
+
+    /// The pictures of what the apps the root spawned presented to the surfaces the page shows
+    /// (`show_app_surface`), by instance, once the root was stepped with the frames that carry
+    /// each present, the latest of each surface: a frame the root answers after taking a present
+    /// in places it, so the page draws them as it shows that frame's layers, never a present
+    /// under a layout from before it or the reverse.
+    pub fn take_pictures(&self) -> Vec<(u64, be_wasm_sandbox_host::SurfaceBitmap)> {
+        std::mem::take(&mut self.shared.core.borrow_mut().pictures)
     }
 
     /// Whether the app the root spawned as the instance `instance` runs and still holds its
-    /// surface `surface`, which a canvas was handed for (`show_app_surface`): it has not let go
+    /// surface `surface`, which the page shows (`show_app_surface`): it has not let go
     /// of it since, as natively the sandbox keeps what it presented there until it does.
     pub fn holds_app_surface(&self, instance: u64, surface: u32) -> bool {
         self.shared.core.borrow().sandbox.holds(instance, surface)
