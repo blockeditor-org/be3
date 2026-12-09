@@ -620,8 +620,8 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn running(&self) -> Vec<String> {
         crate::child_status::running(
             self.opened
-                .values()
-                .map(|opened| (&*opened.app, opened.block)),
+                .iter()
+                .map(|((instance, _), opened)| (*instance, &*opened.app, opened.block)),
         )
     }
 
