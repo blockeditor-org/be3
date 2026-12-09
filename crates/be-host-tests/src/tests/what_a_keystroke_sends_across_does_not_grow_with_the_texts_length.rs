@@ -30,6 +30,9 @@ fn method_name(method: Option<be_wasm_ops::MethodId>) -> String {
 /// The bytes each guest sent for each of `KEYS` typed into the text with the keyboard, once
 /// each settled, by the guest and the method of the call each frame started or answered.
 fn sent_per_key(host: &mut HostTest) -> BTreeMap<(String, String), u64> {
+    // A key first, so what the text's first edit since it changed whole sends once (its
+    // accessibility tree laid out anew) is not counted as each key's.
+    host.type_text(" ");
     host.run(&["settle"]);
     let before = host.sent();
     for key in KEYS.chars() {
@@ -51,12 +54,15 @@ fn sent_per_key(host: &mut HostTest) -> BTreeMap<(String, String), u64> {
 /// and the block stack to the host, not the text: the bytes each sends for a key into a short
 /// text and into one of about a megabyte. The type module's save seals and sends the parts
 /// that changed (`BlockContent::saved`), and its search text answers only theirs
-/// (`TextBlock::search_text_in`), about one each in the long text.
+/// (`TextBlock::search_text_in`), about one each in the long text; its editor's frames
+/// describe what changed of its accessibility tree, the text's value as its edit
+/// (`be_sdk_api::SentTree`).
 #[test]
 fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
     const TEXT: &str = "be3.text";
     const PUBLISH: &str = "be3:block-type/host#publish";
     const SEARCH_TEXT: &str = "be3:block-type/replicas#search_text";
+    const LAID_OUT: &str = "be3:app/host#laid_out";
     /// The most a part of a text's stored form holds (be-block-model's `parts::MAX`).
     const PART: u64 = 64 * 1024;
     let mut host = HostTest::start(Options::default());
@@ -84,8 +90,13 @@ fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
         report(&long)
     );
     // What a key sends of the text's saves and search text: its part, not the text, so at
-    // most a part or two more into the long text than into the short one.
-    for method in [PUBLISH, SEARCH_TEXT] {
+    // most a part or two more into the long text than into the short one; and of its frames'
+    // layout and accessibility tree, what it changed (`SentTree`), not the text the tree holds.
+    for (method, more) in [
+        (PUBLISH, 2 * PART),
+        (SEARCH_TEXT, 2 * PART),
+        (LAID_OUT, 4 * 1024),
+    ] {
         let sent = |per_key: &BTreeMap<(String, String), u64>| {
             per_key
                 .get(&(TEXT.to_owned(), method.to_owned()))
@@ -94,7 +105,7 @@ fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
         };
         let (short, long) = (sent(&short), sent(&long));
         assert!(
-            long < short + 2 * PART,
+            long < short + more,
             "a key sends {long} bytes of {method} into a text of a megabyte, {short} into a short one"
         );
     }

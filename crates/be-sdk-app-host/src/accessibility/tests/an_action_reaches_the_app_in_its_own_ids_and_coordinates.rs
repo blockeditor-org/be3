@@ -6,15 +6,18 @@ use super::*;
 fn an_action_reaches_the_app_in_its_own_ids_and_coordinates() {
     let mut graft = Graft::new(7);
     graft
-        .update(update(
-            vec![
-                (100, parent(Role::Window, &[101, 102])),
-                (101, labelled(Role::TextInput, "Note")),
-                (102, labelled(Role::ScrollView, "List")),
-            ],
-            Some(100),
-            101,
-        ))
+        .update(
+            update(
+                vec![
+                    (100, parent(Role::Window, &[101, 102])),
+                    (101, labelled(Role::TextInput, "Note")),
+                    (102, labelled(Role::ScrollView, "List")),
+                ],
+                Some(100),
+                101,
+            ),
+            &[],
+        )
         .expect("the update is a tree");
     let grafted = graft.grafted(
         Placing {

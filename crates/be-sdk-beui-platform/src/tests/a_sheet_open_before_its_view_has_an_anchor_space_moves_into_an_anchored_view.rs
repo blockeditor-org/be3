@@ -13,18 +13,25 @@ struct Tree {
 
 impl Tree {
     fn follow(&mut self, frame: &Frame) {
-        let Some(update) = frame
-            .description
-            .as_ref()
-            .and_then(|description| description.tree.as_ref())
-        else {
+        let Some((update, kept)) = frame.description.as_ref().and_then(|description| {
+            description
+                .tree
+                .as_ref()
+                .map(|tree| (tree, description.kept.as_slice()))
+        }) else {
             return;
         };
         if let Some(tree) = &update.tree {
             self.root = Some(tree.root);
         }
         for (id, node) in &update.nodes {
-            self.nodes.insert(*id, node.clone());
+            let mut node = node.clone();
+            // What it leaves out of a node it sent before, as a host's graft puts it back.
+            if let Some(kept) = kept.iter().find(|kept| kept.node == id.0) {
+                let held = &self.nodes[id];
+                assert!(kept.restore(held, &mut node), "what it kept fits");
+            }
+            self.nodes.insert(*id, node);
         }
     }
 

@@ -13,30 +13,36 @@ fn a_node_sent_unchanged_still_claims_its_children() {
     // a graft that skipped 2 left a loop of, 3 and 4 each other's, sent whole on a resend.
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, named("one", &[2, 4])),
-                (2, named("two", &[3])),
-                (3, named("three", &[])),
-                (4, named("four", &[])),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, named("one", &[2, 4])),
+                    (2, named("two", &[3])),
+                    (3, named("three", &[])),
+                    (4, named("four", &[])),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("a tree");
     graft
-        .update(update(vec![(4, named("four", &[3]))], None, 1))
+        .update(update(vec![(4, named("four", &[3]))], None, 1), &[])
         .expect("3 moves under 4");
     graft
-        .update(update(
-            vec![
-                (2, named("two", &[3])),
-                (3, named("three", &[4])),
-                (1, named("one", &[2])),
-            ],
-            None,
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (2, named("two", &[3])),
+                    (3, named("three", &[4])),
+                    (1, named("one", &[2])),
+                ],
+                None,
+                1,
+            ),
+            &[],
+        )
         .expect("3 back under 2, which is sent unchanged, and 4 under 3");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);

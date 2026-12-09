@@ -4,17 +4,20 @@ use super::*;
 fn held() -> Graft {
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::List, &[2, 3])),
-                (2, parent(Role::ListItem, &[4])),
-                (3, parent(Role::ListItem, &[5])),
-                (4, labelled(Role::Label, "Milk")),
-                (5, labelled(Role::Label, "Eggs")),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::List, &[2, 3])),
+                    (2, parent(Role::ListItem, &[4])),
+                    (3, parent(Role::ListItem, &[5])),
+                    (4, labelled(Role::Label, "Milk")),
+                    (5, labelled(Role::Label, "Eggs")),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("the first update is a tree");
     graft
 }
@@ -126,7 +129,7 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
             true => Graft::new(6),
             false => held(),
         };
-        assert_eq!(graft.update(bad), Err(why), "{case} is refused");
+        assert_eq!(graft.update(bad, &[]), Err(why), "{case} is refused");
         if !first {
             let mut consumer = Consumer::new();
             let tree = consumer.take(&mut graft);
@@ -139,14 +142,17 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
     // rather than refused, for now (plans/backlog.md, §51): what is sent is a tree still.
     let mut graft = held();
     graft
-        .update(update(
-            vec![
-                (2, parent(Role::ListItem, &[4, 9])),
-                (8, labelled(Role::Label, "Loose")),
-            ],
-            None,
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (2, parent(Role::ListItem, &[4, 9])),
+                    (8, labelled(Role::Label, "Loose")),
+                ],
+                None,
+                1,
+            ),
+            &[],
+        )
         .expect("a dangling child and a loose node are left out");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
@@ -161,7 +167,10 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
     // lists it, is the new parent's alone, as AccessKit takes it.
     let mut graft = held();
     graft
-        .update(update(vec![(2, parent(Role::ListItem, &[4, 5]))], None, 1))
+        .update(
+            update(vec![(2, parent(Role::ListItem, &[4, 5]))], None, 1),
+            &[],
+        )
         .expect("a child taken from a parent the update leaves is a tree");
     let grafted = graft.grafted(placing(Some("List"), Vec2::ZERO), true, true);
     let (eggs, _) = sent(&grafted, "Eggs").expect("the child is sent");
@@ -177,17 +186,20 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
     // a tree.
     let mut graft = held();
     graft
-        .update(update(
-            vec![
-                (2, parent(Role::ListItem, &[4, 5])),
-                (3, parent(Role::ListItem, &[])),
-            ],
-            None,
-            5,
-        ))
+        .update(
+            update(
+                vec![
+                    (2, parent(Role::ListItem, &[4, 5])),
+                    (3, parent(Role::ListItem, &[])),
+                ],
+                None,
+                5,
+            ),
+            &[],
+        )
         .expect("a move within one update is a tree");
     graft
-        .update(update(vec![(1, parent(Role::List, &[2]))], None, 4))
+        .update(update(vec![(1, parent(Role::List, &[2]))], None, 4), &[])
         .expect("an update that cuts a node off is a tree");
     let grafted = graft.grafted(placing(Some("List"), Vec2::ZERO), true, true);
     assert_eq!(

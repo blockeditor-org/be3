@@ -278,9 +278,13 @@ Each step lands on its own.
    megabyte, each key settled and so sealed: the text's type module's `publish` sends 0.4 and
    18.7 KB (one changed part, `BlockContent::saved`) and its `search-text` 45 bytes and 22.5 KB
    (a document per part and per seam, `TextBlock::search_text_in`), which the test asserts stay within a
-   part or two of each other; the text editor's `laid_out` sends 3.9 and 37.9 KB (its
-   accessibility description whole each frame while drive asks it to describe), the root's
-   `frame` answers 6.8 and 47.5 KB (relaying it), and the stack's `forwarded` 7.3 KB in both. Done when: that test asserts none grows with the
+   part or two of each other; the text editor's `laid_out` 2.1 and 3.2 KB (its accessibility
+   tree as what changed, the text area's value as its edit, `SentTree`), which it asserts too;
+   the root (counted under `root`, `sent_inline`) answers `frame` with 6.4 and 13.4 KB: about
+   1.7 KB a frame in both (its layer list and input method area whole every frame, and its
+   tree's changes), but settling a key into the long text takes about twice the frames, so its
+   layers and input method area are to be sent only when they change. The stack's `forwarded`
+   is 7.3 KB in both. Done when: that test asserts none grows with the
    block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
