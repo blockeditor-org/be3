@@ -270,14 +270,24 @@ struct Core<G> {
         std::collections::BTreeMap<u64, Reply<Result<Vec<u8>, String>, be_wasm_ops::wire::Schema>>,
     /// The switches of the device's notifications the root asked for that the host has not
     /// taken yet, each by the id it answers it by (which counts on from `next_file`) and on.
-    push_asks: Vec<(u64, bool)>,
+    push_device_asks: Vec<(u64, bool)>,
     /// The root's `host.set-push-device` calls the host has yet to answer, by their id.
-    push_replies:
+    push_device_replies:
         std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
     lifecycle: Vec<be_wasm_root_api::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
     lifecycle_watcher: Option<Reply<Vec<be_wasm_root_api::Lifecycle>, be_wasm_ops::wire::Schema>>,
+    /// What the host's platform asked of the block stack for its pushes that the root has not
+    /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
+    push_asks: Vec<be_wasm_root_api::PushAsk>,
+    next_push: u64,
+    /// The root's `host.push-asks` call waiting for one, while none is queued.
+    push_asks_watcher: Option<Reply<Vec<be_wasm_root_api::PushAsk>, be_wasm_ops::wire::Schema>>,
+    /// How the root answered them (`host.answer-push`), until the host takes them.
+    push_answers: Vec<(u64, be_wasm_root_api::PushAnswer)>,
+    /// What the root told the host to do of its pushes (`host.sync-push`), until it takes it.
+    push_syncs: Vec<be_wasm_root_api::PushSync>,
     /// What the root asked to make a secret (`host.make-secret`), by the id the host answers it
     /// by, until the host takes it.
     secret_requests: Vec<(u64, be_wasm_root_api::SecretCommand)>,
@@ -630,10 +640,15 @@ impl<G: Inline> Core<G> {
             next_file: 0,
             data_reads: Vec::new(),
             data_replies: std::collections::BTreeMap::new(),
-            push_asks: Vec::new(),
-            push_replies: std::collections::BTreeMap::new(),
+            push_device_asks: Vec::new(),
+            push_device_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
+            push_asks: Vec::new(),
+            next_push: 0,
+            push_asks_watcher: None,
+            push_answers: Vec::new(),
+            push_syncs: Vec::new(),
             secret_requests: Vec::new(),
             secret_replies: Vec::new(),
             next_secret: 1,
@@ -1160,13 +1175,13 @@ impl<G: Inline> Core<G> {
 
     /// The switches of the device's notifications the root asked for since the last call, by
     /// the id each is answered by, oldest first.
-    fn take_push_asks(&mut self) -> Vec<(u64, bool)> {
-        std::mem::take(&mut self.push_asks)
+    fn take_push_device_asks(&mut self) -> Vec<(u64, bool)> {
+        std::mem::take(&mut self.push_device_asks)
     }
 
     /// Answers the switch `id` with how the host did it. Whether the root still waited for it.
-    fn answer_push_ask(&mut self, id: u64, set: Result<(), String>) -> bool {
-        let Some(reply) = self.push_replies.remove(&id) else {
+    fn answer_push_device(&mut self, id: u64, set: Result<(), String>) -> bool {
+        let Some(reply) = self.push_device_replies.remove(&id) else {
             return false;
         };
         reply.send(&mut self.connection, &set);
@@ -1176,6 +1191,25 @@ impl<G: Inline> Core<G> {
     /// Hands the root what happened to the app (`host.lifecycle`), after what it has not heard
     /// yet: one the same as the last it has not heard is told once. Answers whether a root's
     /// call waited for it.
+    fn ask_push(&mut self, ask: be_wasm_root_api::PushAskKind) -> (u64, bool) {
+        self.next_push += 1;
+        let id = self.next_push;
+        self.push_asks.push(be_wasm_root_api::PushAsk { id, ask });
+        let Some(reply) = self.push_asks_watcher.take() else {
+            return (id, false);
+        };
+        reply.send(&mut self.connection, &std::mem::take(&mut self.push_asks));
+        (id, true)
+    }
+
+    fn take_push_answers(&mut self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+        std::mem::take(&mut self.push_answers)
+    }
+
+    fn take_push_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
+        std::mem::take(&mut self.push_syncs)
+    }
+
     fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) -> bool {
         queue_lifecycle(&mut self.lifecycle, change);
         let Some(reply) = self.lifecycle_watcher.take() else {
@@ -2038,14 +2072,27 @@ impl<G: Inline> Core<G> {
                 Some(_) => {
                     self.next_file += 1;
                     let id = self.next_file;
-                    self.push_asks.push((id, on));
-                    self.push_replies.insert(id, reply);
+                    self.push_device_asks.push((id, on));
+                    self.push_device_replies.insert(id, reply);
                 }
                 None => reply.send(
                     &mut self.connection,
                     &Err(format!("the host runs no app in the instance {instance}")),
                 ),
             },
+            // One call waits at a time, as `lifecycle`.
+            host::embed::Call::PushAsks { reply } => match self.push_asks.is_empty() {
+                true => self.push_asks_watcher = Some(reply),
+                false => reply.send(&mut self.connection, &std::mem::take(&mut self.push_asks)),
+            },
+            host::embed::Call::AnswerPush { id, answer, reply } => {
+                self.push_answers.push((id, answer));
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::SyncPush { sync, reply } => {
+                self.push_syncs.push(sync);
+                reply.send(&mut self.connection, &());
+            }
             // One call waits at a time, as `settings-writes`.
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),

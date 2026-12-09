@@ -201,6 +201,8 @@ impl Root {
         self.reports_catalog.set(true);
         // The host's writes go to whichever instance the root reaches, for its life.
         be_sdk_root::stack::relay_lifecycle();
+        be_sdk_root::stack::relay_push();
+        be_sdk_root::stack::relay_push_sync();
         be_sdk_root::stack::relay_settings_writes(settings_refused);
         be_wasm_ops::guest::spawn(async move {
             stack

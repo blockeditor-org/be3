@@ -30,6 +30,8 @@ pub mod host {
     use be_wasm_stack_api::types::OpenedEditor;
     use be_wasm_stack_api::types::OpenedIn;
     use be_wasm_stack_api::types::PictureSize;
+    use be_wasm_stack_api::types::PushEndpoint;
+    use be_wasm_stack_api::types::ReceivedPush;
     use be_wasm_stack_api::types::RelayedFrames;
     use be_wasm_stack_api::types::SavingState;
     use be_wasm_stack_api::types::SecretCommand;
@@ -38,6 +40,7 @@ pub mod host {
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
     use be_wasm_stack_api::types::ShownNotices;
+    use be_wasm_stack_api::types::ShownNotification;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
     use be_wasm_stack_api::types::WindowState;
@@ -338,6 +341,55 @@ pub mod host {
         Kept(KeptThumbnail),
     }
 
+    /// What the host's platform asks of the block stack for this device's pushes
+    /// (`push-asks`), by the id the root answers it by (`answer-push`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PushAsk {
+        pub id: u64,
+        pub ask: PushAskKind,
+    }
+
+    /// What a `PushAsk` asks: each the stack's call of the same name (`be3:stack`), answered as
+    /// it answers.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PushAskKind {
+        /// The server's key a subscription is made with (`push-key`): `PushAnswer::Key`.
+        Key,
+        /// Registers the endpoint the browser subscribed (`register-push`): `PushAnswer::Done`.
+        Register(PushEndpoint),
+        /// Forgets the endpoint at this address (`unregister-push`): `PushAnswer::Done`.
+        Unregister(String),
+        /// The address a distributor gave this device, or none once it took it back
+        /// (`set-push-address`): `PushAnswer::Done`.
+        Address(Option<String>),
+        /// Opens a push this device received (`open-push`): `PushAnswer::Shown`.
+        Open(ReceivedPush),
+    }
+
+    /// How the stack answered a `PushAsk` (`answer-push`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PushAnswer {
+        Key(Result<Vec<u8>, String>),
+        Done(Result<(), String>),
+        Shown(Option<ShownNotification>),
+    }
+
+    /// When the host's platform should do something of its pushes, as the root tells it
+    /// (`sync-push`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PushSync {
+        /// The stack the root reaches opened an organization, or connected: the platform
+        /// registers its subscription again, while pushes are on.
+        Again,
+        /// No account is signed in on this device any more: the platform drops its
+        /// subscription.
+        NoAccounts,
+    }
+
     /// The host's writes to a kind of its settings, in order (`settings-writes`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -553,6 +605,17 @@ pub mod host {
         /// `lifecycle`), as the host tells its own stack.
         #[standing]
         async fn lifecycle() -> Vec<Lifecycle>;
+        /// What the host's platform asked of the block stack for this device's pushes since
+        /// this was last answered (the web page's subscription, Android's distributor, a push
+        /// received), oldest first, once there are some: the root asks each of the stack's
+        /// instance it reaches and answers it (`answer-push`), or answers that it reaches none.
+        #[standing]
+        async fn push_asks() -> Vec<PushAsk>;
+        /// Answers the push ask `id` with how the stack answered it. It answers at once.
+        async fn answer_push(id: u64, answer: PushAnswer);
+        /// Tells the host when its platform should do something of its pushes (`PushSync`), as
+        /// the stack the root reaches changes. It answers at once.
+        async fn sync_push(sync: PushSync);
         /// Names the root's instance its session's editor runs in (none while none does), which
         /// alone hears and makes the shell's published watches and calls: the host takes it only
         /// for an instance of an app declaring an editor a session opens in, and every other
@@ -1074,6 +1137,7 @@ pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
     KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,
-    ProgramEditors, ProgramWindow, ProgramWindows, StatisticRow, ThumbnailAnswer, ViewRect,
+    ProgramEditors, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
+    StatisticRow, ThumbnailAnswer, ViewRect,
 };
 pub use stack_state::StackInStep;

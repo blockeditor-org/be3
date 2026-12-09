@@ -1038,6 +1038,118 @@ pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
     });
 }
 
+/// Relays what the host's platform asks of the block stack for this device's pushes
+/// (`host.push-asks`: the web page's subscription, Android's distributor, a push received) for
+/// the root's life, each to the stack's instance the root reaches when it comes, answering the
+/// host as the instance answers (`host.answer-push`); one that comes while the root reaches none
+/// is answered that it does not, which the platform asks again on the next `sync-push`. Called
+/// once, at start.
+pub fn relay_push() {
+    be_wasm_ops::guest::spawn(async move {
+        while let Ok(asks) = host::push_asks().await {
+            for ask in asks {
+                let reached = reach();
+                be_wasm_ops::guest::spawn(async move {
+                    let answer = push(&reached, ask.ask).await;
+                    // A host that stopped hears nothing more.
+                    let _ = host::answer_push(ask.id, answer).await;
+                });
+            }
+        }
+    });
+}
+
+/// Tells the host when its platform should do something of its pushes (`host.sync-push`), for
+/// the root's life, as the stack's instance it reaches says: register its subscription again
+/// once the instance connects (it opened an organization, or came back online), and drop it
+/// once the instance keeps no account. Called once, at start.
+pub fn relay_push_sync() {
+    use be_wasm_root_api::PushSync;
+    let tell = |sync: PushSync| {
+        be_wasm_ops::guest::spawn(async move {
+            let _ = host::sync_push(sync).await;
+        });
+    };
+    let mut connected = false;
+    follow(
+        |reach, seen| match reach {
+            Reach::Instance(stack) => {
+                Some(stack.ask(|connection| stack::in_step(connection, seen)))
+            }
+            Reach::Host => None,
+        },
+        |in_step| in_step.generation,
+        move |heard| match heard {
+            Heard::Reached(_) => connected = false,
+            Heard::Said(in_step) => {
+                if in_step.connected && !connected {
+                    tell(PushSync::Again);
+                }
+                connected = in_step.connected;
+            }
+            Heard::Failed(_) => {}
+        },
+    );
+    let mut accounts = None;
+    follow(
+        |reach, seen| match reach {
+            Reach::Instance(_) => Some(reach.core(seen)),
+            Reach::Host => None,
+        },
+        |core| core.generation,
+        move |heard| match heard {
+            Heard::Reached(_) => accounts = None,
+            Heard::Said(core) => {
+                let keeps = !core.accounts.is_empty();
+                if accounts == Some(true) && !keeps {
+                    tell(PushSync::NoAccounts);
+                }
+                accounts = Some(keeps);
+            }
+            Heard::Failed(_) => {}
+        },
+    );
+}
+
+/// How the stack `reach` answers a push ask of the host's.
+async fn push(reach: &Reach, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root_api::PushAnswer {
+    use be_wasm_root_api::{PushAnswer, PushAskKind};
+    const NONE: &str = "the root reaches no block stack's instance yet";
+    let Reach::Instance(stack) = reach else {
+        return match ask {
+            PushAskKind::Key => PushAnswer::Key(Err(NONE.to_owned())),
+            PushAskKind::Open(_) => PushAnswer::Shown(None),
+            _ => PushAnswer::Done(Err(NONE.to_owned())),
+        };
+    };
+    let flat = |answer: Result<Result<(), String>, String>| answer.and_then(|done| done);
+    match ask {
+        PushAskKind::Key => PushAnswer::Key(stack.ask(stack::push_key).await.and_then(|key| key)),
+        PushAskKind::Register(endpoint) => PushAnswer::Done(flat(
+            stack
+                .ask(|connection| stack::register_push(connection, endpoint))
+                .await,
+        )),
+        PushAskKind::Unregister(address) => PushAnswer::Done(flat(
+            stack
+                .ask(|connection| stack::unregister_push(connection, address))
+                .await,
+        )),
+        PushAskKind::Address(address) => PushAnswer::Done(flat(
+            stack
+                .ask(|connection| stack::set_push_address(connection, address))
+                .await,
+        )),
+        PushAskKind::Open(push) => PushAnswer::Shown(
+            stack
+                .ask(|connection| stack::open_push(connection, push))
+                .await
+                .ok()
+                .flatten(),
+        ),
+    }
+}
+
 /// Relays what happened to the app (`host.lifecycle`: backgrounded, back in the foreground, a
 /// hurried frame) for the root's life, each to the stack the root reaches when it comes
 /// (`lifecycle`), as the host tells its own. Called once, at start.
