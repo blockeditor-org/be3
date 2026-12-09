@@ -348,8 +348,6 @@ Each step lands on its own.
 17. **Children under the root.** In three parts, each an agent session of its own.
 
    17a. **Placing children, and input to them.** be-sdk-root's `children.rs`:
-   - An editor's keyboard ask is acted on even while a popover or keyboard-taking layer of the
-     editor's is open, since they are inside its screen and the root sees none.
    - A layer's rotation is not in its accessibility graft's placing, which only translates and
      scales; the hole a turned child takes presses from is its place's upright bounds; an occluder
      over a child placed above its placer hides it from presses but not from sight.

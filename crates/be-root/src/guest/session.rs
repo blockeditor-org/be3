@@ -561,7 +561,11 @@ impl Root {
         let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
         let moved = self
             .with_session(|hosted, children| {
-                children.keyboard(Some(&hosted.app), focused, &|layer| drawn.contains(&layer))
+                children.keyboard(
+                    &|editor| hosted.app.traps_keyboard(editor),
+                    focused,
+                    &|layer| drawn.contains(&layer),
+                )
             })
             .flatten();
         match moved {
