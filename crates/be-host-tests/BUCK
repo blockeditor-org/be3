@@ -56,6 +56,7 @@ APPS = {
     "a_joined_blocks_tabs_carry_its_menu": ["example-beui-gallery"],
     "a_joined_demos_tab_bodies_are_in_the_accessibility_tree": ["example-beui-gallery"],
     "a_keystroke_into_a_text_settles_in_two_frames_under_every_seed": ["text"],
+    "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones": ["image", "infinite-canvas"],
     "a_local_accounts_block_menus_offer_no_share": ["text"],
     "a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed": ["text"],
     "a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on": ["text"],

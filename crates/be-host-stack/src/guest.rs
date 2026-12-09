@@ -80,6 +80,12 @@ pub(super) fn spawn_local(task: impl Future<Output = ()> + 'static) {
     be_wasm_ops::guest::spawn(super::seen::scope::scoped(task));
 }
 
+/// Lets the guest's step end and goes on in its next, which it asks its host for: so work that
+/// would hold one step for as long as it takes (resealing a large part) runs a piece a step.
+pub(super) async fn next_step() {
+    be_wasm_ops::guest::next_step().await;
+}
+
 /// Nothing runs first in a guest: it keeps its files itself.
 pub(super) fn first() {}
 

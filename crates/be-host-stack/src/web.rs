@@ -328,6 +328,20 @@ pub(super) fn spawn_local(task: impl Future<Output = ()> + 'static) {
     wasm_bindgen_futures::spawn_local(task);
 }
 
+/// Lets the executor run its other tasks before going on: what a guest does a step at a time
+/// (`guest::next_step`) needs no more on its own thread.
+pub(super) async fn next_step() {
+    let mut yielded = false;
+    std::future::poll_fn(|context| match std::mem::replace(&mut yielded, true) {
+        true => std::task::Poll::Ready(()),
+        false => {
+            context.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+}
+
 thread_local! {
     static FIRST: std::cell::RefCell<Vec<Box<dyn FnMut()>>> =
         const { std::cell::RefCell::new(Vec::new()) };

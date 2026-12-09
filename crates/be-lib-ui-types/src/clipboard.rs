@@ -24,6 +24,8 @@ pub mod formats {
     pub const PNG: &str = "image/png";
     /// Files, as `super::Files`.
     pub const FILES: &str = "be3/files";
+    /// Files dropped from outside and stored, as `super::StoredFiles`.
+    pub const STORED_FILES: &str = "be3/stored-files";
     pub const TEXT_FRAGMENT: &str = "be3/text-fragment";
     pub const BLOCKS: &str = "be3/blocks";
     pub const CANVAS_ITEMS: &str = "be3/canvas-items";
@@ -392,6 +394,28 @@ pub struct Files {
 
 impl ClipFormat for Files {
     const FORMAT: &'static str = formats::FILES;
+}
+
+/// One file in `be3/stored-files`: a file dropped on an editor from outside its host's window,
+/// which the host stored, `size` bytes, as a part of the block the editor edits (`stored`,
+/// be-block-store's `PartRef` in be-wasm-ops' encoding). The editor makes a block of it by that
+/// part (`Blob::stored`), which leaves its bytes where they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredFile {
+    pub name: String,
+    pub size: u64,
+    pub stored: Vec<u8>,
+}
+
+/// `be3/stored-files`: files dropped on an editor from outside its host's window, each stored
+/// as it was dropped.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredFiles {
+    pub files: Vec<StoredFile>,
+}
+
+impl ClipFormat for StoredFiles {
+    const FORMAT: &'static str = formats::STORED_FILES;
 }
 
 #[cfg(test)]

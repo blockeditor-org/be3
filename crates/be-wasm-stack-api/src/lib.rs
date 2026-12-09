@@ -1705,6 +1705,19 @@ pub mod stack {
             height: u32,
             picture: Vec<u8>,
         ) -> Result<(), String>;
+        /// Writes the next chunk of a file dropped on an editor of `block` into a part of the
+        /// block, sealed under the block's key, as the root reads it from the host
+        /// (`host.read-dropped`): `writer` is the root's number for the file, its first chunk
+        /// starts the part and its `last` finishes it. Answered once the chunk is sealed, the
+        /// last with the part (be-block-store's `PartRef` in be-wasm-ops' encoding), which the
+        /// block's open replica holds until a commit of the block names it or the replica goes:
+        /// a child the editor makes of it reuses it. Refused for a block no editor has open.
+        async fn store_dropped(
+            block: BlockId,
+            writer: u64,
+            chunk: Vec<u8>,
+            last: bool,
+        ) -> Result<Option<Vec<u8>>, String>;
         /// Opens `block` as the editor `opener` names asked to (its `open-block` action), or as
         /// the session's editor would for none: the nearest editor placing it that shows blocks
         /// shows it, as the stack routes an editor's own.

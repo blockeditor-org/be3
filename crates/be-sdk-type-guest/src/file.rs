@@ -24,7 +24,9 @@ pub trait BlobFile: BlobKind {
     /// The media types a file picker offers for it (`image/*`).
     const MIME_TYPES: &'static [&'static str];
 
-    fn header(name: &str, bytes: &[u8]) -> Self::Header;
+    /// The header of a file named `name`, which a kind makes from the name alone, so a file
+    /// whose bytes stay in the store (`from_stored`) has the same header as one read whole.
+    fn header(name: &str) -> Self::Header;
 
     /// The content of a file named `name`, its header as `header` makes it: how every importer
     /// (a file picker, "Import a file…", `FileForm::from_file`) makes one.
@@ -32,7 +34,17 @@ pub trait BlobFile: BlobKind {
     where
         Self: Sized,
     {
-        Blob::new(Self::header(name.as_ref(), &bytes), bytes)
+        Blob::new(Self::header(name.as_ref()), bytes)
+    }
+
+    /// The content of a file named `name` the host stored as `part`, a file dropped on an editor
+    /// (be-sdk's `DroppedFile`): its header as `header` makes it, its bytes left in the store
+    /// (`Blob::stored`), so a block made of it reuses the part.
+    fn from_stored(name: impl AsRef<str>, part: be_block_store::PartRef) -> Blob<Self>
+    where
+        Self: Sized,
+    {
+        Blob::stored(Self::header(name.as_ref()), part)
     }
 
     fn media_type(header: &Self::Header) -> String;

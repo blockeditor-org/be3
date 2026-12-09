@@ -334,6 +334,15 @@ pub struct RootShell {
     /// The reads of staged data the root asked for its stack's instance's editors, once read,
     /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
     data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
+    /// The files dropped on the window, by the id the root names each by, until it lets it go
+    /// (`host.let-go-dropped`): where it is, or what it holds where the platform handed that
+    /// over (a browser).
+    dropped: std::collections::HashMap<u64, beui::DroppedFile>,
+    /// The id the last file dropped on the window was given.
+    last_dropped: u64,
+    /// The reads of dropped files the root asked for, once read off the frame's thread, each
+    /// with the root it was asked for and its id (`relay_dropped_reads`).
+    dropped_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
     /// The switches of the device's notifications the root asked for, once the platform did
     /// them, each with the root it was asked for and its id (`relay_push_device`).
     push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
@@ -514,6 +523,9 @@ impl RootShell {
             session_shows: false,
             file_dialogs: Default::default(),
             data_read: Default::default(),
+            dropped: std::collections::HashMap::new(),
+            last_dropped: 0,
+            dropped_read: Default::default(),
             push_set: Default::default(),
             #[cfg(target_os = "android")]
             splash_gone: false,
@@ -608,6 +620,43 @@ impl RootShell {
                     .push((started, ask.id, read));
                 be_host_base::host::wake();
             });
+        }
+    }
+
+    /// Reads the ranges of dropped files the root asked for (`host.read-dropped`) off the frame's
+    /// thread and answers the root that asked once read, and forgets those it let go of.
+    fn relay_dropped_reads(&mut self) {
+        let Some(root) = self.root.as_mut() else {
+            return;
+        };
+        for file in root.take_dropped_let_go() {
+            self.dropped.remove(&file);
+        }
+        let started = self.roots_started;
+        let read = std::mem::take(
+            &mut *self
+                .dropped_read
+                .lock()
+                .unwrap_or_else(|held| held.into_inner()),
+        );
+        for (asked_of, id, read) in read {
+            if asked_of == started {
+                root.answer_dropped_read(id, read);
+            }
+        }
+        for ask in root.take_dropped_reads() {
+            let dropped_read = std::sync::Arc::clone(&self.dropped_read);
+            let deliver = move |read| {
+                dropped_read
+                    .lock()
+                    .unwrap_or_else(|held| held.into_inner())
+                    .push((started, ask.id, read));
+                be_host_base::host::wake();
+            };
+            match self.dropped.get(&ask.file) {
+                Some(file) => read_dropped(file.clone(), ask.offset, ask.length, deliver),
+                None => deliver(Err("the dropped file was let go of".to_owned())),
+            }
         }
     }
 
@@ -1429,6 +1478,7 @@ impl beui::native::Program for RootShell {
         self.relay_published();
         self.relay_file_dialogs();
         self.relay_data_reads();
+        self.relay_dropped_reads();
         self.relay_push_device();
         self.core.frame();
         // What the platform told of the device, to the stack the root reaches.
@@ -1464,10 +1514,14 @@ impl beui::native::Program for RootShell {
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
         self.frame(context, time, rect);
-        // The file dialogs the root asked for in its frame open with this host frame, whose end
-        // opens them (`be_host_base::host::finish`): left for the next, nothing would say that
-        // one is owed, so a settle would answer before the dialog opened.
+        // What the root asked of its host in its frame starts with this host frame: the file
+        // dialogs open as its end opens them (`be_host_base::host::finish`), and the reads start
+        // off its thread, each waking the host once read. Left for the next, nothing would say
+        // that one is owed: a settle would answer before the dialog opened, and a dropped file's
+        // reads would wait a chunk at a time for whatever frame came next.
         self.relay_file_dialogs();
+        self.relay_data_reads();
+        self.relay_dropped_reads();
         self.document.show(context, rect);
         if self.core.desktop {
             Host::after(context, &mut self.document);
@@ -1537,9 +1591,9 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root takes files dragged over the window from outside it too, which it carries to
-    /// the view under the pointer: dropped, each with what it holds, read here on the frame's
-    /// thread (as be-host's own views read them, be-host-runtime's `file_drop`); those dropped
-    /// together reach it together.
+    /// the view under the pointer: dropped, each by an id the root reads it by off the frame's
+    /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
+    /// dropped together reach it together.
     fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
         use be_wasm_root_api::input::{DroppedFile, FileDrag};
         let drag = match drag {
@@ -1548,11 +1602,17 @@ impl beui::native::Program for RootShell {
             // One that cannot be read (a folder, or one it may not read) is left out, but the
             // drop is handed on all the same, so the root ends the drag.
             beui::FileDrag::Dropped(file) => {
-                let dropped =
-                    be_host_runtime::read_dropped(file.clone()).map(|dropped| DroppedFile {
-                        name: dropped.name,
-                        data: dropped.data,
-                    });
+                let dropped = dropped_size(file).map(|size| {
+                    self.last_dropped += 1;
+                    self.dropped.insert(self.last_dropped, file.clone());
+                    DroppedFile {
+                        id: self.last_dropped,
+                        name: Some(file.name.clone())
+                            .filter(|name| !name.is_empty())
+                            .unwrap_or_else(|| "File".to_owned()),
+                        size,
+                    }
+                });
                 if let Some(Taken::Files(FileDrag::Dropped(held))) = self.input.last_mut() {
                     held.extend(dropped);
                     return true;
@@ -1596,6 +1656,12 @@ impl beui::native::Program for RootShell {
 
     fn opened(&self) -> Option<Vec<String>> {
         be_host_base::platform::opened_pages()
+    }
+
+    /// Read from Linux's `/proc` alone.
+    #[cfg(target_os = "linux")]
+    fn memory(&self) -> Option<Vec<String>> {
+        Some(crate::memory::lines())
     }
 
     /// The topmost of the root's layers under `at` in its last layer list, and each that placed
@@ -1790,4 +1856,77 @@ enum Taken {
     Files(be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree, in the root's ids.
     Act(be_sdk_api::accessibility::ActionRequest),
+}
+
+/// How many bytes a dropped file holds, or none for one that cannot be read (a folder, or one
+/// it may not read).
+fn dropped_size(file: &beui::DroppedFile) -> Option<u64> {
+    match &file.bytes {
+        Some(bytes) => Some(bytes.len() as u64),
+        None => size_at(file.path.as_ref()?),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn size_at(path: &std::path::Path) -> Option<u64> {
+    let metadata = std::fs::metadata(path).ok()?;
+    metadata.is_file().then_some(metadata.len())
+}
+
+/// A browser hands a dropped file's bytes over, and the web's page reads no files
+/// (decisions/the_web_page_never_waits.md).
+#[cfg(target_arch = "wasm32")]
+fn size_at(_path: &std::path::Path) -> Option<u64> {
+    None
+}
+
+/// Reads up to `length` bytes from `offset` of the dropped `file`, off the frame's thread where
+/// it is read from where it is.
+fn read_dropped(
+    file: beui::DroppedFile,
+    offset: u64,
+    length: u32,
+    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
+) {
+    match (&file.bytes, file.path) {
+        (Some(bytes), _) => {
+            let start = usize::try_from(offset)
+                .unwrap_or(usize::MAX)
+                .min(bytes.len());
+            let end = start.saturating_add(length as usize).min(bytes.len());
+            deliver(Ok(bytes[start..end].to_vec()));
+        }
+        (None, Some(path)) => read_at(path, offset, length, deliver),
+        (None, None) => deliver(Err("the dropped file is nowhere to read".to_owned())),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_at(
+    path: std::path::PathBuf,
+    offset: u64,
+    length: u32,
+    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        use std::io::{Read, Seek};
+        let read = (|| {
+            let mut opened = std::fs::File::open(&path)?;
+            opened.seek(std::io::SeekFrom::Start(offset))?;
+            let mut read = Vec::with_capacity(length as usize);
+            opened.take(u64::from(length)).read_to_end(&mut read)?;
+            Ok::<_, std::io::Error>(read)
+        })();
+        deliver(read.map_err(|error| format!("{}: {error}", path.display())));
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_at(
+    _path: std::path::PathBuf,
+    _offset: u64,
+    _length: u32,
+    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
+) {
+    deliver(Err("the web's page reads no files".to_owned()));
 }

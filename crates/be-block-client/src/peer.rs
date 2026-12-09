@@ -4940,6 +4940,31 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.commits.vault().part_writer(key)?)
     }
 
+    /// A writer of `part`'s bytes again, under the key a write of `block`'s content seals with
+    /// (as `write` takes it, offline too), when `part` is sealed under another: a part another
+    /// block's key sealed, which `block`'s write would reseal whole (`Vault::write`), streamed
+    /// through it a piece at a time instead (`read_part`), with the lengths of the pieces to
+    /// read it in, its chunks', so each is opened once. None when it is sealed under it.
+    #[allow(clippy::type_complexity)]
+    pub async fn resealer(
+        &self,
+        block: Uuid,
+        part: be_block_store::PartRef,
+    ) -> Result<Option<(be_block_store::PartWriter<'_, S>, Vec<u32>)>, ClientError> {
+        let key = self.sealing_key_kept(block).await?;
+        let vault = self.commits.vault();
+        self.fetch(&[part.hash()]).await?;
+        if vault.sealed_under(part.hash())? == key {
+            return Ok(None);
+        }
+        let manifest = Manifest {
+            content_type: Uuid::nil(),
+            root: Some(part),
+        };
+        self.fetch_nodes(&manifest).await?;
+        Ok(Some((vault.part_writer(key)?, vault.chunk_lengths(part)?)))
+    }
+
     /// Uploads `part`, which this device wrote (`part_writer`), and has the server hold it for
     /// `block` until a commit that uses it publishes, so an operation can name it by its ref
     /// and every replica save a commit that reuses it (`host.part-writer` in be-sdk-type-api).

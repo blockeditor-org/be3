@@ -21,6 +21,9 @@ pub use be_sdk_type_guest::editor::Projected;
 /// this device but held from peers and the journal until it commits
 /// (decisions/tentative_edits_wait_for_release.md). An editor may hold several at once, each
 /// ending on its own.
+/// How much of a block's stored form an editor reads at a time (`LiveContent::read_range`).
+const READ_PIECE: u64 = 1 << 20;
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ContentGesture(u64);
 
@@ -243,10 +246,35 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     }
 
     /// Reads a range of the block's stored form as its replica holds it, including what it
-    /// has not saved: the future ends once the replica answers. The request is sent at once,
-    /// whether or not the future is awaited. A type that loads only its first part reads the
-    /// rest this way.
+    /// has not saved: the future ends once the replica answers its last piece. A type that
+    /// loads only its first part reads the rest this way. It is read a piece at a time
+    /// (`READ_PIECE`), each asked once the last is answered, so however long the range, no
+    /// message carries more than a piece and no step of the replica, the stack or the root
+    /// that relays them reads, seals or copies more: the first is asked at once, whether or not
+    /// the future is awaited, the rest as it is. A range past the end ends with the content.
     pub fn read_range(
+        &self,
+        offset: u64,
+        length: u64,
+    ) -> impl std::future::Future<Output = Result<Vec<u8>, String>> + use<C> {
+        let first = length.min(READ_PIECE);
+        let piece = self.read_piece(offset, first);
+        let live = self.clone();
+        async move {
+            let mut bytes = piece.await?;
+            let mut asked = first;
+            while asked < length && bytes.len() as u64 == asked {
+                let next = (length - asked).min(READ_PIECE);
+                let piece = live.read_piece(offset + asked, next).await?;
+                bytes.extend_from_slice(&piece);
+                asked += next;
+            }
+            Ok(bytes)
+        }
+    }
+
+    /// One piece of `read_range`, asked at once.
+    fn read_piece(
         &self,
         offset: u64,
         length: u64,
