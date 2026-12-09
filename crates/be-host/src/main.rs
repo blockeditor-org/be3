@@ -184,9 +184,22 @@ async fn run_host(
     }
     if let Some(app) = arguments.root {
         core.under_root = true;
-        if arguments.dev_workspace {
-            core.open_dev_workspace(arguments.dev_server.clone(), dev_token);
-        }
+        // The stack's instance the root spawns opens it, signed in with the token, else
+        // be-host's own stack, which the root reaches then.
+        let dev_workspace = match root::spawns_stack_instance() {
+            true => arguments
+                .dev_workspace
+                .then(|| be_wasm_root_api::DevWorkspace {
+                    server: arguments.dev_server.clone(),
+                    token: dev_token,
+                }),
+            false => {
+                if arguments.dev_workspace {
+                    core.open_dev_workspace(arguments.dev_server.clone(), dev_token);
+                }
+                None
+            }
+        };
         core.login_session_mode = arguments.drm;
         #[cfg(target_os = "linux")]
         if arguments.drm {
@@ -198,7 +211,7 @@ async fn run_host(
         if arguments.desktop {
             core.run_as_desktop();
         }
-        return root::run(app, core, native_options()).await;
+        return root::run(app, core, dev_workspace, native_options()).await;
     }
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]
@@ -346,7 +359,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     };
     if let Some(app) = root {
         core.under_root = true;
-        return root::run(app, core, options).await;
+        return root::run(app, core, None, options).await;
     }
     beui_host_window::run_program(options, Shell::new(core)).await
 }

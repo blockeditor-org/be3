@@ -16,7 +16,7 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let organization = uuid::Uuid::new_v4();
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: Vec::new(),
         build: None,

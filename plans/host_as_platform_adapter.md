@@ -242,10 +242,16 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-4. **The switch, natively.** be-root spawns the stack's instance at start
-   when its host can grant it (natively), calls `reach_instance`, and again for an instance
-   spawned in place of one that stopped; on a host that cannot (the web until step 6) it stays on
-   `Reach::Host`. be-host natively under the root runs a host of the platform's parts alone (its
+4. **The switch, natively.** be-root spawns the stack's instance at start where its host offers
+   `host.stack-start` (natively), calls `reach_instance`, and again for an instance spawned in
+   place of one that stopped; on a host that cannot (the web until step 6) it stays on
+   `Reach::Host`. be-host offers it only under `BE_STACK_INSTANCE` (`root::spawns_stack_instance`)
+   until the instance serves the root's editors as `src/root/serving.rs` does: it opens the
+   session's shell and the files pane, but its `StackEditors` still words no child statuses
+   (`child_status`: availability, previews and their pictures, program windows' statuses),
+   runs no dialogs (`Shown::Dialog`: pickers, rename, share, export), steps no creations
+   (`step_creations`) and serves no thumbnails; port each, run the root's host tests with the
+   variable set, then drop it. be-host natively under the root runs a host of the platform's parts alone (its
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
    services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
    `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,

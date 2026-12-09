@@ -16,7 +16,7 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),

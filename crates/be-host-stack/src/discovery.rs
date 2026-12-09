@@ -32,7 +32,7 @@ pub use web::load;
 #[cfg(target_arch = "wasm32")]
 use web::{fetch, scan};
 
-const INDEX: &str = "apps.json";
+pub(crate) const INDEX: &str = "apps.json";
 
 pub struct Apps {
     manifests: Vec<Arc<AppManifest>>,

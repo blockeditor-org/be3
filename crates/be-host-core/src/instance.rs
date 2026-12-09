@@ -186,6 +186,10 @@ impl Core for InstanceCore {
         self.stack.showing
     }
 
+    fn session_editor(&self, session: Uuid) -> Option<Uuid> {
+        self.stack.root_settings.session_editor(session)
+    }
+
     fn ask_to_leave(&mut self, block: Uuid) {
         // One asked about already is answered first, as be-host's own UI asks.
         if self.stack.leaving.is_none() {
@@ -201,7 +205,11 @@ impl Core for InstanceCore {
         self.stack.dismiss_notice(id);
     }
 
-    fn start(&mut self, dev_workspace: bool, device: be_wasm_stack_api::DeviceClass) {
+    fn start(
+        &mut self,
+        dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+        device: be_wasm_stack_api::DeviceClass,
+    ) {
         self.running = true;
         self.device = match device {
             be_wasm_stack_api::DeviceClass::Desktop => be_block::DeviceClass::Desktop,
@@ -210,8 +218,8 @@ impl Core for InstanceCore {
             be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
         };
         self.stack.resume_organization();
-        if dev_workspace {
-            self.stack.open_dev_workspace(None, None);
+        if let Some(dev) = dev_workspace {
+            self.stack.open_dev_workspace(dev.server, dev.token);
         }
         self.settle();
     }

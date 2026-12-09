@@ -62,6 +62,10 @@ impl be_host_stack::instance::Core for FakeCore {
         None
     }
 
+    fn session_editor(&self, _: Uuid) -> Option<Uuid> {
+        None
+    }
+
     fn ask_to_leave(&mut self, _: Uuid) {}
 
     fn sign_in_pages(&mut self) -> Vec<String> {
@@ -72,7 +76,7 @@ impl be_host_stack::instance::Core for FakeCore {
         be_host_base::notices::dismiss(id);
     }
 
-    fn start(&mut self, _: bool, _: be_wasm_stack_api::DeviceClass) {}
+    fn start(&mut self, _: Option<be_wasm_stack_api::DevWorkspace>, _: be_wasm_stack_api::DeviceClass) {}
 
     fn stop(&mut self) {}
 }

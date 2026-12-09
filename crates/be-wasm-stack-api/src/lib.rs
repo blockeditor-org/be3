@@ -1454,13 +1454,23 @@ pub mod stack {
         EpaperTablet,
     }
 
+    /// The dev workspace a stack opens (be-host's `--dev-workspace`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DevWorkspace {
+        /// The server its account is on: a test's (`--dev-workspace=URL`), else a local
+        /// account named Dev, added if this device keeps none.
+        pub server: Option<String>,
+        /// The token the account at `server` signs in with, which a test's server issues.
+        pub token: Option<String>,
+    }
+
     /// What a stack starts with.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StartConfig {
-        /// Whether the dev workspace opens (be-host's `--dev-workspace`): a local account named
-        /// Dev, added if this device keeps none, opens on its first organization.
-        pub dev_workspace: bool,
+        /// The dev workspace to open, if any: its account opens on its first organization.
+        pub dev_workspace: Option<DevWorkspace>,
         /// The kind of device it runs on.
         pub device: DeviceClass,
         /// The apps staged on this device.
@@ -1735,7 +1745,7 @@ pub mod services {
     }
 }
 
-pub use stack::{DeviceClass, StagedApp, StartConfig};
+pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,

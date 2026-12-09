@@ -36,8 +36,8 @@ cargo_binary()
 
 # The roots every host but Android's stages beside its apps: be-root, which
 # be-host runs natively unless `--own-ui` says otherwise, and the web page
-# runs with `?root=`.
-roots = ["crates/be-root"]
+# runs with `?root=`, and the block stack's instance be-root spawns.
+roots = ["crates/be-root", "crates/be-host-stack-instance"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run
 # //crates/be-host:native` runs it. buck/program says how it is laid out.

@@ -3,8 +3,8 @@ load("@root//buck/program:defs.bzl", "program")
 
 # The apps every test's host stages whatever else it names: the apps the host
 # needs to start, open the dev workspace and show the Files, and be-root, which
-# be-host runs by default.
-BASE = ["file-tree", "workspace", "//crates/be-root"]
+# be-host runs by default, with the block stack's instance it spawns.
+BASE = ["file-tree", "workspace", "//crates/be-root", "//crates/be-host-stack-instance"]
 
 # What a test's host runs from (be-lib-build-id's BE_BUNDLE): the apps it stages,
 # which are all that is in the directory, and the libraries in a directory every
@@ -48,7 +48,7 @@ GROUP = 8
 # crates/be-tool-drive/src/shared.rs) as :test-shared-<apps>-<n>.
 def host_test_apps(apps):
     every = [package.removeprefix("crates/be-app-") for package in app_packages()]
-    hosts = {"host-with-all": every + ["//crates/be-root"]}
+    hosts = {"host-with-all": every + ["//crates/be-root", "//crates/be-host-stack-instance"]}
     apart_env = {}
     hosted = {}
     tests = [path.removeprefix("src/tests/").removesuffix(".rs") for path in glob(["src/tests/*.rs"])]

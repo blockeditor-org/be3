@@ -111,7 +111,7 @@ impl Drop for Directory {
 fn started(directory: PathBuf) -> Served {
     let mut served = Served::new(directory);
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
         apps: Vec::new(),
         build: None,

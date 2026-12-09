@@ -37,6 +37,7 @@ pub mod host {
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
     use be_wasm_stack_api::types::ShownNotices;
+    use be_wasm_stack_api::stack::StartConfig;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
 
@@ -411,6 +412,13 @@ pub mod host {
         /// protocol's `surface-spec.render`). The same every call: a root asks
         /// once.
         async fn draws() -> bool;
+        /// What the block stack's instance starts with (`be3:stack`'s `start`), on a host that
+        /// grants it what it needs (the network, timers, its own files and type modules), so
+        /// the root spawns it and reaches the stack through it from then on: the apps staged,
+        /// the build, the time zone, the kind of device and the dev workspace to open. None
+        /// on a host that cannot, whose own stack the root reaches (`core` and the rest). The
+        /// same every call: a root asks once.
+        async fn stack_start() -> Option<StartConfig>;
         /// The host's memory over time, once it differs from the generation
         /// `seen`, as `statistics` answers; the host measures it only while the
         /// root watches the statistics, and turning the watch off answers a call
@@ -1028,16 +1036,16 @@ pub fn executor<
 pub use be_wasm_stack_api::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, Closing,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, EditorApp, FoundApp, HeldLayers, HostedBlock, InStep, Invitation,
-    InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole,
-    MemberRow, MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn,
-    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames,
-    RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea,
-    SetAside, SettingsBlocks, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices,
-    ShownPreview, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
-    ViewSize,
+    CoreWait, DefaultServer, DevWorkspace, DeviceClass, EditorApp, FoundApp, HeldLayers,
+    HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
+    LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
+    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
+    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
+    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownNotices, ShownPreview, SigningIn, StagedApp, StartConfig, StoredThumbnail,
+    SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{

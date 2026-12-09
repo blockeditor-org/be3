@@ -186,6 +186,45 @@ fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
     parse_tag(&name, read)
 }
 
+/// The apps staged beside the executable as the stack's instance is handed them (`be3:stack`'s
+/// `start`): each manifest's name and text, with its type module's session tag, which a guest
+/// cannot read. One whose manifest or tag cannot be read is left out, as discovery leaves it.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+pub fn staged_apps() -> Vec<be_wasm_stack_api::StagedApp> {
+    let read = |name: &str| crate::discovery::open(name).and_then(be_wasm_host::Stored::into_bytes);
+    let index = read(crate::discovery::INDEX)
+        .and_then(|index| serde_json::from_slice::<Vec<String>>(&index).map_err(|e| e.to_string()));
+    let names = match index {
+        Ok(names) => names,
+        Err(error) => {
+            eprintln!("be-host-stack: the staged apps' index cannot be read: {error}");
+            return Vec::new();
+        }
+    };
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let manifest = String::from_utf8(read(&name).ok()?).ok()?;
+            let parsed = be_sdk_manifest::manifest_from_json(&manifest).ok()?;
+            let type_module_tag = match parsed.type_module() {
+                Some(module) => match staged_tag(module) {
+                    Ok(tag) => Some(tag.0),
+                    Err(error) => {
+                        eprintln!("be-host-stack: {name}'s type module has no tag: {error}");
+                        return None;
+                    }
+                },
+                None => None,
+            };
+            Some(be_wasm_stack_api::StagedApp {
+                name,
+                manifest,
+                type_module_tag,
+            })
+        })
+        .collect()
+}
+
 #[cfg(all(not(test), target_arch = "wasm32", not(be_guest)))]
 async fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
     let name = tag_name(module);
