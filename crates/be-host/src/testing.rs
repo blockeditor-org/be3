@@ -131,9 +131,8 @@ fn start(
     be_host_base::platform::keep_opened_pages();
     // As be-host's `main` does: watches and other standing ops never hold up settle.
     be_host_base::ops::install_op_kinds();
-    let mut core =
+    let core =
         crate::host_platform::Platform::open(seams.data_dir).map_err(|why| why.to_string())?;
-    core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
     shell.dev_workspace = seams.dev_workspace;
