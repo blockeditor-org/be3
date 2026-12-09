@@ -115,6 +115,8 @@ pub trait Editors {
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
     /// they asked for, under way.
     fn busy(&self) -> Vec<String>;
+    /// Each editor it opened, as drive's `running` lists it (`in-step.running`).
+    fn running(&self) -> Vec<String>;
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
     /// instance to count: none while the apps staged are those it was last read from.
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
@@ -471,13 +473,15 @@ impl Stack {
     /// What drive waits on of the stack now (`in-step`), with generation 0 (`Watch::count`
     /// counts it): the block store's reasons and its editors' transfers under way.
     fn in_step_now(&self) -> InStep {
+        let editors = self.0.editors.borrow();
         let mut busy = crate::busy(self.0.hurried.get());
-        busy.extend(self.0.editors.borrow().busy());
+        busy.extend(editors.busy());
         InStep {
             generation: 0,
             busy,
             unsynced: crate::unsynced(),
             connected: crate::status().connected,
+            running: editors.running(),
         }
     }
 

@@ -751,21 +751,14 @@ pub(super) struct Editors {
     pub(super) thumbnails: Thumbnails,
 }
 
-/// Each editor the root opened, as drive's `running` lists it: its app's id and its block, or
-/// `-` for one that shows none (a dialog), in order.
+/// Each editor the root opened, as drive's `running` lists it.
 pub(super) fn running(editors: &Editors) -> Vec<String> {
-    let mut running: Vec<String> = editors
-        .opened
-        .values()
-        .map(|opened| {
-            let block = opened
-                .block
-                .map_or_else(|| "-".to_owned(), |block| block.to_string());
-            format!("{} {block}", opened.app.identity.id)
-        })
-        .collect();
-    running.sort_unstable();
-    running
+    be_host_blocks::child_status::running(
+        editors
+            .opened
+            .values()
+            .map(|opened| (&*opened.app, opened.block)),
+    )
 }
 
 /// Takes in the editors the root's editors asked to close (`HostCore::root_closes`), as the

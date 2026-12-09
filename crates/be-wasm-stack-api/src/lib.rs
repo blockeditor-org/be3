@@ -51,6 +51,9 @@ pub mod types {
         pub unsynced: Vec<String>,
         /// Whether it is connected to its server.
         pub connected: bool,
+        /// Each editor it opened, as drive's `running` lists it (be-host-blocks'
+        /// `child_status::running`).
+        pub running: Vec<String>,
     }
 
     /// Whether the person's changes are saved: what the root shows while they

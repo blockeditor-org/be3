@@ -584,6 +584,14 @@ impl be_host_stack::instance::Editors for StackEditors {
             .collect()
     }
 
+    fn running(&self) -> Vec<String> {
+        crate::child_status::running(
+            self.opened
+                .values()
+                .map(|opened| (&*opened.app, opened.block)),
+        )
+    }
+
     fn editor_of(
         &mut self,
         shown: &Shown,

@@ -1204,7 +1204,11 @@ impl beui::native::Program for RootShell {
     }
 
     fn running(&self) -> Option<Vec<String>> {
-        Some(serving::running(&self.editors))
+        // The editors the stack's instance opened, while the root reaches it.
+        Some(match self.reached_instance() {
+            Some(instance) => instance.running.clone(),
+            None => serving::running(&self.editors),
+        })
     }
 
     /// The topmost of the root's layers under `at` in its last layer list, and each that placed

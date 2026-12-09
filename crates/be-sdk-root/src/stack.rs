@@ -1186,6 +1186,7 @@ async fn relay_in_step() {
                                 "the block stack's instance did not say whether it is in step: {why}"
                             )],
                             connected: false,
+                            running: Vec::new(),
                         }),
                     );
                     changed().await;

@@ -205,6 +205,22 @@ impl OpenedEditor {
     }
 }
 
+/// Each editor opened, as drive's `running` lists it: its app's id and its block, or `-` for one
+/// that shows none (a dialog), in order.
+pub fn running<'a>(
+    opened: impl IntoIterator<Item = (&'a be_sdk_manifest::AppManifest, Option<Uuid>)>,
+) -> Vec<String> {
+    let mut running: Vec<String> = opened
+        .into_iter()
+        .map(|(app, block)| {
+            let block = block.map_or_else(|| "-".to_owned(), |block| block.to_string());
+            format!("{} {block}", app.identity.id)
+        })
+        .collect();
+    running.sort_unstable();
+    running
+}
+
 /// A view of an editor the root embeds: the root's instance, the editor and the view.
 pub type PlacingView = (u64, u64, u64);
 

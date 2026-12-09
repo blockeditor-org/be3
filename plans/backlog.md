@@ -431,6 +431,9 @@ Left from plans/host_as_platform_adapter.md step 4's pieces (be-host-blocks' `di
   carries a generation the answer must match.
 - The web answers every `offer-picture` with none, a round trip per present. Done when: the root
   knows whether its host passes pictures and asks only where it does.
+- be-host's own UI words a program window's status itself (`compositor/editors.rs`'s
+  `with_window`), apart from be-host-blocks' `child_status`. Done when: it goes with the own UI
+  (step 16).
 
 ## 70. Android under the root
 
