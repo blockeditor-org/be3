@@ -1032,7 +1032,9 @@ impl Server {
                 }
             }
         }
-        self.instances.values().any(|served| !served.received.is_empty())
+        self.instances
+            .values()
+            .any(|served| !served.received.is_empty())
             || !self.unfinished_steps().is_empty()
     }
 
