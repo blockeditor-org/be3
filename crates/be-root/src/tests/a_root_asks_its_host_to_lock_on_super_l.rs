@@ -1,5 +1,5 @@
 use be_lib_ui_types::{Key, Modifiers};
-use be_wasm_root_api::{HostView, LockState};
+use be_wasm_root_api::LockState;
 
 use super::*;
 
@@ -35,7 +35,6 @@ fn a_root_asks_its_host_to_lock_on_super_l() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    show_core(&mut root, HostView::default());
 
     // A host that cannot lock is not asked to.
     root.show_lock(lock(false, false));

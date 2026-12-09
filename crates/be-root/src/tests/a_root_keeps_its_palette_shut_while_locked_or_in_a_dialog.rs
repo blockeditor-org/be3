@@ -1,5 +1,5 @@
 use be_lib_ui_types::{Key, Modifiers};
-use be_wasm_root_api::{HostView, LockState};
+use be_wasm_root_api::LockState;
 
 use super::*;
 use crate::{DIALOG_LAYER, LOCK_LAYER, PALETTE_LAYER};
@@ -43,7 +43,6 @@ fn a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    show_core(&mut root, HostView::default());
 
     // Ctrl+Shift+P opens the palette and Escape closes it; P alone opens nothing.
     assert!(!palette_shows(

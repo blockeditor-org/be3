@@ -3,7 +3,6 @@ use std::time::Instant;
 
 use be_lib_ui_types::{Key, Modifiers};
 use be_sdk_api::accesskit::{Node, NodeId, TreeUpdate};
-use be_wasm_root_api::HostView;
 
 use super::*;
 
@@ -64,7 +63,6 @@ fn a_root_describes_its_surfaces_once_asked_and_those_it_opens_after() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    show_core(&mut root, HostView::default());
 
     // Its palette opens while its host asks for no tree: the root answers none.
     let chord = chord(
