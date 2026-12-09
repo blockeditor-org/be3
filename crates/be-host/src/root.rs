@@ -1135,7 +1135,7 @@ impl beui::native::Program for RootShell {
         // The tab's close on the web, and a root on be-host's own stack, are answered here, at
         // once; the instance's root counts what is unsaved itself (`ask_close`).
         let own_stack = cfg!(target_arch = "wasm32") || self.reached_instance().is_none();
-        let discard_answered = self.core.discard_answered;
+        let discard_answered = std::mem::take(&mut self.core.discard_answered);
         match crate::closing::close_answer(
             || self.core.power_allows_close(),
             discard_answered,

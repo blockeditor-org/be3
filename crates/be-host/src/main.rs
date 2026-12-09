@@ -703,8 +703,9 @@ struct HostCore {
     /// Blocks opened at a place, which their editors are told once open (`reveal_opened`).
     reveals: be_host_blocks::reveals::Reveals,
     /// Whether the person answered closing already (discarding what is not saved, or nothing to
-    /// discard): the next close asks them nothing more. The login session's power, whose log
-    /// out closes the session's programs first, is asked on every close all the same.
+    /// discard): the next close asks them nothing more, and takes it, so a log out cancelled
+    /// asks again. The login session's power, whose log out closes the session's programs
+    /// first, is asked on every close all the same.
     discard_answered: bool,
     data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1514,7 +1515,7 @@ impl HostCore {
     /// Whether be-host's own UI closes now, else asks the person to discard the changes not
     /// saved yet (`close_discards`). Under a root, the root asks (`RootShell::close_requested`).
     fn close_requested(&mut self) -> bool {
-        let discard_answered = self.discard_answered;
+        let discard_answered = std::mem::take(&mut self.discard_answered);
         match closing::close_answer(
             || self.power_allows_close(),
             discard_answered,
@@ -1540,10 +1541,12 @@ impl HostCore {
         }
     }
 
-    fn discard(&mut self, context: &beui::native::Context) {
+    fn discard(&mut self) {
         if std::mem::take(&mut self.close_discards) {
             self.discard_answered = true;
-            context.close_window();
+            // Through the login session's power still: closing the window outright would exit
+            // without logging out.
+            ui::send(ui::UiCommand::CloseApp);
         } else {
             self.stack
                 .core_command(be_wasm_root_api::CoreCommand::ConfirmDiscard);
@@ -2738,7 +2741,7 @@ impl HostCore {
             #[cfg(not(target_os = "linux"))]
             UiCommand::LockScreen | UiCommand::Unlock(_) | UiCommand::LockPower(_) => {}
             UiCommand::StopHosting(block) => self.hosts.keep(block, false),
-            UiCommand::Discard => self.discard(context),
+            UiCommand::Discard => self.discard(),
             UiCommand::CancelDiscard => {
                 self.close_discards = false;
                 self.stack
