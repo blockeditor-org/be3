@@ -390,7 +390,8 @@ impl Platform {
     }
 
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn handed_over(&mut self, (): ()) {        host::raise_window();
+    fn handed_over(&mut self, (): ()) {
+        host::raise_window();
         host::request_repaint();
     }
 

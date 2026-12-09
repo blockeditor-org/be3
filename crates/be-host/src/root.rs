@@ -69,9 +69,9 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
-mod thumbnails;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+mod thumbnails;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod window;
 

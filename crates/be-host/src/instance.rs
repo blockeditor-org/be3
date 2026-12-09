@@ -24,7 +24,6 @@ pub(crate) struct Running {
     data_dir: PathBuf,
 }
 
-
 pub(crate) fn claim(data_dir: &Path) -> Result<Claim, String> {
     let path = data_dir.join(LOCK);
     let lock = OpenOptions::new()

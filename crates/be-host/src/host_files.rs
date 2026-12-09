@@ -174,8 +174,7 @@ mod web {
             move || kept.borrow_mut().run_sent()
         });
         loop {
-            let write =
-                std::future::poll_fn(|context| kept.borrow_mut().taken.poll_recv(context));
+            let write = std::future::poll_fn(|context| kept.borrow_mut().taken.poll_recv(context));
             match write.await {
                 Some(write) => kept.borrow_mut().run(decode(&write)),
                 None => return,

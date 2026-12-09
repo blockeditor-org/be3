@@ -13,10 +13,7 @@ fn each_trigger_locks_the_screen() {
         assert!(!lock.locked());
         assert!(lock.lock(trigger), "{trigger:?} locks");
         assert!(lock.locked());
-        assert!(
-            !lock.lock(Trigger::Root),
-            "locking again changes nothing"
-        );
+        assert!(!lock.lock(Trigger::Root), "locking again changes nothing");
         assert!(!lock.checking() && lock.refused().is_none());
     }
 }

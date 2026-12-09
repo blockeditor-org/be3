@@ -134,7 +134,6 @@ impl Lock {
             .filter(|retry| *retry > now)
             .map(|retry| retry - now)
     }
-
 }
 
 fn penalty(failures: u32) -> Option<Duration> {
