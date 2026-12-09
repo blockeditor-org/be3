@@ -348,6 +348,16 @@ host test 12.5 CPU s to about 9.8), and `:web-dist` and the HTML core are thorou
 `-Zno-codegen` metadata compiles were 670 s across every configuration, each repeating the
 frontend of the rlib compile beside it.
 
+Later in December the host tests ran in process, 238 of them in 48 shared groups, and the block
+stack's instance became a guest every test starts, which cost about a fifth more per test. A
+group's process then kept the modules it compiled across the hosts its tests start, as be-host's
+shared sessions already did (`be_host::testing`, `keep_compiled`); a painting's tidy was
+compiled optimised (a quarter of the CPU of a test painting a large window); a guest's `fd_sync`
+honoured `BE3_NO_FSYNC`; and the 32 MiB drop became thorough. Run locally, the 48 groups went
+from 1,738 CPU s to 1,114, and a be-host edit's verify spent 1,511 execution s on painting tests.
+What is left of a test is spread thin: guest code under Liftoff, instantiating each guest,
+V8's GC, and the stack's SQLite.
+
 A `run_apart` part (guides/buck2.md, Tests) costs its test, not its process: in December 2026
 be-host-stack's 290 parts spent 213 execution seconds, of which the launcher, the harness's start
 (about 10 ms) and the worker's setup of each action (about 0.01 s, inputs hardlinked) were
