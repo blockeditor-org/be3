@@ -202,7 +202,7 @@ impl Contacts {
     }
 }
 
-/// What a root guest is handed (`be3:root`'s `make-secret`; root/block_stack.rs).
+/// What a root guest is handed (`be3:root`'s `make-secret`; be-host's root/own_stack/block_stack.rs, and the stack's instance).
 impl Contacts {
     /// How the contact link `new_link` asked for stands: the link once made, or why it
     /// failed; none while it is being made.

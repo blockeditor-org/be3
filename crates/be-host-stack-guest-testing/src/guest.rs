@@ -86,6 +86,8 @@ impl be_host_stack::instance::Core for FakeCore {
     }
 
     fn stop(&mut self) {}
+
+    fn lifecycle(&mut self, _change: be_wasm_stack_api::Lifecycle) {}
 }
 
 thread_local! {

@@ -122,7 +122,7 @@ impl Invitations {
     }
 }
 
-/// What a root guest is handed (`be3:root`'s `make-secret`; root/block_stack.rs).
+/// What a root guest is handed (`be3:root`'s `make-secret`; be-host's root/own_stack/block_stack.rs, and the stack's instance).
 impl Invitations {
     /// The link of the invitation `id` again, while it is one of the person's own and still
     /// open.

@@ -247,6 +247,15 @@ impl Core for InstanceCore {
 
     fn stop(&mut self) {
         self.running = false;
+        self.stack.ended_cleanly();
+    }
+
+    fn lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) {
+        match change {
+            be_wasm_stack_api::Lifecycle::Background => self.stack.ended_cleanly(),
+            be_wasm_stack_api::Lifecycle::Foreground => self.stack.running_again(),
+            _ => {}
+        }
     }
 }
 

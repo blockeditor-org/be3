@@ -273,9 +273,11 @@ Each step lands on its own.
    person (the instance's `saving`), so the page answers without waiting on the root. Delete
    what serves the root from be-host's own stack on the page, all web-only: `src/root/own_stack`
    (with its `serving.rs` and `block_stack.rs`), its `mod` and the `own_stack` field and calls in
-   `src/root.rs`, the `cfg` on `RootShell`'s native `stack_*` methods there, and the three
-   `EditorRegistry` methods in `src/editors.rs` marked for it. Done when: the root's web host test
-   scripts pass. Touches be-host (`src/root/page.rs`, `src/root*`, `main.rs`), be-root.
+   `src/root.rs`, the `cfg` on `RootShell`'s native `stack_*` methods there and `RootCore`, which
+   is then `Platform` alone, and the three `EditorRegistry` methods in `src/editors.rs` marked
+   for it. With them go `HostCore`'s branches for a root on the page (`under_root`): its
+   `instance_heard` arms, `run_stack_frame`'s, `root_session_pending`, `root_opens`,
+   `root_closes` and `root_dialogs`. Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `src/root*`, `main.rs`), be-root.
 
 8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on steps 4 and 6. be-root holds
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
@@ -308,7 +310,9 @@ Each step lands on its own.
     `push_device::set`): the instance installs no `push_device::Handler`, so it answers that this
     device cannot show notifications; the switch goes to the root and its host, which installs the
     handler (the web's and Android's), as the platform services do. Android's receiver is
-    compile-checked only.
+    compile-checked only. Under the root nothing writes be-host's own `accounts.sqlite3` any more,
+    which Android's receiver (`android_push.rs`, `state_in`) still reads for the push keys and
+    endpoint: they move to the instance's directory, which the receiver reads.
 
 11. **A GPU device lost under the root.** `RootShell::renderer_replaced` stops the root, whose
     children drew on the lost device, so a lost device ends be-host natively, the whole login
@@ -359,7 +363,7 @@ Each step lands on its own.
 
 16. **Delete be-host's own UI.** Depends on steps 13, 14 and 15. Delete `src/ui`,
     `src/compositor`, `--own-ui` and `?root=none`, `Options::own_ui` and
-    `HostTest::own_ui_device`, the own UI's twin tests and src/ui's component tests (`ui/tests`,
+    `HostTest::own_ui_device`, `HostCore` with what only it reads of the platform (`Platform::dev_workspace_handed`), the own UI's twin tests and src/ui's component tests (`ui/tests`,
     `ui/lock/tests`, `ui/keep_changes/tests`, `ui/saving/tests`, `ui/onboarding/tests`,
     `ui/organization/tests`, covered by be-root's). The counterparts drop their
     `be_root_in_place_of_the_hosts_ui_` prefix. be-root's copies go to one: `SlowSave` and the
