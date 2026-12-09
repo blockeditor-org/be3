@@ -9,6 +9,7 @@ mod an_extension_is_granted_only_to_an_app_that_names_it_on_a_host_that_offers_i
 mod an_instance_holds_at_most_so_many_watches_open;
 mod only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls;
 mod the_shell_is_named_by_root_and_handle_and_cleared_as_its_root_goes;
+mod two_be_hosts_in_a_process_each_name_the_shell_among_their_own_instances;
 
 fn app(extensions: &[&str]) -> AppManifest {
     AppManifest {
@@ -41,11 +42,10 @@ fn fresh_root() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Held by each test that names the shell, which is the process's one: one at a time.
-static SHELL: Mutex<()> = Mutex::new(());
-
-fn naming_the_shell() -> std::sync::MutexGuard<'static, ()> {
-    SHELL.lock().unwrap_or_else(PoisonError::into_inner)
+/// Has each test that names the shell run as a be-host of its own (`be_host_base::shell`), whose
+/// shell is its alone, so the tests run at once.
+fn naming_the_shell() {
+    be_host_base::shell::enter(be_host_base::shell::fresh());
 }
 
 /// An app with the session's own editor (`be_block::DESKTOP_EDITOR`), which may be the shell.

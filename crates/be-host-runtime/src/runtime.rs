@@ -1557,17 +1557,21 @@ pub fn install(setup: &beui::native::Setup, audio: super::AudioOutput) {
 /// the device is told there is none (guides/apps/runtime.md, "Headless"; `Headless`), and no
 /// audio output, so an app that plays is told there is none.
 pub fn install_headless() {
-    HEADLESS.store(true, std::sync::atomic::Ordering::Relaxed);
+    HEADLESS.with(|headless| headless.set(true));
     install_with(Availability(Ok(())));
 }
 
-static HEADLESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    /// Whether this thread's runtime was installed headless, as its runtime's state is the
+    /// thread's (`HOST`).
+    static HEADLESS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// Whether the runtime was installed headless (`install_headless`), where it runs only host
 /// components, so only the apps that have one are ever staged to run.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn headless() -> bool {
-    HEADLESS.load(std::sync::atomic::Ordering::Relaxed)
+    HEADLESS.with(std::cell::Cell::get)
 }
 
 fn install_with(availability: Availability) {

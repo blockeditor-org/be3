@@ -16,7 +16,7 @@ fn the_shell_is_named_by_root_and_handle_and_cleared_as_its_root_goes() {
     if !cfg!(target_os = "linux") {
         return;
     }
-    let _naming = naming_the_shell();
+    naming_the_shell();
     let (first, second) = (fresh_root(), fresh_root());
     let mut old = Ends::granted_as("be3:desktop", &desktop(), first, 1);
     set_shell(first, Some(1));

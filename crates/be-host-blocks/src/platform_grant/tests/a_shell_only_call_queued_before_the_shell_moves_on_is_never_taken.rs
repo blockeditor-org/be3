@@ -21,7 +21,7 @@ fn a_shell_only_call_queued_before_the_shell_moves_on_is_never_taken() {
     if !cfg!(target_os = "linux") {
         return;
     }
-    let _naming = naming_the_shell();
+    naming_the_shell();
     let root = fresh_root();
     let mut ends = Ends::granted_as("be3:desktop", &desktop(), root, 1);
     let method = be_sdk_api::desktop::displays::__args::DISPLAYS_SET_SCREEN_INPUT;

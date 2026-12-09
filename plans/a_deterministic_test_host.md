@@ -202,9 +202,14 @@ the stack's instance and a type module in rounds, with no shell).
   (`clock_moved_by_drive_alone`, drive's `clock stop`), the guests' clock starting at
   `be_wasm_host::Clock::origin` and the wall clock pinned. be-sdk-root-testing's root (spawning
   the stack, a press, `synced`, `paint`) and be-root reaching its account picker give the same
-  tree, painting and trace one at a time and in parallel (be-sim-host's tests). One be-host runs
-  in a process at a time (`testing::InProcess` holds a lock, and each starts with the process's
-  notices cleared) until step 12 keys its globals per shell.
+  tree, painting and trace one at a time and in parallel (be-sim-host's tests).
+  Several run in one process at once, a thread each: each in-process be-host is a be-host of its
+  own (`be_host_base::shell`, which its thread enters), and what is the whole host's is kept by
+  it: its notices, its panic reports, its wakers and unsent saves (`host::forget` lets them go
+  with it), and the instances it granted the platform (`platform_grant`); the runtime's palette
+  and headless flags are its thread's, as the runtime is; V8's code cache is the process's own
+  be-host's alone. Two in-process be-hosts stepped in turn keep their notices apart, and two
+  be-hosts' roots naming the same root and handle their shell each hold their own.
   What host tests drive besides goes through the same path, each tested the same one at a time and
   in parallel: the window's clipboard and the file dialogs a root asks for an app it runs are
   beui's headless platform's, which drive answers (`clipboard`, `upload`, `save`); `pause` is the
@@ -238,12 +243,15 @@ the stack's instance and a type module in rounds, with no shell).
     Depends on: step 11.
     `HostTest::device` in process adds a `RootShell`, with its own directory and account, on the
     same scheduler and server, rather than a process: a thread per shell, stepped in lockstep from
-    the test's thread. The process globals that collide across shells are keyed per shell first:
-    be-host's `notices::NOTICES`, `platform_grant::SHELLS`, `be_host_blocks::cuts`,
-    `run_as_desktop`, `cache_code_in`, `panic_guard::report_in` and `draw_palette`,
-    be-host-runtime's install and `HEADLESS`, and be-host-base's `host` waker and clock
-    (`be_host_base::ops`' op kinds are the same for every host and stay). Until then
-    `be_host::testing::InProcess` holds a process-wide lock, one be-host to a process. Done when: the host tests that use a second
+    the test's thread (be-sim-host's `two_be_hosts_in_process_…` test does it for two). Left of
+    the process's globals: `be_host_blocks::cuts` and `run_as_desktop`, if they survive
+    plans/host_as_platform_adapter.md's strip, and the runtime's audio output, which the first
+    be-host sets. Two more to check across shells: be-host-base's `watches`, whose
+    published values are kept by the host thread's `publishing_scope`, may already be per thread
+    but no test runs two shells through them; and a thread a be-host spawns works for the
+    process's own be-host (`be_host_base::shell::PROCESS`) unless it enters its host's, so a
+    notice a worker reports lands in shell 0, which a second in-process device never shows: work
+    that reports carries its be-host's id and enters it. Done when: the host tests that use a second
     device (pairing, sharing, hosted blocks, a connection that drops) run in process, the same
     every run. Touches crates/be-host-tests, be-host, be-host-blocks, be-host-runtime.
 
