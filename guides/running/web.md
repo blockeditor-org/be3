@@ -76,31 +76,13 @@ format; input comes from Playwright. crates/beui-tests' `:web-test` drives its s
 
 Each app runs in a Web Worker of its own with its own GPU device: be-wasm-guest-host's worker
 runtime (src/guest.js, which runs type modules too), crates/be-host/web/app.js, and
-crates/be-wasm-gpu-shim for the gpu ABI. Nothing an app draws leaves its worker; the page
-hands workers canvases instead (crates/be-host-runtime/src/web):
-
-- Each shown screen is a `<canvas>` in `#apps`, behind the host's canvas `#host`, transferred
-  as an `OffscreenCanvas` and placed by CSS transform, `clip-path` and `z-index`
-  (`web/canvases.rs`); the host's canvas punches a hole where it shows.
-- An app with an anchored view (crates/be-sdk-api/PROTOCOL.md, Anchored views) gets one overlay
-  canvas in `#layers` above `#host`, with `pointer-events: none` (`web/overlay.rs`); input
-  still lands on the host's canvas, which routes it. Scrims are drawn by the host, below every
-  overlay. A screen over an anchored view painted before it (a child placed in one) goes into
-  `#layers` too, stacked with the overlays by paint order, so it shows above the view as it does
-  natively; every other screen stays in `#apps`, under the host's chrome (`presenter::lifted`).
-  Screens and overlays carry `data-kind="screen"` or `"overlay"`.
-- A layer that shows another surface keeps its canvas, which shows what it did until the app's
-  worker draws the new surface there. A canvas whose layer leaves the list is handed to a new
-  layer that shows the same surface (a view mounted anew), else kept hidden while the runtime
-  retains its surface (the app's layout, or a hidden view's kept frame: guides/apps/runtime.md,
-  Layout and present commits), else removed: a tab shown again shows its views' last frames
-  until their app draws them anew (be-host-runtime's `Canvases`).
-- Screens and overlays are placed from the host's last frame, so on the web they follow the host
-  by one frame. The frame's blits become its layer list first (`layers::frame`, guides/apps/runtime.md,
-  The layer list): the screens below `Surface::Root(0)`, the host's canvas, go in `#apps`, the
-  layers above it in `#layers`, each stacked by its place in the list, and a screen's CSS is its
-  layer's transform and clip (`layers::canvas_style`). An anchored view's pieces are its
-  `Surface::Anchored` layers, kept to the view's bounds.
+crates/be-wasm-gpu-shim for the gpu ABI. No worker draws into the page: each sends pictures of
+its presents, which the page draws into the canvases of the root's layers (A root on the page,
+below). A layer that shows another surface of the same app keeps its canvas, which shows what it
+did until a picture of the new surface is drawn there (`retarget` in `root/page.rs`). A canvas
+whose layer leaves the list is handed to a new layer that shows the same surface (a view mounted
+anew), else kept hidden while its surface is retained, else removed (be-host-runtime's
+`Canvases`). Canvases carry `data-kind="root"`, `"screen"` or, for an anchored view, `"overlay"`.
 
 An app's workers (guides/adding_an_app.md, Workers) are Web Workers too, one each, started by the
 page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and linked by
@@ -115,7 +97,7 @@ its own, and draws its own surfaces on the page's gpu shim, one linked root a pa
 (be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
 `#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
 which shows the pictures that app's worker sends of its presents, drawn as the frame that took
-each present in shows its layers, guides/apps/runtime.md), placed by the layer's CSS as an app's screen is, in
+each present in shows its layers, guides/apps/runtime.md), placed by its layer's CSS (be-host-runtime's `canvas_style`), in
 be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the list stays hidden
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a
@@ -272,8 +254,9 @@ harness serves and decrypts (RFC 8291) what be-server posts to it (`pushes.next(
 `deliverPush` dispatches a push in the worker, since DevTools' `deliverPushMessage` carries text,
 not a push's bytes, and needs an open page. buck/program/web-host-test.mjs lists the rest.
 
-A test that reads what a frame drew reads the host's canvas (`#host`; app screens are their
-workers' canvases under it, in `#apps`, seen through holes cut in it). It is blank after the
+A test that reads what a frame drew reads a canvas in `#layers` (the root's own,
+`data-kind="root"`, under its apps' screens; the host's canvas `#host` shows only the
+background). It is blank after the
 frame that drew it unless its WebGL context keeps its drawing buffer, so the test forces
 `preserveDrawingBuffer` in `context.addInitScript`, reopens the page (`openPage()`), and copies
 it with `drawImage` in the frame it wants. After a resize, the window's `resize` animation frame
@@ -283,7 +266,7 @@ starting size first, so pick reports by size. The workspace clears to the theme'
 the host's canvas clears to transparent over the page's background of the same colour, so to
 tell them apart the test has every colour clear the page makes, WebGL's and WebGPU's render
 passes', clear to an opaque colour of its own and reads only the canvas the backdrop is drawn on
-(`grown-web-host-test`).
+(`root-grown-web-host-test`).
 
 Typing offline then reloading is checked by hand: open a text block, `kill -STOP` the
 instance's be-server (or Playwright's `context.setOffline(true)`), type with

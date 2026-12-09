@@ -247,8 +247,8 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 - A press that goes on to the `trigger` of a layer is left to that trigger, so
   a `MenuButton` or `Select` closes on a second click instead of reopening.
   Every component whose button opens an overlay names the button as `trigger`
-  and toggles on click. be-host's escaped layers follow the same rule
-  (`be_host_runtime::dismissed_by_press`).
+  and toggles on click. A root closes its apps' anchored views by the same rule
+  (be-sdk-app-host's `anchored::dismissed_by_press`, which be-sdk-root runs on a press).
 
 Within the layer, the request goes first to the most recently made enabled
 `unstyled::on_back` handler whose component is shown (not hidden kept-alive

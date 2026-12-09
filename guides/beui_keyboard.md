@@ -202,21 +202,22 @@ its enabled capturing host and window actions are
 host offers them ahead of the focused program and hands a press it takes, with
 its repeats and release, back as `Event::InterceptedKey` (taps as
 `InterceptedTap`), and keeps sending held modifiers until the chord's are
-released, which is how Alt+Tab works over any window. be-host takes intercepted
-keys only from the shell's frame, and not while the view has the keyboard
-itself (`be_host_runtime::view_has_keyboard`), when it hears them in order
-instead, nor while one of be-host's own layers takes the keyboard (its palette, a
-prompt; the lock screen excepted, which limits keys itself). A document with a focus-trapping layer open reports
-`WindowRequests::wants_keyboard` (guides/apps/framework.md, Views), so be-host gives an app's view the focus
+released, which is how Alt+Tab works over any window. Under a root, only the
+session's editor intercepts (be-sdk-root's `intercept.rs`): the root takes its
+chords ahead of the focus while the focus is on one of that editor's children's
+views and hands them to the session's screen as intercepted keys; while the
+focus is on the session's screen itself or on a surface of the root's own (its
+palette, a dialog), the key goes to the focus in order, as if no one had
+intercepted it. A document with a focus-trapping layer open reports
+`WindowRequests::wants_keyboard` (guides/apps/framework.md, Views), so its host gives an app's view the focus
 while its dialog is open.
 
 `styled::CommandPalette` lists the actions live where the focus was when it
 opened and puts the focus back before running one. Given
 `items={PaletteItems::list(..)}` it searches arbitrary `PaletteItem`s instead,
-which is how be-host draws its one palette over every app (Ctrl+Shift+P; an
-editor frame opens its own only in a host that draws none; guides/apps/editor.md,
-Actions and the palette). Under a root, the root draws it instead, from the
-actions its apps' frames describe (be-root's `guest/palette.rs`). A document
+which is how the root draws its one palette over every app, from the actions its
+apps' frames describe (be-root's `guest/palette.rs`; an editor frame opens its own
+only in a host that draws none; guides/apps/editor.md, Actions and the palette). A document
 publishes its actions outside itself (`DocumentActions::published`, from a
 reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
@@ -236,8 +237,7 @@ Every embedded editor - an app's view, and each Wayland program's window in
 catcher under the event, which a drag between Wayland windows needs), `Left`,
 `Focus`, `KeyTaken` (a press an action took while it had the focus), and keys,
 text, IME and drops. The host keeps no capture, hover or
-focus of its own (`be_host_runtime::forward_view` for an app,
-`be_host_wayland::Compositor` for a window), so capture, claims, overlays,
+focus of its own (`be_host_wayland::Compositor` for a window), so capture, claims, overlays,
 focus, interception and the lock apply to both by one set of rules. Those rules
 are `be-lib-input-router`'s `Router`, which beui-core keeps one of per document
 (`interact::forward`): a press holds its catcher per pointer and button until it
