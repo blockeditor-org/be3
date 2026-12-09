@@ -163,7 +163,14 @@ impl Clock {
     fn run(self) {
         let mut timers = self.lock();
         loop {
-            let fired = timers.take_due();
+            // Held, its host fires what falls due as it moves it (`hold`), on its own thread, and
+            // a sleep asked for at a time it reached fires in the step that asked (`at`): this
+            // thread fires none, so when a held clock's sleep ends never depends on how fast
+            // a thread ran.
+            let fired = match timers.held {
+                Some(_) => Vec::new(),
+                None => timers.take_due(),
+            };
             if !fired.is_empty() {
                 drop(timers);
                 for fire in fired {
@@ -206,6 +213,12 @@ impl be_wasm_capabilities_host::Timers for Clock {
     fn at(&self, at: u64, fire: Box<dyn FnOnce() + Send>) -> Arc<AtomicBool> {
         let canceled = Arc::new(AtomicBool::new(false));
         let mut timers = self.lock();
+        // Held at or past it, it fires now, in the step that asked.
+        if timers.held.is_some() && at <= timers.now() {
+            drop(timers);
+            fire();
+            return canceled;
+        }
         timers.order += 1;
         let order = timers.order;
         timers.due.push(Due {

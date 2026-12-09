@@ -24,6 +24,7 @@ wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["OffscreenCanvas"] }
 
 [dev-dependencies]
+be-sim = { path = "../be-sim" }
 postcard = { workspace = true, features = ["use-std"] }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }
