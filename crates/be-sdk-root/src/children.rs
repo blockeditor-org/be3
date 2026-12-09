@@ -53,10 +53,8 @@
 //! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
 //! room, and a view's occluders give their presses to the placer.
 //!
-//! Left for later (plans/host_as_platform_adapter.md, step 17): an ask acted on only
-//! while no popover or keyboard-taking layer of the editor's is open (the editor's own popovers
-//! are in its screen, so the root does not see them), the press that promotes a child replayed in
-//! it, and every other kind of child (web views, host panels, program windows, creations and
+//! Left for later (plans/host_as_platform_adapter.md, step 17): the press that promotes a child
+//! replayed in it, and every other kind of child (web views, host panels, program windows, creations and
 //! artifact settings), which the placer hears are unavailable.
 //!
 //! A picker, a rename form or an Export dialog is a dialog (`Shown::Dialog`), opened like a
@@ -2469,9 +2467,11 @@ impl Children {
     }
 
     /// Moves the keyboard where an ask says, with the keyboard now in the layer `focused` and
-    /// the layers just drawn told by `drawn`. An ask is acted on only while the keyboard is
+    /// the layers just drawn told by `drawn`, and whether a popover or other keyboard-taking
+    /// layer of an editor's is open told by `traps`. An ask is acted on only while the keyboard is
     /// within its editor's views and the children they show (or nowhere, as one the ask took
-    /// out leaves it), so it never takes the keyboard from elsewhere. A child that shows (its
+    /// out leaves it), so it never takes the keyboard from elsewhere, and ends while one of its
+    /// editor's layers traps it, as under be-host. A child that shows (its
     /// app runs and its layer is drawn) takes the keyboard at once. One that does not yet takes
     /// it once it does, while nothing else took it meanwhile; the keyboard leaves its placer's
     /// own screen at the settle that carries the ask (`KeyboardMove::Out`), and one in another of
@@ -2486,11 +2486,11 @@ impl Children {
     /// once one is placed, while it still holds the keyboard.
     pub fn keyboard(
         &mut self,
-        parent: Option<&Embedded>,
+        traps: &dyn Fn(EditorInstanceId) -> bool,
         focused: Option<LayerId>,
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
-        let moved = self.keyboard_at(parent, focused, drawn);
+        let moved = self.keyboard_at(traps, focused, drawn);
         match moved {
             Some(KeyboardMove::Into(layer)) => self.handing = Some(layer),
             Some(KeyboardMove::Out) => self.handing = None,
@@ -2505,11 +2505,10 @@ impl Children {
         moved
     }
 
-    /// At the level of these children and those below it, the move an ask makes (`keyboard`):
-    /// `parent` is the app whose editors place them.
+    /// At the level of these children and those below it, the move an ask makes (`keyboard`).
     fn keyboard_at(
         &mut self,
-        parent: Option<&Embedded>,
+        traps: &dyn Fn(EditorInstanceId) -> bool,
         focused: Option<LayerId>,
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
@@ -2542,10 +2541,11 @@ impl Children {
             if focused.is_some_and(|focused| !self.within(ask.editor, focused)) {
                 continue;
             }
-            // A view the editor anchored (a menu a press on its chrome opened, which also gave
-            // the press's tab its child the keyboard) holds the keyboard, as under be-host, where
-            // it opens after: its child's ask ends rather than take the keyboard from under it.
-            if parent.is_some_and(|parent| parent.anchors(ask.editor)) {
+            // A popover or other keyboard-taking layer of the editor's (a menu a press on its
+            // chrome opened, which also gave the press's tab its child the keyboard) holds the
+            // keyboard, as under be-host, where it opens after: its child's ask ends rather than
+            // take the keyboard from under it.
+            if traps(ask.editor) {
                 continue;
             }
             // A host panel the root draws takes it in the layer of its own surface, once drawn.
@@ -2631,7 +2631,11 @@ impl Children {
                 .editor
                 .nested
                 .borrow_mut()
-                .keyboard_at(app.as_ref(), focused, drawn);
+                .keyboard_at(
+                    &|editor| app.as_ref().is_some_and(|app| app.traps_keyboard(editor)),
+                    focused,
+                    drawn,
+                );
             moved = moved.or(inner);
         }
         moved

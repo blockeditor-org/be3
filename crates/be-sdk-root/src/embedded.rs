@@ -1167,16 +1167,22 @@ impl Embedded {
         )
     }
 
-    /// Whether its editor `editor` has a view anchored (a menu or a popover it opened), as its
-    /// last frame said.
-    pub fn anchors(&self, editor: EditorInstanceId) -> bool {
+    /// Whether a popover or other layer of its editor `editor`'s that takes the keyboard is
+    /// open, as its last frame said: a view it anchored (a menu or a popover it opened), or one
+    /// in a screen of its own, which the root does not see but as the screen asking for the
+    /// keyboard (`window-requests.wants-keyboard`), as be-host's `WANTING_KEYBOARD` counts it.
+    pub fn traps_keyboard(&self, editor: EditorInstanceId) -> bool {
         let state = self.state.borrow();
-        state.anchored.keys().any(|screen| {
+        let of_editor = |screen: &ScreenId| {
             state
                 .painted
                 .get(screen)
                 .is_some_and(|painted| painted.instance == editor)
-        })
+        };
+        state.anchored.keys().any(of_editor)
+            || state.windows.iter().any(|(screen, window)| {
+                window.wants_keyboard && of_editor(screen)
+            })
     }
 
     pub fn anchored(&self) -> Vec<AnchoredView> {

@@ -22,6 +22,7 @@ mod a_keyboard_ask_for_a_child_not_up_takes_the_keyboard_out_and_gives_it_once_u
 mod a_keyboard_ask_for_a_host_panel_moves_the_keyboard_into_the_surface_drawing_it;
 mod a_keyboard_ask_for_a_host_panel_waits_in_its_placers_layer_until_it_is_drawn;
 mod a_keyboard_ask_for_a_host_panel_withdrawn_before_it_is_drawn_ends;
+mod a_keyboard_ask_ends_while_a_layer_of_its_editors_traps_the_keyboard;
 mod a_keyboard_ask_never_takes_the_keyboard_from_outside_its_editor;
 mod a_keyboard_ask_whose_layer_goes_moves_the_keyboard_into_the_layer_the_child_shows_in_now;
 mod a_new_keyboard_ask_moves_the_keyboard_into_a_child_that_shows;
@@ -130,7 +131,7 @@ fn keyboard(
     focused: Option<LayerId>,
     hidden: &[LayerId],
 ) -> Option<KeyboardMove> {
-    children.keyboard(None, focused, &|layer| !hidden.contains(&layer))
+    children.keyboard(&|_| false, focused, &|layer| !hidden.contains(&layer))
 }
 
 /// Editor 1's main view, 400 by 300 points at 2 pixels a point.
