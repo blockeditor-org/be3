@@ -286,8 +286,12 @@ Each step lands on its own.
    block's `Content` on each of its edits, the outbox and the owing lists on each change, an
    editor's queued frames), so send content as its edit (the block's own operations or a byte
    delta), or keep a value's `Arc` identity across updates so one not replaced is never sent
-   again. Done when: the bytes crossing per
-   keystroke in a large text block are measured and do not grow with the block. Touches
+   again. Measured by be-host-tests'
+   `what_a_keystroke_sends_across_does_not_grow_with_the_texts_length` (the bytes each paced
+   guest sends, `Rounds::sent`): per key into a short text and into one of a megabyte,
+   `be3.stack` sends 14.1 and 14.2 KB, workspace-ui 3.0 and 3.1 KB, file-tree 1.4 KB, and the
+   text editor 6.9 KB and 3.0 MB, three times the whole text. Done when: that test asserts
+   neither grows with the block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
 10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`): it
