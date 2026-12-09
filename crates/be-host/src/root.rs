@@ -334,11 +334,11 @@ pub struct RootShell {
     /// The reads of staged data the root asked for its stack's instance's editors, once read,
     /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
     data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
-    /// The files dropped on the window, by the id the root names each by, until it lets it go
-    /// (`host.let-go-dropped`): where it is, or what it holds where the platform handed that
-    /// over (a browser).
+    /// The files dropped on the window or picked for an editor, by the id the root names each
+    /// by, until it lets it go (`host.let-go-dropped`): where it is, or what it holds where the
+    /// platform handed that over (a browser, a picker).
     dropped: std::collections::HashMap<u64, beui::DroppedFile>,
-    /// The id the last file dropped on the window was given.
+    /// The id the last file dropped or picked was given (`keep_file`).
     last_dropped: u64,
     /// The reads of dropped files the root asked for, once read off the frame's thread, each
     /// with the root it was asked for and its id (`relay_dropped_reads`).
@@ -587,7 +587,24 @@ impl RootShell {
             return;
         };
         for (id, answer) in self.file_dialogs.answered(self.roots_started) {
-            root.answer_file(id, answer);
+            match answer {
+                file_dialogs::Answered::Save(saved) => root.answer_save(id, saved),
+                // The file picked is kept as a dropped one is, which the root reads by range.
+                file_dialogs::Answered::Pick(picked) => {
+                    let picked = picked.map(|picked| {
+                        picked.map(|picked| {
+                            let size = picked.data.len() as u64;
+                            let file = beui::DroppedFile {
+                                name: picked.name,
+                                path: None,
+                                bytes: Some(picked.data.into()),
+                            };
+                            keep_file(&mut self.dropped, &mut self.last_dropped, file, size)
+                        })
+                    });
+                    root.answer_pick(id, picked);
+                }
+            }
         }
         self.file_dialogs.ask(
             self.roots_started,
@@ -1600,7 +1617,7 @@ impl beui::native::Program for RootShell {
     /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
     /// dropped together reach it together.
     fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
-        use be_wasm_root_api::input::{DroppedFile, FileDrag};
+        use be_wasm_root_api::input::FileDrag;
         let drag = match drag {
             beui::FileDrag::Hovered => FileDrag::Hovered,
             beui::FileDrag::Cancelled => FileDrag::Cancelled,
@@ -1608,15 +1625,7 @@ impl beui::native::Program for RootShell {
             // drop is handed on all the same, so the root ends the drag.
             beui::FileDrag::Dropped(file) => {
                 let dropped = dropped_size(file).map(|size| {
-                    self.last_dropped += 1;
-                    self.dropped.insert(self.last_dropped, file.clone());
-                    DroppedFile {
-                        id: self.last_dropped,
-                        name: Some(file.name.clone())
-                            .filter(|name| !name.is_empty())
-                            .unwrap_or_else(|| "File".to_owned()),
-                        size,
-                    }
+                    keep_file(&mut self.dropped, &mut self.last_dropped, file.clone(), size)
                 });
                 if let Some(Taken::Files(FileDrag::Dropped(held))) = self.input.last_mut() {
                     held.extend(dropped);
@@ -1862,6 +1871,27 @@ enum Taken {
     Files(be_wasm_root_api::input::FileDrag),
     /// An assistive technology's action on a node of the root's tree, in the root's ids.
     Act(be_sdk_api::accessibility::ActionRequest),
+}
+
+/// Keeps `file`, of `size` bytes, dropped on the window or picked for an editor, in `files`
+/// under the next id after `last`, by which the root reads it (`host.read-dropped`) until it
+/// lets it go: what the root is told of it.
+fn keep_file(
+    files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
+    last: &mut u64,
+    file: beui::DroppedFile,
+    size: u64,
+) -> be_wasm_root_api::input::DroppedFile {
+    *last += 1;
+    let name = Some(file.name.clone())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "File".to_owned());
+    files.insert(*last, file);
+    be_wasm_root_api::input::DroppedFile {
+        id: *last,
+        name,
+        size,
+    }
 }
 
 /// How many bytes a dropped file holds, or none for one that cannot be read (a folder, or one

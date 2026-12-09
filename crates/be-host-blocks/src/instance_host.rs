@@ -255,7 +255,7 @@ impl ServingHost for InstanceHost {
         &self,
         instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
+        deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     ) {
         self.services.pick(instance, filter, deliver);
     }

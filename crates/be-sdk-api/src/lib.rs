@@ -4413,9 +4413,9 @@ pub mod host_services {
     pub use super::types::BlockLocation;
     pub use super::types::Failure;
     pub use be_lib_ui_types::types::FileFilter;
-    pub use be_lib_ui_types::types::FilePick;
     pub use be_lib_ui_types::types::FileSave;
     pub use be_lib_ui_types::types::SavedFile;
+    pub use be_lib_ui_types::types::StoredPick;
     pub use be_wasm_ops::access::AccessLevel;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
@@ -4678,10 +4678,11 @@ pub mod host_services {
         ) -> Result<RevisionsPage, Failure>;
         /// Makes `commit`'s content the block's newest revision.
         async fn restore_revision(block: BlockId, commit: CommitId) -> Result<(), Failure>;
-        /// Asks the user for a file to open.
+        /// Asks the user for a file to open, which the host stores as a part of the editor's
+        /// block a chunk at a time, as a file dropped on it is: answered with it stored.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
-        async fn pick_file(filter: FileFilter) -> FilePick;
+        async fn pick_file(filter: FileFilter) -> StoredPick;
         /// Asks the user where to save `file`.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
@@ -6657,7 +6658,7 @@ pub use be_lib_ui_types::geometry::{Pos2, Rect, Vec2};
 pub use be_lib_ui_types::{
     BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FilePick, FileSave, ImeEvent, ImeText,
     Input, Key, KeyChord, Keyboard, Keystroke, Modifiers, Pen, PenPhase, PickedFile, PointerButton,
-    SavedFile, ScrollDelta, TouchId, TouchPhase,
+    SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
     CanvasTouch, DisplayMode, InputDevice, Motion, PointerSettings, PointerSpeed, PreferenceLayer,

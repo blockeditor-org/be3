@@ -1,30 +1,33 @@
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::{Creation, Editor};
-use beui::{Align, Direction, PickedFile};
+use crate::{Creation, Editor, EditorHost, StoredFile};
+use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
 
-type Import<T> = Box<dyn Fn(PickedFile) -> Result<T, String>>;
+type Import<T> = Box<dyn Fn(StoredFile) -> Result<T, String>>;
 
 type Chosen<T> = Box<dyn Fn(&FileChooser<T>)>;
 
 struct Chooser<T: 'static> {
+    host: EditorHost,
     filter: FileFilter,
     import: Import<T>,
-    picker: OnceCell<FilePicker>,
     chosen: RefCell<Option<T>>,
     on_chosen: RefCell<Option<Chosen<T>>>,
 }
 
+/// Picks a file through the editor's host (`EditorHost::pick_file`), which stores it in the
+/// editor's block, and imports it with `import`: what it made, its name, or why it could not.
 pub struct FileChooser<T: 'static> {
     state: Stored<Chooser<T>>,
     name: Signal<Option<String>>,
     error: Signal<Option<String>>,
+    busy: Signal<bool>,
 }
 
 impl<T> Clone for FileChooser<T> {
@@ -37,39 +40,27 @@ impl<T> Copy for FileChooser<T> {}
 
 impl<T: 'static> FileChooser<T> {
     pub fn new(
+        host: EditorHost,
         filter: FileFilter,
-        import: impl Fn(PickedFile) -> Result<T, String> + 'static,
+        import: impl Fn(StoredFile) -> Result<T, String> + 'static,
     ) -> Self {
-        let name = create_signal(None::<String>);
-        let error = create_signal(None::<String>);
-        let chooser = Self {
+        Self {
             state: store(Chooser {
+                host,
                 filter,
                 import: Box::new(import),
-                picker: OnceCell::new(),
                 chosen: RefCell::new(None),
                 on_chosen: RefCell::new(None),
             }),
-            name,
-            error,
-        };
-        let picker = create_file_picker(move |picked| {
-            if chooser.state.is_alive() {
-                chooser.picked(picked);
-            }
-        });
-        chooser.state.with(|state| state.picker.set(picker).ok());
-        chooser
+            name: create_signal(None::<String>),
+            error: create_signal(None::<String>),
+            busy: create_signal(false),
+        }
     }
 
-    fn picker(&self) -> FilePicker {
-        self.state
-            .with(|state| state.picker.get().cloned())
-            .expect("a file chooser has its picker from the start")
-    }
-
+    /// Whether a pick is open, which a second waits for.
     pub fn busy(&self) -> ReadSignal<bool> {
-        self.picker().picking()
+        self.busy.read_only()
     }
 
     pub fn name(&self) -> ReadSignal<Option<String>> {
@@ -81,9 +72,28 @@ impl<T: 'static> FileChooser<T> {
     }
 
     pub fn open(&self) {
+        if self.busy.get_untracked() {
+            return;
+        }
         self.error.set(None);
-        let filter = self.state.with(|state| state.filter.clone());
-        self.picker().open(filter);
+        self.busy.set(true);
+        let chooser = *self;
+        let (host, asked) = self.state.with(|state| {
+            let host = state.host.clone();
+            let asked = host.pick_file(state.filter.clone());
+            (host, asked)
+        });
+        host.then(asked, move |picked| {
+            if !chooser.state.is_alive() {
+                return;
+            }
+            chooser.busy.set(false);
+            match picked {
+                Ok(Some(file)) => chooser.picked(Ok(file)),
+                Ok(None) => {}
+                Err(error) => chooser.picked(Err(error)),
+            }
+        });
     }
 
     pub fn on_chosen(&self, chosen: impl Fn(&Self) + 'static) {
@@ -91,7 +101,7 @@ impl<T: 'static> FileChooser<T> {
             .with(|state| *state.on_chosen.borrow_mut() = Some(Box::new(chosen)));
     }
 
-    fn picked(&self, picked: Result<PickedFile, String>) {
+    fn picked(&self, picked: Result<StoredFile, String>) {
         let state = self.state.value();
         let name = picked.as_ref().ok().map(|file| file.name.clone());
         match picked.and_then(&state.import) {
@@ -128,12 +138,12 @@ pub fn ContentFileCreation<C>(
     id_prefix: String,
     title: String,
     filter: FileFilter,
-    import: Func<PickedFile, Result<C, String>>,
+    import: Func<StoredFile, Result<C, String>>,
 ) -> NodeId
 where
     C: be_block_content::BlockContent + 'static,
 {
-    let chooser = FileChooser::new(filter, move |file| import.call(file));
+    let chooser = FileChooser::new(creation.host(), filter, move |file| import.call(file));
     let chosen_file = create_signal(false);
     chooser.on_chosen(move |chooser| chosen_file.set(chooser.is_chosen()));
     let creating = creation.clone();
@@ -197,13 +207,13 @@ pub fn ContentFileReplace<C>(
     label: String,
     id_prefix: String,
     filter: FileFilter,
-    import: Func<PickedFile, Result<C, String>>,
+    import: Func<StoredFile, Result<C, String>>,
     on_replaced: Option<Callback<()>>,
 ) -> NodeId
 where
     C: be_block_content::BlockContent + 'static,
 {
-    let chooser = FileChooser::new(filter, move |file| import.call(file));
+    let chooser = FileChooser::new(editor.host(), filter, move |file| import.call(file));
     chooser.on_chosen(move |chooser| {
         if let Some(replacement) = chooser.take() {
             editor.replace_content(editor.block_id(), &replacement);

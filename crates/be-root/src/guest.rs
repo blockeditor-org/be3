@@ -235,8 +235,6 @@ struct Root {
     lock: Rc<RefCell<Option<Locked>>>,
     /// The editor of the block the session shows, while it shows one.
     session: Rc<RefCell<Option<Session>>>,
-    /// The number of the last dropped file the root stored (`store_dropped`).
-    next_dropped: Rc<Cell<u64>>,
     /// How many sessions it showed, which names the latest.
     session_rounds: Rc<Cell<u64>>,
     /// Whether the session's notice asked to start its app again, done with the next frame.
@@ -511,7 +509,6 @@ impl Root {
             lockable: Rc::default(),
             lock: Rc::default(),
             session: Rc::default(),
-            next_dropped: Rc::default(),
             session_rounds: Rc::default(),
             session_reload: Rc::default(),
             followed_focus: Rc::default(),
@@ -818,38 +815,30 @@ impl Root {
         be_sdk_root::stack::relay_settings(&stack);
     }
 
-    /// Shows its host's notices as toasts as each change of them comes, until the host stops
-    /// answering.
     /// Stores each file of `dropped` as a part of `block`, the block of the editor it was
-    /// dropped on, a chunk at a time as the host reads it off its frame thread
-    /// (`host.read-dropped`) and the stack seals it (`stack.store-dropped`), so neither the
-    /// root nor the stack holds more than a chunk of it; then lets the host's files go and hands
-    /// the editor those it stored (`Embedding::deliver_dropped`). One that could not be read or
-    /// stored is left out.
+    /// dropped on (`be_sdk_root::stack::store_file`), then hands the editor those it stored
+    /// (`Embedding::deliver_dropped`). One that could not be read or stored is left out.
     async fn store_dropped(self, dropped: be_sdk_root::Dropped, block: Option<[u8; 16]>) {
         let mut stored = Vec::new();
         for file in &dropped.files {
-            if let Some(block) = block {
-                let writer = self.next_dropped.get() + 1;
-                self.next_dropped.set(writer);
-                match store_file(block, writer, file).await {
-                    Ok(part) => stored.push(be_sdk_api::clipboard::StoredFile {
-                        name: file.name.clone(),
-                        size: file.size,
-                        stored: part,
-                    }),
-                    Err(why) => eprintln!(
-                        "be-root: the dropped file {} was not stored: {why}",
-                        file.name
-                    ),
-                }
+            let Some(block) = block else {
+                let _ = host::let_go_dropped(file.id).await;
+                continue;
+            };
+            match be_sdk_root::stack::store_file(block, file).await {
+                Ok(file) => stored.push(file),
+                Err(why) => eprintln!(
+                    "be-root: the dropped file {} was not stored: {why}",
+                    file.name
+                ),
             }
-            let _ = host::let_go_dropped(file.id).await;
         }
         be_sdk_root::Embedding::deliver_dropped(dropped, stored);
         self.waker.wake();
     }
 
+    /// Shows its host's notices as toasts as each change of them comes, until the host stops
+    /// answering.
     async fn hear_notices(self) {
         let mut seen = 0;
         while let Ok(notices) = host::notices(seen).await {
@@ -2818,30 +2807,3 @@ impl Guest for Embedder {
 }
 
 be_wasm_guest_abi::guest!(Embedder);
-
-/// How much of a dropped file the root reads from the host and hands the stack at a time.
-const DROPPED_CHUNK: u32 = 1 << 20;
-
-/// Stores the dropped file `file` as a part of `block`, written by `writer`: answered with the
-/// part, in be-wasm-ops' encoding.
-async fn store_file(
-    block: [u8; 16],
-    writer: u64,
-    file: &be_wasm_root_api::input::DroppedFile,
-) -> Result<Vec<u8>, String> {
-    let mut offset = 0;
-    loop {
-        let chunk = host::read_dropped(file.id, offset, DROPPED_CHUNK)
-            .await
-            .map_err(|error| error.to_string())??;
-        offset += chunk.len() as u64;
-        let last = chunk.len() < DROPPED_CHUNK as usize || offset >= file.size;
-        let written = be_sdk_root::stack::reached(|stack| {
-            stack.store_dropped(block.into(), writer, chunk, last)
-        })
-        .await??;
-        if last {
-            return written.ok_or_else(|| "the stack answered no part".to_owned());
-        }
-    }
-}

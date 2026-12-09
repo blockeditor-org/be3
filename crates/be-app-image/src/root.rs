@@ -2,7 +2,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, PickedFile};
+use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
 use be_type_image::BlobFile as _;
 use be_type_image::{ImageContent, ImageFile};
 
@@ -53,8 +53,8 @@ pub(crate) fn filter() -> FileFilter {
     FileFilter::new("Images", ImageFile::FILE_EXTENSIONS, ImageFile::MIME_TYPES)
 }
 
-pub(crate) fn imported(file: PickedFile) -> Result<ImageContent, String> {
-    let PickedFile { name, data } = file;
-    crate::decode::decode(&data).map_err(|error| format!("Could not import {name}: {error}"))?;
-    Ok(ImageFile::from_file(name, data))
+/// An image of the file picked, its bytes left where the host stored them: one that does not
+/// decode says so in its editor (`ImageHeader::failure`).
+pub(crate) fn imported(file: StoredFile) -> Result<ImageContent, String> {
+    Ok(ImageFile::from_stored(file.name, file.stored))
 }

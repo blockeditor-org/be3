@@ -47,9 +47,11 @@ impl PlatformServices for HostPlatform<'_> {
 
     fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
 
-    fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
-        self.0
-            .pick_file(request.filter, move |pick| answer.send(pick));
+    /// An app picks a file through its editor (be-sdk's `Host::pick_file`), which the host
+    /// stores in the editor's block rather than copy it into the app: beui's picker, which
+    /// hands over the bytes, is refused.
+    fn pick_file(&mut self, _: FilePickRequest, answer: FilePickAnswer) {
+        answer.send(Err(PICK_THROUGH_THE_EDITOR.to_owned()));
     }
 
     fn save_file(&mut self, request: FileSaveRequest, answer: FileSaveAnswer) {
@@ -57,3 +59,6 @@ impl PlatformServices for HostPlatform<'_> {
             .save_file(request.file, move |save| answer.send(save));
     }
 }
+
+/// Why beui's file picker is refused under an app (`Platform::pick_file`).
+const PICK_THROUGH_THE_EDITOR: &str = "an app picks a file through its editor (Host::pick_file)";

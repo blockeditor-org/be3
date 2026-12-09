@@ -371,13 +371,25 @@ impl Stack {
             let answered = match call {
                 services::Call::PickFile {
                     instance,
+                    block,
                     filter,
                     reply,
                     ..
                 } => {
-                    let picked = host::pick_file(instance, filter).await;
+                    // The file picked is stored in the editor's block as a dropped one is.
+                    let picked = match host::pick_file(instance, filter).await {
+                        Ok(Ok(Some(file))) => {
+                            Ok(store_file(block, &file).await.map(Some))
+                        }
+                        Ok(picked) => Ok(picked.map(|_| None)),
+                        Err(error) => Err(error),
+                    };
                     Box::new(move |connection: &mut Connection| match picked {
-                        Ok(picked) => reply.send(connection, &picked),
+                        Ok(picked) => {
+                            reply.send(connection, &be_sdk_api::ops::encode::<
+                                be_sdk_api::StoredPick,
+                            >(&picked))
+                        }
                         Err(error) => reply.fail(connection, error),
                     }) as Box<dyn FnOnce(&mut Connection)>
                 }
@@ -525,6 +537,59 @@ pub fn reached<T: 'static>(call: impl FnOnce(&Stack) -> Answer<T>) -> Answer<T> 
     match reach() {
         Some(stack) => call(&stack),
         None => Box::pin(async { Err(NO_STACK.to_owned()) }),
+    }
+}
+
+/// How much of a file the host holds for the root the root reads from it and hands the stack at
+/// a time (`store_file`).
+const STORED_CHUNK: u32 = 1 << 20;
+
+thread_local! {
+    /// The number of the last file the root stored (`store_file`), which the stack writes
+    /// each by.
+    static STORED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Stores `file`, which the host holds for the root (dropped on its window, or picked for an
+/// editor), as a part of `block`, the block of the editor it is for: a chunk at a time as the
+/// host reads it off its frame thread (`host.read-dropped`) and the stack seals it
+/// (`stack.store-dropped`), so neither the root nor the stack holds more than a chunk of it.
+/// The host's file is let go of either way. Answered with the file as the editor hears it, its
+/// part in be-wasm-ops' encoding.
+pub async fn store_file(
+    block: [u8; 16],
+    file: &be_wasm_root_api::input::DroppedFile,
+) -> Result<be_sdk_api::clipboard::StoredFile, String> {
+    let writer = STORED.with(|stored| {
+        stored.set(stored.get() + 1);
+        stored.get()
+    });
+    let stored = stream_file(block, writer, file).await;
+    let _ = host::let_go_dropped(file.id).await;
+    stored.map(|stored| be_sdk_api::clipboard::StoredFile {
+        name: file.name.clone(),
+        size: file.size,
+        stored,
+    })
+}
+
+async fn stream_file(
+    block: [u8; 16],
+    writer: u64,
+    file: &be_wasm_root_api::input::DroppedFile,
+) -> Result<Vec<u8>, String> {
+    let mut offset = 0;
+    loop {
+        let chunk = host::read_dropped(file.id, offset, STORED_CHUNK)
+            .await
+            .map_err(|error| error.to_string())??;
+        offset += chunk.len() as u64;
+        let last = chunk.len() < STORED_CHUNK as usize || offset >= file.size;
+        let written =
+            reached(|stack| stack.store_dropped(block.into(), writer, chunk, last)).await??;
+        if last {
+            return written.ok_or_else(|| "the stack answered no part".to_owned());
+        }
     }
 }
 

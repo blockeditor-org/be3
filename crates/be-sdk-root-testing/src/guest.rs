@@ -517,15 +517,14 @@ impl Root {
                 None => "no app to pick for".to_owned(),
                 Some(instance) => {
                     let filter = be_sdk_api::ops::encode(&be_lib_ui_types::FileFilter::default());
-                    let answer = host::pick_file(instance, filter).await.ok();
-                    match answer
-                        .as_deref()
-                        .and_then(be_sdk_api::ops::decode::<be_lib_ui_types::FilePick>)
-                    {
-                        Some(Ok(Some(file))) => format!("{}:{}", file.name, file.data.len()),
-                        Some(Ok(None)) => "none".to_owned(),
-                        Some(Err(why)) => why,
-                        None => "no answer".to_owned(),
+                    match host::pick_file(instance, filter).await {
+                        Ok(Ok(Some(file))) => {
+                            let _ = host::let_go_dropped(file.id).await;
+                            format!("{}:{}", file.name, file.size)
+                        }
+                        Ok(Ok(None)) => "none".to_owned(),
+                        Ok(Err(why)) => why,
+                        Err(_) => "no answer".to_owned(),
                     }
                 }
             };

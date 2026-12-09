@@ -31,10 +31,9 @@ fn a_dialog_is_for_an_app_the_host_runs_and_answers_only_its_root() {
         no_save,
     );
     assert_eq!(opened.borrow().len(), 1, "only the app's dialog opens");
-    let refused: FilePick = Err(NO_APP.to_owned());
     assert_eq!(
         dialogs.answered(1),
-        [(1, be_sdk_api::ops::encode(&refused))],
+        [(1, Answered::Pick(Err(NO_APP.to_owned())))],
         "the one for no app the host runs refused at once"
     );
 
@@ -53,6 +52,5 @@ fn a_dialog_is_for_an_app_the_host_runs_and_answers_only_its_root() {
     );
     let deliver = opened.borrow_mut().pop().expect("the next root's dialog");
     deliver(Ok(None));
-    let picked: FilePick = Ok(None);
-    assert_eq!(dialogs.answered(2), [(2, be_sdk_api::ops::encode(&picked))]);
+    assert_eq!(dialogs.answered(2), [(2, Answered::Pick(Ok(None)))]);
 }
