@@ -3043,6 +3043,25 @@ impl Children {
         }
     }
 
+    /// The layers showing the windows the editors of these children opened, which the root
+    /// floats as the session's (`child_screen` asks them with windows), each with the children
+    /// it places, then those the children of their views opened, any number of levels deep,
+    /// bottom first within each app.
+    pub fn window_layers(&self, layers: &mut Vec<Layer>) {
+        for child in &self.shown {
+            let Some((app, editor)) = child.hosted() else {
+                continue;
+            };
+            let nested = child.editor.nested.borrow();
+            for (request, layer) in app.window_layers() {
+                if request.instance == editor {
+                    nested.layers(&request, layer, layers);
+                }
+            }
+            nested.window_layers(layers);
+        }
+    }
+
     /// The layers showing the views `parent`'s editor `only` (every editor's of it with none)
     /// anchored outside their groups (menus, popovers, sheets), each with the children placed in
     /// it, and those the editors of its children anchored, any number of levels deep: over
@@ -3495,7 +3514,8 @@ fn takes_input(mode: ChildMode) -> bool {
 }
 
 /// The screen a child placed as `placement` asks of its editor `editor`: its main view the size
-/// of its place, at its placer's `raster`, in a frame of its own when it was placed with one.
+/// of its place, at its placer's `raster`, in a frame of its own when it was placed with one,
+/// asked with windows, which the root floats (`Children::window_layers`).
 /// Drawn at `zoom` (`Child::zoom`), it is laid out at its place's size over that zoom, painted at
 /// its placer's pixels all the same, as be-host lays out a child placed with an intrinsic size.
 /// Placed to fit its content (`fit`), it is asked for at most that room, and takes what it needs.
@@ -3538,7 +3558,8 @@ pub fn child_screen(
             scale_factor: raster,
             raster,
         },
-        windows: false,
+        // The windows it opens the root floats, as be-host's desktop floats every dock window.
+        windows: true,
         host_place: None,
         docked: false,
         anchor_space: None,
@@ -3977,7 +3998,8 @@ async fn open_with(
             pan_and_zoom: editor.pan_and_zoom,
             pan: editor.pan,
             shows: editor.editor,
-            // A child's windows are its own, drawn in its views: only the session's float.
+            // A child's windows float as the session's do (`child_screen`); the host names its
+            // own windows only for the session.
             hosts_windows: false,
         }),
         Err(why) => {
