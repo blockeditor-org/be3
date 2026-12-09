@@ -263,32 +263,25 @@ anchored view's while it is open, and runs one with `app.run-action(screen, id)`
 the guest resolves through `Actions::request_in` and runs only if still
 enabled. `BeuiTest::described_actions` and `run_action` do what the host does.
 
-be-host draws the one palette (`be-host/src/compositor/palette.rs`, Ctrl+Shift+P
-in a window capture key listener that leaves the chord to a focused Wayland
-window and, pressed again, closes the palette; or `shell-message.open-palette` from an
-instance that shows a view and has the keyboard or whose frame menu was picked
-from in its last two layout commits, which reaches the palette through its own signal,
-`compositor::palette_asks`): the live actions of the instance whose view has
-the focus, then of the instance that
-placed it (`Catcher::placer`), out to the root, each under its block's name,
-every shown view's of an instance with the placing view's first. Ids repeat across instances (each
+The root draws the one palette (be-root's `guest/palette.rs`), over every app:
+Ctrl+Shift+P opens it and, pressed again, closes it, as does
+`shell-message.open-palette` from an editor. It lists the live actions of the
+editor whose view has the keyboard, then of each editor placing it, outward,
+each under its app's name, innermost first. Ids repeat across instances (each
 has its Undo; the innermost lists first), never within one. Choosing one gives
-the focus back to that view and runs it in the view it came from. The host's own
-live actions follow (switch account, lock, the theme, which cycles the
-display settings' theme through the system's, light and dark, written as the
-Settings app writes it and applied by `sync_ui_settings`). A containing app's
+the keyboard back to that view and runs it (`app.run-action`). The host's own
+live actions follow (switch account, and the theme, which cycles the display
+settings' theme through the system's, light and dark). It stays shut while the
+session is locked, a dialog is open or onboarding shows. A containing app's
 chords do not reach it while a child has the focus
 (plans/deferred/command_palette_shortcuts.md).
 
 `open-palette(instance, blocks)` is quick open: the workspace's Ctrl+P (while
-the workspace itself has the focus) asks for it, and the host lists blocks to
-open from a `BlockSource` (`palette.rs`): handed quick open's query and which
-opening this is (0 while the palette lists actions), it answers a memo of blocks already filtered and ordered, which the
-palette keeps (`PaletteItem::ranked`). The default, `found_blocks`, lists the
-graph's placed, viewable blocks of a type an editor shows, read each time quick
-open opens (open ones first) and matched fuzzily by name (`loaded_blocks`),
-then the search index's hits for the query, each with its snippet as detail
-(guides/blocks/host.md, "Search"). The workspace's other commands (Settings, Show files, New file) are its
+the workspace itself has the focus) asks for it, and the palette lists the
+blocks the stack's instance finds for what is typed (`stack.find-blocks`,
+be-host-blocks' `quick_open`: the graph's blocks an editor shows, open ones
+first, ranked fuzzily by name, then the search index's hits; guides/blocks/host.md,
+"Search"), and opens the one chosen as that editor asked to (`stack.open-block`). The workspace's other commands (Settings, Show files, New file) are its
 own actions, and the tab keys and Split right, Split down and Close tab are
 beui-dock-host's (guides/beui/docking.md).
 

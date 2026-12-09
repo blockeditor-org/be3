@@ -179,7 +179,7 @@ copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 `editor.host().report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
 it as it shows its own failures: a toast (`be_host_base::notices::report`,
-drawn by `notice_toasts` in `crates/be-host/src/ui.rs`). It is the
+drawn by the root, be-root's `guest/notices.rs`). It is the
 `report-failure` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its

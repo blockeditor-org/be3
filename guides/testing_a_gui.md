@@ -300,7 +300,7 @@ whole crate each time (a test that fails only beside others often fails only und
 
 An editor test fakes the host around one editor. What happens between editors (a child taking
 its parent's frame, a dialog over a child pane taking the press, a tab closing its editor) lives
-in be-host's compositor and app host, and is tested in crates/be-host-tests against be-host
+in the root and the app host, and is tested in crates/be-host-tests against be-host
 itself: headless, with the dev workspace open as `:dev` has it, in a data directory of its own,
 driven with `drive`'s commands (guides/running/drive.md), painting the whole window with every
 app in it. A test fails unless the host exits cleanly at `close()`.
@@ -324,21 +324,19 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   the apps have answered the one before (they work on threads of their own), so an animation
   that spans a pause ends under load as it does idle. A closing dialog or alert animates out,
   so `gone` after closing one needs a `pause` past its exit first. `HostTest`'s doc comments cover cropping, and
-  `Options` covers the desktop, space, the own UI and the GPU.
+  `Options` covers the desktop and the GPU.
 - To make an app slow to answer, `host.run(&["hold", APP_ID])` (such as `be3.text`) has be-host
   hear nothing the app sends, counting it settled, until `host.run(&["hold", "off"])` hands it
   all over in order: what the host does meanwhile (giving a view the keyboard before the app
   has caught up with it, say) happens as it does when an app falls behind
   (`a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`).
-- Every host test runs be-root, as be-host does natively, unless it asks for be-host's own UI
-  (`Options::own_ui`), which a test whose root counterpart is still
-  to come does until `src/ui` goes (plans/host_as_platform_adapter.md, step 16). It paints
+- Every host test runs be-root, as be-host does natively. It paints
   without a GPU (`BEUI_RENDERER=none`): be-host tells the root it does not draw
   (`be3:root`'s `host.draws`), the root and its apps get no device and draw nothing, each app
   still presents what it painted, and each layer shows only its painting. That is all a
   snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
   pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
-  textures) asks for lavapipe with `Options::gpu`; space, `HostTest::signed_out()` and
+  textures) asks for lavapipe with `Options::gpu`; `HostTest::signed_out()` and
   `HostTest::root` always have it. `HostTest::signed_out()` starts it with no workspace, on its
   onboarding, and `HostTest::root(APP)` with another root guest (`--root=APP`), with no
   workspace. A snapshot
@@ -437,7 +435,7 @@ it needs held:
 
 ### In process, and devices of one account
 
-A host test that asks for no GPU, desktop, VR simulator or own UI (`HostTest::start` with the
+A host test that asks for no GPU or desktop (`HostTest::start` with the
 default `Options`, and every device) runs be-host's root path in process
 (crates/be-host-tests/src/in_process.rs, guides/test_host.md): `be_host::testing`
 on be-sim-host's seams, each host on a thread of its own, its instances in be-sim's rounds, drive's
