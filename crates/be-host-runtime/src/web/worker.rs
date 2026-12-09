@@ -152,7 +152,12 @@ impl WorkerChannel {
 impl DrawsCanvases for WorkerChannel {
     type Surface = u32;
 
-    fn show(&self, id: u32, canvas: &web_sys::HtmlCanvasElement, surface: u32) -> Result<(), String> {
+    fn show(
+        &self,
+        id: u32,
+        canvas: &web_sys::HtmlCanvasElement,
+        surface: u32,
+    ) -> Result<(), String> {
         self.show_on(id, Some(&super::canvases::offscreen(canvas)?), surface)
     }
 

@@ -350,7 +350,8 @@ impl Presented for SurfaceBitmap {
 impl Pictures for SurfaceBitmap {
     /// A worker with no display (be-host's worker.js, a pure guest) reports no pictures.
     fn read(report: &wasm_bindgen::JsValue) -> Vec<Self> {
-        let Ok(pictures) = be_wasm_guest_host::web::get(report, "pictures").dyn_into::<js_sys::Array>()
+        let Ok(pictures) =
+            be_wasm_guest_host::web::get(report, "pictures").dyn_into::<js_sys::Array>()
         else {
             return Vec::new();
         };
@@ -571,8 +572,7 @@ impl Instance {
         // A present's picture came with the frames that carry it, which are taken now.
         if let Some((pictures, _)) = self.worker.take_presented() {
             for picture in pictures {
-                self.pictures
-                    .retain(|held| held.surface != picture.surface);
+                self.pictures.retain(|held| held.surface != picture.surface);
                 self.pictures.push(picture);
             }
         }
