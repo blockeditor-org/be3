@@ -115,6 +115,8 @@ APPS = {
     "be_root_in_place_of_the_hosts_ui_closes_a_programs_window_from_its_tab": ["desktop"],
     "be_root_in_place_of_the_hosts_ui_closes_from_its_menu": [],
     "be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization": [],
+    "be_root_in_place_of_the_hosts_ui_opens_sessions_of_every_type_and_uses_a_profile": [],
+    "be_root_in_place_of_the_hosts_ui_joins_an_organization_by_an_invite_link": [],
     "be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_and_agents": [],
     "be_root_in_place_of_the_hosts_ui_draws_a_host_panel_the_workspace_places": [],
     "be_root_in_place_of_the_hosts_ui_floats_a_window_the_desktop_opens": ["desktop"],
