@@ -66,8 +66,8 @@ pub(super) fn Onboarding(
 /// The recovery phrase, while the person writes it down, as be-host's own asks it: its words,
 /// asked for as it shows and held only while it does, numbered in rows of four; a field for
 /// each word at the checked positions, typed back as one secret, the words in order and
-/// separated by spaces, and cleared; I saved them; and Cancel while replacing an old phrase, or
-/// Switch account.
+/// separated by spaces, and cleared; I saved them; and Cancel (or Escape) while replacing an old
+/// phrase, or Switch account.
 #[component]
 pub(super) fn RecoveryCard(
     core: Signal<HostView>,
@@ -143,6 +143,23 @@ pub(super) fn RecoveryCard(
         }
         ask_core(CoreCommand::ConfirmRecovery(Password::from(words)));
     };
+    // Escape cancels replacing the phrase, as Cancel does; a first phrase has nothing to go
+    // back to.
+    on_key(
+        KeyAt::Node(component_node()),
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let cancels = replacing.get_untracked()
+                && event
+                    .press()
+                    .is_some_and(|press| press.pressed && !press.repeat && press.key == Key::Escape);
+            if cancels {
+                ask_core(CoreCommand::CancelRecovery);
+            }
+            cancels
+        },
+    );
     view! {
         <be_root_accounts_ui::Column>
             <Text style=TextStyle::TITLE>{title}</Text>
