@@ -402,7 +402,8 @@ impl Discovery {
         };
         if reauthenticated {
             let signed_in = claims.auth_time().map(|time| time.timestamp());
-            let since = crate::store::portal::now() - REAUTHENTICATED_WITHIN;
+            // A provider's clock is the system's.
+            let since = crate::outside::Outside::SYSTEM.system_seconds() - REAUTHENTICATED_WITHIN;
             if !signed_in.is_some_and(|time| time >= since) {
                 return Err(failed(
                     provider,

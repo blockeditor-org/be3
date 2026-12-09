@@ -17,7 +17,7 @@ async fn ask(
             display_name: "New",
             invite,
             device_code: "",
-            attempt: &crate::new_secret(),
+            attempt: &crate::outside::Outside::SYSTEM.secret(),
             address,
         })
         .await

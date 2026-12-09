@@ -10,6 +10,13 @@
 //! guest's step back a round, as a slow thread would, by a hash of the seed and a stable name for
 //! the decision (the guest's name and its step's number, `Schedule::holds`), never a draw from
 //! one stream, so a change in one guest leaves the decisions about the others as they were.
+//!
+//! What runs on tokio, as be-server does, runs on a [`Polled`] runtime the scheduler polls on its
+//! own thread, with the clock it moves.
+
+mod polled;
+
+pub use polled::Polled;
 
 use std::{
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},

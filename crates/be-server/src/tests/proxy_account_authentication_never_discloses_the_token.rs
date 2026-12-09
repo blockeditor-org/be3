@@ -14,7 +14,7 @@ async fn proxy_account_authentication_never_discloses_the_token() {
                 .headers_mut()
                 .insert("Authorization", format!("Bearer {token}").parse().unwrap());
         }
-        let (mut socket, _) = connect_async(request).await.unwrap();
+        let mut socket = connect(request).await.unwrap();
         socket
             .send(WsMessage::Binary(one_shot_hello()))
             .await

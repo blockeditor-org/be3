@@ -555,7 +555,7 @@ impl ServerStore {
                 block,
                 identity.account,
                 entries,
-                be_block_commit::now_milliseconds(),
+                crate::outside::current().commit_milliseconds(),
             )?;
             store.charge_log(
                 graph,

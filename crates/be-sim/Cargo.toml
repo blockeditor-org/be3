@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+tokio = { workspace = true, features = ["rt", "test-util", "time"] }
 
 [lints]
 workspace = true

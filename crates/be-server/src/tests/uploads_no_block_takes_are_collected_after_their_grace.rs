@@ -40,6 +40,7 @@ async fn uploads_no_block_takes_are_collected_after_their_grace() {
             ..crate::store::StorageLimits::DEFAULT
         },
         None,
+        crate::outside::Outside::SYSTEM,
     )
     .unwrap();
     assert_eq!(
