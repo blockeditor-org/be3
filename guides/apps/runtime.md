@@ -724,7 +724,10 @@ last heard (decisions/app_frames_split_into_layout_and_present.md): a
 requests, child placements, docks), then a `PresentCommit` with the painted
 surfaces. The host places and asks the frame's children to draw while the
 parent paints. It reads a frame's placements against the state at that
-frame's serial (`be-sdk-app-host/src/sent.rs`).
+frame's serial (`be-sdk-app-host/src/sent.rs`): a view it anchored was placed against its
+view's anchor space at that serial, so one whose view moved since (a scroll, a pan) is moved as
+far until the app lays it out again (be-sdk-app-host's `anchored::anchor_shift`), by be-host and
+a root alike.
 
 A present commit answers the input sent before its frame was asked for
 (`Pacing::answered`) unless it sets `input-waiting`: be-sdk-beui-platform does when input for a

@@ -248,18 +248,12 @@ impl Screen {
     fn anchor_shift(&self) -> Option<(AnchorSpace, Vec2, f32)> {
         self.request.anchor_space?;
         let now = self.fresh_space.or(self.request.anchor_space)?;
-        let (laid, raster) = self
-            .spaces
-            .at(self.serial)
-            .copied()
-            .flatten()
-            .unwrap_or((now, self.request.metrics.raster));
-        let shift = now.to_host.origin - laid.to_host.origin;
-        let scale = laid.to_host.scale.x;
-        let pixels_per_point = match scale.is_finite() && scale > 0.0 {
-            true => raster / scale,
-            false => raster,
-        };
+        let laid = self.spaces.at(self.serial).copied().flatten();
+        let (shift, pixels_per_point) = be_sdk_app_host::anchored::anchor_shift(
+            now,
+            laid,
+            self.request.metrics.raster,
+        );
         Some((now, shift, pixels_per_point))
     }
 
@@ -290,10 +284,7 @@ fn host_anchored(root: &Screen, anchored: &[AnchoredScreen], region: ViewId) -> 
         .filter_map(|anchored| {
             let report = anchored.screen.report.as_ref()?;
             let placement = &anchored.placement;
-            let shift = match placement.anchor {
-                ViewAnchor::Edge(_) => Vec2::ZERO,
-                ViewAnchor::Rect(_) => shift,
-            };
+            let shift = be_sdk_app_host::anchored::shifted(placement, shift);
             let to_host = placement.rect.min.to_vec2() + shift;
             let within = |rects: &[Rect]| -> Vec<Rect> {
                 rects
