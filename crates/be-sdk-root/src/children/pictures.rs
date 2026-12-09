@@ -107,7 +107,9 @@ pub(super) fn named(
 pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {
     PICTURES.with_borrow_mut(|pictures| {
         let size = PictureSize { width, height };
-        pictures.offered.insert((placer, image), Offer::Offered(size));
+        pictures
+            .offered
+            .insert((placer, image), Offer::Offered(size));
         // Named from now until the children are next told, which name it.
         pictures.named.insert((placer, image));
     });

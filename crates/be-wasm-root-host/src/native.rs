@@ -653,7 +653,11 @@ impl Root {
     }
 
     /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
-    pub fn answer_picture_offer(&mut self, id: u64, offered: Option<be_wasm_root_api::PictureSize>) {
+    pub fn answer_picture_offer(
+        &mut self,
+        id: u64,
+        offered: Option<be_wasm_root_api::PictureSize>,
+    ) {
         if self.core.answer_picture_offer(id, offered) {
             self.bell.ring();
         }

@@ -1067,9 +1067,7 @@ pub(super) fn serve_thumbnails(root: &mut Root, thumbnails: &Thumbnails) {
             ThumbnailRead::Kept(kept) => kept,
         };
         let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
-            |(rgba, width, height)| {
-                offer(root, ask.placer, ask.image, rgba, *width, *height)
-            },
+            |(rgba, width, height)| offer(root, ask.placer, ask.image, rgba, *width, *height),
         );
         let answer = match offered {
             Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
@@ -1105,14 +1103,7 @@ pub(super) fn serve_thumbnails(root: &mut Root, thumbnails: &Thumbnails) {
             );
             continue;
         };
-        if !offer(
-            root,
-            keep.placer,
-            keep.image,
-            &rgba,
-            width,
-            height,
-        ) {
+        if !offer(root, keep.placer, keep.image, &rgba, width, height) {
             root.answer_keep(
                 keep.id,
                 Err("the preview's picture could not be offered".to_owned()),
@@ -1146,14 +1137,7 @@ pub(super) fn serve_thumbnails(root: &mut Root, thumbnails: &Thumbnails) {
 
 /// Offers the app `placer` a block's kept thumbnail, `rgba` of `width` by `height`, as `image`,
 /// keeping its pixels for the paintings that draw it. Answers whether it was offered.
-fn offer(
-    root: &Root,
-    placer: u64,
-    image: u64,
-    rgba: &[u8],
-    width: u32,
-    height: u32,
-) -> bool {
+fn offer(root: &Root, placer: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
     if !root.offer_pixels(placer, image, rgba, width, height) {
         return false;
     }

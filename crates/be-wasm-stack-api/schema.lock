@@ -346,9 +346,14 @@ enum PanMode
   2 None
   3 OneFinger
 
+struct PictureSize
+  1 width
+  2 height
+
 struct PreviewPicture
   1 surface
   2 image
+  3 offered
 
 struct ProfileRow
   1 id

@@ -29,6 +29,7 @@ pub mod host {
     use be_wasm_stack_api::types::OpenableBlock;
     use be_wasm_stack_api::types::OpenedEditor;
     use be_wasm_stack_api::types::OpenedIn;
+    use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::RelayedFrames;
     use be_wasm_stack_api::types::SavingState;
     use be_wasm_stack_api::types::SecretCommand;
@@ -37,7 +38,6 @@ pub mod host {
     use be_wasm_stack_api::types::SettingsWrite;
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
-    use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::ShownNotices;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
@@ -1053,12 +1053,12 @@ pub use be_wasm_stack_api::{
     HostedBlock, InStep, Invitation, InvitationRow, InvitationState, InvitationsArea,
     LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow, MembersArea, NewAccount, Notice,
     OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, Reauthenticating,
-    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
-    SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind, SettingsLayer,
-    SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownNotices, ShownPreview, SigningIn, StagedApp, StartConfig, StoredThumbnail,
-    SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
+    PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand,
+    ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsBlocks, SettingsKind,
+    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownNotices, ShownPreview, SigningIn, StagedApp, StartConfig,
+    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize,
 };
 pub use frames::{FrameDone, FrameRequest, HostInput, WindowSize};
 pub use host::{

@@ -138,10 +138,6 @@ struct HostFindBlocksArgs
 
 struct HostFontsArgs
 
-struct HostForgetThumbnailArgs
-  1 placer
-  2 image
-
 struct HostForwardArgs
   1 instance
   2 frames
@@ -189,6 +185,12 @@ struct HostMemoryHistoryArgs
 
 struct HostNoticesArgs
   1 seen
+
+struct HostOfferPictureArgs
+  1 instance
+  2 surface
+  3 placer
+  4 image
 
 struct HostOfferThumbnailArgs
   1 placer
@@ -293,6 +295,10 @@ struct HostView
 
 struct HostWatchStatisticsArgs
   1 watching
+
+struct HostWithdrawPictureArgs
+  1 placer
+  2 image
 
 struct InputActArgs
   1 window
@@ -428,7 +434,7 @@ interface host
   36 ask_host
   37 thumbnail
   38 keep_thumbnail
-  39 forget_thumbnail
+  39 retired forget_thumbnail
   40 open_page
   41 dismiss_notice
   42 settings_blocks
@@ -448,6 +454,8 @@ interface host
   56 close_asked
   57 closing
   58 stack_start
+  59 offer_picture
+  60 withdraw_picture
 
 interface input
   1 deliver

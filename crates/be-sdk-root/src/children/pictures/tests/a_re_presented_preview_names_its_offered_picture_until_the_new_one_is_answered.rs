@@ -33,7 +33,11 @@ fn a_re_presented_preview_names_its_offered_picture_until_the_new_one_is_answere
 
     // Presented again: the offered one stays named, and kept, until the new one is answered.
     let told = named(placer, child, Some(instance), presented(11));
-    assert_eq!((told.image, told.offered), (10, Some(size)), "no flash of waiting");
+    assert_eq!(
+        (told.image, told.offered),
+        (10, Some(size)),
+        "no flash of waiting"
+    );
     let (wanted, gone) = settled();
     assert_eq!(wanted, vec![(instance, 3, placer, 11)]);
     assert!(gone.is_empty(), "the old picture is not withdrawn yet");
