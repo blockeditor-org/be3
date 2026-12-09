@@ -950,7 +950,7 @@ async fn carry(
     let mut wrote = opened;
     let mut owed = false;
     let mut pinged: Option<Duration> = None;
-    // When something other than a ping was written with nothing heard since.
+    // When an op other than a ping was started with nothing heard since.
     let mut asked: Option<Duration> = None;
     let mut sending_message = false;
     let mut reading_first = false;
@@ -976,7 +976,11 @@ async fn carry(
             && let Some((out, is_ping)) = queued.pop_front()
             && let Some(idle) = writer.take()
         {
-            sending_message = matches!(out, Out::Message(_)) && !is_ping;
+            // Only an op started asks for an answer: credit, a yield, an answer or a cancel
+            // written asks for none, so nothing heard after one is no reason to ping early.
+            sending_message = !is_ping
+                && matches!(&out, Out::Message(frame)
+                    if matches!(be_wasm_ops::FrameHead::of(frame), Ok(be_wasm_ops::FrameHead::Start { .. })));
             sending = Some((write(idle, out, is_ping), now));
         }
         let stuck = sending
