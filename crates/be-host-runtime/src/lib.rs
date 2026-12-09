@@ -7,8 +7,8 @@ use uuid::Uuid;
 use be_sdk_app_host::{calls, sent, session, wire};
 
 mod audio;
-pub use audio::{AudioPlayer, open as open_audio};
 pub(crate) use audio::AudioOutput;
+pub use audio::{AudioPlayer, open as open_audio};
 mod backend;
 mod description;
 mod docks;
@@ -47,17 +47,15 @@ pub use events::{Heard, InstanceEvent, listen};
 pub(crate) use input::BlockDrag;
 #[cfg(target_arch = "wasm32")]
 pub use layers::canvas_style;
-pub(crate) use palette::host_draws_palette;
 pub use palette::draw_palette;
+pub(crate) use palette::host_draws_palette;
 pub use published::run_as_desktop;
-pub use runtime::paste_into;
+pub use runtime::{paste_formats, paste_into};
 pub use runtime::{
     app_ids, busy, close, flush, host, install, poll, render_clip, replace_gpu, settle,
     start_frames, take_steps,
 };
-pub(crate) use runtime::{
-    begin_frame, install_headless, set_focus,
-};
+pub(crate) use runtime::{begin_frame, install_headless, set_focus};
 #[cfg(not(target_arch = "wasm32"))]
 pub use wasm::{staged_app, staged_type_modules};
 #[cfg(target_arch = "wasm32")]
@@ -134,4 +132,3 @@ pub enum CreationState {
 }
 
 use be_host_blocks::serving::{AppCatalog, EditorBlock, InstanceRole};
-

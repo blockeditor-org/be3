@@ -10,10 +10,9 @@ use be_sdk_api::shell_types::ChildMenuChoice;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, AudioCommand, ChildContent,
-    ChildId, ChildMode, ChildPlacement, ChildPlacements, ChildStatus,
-    EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout, ScreenRequest,
-    ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
+    AnchorSpace, AnchoredPlacement, AudioCommand, ChildContent, ChildId, ChildMode, ChildPlacement,
+    ChildPlacements, ChildStatus, EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout,
+    ScreenRequest, ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
 use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
 use beui::{Rect, Vec2};
@@ -182,7 +181,6 @@ impl Screen {
             kept: None,
         }
     }
-
 }
 
 struct AnchoredScreen {
@@ -305,7 +303,6 @@ impl Drop for Instances {
 }
 
 impl Instances {
-
     pub(super) fn translate(&self, message: &mut impl BlockIds, inward: bool) {
         self.serving.translate(message, inward);
     }
@@ -525,6 +522,17 @@ impl Instances {
             .chain(anchored)
             .filter(|screen| screen.input.focused())
             .min_by_key(|screen| screen.request.screen)
+    }
+
+    /// For a paste the editor `instance` asked for: its view with the keyboard, and the
+    /// formats that view's window takes a paste in (`window-requests.pastes`). None without
+    /// the keyboard: nothing is read for an editor without it.
+    pub(super) fn paste_formats(
+        &self,
+        instance: EditorInstanceId,
+    ) -> Option<(ScreenId, Vec<String>)> {
+        let screen = self.keyboard_screen(instance)?;
+        Some((screen.request.screen, screen.window.pastes.clone()))
     }
 
     /// What a paste read for the editor `instance`'s view `screen` brought, for that view while
@@ -1198,7 +1206,6 @@ impl Instances {
         self.serving.note_menu_pick(instance)
     }
 
-
     /// Asks the instance to render representation `format` of its copy
     /// `serial`; an `InstanceEvent::Rendered` with the request answers.
     pub(super) fn render_clip(
@@ -1509,7 +1516,6 @@ impl Instances {
     pub(super) fn take_calls(&mut self, accept: &mut dyn FnMut(&be_sdk_api::ops::Started) -> bool) {
         self.serving.take_calls(accept)
     }
-
 
     pub(super) fn set_focus(&mut self, focus: Focus) -> bool {
         self.serving.set_focus(focus)

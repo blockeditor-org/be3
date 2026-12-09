@@ -2,15 +2,13 @@ use be_lib_stable_hash::HashMap;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
-
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use be_sdk_api::{
-    ChildPreview, EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit,
-    ScreenId, ScreenLayout, ScreenPlacement, SurfaceFormat, SurfaceSpec, ViewId,
-    WindowRequest,
+    ChildPreview, EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit, ScreenId,
+    ScreenLayout, ScreenPlacement, SurfaceFormat, SurfaceSpec, ViewId, WindowRequest,
 };
 use be_sdk_app_host::{
     holds::{Held, Laid},
@@ -29,7 +27,7 @@ use super::{
     CreationSlot, CreationState, InstanceRole,
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
-    instances::{Instances},
+    instances::Instances,
     presenter, previews,
     session::{Session, SessionFailure, SessionState},
 };
@@ -1272,7 +1270,6 @@ impl Runtime {
         self.pump();
         self.presented = false;
     }
-
 }
 
 pub fn install(setup: &beui::native::Setup, audio: super::AudioOutput) {
@@ -1641,6 +1638,12 @@ fn session() -> Session {
         render: presenter::rendered(),
     };
     Session::new(HOST_NAME, Some(surface))
+}
+
+/// For a paste the editor `instance` asked for: its view with the keyboard and the formats it
+/// takes a paste in (`Instances::paste_formats`); none without the keyboard.
+pub fn paste_formats(app_id: &str, instance: EditorInstanceId) -> Option<(ScreenId, Vec<String>)> {
+    with(app_id, |runtime| runtime.instances.paste_formats(instance)).flatten()
 }
 
 /// Hands the editor `instance`'s view `screen` what a paste read for it brought, while that view
