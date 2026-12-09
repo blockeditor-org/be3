@@ -1,0 +1,353 @@
+//! Rounds (plans/a_deterministic_test_host.md, Rounds): a scheduler the guests a test spawns
+//! step under, through be-wasm-guest-host's `Pacer` seam, in place of each running a step as soon
+//! as it is asked. Each round every guest with a step to run steps once, each on its own thread
+//! as in production, one at a time or all at once; what they produce is held until every step of
+//! the round returned, then released to their spawners, guest by guest in the order they joined.
+//! A guest's step depends only on its state and what it was handed, so a round's outcome is the
+//! same however its threads raced, and one at a time or in parallel give the same trace.
+//!
+//! Only the canonical schedule is built: every guest with a step steps each round, none is held
+//! back (Seeds). A seeded one would hold a guest back by a hash of the seed and a stable name for
+//! the decision (the guest's name and its step's number, `Schedule::holds`), never a draw from
+//! one stream.
+
+use std::{
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
+
+use be_wasm_guest_host::thread::{Gate, Pacer};
+
+/// Which steps a round holds back.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Schedule {
+    /// Every guest with a step steps each round.
+    #[default]
+    Canonical,
+}
+
+impl Schedule {
+    /// Whether the step `step` of the guest named `guest` waits a round: never, canonically.
+    pub fn holds(self, _guest: &str, _step: u64) -> bool {
+        match self {
+            Self::Canonical => false,
+        }
+    }
+}
+
+/// How a round runs the steps it picked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Run {
+    /// Each step runs alone, in the order the guests joined.
+    OneAtATime,
+    /// Every step runs at once, each on its own thread.
+    Parallel,
+}
+
+/// A step a round ran: which round, which guest (its name and the order it joined in) and the
+/// step's number within that guest, its start the first.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Stepped {
+    pub round: u64,
+    pub guest: String,
+    pub joined: usize,
+    pub step: u64,
+}
+
+/// The scheduler: a `Pacer` to spawn guests under (`be_wasm_guest_host::thread::paced`).
+#[derive(Clone)]
+pub struct Rounds(Arc<Inner>);
+
+struct Inner {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+struct State {
+    run: Run,
+    schedule: Schedule,
+    round: u64,
+    guests: Vec<Guest>,
+    trace: Vec<Stepped>,
+}
+
+struct Guest {
+    name: String,
+    /// Steps asked for and not yet run.
+    wanted: u64,
+    /// Steps the round let run that its thread has yet to enter.
+    permits: u64,
+    /// Steps let run that have yet to leave.
+    in_flight: u64,
+    /// What steps produced that its spawner may take.
+    released: u64,
+    /// Steps run, its start the first.
+    steps: u64,
+    closed: bool,
+}
+
+impl Rounds {
+    pub fn new(run: Run) -> Self {
+        Self(Arc::new(Inner {
+            state: Mutex::new(State {
+                run,
+                schedule: Schedule::Canonical,
+                round: 0,
+                guests: Vec::new(),
+                trace: Vec::new(),
+            }),
+            changed: Condvar::new(),
+        }))
+    }
+
+    /// What the rounds ran so far, in order.
+    pub fn trace(&self) -> Vec<Stepped> {
+        self.0.lock().trace.clone()
+    }
+
+    /// Whether some guest has a step to run.
+    pub fn wanted(&self) -> bool {
+        self.0.lock().guests.iter().any(Guest::ready)
+    }
+
+    /// Runs one round: every guest with a step to run (and that the schedule does not hold back)
+    /// steps once, and what each produced is released at the barrier, once every step returned.
+    /// Answers how many steps it ran.
+    pub fn round(&self) -> usize {
+        let inner = &self.0;
+        let mut state = inner.lock();
+        state.round += 1;
+        let round = state.round;
+        let schedule = state.schedule;
+        let picked: Vec<usize> = (0..state.guests.len())
+            .filter(|&at| {
+                let guest = &state.guests[at];
+                guest.ready() && !schedule.holds(&guest.name, guest.steps + 1)
+            })
+            .collect();
+        for &at in &picked {
+            let guest = &mut state.guests[at];
+            guest.wanted -= 1;
+            guest.steps += 1;
+            let stepped = Stepped {
+                round,
+                guest: guest.name.clone(),
+                joined: at,
+                step: guest.steps,
+            };
+            state.trace.push(stepped);
+        }
+        let groups: Vec<Vec<usize>> = match state.run {
+            Run::OneAtATime => picked.iter().map(|&at| vec![at]).collect(),
+            Run::Parallel => vec![picked.clone()],
+        };
+        for group in groups {
+            for &at in &group {
+                let guest = &mut state.guests[at];
+                guest.permits += 1;
+                guest.in_flight += 1;
+            }
+            inner.changed.notify_all();
+            while group.iter().any(|&at| {
+                let guest = &state.guests[at];
+                guest.in_flight > 0 && !guest.closed
+            }) {
+                state = inner.wait(state);
+            }
+        }
+        // The barrier: what the round's steps produced reaches their spawners, in join order.
+        for &at in &picked {
+            state.guests[at].released += 1;
+        }
+        inner.changed.notify_all();
+        picked.len()
+    }
+
+    /// Runs rounds on a thread of its own whenever a guest has a step to run, until the
+    /// `Driving` is dropped: for a spawner that waits on its guests as it would in production
+    /// (be-wasm-root-host's root), rather than a test that runs each round itself.
+    pub fn drive(&self) -> Driving {
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (rounds, stopping) = (self.clone(), Arc::clone(&stop));
+        let thread = std::thread::Builder::new()
+            .name("be-sim rounds".to_owned())
+            .spawn(move || {
+                while !stopping.load(std::sync::atomic::Ordering::Acquire) {
+                    if rounds.wait_for_steps(Duration::from_millis(50)) {
+                        rounds.round();
+                    }
+                }
+            })
+            .expect("the rounds' thread starts");
+        Driving {
+            rounds: self.clone(),
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// Waits up to `timeout` for a guest to have a step to run; whether one has.
+    fn wait_for_steps(&self, timeout: Duration) -> bool {
+        let inner = &self.0;
+        let deadline = Instant::now() + timeout;
+        let mut state = inner.lock();
+        loop {
+            if state.guests.iter().any(Guest::ready) {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            state = inner
+                .changed
+                .wait_timeout(state, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
+impl Guest {
+    fn ready(&self) -> bool {
+        self.wanted > 0 && !self.closed
+    }
+}
+
+impl Inner {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn wait<'a>(&self, state: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
+        self.changed
+            .wait(state)
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Pacer for Rounds {
+    fn join(&self, name: &str) -> Arc<dyn Gate> {
+        let mut state = self.0.lock();
+        state.guests.push(Guest {
+            name: name.to_owned(),
+            wanted: 1,
+            permits: 0,
+            in_flight: 0,
+            released: 0,
+            steps: 0,
+            closed: false,
+        });
+        self.0.changed.notify_all();
+        Arc::new(Place {
+            inner: Arc::clone(&self.0),
+            at: state.guests.len() - 1,
+        })
+    }
+}
+
+/// A guest's place in the rounds.
+struct Place {
+    inner: Arc<Inner>,
+    at: usize,
+}
+
+impl Place {
+    fn with<T>(&self, change: impl FnOnce(&mut Guest) -> T) -> T {
+        let mut state = self.inner.lock();
+        let changed = change(&mut state.guests[self.at]);
+        self.inner.changed.notify_all();
+        changed
+    }
+}
+
+impl Gate for Place {
+    fn wanted(&self) {
+        self.with(|guest| guest.wanted += 1);
+    }
+
+    fn enter(&self) {
+        let mut state = self.inner.lock();
+        loop {
+            let guest = &mut state.guests[self.at];
+            if guest.closed {
+                return;
+            }
+            if guest.permits > 0 {
+                guest.permits -= 1;
+                return;
+            }
+            state = self.inner.wait(state);
+        }
+    }
+
+    fn left(&self) {
+        self.with(|guest| guest.in_flight = guest.in_flight.saturating_sub(1));
+    }
+
+    fn take(&self) -> bool {
+        self.with(|guest| match guest.released {
+            0 => false,
+            _ => {
+                guest.released -= 1;
+                true
+            }
+        })
+    }
+
+    fn take_within(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut state = self.inner.lock();
+        loop {
+            let guest = &mut state.guests[self.at];
+            if guest.released > 0 {
+                guest.released -= 1;
+                return true;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            state = self
+                .inner
+                .changed
+                .wait_timeout(state, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    fn closed(&self) {
+        self.with(|guest| {
+            guest.closed = true;
+            guest.wanted = 0;
+            guest.in_flight = 0;
+        });
+    }
+}
+
+/// Rounds running on their own thread (`Rounds::drive`), until dropped.
+pub struct Driving {
+    rounds: Rounds,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Driving {
+    pub fn rounds(&self) -> &Rounds {
+        &self.rounds
+    }
+}
+
+impl Drop for Driving {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        self.rounds.0.changed.notify_all();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
