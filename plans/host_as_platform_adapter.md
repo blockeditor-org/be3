@@ -255,6 +255,10 @@ Each step lands on its own.
      under the instance it lists none (`a_closed_blocks_tile_in_large_icons_shows_its_thumbnail`
      counts the canvas's editors by it): the stack's instance says which it opened.
    - Program windows: `window_child_status`, `windows_restated`, `close_window`.
+   - The host menu's status row reads "Offline, Nothing waiting to sync" under the instance
+     where be-host's stack says "All changes saved"
+     (`be_root_in_place_of_the_hosts_ui_rises_the_host_menu_as_a_sheet_on_a_phone`'s painting):
+     what the instance says of its connection (`saving`, `in-step`) is not what it is.
 
    Then drop the variable. be-host natively under the root runs a host of the platform's parts alone (its
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
