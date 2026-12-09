@@ -161,18 +161,6 @@ test (Rust, in process)
 
 ## Steps
 
-5. **Nothing shared that changes during a step.**
-   Make what guests reach during a step their own, fixed for the round or held (Rounds): ids from
-   be-wasm-gpu-host's `GENERATIONS` and `PRESENTS` and any other counter shared across instances,
-   per instance or assigned at the barrier; GPU pipeline and map completions delivered by the
-   scheduler, each recorded until delivered as a completion held (Settled, from the executor),
-   which busy names: nothing records them yet (socket and request answers already count, as the
-   ops they answer). Done when: staged apps that draw give the same trace one at a time and in
-   parallel, and no GPU completion reaches a guest but through the scheduler, which `sim` relies
-   on to tell that nothing can answer a frame (be-wasm-root-host's `frame_in_rounds` passes the
-   deadline, then fails, once a round runs nothing). Touches be-wasm-gpu-host, be-wasm-host,
-   be-wasm-sandbox-host.
-
 7. **Capabilities on the scheduler.**
    Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
    a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
@@ -193,7 +181,7 @@ test (Rust, in process)
    be-host-server (its `testing` server takes either source), be-sim.
 
 9. **The test host.**
-   Depends on: steps 5, 6, 7 and 8.
+   Depends on: steps 7 and 8.
    A crate (`be-host-sim`) that stages apps as be-host does, runs a root under `sim` with step 7's
    capabilities and step 8's server, composes its paintings with the code moved out of be-host's
    `src/root/painting.rs` into a crate both use, and answers drive's commands (the tree, input by
