@@ -76,14 +76,22 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.crop(LIST);
     host.snapshot("edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent");
     let rows = rows(&mut host);
-    assert_eq!(rows.len(), 2, "the text and the workspace are listed: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        2,
+        "the text and the workspace are listed: {rows:?}"
+    );
     for name in ["Team", "Notes"] {
         assert!(
-            host.tree().contains(&format!("Label value=\"{name}\" at 340,")),
+            host.tree()
+                .contains(&format!("Label value=\"{name}\" at 340,")),
             "{name} is listed by its name"
         );
     }
-    assert!(!host.shown("Untitled"), "nothing a block holds is listed of its own");
+    assert!(
+        !host.shown("Untitled"),
+        "nothing a block holds is listed of its own"
+    );
     assert_eq!(
         host.count("Button \"Restore\" disabled #unsent."),
         2,

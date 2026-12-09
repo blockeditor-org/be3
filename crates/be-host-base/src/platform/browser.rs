@@ -33,7 +33,8 @@ static KEPT: std::sync::Mutex<std::collections::BTreeMap<u64, Vec<String>>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 fn kept() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u64, Vec<String>>> {
-    KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    KEPT.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Has the be-host this thread works for keep each page it is asked to open from now on, in
