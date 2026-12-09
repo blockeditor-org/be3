@@ -164,6 +164,10 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
     root.show_closing(be_wasm_root_api::Closing {
         generation: 0,
         session_closes: editors.session_closes,
+        phone_layout: editors
+            .served
+            .values()
+            .any(be_host_runtime::Forwarded::phone_layout),
         editors: editors
             .closing
             .iter()

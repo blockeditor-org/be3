@@ -15,7 +15,6 @@ fn a_frame_past_its_deadline_draws_without_the_child_it_waits_for() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,

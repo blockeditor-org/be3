@@ -1957,7 +1957,6 @@ impl frames::exports::Guest for Root {
             root.resize(Window::of(&request.window));
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
-            be_sdk_root::set_phone(request.phone);
             be_sdk_root::set_drive(
                 request.held.clone(),
                 request.presents_late,

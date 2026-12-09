@@ -246,7 +246,6 @@ fn draw(root: &mut Root, time: u64) -> FrameDone {
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,

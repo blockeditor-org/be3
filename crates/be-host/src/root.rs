@@ -673,12 +673,6 @@ impl RootShell {
                 pixels_per_point: context.pixels_per_point(),
             },
             describe: describing,
-            // As be-host tells its own apps: what the session's shell said of its layout.
-            phone: self
-                .editors
-                .served
-                .values()
-                .any(be_host_runtime::Forwarded::phone_layout),
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
             // `drive present late`).
             held: context.drive().held(),

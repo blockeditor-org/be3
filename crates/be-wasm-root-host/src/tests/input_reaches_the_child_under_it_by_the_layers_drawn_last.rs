@@ -25,7 +25,6 @@ fn input_reaches_the_child_under_it_by_the_layers_drawn_last() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,

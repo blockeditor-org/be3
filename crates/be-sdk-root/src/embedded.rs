@@ -3211,10 +3211,10 @@ pub fn describing() -> bool {
     DESCRIBING.get()
 }
 
-/// Takes whether the root's shell said it lays out as on a phone, as its frame request says
-/// (`frame-request.phone`): every frame the root asks of the apps it embeds says it
-/// (`FrameSpec::phone`), as be-host's frames say it to its own.
-pub fn set_phone(phone: bool) {
+/// Takes whether the root's shell said it lays out as on a phone, as the stack the root reaches
+/// says (`Closing::phone_layout`, which `relay_closing` hears): every frame the root asks of the
+/// apps it embeds says it (`FrameSpec::phone`), as be-host's frames say it to its own.
+pub(crate) fn set_phone(phone: bool) {
     PHONE.set(phone);
 }
 
