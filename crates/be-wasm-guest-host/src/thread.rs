@@ -41,6 +41,17 @@ pub trait Pacer: Send + Sync {
     /// something: the pacer calls it, and rings the bell (`crate::bell`), whenever it releases
     /// what the guest produced.
     fn join(&self, name: &str, released: Wake) -> Arc<dyn Gate>;
+
+    /// Runs a round on the calling thread, for a spawner that steps between rounds rather than
+    /// beside them (be-wasm-root-host's root, a block stack's type modules): whether it ran a
+    /// step or still has one to run, or why it could not (a step ran past its time).
+    fn round(&self) -> Result<bool, String>;
+}
+
+/// The pacer the guests spawned on this thread step under (`paced`), if any: a spawner that
+/// waits on its guests runs rounds with it instead (`Pacer::round`).
+pub fn pacer() -> Option<Arc<dyn Pacer>> {
+    PACER.with(|pacer| pacer.borrow().clone())
 }
 
 /// One guest's place under a `Pacer`.

@@ -12,7 +12,6 @@ fn counted_in_rounds(run: Run) -> (i64, Vec<(String, u64)>) {
     let kept = Arc::clone(&read);
     COUNTER_IN_WASM.set(true);
     be_wasm_guest_host::thread::paced(Arc::new(rounds.clone()), || {
-        let _driving = rounds.drive();
         with_test_types(|peer, shared, mut replicas| async move {
             let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
             let value = counted(&peer, &shared, &mut replicas, block).await;
@@ -35,8 +34,8 @@ fn counted_in_rounds(run: Run) -> (i64, Vec<(String, u64)>) {
 }
 
 /// The counter's type module, as wasm on a thread of its own, steps in rounds (be-sim): the
-/// counter it keeps reads the same whether a round runs its steps one at a time or all at once,
-/// run after run.
+/// host waits on it by running rounds: the counter reads the same whether a round runs its steps
+/// one at a time or all at once, run after run.
 #[test]
 fn a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel() {
     let expected = counted_in_rounds(Run::OneAtATime);
@@ -46,9 +45,10 @@ fn a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_paralle
         "the type module stepped in rounds: {:?}",
         expected.1
     );
-    // How many steps its frames take depends on when the stack, which runs beside the rounds on
-    // the test's thread rather than between them, queued them (plans/a_deterministic_test_host.md
-    // step 6 runs the spawner between rounds): what they come to does not.
+    // How many steps its frames take depends on when the block stack, its spawner, queued them:
+    // it waits on the server and its timers too, not only on its modules, so its trace is fixed
+    // only once the stack's instance steps in rounds under a root that steps between them
+    // (plans/a_deterministic_test_host.md step 9). What they come to does not.
     for run in 0..100 {
         let way = match run % 2 {
             0 => Run::Parallel,

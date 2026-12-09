@@ -11,7 +11,7 @@ fn ring(run: Run) -> (Vec<(u64, String, Vec<Vec<u8>>)>, Vec<Stepped>) {
     guests[0].queue(vec![b"go".to_vec(), b"and go".to_vec()]);
     let mut heard = Vec::new();
     for round in 1..=24 {
-        rounds.round();
+        rounds.round().expect("the round runs");
         let mut passed = vec![Vec::new(); names.len()];
         for (at, guest) in guests.iter_mut().enumerate() {
             assert_eq!(guest.poll(), None, "{} runs", names[at]);

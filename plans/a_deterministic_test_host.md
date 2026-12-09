@@ -170,13 +170,6 @@ test (Rust, in process)
    same trace one at a time and in parallel. Touches be-wasm-gpu-host, be-wasm-host,
    be-wasm-sandbox-host.
 
-6. **The root under rounds.**
-   be-wasm-root-host gains `sim` beside `native` and `web`: `Root::frame` runs rounds until the
-   root answers or nothing is left, answers `deadline` at the frame's virtual deadline, and fails
-   with what the root still waits on (its open ops, its children's frames) when nothing can answer
-   it. Done when: be-wasm-root-host's tests run under `sim` with the same frames under several
-   seeds. Touches be-wasm-root-host, be-wasm-sandbox-host.
-
 7. **Capabilities on the scheduler.**
    Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
    a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
