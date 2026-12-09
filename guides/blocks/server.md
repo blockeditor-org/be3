@@ -1378,7 +1378,7 @@ the web build.
 - A server in process: `serve_with_mail` accepts from any `be_server::Listener`, a
   tokio `TcpListener` or `listen::memory`'s streams in memory (a `Dialer` connects,
   with no peer address: such a connection counts as loopback). The test `Server`
-  takes either (`Options::reach`): `Reach::Memory` runs it on a be-sim `Polled`
+  takes either (`Options::transport`): `Transport::Memory` runs it on a be-sim `Polled`
   runtime, current-thread with its time paused, which the test or its rounds
   (`Rounds::poll`) poll until nothing is ready, and whose clock only moves when
   moved (plans/a_deterministic_test_host.md, The server inside). Such a server
