@@ -2044,7 +2044,6 @@ name = "be-host-tests"
 version = "0.1.0"
 dependencies = [
  "be-block-client",
- "be-block-fault-relay",
  "be-block-keys",
  "be-block-protocol",
  "be-block-store",
@@ -2053,6 +2052,7 @@ dependencies = [
  "be-sdk-root-testing",
  "be-sim-host",
  "be-tool-drive",
+ "be-wasm-guest-host",
  "be-wasm-root-api",
  "beui",
  "beui-core",

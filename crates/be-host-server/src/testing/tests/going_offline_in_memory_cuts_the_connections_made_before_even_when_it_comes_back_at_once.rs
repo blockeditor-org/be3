@@ -9,11 +9,13 @@ use super::*;
 fn going_offline_in_memory_cuts_the_connections_made_before_even_when_it_comes_back_at_once() {
     let rounds = be_sim::Rounds::new(be_sim::Run::OneAtATime);
     rounds.poll(be_sim::Polled::new());
+    let ticks = rounds.polled().ticks();
     let server = Server::with(Options {
         starts_at: Some(1_750_000_000_000),
         transport: Transport::Memory {
             runtime: rounds.polled().handle().clone(),
             seed: 7,
+            ticks,
         },
         ..Options::default()
     });

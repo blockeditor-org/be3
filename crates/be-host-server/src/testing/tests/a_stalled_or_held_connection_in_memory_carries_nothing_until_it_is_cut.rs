@@ -14,11 +14,13 @@ const UPGRADE: &[u8] = b"GET / HTTP/1.1\r\nHost: be-server.test\r\nUpgrade: webs
 fn a_stalled_or_held_connection_in_memory_carries_nothing_until_it_is_cut() {
     let rounds = be_sim::Rounds::new(be_sim::Run::OneAtATime);
     rounds.poll(be_sim::Polled::new());
+    let ticks = rounds.polled().ticks();
     let server = Server::with(Options {
         starts_at: Some(1_750_000_000_000),
         transport: Transport::Memory {
             runtime: rounds.polled().handle().clone(),
             seed: 7,
+            ticks,
         },
         ..Options::default()
     });

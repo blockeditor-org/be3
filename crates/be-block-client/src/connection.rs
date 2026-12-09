@@ -350,11 +350,32 @@ impl Connection {
         clock: &Clock,
         credentials: &Credentials,
     ) -> Result<(Arc<Self>, Authenticated), ClientError> {
+        Self::open(connect(url), clock, credentials).await
+    }
+
+    /// Opens a connection as `connect` does, over a WebSocket to `url` on a stream `dial` makes
+    /// rather than one to its host: to a server in process, over streams in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn connect_dialed(
+        url: &str,
+        clock: &Clock,
+        credentials: &Credentials,
+        dial: &crate::Dial,
+    ) -> Result<(Arc<Self>, Authenticated), ClientError> {
+        let socket = crate::transport::native::socket(url, &[], Some(dial));
+        Self::open(socket, clock, credentials).await
+    }
+
+    async fn open(
+        opened: impl std::future::Future<Output = Result<(Writer, Reader), String>>,
+        clock: &Clock,
+        credentials: &Credentials,
+    ) -> Result<(Arc<Self>, Authenticated), ClientError> {
         let greeting = Greeting {
             token: credentials.token(),
         };
         let opening = std::pin::pin!(async {
-            let (mut writer, mut reader) = connect(url).await.map_err(ClientError::Disconnected)?;
+            let (mut writer, mut reader) = opened.await.map_err(ClientError::Disconnected)?;
             let signed_in = greet(&mut writer, &mut reader, &greeting).await?;
             Ok::<_, ClientError>((writer, reader, signed_in))
         });

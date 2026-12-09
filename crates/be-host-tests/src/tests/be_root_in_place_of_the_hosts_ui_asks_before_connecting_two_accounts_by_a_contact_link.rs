@@ -13,7 +13,7 @@ fn be_root_in_place_of_the_hosts_ui_asks_before_connecting_two_accounts_by_a_con
     let link = make_contact_link(&mut dev_device);
     let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
-    open_contact_link(&mut host, &dev_device, &link);
+    open_contact_link(&mut host, &link);
     host.crop("AlertDialog \"Connect?\"");
     host.snapshot("be_root_asks_before_connecting_two_accounts_by_a_contact_link");
     host.click("#host.contacts.offered.accept");

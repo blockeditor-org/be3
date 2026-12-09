@@ -12,7 +12,7 @@ fn be_root_in_place_of_the_hosts_ui_asks_before_leaving_a_workspace_someone_shar
     dev_device.run(&["settle"]);
     let link = make_contact_link(&mut dev_device);
     let mut host = HostTest::device(&ada);
-    open_contact_link(&mut host, &dev_device, &link);
+    open_contact_link(&mut host, &link);
     host.click("#host.contacts.offered.accept");
     host.wait("Label value=\"Dev\"");
     host.key("Escape");

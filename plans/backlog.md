@@ -207,50 +207,19 @@ test that two changes far apart leave the text between them untouched.
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.
-plans/a_deterministic_test_host.md step 11 runs both in process under its test host, in rounds the same every run.
 
-- **`a_keystroke_into_a_text_settles_in_five_frames_or_fewer`** (crates/be-host-tests). Under
-  load a keystroke sometimes takes 6 or 7 frames to settle where the limit is 5 (verify saw
-  [4, 6, 4] in December 2026; under `stress` at 4 at a time, 2 to 10 runs in 100). The test's
-  own comment records the second wave that lands late (the text editor's next message to its
-  replica, the title's rename, then workspace-ui and file-tree drawing again) and the fixes
-  already ruled out. Done when: whatever that wave waits on is waited on by `step on`, and the
-  test passes 200 stressed runs.
-- **`be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization`**
-  (crates/be-host-tests, in `:test-shared-base-2`). It failed two verifies in a row in December
-  2026 with "the painting is not settled" at its second `paint 'Dialog "Agents"'`, after `wait not
-  #editor.loading`, and then passed alone and in its group. Done when: what was still arriving is
-  found and waited on, and the test passes 100 runs of
-  `stress --group shared-base-2`.
 - **`a_deleted_database_row_is_no_longer_found`** (crates/be-host-stack). It failed a verify in
   December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
   or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
   200 runs.
-- **`a_block_added_to_my_files_from_a_slow_server_stays_in_it`** (crates/be-host-tests). It
-  timed out in a full host run in December 2026 waiting for an edit to be numbered, and passed
-  on a rerun. Done when: it passes 100 stressed runs, or runs on the test host.
 - **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
   (crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
   painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
   painting, and apart again on the second run. Done when: what places it a pixel differently
   is found and the paintings hold over 100 runs.
-- **`a_device_restarted_offline_catches_up_once_it_reconnects`** (crates/be-host-tests). It timed
-  out in a verify in December 2026 with one edit waiting to be sent (unsealed, holding the lease),
-  and passed alone. Done when: it runs on the test host with the server in process.
 - **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (crates/be-host-stack). It
   failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
   found, and it passes 200 runs.
-- **`an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened`**
-  (crates/be-host-tests). It timed out in a verify in December 2026, just after the flip, with
-  five edits in the outbox and the connection gone ("WebSocket protocol error: Handshake not
-  finished"), and passed on a rerun. Done when: it runs on the test host, the same every run.
-- **`be_root_in_place_of_the_hosts_ui_settles_while_an_app_is_held`** (crates/be-host-tests). It
-  timed out at 120 s once on the default path in December 2026 and passed on a rerun. Done when:
-  it runs on the test host, the same every run.
-- **`players_carry_on_with_the_next_host_once_the_first_closes_the_world`** (crates/be-host-tests,
-  `:test-shared-example-counter+settings-1`). It timed out in a verify in December 2026 after
-  `synced`, one edit to the organization's settings unsealed and not yet submitted while holding
-  the lease, and passed on a rerun. Done when: it runs on the test host with the server in process.
 - **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
   (crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
   made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
@@ -260,7 +229,6 @@ plans/a_deterministic_test_host.md step 11 runs both in process under its test h
   asked to close", be-host's log ending at "closing asks the root, which counts what is
   unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
   when: what the close waits on is found, and the test passes 100 stressed runs.
-
 ## 61. Ops, awaited and standing
 
 Left from plans/a_deterministic_test_host.md's first step (be-wasm-interface, be-wasm-ops-bindgen):
@@ -405,7 +373,7 @@ Left from plans/a_deterministic_test_host.md's server in process (be-server's `l
 - hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
   runs. Done when: it is off, or stamped from the server's `Outside`.
 - `std::time::Instant::now` reads ignore the virtual clock: `sessions.rs`' host-message bucket
-  (several devices, step 11, needs it), `http.rs`' idle times, `store/codes.rs`,
+  (several devices, plans/a_deterministic_test_host.md step 12, needs it), `http.rs`' idle times, `store/codes.rs`,
   `store/login_links.rs`, `store/passkeys.rs` and `oidc.rs`. Done when: each reads
   `tokio::time::Instant`.
 - `outside::current()` falls back to the system's outside a store job, silently, so async code

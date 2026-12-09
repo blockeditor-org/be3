@@ -12,7 +12,7 @@ fn be_root_in_place_of_the_hosts_ui_keeps_the_key_it_saw_of_a_contact_the_server
     let link = make_contact_link(&mut dev_device);
     let mut host = HostTest::device(&ada);
     host.run(&["settle"]);
-    open_contact_link(&mut host, &dev_device, &link);
+    open_contact_link(&mut host, &link);
     host.click("#host.contacts.offered.accept");
     host.wait("Label value=\"Dev\"");
     host.key("Escape");

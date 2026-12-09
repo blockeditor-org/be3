@@ -119,6 +119,8 @@ impl AccountRecords {
             organization_name: name.clone(),
             chunker: ChunkerConfig::DEFAULT,
             refs: RefsDb::memory(),
+            #[cfg(not(target_arch = "wasm32"))]
+            dial: None,
         };
         let mut peer = Peer::assemble(
             Arc::clone(connection),

@@ -256,40 +256,35 @@ the stack's instance and a type module in rounds, with no shell).
 
 ## Steps
 
-11. **`HostTest` in process.**
-    `HostTest` sends its commands (`driven().request`) to a `Stepped<RootShell>` in process
-    rather than over drive's socket, for every host test that needs no GPU, `shot` or desktop.
-    Done when: the two tests in plans/backlog.md item 60 pass in process 200 times under `stress`
-    load, and those backlog entries go. Touches crates/be-host-tests, be-host.
-
 12. **Several devices.**
-    Depends on: step 11.
-    `HostTest::device` in process adds a `RootShell`, with its own directory and account, on the
-    same scheduler and server, rather than a process: a thread per shell, stepped in lockstep from
-    the test's thread (be-sim-host's `two_be_hosts_in_process_…` test does it for two). Left of
-    the process's globals: `be_host_blocks::cuts` and `run_as_desktop`, if they survive
+    Built: `HostTest::start` and every device run be-host's root path in process
+    (crates/be-host-tests/src/in_process.rs). A test's server is in memory in a world of its own:
+    one rounds, every host a `RootShell` on a thread of its own with a link of its own to the
+    server (`Server::link`), the other hosts stepped a wanted frame after each frame of a command,
+    and `Player` stepping the world while it waits. Left of the process's globals:
+    `be_host_blocks::cuts` and `run_as_desktop`, if they survive
     plans/host_as_platform_adapter.md's strip, and the runtime's audio output, which the first
     be-host sets. Two more to check across shells: be-host-base's `watches`, whose
     published values are kept by the host thread's `publishing_scope`, may already be per thread
     but no test runs two shells through them; and a thread a be-host spawns works for the
     process's own be-host (`be_host_base::shell::PROCESS`) unless it enters its host's, so a
     notice a worker reports lands in shell 0, which a second in-process device never shows: work
-    that reports carries its be-host's id and enters it. Done when: the host tests that use a second
-    device (pairing, sharing, hosted blocks, a connection that drops) run in process, the same
-    every run. Touches crates/be-host-tests, be-host, be-host-blocks, be-host-runtime.
+    that reports carries its be-host's id and enters it. Done when: those globals are per shell
+    or gone, and the host tests that use a second device (pairing, sharing, hosted blocks, a
+    connection that drops) pass 200 stressed runs each. Touches crates/be-host-tests, be-host,
+    be-host-blocks, be-host-runtime.
 
 13. **Seeds.**
-    Depends on: step 11.
     Built for the test host's own tests (Built): holds, drive's `hold APP METHOD CALL ROUNDS`, and
-    `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests
-    once they run in process (step 11). A frame's deadline in rounds and `within_frame` are
+    `stress NAME --seeds N` over be-sim-host's tests. Left: `stress --seeds` over the host tests,
+    which run in process. A frame's deadline in rounds and `within_frame` are
     built (Seeds). Done when: a host test made to fail only if one app's
     answer lands a round late is found by `stress --seeds`, and the holds it printed fail it again
     as a test; and the keystroke test passes under 100 seeds with its holds within the frame and
     shows a different count under some seed without. Touches be-tool-local (`stress`), crates/be-host-tests.
 
 14. **Host tests move to the test host.**
-    Depends on: steps 11, 12 and 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
+    Depends on: steps 12 and 13; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
     Every host test that is not about what the test host leaves out (Why) runs on it; the rest stay
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,
