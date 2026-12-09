@@ -203,10 +203,7 @@ can overlap running at once (decisions/host_startup_overlaps_app_loading.md):
 - The last organization is kept with its account in the host's state, so a restart opens it
   without waiting for the server's organization list (`resume_organization` in
   crates/be-host/src/main.rs), falling back to the list if it is gone.
-- The apps whose editors were open, the shell's app and the apps its manifest `opens` are warmed
-  as soon as the host knows it will open a workspace, before its window and GPU exist
-  (`warm_apps`, `be_host_runtime::warm`): a warmed app loads and links on its own thread and
-  waits for the device only when it first reaches the GPU. V8 compiles each module as it
+- V8 compiles each module as it
   loads (Liftoff, then TurboFan on hot code), with no code cache on disk; a library is compiled
   once per process and shared by every app that links it. Tests run on Liftoff alone
   (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in buck/wasm/defs.bzl): a host test lives a few
