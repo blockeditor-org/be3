@@ -13,17 +13,20 @@ fn a_node_with_no_runs_takes_no_selection() {
     name.add_action(Action::SetTextSelection);
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[2, 4])),
-                (2, group),
-                (3, labelled(Role::Button, "Button")),
-                (4, name),
-                (5, run("ab")),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[2, 4])),
+                    (2, group),
+                    (3, labelled(Role::Button, "Button")),
+                    (4, name),
+                    (5, run("ab")),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("a group and an input are a tree");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);

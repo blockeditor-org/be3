@@ -79,6 +79,9 @@ use statistics::*;
 struct Root {
     /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
     background: Rc<Cell<Option<bool>>>,
+    /// Its accessibility tree as its host holds it, while its host asks for it, so each frame
+    /// sends what changed (`frame-done.accessibility`).
+    sent_tree: Rc<RefCell<Option<be_sdk_api::SentTree>>>,
     embedding: Rc<RefCell<Embedding>>,
     /// The fonts its host gave, which it tells the app it spawns, had on its first frame.
     fonts: Rc<RefCell<Option<Rc<Fonts>>>>,
@@ -433,6 +436,7 @@ impl Root {
         });
         Self {
             background: Rc::default(),
+            sent_tree: Rc::default(),
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
             beui: Rc::default(),
@@ -2416,9 +2420,22 @@ impl frames::exports::Guest for Root {
             // apps' screens', in the order its layers are drawn.
             let window = root.window.get();
             let size = be_lib_geometry::vec2(window.width, window.height);
-            let accessibility = embedding
-                .describe(None, size, root.described())
-                .map(|tree| be_wasm_ops::encode(&tree));
+            let tree = embedding.describe(None, size, root.described());
+            let mut sent_tree = root.sent_tree.borrow_mut();
+            let accessibility = match tree {
+                Some(tree) => {
+                    let sent = sent_tree.get_or_insert_with(be_sdk_api::SentTree::default);
+                    let described =
+                        be_sdk_api::accessibility::Description::from(sent.describe(tree));
+                    Some(be_wasm_ops::encode(&described))
+                }
+                // Its host lets go of the tree it held, so it is sent whole again.
+                None => {
+                    *sent_tree = None;
+                    None
+                }
+            };
+            drop(sent_tree);
             FrameDone {
                 accessibility,
                 layers: drawn.layers,

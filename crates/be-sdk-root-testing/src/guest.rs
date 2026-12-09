@@ -867,12 +867,22 @@ fn said_tree(describe: bool) -> Option<Vec<u8>> {
         label.set_label(marker);
         nodes.push((id, label));
     }
-    Some(be_wasm_ops::encode(&TreeUpdate {
+    Some(described(TreeUpdate {
         nodes,
         tree: Some(Tree::new(NodeId(1))),
         tree_id: TreeId::ROOT,
         focus: NodeId(1),
     }))
+}
+
+/// `tree` whole, encoded as `frame-done.accessibility` is.
+fn described(tree: be_sdk_api::accesskit::TreeUpdate) -> Vec<u8> {
+    be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(
+        be_sdk_api::Description {
+            tree: Some(tree),
+            kept: Vec::new(),
+        },
+    ))
 }
 
 /// A window whose node lists its one child twice, encoded as `frame-done.accessibility` is.
@@ -886,7 +896,7 @@ fn invalid_tree() -> Vec<u8> {
         tree_id: TreeId::ROOT,
         focus: NodeId(1),
     };
-    be_wasm_ops::encode(&tree)
+    described(tree)
 }
 
 /// The chords the root takes ahead of the focus, while the session is not locked: F2, which

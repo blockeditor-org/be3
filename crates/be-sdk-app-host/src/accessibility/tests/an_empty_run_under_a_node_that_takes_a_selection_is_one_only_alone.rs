@@ -9,17 +9,20 @@ fn an_empty_run_under_a_node_that_takes_a_selection_is_one_only_alone() {
     group.add_action(be_sdk_api::accesskit::Action::SetTextSelection);
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[5])),
-                (5, group),
-                (2, run("a")),
-                (3, run("")),
-                (4, run("b")),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[5])),
+                    (5, group),
+                    (2, run("a")),
+                    (3, run("")),
+                    (4, run("b")),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("a group over runs is a tree");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);

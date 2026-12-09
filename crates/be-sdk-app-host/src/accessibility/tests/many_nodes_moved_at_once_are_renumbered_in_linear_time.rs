@@ -9,7 +9,7 @@ fn flat(count: u64) -> Graft {
     }
     let mut graft = Graft::new(6);
     graft
-        .update(update(nodes, Some(1), 1))
+        .update(update(nodes, Some(1), 1), &[])
         .expect("groups side by side are a tree");
     graft
 }
@@ -33,7 +33,7 @@ fn many_nodes_moved_at_once_are_renumbered_in_linear_time() {
         (id, parent(Role::Group, &next))
     }));
     assert_eq!(
-        graft.update(update(chained, None, 1)),
+        graft.update(update(chained, None, 1), &[]),
         Err(InvalidTree::TooDeep { limit: MAX_DEPTH })
     );
     let chaining = started.elapsed();
@@ -52,7 +52,7 @@ fn many_nodes_moved_at_once_are_renumbered_in_linear_time() {
         })
         .collect();
     graft
-        .update(update(moved, None, 1))
+        .update(update(moved, None, 1), &[])
         .expect("every run moved to the next group is a tree");
     let grafted = graft.grafted(placing(None, Vec2::ZERO), true, true);
     let moving = started.elapsed();

@@ -247,7 +247,10 @@ impl TriangleViews {
             None => (self.described.insert(region.id(), asked) != Some(asked))
                 .then(|| tree(region.rect.size())),
         };
-        Some(be_sdk::Description { tree })
+        Some(be_sdk::Description {
+            tree,
+            ..be_sdk::Description::default()
+        })
     }
 
     fn paint_triangle(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect> {

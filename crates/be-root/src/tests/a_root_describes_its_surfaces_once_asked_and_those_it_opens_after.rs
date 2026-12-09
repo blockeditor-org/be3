@@ -26,13 +26,22 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
             Instant::now() + PATIENT,
         )
         .expect("the root draws");
-    let update: TreeUpdate = be_wasm_ops::decode(
+    let described: be_sdk_api::accessibility::Description = be_wasm_ops::decode(
         &done
             .accessibility
             .expect("the root answers its tree while asked for it"),
     )
-    .expect("the tree is an AccessKit update");
-    tree.extend(update.nodes);
+    .expect("the tree is a description");
+    let Some(update) = described.tree.map(TreeUpdate::from) else {
+        return;
+    };
+    for (id, mut node) in update.nodes {
+        // What it leaves out of a node it sent before, as its host's graft puts it back.
+        if let Some(kept) = described.kept.iter().find(|kept| kept.node == id.0) {
+            assert!(kept.restore(&tree[&id], &mut node), "what it kept fits");
+        }
+        tree.insert(id, node);
+    }
 }
 
 /// Whether the tree has a node labelled `label`, reached from its window node.

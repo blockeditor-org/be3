@@ -2449,6 +2449,11 @@ impl Instances {
         }
         let mut changed = false;
         for mut report in reports {
+            let kept = report
+                .description
+                .as_mut()
+                .map(|description| std::mem::take(&mut description.kept))
+                .unwrap_or_default();
             let mut tree = report
                 .description
                 .as_mut()
@@ -2472,7 +2477,7 @@ impl Instances {
                         changed = true;
                     }
                     if let Some(tree) = tree.take() {
-                        screen.accessibility.update(tree)?;
+                        screen.accessibility.update(tree, &kept)?;
                         changed = true;
                     }
                     if let (Some(backdrop), false) = (&report.backdrop, anchored) {

@@ -311,6 +311,18 @@ is carried) grafts it whole when it comes back: be-sdk-root's
 document is one fragment of the window's tree, published once a frame
 (`Context::accessibility().publish`).
 
+A description sends only what the host does not hold (be-sdk-api's `SentTree`,
+one per view, and one for be-root's window): a node unchanged since it was sent
+is left out, and a node that changed leaves out what stayed, listed in
+`description.kept` (`KeptNode`): its children when they are the same, and a long
+value (a text area's) as its edit (`ValueSplice`). `Graft::update` puts them
+back from the node it holds (`KeptNode::restore`), and refuses a kept node it
+does not hold. A view starts a new `SentTree` whenever its `describe` number
+changes, which be-sdk changes when the view's screen changes or describing
+starts again, since the host then holds none of its tree; be-sdk's
+`merge_tree` carries `kept` through the frames between two reports. be-root's
+`frame-done.accessibility` is such a description too.
+
 An app's tree cannot crash or hang its host. `Graft::update` checks each update
 against the tree it holds and refuses one AccessKit's consumer would panic on, as
 `InvalidTree` names it: no root, a node defined twice, a child listed twice in

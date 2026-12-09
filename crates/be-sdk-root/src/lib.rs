@@ -1234,7 +1234,7 @@ impl Embedding {
             // The root's own document describes it: a tree that is not one is the root's
             // failure, which stops it.
             if let Some(update) = tree.update
-                && let Err(invalid) = graft.update(update)
+                && let Err(invalid) = graft.update(update, &[])
             {
                 panic!(
                     "the root's own surface described an accessibility tree that is not one: {invalid}"
