@@ -113,6 +113,7 @@ APPS = {
     "be_root_in_place_of_the_hosts_ui_asks_before_opening_a_block_someone_shared_by_a_link": [],
     "be_root_in_place_of_the_hosts_ui_asks_before_removing_a_local_account": [],
     "be_root_in_place_of_the_hosts_ui_changes_a_members_role_and_removes_members_and_agents": [],
+    "be_root_in_place_of_the_hosts_ui_shows_its_own_menu_button_where_no_editor_offers_one": [],
     "be_root_in_place_of_the_hosts_ui_closes_a_programs_window_from_its_tab": ["desktop"],
     "be_root_in_place_of_the_hosts_ui_closes_from_its_menu": [],
     "be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization": [],
