@@ -126,6 +126,10 @@ its session shows. The host asks the root for frames only as its answers want th
 one it asked for is still being drawn, and one more when the root rang between frames (an app's
 answer arriving after the root's frame ended, which only a step of its next frame takes in:
 `Surfaces::rung`); a frame the root answers inline wakes no other. So an idle page draws none.
+The host frame that shows an answer steps the root again while serving it sent the root
+something and the page's frame has time left, as natively (`ROOT_PASSES`, `another_root_pass`):
+a pass that answers at once is shown with the rest, one that does not answers later and wakes
+the host; the window's tree is published once, after the last pass.
 Open it on a page with
 no other tab of the host open, since one tab holds the files. A root that fails to start or
 stops ends the host, as natively: the page is left without it, and the console (`browser.log`)
@@ -134,11 +138,10 @@ says why (`be-host: the root APP stopped: ...`).
 drive under a root reads its tree, and `paint` the window as the root's surfaces and its apps'
 screens painted, placed where its layers show them (`beui_root_painting::compose`, as natively; the page's
 `automate` answers a painting's bytes, which web-drive.mjs writes to `FILE.paint`). be-host's
-`busy` there counts what waits between the root and its host (`Root::apps_unsettled`) and what
-the root's frames say its apps owe, but not an app's step in flight, which in its worker
-outlasts the page's frames while it animates: what an app shows for a click settles after the
-click does, so a script waits for its target and settles before pressing it, or a press on a
-view still moving into place lands beside it. `web_host_test` signs in under
+`busy` there counts, as natively, what waits between the root and its host and an app's step on
+the frames the root sent it (`Root::apps_unsettled`), with what the root's frames say its apps
+owe; a step an app woke itself for (an animation) does not count, so a settle after a press
+answers once its app reacted. `web_host_test` signs in under
 the root its target names (`root`, be-root by default, the page's own default), whose block
 stack's instance signs in through the portal: `//crates/be-host:root-web-host-test` runs be-root,
 and the `root-*-web-host-test` targets run other scripts under it (`test.root`). An account's

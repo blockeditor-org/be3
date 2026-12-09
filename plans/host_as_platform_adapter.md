@@ -324,12 +324,9 @@ Each step lands on its own.
     - Background sync has no caller until a platform schedules one.
 
 15. **The web on the root alone.** Depends on step 6.
-    - The page steps the root again within a host frame, as natively (`ROOT_PASSES`): from the
-      answer's callback while the page's frame has time left.
-    - The root's canvases follow the host's present, not the root's frames; be-host's `busy` on
-      the page counts an app's step in flight (natively `Server::unsettled` does), so a settle
-      under a root does not answer before an app reacts and scripts need not settle before each
-      press.
+    - The root's canvases follow the host's present, not the root's frames: an app's worker
+      shows a present in its canvas as it makes it, before the host shows the layer list that
+      places it.
     Touches be-host (`BUCK`, `src/root/page.rs`, `web-test/`), be-root, be-wasm-root-host's
     `web.rs`.
 
