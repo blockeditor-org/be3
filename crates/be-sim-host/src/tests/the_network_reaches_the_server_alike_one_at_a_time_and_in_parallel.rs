@@ -61,7 +61,7 @@ fn heard(run: Run) -> (Vec<String>, Option<(u16, Vec<u8>)>) {
         );
     }
     for _ in 0..10 {
-        host.frame().expect("the root draws");
+        host.frame(false).expect("the root draws");
     }
     let events = events.lock().unwrap().clone();
     let fetched = fetched.lock().unwrap().take();

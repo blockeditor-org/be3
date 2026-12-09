@@ -28,6 +28,9 @@ use be_wasm_root_host::Root;
 /// How far the virtual clock moves for each frame.
 pub const FRAME: Duration = Duration::from_millis(16);
 
+/// What the sandbox says while a compile is in flight (`Server::unsettled`).
+const COMPILING: &str = "a compile is under way";
+
 /// The window's own node in its tree, outside every graft's document.
 const WINDOW_NODE: be_sdk_api::accesskit::NodeId = be_sdk_api::accesskit::NodeId(0);
 
@@ -78,6 +81,19 @@ impl Default for Setup {
     }
 }
 
+/// How the block stack's instance the root spawns starts: with the apps staged and the build,
+/// on a desktop, at UTC, with no dev workspace.
+fn stack_start() -> be_wasm_root_api::StartConfig {
+    let (build, apps) = be_host_stack::types::staged_for_instance();
+    be_wasm_root_api::StartConfig {
+        dev_workspace: None,
+        device: be_wasm_stack_api::DeviceClass::Desktop,
+        apps,
+        build,
+        utc_offset: 0,
+    }
+}
+
 /// The test host: one root, its rounds and the server, on one virtual clock.
 pub struct SimHost {
     // Fields drop in order: the root and its instances first, then the server, then the rounds
@@ -105,6 +121,8 @@ pub struct SimHost {
     frames: u64,
     /// The virtual clock's time since the host started.
     now: Duration,
+    /// Told whenever the root is woken (`Root::on_wake`).
+    woken: std::sync::mpsc::Receiver<()>,
     /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
     /// read held (`Root::hold_clock`).
     base: Instant,
@@ -154,13 +172,21 @@ impl SimHost {
                 granted,
                 net: Arc::new(net.clone()),
                 platform: setup.platform,
-                stack_start: None,
+                // It has no block stack of its own: the root reaches the one it spawns, which
+                // starts with the staged apps, as be-host's does with `STACK_INSTANCE`.
+                stack_start: Some(stack_start()),
             },
         )?
         .paced(Arc::new(rounds.clone()));
         // The clock guests read starts where the monotonic clock WASI reads them counts from, so
         // what they read is the virtual clock's time, not the wall's.
         let base = be_wasm_host::Clock::origin();
+        // What the root is woken for (an instance's frames, a compile finished), which `frame`
+        // waits on while only a compile is in flight.
+        let (woke, woken) = std::sync::mpsc::channel();
+        root.on_wake(move || {
+            let _ = woke.send(());
+        });
         let mut host = Self {
             root,
             server,
@@ -174,17 +200,21 @@ impl SimHost {
             drawn: None,
             stepped_after: false,
             frames: 0,
-            now: Duration::ZERO,
+            now: FRAME,
             base,
+            woken,
             directory,
         };
-        host.root.hold_clock(Some(base));
+        host.root.hold_clock(Some(base + host.now));
         Ok(host)
     }
 
-    /// Moves the virtual clock on by a frame, and draws one: the root steps inline, between
-    /// rounds of its instances and the server's polls, until it answers.
-    pub fn frame(&mut self) -> Result<FrameDone, String> {
+    /// Draws a frame, moving the virtual clock on by `FRAME` first if `moves`: the root steps
+    /// inline, between rounds of its instances and the server's polls, until it answers. The clock
+    /// is a stopped one, as `HostTest` stops be-host's: it moves only when asked (`pause`, and
+    /// `synced` to the soonest sleep), so nothing fires during a `settle` that would not under
+    /// be-host.
+    pub fn frame(&mut self, moves: bool) -> Result<FrameDone, String> {
         if !self.asking_in_step {
             let seen = self
                 .in_step
@@ -193,7 +223,9 @@ impl SimHost {
             self.root.ask_in_step(seen)?;
             self.asking_in_step = true;
         }
-        self.now += FRAME;
+        if moves {
+            self.now += FRAME;
+        }
         self.root.hold_clock(Some(self.base + self.now));
         // The wall clock its instances read (WASI's `REALTIME`, what commits are stamped with) is
         // the virtual one too, from `STARTS_AT`.
@@ -270,6 +302,12 @@ impl SimHost {
         self.frames += 1;
         self.stepped_after = self.run_rounds()?;
         self.drawn = Some(done.clone());
+        // A compile finishes on a thread of its own, in its own time, whatever the clock says:
+        // while it is all that is in flight, the frame waits for it, so which frame takes in its
+        // module does not depend on how fast the machine compiled it.
+        if !self.stepped_after && self.root.apps_unsettled() == Some(COMPILING) {
+            let _ = self.woken.recv_timeout(be_wasm_guest_host::STEP_TIMEOUT);
+        }
         Ok(done)
     }
 
@@ -385,7 +423,7 @@ impl SimHost {
             }) {
                 return Ok(());
             }
-            self.frame()?;
+            self.frame(false)?;
         }
         Err(format!(
             "no line of the tree holds {text:?}:\n{}",
@@ -393,24 +431,41 @@ impl SimHost {
         ))
     }
 
-    /// Draws frames until the root settles, as drive's `settle` does: a frame owes no other,
-    /// the rounds after it ran no step, and the stack the root reaches is busy with nothing. The
-    /// clock moves a frame at a time meanwhile, so a timer due in that time fires.
+    /// Draws frames until the root settles, as drive's `settle` does with the clock stopped: a
+    /// frame owes no other, the rounds after it ran no step, nothing the root spawned has work
+    /// in flight (a compile, frames waiting), and the stack the root reaches is busy with
+    /// nothing. The clock does not move.
     pub fn settle(&mut self) -> Result<(), String> {
         for _ in 0..SETTLE_FRAMES {
-            let done = self.frame()?;
-            if done.owes.is_empty() && !self.stepped_after && self.busy().is_empty() {
+            let done = self.frame(false)?;
+            if done.owes.is_empty() && !self.stepped_after && self.unsettled().is_empty() {
                 return Ok(());
             }
         }
         Err(format!(
-            "the root did not settle within {SETTLE_FRAMES} frames: it owes {:?}, the stack is busy with {:?}",
+            "the root did not settle within {SETTLE_FRAMES} frames: it owes {:?}, and {:?}",
             self.drawn
                 .as_ref()
                 .map(|done| done.owes.clone())
                 .unwrap_or_default(),
-            self.busy()
+            self.unsettled()
         ))
+    }
+
+    /// Why the root's apps and the stack it reaches are not settled, as be-host's `busy` names
+    /// them under a root: an app's work in flight, the stack's busy reasons.
+    fn unsettled(&self) -> Vec<String> {
+        let mut unsettled: Vec<String> = self
+            .root
+            .apps_unsettled()
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        // The awaited ops between them (`Root::awaited`) count once the test host answers the
+        // root's calls of its host and the apps' it relays, and one definition of settled serves
+        // both hosts (plans/a_deterministic_test_host.md, step 10b).
+        unsettled.extend(self.busy());
+        unsettled
     }
 
     /// What the stack the root reaches is busy with, as it last said.
@@ -442,6 +497,16 @@ impl SimHost {
             if instance.unsynced.is_empty() {
                 return Ok(());
             }
+            // Quiet but out of step: what it waits on is a timer of its own (a type module's
+            // quiet spell, a retry's backoff), which the clock moves to, as drive's `synced`
+            // moves a stopped clock to the soonest one.
+            let Some(soonest) = self.root.pending_sleeps().into_iter().min() else {
+                return Err(format!(
+                    "the stack is out of step with no timer to wait for: {:?}",
+                    self.instance()
+                ));
+            };
+            self.now = self.now.max(soonest.saturating_duration_since(self.base));
         }
         Err(format!(
             "the stack did not come in step: {:?}",
@@ -459,7 +524,7 @@ impl SimHost {
             return self.settle();
         }
         for _ in 0..SETTLE_FRAMES {
-            self.frame()?;
+            self.frame(false)?;
             if self.instance().is_some_and(|instance| !instance.connected) {
                 return Ok(());
             }
@@ -472,7 +537,7 @@ impl SimHost {
     pub fn pause(&mut self, time: Duration) -> Result<(), String> {
         let until = self.now + time;
         while self.now < until {
-            self.frame()?;
+            self.frame(true)?;
         }
         Ok(())
     }
@@ -486,7 +551,7 @@ impl SimHost {
     /// root's next frame painted, placed where its layer shows it (beui-root-painting).
     pub fn paint(&mut self) -> Result<beui_paint_format::Painting, String> {
         self.root.ask_paintings()?;
-        let done = self.frame()?;
+        let done = self.frame(false)?;
         let painted = self
             .root
             .take_paintings()
@@ -513,7 +578,7 @@ impl SimHost {
             if self.said(page) {
                 return Ok(());
             }
-            self.frame()?;
+            self.frame(false)?;
         }
         match self.said(page) {
             true => Ok(()),

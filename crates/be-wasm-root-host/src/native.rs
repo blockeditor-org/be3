@@ -104,18 +104,22 @@ impl Root {
     /// surfaces of its own is loaded on a host given that device too (`Host::with_display`).
     /// With no display, as under a host that draws nothing (`BEUI_RENDERER=none`), the apps it
     /// spawns are told they have no device, as the root is, and draw nothing: what they and the
-    /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`).
+    /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`). `clock` is
+    /// the one `app` was loaded on (`Host::with_clock`), which the instances it grants timers
+    /// share: its own sleeps and monotonic clock follow the host's frame clock as theirs do
+    /// (`hold_clock`, `pin_wall_clock`).
     pub fn start(
         mut app: App,
         apps: Loader,
         display: Option<(wgpu::Device, wgpu::Queue)>,
+        clock: be_wasm_host::Clock,
     ) -> Result<Self, String> {
         let bell = Arc::new(Bell::default());
         let ringer = Arc::clone(&bell);
         app.on_wake(move || ringer.ring());
         let ringer = Arc::clone(&bell);
         let draws = display.is_some();
-        let sandbox = Server::new(Arc::new(move || ringer.ring()), apps);
+        let sandbox = Server::new(Arc::new(move || ringer.ring()), apps).with_clock(clock);
         let sandbox = match display {
             Some((device, queue)) => sandbox.with_display(device, queue),
             None => sandbox,
@@ -162,8 +166,9 @@ impl Root {
         }
     }
 
-    /// Holds the clock the instances the root granted timers sleep on at `at`, the host's frame
-    /// clock while it is stopped, or lets it follow the monotonic clock (`Server::hold_clock`).
+    /// Holds the clock the root and the instances it granted timers sleep on at `at`, the host's
+    /// frame clock while it is stopped, or lets it follow the monotonic clock
+    /// (`Server::hold_clock`).
     pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
         self.core.sandbox.hold_clock(at);
     }

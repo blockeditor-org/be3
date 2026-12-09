@@ -210,7 +210,7 @@ test that two changes far apart leave the text between them untouched.
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.
-plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds the same every run.
+plans/a_deterministic_test_host.md step 10c runs the first two on its test host, in rounds the same every run.
 
 - **`a_keystroke_into_a_text_settles_in_five_frames_or_fewer`** (crates/be-host-tests). Under
   load a keystroke sometimes takes 6 or 7 frames to settle where the limit is 5 (verify saw

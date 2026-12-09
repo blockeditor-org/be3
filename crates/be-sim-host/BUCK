@@ -13,6 +13,7 @@ APPS = [
     "//crates/be-app-file-tree",
     "//crates/be-app-workspace",
     "//crates/be-host-stack-instance",
+    "//crates/be-root",
     "//crates/be-sdk-root-testing",
 ]
 

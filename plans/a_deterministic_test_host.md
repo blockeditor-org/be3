@@ -210,23 +210,62 @@ test (Rust, in process)
    be-sdk-root-testing, be-wasm-root-host.
 
 10. **be-root under the test host.**
-    Depends on: step 9; plans/host_as_platform_adapter.md step 4.
-    The test host answers what be-root asks of `be3:root`, as be-host does natively without a
-    block stack of its own: fonts, statistics, the lock, the clipboard, `open-page`, the settings
-    it applies. `HostTest` starts either host, and crates/be-host-tests gains a group that runs on
-    the test host. Done when: the two tests in plans/backlog.md item 60 pass on the test host 200
-    times under `stress` load, and those backlog entries go. Touches crates/be-host-tests,
-    be-sim-host.
+    Depends on: plans/host_as_platform_adapter.md step 4 (the stack's instance serving the
+    root's editors as be-host does).
+    Built: be-sim-host stages be-root and always hands the root a `StartConfig` (the staged apps
+    and the build, `be_host_stack::types::staged_for_instance`), as be-host does behind
+    `STACK_INSTANCE`: the test host has no block stack of its own. The root guest runs on the
+    clock the instances it grants timers share (be-host-runtime's `start_root` loads it with
+    `Host::with_clock`, which `Root::start` hands its sandbox), so its own sleeps follow the
+    host's frame clock under both hosts. The test host's clock is a stopped one, as `HostTest`
+    stops be-host's: `frame(moves)` moves it only for `pause`, and `synced` moves it to the
+    soonest pending sleep (the root's and its instances'). `settle` counts what the root's apps
+    have in flight (`Root::apps_unsettled`: a compile, frames waiting) and waits for a compile on
+    the root's wake rather than racing it. be-root reaches its account picker in one `settle`,
+    the same every run.
+
+    10b. **The test host answers what be-root asks of its host.**
+    Under be-host, `src/root/serving.rs` and `src/root/platform.rs` answer the root's calls of
+    `be3:root` and the apps' calls it relays (fonts, which be-host-runtime's `root_fonts` now
+    serves both; statistics, the lock, the clipboard, `open-page`, the settings it applies,
+    thumbnails, files, editors, names, finds, shells, panels and docks, displays, secrets). Move
+    the parts that need no beui window out of be-host into be-host-runtime (or a be-host-* crate of
+    their own) and call them from both hosts, as `start_root` is shared, rather than copying them
+    into be-sim-host. First, from the review of the calls step 9 built:
+    - One definition of settled, in be-wasm-root-host beside `StackInStep`, that both hosts read:
+      be-sim-host's `settle` counts `Root::apps_unsettled` and the stack's busy reasons, and
+      leaves out `Root::awaited`, which lists the root's calls of its host and the apps' it
+      relays, unanswered while the test host does not serve them; with them served, the awaited
+      ops count, as be-host's `busy` counts them.
+    - Input through beui-layer-drive's `Gestures`, as drive builds it, rather than events
+      written by hand (`SimHost::key`, `click`).
+    - `wait` reading what drive's `waited` reads.
+    - Tests of `offline` and `synced` that a local account does not make trivial: a device on
+      the server in process, cut and brought back, and one coming in step after a type
+      module's quiet spell.
+    Done when: be-root adds a local account and opens a text in the test host, every call it
+    makes of its host answered by code be-host runs too. Touches be-host, be-host-runtime,
+    be-sim-host, be-wasm-root-host.
+
+    10c. **`HostTest` starts either host.**
+    Depends on: 10b.
+    `HostTest` (crates/be-host-tests) starts be-host or the test host, its methods and `run`'s
+    words mapped onto `SimHost`'s calls in process, and crates/be-host-tests gains a group that
+    runs on the test host. Done when: the two tests in plans/backlog.md item 60 that this step
+    names (`a_keystroke_into_a_text_settles_in_five_frames_or_fewer`, which counts frames, and
+    `be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization`) pass on the
+    test host 200 times under `stress` load, and those backlog entries go. Touches
+    crates/be-host-tests, be-sim-host.
 
 11. **Several devices.**
-    Depends on: step 10.
+    Depends on: step 10c.
     `HostTest::device` on the test host adds a root, with its own directory and account, on the
     same scheduler and server, rather than a process. Done when: the host tests that use a second
     device (pairing, sharing, hosted blocks, a connection that drops) run on the test host, the
     same every run. Touches crates/be-host-tests, be-sim-host.
 
 12. **Seeds.**
-    Depends on: step 10.
+    Depends on: step 10c.
     `stress --seeds=N` runs a test on the test host under N seeds, each holding instances back by
     rounds as Seeds says, and a failure prints the holds that made it, in the form a test writes
     them (a `hold` that names an app, a method and a number of rounds, which drive and the test
@@ -236,7 +275,7 @@ test (Rust, in process)
     crates/be-host-tests.
 
 13. **Host tests move to the test host.**
-    Depends on: steps 10, 11 and 12; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
+    Depends on: steps 10c, 11 and 12; plans/host_as_platform_adapter.md step 8 (no `Reach::Host`).
     Every host test that is not about what the test host leaves out (Why) runs on it; the rest stay
     on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
     holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,
