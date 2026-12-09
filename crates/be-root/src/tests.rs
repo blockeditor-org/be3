@@ -15,7 +15,6 @@ mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_lists_its_hosts_members_and_agents_and_shows_an_agents_credentials_once;
 mod a_root_opens_the_block_stacks_dialogs_from_its_menu;
-mod a_root_shows_its_hosts_accounts_and_adds_one_handing_over_only_what_was_typed;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_organizations_and_sessions;
 mod a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_only_what_was_typed;
@@ -358,14 +357,12 @@ fn menu(root: &mut Root, time: &mut u64, entry: Entry) -> Vec<Asked> {
     taken(root)
 }
 
-/// What the root asked of its host: of the block stack (`host.ask-core`), of the host itself
-/// (`host.ask-host`), or to open a page (`host.open-page`).
+/// What the root asked of its host: of the block stack (`host.ask-core`), or of the host itself
+/// (`host.ask-host`).
 #[derive(Debug)]
 enum Asked {
     Core(be_wasm_root_api::CoreCommand),
     Host(be_wasm_root_api::HostCommand),
-    /// A page, and whether it is a browser sign-in's.
-    Page(String, bool),
 }
 
 /// What the root asked of its host since this was last called: what it asked of the block
@@ -373,11 +370,7 @@ enum Asked {
 fn taken(root: &mut Root) -> Vec<Asked> {
     let core = root.take_core_commands().into_iter().map(Asked::Core);
     let host = root.take_host_commands().into_iter().map(Asked::Host);
-    let pages = root
-        .take_pages()
-        .into_iter()
-        .map(|(page, sign_in)| Asked::Page(page, sign_in));
-    core.chain(host).chain(pages).collect()
+    core.chain(host).collect()
 }
 
 /// What the root paints its menu with, a few frames from `*time` on.

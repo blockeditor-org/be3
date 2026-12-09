@@ -114,6 +114,7 @@ APPS = {
     "be_root_in_place_of_the_hosts_ui_asks_before_removing_a_local_account": [],
     "be_root_in_place_of_the_hosts_ui_closes_a_programs_window_from_its_tab": ["desktop"],
     "be_root_in_place_of_the_hosts_ui_closes_from_its_menu": [],
+    "be_root_in_place_of_the_hosts_ui_signs_in_to_a_server_through_the_browser_and_opens_an_account": [],
     "be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization": [],
     "be_root_in_place_of_the_hosts_ui_opens_sessions_of_every_type_and_uses_a_profile": [],
     "be_root_in_place_of_the_hosts_ui_joins_an_organization_by_an_invite_link": [],

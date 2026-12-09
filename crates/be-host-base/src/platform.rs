@@ -26,4 +26,6 @@ pub fn default_account_server() -> Option<be_lib_build_id::DefaultServer> {
 }
 
 mod browser;
-pub use browser::{open_browser, open_link};
+pub use browser::{
+    forget_opened_pages, keep_opened_pages, open_browser, open_link, opened_pages,
+};

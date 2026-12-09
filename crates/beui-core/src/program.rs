@@ -142,6 +142,13 @@ pub trait Program: std::any::Any {
         None
     }
 
+    /// The pages the program was asked to open in the person's browser, in order, that drive's
+    /// `opened` lists: `None` for a program that opens them (a test's in-process be-host keeps
+    /// them instead).
+    fn opened(&self) -> Option<Vec<String>> {
+        None
+    }
+
     /// What is under `at`, in the main window's points, of what the program composites itself
     /// rather than drawing in its document (be-host under a root: the topmost of the root's
     /// layers there and its placers), as drive's `hit` says it: `None` leaves `hit` to the

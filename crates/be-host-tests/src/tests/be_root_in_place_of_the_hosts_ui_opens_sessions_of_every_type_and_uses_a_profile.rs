@@ -25,6 +25,8 @@ fn be_root_in_place_of_the_hosts_ui_opens_sessions_of_every_type_and_uses_a_prof
     host.run(&["settle"]);
     host.click("#file-tree.host-menu");
     host.click("#host.menu.switch-organization");
+    host.wait("Button \"Personal\"");
+    host.snapshot("be_root_shows_its_organizations");
     host.click("Button \"Choose a session or profile\"");
     host.wait("#sessions.keep");
 
