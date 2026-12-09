@@ -946,12 +946,13 @@ fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
             continue;
         };
         if shows == Some(block) {
-            match Some(from) == shell {
-                true => editors.session_closes += 1,
-                false => eprintln!(
+            if Some(from) == shell {
+                editors.session_closes += 1;
+            } else {
+                eprintln!(
                     "be-host: the root's editor {from:?} asked to close itself, which only what \
-                     places it may ask about, which be-host's root serving cannot yet"
-                ),
+                     places it may ask about; be-host's root serving cannot ask that yet"
+                );
             }
             continue;
         }
@@ -959,12 +960,17 @@ fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
             from,
             shell,
             &Some(block),
-            editors.opened.iter().map(|(key, opened)| (*key, opened.block)),
+            // One already closing is passed over, so a second close of a block shown twice
+            // closes its other editor.
+            editors
+                .opened
+                .iter()
+                .filter(|(key, _)| !editors.closing.contains(key))
+                .map(|(key, opened)| (*key, opened.block)),
             |key| editors.placers.get(key).copied(),
         );
         match closed {
-            Some(closed) if !editors.closing.contains(&closed) => editors.closing.push(closed),
-            Some(_) => {}
+            Some(closed) => editors.closing.push(closed),
             None => eprintln!(
                 "be-host: no editor of block {block} is one the root's editor {from:?} may close"
             ),

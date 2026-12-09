@@ -971,15 +971,19 @@ impl RaisedTargets for Acting<'_> {
             from,
             shell,
             &block,
-            editors.opened.iter().map(|(key, shown)| (*key, *shown)),
+            // One already closing is passed over, so a second close of a block shown twice
+            // closes its other editor.
+            editors
+                .opened
+                .iter()
+                .filter(|(key, _)| !editors.closing.contains(key))
+                .map(|(key, shown)| (*key, *shown)),
             |key| editors.placers.get(key).copied(),
         );
         let Some(closed) = closed else {
             return false;
         };
-        if !editors.closing.contains(&closed) {
-            editors.closing.push(closed);
-        }
+        editors.closing.push(closed);
         true
     }
 
