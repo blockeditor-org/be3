@@ -667,8 +667,8 @@ impl Store {
         })
     }
 
-    /// The actions whose results a relay preloads: the ones a client was given within the window, the oldest stored
-    /// first.
+    /// The actions whose results a relay preloads: the ones a client was given within the window, the one given most
+    /// recently first.
     pub fn preloaded(&self) -> Vec<Key> {
         let since = self.now().saturating_sub(self.config.window);
         self.index.lock().expect("index").preload(since)

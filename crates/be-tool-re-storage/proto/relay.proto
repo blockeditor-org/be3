@@ -10,8 +10,8 @@ import "build/bazel/remote/execution/v2/remote_execution.proto";
 service Relay {
   // GetActionResult's answer, with the blobs a client reads next on a hit: each output directory's Tree.
   rpc GetActionResult(build.bazel.remote.execution.v2.GetActionResultRequest) returns (ResultWithBlobs);
-  // The current results clients were given within the window, each with its Trees, oldest first, which is about
-  // the order a build asks for them in. Their outputs count as used as they are sent.
+  // The results clients were given within the window, each with its Trees, the one given most recently first, so
+  // that a preload cut short by max_bytes keeps those. Their outputs count as used as they are sent.
   rpc Preload(PreloadRequest) returns (stream PreloadResponse);
 }
 

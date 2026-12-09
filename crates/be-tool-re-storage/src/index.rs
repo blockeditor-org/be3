@@ -265,14 +265,15 @@ impl Index {
         }
     }
 
-    /// The results a client was given since `since`, the oldest stored first: what a relay preloads. Replaced ones
-    /// too, since with builds on several branches at once each asks for its own version of an output.
+    /// The results a client was given since `since`, the one given most recently first, so that a preload cut short
+    /// by its size keeps those: what a relay preloads. Replaced ones too, since with builds on several branches at once
+    /// each asks for its own version of an output.
     pub fn preload(&self, since: Time) -> Vec<Key> {
-        let mut found: Vec<(Time, Key)> = self
+        let mut found: Vec<(std::cmp::Reverse<Time>, Key)> = self
             .results
             .iter()
             .filter(|(_, entry)| entry.served >= since)
-            .map(|(action, entry)| (entry.created, *action))
+            .map(|(action, entry)| (std::cmp::Reverse(entry.served), *action))
             .collect();
         found.sort();
         found.into_iter().map(|(_, action)| action).collect()

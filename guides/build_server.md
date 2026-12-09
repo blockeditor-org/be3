@@ -76,8 +76,9 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   it cannot ask about an action before it has its dependencies' results, so a cache-warm build's dependency chain
   paid them in a row (40 hits, 21 s of a fresh checkout's verify at 160 ms a round trip). So re-storage has calls
   only the relay makes (`crates/be-tool-re-storage/proto/relay.proto`, the relay's `results.go`): `Preload` streams
-  every result a client was given within the window, each with its Trees and small stdout and stderr (about
-  17,000 results, 15 MB gzipped, in 3 s), which the storage relay asks for as it starts (`-preload`, with the token
+  every result a client was given within the window, each with its Trees and small stdout and stderr, the most
+  recently given first, up to 256 MB before gzip (17,000 results, 15 MB gzipped, in 3 s for one branch's builds;
+  42,000 and 217 MB before gzip with agents on several), which the storage relay asks for as it starts (`-preload`, with the token
   the bootstrap passes it) or else at buck2's first lookup, and again after an hour; and `Relay/GetActionResult`
   answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for an
   hour; re-storage counts everything it sends as used, which keeps it for its window, and the relay forgets a
