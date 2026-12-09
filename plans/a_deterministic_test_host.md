@@ -222,7 +222,10 @@ the stack's instance and a type module in rounds, with no shell).
     same scheduler and server, rather than a process: a thread per shell, stepped in lockstep from
     the test's thread. The process globals that collide across shells are keyed per shell first:
     be-host's `notices::NOTICES`, `platform_grant::SHELLS`, `be_host_blocks::cuts`,
-    `run_as_desktop` and be-host-runtime's `HEADLESS`. Done when: the host tests that use a second
+    `run_as_desktop`, `cache_code_in`, `panic_guard::report_in` and `draw_palette`,
+    be-host-runtime's install and `HEADLESS`, and be-host-base's `host` waker and clock
+    (`be_host_base::ops`' op kinds are the same for every host and stay). Until then
+    `be_host::testing::InProcess` holds a process-wide lock, one be-host to a process. Done when: the host tests that use a second
     device (pairing, sharing, hosted blocks, a connection that drops) run in process, the same
     every run. Touches crates/be-host-tests, be-host, be-host-blocks, be-host-runtime.
 
