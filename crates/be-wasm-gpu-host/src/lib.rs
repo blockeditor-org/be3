@@ -298,6 +298,20 @@ impl Gpu {
         self.insert_surface(surface, vec![texture], Vec::new(), canvas);
     }
 
+    /// Delivers every completion at the app's next poll, waiting for what has not finished by
+    /// then (plans/a_deterministic_test_host.md, Rounds): for an app stepped in a test's rounds,
+    /// so a completion never lands in whichever step happens to poll first after it finished.
+    pub fn pace(&mut self) {
+        self.paced = true;
+    }
+
+    /// How many completions the app was promised and has yet to hear: maps, submitted work,
+    /// pipelines being made and compilations. Paced, none is left once the app polled.
+    #[cfg(test)]
+    pub(crate) fn outstanding(&self) -> usize {
+        self.web.outstanding()
+    }
+
     /// Lets a canvas resized within its textures keep them, its textures made in steps larger
     /// than it, and given up only when it outgrows them or shrinks below half of them both
     /// ways: what the app paints then is the canvas's part of the texture, from its top left,
@@ -305,20 +319,6 @@ impl Gpu {
     /// made two textures a frame, and a whole repaint, without it. be-wasm-host's native
     /// hosts grow; the web's gpu shim does not, since it copies each presented texture whole
     /// into a canvas the page shows.
-    /// Delivers every completion at the app's next poll, waiting for what has not finished by
-    /// then (plans/a_deterministic_test_host.md, Rounds): for an app stepped in a test's rounds,
-    /// so a completion never lands in whichever step happens to poll first after it finished.
-    pub fn paced(mut self) -> Self {
-        self.paced = true;
-        self
-    }
-
-    /// How many completions the app was promised and has yet to hear: maps, submitted work,
-    /// pipelines being made and compilations. Paced, none is left once the app polled.
-    pub fn outstanding(&self) -> usize {
-        self.web.outstanding()
-    }
-
     pub fn growing(mut self) -> Self {
         self.grows = true;
         self
