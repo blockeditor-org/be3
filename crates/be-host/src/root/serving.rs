@@ -292,148 +292,107 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             .partition(|message| matches!(message, ShellMessage::CloseChild(_)));
         for close in closes {
             if let ShellMessage::CloseChild(child) = close {
-                close_window(core, &editors.shown, served, (instance, editor), child);
+                close_window(core, &editors.placed.shown, served, (instance, editor), child);
             }
         }
-        // The block the shell says has the focus is the host's.
-        if let Some(forwarded) = served.get_mut(&instance) {
-            forwarded.shell_focus(EditorInstanceId(editor), &messages);
-            // Whether a block's editor presents, which the root shows and its editor is told,
-            // and what any editor copied, which goes on the clipboard (`frame::app_clip`).
-            let for_any_editor: Vec<ShellMessage> = messages
-                .iter()
-                .filter(|message| {
-                    matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_))
-                })
-                .cloned()
-                .collect();
-            if !for_any_editor.is_empty() {
-                forwarded.shell_told(EditorInstanceId(editor), for_any_editor);
-            }
-        }
-        // Only a dialog's placer's status says the rest of what it told: a block's editor's are
-        // dropped, and what it copied was handed on above.
+        let Some(forwarded) = served.get_mut(&instance) else {
+            continue;
+        };
         let dialog = editors
             .opened
             .get(&(instance, editor))
             .is_some_and(|opened| opened.block.is_none());
-        let Some(forwarded) = served.get_mut(&instance).filter(|_| dialog) else {
+        let Some(commit) = be_host_blocks::child_status::relay_shell_tell(
+            forwarded,
+            EditorInstanceId(editor),
+            messages,
+            dialog,
+        ) else {
             continue;
         };
-        let messages: Vec<ShellMessage> = messages
-            .into_iter()
-            .filter(|message| !matches!(message, ShellMessage::Copy(_)))
-            .collect();
-        if !messages.is_empty() {
-            let committed = messages
-                .iter()
-                .any(|message| matches!(message, ShellMessage::CommitChild(_)));
-            // The commit of a creation its placer sent, which makes its block.
-            if let Some(creation) = editors
-                .opened
-                .get_mut(&(instance, editor))
-                .and_then(|opened| opened.creation.as_mut())
-            {
-                for message in &messages {
-                    if let ShellMessage::CommitChild(commit) = message {
-                        creation.commit = Some(be_host_runtime::ChildCommit {
-                            child: commit.child,
-                            parent: commit.parent,
-                            name: commit.name.clone(),
-                        });
-                    }
-                }
-            }
-            // Heard first, so a draft told with the commit is the one applied.
-            forwarded.shell_told(EditorInstanceId(editor), messages);
-            // Accepted artifact settings its placer committed, which the host applies.
-            if let Some(artifact) = editors
-                .opened
-                .get(&(instance, editor))
-                .and_then(|opened| opened.artifact)
-                && committed
-                && let Some(draft) = forwarded.artifact_draft(EditorInstanceId(editor))
-            {
-                editors.artifact_applies.push((artifact, draft));
-            }
-            told = true;
+        told = true;
+        let Some(commit) = commit else {
+            continue;
+        };
+        let Some(opened) = editors.opened.get_mut(&(instance, editor)) else {
+            continue;
+        };
+        // The commit of a creation its placer sent, which makes its block.
+        if let Some(creation) = opened.creation.as_mut() {
+            creation.commit = Some(be_host_runtime::ChildCommit {
+                child: commit.child,
+                parent: commit.parent,
+                name: commit.name,
+            });
+        }
+        // Accepted artifact settings its placer committed, which the host applies.
+        if let Some(artifact) = opened.artifact
+            && let Some(draft) = forwarded.artifact_draft(EditorInstanceId(editor))
+        {
+            editors.artifact_applies.push((artifact, draft));
         }
     }
     told |= step_creations(&mut editors.opened, served);
-    let mut views = Vec::new();
-    for shown in root.take_shown_children() {
-        let placer = (shown.instance, shown.editor);
-        editors.placers.retain(|_, held| *held != placer);
-        for child in &shown.children {
-            if let Some(opened) = &child.shown_in {
-                editors
-                    .placers
-                    .insert((opened.instance, opened.editor), placer);
-            }
-        }
-        let view = (shown.instance, shown.editor, shown.view);
-        match shown.children.is_empty() {
-            true => editors.shown.remove(&view),
-            false => editors.shown.insert(view, shown.children),
-        };
-        views.push(view);
-    }
+    let mut views: Vec<_> = root
+        .take_shown_children()
+        .into_iter()
+        .map(|shown| {
+            editors
+                .placed
+                .show((shown.instance, shown.editor, shown.view), shown.children)
+        })
+        .collect();
     editors
+        .placed
         .shown
         .retain(|(instance, ..), _| served.contains_key(instance));
     if told {
-        views = editors.shown.keys().copied().collect();
+        views = editors.placed.shown.keys().copied().collect();
     }
     // The views placing program windows whose statuses changed since they were last worded.
     if core.desktop {
         views.extend(windows_restated(
-            &editors.shown,
+            &editors.placed.shown,
             served,
             &mut editors.windows,
         ));
     }
     views.extend(editors.unpictured.drain());
     serve_thumbnails(root, &mut editors.pictures, &editors.thumbnails);
-    offer_pictures(root, &editors.shown, &mut editors.pictures);
-    views.sort_unstable();
-    views.dedup();
-    for (instance, editor, view) in views {
-        let by_shell = served
-            .get(&instance)
-            .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
-        let statuses = editors
-            .shown
-            .get(&(instance, editor, view))
-            .map(|children| {
-                children
-                    .iter()
-                    .map(|child| {
-                        let mut status =
-                            child_status(core, &editors.opened, served, child, by_shell);
-                        // A preview's picture, once offered to this placer.
-                        if let Some(picture) = &child.picture
-                            && status.preview == ChildPreview::Waiting
-                        {
-                            match editors.pictures.get(&(instance, picture.image)) {
-                                Some(offered) => {
-                                    status.preview = ChildPreview::Image(PreviewImage {
-                                        image: picture.image,
-                                        width: offered.size[0],
-                                        height: offered.size[1],
-                                    });
-                                }
-                                None => {
-                                    editors.unpictured.insert((instance, editor, view));
-                                }
-                            }
-                        }
-                        status
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+    offer_pictures(root, &editors.placed.shown, &mut editors.pictures);
+    let (opened, pictures, unpictured) = (&editors.opened, &editors.pictures, &mut editors.unpictured);
+    let mut statuses = Vec::new();
+    editors.placed.word(
+        views,
+        |(instance, editor, view), child| {
+            let by_shell = served
+                .get(&instance)
+                .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
+            let mut status = child_status(core, opened, served, child, by_shell);
+            // A preview's picture, once offered to this placer.
+            if let Some(picture) = &child.picture
+                && status.preview == ChildPreview::Waiting
+            {
+                match pictures.get(&(instance, picture.image)) {
+                    Some(offered) => {
+                        status.preview = ChildPreview::Image(PreviewImage {
+                            image: picture.image,
+                            width: offered.size[0],
+                            height: offered.size[1],
+                        });
+                    }
+                    None => {
+                        unpictured.insert((instance, editor, view));
+                    }
+                }
+            }
+            status
+        },
+        |view, worded| statuses.push((view, worded)),
+    );
+    for ((instance, editor, view), worded) in statuses {
         if let Some(forwarded) = served.get_mut(&instance) {
-            forwarded.show_children(EditorInstanceId(editor), ViewId(view), statuses);
+            forwarded.show_children(EditorInstanceId(editor), ViewId(view), worded);
         }
     }
     for (instance, editor, event) in root.take_editor_events() {
@@ -481,6 +440,7 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
         }
     }
     editors
+        .placed
         .placers
         .retain(|child, _| editors.opened.contains_key(child));
     open_blocks(core, opens, editors);
@@ -555,7 +515,7 @@ pub(super) fn open_block(
             opened
                 .block
                 .is_some_and(|block| Some(block) == core.stack.showing)
-                && !editors.placers.contains_key(key)
+                && !editors.placed.placers.contains_key(key)
         })
         .map(|(key, _)| *key);
     let Some(handler) = handler(from, shell, editors) else {
@@ -682,7 +642,7 @@ pub(super) fn handler(
         })
     };
     be_host_blocks::placing::handler(from, shell, accepts, |key| {
-        editors.placers.get(key).copied()
+        editors.placed.placers.get(key).copied()
     })
 }
 
@@ -698,17 +658,14 @@ pub(super) fn waits_for_listing(core: &crate::HostCore, shown: &be_wasm_root_api
 /// What a child the root opens an editor for shows, as the host opens it (`shown_editor`).
 pub(super) enum Shows {
     Block(crate::editors::Opened),
-    Picker(be_host_runtime::PickerRequest),
-    Rename(Uuid, bool),
-    Export(EditorBlock, be_sdk_api::ExportRequest),
+    /// A dialog an editor placed, as be-host-blocks' `dialogs` chose its editor.
+    Dialog(be_host_blocks::dialogs::Dialog),
     Creation(crate::editors::app::CreationTarget),
-    /// An artifact's settings: the artifact, and the exporter and settings that make it.
-    ArtifactSettings(EditorBlock, Uuid, String, Vec<u8>),
 }
 
 /// The app and editor that run what the root's child shows, and how it is opened: a block's
-/// editor (`HostCore::editor_of`), or the editor that runs a dialog an editor placed, as
-/// be-host's registry chooses it (`picker`, `rename`, `export`).
+/// editor (`HostCore::editor_of`), a creation's from be-host's templates, or the editor that runs
+/// a dialog an editor placed (be-host-blocks' `dialog_editor`).
 pub(super) fn shown_editor(
     core: &crate::HostCore,
     shown: &be_wasm_root_api::Shown,
@@ -725,72 +682,16 @@ pub(super) fn shown_editor(
             dialog.sheet,
         ),
     };
-    match content {
-        be_sdk_api::ChildContent::Picker { filter, parent } => {
-            let (app, editor) = core
-                .registry
-                .accepting(be_sdk_manifest::ShellRequest::Pick)
-                .ok_or("no app picks blocks")?;
-            let request = be_host_runtime::PickerRequest {
-                filter,
-                parent,
-                sheet,
-            };
-            Ok((app, editor, Shows::Picker(request)))
-        }
-        be_sdk_api::ChildContent::Rename(block) => {
-            let (app, editor) = core
-                .registry
-                .accepting(be_sdk_manifest::ShellRequest::Rename)
-                .ok_or("no app renames blocks")?;
-            Ok((app, editor, Shows::Rename(Uuid::from_bytes(block), sheet)))
-        }
-        be_sdk_api::ChildContent::Export { block_id, request } => {
-            let block = Uuid::from_bytes(block_id);
-            let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
-            let (app, editor) = core
-                .registry
-                .exporting(node.content_type, &request.exporter)
-                .ok_or("the block's editor has no such exporter")?;
-            let opened = EditorBlock {
-                id: block,
-                block_type: node.content_type,
-                view_block: None,
-            };
-            Ok((app, editor, Shows::Export(opened, request)))
-        }
-        be_sdk_api::ChildContent::ArtifactSettings { block_id } => {
-            let block = Uuid::from_bytes(block_id);
-            let artifact = crate::artifact_of(block).ok_or("the block is no artifact")?;
-            let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
-            let (app, editor) = core
-                .registry
-                .artifact_editor(artifact.source_type, &artifact.exporter)?;
-            let opened = EditorBlock {
-                id: block,
-                block_type: node.content_type,
-                view_block: None,
-            };
-            Ok((
-                app,
-                editor,
-                Shows::ArtifactSettings(
-                    opened,
-                    *artifact.source,
-                    artifact.exporter,
-                    artifact.settings,
-                ),
-            ))
-        }
-        be_sdk_api::ChildContent::Creation { editor, template } => {
-            let (app, target) = core
-                .registry
-                .creation_app(Uuid::from_bytes(editor), &template)
-                .ok_or("no app makes blocks from that template")?;
-            Ok((app, target.editor, Shows::Creation(target)))
-        }
-        _ => Err("the host runs no dialog of that kind".to_owned()),
+    if let be_sdk_api::ChildContent::Creation { editor, template } = content {
+        let (app, target) = core
+            .registry
+            .creation_app(Uuid::from_bytes(editor), &template)
+            .ok_or("no app makes blocks from that template")?;
+        return Ok((app, target.editor, Shows::Creation(target)));
     }
+    let (app, editor, dialog) =
+        be_host_blocks::dialogs::dialog_editor(core.registry.manifests(), content, sheet)?;
+    Ok((app, editor, Shows::Dialog(dialog)))
 }
 
 /// Whether an ask for an editor of `block` waits: the stack does not list it, but may yet, while
@@ -876,17 +777,14 @@ pub(super) struct Editors {
     /// What the root's quick open asked to find (`host.find-blocks`) that waits for the search
     /// index, by the id it is answered by.
     pub(super) finds: Vec<(u64, String)>,
-    /// The children each view of the editors the root shows placed, as the root last said
-    /// (`host.show-children`), by the root's instance, the editor and the view: what their
-    /// statuses are worded from again once a dialog among them told the shell something.
-    pub(super) shown: HashMap<(u64, u64, u64), Vec<be_wasm_root_api::ShownChild>>,
+    /// The children each view of the editors the root shows placed, and the editor placing
+    /// each, as the root last said (`host.show-children`): what their statuses are worded from
+    /// again once a dialog among them told the shell something, and what a show request climbs
+    /// to find its handler.
+    pub(super) placed: be_host_blocks::child_status::Placed,
     /// The statuses of the program windows each view places, as they were last worded: a view
     /// is worded again once one of its windows' changes.
     pub(super) windows: HashMap<(u64, u64, u64), Vec<Option<WindowStatus>>>,
-    /// The editor placing each editor the root shows as a child, as the root last said
-    /// (`host.show-children`), each by the root's instance and the editor: what a show request
-    /// climbs to find its handler.
-    pub(super) placers: HashMap<(u64, u64), (u64, u64)>,
     /// The settings artifact settings children accepted, by the artifact, for the host to apply
     /// (`HostCore::store_artifact_settings`).
     pub(super) artifact_applies: Vec<(Uuid, Vec<u8>)>,
@@ -933,7 +831,7 @@ fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
             opened
                 .block
                 .is_some_and(|block| Some(block) == core.stack.showing)
-                && !editors.placers.contains_key(key)
+                && !editors.placed.placers.contains_key(key)
         })
         .map(|(key, _)| *key);
     for (app, asker, block) in std::mem::take(&mut core.root_closes) {
@@ -967,7 +865,7 @@ fn hear_closes(core: &mut crate::HostCore, editors: &mut Editors) {
                 .iter()
                 .filter(|(key, _)| !editors.closing.contains(key))
                 .map(|(key, opened)| (*key, opened.block)),
-            |key| editors.placers.get(key).copied(),
+            |key| editors.placed.placers.get(key).copied(),
         );
         match closed {
             Some(closed) => editors.closing.push(closed),
@@ -1539,19 +1437,27 @@ pub(super) fn open_editor(
             ),
             Some(opened.id),
         ),
-        Shows::Picker(request) => {
-            be_host_runtime::ask_picker(instance, request);
-            (InstanceRole::Picker(editor), None)
-        }
-        Shows::Rename(block, sheet) => (InstanceRole::Rename(editor, block, sheet), None),
-        Shows::Export(block, request) => {
-            be_host_runtime::ask_export(instance, request);
-            (InstanceRole::Export(editor, block), None)
-        }
         Shows::Creation(target) => (InstanceRole::Creation(target.editor, target.template), None),
-        Shows::ArtifactSettings(block, source, ref exporter, ref data) => {
-            artifact = Some((block.id, exporter.clone(), data.clone()));
-            (InstanceRole::Artifact(editor, block, source), None)
+        Shows::Dialog(dialog) => {
+            let role = dialog.role(editor);
+            match dialog {
+                be_host_blocks::dialogs::Dialog::Picker(picker) => be_host_runtime::ask_picker(
+                    instance,
+                    be_host_runtime::PickerRequest {
+                        filter: picker.filter,
+                        parent: picker.parent,
+                        sheet: picker.sheet,
+                    },
+                ),
+                be_host_blocks::dialogs::Dialog::Export(_, request) => {
+                    be_host_runtime::ask_export(instance, request);
+                }
+                be_host_blocks::dialogs::Dialog::ArtifactSettings(block, _, exporter, data) => {
+                    artifact = Some((block.id, exporter, data));
+                }
+                be_host_blocks::dialogs::Dialog::Rename(..) => {}
+            }
+            (role, None)
         }
     };
     opened_for.insert(

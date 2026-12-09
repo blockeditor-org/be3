@@ -170,6 +170,9 @@ impl RegisteredEditor {
 }
 
 pub struct EditorRegistry {
+    /// The apps it was made from, which the dialogs' editors are chosen among
+    /// (be-host-blocks' `dialogs`).
+    manifests: Vec<Arc<AppManifest>>,
     editors: Vec<RegisteredEditor>,
     templates: Vec<TemplateEntry>,
     types: HashMap<Uuid, be_sdk_api::BlockTypeDescriptor>,
@@ -185,6 +188,7 @@ impl EditorRegistry {
 
     pub(crate) fn from_manifests(manifests: Vec<Arc<AppManifest>>) -> Self {
         let mut registry = Self {
+            manifests: manifests.clone(),
             editors: Vec::new(),
             templates: Vec::new(),
             types: be_host_stack::discovery::block_types(&manifests),
@@ -251,20 +255,12 @@ impl EditorRegistry {
         source_type: Uuid,
         exporter: &str,
     ) -> Result<(Arc<AppManifest>, Uuid), String> {
-        let editor = self
-            .default_editor(source_type)
-            .ok_or_else(|| format!("unsupported dynamic artifact source type {source_type}"))?;
-        let generates = editor
-            .manifest
-            .editor(editor.id.into_bytes())
-            .is_some_and(|manifest| manifest.exporter(exporter).is_some());
-        match generates {
-            true => Ok((Arc::clone(&editor.manifest), editor.id)),
-            false => Err(format!(
-                "{} blocks are not exported as \"{exporter}\"",
-                self.display_name(source_type).unwrap_or("These")
-            )),
-        }
+        be_host_blocks::artifacts::artifact_editor(&self.manifests, source_type, exporter)
+    }
+
+    /// The apps it was made from.
+    pub(crate) fn manifests(&self) -> &[Arc<AppManifest>] {
+        &self.manifests
     }
 
     pub(super) fn artifact_session(
@@ -296,13 +292,7 @@ impl EditorRegistry {
     /// The app and editor that run what an editor's manifest says it `accepts` (a pick, a
     /// rename form): the first that does.
     pub(crate) fn accepting(&self, request: ShellRequest) -> Option<(Arc<AppManifest>, Uuid)> {
-        let editor = self.editors.iter().find(|editor| {
-            editor
-                .manifest
-                .editor(editor.id.into_bytes())
-                .is_some_and(|manifest| manifest.accepts.contains(&request))
-        })?;
-        Some((Arc::clone(&editor.manifest), editor.id))
+        be_host_blocks::dialogs::accepting(&self.manifests, request)
     }
 
     /// The app and editor that run the Export dialog of a block of `block_type` with its
@@ -312,12 +302,7 @@ impl EditorRegistry {
         block_type: Uuid,
         exporter: &str,
     ) -> Option<(Arc<AppManifest>, Uuid)> {
-        let editor = self.default_editor(block_type)?;
-        editor
-            .manifest
-            .editor(editor.id.into_bytes())?
-            .exporter(exporter)?;
-        Some((Arc::clone(&editor.manifest), editor.id))
+        be_host_blocks::dialogs::exporting(&self.manifests, block_type, exporter)
     }
 
     /// The Export dialog of `block`, of `block_type`, in the app of the type's editor, which

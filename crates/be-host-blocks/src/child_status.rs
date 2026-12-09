@@ -107,3 +107,116 @@ pub fn child_status<H: ServingHost + Default>(child: &ShownChild, facts: ChildFa
         menu_asked: None,
     }
 }
+
+/// An editor a host opened for the root (`open-editor`): its app and editor, and the block it
+/// shows, none for a dialog.
+pub struct OpenedEditor {
+    pub app: std::sync::Arc<be_sdk_manifest::AppManifest>,
+    pub editor: Uuid,
+    pub block: Option<Uuid>,
+}
+
+impl OpenedEditor {
+    /// Its editor's manifest.
+    pub fn manifest(&self) -> Option<&EditorManifest> {
+        self.app.editor(self.editor.into_bytes())
+    }
+}
+
+/// A view of an editor the root embeds: the root's instance, the editor and the view.
+pub type PlacingView = (u64, u64, u64);
+
+/// The children each view of the editors the root embeds places, as the root last showed them
+/// (`show-children`), and which editor places which, by the root's instance and the editor, as
+/// a show request goes to the nearest placer that shows blocks.
+#[derive(Default)]
+pub struct Placed {
+    pub placers: std::collections::HashMap<(u64, u64), (u64, u64)>,
+    pub shown: std::collections::HashMap<PlacingView, Vec<ShownChild>>,
+}
+
+impl Placed {
+    /// The children `view` places now, as the root shows them: answers the view, whose
+    /// statuses are to be worded again.
+    pub fn show(&mut self, view: PlacingView, children: Vec<ShownChild>) -> PlacingView {
+        let placer = (view.0, view.1);
+        self.placers.retain(|_, held| *held != placer);
+        for child in &children {
+            if let Some(opened) = &child.shown_in {
+                self.placers
+                    .insert((opened.instance, opened.editor), placer);
+            }
+        }
+        match children.is_empty() {
+            true => self.shown.remove(&view),
+            false => self.shown.insert(view, children),
+        };
+        view
+    }
+
+    /// Lets go of what it kept of the editors `gone` names, which closed.
+    pub fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
+        self.placers
+            .retain(|child, placer| !gone(child) && !gone(placer));
+        self.shown
+            .retain(|(instance, editor, _), _| !gone(&(*instance, *editor)));
+    }
+
+    /// Words again the statuses of the children `views` place, sorted and once each, as
+    /// `status` words each, and tells each view's editor them (`show`).
+    pub fn word(
+        &self,
+        mut views: Vec<PlacingView>,
+        mut status: impl FnMut(PlacingView, &ShownChild) -> HostChildStatus,
+        mut show: impl FnMut(PlacingView, Vec<HostChildStatus>),
+    ) {
+        views.sort_unstable();
+        views.dedup();
+        for view in views {
+            let statuses = self.shown.get(&view).map_or_else(Vec::new, |children| {
+                children.iter().map(|child| status(view, child)).collect()
+            });
+            show(view, statuses);
+        }
+    }
+}
+
+/// What an editor the root embeds told the shell (`tell-shell`), relayed to `forwarded`: the
+/// block the shell says has the focus is the host's, whether a block's editor presents and what
+/// any editor copied go on, and a dialog's placer hears the rest, which its status says. For a
+/// dialog that told its placer more, answers what it committed (`commit-child`), if anything,
+/// so the host makes a creation's block or applies an artifact's settings; none otherwise.
+pub fn relay_shell_tell<H: ServingHost + Default>(
+    forwarded: &mut Forwarded<H>,
+    editor: EditorInstanceId,
+    messages: Vec<be_sdk_api::shell_types::ShellMessage>,
+    dialog: bool,
+) -> Option<Option<be_sdk_api::shell_types::ChildCreation>> {
+    use be_sdk_api::shell_types::ShellMessage;
+    forwarded.shell_focus(editor, &messages);
+    let for_any_editor: Vec<ShellMessage> = messages
+        .iter()
+        .filter(|message| matches!(message, ShellMessage::Present(_) | ShellMessage::Copy(_)))
+        .cloned()
+        .collect();
+    if !for_any_editor.is_empty() {
+        forwarded.shell_told(editor, for_any_editor);
+    }
+    if !dialog {
+        return None;
+    }
+    // What it copied went on above.
+    let messages: Vec<ShellMessage> = messages
+        .into_iter()
+        .filter(|message| !matches!(message, ShellMessage::Copy(_)))
+        .collect();
+    if messages.is_empty() {
+        return None;
+    }
+    let commit = messages.iter().find_map(|message| match message {
+        ShellMessage::CommitChild(commit) => Some(commit.clone()),
+        _ => None,
+    });
+    forwarded.shell_told(editor, messages);
+    Some(commit)
+}
