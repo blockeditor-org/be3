@@ -881,7 +881,9 @@ pub fn start(config: Config) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let pumped = Arc::clone(&handover);
+        let shell = be_host_base::shell::current();
         std::thread::spawn(move || {
+            be_host_base::shell::enter(shell);
             let mut puts = 0;
             while pumped.wait_past(puts, None) && !pumped.frames_take() {
                 puts = pumped.puts();
