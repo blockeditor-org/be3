@@ -248,9 +248,8 @@ Each step lands on its own.
    of its own (`be-worker.js`'s stack serves only `?root=none`). On the web a page opens only
    within a press, so the root drops the stack's sign-in pages there and the person presses Open
    browser. The page's pushes (`src/web_push.rs`) go through the root's `push-asks`,
-   `answer-push` and `sync-push` (`src/root/push.rs`) to the instance. Left: apps' draws that
-   never answer on the page under a root, which time out about 3 runs in 8 of the root's web
-   tests ("the spawner awaits be3.file-tree's answer to be3:app/app#draw").
+   `answer-push` and `sync-push` (`src/root/push.rs`, through `RootShell`'s push relay, as
+   Android's), and a link the page was opened at reaches it as `core-command.open-link`.
    Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
    `src/web_push.rs`), be-root, be-host-core.
 
