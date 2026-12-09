@@ -223,9 +223,8 @@ keeps showing what it held, so, like sending the outbox and asking the server fo
 revisions, it counts as unsynced instead (below), and a connection that silently stops answering
 does not hold up `settle` with it. Every other request the block client sends the server
 keeps the host busy, named, until it is answered or the connection is declared lost (its ping
-unanswered, about 25 s after a silent drop: under the root, on the frame clock the stack's instance
-keeps time by, which a stopped clock's `pause` never moves while the host is busy, so run the clock
-to see it declared lost), as does a task of the block store's yet to start
+unanswered, about 25 s after a silent drop; under the root, on the frame clock the stack's instance
+keeps time by, which a stopped clock's `pause` moves past it, below), as does a task of the block store's yet to start
 and send its own; requests started inside `be_block_client::out_of_step` (what keeps the device
 in step with what it holds already: sending the outbox, reading listings, revisions and trees
 again, a summary read again, catching up redactions and log heads) count as unsynced instead. A command that needs the server still runs in the
@@ -271,7 +270,13 @@ frame at a time, so an animation can be captured at any point the same way every
 program that animates forever still settles. A pause runs its frames at once, costing only
 the frames, not the time it names. With the clock stopped, it runs each frame only once the program has nothing to wait
 for, such as an app's answer to the one before, so what apps report across threads of their own
-does not depend on how fast they are. `drive clock run` restarts it.
+does not depend on how fast they are. A wait on something outside the process is not waited for
+(`Program::waits_on_outside`): under the root, once all the block stack's instance is busy with
+waits behind a request the server has yet to answer (`in-step.on-server`) and nothing else but
+the ops awaited between the root's guests is busy, the pause moves the clock on, as a server's
+answer comes when it comes. So a pause can pass a connection's ping timeout and see it declared
+lost; a test that means to wait for the server's answer says so (`synced`, `wait TEXT`) rather
+than pausing. `drive clock run` restarts it.
 
 With the clock stopped, be-host starts each frame only once, within `STOPPED_CLOCK_FRAME_BUDGET`
 (10 s), the block store has run every command sent to it that it does not hold for the server,

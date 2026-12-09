@@ -52,6 +52,11 @@ pub mod types {
         pub generation: u64,
         /// Why a driver should wait for it, one reason each.
         pub busy: Vec<String>,
+        /// Whether everything `busy` names waits behind its server's answer (a
+        /// request unanswered, the commands and loading behind it), which only the
+        /// server or the clock declaring the connection lost moves on: a stopped
+        /// clock's `pause` moves past it.
+        pub on_server: bool,
         /// Why it is not in step with its server, one reason each.
         pub unsynced: Vec<String>,
         /// Whether it is connected to its server.

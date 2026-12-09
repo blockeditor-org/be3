@@ -656,6 +656,87 @@ impl RootShell {
         self.in_step.as_ref()?.instance.as_ref()
     }
 
+    /// What `busy` names, in two parts: the rest, and what the stack's instance and the ops
+    /// awaited between the root's guests name, which may all wait behind the server.
+    fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
+        let mut behind = Vec::new();
+        // The block stack's reasons are those of the stack the root reaches, as it said last: its
+        // instance's beside the host's own (its sign-ins, its transfers), or the host's own
+        // stack's while it reaches that.
+        let mut busy = match (self.reached_instance(), self.core.error.is_some()) {
+            (_, true) => Vec::new(),
+            (Some(instance), false) => {
+                behind.extend(instance.busy.iter().cloned());
+                self.core.own_busy()
+            }
+            (None, false) => self.core.busy(self.hurried),
+        };
+        if self.root.is_some() && self.in_step.is_none() {
+            busy.push("the root has yet to say which block stack it reaches".to_owned());
+        }
+        busy.extend(be_host_runtime::busy());
+        busy.extend(Host::busy());
+        if self.core.root_session_pending {
+            busy.push("the session's block is not listed yet".to_owned());
+        }
+        if let Some(root) = &self.root {
+            if let Some(why) = root.apps_unsettled() {
+                busy.push(format!("the root's apps are not settled: {why}"));
+            }
+            behind.extend(root.awaited(self.held.as_deref()));
+            // A sleep counts once it is due on the frame clock: until then it is a timer, which
+            // only time passing ends. On the page each worker keeps its own.
+            #[cfg(not(target_arch = "wasm32"))]
+            let now = self.clock_held.unwrap_or_else(Instant::now);
+            #[cfg(not(target_arch = "wasm32"))]
+            let due = root
+                .pending_sleeps()
+                .into_iter()
+                .filter(|at| *at <= now)
+                .count();
+            #[cfg(not(target_arch = "wasm32"))]
+            if due > 0 {
+                busy.push(format!(
+                    "{due} sleep(s) of the root's instances are due on the frame clock"
+                ));
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(why) = self.surfaces.busy(self.root.as_ref()) {
+            busy.push(format!("the root {}: {why}", self.app));
+        }
+        if self
+            .editors
+            .served
+            .values()
+            .any(be_host_runtime::Forwarded::awaiting_content)
+        {
+            busy.push("an editor the root shows waits for a block's content".to_owned());
+        }
+        if !self.editors.asks.is_empty() || !self.editors.openings.is_empty() {
+            busy.push("the root asked for an editor of a block not listed yet".to_owned());
+        }
+        if !self.editors.finds.is_empty() {
+            busy.push("the root's quick open waits for the search index".to_owned());
+        }
+        // An action taken on the root's tree (drive's reveal, a screen reader's) is handed over
+        // with the next frame: what it does is to come.
+        if self
+            .input
+            .iter()
+            .any(|taken| matches!(taken, Taken::Act(_)))
+        {
+            busy.push("the root has yet to take an action on its tree".to_owned());
+        }
+        for why in &self.owes {
+            busy.push(format!("the root {} owes a frame: {why}", self.app));
+        }
+        if self.painting && self.root.is_some() {
+            busy.push(format!("the root {} owes a painting", self.app));
+        }
+        (busy, behind)
+    }
+
     /// Asks the root for a frame for `time` and shows its layer list.
     fn frame(&mut self, context: &beui::native::Context, time: Duration, area: beui::Rect) {
         // On the page the root loads asynchronously, and is asked for frames once it has.
@@ -1231,83 +1312,24 @@ impl beui::native::Program for RootShell {
     /// it asked for, which drive tells apart itself. A painting drive asked for is owed until
     /// the root answers it.
     fn busy(&self) -> Vec<String> {
-        // The block stack's reasons are those of the stack the root reaches, as it said last: its
-        // instance's beside the host's own (its sign-ins, its transfers), or the host's own
-        // stack's while it reaches that.
-        let mut busy = match (self.reached_instance(), self.core.error.is_some()) {
-            (_, true) => Vec::new(),
-            (Some(instance), false) => {
-                let mut busy = self.core.own_busy();
-                busy.extend(instance.busy.iter().cloned());
-                busy
-            }
-            (None, false) => self.core.busy(self.hurried),
-        };
-        if self.root.is_some() && self.in_step.is_none() {
-            busy.push("the root has yet to say which block stack it reaches".to_owned());
-        }
-        busy.extend(be_host_runtime::busy());
-        busy.extend(Host::busy());
-        if self.core.root_session_pending {
-            busy.push("the session's block is not listed yet".to_owned());
-        }
-        if let Some(root) = &self.root {
-            if let Some(why) = root.apps_unsettled() {
-                busy.push(format!("the root's apps are not settled: {why}"));
-            }
-            busy.extend(root.awaited(self.held.as_deref()));
-            // A sleep counts once it is due on the frame clock: until then it is a timer, which
-            // only time passing ends. On the page each worker keeps its own.
-            #[cfg(not(target_arch = "wasm32"))]
-            let now = self.clock_held.unwrap_or_else(Instant::now);
-            #[cfg(not(target_arch = "wasm32"))]
-            let due = root
-                .pending_sleeps()
-                .into_iter()
-                .filter(|at| *at <= now)
-                .count();
-            #[cfg(not(target_arch = "wasm32"))]
-            if due > 0 {
-                busy.push(format!(
-                    "{due} sleep(s) of the root's instances are due on the frame clock"
-                ));
-            }
-        }
-        #[cfg(target_arch = "wasm32")]
-        if let Some(why) = self.surfaces.busy(self.root.as_ref()) {
-            busy.push(format!("the root {}: {why}", self.app));
-        }
-        if self
-            .editors
-            .served
-            .values()
-            .any(be_host_runtime::Forwarded::awaiting_content)
-        {
-            busy.push("an editor the root shows waits for a block's content".to_owned());
-        }
-        if !self.editors.asks.is_empty() || !self.editors.openings.is_empty() {
-            busy.push("the root asked for an editor of a block not listed yet".to_owned());
-        }
-        if !self.editors.finds.is_empty() {
-            busy.push("the root's quick open waits for the search index".to_owned());
-        }
-        // An action taken on the root's tree (drive's reveal, a screen reader's) is handed over
-        // with the next frame: what it does is to come.
-        if self
-            .input
-            .iter()
-            .any(|taken| matches!(taken, Taken::Act(_)))
-        {
-            busy.push("the root has yet to take an action on its tree".to_owned());
-        }
-        for why in &self.owes {
-            busy.push(format!("the root {} owes a frame: {why}", self.app));
-        }
-        if self.painting && self.root.is_some() {
-            busy.push(format!("the root {} owes a painting", self.app));
-        }
+        let (mut busy, behind) = self.busy_parts();
+        busy.extend(behind);
         busy
     }
+
+    /// While the root reaches the stack's instance and all it is busy with waits behind its
+    /// server (`InStep::on_server`): every other reason is an op awaited between the root, its
+    /// apps and the instance, which once none of them has a step to run (`apps_unsettled`, among
+    /// the rest) waits on the instance in turn.
+    fn waits_on_outside(&self) -> bool {
+        let (rest, behind) = self.busy_parts();
+        rest.is_empty()
+            && !behind.is_empty()
+            && self
+                .reached_instance()
+                .is_some_and(|instance| instance.on_server)
+    }
+
 
     /// The block stack the root reaches is in step as the root said last (`stack-state.in-step`).
     fn out_of_step(&self) -> Option<Vec<String>> {

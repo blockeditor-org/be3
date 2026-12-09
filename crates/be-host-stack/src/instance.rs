@@ -483,11 +483,15 @@ impl Stack {
     /// counts it): the block store's reasons and its editors' transfers under way.
     fn in_step_now(&self) -> InStep {
         let editors = self.0.editors.borrow();
-        let mut busy = crate::busy(self.0.hurried.get());
-        busy.extend(editors.busy());
+        let hurried = self.0.hurried.get();
+        let mut busy = crate::busy(hurried);
+        let transfers = editors.busy();
+        let on_server = transfers.is_empty() && crate::busy_on_server(hurried);
+        busy.extend(transfers);
         InStep {
             generation: 0,
             busy,
+            on_server,
             unsynced: crate::unsynced(),
             connected: crate::status().connected,
             running: editors.running(),
