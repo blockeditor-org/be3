@@ -57,6 +57,7 @@ mod a_stateless_request_reads_only_parts_of_the_commits_it_was_handed;
 mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
+mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash;
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
@@ -618,8 +619,25 @@ async fn put_part<S: be_block_store::ObjectStore>(
     Ok(part)
 }
 
+/// The counter's type module as wasm (`COUNTER_IN_WASM`).
+const COUNTER_TYPES: &[u8] = include_bytes!(env!("COUNTER_TYPES_WASM"));
+
+thread_local! {
+    /// Whether `test_modules` runs the counter's type module as wasm, on a thread of its own
+    /// (`modules::wasm`), rather than in process.
+    static COUNTER_IN_WASM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The modules of the test types and the text and counter types, on `clock`.
 async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
+    let counter = match COUNTER_IN_WASM.get() {
+        true => crate::modules::wasm(
+            "be3.counter",
+            Ok(crate::modules::tag_of(COUNTER_TYPES)),
+            |host| host.load_bytes(COUNTER_TYPES),
+        ),
+        false => in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
+    };
     started(
         vec![
             in_process::<sections::BlockTypes>("test.sections"),
@@ -627,7 +645,7 @@ async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
             in_process::<be_sdk_type_testing::tally::BlockTypes>("test.tally"),
             in_process::<be_sdk_type_testing::ledger::BlockTypes>("test.ledger"),
             in_process::<be_type_text::BlockTypes>("be3.text"),
-            in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
+            counter,
         ],
         clock,
     )

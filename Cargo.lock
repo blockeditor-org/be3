@@ -1572,6 +1572,7 @@ dependencies = [
  "be-sdk-type-guest",
  "be-sdk-type-testing",
  "be-server",
+ "be-sim",
  "be-type-checklist",
  "be-type-example-counter",
  "be-type-text",

@@ -161,16 +161,7 @@ test (Rust, in process)
 
 ## Steps
 
-4. **Rounds.**
-   A scheduler, in a new crate (`be-sim`), that be-wasm-guest-host's `thread::spawn` steps under:
-   each round it orders the step of every instance that has one, holds what they send, and
-   delivers it at the barrier as Rounds says, with the completions it picked. It runs a round's
-   steps one at a time or in parallel. Done when: be-wasm-root-testing's root and children, and a
-   type module, run in rounds with the same trace one at a time and in parallel, across 100 runs
-   under load. Touches be-wasm-guest-host, be-wasm-host, be-sim.
-
 5. **Nothing shared that changes during a step.**
-   Depends on: step 4.
    Make what guests reach during a step their own, fixed for the round or held (Rounds): ids from
    be-wasm-gpu-host's `GENERATIONS` and `PRESENTS` and any other counter shared across instances,
    per instance or assigned at the barrier; GPU pipeline and map completions delivered by the
@@ -181,7 +172,6 @@ test (Rust, in process)
    be-wasm-sandbox-host.
 
 6. **The root under rounds.**
-   Depends on: step 4.
    be-wasm-root-host gains `sim` beside `native` and `web`: `Root::frame` runs rounds until the
    root answers or nothing is left, answers `deadline` at the frame's virtual deadline, and fails
    with what the root still waits on (its open ops, its children's frames) when nothing can answer
@@ -189,7 +179,6 @@ test (Rust, in process)
    seeds. Touches be-wasm-root-host, be-wasm-sandbox-host.
 
 7. **Capabilities on the scheduler.**
-   Depends on: step 4.
    Timers fire from the scheduler's clock, files are a temporary directory per root, and `net` is
    a `be_wasm_capabilities_api::host::Net` whose sockets and fetches are in-memory streams to step
    8's server, each answer a completion the scheduler delivers. Done when: a test with
@@ -197,7 +186,6 @@ test (Rust, in process)
    a socket that echoes through an in-memory peer. Touches be-wasm-host, be-sim.
 
 8. **be-server in process.**
-   Depends on: step 4.
    be-server's accept loop (`serve_with_mail`) takes connections from a source the caller gives: a
    TCP listener as today, or in-memory streams (`tokio::io::duplex`) with no peer address. The test
    host runs it on a current-thread tokio runtime with paused time, which the scheduler polls until
