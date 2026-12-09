@@ -204,7 +204,14 @@ the stack's instance and a type module in rounds, with no shell).
   the stack, a press, `synced`, `paint`) and be-root reaching its account picker give the same
   tree, painting and trace one at a time and in parallel (be-sim-host's tests). One be-host runs
   in a process at a time (`testing::InProcess` holds a lock, and each starts with the process's
-  notices cleared) until step 12 keys its globals per shell. A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
+  notices cleared) until step 12 keys its globals per shell.
+  What host tests drive besides goes through the same path, each tested the same one at a time and
+  in parallel: the window's clipboard and the file dialogs a root asks for an app it runs are
+  beui's headless platform's, which drive answers (`clipboard`, `upload`, `save`); `pause` is the
+  only thing that moves the clock; and be-root's stack, given a dev workspace on the test's server
+  (`testing::Seams::dev_workspace`, which has the root spawn the stack's instance), goes `offline`
+  as the server cuts its connections and comes back in step after `network` (be-sim-host's
+  `Seams::connections` counts what it dialed). A root's frame under `sim` waits for its compiles before it steps, and a paced guest's
   thread leaves waking its spawner to the pacer's barrier.
 
 ## Steps
