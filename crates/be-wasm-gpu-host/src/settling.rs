@@ -452,6 +452,12 @@ fn start(
                 }
                 Some(State::Unmapping { map, .. }) if *map == ticket => {
                     held.pending -= 1;
+                    // Unmapped on the device before the buffer's state lets go, under its lock: a
+                    // map the app asks for once it has, which starts at once, must find the
+                    // buffer unmapped, or it fails as mapping a mapped buffer.
+                    if result.is_ok() {
+                        device_buffer.unmap();
+                    }
                     let then = match held.states.remove(&handle) {
                         Some(State::Unmapping { then, .. }) => then,
                         _ => None,
@@ -465,9 +471,6 @@ fn start(
             }
         };
         if let Some(then) = next {
-            if result.is_ok() {
-                device_buffer.unmap();
-            }
             if let Some(asked) = then {
                 start(
                     &answered,
