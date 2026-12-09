@@ -255,6 +255,11 @@ plans/a_deterministic_test_host.md step 11 runs both in process under its test h
   (crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
   made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
   Done when: what it waits on is found, and the test passes 200 runs.
+- **`a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once`**
+  (crates/be-host-tests). It failed a verify in December 2026 with "the program stayed open when
+  asked to close", be-host's log ending at "closing asks the root, which counts what is
+  unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
+  when: what the close waits on is found, and the test passes 100 stressed runs.
 
 ## 61. Ops, awaited and standing
 
