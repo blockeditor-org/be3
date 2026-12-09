@@ -57,6 +57,9 @@ pub const USAGE: &str = "Session:
   hold NAME / hold off      hold back everything the program's own program NAME sends it (a be-host
                             app, by its id) as though it were slow to answer, counting it settled,
                             until hold off hands it all over in order
+  hold APP METHOD CALL ROUNDS  under a test's rounds (be-host in process), hold back the CALLth call
+                            of METHOD (package/interface#method) the app APP starts: it reaches what
+                            it called ROUNDS rounds late, and what APP sends after it waits behind it
   step on / step off        with the clock stopped, run no frame between commands, so each command
                             runs only its own frames; or run the frames the program asks for
   frames                    how many frames ran since the last frames, and the longest one's wall time:
@@ -1464,6 +1467,10 @@ impl Session {
                     other => return Err(format!("present takes late or now, not {other}")),
                 };
                 frame.context.drive().set_presents_late(self.presents_late);
+                Ok(Started::Phase(Phase::Settling { before: None }))
+            }
+            "hold" if arguments.len() == 4 => {
+                frame.program.hold_call(&arguments.join(" "))?;
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hold" => {

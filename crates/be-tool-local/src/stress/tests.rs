@@ -1,6 +1,7 @@
 use super::*;
 
 mod a_run_keeps_only_the_paintings_that_differ;
+mod a_seed_that_failed_is_reported_with_the_calls_it_held;
 mod a_tests_command_is_read_from_its_json;
 mod failures_that_differ_only_in_numbers_are_one_group;
 mod options_name_the_tests_and_how_many_runs_at_once;

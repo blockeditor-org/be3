@@ -18,6 +18,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -46,6 +47,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -74,6 +76,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -102,6 +105,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -130,6 +134,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -158,6 +163,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
@@ -186,6 +192,7 @@ write_package_value("be3.cargo", {
             "binaries": {},
             "deps": [
                 "//crates/be-block-client:be-block-client",
+                "//crates/be-host-base:be-host-base",
                 "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
                 "//crates/be-lib-ui-types:be-lib-ui-types",

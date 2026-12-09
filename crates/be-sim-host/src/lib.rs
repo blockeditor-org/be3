@@ -48,8 +48,10 @@ pub const WINDOW: WindowSize = WindowSize {
 pub struct Setup {
     /// How each round runs its steps.
     pub run: Run,
-    /// Which steps the rounds hold back.
+    /// Which calls the rounds hold back: the canonical schedule, unless `SEED` names a seed.
     pub schedule: Schedule,
+    /// Calls the rounds hold back besides (`Hold`, as a seeded run that failed printed them).
+    pub holds: Vec<be_sim::Hold>,
     /// What the server draws its ids and secrets from.
     pub seed: u64,
     /// The platform's published interfaces the root grants an app whose manifest names them,
@@ -64,7 +66,8 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             run: Run::OneAtATime,
-            schedule: Schedule::Canonical,
+            schedule: seeded().map_or(Schedule::Canonical, Schedule::Seeded),
+            holds: Vec::new(),
             seed: 1,
             platform: None,
             stack_start: None,
@@ -72,8 +75,22 @@ impl Default for Setup {
     }
 }
 
+/// The environment variable naming the seed a run's rounds hold calls back by
+/// (`Schedule::Seeded`), which `stress --seeds` sets: unset, they run the canonical schedule.
+pub const SEED: &str = "BE_SIM_SEED";
+
+/// The seed `SEED` names, if it names one.
+fn seeded() -> Option<u64> {
+    std::env::var(SEED).ok()?.parse().ok()
+}
+
+/// The line a failing test's seams print for each call its rounds held back, which `stress
+/// --seeds` reports, followed by the hold as `Hold` writes it.
+pub const HELD: &str = "the rounds held: ";
+
 /// What a host runs a root on in a test: the rounds, the server and the network to it, and a
-/// directory, deleted with it.
+/// directory, deleted with it. A test that fails prints the seed and the holds its rounds made
+/// (`HELD`), which a test holds to make them again (`Setup::holds`).
 pub struct Seams {
     // Fields drop in order: the server first, then the rounds and the runtime they poll, and
     // the directory last.
@@ -89,7 +106,12 @@ impl Seams {
     /// Rounds as `setup` says, polling the server, seeded with its seed and starting at
     /// `STARTS_AT`, and a temporary directory.
     pub fn new(setup: &Setup) -> Result<Self, String> {
+        // As be-host does as it starts: the methods holds name.
+        be_host_base::ops::install_op_kinds();
         let rounds = Rounds::scheduled(setup.run, setup.schedule);
+        for hold in &setup.holds {
+            be_wasm_guest_host::thread::Pacer::hold(&rounds, hold.clone())?;
+        }
         rounds.poll(Polled::new());
         let runtime = rounds.polled().handle().clone();
         let server = Server::with(Options {
@@ -184,6 +206,21 @@ pub struct SimHost {
 
 /// The host's own temporary directory, deleted when it goes.
 struct Directory(PathBuf);
+
+impl Drop for Seams {
+    /// A test that fails says which calls its rounds held back, and by which seed.
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        if let Some(seed) = seeded() {
+            eprintln!("be-sim-host: the rounds ran seed {seed} ({SEED}={seed})");
+        }
+        for hold in self.rounds.holds_made() {
+            eprintln!("{HELD}{hold}");
+        }
+    }
+}
 
 impl Drop for Directory {
     fn drop(&mut self) {

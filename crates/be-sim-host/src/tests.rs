@@ -3,11 +3,12 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT, STARTS_STACK
 use super::*;
 
 mod a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it;
-mod be_hosts_root_path_declares_a_silently_dropped_connection_lost_on_its_clock_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_answers_the_roots_file_dialogs_through_drive_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_copies_and_pastes_through_the_windows_clipboard_alike_one_at_a_time_and_in_parallel;
+mod be_hosts_root_path_declares_a_silently_dropped_connection_lost_on_its_clock_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_drives_the_test_root_by_target_alike_one_at_a_time_and_in_parallel;
 mod be_hosts_root_path_goes_offline_and_back_through_drive_alike_one_at_a_time_and_in_parallel;
+mod be_hosts_root_path_holds_calls_by_seed_by_setup_and_through_drive;
 mod be_hosts_root_path_moves_its_clock_only_by_drives_pause_alike_one_at_a_time_and_in_parallel;
 mod be_root_in_be_hosts_root_path_reaches_its_account_picker_the_same_every_run;
 mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
@@ -51,11 +52,19 @@ fn in_host(app: &str, run: Run) -> InHost {
 /// with a dev workspace of an account on the test's server, signed in with its token, as
 /// `--dev-workspace` and `BE_STACK_INSTANCE` have it.
 fn in_host_signed_in(app: &str, run: Run, signed_in: bool) -> InHost {
-    let seams = Seams::new(&Setup {
-        run,
-        ..Setup::default()
-    })
-    .expect("the seams are made");
+    in_host_with(
+        app,
+        Setup {
+            run,
+            ..Setup::default()
+        },
+        signed_in,
+    )
+}
+
+/// Starts be-host as `in_host_signed_in` does, on seams `setup` makes.
+fn in_host_with(app: &str, setup: Setup, signed_in: bool) -> InHost {
+    let seams = Seams::new(&setup).expect("the seams are made");
     let dev_workspace = signed_in.then(|| {
         let server = seams.server();
         let account = server.account("Dev");

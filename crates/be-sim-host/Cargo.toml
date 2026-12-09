@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-block-client = { path = "../be-block-client" }
+be-host-base = { path = "../be-host-base" }
 be-host-runtime = { path = "../be-host-runtime" }
 be-host-server = { path = "../be-host-server" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
