@@ -225,6 +225,7 @@ mod the_more_card_from_the_files_reaches_over_the_block_beside_them;
 mod the_more_card_hangs_on_its_tab_and_leaves_the_files_usable;
 mod the_rename_card_from_the_files_reaches_past_them;
 mod the_rename_card_takes_the_keyboard_with_its_name_selected;
+mod the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations;
 mod the_storage_page_says_what_the_server_counts;
 mod the_text_menu_lists_each_item_once_and_checks_line_numbers;
 mod the_text_settings_point_at_the_tab_from_its_menu_and_the_palette;
@@ -506,4 +507,3 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
-mod the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations;

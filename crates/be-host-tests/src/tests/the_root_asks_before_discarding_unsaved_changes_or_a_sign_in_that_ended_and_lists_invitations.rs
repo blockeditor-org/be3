@@ -10,8 +10,7 @@ const EXPIRED: &str = "AlertDialog \"Session expired\"";
 /// pending, and a new link shows once, to copy, and is listed revoked once revoked. An account whose sign-in
 /// the server ended asks to sign in again, and Not now leaves for the accounts.
 #[test]
-fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations()
- {
+fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations() {
     let server = server();
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);

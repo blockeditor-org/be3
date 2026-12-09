@@ -49,7 +49,8 @@ async fn an_administrator_revokes_an_invitation_it_made() {
     assert!(
         after.iter().all(|row| !matches!(
             row.state,
-            be_block_protocol::InvitationState::Waiting | be_block_protocol::InvitationState::Opened
+            be_block_protocol::InvitationState::Waiting
+                | be_block_protocol::InvitationState::Opened
         )),
         "the invitation is outstanding no more: {after:?}"
     );

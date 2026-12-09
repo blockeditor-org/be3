@@ -297,6 +297,7 @@ mod an_accounts_devices_compare_log_heads_through_its_block;
 mod an_administrator_edits_policies_another_administrator_made;
 mod an_administrator_made_after_a_demotion_opens_the_settings;
 mod an_administrator_reads_a_workspace_nobody_shared_with_them;
+mod an_administrator_revokes_an_invitation_it_made;
 mod an_administrator_whose_refs_refused_a_demotion_s_awaited_row_keeps_the_organization_unsure_until_it_is_kept;
 mod an_administrators_device_shares_the_settings_with_the_server_again_when_it_connects;
 mod an_administrators_new_phrase_leaves_the_server_reading_the_policies;
@@ -1738,4 +1739,3 @@ async fn server_journal(
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
 }
-mod an_administrator_revokes_an_invitation_it_made;
