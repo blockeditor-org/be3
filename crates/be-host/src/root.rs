@@ -62,6 +62,8 @@
 //! native-only parts, the desktop, program windows and the login session, are left out.
 
 mod audio;
+#[cfg(target_arch = "wasm32")]
+mod canvases;
 mod file_dialogs;
 #[cfg(target_arch = "wasm32")]
 mod page;
@@ -69,6 +71,7 @@ mod painting;
 mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
+pub(crate) mod start;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 mod thumbnails;
@@ -83,7 +86,6 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host};
-use be_host_runtime::nanos;
 use be_lib_layers::LayerList;
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
@@ -97,6 +99,11 @@ use page::Surfaces;
 use platform::*;
 #[cfg(not(target_arch = "wasm32"))]
 use window::Surfaces;
+
+/// A time on the frame clock in nanoseconds, as `be3:root`'s frames take it.
+pub fn nanos(time: Duration) -> u64 {
+    u64::try_from(time.as_nanos()).unwrap_or(u64::MAX)
+}
 
 /// Steps `shell` with no window, beui's `Stepped`: a test's be-host in process
 /// (`crate::testing`) and a root run without a UI (`run_background`) alike. `size` is the
@@ -301,9 +308,6 @@ pub struct RootShell {
     requests: Requests,
     /// Whether the window was last made fullscreen for the root (`Requests::fullscreen`).
     fullscreen: bool,
-    /// Whether an instance be-host's runtime serves grabs the pointer (`host::set_grab`), which
-    /// locks it as the root's focused surface asking does.
-    grabbed: bool,
     /// The clipboard formats the root's focused surface takes a paste in, as its last frame
     /// said (`frame-done.pastes`): what a window that delivers the paste shortcut itself (a
     /// page's) reads the clipboard as.
@@ -419,9 +423,8 @@ fn take_tree(
 /// taken on its nodes (a screen reader's, drive's `a11y`) come back in the root's ids, for the
 /// root to do (`input.act`).
 ///
-/// Published every frame once the root described itself, whether or not it sent a change, as
-/// be-host publishes its apps' screens (be-host-runtime's `description`): a frame whose tree no
-/// one took (nothing listened, `Runner::accessibility_requested`) still counts as known, so the
+/// Published every frame once the root described itself, whether or not it sent a change: a
+/// frame whose tree no one took (nothing listened, `Runner::accessibility_requested`) still counts as known, so the
 /// next listener's reset (`accessibility_known`) is answered with the whole graft, which holds
 /// what that frame changed.
 fn publish_tree(
@@ -489,9 +492,6 @@ struct Requests {
 
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
-        // The root draws the one command palette over every app, so the editors it opens draw
-        // none of their own (`open-block.host-palette`).
-        be_host_runtime::draw_palette(true);
         let (document, surfaces) = Surfaces::document(core.desktop);
         Self {
             app,
@@ -518,7 +518,6 @@ impl RootShell {
             stopped,
             requests: Requests::default(),
             fullscreen: false,
-            grabbed: false,
             pastes: Vec::new(),
             painting: false,
             roots_started: 0,
@@ -948,8 +947,7 @@ impl RootShell {
         for (id, item) in self.pasted.take() {
             root.answer_paste(id, item.as_ref().map(be_sdk_api::ops::encode));
         }
-        // As be-host describes its own apps' screens (be-host-runtime's `describe`): a driver
-        // or a screen reader asks for the tree. A frame follows the one that starts it, which
+        // A driver or a screen reader asks for the tree. A frame follows the one that starts it, which
         // the root answers with its whole tree once its surfaces and apps described theirs.
         let describing = context.accessibility().active()
             && (context.drive().automated() || context.accessibility().requested());
@@ -974,7 +972,11 @@ impl RootShell {
             presents_late: context.drive().presents_late(),
             clock_stopped: context.clock_stopped(),
             // The popups of the program windows it placed, which it shows over every window.
+            #[cfg(not(target_arch = "wasm32"))]
             host_popups: self.surfaces.host_popups(),
+            // Program windows run only natively.
+            #[cfg(target_arch = "wasm32")]
+            host_popups: Vec::new(),
         };
         // Under `sim` the test's server is polled up to the frame's time before the root runs.
         #[cfg(not(target_arch = "wasm32"))]
@@ -1378,7 +1380,6 @@ impl RootShell {
         if self.root.is_some() && self.in_step.is_none() {
             busy.push("the root has yet to say which block stack it reaches".to_owned());
         }
-        busy.extend(be_host_runtime::busy());
         busy.extend(Host::busy());
         if let Some(root) = &self.root {
             if let Some(why) = root.apps_unsettled() {
@@ -1435,8 +1436,11 @@ impl beui::native::Program for RootShell {
         let waker = setup.waker.clone();
         be_host_base::host::install_waker(move || waker.wake());
         be_host_base::host::install_clock(beui::reactive::now);
-        // The host's own apps draw on the window's device too.
-        be_host_runtime::install(setup, be_host_audio::open);
+        // The window is composited from its layers (be-lib-layers): the root's UI is painted into
+        // its surfaces, with each anchored view a layer between them. The web places its canvases
+        // from the frame's layers instead (`canvases`).
+        #[cfg(not(target_arch = "wasm32"))]
+        beui::native::compose::composite_windows();
         if self.core.desktop {
             Host::start(setup);
         }
@@ -1455,8 +1459,6 @@ impl beui::native::Program for RootShell {
     }
 
     fn renderer_replaced(&mut self, setup: &beui::native::Setup) {
-        // be-host's own apps (be-host-runtime's) move to the new device.
-        be_host_runtime::replace_gpu(setup);
         if self.core.desktop {
             Host::replace_gpu(setup);
         }
@@ -1541,14 +1543,7 @@ impl beui::native::Program for RootShell {
         // it does, by naming its instance or none (`host.set-shell`), whichever stack it reaches.
         let owned = self.core.desktop && self.session_shows;
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
-        // The apps be-host runs itself (on the page an artifact's exporter making it again, its
-        // blocks' host components) start and are asked for their frames: the root's apps are
-        // the root's.
-        be_host_runtime::start_frames(false);
-        // Whether their answers change a layout does not matter here: be-host's window shows
-        // none of their views, only what the root drew.
-        let _relaid = be_host_runtime::settle();
-        // What the host's apps did in this frame's `poll` reaches whoever waits on it.
+        // What the host did in this frame reaches whoever waits on it.
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
         self.frame(context, time, rect);
@@ -1580,7 +1575,7 @@ impl beui::native::Program for RootShell {
         };
         context.set_cursor_icon(cursor);
         context.set_cursor_image(image);
-        context.set_pointer_locked(pointer_locked || self.grabbed);
+        context.set_pointer_locked(pointer_locked);
         // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
         if self.fullscreen != fullscreen {
             self.fullscreen = fullscreen;
@@ -1598,19 +1593,8 @@ impl beui::native::Program for RootShell {
         // and as what it waits on wakes it (`host::wake`): the repaints it asks for are not the
         // root's, which asks for its own (`next`).
         let output = be_host_base::host::finish();
-        // What an editor the stack's instance serves copied, which its shell would hear: on the
-        // window's clipboard.
-        if let Some(copied) = output.copied {
-            context.requests().copy(crate::frame::app_clip(copied));
-        }
-        // The file dialogs its editors and the root asked for, and the pastes those editors asked
-        // for, read for the view with the keyboard.
+        // The file dialogs its editors and the root asked for.
         crate::frame::open_file_dialogs(context, output.file_picks);
-        crate::frame::read_pastes(context, output.pastes);
-        if let Some(grab) = output.grab {
-            self.grabbed = grab;
-            context.set_pointer_locked(self.requests.pointer_locked || grab);
-        }
         // The window brought forward, as a program window asking for the focus brings it.
         if output.raise {
             context.raise_window();
@@ -1814,10 +1798,9 @@ impl beui::native::Program for RootShell {
         }
     }
 
-    /// be-host's own apps and those the root runs, which `drive hold` may name.
+    /// The apps the root runs, which `drive hold` may name.
     fn holdable(&self) -> Vec<String> {
-        let mut apps = be_host_runtime::app_ids();
-        apps.extend(self.root.as_ref().map(Root::apps).unwrap_or_default());
+        let mut apps = self.root.as_ref().map(Root::apps).unwrap_or_default();
         apps.sort();
         apps.dedup();
         apps
@@ -1845,10 +1828,10 @@ impl beui::native::Program for RootShell {
         Err("holds: be-host steps its apps in rounds only in process, under a test".to_owned())
     }
 
-    /// The frames be-host's own apps and the root's ran since last asked, by app, which
-    /// `drive frames` reports beside the window's, and how often a host frame stepped the root.
+    /// The frames the root's apps ran since last asked, by app, which `drive frames` reports
+    /// beside the window's, and how often a host frame stepped the root.
     fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
-        let mut steps = be_host_runtime::take_steps();
+        let mut steps: Vec<(String, beui::native::FrameTimes)> = Vec::new();
         if let Some(root) = self.root.as_mut() {
             for (app, count, longest) in root.take_app_steps() {
                 let times = beui::native::FrameTimes { count, longest };
@@ -1866,7 +1849,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_os = "android")]
         crate::android_push::left();
         // Stops the root and every instance it spawned first, which draw on the window's device
-        // and are served by the host; then the desktop host and be-host's own apps.
+        // and are served by the host; then the desktop host, and what V8 compiled is kept.
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
@@ -1876,7 +1859,12 @@ impl beui::native::Program for RootShell {
         if self.core.desktop {
             Host::exiting();
         }
-        be_host_runtime::exiting();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // The root's instances' threads end, and what V8 compiled is kept for the next start.
+            be_wasm_guest_host::thread::wait_for_workers(std::time::Duration::from_secs(2));
+            be_wasm_host::persist();
+        }
         self.core.stop_platform();
     }
 }

@@ -284,9 +284,9 @@ pub(super) fn start(
         .map(|gpu| (gpu.device.clone(), gpu.queue.clone()))
         .or_else(|| sim.map(|_| wgpu::Device::noop(&wgpu::DeviceDescriptor::default())));
     let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
-    let mut started = be_host_runtime::start_root(
+    let mut started = super::start::start_root(
         app,
-        be_host_runtime::RootStart {
+        super::start::RootStart {
             display,
             granted,
             net: Arc::new(net),

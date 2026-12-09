@@ -125,7 +125,7 @@ fn start(
         );
     }
     // A test process starts the same apps host after host: each compiles once.
-    be_host_runtime::keep_compiled();
+    be_wasm_host::keep_compiled();
     let shell = be_host_base::shell::fresh();
     be_host_base::shell::enter(shell);
     let gone = Gone(shell);

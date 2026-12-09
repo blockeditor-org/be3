@@ -1,10 +1,10 @@
 //! What a root's frame shows on the web (`?root=APP`): each layer of its frame in a canvas of the
 //! page's, in `#layers` above the host's canvas, placed by its layer's transform, clip and opacity
-//! and stacked by its place in the list (be-host-runtime's `canvas_style`). The root's own surfaces
+//! and stacked by its place in the list (`canvas_style`). The root's own surfaces
 //! draw into theirs on the page's gpu shim (`Root::show_surface`, `paint`), and each screen of an
 //! app it spawned shows the pictures that app's worker takes of its presents
 //! (`Root::show_app_surface`), drawn as the frame that took each present in shows its layers
-//! (`Root::take_pictures`). They are be-host-runtime's `Canvases`: a canvas whose layer leaves the
+//! (`Root::take_pictures`). They are `Canvases`: a canvas whose layer leaves the
 //! list stays hidden while its app holds its surface (`Root::holds_app_surface`). The root loads
 //! asynchronously (`load`), and its frames answer once its children did (`frame`).
 
@@ -16,7 +16,7 @@ use std::{
     time::Instant,
 };
 
-use be_host_runtime::{CanvasPlacement, Canvases, DrawsCanvases};
+use super::canvases::{CanvasPlacement, Canvases, DrawsCanvases};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
@@ -61,7 +61,7 @@ impl DrawsCanvases for Drawer<'_> {
         match key {
             Key::Root(surface) => {
                 self.root
-                    .show_surface(id, &be_host_runtime::offscreen(canvas)?, surface);
+                    .show_surface(id, &super::canvases::offscreen(canvas)?, surface);
                 Ok(())
             }
             Key::App {
@@ -215,7 +215,7 @@ impl Surfaces {
     }
 
     /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
-    /// apps it spawns are found (be-host-runtime's `staged_app`), waking the host once it has. It
+    /// apps it spawns are found (`start::staged_app`), waking the host once it has. It
     /// may grant the instances it spawns what it may natively: the network, timers, the staged
     /// apps' type modules through the sandbox, and a directory of its own each under `granted`
     /// in the origin private file system, apart from be-host's own files.
@@ -226,23 +226,23 @@ impl Surfaces {
         dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
         waker: beui::native::Waker,
     ) -> Result<(), String> {
-        let manifest = be_host_runtime::root_manifest(app)?;
+        let manifest = super::start::root_manifest(app)?;
         let url = manifest.entry_point.clone();
         let loaded = Rc::clone(&self.loaded);
         let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
             let stack_start = stack_start(dev_workspace).await;
-            let root = Root::load(&url, Box::new(be_host_runtime::staged_app))
+            let root = Root::load(&url, Box::new(super::start::staged_app))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
                 .map(|root| {
-                    root.with_fonts(be_host_runtime::root_fonts())
+                    root.with_fonts(super::start::root_fonts())
                         .with_paste_shortcut(true)
                         .with_capabilities(be_wasm_root_host::Capabilities {
                             net: true,
                             files: Some(granted),
-                            type_modules: Some(be_host_runtime::staged_type_modules()),
+                            type_modules: Some(super::start::staged_type_modules()),
                         })
                         .with_stack_start(stack_start)
                 });
@@ -392,7 +392,7 @@ impl Surfaces {
                 // Program windows run only natively.
                 Surface::Host(_) => continue,
             };
-            let Some(style) = be_host_runtime::canvas_style(&layer, scale, order) else {
+            let Some(style) = super::canvases::canvas_style(&layer, scale, order) else {
                 continue;
             };
             if self.refused.contains(&key) {

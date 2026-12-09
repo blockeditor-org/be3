@@ -328,7 +328,7 @@ pub(crate) fn lines() -> Vec<String> {
 }
 
 fn sample() -> Sample {
-    let guests = be_host_runtime::wasm_memories();
+    let guests = be_wasm_host::memories();
     let mut usage = std::fs::read_to_string("/proc/self/status")
         .map(|status| from_status(&status))
         .unwrap_or_default();

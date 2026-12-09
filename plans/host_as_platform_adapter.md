@@ -70,7 +70,7 @@ What be-host keeps:
 - Compositing the layer list the root answers each frame (The layer list, below): natively a
   wgpu pass that draws each layer's texture as a quad (`beui::native::compose`, in
   `src/root/window.rs`, redrawing only the area that changed), on the web a canvas per layer in
-  `#layers`, placed and stacked by CSS (`src/root/page.rs`, be-host-runtime's `canvas_style`).
+  `#layers`, placed and stacked by CSS (`src/root/page.rs`, `src/root/canvases.rs`'s `canvas_style`).
   Program windows are layers of the host's own (`Surface::Host`).
 - No routing of its own. The root routes every input with be-lib-input-router; be-host delivers
   only what the root hands back for the host's own surfaces (`frame-done.host-input` to

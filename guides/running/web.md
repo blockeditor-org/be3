@@ -97,8 +97,8 @@ its own, and draws its own surfaces on the page's gpu shim, one linked root a pa
 (be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
 `#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
 which shows the pictures that app's worker sends of its presents, drawn as the frame that took
-each present in shows its layers, guides/apps/runtime.md), placed by its layer's CSS (be-host-runtime's `canvas_style`), in
-be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the list stays hidden
+each present in shows its layers, guides/apps/runtime.md), placed by its layer's CSS (`root/canvases.rs`'s `canvas_style`), in
+`Canvases` (`root/canvases.rs`, which `root/page.rs` drives): a canvas whose layer leaves the list stays hidden
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a
 hidden view, guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
