@@ -832,7 +832,7 @@ fn stack_command(stack: &mut StackState, command: UiCommand) {
         UiCommand::ConfirmLeave(shown) => stack.confirm_leave(shown),
         UiCommand::CancelLeave => stack.cancel_leave(),
         UiCommand::ConfirmRecovery(words) => stack.confirm_recovery(&words),
-        UiCommand::NewRecoveryPhrase => stack.keys.replace_recovery(),
+        UiCommand::NewRecoveryPhrase => stack.new_recovery_phrase(),
         UiCommand::CancelRecovery => stack.keys.cancel_replacing(),
         UiCommand::UnlockWithPhrase(phrase) => stack.unlock_with_phrase(&phrase),
         UiCommand::StartPairing => stack.start_pairing(),

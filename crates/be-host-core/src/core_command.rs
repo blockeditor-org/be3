@@ -115,7 +115,7 @@ impl StackState {
                     .map(str::to_owned)
                     .collect::<Vec<_>>(),
             ),
-            CoreCommand::NewRecoveryPhrase => self.keys.replace_recovery(),
+            CoreCommand::NewRecoveryPhrase => self.new_recovery_phrase(),
             CoreCommand::CancelRecovery => self.keys.cancel_replacing(),
             CoreCommand::UnlockWithPhrase(phrase) => self.unlock_with_phrase(&text(phrase)),
             CoreCommand::CancelPairing => self.keys.cancel_pairing(),
@@ -258,6 +258,14 @@ impl StackState {
     pub fn close_agents(&mut self) {
         self.agents_open = false;
         self.agent_created = None;
+    }
+
+    /// Starts taking a new phrase, unless the account is a local one: it has no server, and so
+    /// no phrase to replace, its key kept on the device, and no menu offers one.
+    pub fn new_recovery_phrase(&mut self) {
+        if self.account.server != ServerLocation::Local {
+            self.keys.replace_recovery();
+        }
     }
 
     /// Whether the account signed in has a server, which contacts and share links need; the

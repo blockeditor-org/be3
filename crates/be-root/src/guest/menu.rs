@@ -273,12 +273,15 @@ pub(super) fn HostMenu(
             glyph=ICON_ARROW_LEFT_RIGHT
             on_click={move || command(CoreCommand::SwitchOrganization)}
         />
-        <MenuItem
-            @test_id={"host.menu.recovery-phrase".to_owned()}
-            label="New recovery phrase"
-            glyph=ICON_KEY
-            on_click={move || command(CoreCommand::NewRecoveryPhrase)}
-        />
+        // A local account has no server, and so no phrase: its key is kept on the device.
+        <Show value={served}>
+            <MenuItem
+                @test_id={"host.menu.recovery-phrase".to_owned()}
+                label="New recovery phrase"
+                glyph=ICON_KEY
+                on_click={move || command(CoreCommand::NewRecoveryPhrase)}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.accounts".to_owned()}
             label="Manage accounts"
