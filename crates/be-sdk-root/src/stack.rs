@@ -966,14 +966,25 @@ pub fn relay_settings_writes(refused: impl Fn(String) + 'static) {
 /// (`host.push-asks`: the web page's subscription, Android's distributor, a push received) for
 /// the root's life, each to the stack's instance the root reaches, answering the host as the
 /// instance answers (`host.answer-push`): one that comes before the root reaches an instance
-/// waits until it does (a root run without a UI is handed its asks as it starts). Called once,
-/// at start.
+/// waits until it does (a root run without a UI is handed its asks as it starts), and one its
+/// server answers until the instance is connected to it (`relay_push_sync` hears when), since
+/// the instance refuses those until it opened an organization. Called once, at start, with
+/// `relay_push_sync`.
 pub fn relay_push() {
     be_wasm_ops::guest::spawn(async move {
         while let Ok(asks) = host::push_asks().await {
             for ask in asks {
                 be_wasm_ops::guest::spawn(async move {
-                    until_in_step(|_| reach().is_some()).await;
+                    use be_wasm_root_api::PushAskKind;
+                    match &ask.ask {
+                        PushAskKind::Key
+                        | PushAskKind::Register(_)
+                        | PushAskKind::Unregister(_)
+                        | PushAskKind::Address(_) => until_connected().await,
+                        PushAskKind::Open(_) | PushAskKind::Pressed { .. } => {
+                            until_in_step(|_| reach().is_some()).await;
+                        }
+                    }
                     let answer = match reach() {
                         Some(stack) => push(&stack, ask.ask).await,
                         None => unreachable!("the root reaches an instance once it reached one"),
@@ -1002,12 +1013,16 @@ pub fn relay_push_sync() {
         |stack, seen| Some(stack.ask(|connection| stack::in_step(connection, seen))),
         |in_step| in_step.generation,
         move |heard| match heard {
-            Heard::Reached(_) => connected = false,
+            Heard::Reached(_) => {
+                connected = false;
+                set_connected(false);
+            }
             Heard::Said(in_step) => {
                 if in_step.connected && !connected {
                     tell(PushSync::Again);
                 }
                 connected = in_step.connected;
+                set_connected(connected);
             }
             Heard::Failed(_) => {}
         },
@@ -1147,6 +1162,38 @@ fn change_in_step(change: impl FnOnce(&mut InStepRelay)) {
     for waker in wakers {
         waker.wake();
     }
+}
+
+thread_local! {
+    /// Whether the stack's instance the root reaches is connected to its server, as
+    /// `relay_push_sync` hears it, and the tasks waiting until it is (`until_connected`).
+    static CONNECTED: RefCell<(bool, Vec<Waker>)> = const { RefCell::new((false, Vec::new())) };
+}
+
+fn set_connected(connected: bool) {
+    let wakers = CONNECTED.with_borrow_mut(|(was, wakers)| {
+        *was = connected;
+        match connected {
+            true => std::mem::take(wakers),
+            false => Vec::new(),
+        }
+    });
+    for waker in wakers {
+        waker.wake();
+    }
+}
+
+/// Waits until the stack's instance the root reaches is connected to its server.
+fn until_connected() -> impl Future<Output = ()> {
+    poll_fn(|context| {
+        CONNECTED.with_borrow_mut(|(connected, wakers)| match connected {
+            true => Poll::Ready(()),
+            false => {
+                wakers.push(context.waker().clone());
+                Poll::Pending
+            }
+        })
+    })
 }
 
 /// Waits until `done` holds of the relay.

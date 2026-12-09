@@ -141,7 +141,11 @@ impl Root {
     /// and link on their own threads) goes out while the host still opens its window, whose
     /// device its `display` is connected to once it exists.
     pub fn prepare(&mut self) -> Result<(), String> {
-        self.core.prepare()
+        // Under `sim` the instances it spawns step in the rounds, as in a frame.
+        match self.pacer.clone() {
+            Some(pacer) => be_wasm_guest_host::thread::paced(pacer, || self.core.prepare()),
+            None => self.core.prepare(),
+        }
     }
 
     /// Runs the root without a UI (`host.background`): it starts the block stack's instance and
