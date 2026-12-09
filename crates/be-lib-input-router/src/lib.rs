@@ -178,12 +178,14 @@ pub struct Router<T> {
     /// release wherever the focus has gone since.
     keys: Vec<(Key, Option<T>)>,
     carry: Option<Carry<T>>,
-    /// The modifiers each surface last heard held, as be-host's `Replay` keeps them for each
-    /// view: one not listed heard none. A surface that takes the keyboard, or is pressed or
-    /// scrolled, while it heard others hears the ones held first (`restate`), whether or not it
-    /// has the keyboard; what it heard stays through losing the keyboard, so one that lost it
-    /// with Ctrl held hears Ctrl let go before its next press. Forgotten only with the surface.
-    heard: Vec<(T, Modifiers)>,
+    /// The modifiers each surface last heard held, as beui's `Replay` keeps them for a program
+    /// (`Heard`): one not listed heard none, and one listed with `None` forgot them as it lost
+    /// the keyboard. A surface that takes the keyboard, or is pressed or scrolled, while it
+    /// heard others than those held or forgot them hears the ones held first (`restate`),
+    /// whether or not it has the keyboard: one that lost the keyboard with Ctrl held hears Ctrl
+    /// let go before its next press, and a window that lost it with Super held hears Super again
+    /// as a second Super+drag gives it back. Forgotten only with the surface.
+    heard: Vec<(T, Option<Modifiers>)>,
 }
 
 impl<T> Default for Router<T> {
@@ -422,6 +424,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
         match input {
             Input::Focus(focused) => {
                 if !focused {
+                    if let Some(had) = self.focused {
+                        self.forget_heard(had);
+                    }
                     self.unlock_into(&mut out);
                     self.end_gesture();
                     // Every surface lets go of the keys it held when the window loses the
@@ -1010,14 +1015,15 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 target: had,
                 input: Input::Focus(false),
             });
+            self.forget_heard(had);
         }
         if let Some(target) = target {
             out.push(Routed::Input {
                 target,
                 input: Input::Focus(true),
             });
-            // It hears the modifiers held as it takes the keyboard, as be-host's `Replay` tells
-            // a view gaining it.
+            // It hears the modifiers held as it takes the keyboard, as beui's `Replay` tells a
+            // view gaining it.
             self.restate(target, out);
         }
     }
@@ -1035,27 +1041,34 @@ impl<T: Copy + Eq + Debug> Router<T> {
     fn note_heard(&mut self, target: T, modifiers: Modifiers) {
         self.heard.retain(|(held, _)| *held != target);
         if modifiers.any() {
-            self.heard.push((target, modifiers));
+            self.heard.push((target, Some(modifiers)));
         }
+    }
+
+    /// Notes that `target` lost the keyboard, and with it what it heard held, as a program does
+    /// (beui's `Heard::forget`).
+    fn forget_heard(&mut self, target: T) {
+        self.heard.retain(|(held, _)| *held != target);
+        self.heard.push((target, None));
     }
 
     /// Tells `target` the modifiers held now unless they are what it last heard, before a
     /// press, a release, a pen's touch or a wheel reaches it: a surface without the keyboard (a
     /// popup, the on-screen keyboard, a window claiming Super+drag) hears them as be-host's
-    /// `Replay` tells a view.
+    /// `Replay` tells a view. One that forgot what it heard hears them whatever they are.
     fn restate(&mut self, target: T, out: &mut Vec<Routed<T>>) {
         let heard = self
             .heard
             .iter()
             .find(|(held, _)| *held == target)
-            .map_or(Modifiers::NONE, |(_, heard)| *heard);
-        if heard != self.modifiers {
+            .map_or(Some(Modifiers::NONE), |(_, heard)| *heard);
+        if heard != Some(self.modifiers) {
             out.push(Routed::Input {
                 target,
                 input: Input::Modifiers(self.modifiers),
             });
-            self.note_heard(target, self.modifiers);
         }
+        self.note_heard(target, self.modifiers);
     }
 
     fn to_focus(&self, input: Input, out: &mut Vec<Routed<T>>) {
