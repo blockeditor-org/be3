@@ -173,6 +173,12 @@ Caddy lets a browser through when it holds the cookie `be3_dash=NL_DASH_TOKEN` (
   kind is the command (`verify`, `test`, `build`, `run`, `bxl`), with `-cloud` behind a proxy; in CI it is `ci-EVENT`
   for `./scripts/ci` and `ci-EVENT-COMMAND` for the rest. `target/build-record.json` is the last one sent. Ask it
   anything with `sqlite3 /var/lib/nl-stats/builds.db` on the server.
+- **Server CPU per build**: `nl-stats.py` also follows bb-worker's log, where each action it ran carries its CPU time
+  and the buck2 invocation id (the build record's id), and sums them in `build_cpu`, keeping its place in
+  `journal_position`. Over the 16 cores that is how long the build would take with the server to itself; the build's
+  time less its critical path's queueing is the other bound. The total `queue_seconds` of a build sums every action's,
+  so it exceeds the build's own time when actions queue side by side; and an action Buildbarn joined to one another
+  build asked for first reports that one's queue time and counts for that build.
 - The dashboard is `build-server.json`; the UI cannot save changes to it, so change the file and deploy.
 
 ## When a build keeps failing
