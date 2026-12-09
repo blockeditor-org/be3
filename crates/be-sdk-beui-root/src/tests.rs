@@ -1,3 +1,4 @@
 use super::*;
 
+mod a_root_copies_a_lazy_representation_once_it_is_rendered;
 mod a_root_surface_is_drawn_again_only_where_its_texture_missed_damage;
