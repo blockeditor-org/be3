@@ -16,6 +16,7 @@ pub use be_wasm_ops as ops;
 pub mod host {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
+    use be_wasm_stack_api::stack::StartConfig;
     use be_wasm_stack_api::types::BlockCatalog;
     use be_wasm_stack_api::types::Closing;
     use be_wasm_stack_api::types::CoreCommand;
@@ -37,7 +38,6 @@ pub mod host {
     use be_wasm_stack_api::types::Shown;
     use be_wasm_stack_api::types::ShownChild;
     use be_wasm_stack_api::types::ShownNotices;
-    use be_wasm_stack_api::stack::StartConfig;
     use be_wasm_stack_api::types::ThumbnailRead;
     use be_wasm_stack_api::types::ViewSize;
 

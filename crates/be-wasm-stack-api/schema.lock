@@ -161,6 +161,10 @@ struct DefaultServer
   2 url
   3 gateway_required
 
+struct DevWorkspace
+  1 server
+  2 token
+
 enum DeviceClass
   1 Desktop
   2 Phone

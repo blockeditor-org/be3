@@ -20,7 +20,12 @@ pub const CHILD_OPENING: &str = "the block's editor is opening";
 pub struct ChildFacts<'a, H: ServingHost + Default> {
     /// The editor showing it, once open: its manifest, the block it shows (none for a dialog),
     /// and the `Forwarded` serving it with its id there.
-    pub shown: Option<(&'a EditorManifest, Option<Uuid>, &'a Forwarded<H>, EditorInstanceId)>,
+    pub shown: Option<(
+        &'a EditorManifest,
+        Option<Uuid>,
+        &'a Forwarded<H>,
+        EditorInstanceId,
+    )>,
     /// Until it is open, the editor that will show it, which says how it is placed (its
     /// interaction, capabilities and resizing), as the host knows it at once.
     pub will_show: Option<&'a EditorManifest>,
@@ -33,7 +38,10 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
 /// its placer as a picture, or drawn as its block's label by its placer when its editor draws
 /// none. A dialog (a picker, a rename form, an Export dialog) is available at once too: its
 /// placer shows its frame while its editor opens.
-pub fn child_status<H: ServingHost + Default>(child: &ShownChild, facts: ChildFacts<'_, H>) -> HostChildStatus {
+pub fn child_status<H: ServingHost + Default>(
+    child: &ShownChild,
+    facts: ChildFacts<'_, H>,
+) -> HostChildStatus {
     let manifest = facts.shown.map(|(manifest, ..)| manifest);
     let described = manifest.or(facts.will_show);
     let preview = match child.preview {
@@ -48,16 +56,17 @@ pub fn child_status<H: ServingHost + Default>(child: &ShownChild, facts: ChildFa
         || (child.preview != ShownPreview::None && child.error.is_none());
     // A dialog's pick, answer and card, as what it told the shell that the root relays says
     // (`host.tell-shell`).
-    let dialog = facts
-        .shown
-        .filter(|(_, block, ..)| block.is_none())
-        .map(|(_, _, forwarded, editor)| {
-            (
-                forwarded.picked(editor),
-                forwarded.dialog_status(editor),
-                forwarded.card(editor),
-            )
-        });
+    let dialog =
+        facts
+            .shown
+            .filter(|(_, block, ..)| block.is_none())
+            .map(|(_, _, forwarded, editor)| {
+                (
+                    forwarded.picked(editor),
+                    forwarded.dialog_status(editor),
+                    forwarded.card(editor),
+                )
+            });
     let error = facts
         .shown
         .and_then(|(_, block, ..)| block)

@@ -43,7 +43,12 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     let make = |app: &be_sdk_manifest::AppManifest| {
         Forwarded::with_host(
             app,
-            InstanceHost::new(Raised::default(), Hosting::default(), Default::default(), Default::default()),
+            InstanceHost::new(
+                Raised::default(),
+                Hosting::default(),
+                Default::default(),
+                Default::default(),
+            ),
         )
     };
     session.want(&mut headless);

@@ -250,6 +250,8 @@ struct HostShowPanelArgs
   2 editor
   3 panel
 
+struct HostStackStartArgs
+
 struct HostStatistics
   1 generation
   2 performance
@@ -445,6 +447,7 @@ interface host
   55 draws
   56 close_asked
   57 closing
+  58 stack_start
 
 interface input
   1 deliver

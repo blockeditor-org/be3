@@ -97,8 +97,8 @@ use be_sdk_api::{
 };
 use be_sdk_app_host::pacing::FrameClock;
 use be_sdk_manifest::AppManifest;
-use be_wasm_root_api::{FrameRequest, Notice, StatisticRow, WindowSize};
 use be_wasm_root_api::OpenedEditor;
+use be_wasm_root_api::{FrameRequest, Notice, StatisticRow, WindowSize};
 use be_wasm_root_host::EditorOpening;
 use be_wasm_root_host::Root;
 use beui::{CursorIcon, Input, WindowId};

@@ -292,7 +292,13 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
             .partition(|message| matches!(message, ShellMessage::CloseChild(_)));
         for close in closes {
             if let ShellMessage::CloseChild(child) = close {
-                close_window(core, &editors.placed.shown, served, (instance, editor), child);
+                close_window(
+                    core,
+                    &editors.placed.shown,
+                    served,
+                    (instance, editor),
+                    child,
+                );
             }
         }
         let Some(forwarded) = served.get_mut(&instance) else {
@@ -356,7 +362,8 @@ pub(super) fn serve_editors(core: &mut crate::HostCore, root: &mut Root, editors
     views.extend(editors.unpictured.drain());
     serve_thumbnails(root, &mut editors.pictures, &editors.thumbnails);
     offer_pictures(root, &editors.placed.shown, &mut editors.pictures);
-    let (opened, pictures, unpictured) = (&editors.opened, &editors.pictures, &mut editors.unpictured);
+    let (opened, pictures, unpictured) =
+        (&editors.opened, &editors.pictures, &mut editors.unpictured);
     let mut statuses = Vec::new();
     editors.placed.word(
         views,
@@ -1273,7 +1280,12 @@ pub(super) fn child_status(
         let opened = opened.get(&(shown.instance, shown.editor))?;
         let forwarded = served.get(&shown.instance)?;
         let manifest = opened.app.editor(opened.editor.into_bytes())?;
-        Some((manifest, opened.block, forwarded, EditorInstanceId(shown.editor)))
+        Some((
+            manifest,
+            opened.block,
+            forwarded,
+            EditorInstanceId(shown.editor),
+        ))
     });
     // Until its editor is open, the editor that will show it says how it is placed.
     let edits = child

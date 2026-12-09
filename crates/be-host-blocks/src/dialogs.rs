@@ -107,7 +107,8 @@ pub fn dialog_editor(
         }
         ChildContent::ArtifactSettings { block_id } => {
             let block = Uuid::from_bytes(block_id);
-            let artifact = crate::artifacts::artifact_of(block).ok_or("the block is no artifact")?;
+            let artifact =
+                crate::artifacts::artifact_of(block).ok_or("the block is no artifact")?;
             let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
             let (app, editor) = crate::artifacts::artifact_editor(
                 manifests,
@@ -122,7 +123,12 @@ pub fn dialog_editor(
             Ok((
                 app,
                 editor,
-                Dialog::ArtifactSettings(opened, *artifact.source, artifact.exporter, artifact.settings),
+                Dialog::ArtifactSettings(
+                    opened,
+                    *artifact.source,
+                    artifact.exporter,
+                    artifact.settings,
+                ),
             ))
         }
         _ => Err("the host runs no dialog of that kind".to_owned()),

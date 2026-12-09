@@ -42,7 +42,11 @@ pub struct Shell {
 pub trait Editors {
     /// The editor that shows `shown`, or why none does; none while the stack may yet list its
     /// block, which it is asked again for each step. The session's block opens in the `shell`.
-    fn editor_of(&mut self, shown: &Shown, shell: Option<Shell>) -> Option<Result<EditorApp, String>>;
+    fn editor_of(
+        &mut self,
+        shown: &Shown,
+        shell: Option<Shell>,
+    ) -> Option<Result<EditorApp, String>>;
     /// Opens `shown`'s editor in the root's `instance`, for the device `client`, or says why
     /// not; none while the stack may yet list its block, as `editor_of`. The `shell`, the
     /// session's editor, shows the dialogs editors ask for.

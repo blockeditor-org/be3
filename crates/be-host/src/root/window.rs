@@ -258,18 +258,17 @@ pub(super) fn start(
         None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
     };
     let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
-    let mut started = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
-        .with_fonts(fonts());
+    let mut started =
+        Root::start(module, Box::new(be_host_runtime::staged_app), display)?.with_fonts(fonts());
     if let Some(stack_start) = stack_start {
         started = started.with_stack_start(stack_start);
     }
-    let started = started
-        .with_capabilities(be_wasm_root_host::Capabilities {
-            net: Some(Arc::new(be_block_client::net::Native)),
-            files: Some(granted),
-            type_modules: Some(Arc::new(be_host_runtime::staged_type_module)),
-            platform: Some(platform(root)),
-        });
+    let started = started.with_capabilities(be_wasm_root_host::Capabilities {
+        net: Some(Arc::new(be_block_client::net::Native)),
+        files: Some(granted),
+        type_modules: Some(Arc::new(be_host_runtime::staged_type_module)),
+        platform: Some(platform(root)),
+    });
     let waker = setup.waker.clone();
     started.on_wake(move || waker.wake());
     Ok(started)

@@ -321,7 +321,11 @@ impl StackEditors {
         );
         for ((instance, editor, view), statuses) in worded {
             if let Some(forwarded) = self.served.get_mut(&instance) {
-                forwarded.show_children(EditorInstanceId(editor), be_sdk_api::ViewId(view), statuses);
+                forwarded.show_children(
+                    EditorInstanceId(editor),
+                    be_sdk_api::ViewId(view),
+                    statuses,
+                );
             }
         }
     }
@@ -351,7 +355,11 @@ impl StackEditors {
             .take()
             .graph;
         let mut runner = crate::instance_host::Runner {
-            editing: self.opened.values().filter_map(|opened| opened.block).collect(),
+            editing: self
+                .opened
+                .values()
+                .filter_map(|opened| opened.block)
+                .collect(),
             headless: &mut self.headless,
             served: &mut self.served,
             last_editor: &mut self.last_editor,
@@ -626,12 +634,17 @@ impl be_host_stack::instance::Editors for StackEditors {
             forwarded.set_shell(opened);
         }
         let frames = match opening {
-            Opening::Block(block) => {
-                forwarded.open(opened, InstanceRole::Editor(editor, block), client, &catalog)
-            }
+            Opening::Block(block) => forwarded.open(
+                opened,
+                InstanceRole::Editor(editor, block),
+                client,
+                &catalog,
+            ),
             Opening::Creation(target) => {
-                self.creations
-                    .insert((instance, opened.0), crate::creations::Creation::new(target));
+                self.creations.insert(
+                    (instance, opened.0),
+                    crate::creations::Creation::new(target),
+                );
                 let role = InstanceRole::Creation(target.editor, target.template);
                 forwarded.open(opened, role, client, &catalog)
             }
@@ -711,7 +724,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         self.services.closed(EditorInstanceId(editor));
         self.closing.retain(|key| *key != (instance, editor));
-        self.shared.dialogs.borrow_mut().remove(&EditorInstanceId(editor));
+        self.shared
+            .dialogs
+            .borrow_mut()
+            .remove(&EditorInstanceId(editor));
         self.creations.remove(&(instance, editor));
         self.created.remove(&(instance, editor));
         if let Some(block) = self
@@ -967,7 +983,11 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .map(|descriptor| descriptor.display_name.clone())
         };
         // The blocks the root shows in an editor, which it lists first.
-        let open: Vec<Uuid> = self.opened.values().filter_map(|opened| opened.block).collect();
+        let open: Vec<Uuid> = self
+            .opened
+            .values()
+            .filter_map(|opened| opened.block)
+            .collect();
         let blocks = crate::quick_open::graph_blocks(&open, type_name);
         let found = crate::quick_open::quick_open(&blocks, text, type_name);
         Some(
@@ -1188,7 +1208,10 @@ impl RaisedTargets for Acting<'_> {
     }
 
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid> {
-        self.editors.opened.get(&editor).and_then(|opened| opened.block)
+        self.editors
+            .opened
+            .get(&editor)
+            .and_then(|opened| opened.block)
     }
 
     fn transfer(&mut self, block: Uuid, command: be_sdk_api::BlockCommand) {
