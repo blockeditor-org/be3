@@ -414,15 +414,23 @@ impl Root {
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
     /// `host.save-file`), oldest first, each with the app it is for, which the host answers
-    /// (`answer_file`).
+    /// (`answer_save`, `answer_pick`).
     pub fn take_file_asks(&mut self) -> Vec<crate::FileAsk> {
         self.core.take_file_asks()
     }
 
-    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` as the app
+    /// Answers the pick `id` with the file the host keeps for it (`crate::PickAnswer`). If the
+    /// root waits on it, it is stepped for it.
+    pub fn answer_pick(&mut self, id: u64, answer: crate::PickAnswer) {
+        if self.core.answer_pick(id, answer) {
+            self.bell.ring();
+        }
+    }
+
+    /// Answers the save dialog `id` with `answer`, its `FileSave` as the app
     /// protocol encodes it. If the root waits on it, it is stepped for it.
-    pub fn answer_file(&mut self, id: u64, answer: Vec<u8>) {
-        if self.core.answer_file(id, answer) {
+    pub fn answer_save(&mut self, id: u64, answer: Vec<u8>) {
+        if self.core.answer_save(id, answer) {
             self.bell.ring();
         }
     }

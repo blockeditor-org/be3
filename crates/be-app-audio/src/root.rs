@@ -4,7 +4,7 @@ use std::time::Duration;
 use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, PickedFile};
+use be_sdk_beui::{ContentFileCreation, Creation, Editor, FileFilter, StoredFile};
 use be_type_audio::{AudioContent, AudioFile, BlobFile};
 
 mod ui;
@@ -59,10 +59,10 @@ pub(crate) fn filter() -> FileFilter {
     FileFilter::new("Audio", AudioFile::FILE_EXTENSIONS, AudioFile::MIME_TYPES)
 }
 
-pub(crate) fn decode(file: PickedFile) -> Result<AudioContent, String> {
-    let PickedFile { name, data } = file;
-    if data.is_empty() {
-        return Err(format!("Could not import {name}: it is empty"));
+/// Audio of the file picked, its bytes left where the host stored them.
+pub(crate) fn decode(file: StoredFile) -> Result<AudioContent, String> {
+    if file.size == 0 {
+        return Err(format!("Could not import {}: it is empty", file.name));
     }
-    Ok(AudioFile::from_file(name, data))
+    Ok(AudioFile::from_stored(file.name, file.stored))
 }

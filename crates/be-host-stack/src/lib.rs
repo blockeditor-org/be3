@@ -3499,6 +3499,19 @@ pub fn export(block: Uuid, reply: impl FnOnce(Exported) + Send + 'static) {
     });
 }
 
+/// Reads a file stored for an editor (a file picked to import, `store_dropped`), whole, by its
+/// part as `stored` names it (be-sdk-api's `StoredFile`): `reply` hears its bytes.
+pub fn read_stored(stored: &[u8], reply: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
+    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
+    else {
+        return reply(Err("the stored file names no part".to_owned()));
+    };
+    send(Command::ReadStored {
+        part,
+        reply: replies::expect_or(reply, || Err(replies::NO_STACK.to_owned())),
+    });
+}
+
 pub fn plain_file(
     block: Uuid,
     reply: impl FnOnce(Result<be_block_type_host::PlainFile, String>) + Send + 'static,

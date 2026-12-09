@@ -260,7 +260,7 @@ pub trait ServingHost {
         &self,
         instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
+        deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     );
     /// A saver for the editor `instance` that can be called later, from any thread (an export
     /// saves once it finishes).

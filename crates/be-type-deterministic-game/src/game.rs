@@ -38,6 +38,21 @@ impl GameModuleFile {
             data,
         )
     }
+
+    /// A module of the file named `source_name` the host stored as `part` (a file picked for
+    /// the game's editor, be-sdk's `StoredFile`), its bytes left in the store, so the block
+    /// made of it reuses the part.
+    pub fn from_stored(
+        source_name: impl Into<String>,
+        part: be_block_content::PartRef,
+    ) -> GameModuleContent {
+        Blob::stored(
+            GameModuleHeader {
+                source_name: source_name.into(),
+            },
+            part,
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]

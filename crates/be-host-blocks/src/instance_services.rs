@@ -11,13 +11,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use be_sdk_api::{EditorInstanceId, FileFilter, FilePick, FileSave, SavedFile};
+use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, SavedFile, StoredPick};
 
 use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 
 /// What a pick or save that waits answers.
 enum Answering {
-    Pick(Box<dyn FnOnce(FilePick)>),
+    Pick(Box<dyn FnOnce(StoredPick)>),
     Save(Box<dyn FnOnce(FileSave) + Send>),
     /// The device's notifications turned on or off.
     Push(Box<dyn FnOnce(Result<(), String>)>),
@@ -82,7 +82,7 @@ struct Queue {
     /// The picks and saves the root has yet to answer, by id.
     waiting: std::collections::BTreeMap<u64, (EditorInstanceId, Answering)>,
     /// The picks asked since the last step, not yet queued.
-    picks: Vec<(EditorInstanceId, FileFilter, Box<dyn FnOnce(FilePick)>)>,
+    picks: Vec<(EditorInstanceId, FileFilter, Box<dyn FnOnce(StoredPick)>)>,
     /// The editors whose presence is wanted (`ServingHost::want_presence`).
     presence: std::collections::BTreeSet<EditorInstanceId>,
     /// What an editor copied since, not yet rendered: the newest only.
@@ -130,7 +130,7 @@ impl Services {
         &self,
         editor: EditorInstanceId,
         filter: FileFilter,
-        deliver: Box<dyn FnOnce(FilePick)>,
+        deliver: Box<dyn FnOnce(StoredPick)>,
     ) {
         if !hold_dialog(&self.dialogs, editor) {
             return deliver(Err(ONE_AT_A_TIME.to_owned()));
@@ -376,7 +376,7 @@ impl Services {
         asked
     }
 
-    /// Answers the pick or save `id` with `answer`, its `FilePick` or `FileSave` as the app
+    /// Answers the pick or save `id` with `answer`, its `StoredPick` or `FileSave` as the app
     /// protocol encodes it: one that does not decode answers that it failed. Whether one waited.
     pub fn answer(&self, id: u64, answer: &[u8]) -> bool {
         let answering = self.let_go(&mut self.queue.borrow_mut(), id);
@@ -385,7 +385,7 @@ impl Services {
         };
         match answering {
             Answering::Pick(deliver) => deliver(
-                be_sdk_api::ops::decode::<FilePick>(answer)
+                be_sdk_api::ops::decode::<StoredPick>(answer)
                     .unwrap_or_else(|| Err("the host's answer did not decode".to_owned())),
             ),
             Answering::Save(deliver) => deliver(

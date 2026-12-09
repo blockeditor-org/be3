@@ -425,6 +425,7 @@ struct ServicesPickFileArgs
   1 instance
   2 filter
   3 app
+  4 block
 
 struct ServicesReadDataArgs
   1 instance

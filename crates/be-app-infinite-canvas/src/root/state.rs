@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::presence::{CanvasCaret, CanvasCursor};
+use be_sdk_beui::StoredFile;
 use be_sdk_beui::be_block_content::presence::{PresenceColor, pick_free_color};
 use be_sdk_beui::be_block_content::{Edit, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
@@ -2759,7 +2760,8 @@ impl CanvasState {
     pub(crate) fn open_image_picker(self, center: Option<CanvasPoint>) {
         self.cells.value().pending_image_center.set(center);
         let state = self;
-        pick_file(image_filter(), move |pick| {
+        let host = self.editor.host();
+        host.then(host.pick_file(image_filter()), move |pick| {
             if state.is_alive() {
                 state.take_image_pick(pick);
             }
@@ -3470,7 +3472,7 @@ impl CanvasState {
         });
     }
 
-    fn take_image_pick(&self, pick: FilePick) {
+    fn take_image_pick(&self, pick: Result<Option<StoredFile>, String>) {
         match pick.map(|file| file.map(imported_image)) {
             Ok(Some(image)) => {
                 let center = self
