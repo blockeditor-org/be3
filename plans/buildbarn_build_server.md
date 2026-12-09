@@ -4,8 +4,8 @@ Depends on: none.
 
 nl.be3.pfg.pw runs re-storage (crates/be-tool-re-storage) in front of Buildbarn's scheduler and worker
 (guides/build_server.md, decisions/build_server_is_buildbarn_with_our_storage.md). It evicts replaced versions
-first, then blobs no result names, then current versions, and keeps for 12 hours whatever a client was told is
-held. What is left is checking that this does what it is for, and the steps that depend on what that shows.
+first, then blobs no result names, then current versions, then current third-party and toolchain outputs, and keeps
+for 12 hours whatever a client was told is held, compressing what it stores. What is left is checking that this does what it is for, and the steps that depend on what that shows.
 
 ## Steps
 
