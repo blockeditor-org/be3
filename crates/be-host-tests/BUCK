@@ -251,8 +251,9 @@ APPS = {
 # `./scripts/verify --thorough` (guides/buck2.md, Thorough tests), with what one
 # run costs.
 THOROUGH = [
-    # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
+    # Each lands a file of 32 MiB, sealed and read a chunk at a time: about 27 CPU s.
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
+    "a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
 ]
 
 cargo_library()

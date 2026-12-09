@@ -375,9 +375,13 @@ app in it. A test fails unless the host exits cleanly at `close()`.
 ### Shared starts
 
 Verify, and buck2 test of `:test`, run the host tests in groups rather than one by one: the
-tests that stage the same apps, `GROUP` (8) at most to a group, are one action,
+tests that stage the same apps, split into groups of about the same cost, are each one action,
 `:test-shared-<apps>-<n>` (crates/be-host-tests/apps.bzl), which runs them one after another
-against one be-host. A start costs about the same whatever the test does next (V8 compiling the
+against one be-host. A group holds at most `BUDGET` CPU seconds of tests by their costs alone in
+crates/be-host-tests/costs.bzl, which the longest group, the end of verify's critical path,
+follows. A test the table does not name counts as `DEFAULT`: add a new test's cost, the CPU
+seconds `run-test` ends `./scripts/test NAME`'s output with, and correct one that changed by
+much. A start costs about the same whatever the test does next (V8 compiling the
 apps' and libraries' modules, reading and checking them), so a group pays it once; in December
 2026 that took the host tests from 1,485 CPU s to 1,003. A test in process (below) runs its hosts
 in the group's own process, and `be_host::testing` keeps every module it compiled there too, and
