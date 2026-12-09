@@ -261,8 +261,5 @@ the stack's instance and a type module in rounds, with no shell).
 
 ## Steps
 
-14. **Host tests move to the test host.**
-    Every host test that is not about what the test host leaves out (Why) runs on it; the rest stay
-    on be-host. Write guides/testing_a_gui.md's section on choosing between them, rounds, seeds and
-    holds. Done when: verify runs no host test on be-host but those. Touches crates/be-host-tests,
-    guides.
+None left: every host test that is not about what the test host leaves out runs on it
+(guides/testing_a_gui.md, The test host or be-host).
