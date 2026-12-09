@@ -601,6 +601,7 @@ pub(super) fn MembersDialog(core: Signal<HostView>, done: Callback<Closed>) -> N
                                         label={role_label}
                                         variant=ButtonVariant::Secondary
                                         disabled={fixed}
+                                        @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
                                         on_click={change}
                                     />
                                     <Button
@@ -608,6 +609,7 @@ pub(super) fn MembersDialog(core: Signal<HostView>, done: Callback<Closed>) -> N
                                         glyph=ICON_USER_MINUS
                                         label="Remove member"
                                         disabled={kept}
+                                        @test_id={format!("host.members.ask-remove.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
                                         on_click={move || removing.set(Some(account))}
                                     />
                                 </List>
