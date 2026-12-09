@@ -1580,17 +1580,11 @@ impl<G: Inline> Core<G> {
         if !self.forwarded.is_empty() {
             return Some("frames the root forwarded wait for the host to take them");
         }
-        // On the page the root and its apps' workers step across the page's frames, so an app
-        // that animates always has a step in flight or frames for the root to take in: there,
-        // only what waits between the root and its host counts, and what the apps owe the root
-        // says itself (`frame-done.owes`, from their pacing, which an animation owes nothing).
-        #[cfg(target_arch = "wasm32")]
-        return None;
-        #[cfg(not(target_arch = "wasm32"))]
         if self.unstepped {
             return Some("the root has yet to be stepped with what its apps or the host sent it");
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        // On the page too: a step on the frames the root sent an app counts (a press it has yet
+        // to react to), while one it woke itself for (an animation) does not.
         self.sandbox.unsettled()
     }
 
@@ -1601,9 +1595,7 @@ impl<G: Inline> Core<G> {
     }
 
     /// How many frames wait to go to the root: what the host sent it since it was last stepped
-    /// (a relay, the answer to one of its calls) grows it. Natively only: on the page a frame
-    /// steps the root as far as it goes.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// (a relay, the answer to one of its calls) grows it.
     fn host_sent(&self) -> usize {
         // Relayed frames wait here until the root asks for them (`host.forwarded`), not in the
         // connection.

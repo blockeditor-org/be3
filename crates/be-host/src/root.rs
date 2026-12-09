@@ -169,7 +169,6 @@ pub(crate) const SHOWN: &str = "root";
 /// The most times one host frame steps the root (`RootShell::frame`): its frame, then again while
 /// serving it left the root answers to take in, so an app that answers every answer with another
 /// call cannot hold the frame.
-#[cfg(not(target_arch = "wasm32"))]
 const ROOT_PASSES: usize = 3;
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
@@ -178,7 +177,6 @@ const ROOT_PASSES: usize = 3;
 /// (`work`): a pass that takes only what already arrived never waits, while the first spends
 /// most of a frame waiting for its apps to draw, and counting that wait skipped the re-pass just
 /// when it is wanted.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn another_root_pass(
     served: bool,
     passes: usize,
@@ -1009,33 +1007,70 @@ impl RootShell {
         // On the page the root is stepped as far as it goes and answers once its children did,
         // which may be after this frame: what it answered then is shown from the next, which
         // its answer wakes the host for. A frame it is still drawing is left to finish.
+        // What serving its answer sent the root is stepped through it again in this host frame,
+        // as natively (`another_root_pass`): from the frame that shows an answer, whether it
+        // answered inline or after the frame that asked, while the page's frame has time left.
+        // A pass that does not answer at once answers later, and wakes the host as the first
+        // does.
         #[cfg(target_arch = "wasm32")]
-        let Some(done) = self
-            .surfaces
-            .frame(root, request, deadline, self.waker.clone())
-        else {
-            // The window's tree holds the root's as its last frame described it meanwhile: beui
-            // drops a document no frame publishes, and the next answer would resend the whole tree.
-            let acts = publish_tree(&mut self.tree, context, area);
-            // Handed over with the frame after the one still being drawn, whose answer wakes the
-            // host: no frame is asked for meanwhile.
-            self.input.extend(acts.into_iter().map(Taken::Act));
-            // The frame its last answer wanted is this one, still being drawn: its answer wakes
-            // the host, so the host asks for no other meanwhile, or it would draw every frame
-            // while the root waits on its children.
-            self.next = None;
-            return;
-        };
-        #[cfg(target_arch = "wasm32")]
-        match done {
-            Ok(done) => {
-                if let Some(window) = self.served(context, time, done) {
-                    self.show_window(context, window);
-                    let acts = publish_tree(&mut self.tree, context, area);
-                    take_acts(&mut self.input, context, acts);
+        {
+            let mut passes = 0;
+            let mut until = deadline;
+            let mut longest_work = Duration::ZERO;
+            // What the last pass answered of the window, shown once the passes end: as natively,
+            // the window's tree is published once a frame.
+            let mut shown = None;
+            let drawing = loop {
+                let pass_started = Instant::now();
+                let Some(root) = &self.root else {
+                    return;
+                };
+                let Some(done) = self
+                    .surfaces
+                    .frame(root, request.clone(), until, self.waker.clone())
+                else {
+                    break true;
+                };
+                let done = match done {
+                    Ok(done) => done,
+                    Err(why) => return self.stopped(&why),
+                };
+                let left = root.host_sent();
+                let Some(window) = self.served(context, time, done) else {
+                    return;
+                };
+                shown = Some(window);
+                passes += 1;
+                longest_work = longest_work.max(pass_started.elapsed());
+                // Not while drive has apps present late, as natively.
+                let served = !request.presents_late
+                    && self
+                        .root
+                        .as_ref()
+                        .is_some_and(|root| root.host_sent() > left);
+                if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
+                    break false;
                 }
+                until = Instant::now();
+            };
+            if let Some(window) = shown {
+                self.show_window(context, window);
             }
-            Err(why) => self.stopped(&why),
+            // While a frame is still being drawn, the window's tree holds the root's as its last
+            // frame described it: beui drops a document no frame publishes, and the next answer
+            // would resend the whole tree.
+            let acts = publish_tree(&mut self.tree, context, area);
+            if drawing {
+                // Handed over with the frame after the one still being drawn, whose answer wakes
+                // the host: no frame is asked for meanwhile.
+                self.input.extend(acts.into_iter().map(Taken::Act));
+                // The frame its last answer wanted is this one, still being drawn: its answer
+                // wakes the host, so the host asks for no other meanwhile, or it would draw
+                // every frame while the root waits on its children.
+                self.next = None;
+            } else {
+                take_acts(&mut self.input, context, acts);
+            }
         }
     }
 

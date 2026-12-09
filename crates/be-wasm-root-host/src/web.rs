@@ -1077,6 +1077,13 @@ impl Root {
         self.shared.core.borrow().awaited(held)
     }
 
+    /// How many frames wait to go to the root. Read after the root's frame and again after the
+    /// host served it, it grew by what serving sent, which be-host steps the root with again in
+    /// the same host frame while the page's frame has time left (`RootShell::frame`).
+    pub fn host_sent(&self) -> usize {
+        self.shared.core.borrow().host_sent()
+    }
+
     /// Whether a frame is being drawn: the root waits for its children, or for its deadline.
     pub fn drawing(&self) -> bool {
         self.shared.core.borrow().drawing()
