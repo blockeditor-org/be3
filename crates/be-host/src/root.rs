@@ -816,11 +816,14 @@ impl RootShell {
                 // Not while drive has apps present late (`drive present late`): a pass is a frame
                 // of the root's, which takes in what its apps presented, so a re-pass would show
                 // in this host frame the present that frame is to hold for the next.
+                // With the clock stopped, what the root's instances do with what the pass sent them
+                // counts too: the block stack's instance serves the root's apps as the host does,
+                // so its answer to an app's call is stepped through the root in this frame, as
+                // the host's own is.
                 let served = !request.presents_late
-                    && self
-                        .root
-                        .as_ref()
-                        .is_some_and(|root| root.host_sent() > left);
+                    && self.root.as_mut().is_some_and(|root| {
+                        root.host_sent() > left || (request.clock_stopped && root.instances_owe())
+                    });
                 // Under `sim`, how long a pass took on the wall clock decides nothing.
                 let again = match self.sim {
                     Some(_) => served && passes < ROOT_PASSES,
