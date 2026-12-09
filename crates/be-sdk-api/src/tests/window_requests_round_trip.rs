@@ -21,6 +21,7 @@ fn window_requests_round_trip() {
                     clipboard_keys: true,
                     keyboard_toggles: 3,
                     every_sample: true,
+                    tabbed_past: Some(be_lib_ui_types::window::TabEnd::Last),
                 },
             }],
             ..frame(1)

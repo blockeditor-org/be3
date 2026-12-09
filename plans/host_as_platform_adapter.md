@@ -349,9 +349,6 @@ Each step lands on its own.
    - An occluder over a child placed above its placer hides it from presses but not from sight.
    - The children the root places get no backdrop of their own (be-host fills each child's laid box
      with its backdrop); only the session's view does.
-   - Tab between surfaces: under the root, Tab in a surface of the root's own (its menu, a host
-     panel) wraps within that document; handing it on at a document's ends needs beui to say when
-     Tab would wrap.
 
    17b. **Dialogs, drops, cameras and docks.** be-sdk-root's `children.rs` and `embedded.rs`,
    be-host-blocks' `forwarded.rs`:

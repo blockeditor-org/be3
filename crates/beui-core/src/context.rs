@@ -540,6 +540,10 @@ impl Context {
         self.inner.windows.raise_requested.set(true);
     }
 
+    pub(crate) fn tabbed_past(&self, end: beui_types::window::TabEnd) {
+        self.inner.windows.window.borrow_mut().requests.tabbed_past = Some(end);
+    }
+
     pub(crate) fn handle_back(&self) {
         self.inner.windows.window.borrow_mut().requests.handles_back = true;
     }

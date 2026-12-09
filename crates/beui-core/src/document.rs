@@ -83,6 +83,10 @@ pub struct Document {
     pub(crate) layer_listener: beui_tree::callback::Callback<beui_types::LayerReport, bool>,
     /// Whether the layer listener takes back now (`set_wants_back`).
     pub(crate) wants_back: bool,
+    /// Whether Tab hands on at the ends of the document's base layer (`set_tab_hands_on`).
+    pub(crate) tab_hands_on: bool,
+    /// The end Tab went past since the frame began, which the window's requests carry.
+    pub(crate) tabbed_past: Option<beui_types::window::TabEnd>,
     pub(crate) timers: crate::timer::FrameTimers,
     scale: ::beui_reactive::OwnedSignal<f32>,
     attached: ::beui_reactive::OwnedTrigger,
@@ -260,6 +264,8 @@ impl Document {
             focus_scopes: Default::default(),
             layer_listener: beui_tree::callback::Callback::empty(),
             wants_back: false,
+            tab_hands_on: false,
+            tabbed_past: None,
             timers: crate::timer::FrameTimers::default(),
             scale: ::beui_reactive::OwnedSignal::new(1.0),
             attached: ::beui_reactive::OwnedTrigger::new(),

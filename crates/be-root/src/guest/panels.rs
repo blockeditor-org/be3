@@ -459,7 +459,7 @@ impl Root {
                 false => MenuShape::Rows { wants, done },
             }
         };
-        let surface = BeuiSurface::new(
+        let mut surface = BeuiSurface::new(
             &beui,
             OwnSurface::new(id, pixels),
             place.raster,
@@ -510,6 +510,8 @@ impl Root {
             },
         )
         .ok()?;
+        // Shown in its place among the session's views, Tab walks on out of it.
+        surface.hand_tab_on();
         if panel == HostPanel::Performance {
             self.watch_statistics();
         }
