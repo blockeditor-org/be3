@@ -27,4 +27,5 @@ use, and the host start the root before its window.
 
 December 2026: the root warms the apps in use again: be-host hands it those it reported in use
 last time (`host.warm-apps`), and it starts them once it reaches the block stack
-(guides/performance.md, "Starting be-host"). Starting the root before its window is still to do.
+(guides/performance.md, "Starting be-host"). be-host starts the root before its window too, so
+the stack's instance and those apps load and link while the window and its device are set up.
