@@ -16,8 +16,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
 
     let mut served = Served::new(directory.clone());
-    let core = stack::core(&mut served.connection, 0);
-    let first = served.answer(core);
+    let first = served.core(&be_wasm_stack_api::CoreView::default());
     assert!(
         first.accounts.is_empty(),
         "the device keeps no account yet, got {first:?}"
@@ -29,8 +28,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
         CoreCommand::AddAccount(NewAccount::Local("Ada".to_owned())),
     );
     served.answer(asked);
-    let core = stack::core(&mut served.connection, first.generation);
-    let added = served.answer(core);
+    let added = served.core(&first);
     let [ada] = added.accounts.as_slice() else {
         panic!("one account is kept, got {added:?}");
     };
@@ -47,8 +45,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
         })),
     );
     served.answer(asked);
-    let core = stack::core(&mut served.connection, added.generation);
-    let refused = served.answer(core);
+    let refused = served.core(&added);
     assert_eq!(
         refused.account_error.as_deref(),
         Some("a server address is required")
@@ -66,8 +63,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     served.answer(asked);
     let mut failed = refused.clone();
     while failed.account_error == refused.account_error || failed.signing_in.is_some() {
-        let core = stack::core(&mut served.connection, failed.generation);
-        failed = served.answer(core);
+        failed = served.core(&failed);
     }
     assert!(
         failed.account_error.is_some(),
@@ -77,8 +73,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     drop(served);
 
     let mut again = Served::new(directory.clone());
-    let core = stack::core(&mut again.connection, 0);
-    let kept = again.answer(core);
+    let kept = again.core(&be_wasm_stack_api::CoreView::default());
     assert_eq!(
         kept.accounts
             .iter()

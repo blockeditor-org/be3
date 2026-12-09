@@ -51,6 +51,12 @@ impl<T> Part<T> {
     pub fn new(value: T) -> Self {
         Self(Arc::new(value))
     }
+
+    /// Whether `other` is this very part, not one written since: a caller holding the one it
+    /// read knows it unchanged without comparing what it holds.
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl<T: Default> Default for Part<T> {

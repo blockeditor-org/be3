@@ -252,36 +252,6 @@ Each step lands on its own.
    Done when: the root's web host test scripts pass. Touches be-host (`src/root/page.rs`,
    `src/web_push.rs`), be-root, be-host-core.
 
-9. **Smaller updates.** Within the instance the reader reads the worker's
-   `Seen` on its own thread, so the postcard handover and its diff (`seen::publish`, `Handover`)
-   go for the guest; only native be-host's own stack keeps them until step 31b. Across to the root,
-   `core-view` is built only when the stack or an area changed and is split into a watch per area,
-   as `saving` is, so a keystroke sends no account or session. The same holds for everything that
-   crosses between the root and the instance, editors' frames included, not only `core-view`: an
-   update sends whole what is not a persistent map, and a map's changed entry whole (an open
-   block's `Content` on each of its edits, the outbox and the owing lists on each change, an
-   editor's queued frames), so send content as its edit (the block's own operations or a byte
-   delta), or keep a value's `Arc` identity across updates so one not replaced is never sent
-   again. Measured by be-host-tests'
-   `what_a_keystroke_sends_across_does_not_grow_with_the_texts_length` (the bytes each paced
-   guest sends by method, `Rounds::sent`), per key into a short text and into one of a
-   megabyte, each key settled and so sealed: the text's type module's `publish` sends 0.4 and
-   18.7 KB (one changed part, `BlockContent::saved`) and its `search-text` 45 bytes and 22.5 KB
-   (a document per part and per seam, `TextBlock::search_text_in`), which the test asserts stay within a
-   part or two of each other; the text editor's `laid_out` 2.1 and 3.2 KB (its accessibility
-   tree as what changed, the text area's value as its edit, `SentTree`), which it asserts too;
-   the root (counted under `root`, `sent_inline`) answers `frame` with 1.7 and 2.7 KB, its
-   layer list and input method area sent only when they change (`frame-done.layers`,
-   `ImeShown`): the rest is that settling a key into the long text takes about twice the
-   frames when they run freely; under `step on`, which the test measures with, a key takes
-   the same frames into both (2 each), which it asserts. Between the root and the stack's instance it is flat too: the stack's `forwarded` 7.3
-   KB, its `in-step` 2.9 KB and the root's `instance.send` 10.3 KB in both, and `core` sends
-   nothing a key. What is left of the step is the instance building the whole `CoreView` (and
-   `be_host_stack::unsent()`) and comparing it at every step, and a change of one area
-   sending them all. Done when: the instance builds an area of the core view only once
-   what it shows changed, and sends it as a watch of its own. Touches
-   be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
-
 9e. **Seal a long text incrementally.** A save hands back the parts that did not change
     (`BlockContent::saved`), but finding them costs the whole text: `Document::to_parts`
     re-encodes the document and content-chunks and hashes all of it at every seal, and search

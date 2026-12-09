@@ -226,6 +226,15 @@ impl Served {
         }
     }
 
+    /// What the stack shows the person once it changed from `view` (`core`), which says only
+    /// what changed: `view` with that taken in.
+    fn core(&mut self, view: &be_wasm_stack_api::CoreView) -> be_wasm_stack_api::CoreView {
+        let asked = be_wasm_stack_api::stack::embed::core(&mut self.connection, view.generation);
+        let mut changed = view.clone();
+        changed.apply(self.answer(asked));
+        changed
+    }
+
     /// What the guest reports to `command`.
     fn report(&mut self, command: &str) -> String {
         self.command(command);
@@ -258,13 +267,11 @@ impl Served {
 fn start_and_open(served: &mut Served, config: be_wasm_stack_api::StartConfig) {
     let started = be_wasm_stack_api::stack::embed::start(&mut served.connection, config);
     served.answer(started);
-    let mut seen = 0;
+    let mut view = be_wasm_stack_api::CoreView::default();
     loop {
-        let core = be_wasm_stack_api::stack::embed::core(&mut served.connection, seen);
-        let view = served.answer(core);
+        view = served.core(&view);
         if !view.accounts.is_empty() && view.waits_for.is_none() {
             return;
         }
-        seen = view.generation;
     }
 }

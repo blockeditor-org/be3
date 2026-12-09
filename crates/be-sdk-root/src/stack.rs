@@ -55,6 +55,9 @@ struct Spoken {
     stopping: RefCell<Vec<Waker>>,
     /// Its `services` calls that wait for their answer (`MAX_SERVICE_REQUESTS`).
     desk: Rc<Desk>,
+    /// What it shows the person, as its `core` answers have made it, each of which says only
+    /// what changed.
+    core: RefCell<CoreView>,
 }
 
 /// An instance held without keeping it alive: what a task that waits on something else (its
@@ -201,6 +204,7 @@ impl Stack {
             failure: RefCell::default(),
             stopping: RefCell::default(),
             desk: Rc::default(),
+            core: RefCell::default(),
         }));
         stack.listen();
         stack
@@ -596,9 +600,20 @@ impl Stack {
     }
 
     /// What the stack shows the person, once it differs from the generation `seen`: the stack's
-    /// own view, which the root shows beside its host's (`host-view`).
+    /// own view, which the root shows beside its host's (`host-view`). The stack sends only the
+    /// fields that changed, which make the view this keeps: a change set newer than it is taken
+    /// in, one it holds already (another caller asked first) is not.
     pub fn core(&self, seen: u64) -> Answer<CoreView> {
-        self.ask(|connection| stack::core(connection, seen))
+        let changes = self.ask(|connection| stack::core(connection, seen));
+        let stack = self.clone();
+        Box::pin(async move {
+            let changes = changes.await?;
+            let mut core = stack.0.core.borrow_mut();
+            if changes.generation > core.generation {
+                core.apply(changes);
+            }
+            Ok(core.clone())
+        })
     }
 
     /// The stack's notices, once they differ from those of the generation `seen`, which the root
