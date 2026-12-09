@@ -1984,7 +1984,9 @@ fn secret_asker(
         let wakes = wakes.clone();
         let closing = closing.clone();
         be_wasm_ops::guest::spawn(async move {
-            let mut made = pin!(be_sdk_root::stack::reached(|stack| stack.make_secret(command)));
+            let mut made = pin!(be_sdk_root::stack::reached(
+                |stack| stack.make_secret(command)
+            ));
             let mut closed = pin!(closing.closed());
             // The answer, or none once the dialog closed first: dropping the call cancels it.
             let answer = std::future::poll_fn(|context| {

@@ -53,6 +53,7 @@ mod a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair;
 mod a_new_text_block_opens_in_a_tab_beside_the_files;
 mod a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects;
 mod a_pan_and_zoom_editor_on_a_canvas_takes_the_frame_in_place_and_pans_with_it;
+mod a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view;
 mod a_peer_on_another_device_sees_the_selection;
 mod a_pen_draws_a_line_on_a_canvas_with_the_pen_tool;
 mod a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab;
@@ -511,4 +512,3 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
-mod a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view;

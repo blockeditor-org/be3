@@ -733,14 +733,16 @@ impl Editor {
             return;
         }
         self.told_size.set(Some(size));
-        let told = crate::stack::reached(|stack| stack.assign_size(
-            app.instance(),
-            editor.0,
-            ViewSize {
-                width: size.x,
-                height: size.y,
-            },
-        ));
+        let told = crate::stack::reached(|stack| {
+            stack.assign_size(
+                app.instance(),
+                editor.0,
+                ViewSize {
+                    width: size.x,
+                    height: size.y,
+                },
+            )
+        });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = told.await;
@@ -1966,11 +1968,9 @@ impl Children {
                 }
             }
             for (editor, updates) in updates {
-                let told = crate::stack::reached(|stack| stack.dock(
-                    app.instance(),
-                    editor.0,
-                    be_wasm_ops::encode(&updates),
-                ));
+                let told = crate::stack::reached(|stack| {
+                    stack.dock(app.instance(), editor.0, be_wasm_ops::encode(&updates))
+                });
                 be_wasm_ops::guest::spawn(async move {
                     // A host that stopped answering stops the root too.
                     let _ = told.await;
@@ -2370,12 +2370,9 @@ impl Children {
             if self.told.get(&(editor, view)) == Some(&children) {
                 continue;
             }
-            let told = crate::stack::reached(|stack| stack.show_children(
-                self.instance,
-                editor.0,
-                view.0,
-                children.clone(),
-            ));
+            let told = crate::stack::reached(|stack| {
+                stack.show_children(self.instance, editor.0, view.0, children.clone())
+            });
             be_wasm_ops::guest::spawn(async move {
                 // A host that stopped answering stops the root too.
                 let _ = told.await;

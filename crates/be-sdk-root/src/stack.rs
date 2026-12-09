@@ -682,10 +682,10 @@ impl Stack {
         image: u64,
     ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
-                Box::pin(async move {
-                    let read = read.await?;
-                    hosted(host::offer_thumbnail(placer, image, read)).await
-                })
+        Box::pin(async move {
+            let read = read.await?;
+            hosted(host::offer_thumbnail(placer, image, read)).await
+        })
     }
 
     /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
@@ -697,42 +697,42 @@ impl Stack {
         image: u64,
     ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
         let stack = self.clone();
-                let picture = hosted(host::keep_picture(
-                    keep.placer,
-                    keep.instance,
-                    keep.surface,
-                    keep.width,
-                    keep.height,
-                    image,
-                ));
-                Box::pin(async move {
-                    let picture = match picture.await? {
-                        Ok(picture) => picture,
-                        Err(why) => return Ok(Err(why)),
-                    };
-                    let (width, height) = (picture.width, picture.height);
-                    let written = self.ask(|connection| {
-                        stack::keep_thumbnail(
-                            connection,
-                            keep.block,
-                            keep.app.clone(),
-                            keep.source.clone(),
-                            width,
-                            height,
-                            picture.picture,
-                        )
-                    });
-                    be_wasm_ops::guest::spawn(async move {
-                        let _ = written.await;
-                    });
-                    Ok(Ok(be_wasm_root_api::KeptThumbnail {
-                        width,
-                        height,
-                        current: true,
-                        app: keep.app,
-                        source: keep.source,
-                    }))
-                })
+        let picture = hosted(host::keep_picture(
+            keep.placer,
+            keep.instance,
+            keep.surface,
+            keep.width,
+            keep.height,
+            image,
+        ));
+        Box::pin(async move {
+            let picture = match picture.await? {
+                Ok(picture) => picture,
+                Err(why) => return Ok(Err(why)),
+            };
+            let (width, height) = (picture.width, picture.height);
+            let written = stack.ask(|connection| {
+                stack::keep_thumbnail(
+                    connection,
+                    keep.block,
+                    keep.app.clone(),
+                    keep.source.clone(),
+                    width,
+                    height,
+                    picture.picture,
+                )
+            });
+            be_wasm_ops::guest::spawn(async move {
+                let _ = written.await;
+            });
+            Ok(Ok(be_wasm_root_api::KeptThumbnail {
+                width,
+                height,
+                current: true,
+                app: keep.app,
+                source: keep.source,
+            }))
+        })
     }
 
     /// The names of `blocks`, in their order, as the stack's graph holds them.
@@ -818,9 +818,7 @@ impl Stack {
         view: u64,
         children: Vec<ShownChild>,
     ) -> Answer<()> {
-        self.ask(|connection| {
-                stack::show_children(connection, instance, editor, view, children)
-            })
+        self.ask(|connection| stack::show_children(connection, instance, editor, view, children))
     }
 
     pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {

@@ -388,11 +388,14 @@ impl Embedded {
     /// holds it (`release_pooled`). Call it on the root's executor at the frame clock's `now`; it
     /// answers once the host did, or with why the host would not.
     pub async fn spawn_block(spawn: BlockSpawn, now: Duration) -> Result<Hosted, SpawnFailure> {
-        let editor = crate::stack::reached(|stack| stack.editor_of(Shown::Block(spawn.shown.clone())))
-            .await
-            .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
-            .and_then(|editor| editor)
-            .map_err(|why| SpawnFailure { name: None, why })?;
+        let editor =
+            crate::stack::reached(|stack| stack.editor_of(Shown::Block(spawn.shown.clone())))
+                .await
+                .map_err(|error| {
+                    format!("the host did not answer which app edits the block: {error}")
+                })
+                .and_then(|editor| editor)
+                .map_err(|why| SpawnFailure { name: None, why })?;
         let name = editor.name;
         let preview = editor.preview;
         let pan_and_zoom = editor.pan_and_zoom;
@@ -499,7 +502,9 @@ impl Embedded {
     /// (`stack.tell-shell`): a dialog's pick or answer, or the creation its placer committed.
     pub(crate) fn tell_shell(&self, editor: EditorInstanceId, messages: Vec<ShellMessage>) {
         let op = self.state.borrow().instance.op();
-        let told = crate::stack::reached(|stack| stack.tell_shell(op, editor.0, be_wasm_ops::encode(&messages)));
+        let told = crate::stack::reached(|stack| {
+            stack.tell_shell(op, editor.0, be_wasm_ops::encode(&messages))
+        });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = told.await;
@@ -1774,7 +1779,9 @@ impl Embedded {
 /// into a child it placed, a child asked for its details, a pick from one of its menus, or a
 /// block dragged over its view. Its host sends it with its next step.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: &EditorEvent) {
-    let told = crate::stack::reached(|stack| stack.tell_editor(instance, editor.0, be_wasm_ops::encode(event)));
+    let told = crate::stack::reached(|stack| {
+        stack.tell_editor(instance, editor.0, be_wasm_ops::encode(event))
+    });
     be_wasm_ops::guest::spawn(async move {
         // A host that stopped answering stops the root too.
         let _ = told.await;
@@ -2666,11 +2673,13 @@ impl State {
                             false => self.dismissing.remove(&instance),
                         };
                     }
-                    let told = crate::stack::reached(|stack| stack.tell_shell(
-                        self.instance.op(),
-                        instance.0,
-                        be_wasm_ops::encode(&vec![message]),
-                    ));
+                    let told = crate::stack::reached(|stack| {
+                        stack.tell_shell(
+                            self.instance.op(),
+                            instance.0,
+                            be_wasm_ops::encode(&vec![message]),
+                        )
+                    });
                     be_wasm_ops::guest::spawn(async move {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
@@ -2694,11 +2703,13 @@ impl State {
                     if !self.presenting.hear(instance, presents) {
                         continue;
                     }
-                    let told = crate::stack::reached(|stack| stack.tell_shell(
-                        self.instance.op(),
-                        instance.0,
-                        be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
-                    ));
+                    let told = crate::stack::reached(|stack| {
+                        stack.tell_shell(
+                            self.instance.op(),
+                            instance.0,
+                            be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
+                        )
+                    });
                     be_wasm_ops::guest::spawn(async move {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;

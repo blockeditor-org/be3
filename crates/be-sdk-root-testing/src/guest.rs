@@ -214,9 +214,11 @@ impl Root {
             be_sdk_root::stack::reach_through(stack.clone());
             // The settings the host applies itself go between it and the instance.
             be_sdk_root::stack::relay_settings(&stack);
-            let added = be_sdk_root::stack::reached(|stack| stack.ask_core(CoreCommand::AddAccount(
-                NewAccount::Local(STACK_ACCOUNT.to_owned()),
-            )));
+            let added = be_sdk_root::stack::reached(|stack| {
+                stack.ask_core(CoreCommand::AddAccount(NewAccount::Local(
+                    STACK_ACCOUNT.to_owned(),
+                )))
+            });
             added.await.expect("the stack takes the account");
             // What the instance shows reaches the root (`Stack::core`): once it lists the
             // account, the root says so through its host, which a test reads.
@@ -246,8 +248,9 @@ impl Root {
                     break first.id;
                 }
             };
-            let opened =
-                be_sdk_root::stack::reached(|stack| stack.ask_core(CoreCommand::OpenOrganization(organization)));
+            let opened = be_sdk_root::stack::reached(|stack| {
+                stack.ask_core(CoreCommand::OpenOrganization(organization))
+            });
             opened.await.expect("the stack takes the command");
             // The instance makes the account's files, a device profile and a session for this
             // device, and shows the session once its stack lists the session's block.
@@ -278,7 +281,9 @@ impl Root {
             // A contact link on an account with no server is refused with a notice of the
             // instance's, which reaches the root (`Stack::notices`); once dismissed, it goes.
             let link = Password::from("a contact link".to_owned());
-            let asked = be_sdk_root::stack::reached(|stack| stack.ask_core(CoreCommand::OpenContactLink(link)));
+            let asked = be_sdk_root::stack::reached(|stack| {
+                stack.ask_core(CoreCommand::OpenContactLink(link))
+            });
             asked.await.expect("the stack takes the command");
             let mut seen = 0;
             let notice = loop {

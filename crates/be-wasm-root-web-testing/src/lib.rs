@@ -443,7 +443,10 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
             "the root read the clipboard for a key its page delivers the paste of".to_owned()
         })?;
     }
-    Ok("a page delivered the paste for the app with the keyboard, in the formats it takes".to_owned())
+    Ok(
+        "a page delivered the paste for the app with the keyboard, in the formats it takes"
+            .to_owned(),
+    )
 }
 
 /// A paste the page delivers while the root's own dialog has the focus reaches its field: the
