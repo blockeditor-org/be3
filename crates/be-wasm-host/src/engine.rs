@@ -522,10 +522,12 @@ static KEPT: OnceLock<std::sync::Mutex<Vec<(Vec<u8>, Module)>>> = OnceLock::new(
 /// Keeps every module compiled from here on for the life of the process, with the code V8
 /// compiled for it as it ran, and hands it to each later compile of the same bytes: for a
 /// process that starts the same apps again and again, as be-host running the host tests'
-/// sessions does (crates/be-host/src/sessions.rs), in place of the code cache. Otherwise an
+/// sessions does (crates/be-host/src/sessions.rs) and a host test's process running hosts in
+/// process (be-host's `testing`), in place of the code cache. Otherwise an
 /// app's module goes once nothing runs it, and its next start compiles it again.
 pub fn keep_compiled() {
     let _ = KEPT.set(std::sync::Mutex::default());
+    let _ = KEPT_PURE.set(std::sync::Mutex::default());
 }
 
 /// Compiles `bytes` past the code cache: nothing is read from it or written to it, and the module
@@ -578,6 +580,27 @@ fn compile_with_cache(
 /// at `limit` bytes: its maximum lowered to the cap, so the guest's growing past it fails as
 /// growing past any maximum does.
 pub(crate) fn pure(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, String> {
+    let Some(kept) = KEPT_PURE.get() else {
+        return pure_now(bytes, limit);
+    };
+    let lock = || kept.lock().unwrap_or_else(|held| held.into_inner());
+    if let Some((_, _, checked)) = lock()
+        .iter()
+        .find(|(held, at, _)| *at == limit && held.as_slice() == bytes)
+    {
+        return Ok(checked.clone());
+    }
+    let checked = pure_now(bytes, limit)?;
+    lock().push((bytes.to_vec(), limit, checked.clone()));
+    Ok(checked)
+}
+
+/// Each pure guest's module `pure` checked, with its cap and what it answered, once
+/// [`keep_compiled`] is called, so a module started again is not checked again.
+static KEPT_PURE: OnceLock<std::sync::Mutex<Vec<(Vec<u8>, Option<usize>, Vec<u8>)>>> =
+    OnceLock::new();
+
+fn pure_now(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, String> {
     // No garbage-collected objects or strings either, which live on V8's heap where the memory cap
     // does not reach, and one 32-bit memory, so the cap is the guest's whole memory.
     let features = WasmFeatures::default()
