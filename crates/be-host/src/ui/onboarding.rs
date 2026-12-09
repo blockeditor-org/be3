@@ -938,8 +938,6 @@ pub(super) fn ReauthDialog(view: HostUiStore) -> NodeId {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests;
 
 #[component]
 pub(super) fn RemoveAccountDialog(view: HostUiStore) -> NodeId {

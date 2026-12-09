@@ -91,6 +91,3 @@ fn until_next_second(remaining: Duration) -> Duration {
         nanos => Duration::from_nanos(u64::from(nanos)),
     }
 }
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests;

@@ -817,6 +817,3 @@ fn DisplayChrome(view: HostUiStore, area: NodeRef, primary: bool) -> NodeId {
         </List>
     }
 }
-
-#[cfg(test)]
-mod tests;

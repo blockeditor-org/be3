@@ -339,6 +339,3 @@ fn panel_icon(panel: HostPanel) -> Glyph {
         HostPanel::Menu => beui::icons::ICON_MENU,
     }
 }
-
-#[cfg(test)]
-mod tests;

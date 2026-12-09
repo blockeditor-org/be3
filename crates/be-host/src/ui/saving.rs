@@ -66,6 +66,3 @@ impl SlowSave {
         toasts
     }
 }
-
-#[cfg(test)]
-mod tests;
