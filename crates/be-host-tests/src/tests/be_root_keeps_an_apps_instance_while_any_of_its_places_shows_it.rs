@@ -8,7 +8,10 @@ fn checklists(host: &mut HostTest) -> Vec<String> {
     host.run(&["running"])
         .lines()
         .filter(|line| line.starts_with("be3.checklist "))
-        .filter_map(|line| line.rsplit_once(" in ").map(|(_, instance)| instance.to_owned()))
+        .filter_map(|line| {
+            line.rsplit_once(" in ")
+                .map(|(_, instance)| instance.to_owned())
+        })
         .collect()
 }
 
