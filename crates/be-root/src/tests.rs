@@ -88,7 +88,10 @@ fn offered() -> Vec<Option<Entry>> {
         if view.stack.administrator {
             rows.extend([Some(Entry::Members), Some(Entry::Invitations)]);
         }
-        rows.extend([Entry::Agents, Entry::Sessions, Entry::SwitchOrganization].map(Some));
+        if !view.stack.local {
+            rows.push(Some(Entry::Agents));
+        }
+        rows.extend([Entry::Sessions, Entry::SwitchOrganization].map(Some));
         if !view.stack.local {
             rows.push(Some(Entry::NewRecoveryPhrase));
         }

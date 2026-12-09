@@ -254,15 +254,17 @@ pub(super) fn HostMenu(
                 on_click={move || want.call(Asking::Invitations)}
             />
         </Show>
-        <MenuItem
-            label="Agents"
-            glyph=ICON_BOT
-            @test_id={"host.menu.agents"}
-            separated={move || !served.get() && !company.get() && !administrator.get()}
-            on_click={move || want.call(Asking::Agents)}
-        />
+        <Show value={served}>
+            <MenuItem
+                label="Agents"
+                glyph=ICON_BOT
+                @test_id={"host.menu.agents"}
+                on_click={move || want.call(Asking::Agents)}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.switch-session".to_owned()}
+            separated={move || !served.get() && !company.get() && !administrator.get()}
             label="Sessions and profiles"
             glyph=ICON_LAYOUT_PANEL_LEFT
             on_click={move || command(CoreCommand::ChooseSession)}
