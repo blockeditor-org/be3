@@ -103,14 +103,24 @@ enum Devices {
     None,
 }
 
+/// `gpu`, paced when its app steps in a test's rounds (`be_wasm_guest_host::thread::paced`):
+/// its completions reach the app at its next poll, whenever they finished
+/// (`be_wasm_gpu_host::Gpu::paced`).
+pub(crate) fn paced(gpu: Gpu) -> Gpu {
+    match be_wasm_guest_host::thread::pacer() {
+        Some(_) => gpu.paced(),
+        None => gpu,
+    }
+}
+
 impl Devices {
     fn open(&self, imports: &Imports) -> Device {
         match self {
-            Self::Given(device, queue) => Device::Ready(Box::new(
+            Self::Given(device, queue) => Device::Ready(Box::new(paced(
                 Gpu::new(device.clone(), queue.clone())
                     .sharing(Arc::clone(imports))
                     .growing(),
-            )),
+            ))),
             Self::Awaited(connect) => Device::Unconnected {
                 connect: Arc::clone(connect),
                 wakes: false,
