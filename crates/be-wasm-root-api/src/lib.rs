@@ -797,17 +797,17 @@ pub mod frames {
         /// soon the app's thread sent it. Everything is held, an answer to
         /// the root's own asking (an app's paintings) too.
         pub clock_stopped: bool,
-        /// The program windows the root placed that draw past their place,
-        /// their popups reaching out of it: each by its surface, with the
-        /// bounds of all it draws, which the root shows over what placed it.
-        pub host_extents: Vec<HostExtent>,
+        /// The popups of the program windows the root placed, which the root
+        /// shows over every window.
+        pub host_popups: Vec<HostPopup>,
     }
 
-    /// The bounds of all a program window draws, its popups too, in its
-    /// logical pixels from its corner (`frame-request.host-extents`).
+    /// Where one of a program window's popups shows, in the window's logical
+    /// pixels from its corner, past its place or within it
+    /// (`frame-request.host-popups`).
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct HostExtent {
+    pub struct HostPopup {
         /// The surface, by the handle the layer list names it with.
         pub surface: u64,
         pub x: f32,
@@ -1033,7 +1033,7 @@ pub use be_wasm_stack_api::{
     StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
     WindowMenuAsk, WindowState,
 };
-pub use frames::{FrameDone, FrameRequest, HostExtent, HostInput, ImeShown, WindowSize};
+pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
     AboutHost, CoreFailure, DisplayQuestion, DisplayState, HostCommand, HostStatistics, HostView,
     KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes, MemoryPoint, PowerAction,

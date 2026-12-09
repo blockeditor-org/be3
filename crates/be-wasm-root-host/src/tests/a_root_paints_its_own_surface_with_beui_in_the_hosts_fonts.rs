@@ -16,7 +16,7 @@ fn a_root_paints_its_own_surface_with_beui_in_the_hosts_fonts() {
             held: None,
             presents_late: false,
             clock_stopped: false,
-            host_extents: Vec::new(),
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

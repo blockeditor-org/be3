@@ -320,6 +320,7 @@ impl DesktopHost for Linux {
                 rect: surface.rect,
                 uv: surface.uv,
                 alpha: surface.alpha,
+                popup: surface.popup,
             })
             .collect();
         Some(super::WindowPicture {

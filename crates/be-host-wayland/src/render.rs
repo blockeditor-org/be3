@@ -330,6 +330,8 @@ pub struct ShownSurface<'a> {
     /// The part of the texture shown, from 0 to 1 across and down.
     pub uv: Rect,
     pub alpha: f32,
+    /// Whether it is one of the window's popups' (or theirs), not the window's own.
+    pub popup: bool,
 }
 
 impl WindowPicture {
@@ -374,6 +376,7 @@ impl WindowPicture {
                     rect,
                     uv,
                     alpha: layer.alpha,
+                    popup: layer.popup,
                 };
                 (texture, layer, surface)
             })
