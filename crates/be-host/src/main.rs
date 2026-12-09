@@ -1610,49 +1610,6 @@ impl HostCore {
             .ensure_session(class, be_host_core::root_settings::device_name(class))
     }
 
-    /// The app and editor that show `shown`'s block in a root, and the block as it is opened:
-    /// the editor and view block its placement names, else the session's own editor for the
-    /// session's block, which it views (`view_block`), else its type's default editor. Why
-    /// not, when the block is not listed, the person may neither view nor join it, or no app
-    /// edits its type.
-    fn editor_of(
-        &self,
-        shown: &be_wasm_root_api::ShownBlock,
-    ) -> Result<
-        (
-            std::sync::Arc<be_sdk_manifest::AppManifest>,
-            Uuid,
-            editors::Opened,
-        ),
-        String,
-    > {
-        let block = Uuid::from_bytes(shown.block);
-        let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
-        // A block this account may only join opens its editor as a Join member, with no
-        // content, as under be-host's own UI (guides/blocks/hosted.md).
-        if !be_host_stack::access(block).can_join() {
-            return Err("the person may neither view nor join the block".to_owned());
-        }
-        let shell = match self.stack.showing == Some(block) {
-            true => self.stack.root_settings.session_editor(block),
-            false => None,
-        };
-        let named = shown.editor.map(Uuid::from_bytes);
-        let opened = editors::Opened {
-            id: block,
-            block_type: node.content_type,
-            view_block: match shown.view_block {
-                Some(view_block) => Some(Uuid::from_bytes(view_block)),
-                None => shell.map(|_| block),
-            },
-        };
-        let (app, editor) = self
-            .registry
-            .editor_app(opened, named.or(shell))
-            .ok_or("no app edits the block's type")?;
-        Ok((app, editor, opened))
-    }
-
     fn ensure_shell(&mut self) -> Option<Uuid> {
         let id = self.ensure_session()?;
         if self.shell.is_some_and(|previous| previous != id) {
