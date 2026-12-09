@@ -485,6 +485,10 @@ struct EarlyOpening {
     /// What editors sent it meanwhile, in order, each with the app that sent it (none for the
     /// host's own), which reaches it once it opens.
     sent: Vec<(EditorId, Option<String>, Vec<u8>, Instant)>,
+    /// What the session told it meanwhile, in order, which it hears once it opens: the join
+    /// answered beside the command loop, so the session's events can come before the loop
+    /// takes the open.
+    heard: Vec<Told>,
     /// Whether it was closed meanwhile, unless opened again since.
     closing: bool,
 }
@@ -2325,6 +2329,13 @@ impl<H: Host> Replicas<H> {
         self.blocks.contains_key(&block)
     }
 
+    /// Whether `block`'s replica is joining its session beside the command loop (`open_beside`)
+    /// and not yet open: it is in the session as soon as the join is answered, before the loop
+    /// takes the open, so what the session says meanwhile is its own.
+    pub fn is_opening(&self, block: Uuid) -> bool {
+        self.opening.get(&block).is_some_and(|opening| !opening.closing)
+    }
+
     pub fn open_blocks(&self) -> Vec<Uuid> {
         self.blocks.keys().copied().collect()
     }
@@ -2616,6 +2627,9 @@ impl<H: Host> Replicas<H> {
         };
         match &opened {
             Ok(()) => {
+                for told in opening.heard {
+                    self.told((peer, shared), told);
+                }
                 for (editor, editable) in opening.editors {
                     self.attach(block, editor, editable);
                 }
@@ -5006,6 +5020,10 @@ impl<H: Host> Replicas<H> {
             }
             Told::Event(_) => return,
         };
+        if let Some(opening) = self.opening.get_mut(block) {
+            opening.heard.push(told);
+            return;
+        }
         if let Some(waiting) = self.unsealing.get_mut(block) {
             waiting.push_back(told);
             return;

@@ -2081,7 +2081,7 @@ impl Session<'_> {
             spawn_listings(peer, shared, &self.tasks.0);
             let replicas = &*self.replicas;
             crate::joining::step(peer, shared, &self.tasks.0, |block| {
-                replicas.is_open(block) || replicas.is_leaving(block)
+                replicas.is_open(block) || replicas.is_opening(block) || replicas.is_leaving(block)
             });
             if !after_order.is_empty() && !order_pending(self.replicas) {
                 let mut ran = Ran {
@@ -6308,7 +6308,10 @@ fn fail(shared: &Arc<Mutex<Shared>>, error: String) {
 }
 
 /// Whether this device's replica of `block` is in its session: open, neither closing nor
-/// leaving it. A closing replica's join answers come from a session it is on its way out of.
+/// leaving it, or joining it beside the command loop. A closing replica's join answers come from
+/// a session it is on its way out of.
 fn in_session(replicas: &Replicas, block: Uuid) -> bool {
-    replicas.is_open(block) && !replicas.is_closing(block) && !replicas.is_leaving(block)
+    (replicas.is_open(block) || replicas.is_opening(block))
+        && !replicas.is_closing(block)
+        && !replicas.is_leaving(block)
 }
