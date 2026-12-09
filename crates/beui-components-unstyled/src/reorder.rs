@@ -5,8 +5,8 @@
 //! the payload and where it goes, and the app makes the move
 //! (decisions/beui_a_move_between_drop_sites_is_the_apps.md).
 
-use be_lib_motion::Spring;
 use crate::CarryFace;
+use be_lib_motion::Spring;
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;

@@ -21,6 +21,8 @@ use std::rc::Rc;
 
 use accesskit::{Node, Role};
 
+use be_lib_motion::Spring;
+use be_lib_motion::rubber_band::Band;
 use beui_components_unstyled::Choice;
 use beui_components_unstyled::ChoiceItem;
 use beui_components_unstyled::ChoiceKind;
@@ -35,8 +37,6 @@ use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuStyle;
-use be_lib_motion::Spring;
-use be_lib_motion::rubber_band::Band;
 use beui_components_unstyled::{
     Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
     use_drop_site,

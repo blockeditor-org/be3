@@ -1,5 +1,5 @@
-use be_lib_motion::{Spring, SpringMotion};
 use super::*;
+use be_lib_motion::{Spring, SpringMotion};
 use beui::KeyPress;
 use beui::Sides;
 use beui::Vec2;

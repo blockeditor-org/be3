@@ -52,6 +52,12 @@ fn a_window_pulled_past_its_reach_springs_back_once_let_go() {
     }
     assert!(frames > 1, "it springs back over frames, not at once");
     assert_eq!(spring.settling(), None, "it comes to rest");
-    assert_eq!(windows[0].rect.min.y, reach, "with its grip on the work area");
-    assert_eq!(windows[0].wanted.min.y, reach, "wanted where it came to rest");
+    assert_eq!(
+        windows[0].rect.min.y, reach,
+        "with its grip on the work area"
+    );
+    assert_eq!(
+        windows[0].wanted.min.y, reach,
+        "wanted where it came to rest"
+    );
 }

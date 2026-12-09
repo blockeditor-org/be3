@@ -347,7 +347,12 @@ pub(crate) fn drag(
     let before: Vec<Rect> = windows.iter().map(|window| window.rect).collect();
     match held.gesture {
         Gesture::Move => {
-            let to = spring.pull(&windows[index], &areas[index], held.from.min + (at - held.start), now);
+            let to = spring.pull(
+                &windows[index],
+                &areas[index],
+                held.from.min + (at - held.start),
+                now,
+            );
             be_sdk_window_stack::move_in(windows, index, to);
         }
         Gesture::Resize(_) => {

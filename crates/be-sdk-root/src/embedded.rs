@@ -613,7 +613,14 @@ impl Embedded {
                 let areas = state.window_areas();
                 let now = state.now;
                 let state = &mut *state;
-                if floating::drag(&mut state.floating, held, *at, &mut state.spring, &areas, now) {
+                if floating::drag(
+                    &mut state.floating,
+                    held,
+                    *at,
+                    &mut state.spring,
+                    &areas,
+                    now,
+                ) {
                     state.ask_moved();
                     state.wake();
                 }
@@ -1818,8 +1825,12 @@ impl Embedded {
                     ..
                 }
         ) && let at = state.pointer
-            && let Some(pressed) =
-                floating::press(&mut state.floating, screen, at, floating::Pointer::of(&input))
+            && let Some(pressed) = floating::press(
+                &mut state.floating,
+                screen,
+                at,
+                floating::Pointer::of(&input),
+            )
         {
             state.pressed = Some(pressed);
         }
@@ -2127,19 +2138,17 @@ impl State {
     fn keep_windows(&mut self) {
         let areas = self.window_areas();
         // One held, or springing back once let go, shows where the pointer took it.
-        let moving = self
-            .held
-            .map(|held| held.view())
-            .or(self.spring.settling());
+        let moving = self.held.map(|held| held.view()).or(self.spring.settling());
         floating::keep_in_work_areas(&mut self.floating, moving, &areas);
     }
 
     /// The work area of the view `opener` its last report said (`frame-report.work-area`), in
     /// the root's window's points, among the screens asked for and the `windows` it floats.
     fn work_area(&self, opener: be_sdk_api::ViewRef, windows: &[ScreenRequest]) -> Option<Rect> {
-        let request = self.asked.iter().chain(windows).find(|request| {
-            (request.instance, request.view) == (opener.instance, opener.view)
-        })?;
+        let request =
+            self.asked.iter().chain(windows).find(|request| {
+                (request.instance, request.view) == (opener.instance, opener.view)
+            })?;
         let insets = self.work_areas.get(&request.screen)?;
         let origin = request.anchor_space?.to_host.origin;
         let size = request.metrics.logical;

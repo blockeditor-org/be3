@@ -22,8 +22,18 @@ const EDITOR: EditorInstanceId = EditorInstanceId(3);
 
 /// Follows `held` to `at` on a band of its own, each window kept within its opener's bounds.
 fn dragged(windows: &mut [Floating], held: Held, at: Pos2) -> bool {
-    let areas: Vec<_> = windows.iter().map(|window| areas_of(window, None)).collect();
-    drag(windows, held, at, &mut Sprung::default(), &areas, Duration::ZERO)
+    let areas: Vec<_> = windows
+        .iter()
+        .map(|window| areas_of(window, None))
+        .collect();
+    drag(
+        windows,
+        held,
+        at,
+        &mut Sprung::default(),
+        &areas,
+        Duration::ZERO,
+    )
 }
 
 /// The editor's main view, asked for filling a window of 800 by 600 points at 2 pixels a point,

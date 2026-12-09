@@ -1,7 +1,7 @@
-use be_lib_motion::Spring;
 use super::*;
 use crate::reactive::*;
 use crate::unstyled::{Glide, Scroll};
+use be_lib_motion::Spring;
 
 /// Two items that shrink, each a scroll that fits its content as far as there is room, in a
 /// row too narrow for both; laid out with and without a `Glide` around each.
