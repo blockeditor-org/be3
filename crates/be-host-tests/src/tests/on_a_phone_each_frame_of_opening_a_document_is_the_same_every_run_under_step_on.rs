@@ -7,7 +7,8 @@ const FRAMES: usize = 5;
 /// On a phone, with presents late and the clock stopped, each frame of opening a document from
 /// the files under the root is recorded as it is: the first shows the Files pane's bar over its
 /// tree not yet drawn again (the file tree's present answering the tap held for the next frame,
-/// as `present late` has it), and the rest the document open, its caret in its text. Under `step on` no
+/// as `present late` has it), the next the document open, and the rest its caret in its text
+/// too, which the block stack's answer brings a pass later. Under `step on` no
 /// frame runs between commands, and the root takes in what its apps send unasked as its next
 /// frame starts, so every run records the same frames (guides/running/drive.md, The clock).
 #[test]

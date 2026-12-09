@@ -167,10 +167,7 @@ pub fn respawns(started: std::time::Duration, stopped: std::time::Duration) -> b
     stopped.saturating_sub(started) >= RESPAWN_AFTER
 }
 
-/// The block stack's instance as it is staged (crates/be-host-stack-instance): the id its
-/// manifest gives it, and its entry point among the staged files.
-pub const STAGED_APP: &str = "be3.stack";
-pub const STAGED_ENTRY: &str = "stack.wasm";
+pub use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
 
 impl Stack {
     /// Spawns the staged block stack's instance (`STAGED_APP`), as `spawn` does.

@@ -54,6 +54,7 @@ mod frames_no_guest_asks_for_are_not_work_in_flight;
 mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
 mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
 mod the_watches_an_instance_and_its_spawner_keep_are_standing;
+mod what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
 
