@@ -407,6 +407,13 @@ impl Root {
         self
     }
 
+    /// What the block stack's instance starts with (`host.stack-start`), as natively
+    /// (`native::Root::with_stack_start`): none unless set, so the root reaches its host's stack.
+    pub fn with_stack_start(self, config: be_wasm_root_api::StartConfig) -> Self {
+        self.shared.core.borrow_mut().stack_start = Some(config);
+        self
+    }
+
     /// Whether the page delivers the paste shortcut as a paste itself, as input, from the
     /// browser's paste event (`host.paste-shortcut`), which a page does, so every page that
     /// runs a root sets it (be-wasm-root-web-testing's does): false unless set.

@@ -412,16 +412,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   next frame. `drive
   paint` asks the root for its paintings and places each where its layer
   shows it.
-  Natively it keeps the platform alone (`host_platform::Platform`: its data
+  It keeps the platform alone (`host_platform::Platform`: its data
   directory and state, the settings it applies itself, the displays, input, the
   lock and power, and under `--desktop` the desktop's OS services, as be-host's own
   UI keeps them, `Platform::start_platform`, the host's frame begun before the
   root's for its clock), so it runs as a login session too, and fills `host.core`
   with its failure and About alone: the root reaches the block stack, its accounts
-  and sessions through the stack's instance. On the page it runs the host's core
-  (`HostCore`, `src/root/own_stack`) too, whose block stack fills the rest of
-  `host.core` and serves the editors of the session's view until the page spawns
-  the instance (plans/host_as_platform_adapter.md, step 6); a
+  and sessions through the stack's instance, on the page as natively (the page
+  offers `host.stack-start` from the apps it staged, `src/root/page.rs`). A
   root that stops closes the window and be-host exits saying why. Every
   host stages be-root, and Android runs it as natively; the web page runs it unless `?root=`
   names another (guides/running/web.md). The host test

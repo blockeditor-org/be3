@@ -21,7 +21,6 @@ use be_wasm_root_host::Root;
 use beui::Clip;
 use std::{cell::RefCell, rc::Rc};
 
-use super::RootCore;
 use crate::host_platform::Platform;
 
 /// What the root was last shown of the platform.
@@ -297,7 +296,7 @@ pub(super) fn show_program_editors(
 /// (`host.open-page`), its commands of the host (`ask-host`) as be-host's own UI sends them
 /// (`UiCommand`), and the settings the host applies itself as the stack the root reaches holds
 /// them (`apply-settings`).
-pub(super) fn serve_host(core: &mut RootCore, root: &mut Root, context: &beui::native::Context) {
+pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
     for (page, sign_in) in root.take_pages() {
         core.open_root_page(&page, sign_in);
     }

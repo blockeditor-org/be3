@@ -6,8 +6,8 @@
 // It starts be-server and Caddy in front of the bundle in a directory of its own, as web-dev.sh
 // does, opens the page in Chromium with `?dev-workspace&root=none&automation`, the host's own UI,
 // signs in as dev@localhost through the portal (web-sign-in.mjs), waits for the workspace (with
-// --root, opened again under the staged root in place of the host's own UI: on no `root` at all
-// for be-root, the page's default, else on `?root=APP`), and calls TEST.mjs's default export
+// --root, under the staged root in place of the host's own UI, whose block stack's instance
+// signs in: on no `root` at all for be-root, the page's default, else on `?root=APP`), and calls TEST.mjs's default export
 // with a `test` object, which is Dev's account (below) with:
 //
 //   await test.account(name)   another account, `name` (its address is name@localhost), signed
@@ -391,14 +391,12 @@ try {
         const invite = execFileSync(server, ["invite-code", "create", "--data-dir", serverData], {
             encoding: "utf8",
         }).trim();
-        await opened.page.goto(`${origin}/?dev-workspace&root=none&automation`);
+        // Under a root the block stack is its instance's, which keeps its own accounts: the page
+        // signs in there, through the root.
+        const signing = root === undefined ? "root=none" : rootQuery;
+        await opened.page.goto(`${origin}/?dev-workspace&${signing ? `${signing}&` : ""}automation`);
         await signIn(opened.page, serverLog, invite, TIMEOUT, { name, email });
         await ready();
-        if (root !== undefined) {
-            // One tab at a time holds the host's files (the `block-files` Web Lock).
-            await opened.page.close();
-            await opened.openPage();
-        }
         return opened;
     };
 

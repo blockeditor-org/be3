@@ -1295,6 +1295,8 @@ fn relay_in_step() {
                 )],
                 on_server: false,
                 connected: false,
+                // What it cannot say might be lost: a close asks.
+                unsaved: true,
                 running: Vec::new(),
             })),
         },

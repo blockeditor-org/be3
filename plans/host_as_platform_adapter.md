@@ -46,13 +46,10 @@ Where it stands:
   be-host's own UI (`src/ui`, `src/compositor`), which stays only for the host tests not yet moved
   and goes with step 16. On the web the page runs be-root unless `?root=none` asks for the own UI.
   Android runs be-root too.
-- Natively the root reaches the block stack through the stack's instance
+- The root reaches the block stack through the stack's instance
   (`crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
-  network, timers, files and type modules (`src/root/window.rs`), and be-host keeps the platform
-  alone (`src/host_platform.rs`). On the page the block stack still runs in be-host under the
-  root until step 6: be-host's `HostCore` serves the root its core and its editors through
-  `be3:root` (`Reach::Host` in be-sdk-root's `stack.rs`, be-host's `src/root/own_stack`;
-  decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
+  network, timers, files and type modules (natively `src/root/window.rs`, on the page
+  `src/root/page.rs`), and be-host keeps the platform alone (`src/host_platform.rs`).
 
 ## What the host keeps, and what moved into the root
 
@@ -98,8 +95,8 @@ What be-host keeps once `src/ui` and `src/compositor` are gone:
   session.
 - Later, OpenXR (step 30).
 
-On the page, until step 6, it also keeps `HostCore`'s block stack and what serves the root from
-it (`src/root/own_stack`); step 31b removes what is left of them.
+Under `?root=none` and `--own-ui` it keeps `HostCore`'s block stack for be-host's own UI; step
+31b removes what is left of it.
 
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the

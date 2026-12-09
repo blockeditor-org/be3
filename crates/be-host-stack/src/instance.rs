@@ -528,6 +528,7 @@ impl Stack {
             on_server,
             unsynced: crate::unsynced(),
             connected: crate::status().connected,
+            unsaved: crate::status().unsaved > 0,
             running: editors.running(),
         }
     }

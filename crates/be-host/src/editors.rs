@@ -179,13 +179,6 @@ impl EditorRegistry {
         be_host_blocks::artifacts::artifact_editor(&self.manifests, source_type, exporter)
     }
 
-    /// For the root's own stack on the page (root/own_stack.rs), which step 6 deletes.
-    #[cfg(target_arch = "wasm32")]
-    /// The apps it was made from.
-    pub(crate) fn manifests(&self) -> &[Arc<AppManifest>] {
-        &self.manifests
-    }
-
     pub(super) fn artifact_session(
         &self,
         source_type: Uuid,
@@ -254,18 +247,6 @@ impl EditorRegistry {
         Some(app::AppPicker::rename(app, editor, block, sheet))
     }
 
-    /// For the root's own stack on the page (root/own_stack.rs), which step 6 deletes.
-    #[cfg(target_arch = "wasm32")]
-    /// The app whose editor `editor` makes a block from its template `template`, and what it
-    /// makes: what a root's creation child opens in that app (`InstanceRole::Creation`).
-    pub(crate) fn creation_app(
-        &self,
-        editor: Uuid,
-        template: &str,
-    ) -> Option<(Arc<AppManifest>, be_host_blocks::creations::CreationTarget)> {
-        self.templates.find(editor, template)
-    }
-
     pub(crate) fn create(
         &self,
         editor: Uuid,
@@ -289,24 +270,6 @@ impl EditorRegistry {
         self.editors
             .iter()
             .find(|registered| registered.id == editor && registered.edits(opened))
-    }
-
-    /// For the root's own stack on the page (root/own_stack.rs), which step 6 deletes.
-    #[cfg(target_arch = "wasm32")]
-    /// The app and editor that `open_with` opens `opened` in, given the editor asked for:
-    /// that one if it edits it, else its type's default. None when no app edits it.
-    pub(crate) fn editor_app(
-        &self,
-        opened: Opened,
-        editor: Option<Uuid>,
-    ) -> Option<(Arc<AppManifest>, Uuid)> {
-        be_host_blocks::apps::choose(
-            self.editors
-                .iter()
-                .map(|registered| (&registered.manifest, registered.id, registered.edits)),
-            opened,
-            editor,
-        )
     }
 
     pub(crate) fn edits(&self, editor: Uuid, opened: Opened) -> bool {

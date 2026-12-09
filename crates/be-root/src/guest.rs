@@ -154,6 +154,9 @@ struct Root {
     /// Whether the host's question of keeping display settings replaced the dialog adding an
     /// account mid sign-in, which reopens once no dialog is open if the sign-in goes on.
     resuming: Rc<Cell<bool>>,
+    /// Whether the stack was signing in an account at the last frame, so a sign-in it begins
+    /// by itself (the dev workspace's on the web, through the browser) shows its dialog once.
+    signing_seen: Rc<Cell<bool>>,
     /// A secret the host answered `make-secret` with (an invitation's link), until the next
     /// frame hands it to the dialog that asked, or drops it, zeroed, if that dialog closed.
     secret: Rc<RefCell<Option<Option<CoreSecret>>>>,
@@ -465,6 +468,7 @@ impl Root {
             pairing_dismissed: Rc::default(),
             wanted: Rc::default(),
             resuming: Rc::default(),
+            signing_seen: Rc::default(),
             secret: Rc::default(),
             secret_shown: Rc::default(),
             window: Rc::new(Cell::new(Window::default())),
@@ -1372,6 +1376,7 @@ impl Root {
                     .find(|id| !dismissed.contains(id)),
             )
         };
+        let began_signing_in = !self.signing_seen.replace(signing_in) && signing_in;
         // The host's question, the discard first, then leaving: each answers what the person
         // just did.
         let host_asks = discarding
@@ -1455,13 +1460,14 @@ impl Root {
             {
                 Some(Asking::Host(asks))
             }
-            _ if !locked && self.dialog.borrow().is_none() && self.resuming.take() => self
-                .core
-                .borrow()
-                .stack
-                .signing_in
-                .is_some()
-                .then_some(Asking::AddAccount { resumed: true }),
+            // A sign-in resumed, or one the stack began by itself, shows its dialog: once, as it
+            // begins, so one dismissed (which cancels it) does not show again meanwhile.
+            _ if !locked
+                && self.dialog.borrow().is_none()
+                && (self.resuming.take() || began_signing_in) =>
+            {
+                signing_in.then_some(Asking::AddAccount { resumed: true })
+            }
             _ if !locked && self.dialog.borrow().is_none() => wanted,
             _ => None,
         };

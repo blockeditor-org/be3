@@ -574,7 +574,7 @@ impl Platform {
     }
 
     /// Writes `writes` to the display settings: under a root, at its shell's next frame, to the
-    /// stack the root reaches (`drain_display_writes`); else to the host's own stack, applying
+    /// stack the root reaches (`drain_display_writes`); else to the host's own UI's stack, applying
     /// them at once.
     pub(crate) fn write_display(&mut self, writes: DisplayWrites) {
         match self.under_root {
@@ -587,7 +587,7 @@ impl Platform {
     }
 
     /// Applies the writes to the display settings queued under a root (`write_display`) at
-    /// once, as the host's own stack takes them, and sends them on to `instance` too while the
+    /// once, as be-host's own UI would, and sends them on to `instance` too while the
     /// root reaches the stack's instance, which holds them in the account's layers and has the
     /// host apply what it holds (`apply-settings`): a layer with no block keeps them on the
     /// device alone.
@@ -654,9 +654,8 @@ impl Platform {
     }
 }
 
-/// What the host does with the platform alone, natively under a root (`RootCore`): the root
-/// reaches the block stack through the stack's instance.
-#[cfg(not(target_arch = "wasm32"))]
+/// What the host does with the platform alone, under a root (`root::RootShell`): the root
+/// reaches the block stack through the stack's instance, natively and on the page.
 impl Platform {
     /// A frame of the platform alone, under a root: what `HostCore::run_frame` does of it.
     pub(crate) fn frame(&mut self) {
@@ -691,7 +690,16 @@ impl Platform {
         use be_wasm_root_api::HostCommand;
         match command {
             HostCommand::CycleTheme => self.cycle_theme(),
+            #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Restart => self.restart(),
+            // The page starts again by loading again.
+            #[cfg(target_arch = "wasm32")]
+            HostCommand::Restart => {
+                if let Some(window) = web_sys::window() {
+                    let _ = window.location().reload();
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             HostCommand::DeleteClientDatabase => {
                 let failed = self.delete_host_state();
                 self.restart();
@@ -699,7 +707,18 @@ impl Platform {
                     self.error = Some(failed);
                 }
             }
+            // The host's worker keeps the host state on the web, which only be-host's own UI
+            // reaches (`?root=none`).
+            #[cfg(target_arch = "wasm32")]
+            HostCommand::DeleteClientDatabase => be_host_base::notices::refuse(
+                "Under a root the page cannot delete this device's host state yet: open the \
+                 page with ?root=none and delete it there."
+                    .to_owned(),
+            ),
+            #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Exit => std::process::exit(1),
+            #[cfg(target_arch = "wasm32")]
+            HostCommand::Exit => context.close_window(),
             HostCommand::Close => {
                 // The root asked the person about the changes not saved yet: closing asks the
                 // login session's power still, but not again about them.
@@ -718,6 +737,7 @@ impl Platform {
 
     /// Starts again on what is kept in its data directory, past the failure it showed: the
     /// session's services (the login session, the lock, the desktop's) carry on.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn restart(&mut self) {
         let mut fresh = match Self::open(self.data_dir.clone()) {
             Ok(fresh) => fresh,
@@ -745,6 +765,7 @@ impl Platform {
 
     /// Deletes the host state, answering why it could not: the block stack's database is its
     /// own (be-host's own UI's accounts, or the stack's instance's).
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn delete_host_state(&mut self) -> Option<String> {
         let _ = std::mem::replace(&mut self.host_state, HostStateStore::placeholder());
         let path = self.data_dir.join(host_state::HOST_STATE_FILE);

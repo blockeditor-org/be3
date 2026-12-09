@@ -389,13 +389,13 @@ Left from plans/a_deterministic_test_host.md's server in process (be-server's `l
 ## 69. The root's editors, served from be-host-blocks
 
 Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
-`artifacts`, `child_status`; be-host's `editors.rs`, `root/own_stack/serving.rs`):
+`artifacts`, `child_status`; be-host's `editors.rs`):
 - `dialogs::exporting` moves on to the next app when a type's first editor lacks the exporter,
   where `artifacts::artifact_editor` fails. Done when: one rule for both.
 - be-host's artifact error says "these blocks are not exported as …" without the type's display
   name (`artifacts.rs`). Done when: it names the type again.
 - `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
-  be-host-blocks. Done when: callers call be-host-blocks, or they go with `own_stack` (step 6).
+  be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
 - `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
   one into the other. Done when: one type.
 - be-host's creation commit keeps the first `CommitChild` of a batch rather than the last. Done
@@ -406,9 +406,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
 - `creations::Templates::of` leaks each template's id and name (`Box::leak`) every time the apps
   staged change, since `InstanceRole::Creation` names its template by `&'static str`. Have the
   role take an `Arc<str>` and drop the leak.
-- be-host's `root/own_stack/serving.rs` `shown_editor` and the instance's `stack_editors.rs`
-  `opening` choose the same editors; be-host's goes with `own_stack`
-  (plans/host_as_platform_adapter.md, step 6).
 - `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
   trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
   it, or it settles once per root frame.

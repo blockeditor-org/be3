@@ -41,11 +41,10 @@
 //! panels, be-host measures its memory and hands the root its performance and memory rows
 //! (`host.statistics`) as they change.
 //!
-//! Natively it keeps the platform alone (`host_platform::Platform`, `RootCore`): its data
-//! directory and the lock that keeps a second be-host off it, stepped every frame before the
-//! root's; the root reaches the block stack, its accounts and sessions through the stack's
-//! instance it spawns. On the page it runs the host's core (`HostCore`) too, whose block stack
-//! the root reaches there (`own_stack`). It keeps of the platform what be-host's own UI does
+//! It keeps the platform alone (`host_platform::Platform`): natively its data directory and the
+//! lock that keeps a second be-host off it, stepped every frame before the root's; the root
+//! reaches the block stack, its accounts and sessions through the stack's instance it spawns,
+//! natively and on the page. It keeps of the platform what be-host's own UI does
 //! (`platform`): the input devices and displays,
 //! the login session (`BEUI_PLATFORM=drm`), and under it or `--desktop` the screen lock with its
 //! password check and power actions, which the root shows (`host.lock`); the displays' keep
@@ -64,8 +63,6 @@
 //! native-only parts, the desktop, program windows and the login session, are left out.
 
 mod file_dialogs;
-#[cfg(target_arch = "wasm32")]
-mod own_stack;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod painting;
@@ -122,7 +119,7 @@ pub(crate) fn headless(
 #[cfg(target_os = "android")]
 pub(crate) fn run_background(
     app: String,
-    mut core: RootCore,
+    mut core: Platform,
     asks: Vec<be_wasm_root_api::PushAskKind>,
 ) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
     use beui::native::Program;
@@ -162,13 +159,7 @@ const FRAME: Duration = Duration::from_millis(16);
 #[cfg(target_os = "android")]
 const BACKGROUND_PATIENCE: Duration = Duration::from_secs(30);
 
-/// What be-host keeps under a root: natively the platform alone, the root reaching the block
-/// stack through the stack's instance; on the page its own block stack too, which the root
-/// reaches there (`own_stack`).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) type RootCore = crate::host_platform::Platform;
-#[cfg(target_arch = "wasm32")]
-pub(crate) type RootCore = crate::HostCore;
+use crate::host_platform::Platform;
 
 /// The id what the root shows has in the accessibility tree, `#root` to drive.
 pub(crate) const SHOWN: &str = "root";
@@ -250,18 +241,14 @@ pub(crate) fn staged(app: &str) -> bool {
 /// opens `dev_workspace`.
 pub(crate) async fn run(
     app: String,
-    mut core: RootCore,
-    #[cfg(not(target_arch = "wasm32"))] dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    mut core: Platform,
+    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     core.under_root = true;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
-    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        shell.dev_workspace = dev_workspace;
-    }
+    shell.dev_workspace = dev_workspace;
     beui_host_window::run_program(options, shell).await?;
     match stopped.take() {
         Some(why) => Err(why.into()),
@@ -283,7 +270,7 @@ pub struct RootShell {
     push: PushRelay,
     /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
     /// own block stack, which it steps each frame and the root shows.
-    core: RootCore,
+    core: Platform,
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
@@ -364,9 +351,6 @@ pub struct RootShell {
     pasted: Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
     /// The memory rows the root was last handed while it watches the host's statistics.
     memory: Option<MemoryRows>,
-    /// What be-host serves the root from its own block stack on the page.
-    #[cfg(target_arch = "wasm32")]
-    own_stack: own_stack::OwnStack,
     /// The root's accessibility tree, grafted under the window's as an app's screen is, in a
     /// document of beui's the host reserves for it: what drive's `tree`, `find` and presses
     /// by name read under a root, and a screen reader hears.
@@ -386,8 +370,8 @@ pub struct RootShell {
     /// and `offline` wait on (`stack-state.in-step`): its stack's instance's, or none while it
     /// reaches be-host's own, which be-host reads itself. None until it first answers.
     in_step: Option<be_wasm_root_api::StackInStep>,
-    /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`, the
+    /// page's `?dev-workspace`).
     pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
 }
 
@@ -481,7 +465,7 @@ struct Requests {
 }
 
 impl RootShell {
-    pub(crate) fn new(app: String, core: RootCore, stopped: Rc<RefCell<Option<String>>>) -> Self {
+    pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
         // The root draws the one command palette over every app, as be-host's own UI does, so
         // the editors it opens draw none of their own (`open-block.host-palette`).
         be_host_runtime::draw_palette(true);
@@ -526,8 +510,6 @@ impl RootShell {
             program_editors: Default::default(),
             pasted: Rc::default(),
             memory: None,
-            #[cfg(target_arch = "wasm32")]
-            own_stack: Default::default(),
             tree: be_sdk_app_host::accessibility::Graft::new(
                 beui::native::accessibility::next_document_id(),
             ),
@@ -536,7 +518,6 @@ impl RootShell {
             active: false,
             hurried: false,
             in_step: None,
-            #[cfg(not(target_arch = "wasm32"))]
             dev_workspace: None,
         }
     }
@@ -546,8 +527,6 @@ impl RootShell {
     /// platform's own reach an app through its grant, never through here
     /// (decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
     fn relay_published(&mut self) {
-        #[cfg(target_arch = "wasm32")]
-        self.own_stack.relay_published();
         // The instance the root's session's editor runs in alone holds the shell's watches and
         // calls (`platform_grant::set_shell`), by the root that named it: once that root is gone
         // or replaced, no instance does.
@@ -687,14 +666,12 @@ impl RootShell {
     /// Lets go of what the host kept for the root it ran (`root`, which is gone): what it asked
     /// of the window and the shell it named.
     fn let_go_of_root(&mut self) {
-        // What the host wrote of its settings for the root goes to its own stack.
+        // What the host wrote of its settings for the root it applies itself.
         self.core.drain_display_writes(None);
         // No instance of the stopped root holds the shell any more.
         be_host_blocks::platform_grant::clear_shell();
         self.shell_named_by = None;
         self.session_shows = false;
-        #[cfg(target_arch = "wasm32")]
-        self.own_stack.stopped();
         self.push.stopped();
         self.next = None;
         self.owes.clear();
@@ -815,7 +792,7 @@ impl RootShell {
         }
         let utc_offset = self.utc_offset();
         let Some(root) = &mut self.root else {
-            // No root to send the host's writes to its settings through: its own stack takes them.
+            // No root to send the host's writes to its settings through: the host applies them.
             self.core.drain_display_writes(None);
             return;
         };
@@ -1082,12 +1059,9 @@ impl RootShell {
         // What the root asked of the host itself in this frame, done at once, before it is shown
         // the host as it now stands: a restart's failure gone, the theme a cycle chose.
         serve_host(&mut self.core, root, context);
-        // What the root asked of the block stack: natively the stack's instance serves it all,
-        // and the host shows only its own part of the view.
-        #[cfg(not(target_arch = "wasm32"))]
+        // What the root asked of the block stack the stack's instance serves it all, and the
+        // host shows only its own part of the view.
         root.show_core(host_view(&self.core));
-        #[cfg(target_arch = "wasm32")]
-        self.own_stack.serve(&mut self.core, root);
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time);
         thumbnails::serve_thumbnails(root);
@@ -1175,10 +1149,8 @@ struct RootWindow {
     layers: Vec<u8>,
 }
 
-/// What drive reads of the block stack the root reaches, which natively is the stack's
-/// instance it spawned: what the root said of it last (`stack-state.in-step`), and nothing
-/// until it first says.
-#[cfg(not(target_arch = "wasm32"))]
+/// What drive reads of the block stack the root reaches, the stack's instance it spawned: what
+/// the root said of it last (`stack-state.in-step`), and nothing until it first says.
 impl RootShell {
     /// What the stack's instance the root reaches says, while it reaches one.
     fn reached_instance(&self) -> Option<&be_wasm_root_api::InStep> {
@@ -1225,22 +1197,24 @@ impl RootShell {
     }
 
     /// The soonest sleep of the instances the root granted timers, which a stopped clock
-    /// reaches only as it is moved there.
+    /// reaches only as it is moved there. On the web each guest's worker keeps its own timers.
     fn stack_due(&self) -> Option<Instant> {
-        self.root
+        #[cfg(not(target_arch = "wasm32"))]
+        return self
+            .root
             .as_ref()
-            .and_then(|root| root.pending_sleeps().first().copied())
+            .and_then(|root| root.pending_sleeps().first().copied());
+        #[cfg(target_arch = "wasm32")]
+        None
     }
 
-    /// Closing always asks the root, which counts what is unsaved in the stack it reaches
-    /// (`ask_close`).
-    fn unsaved_here() -> bool {
-        true
+    /// Whether the stack's instance the root reaches has changes not saved yet, as it last said
+    /// (`InStep::unsaved`): what a close asks the root about, and what the page answers a tab's
+    /// close with, which cannot wait on the root.
+    fn unsaved_here(&self) -> bool {
+        self.reached_instance()
+            .is_some_and(|instance| instance.unsaved)
     }
-
-    /// The root tells the stack's instance what happened to the app (`tell_lifecycle`), which
-    /// be-host runs no stack beside.
-    fn stack_lifecycle(_change: be_wasm_root_api::Lifecycle) {}
 }
 
 impl RootShell {
@@ -1312,8 +1286,7 @@ impl beui::native::Program for RootShell {
         let waker = setup.waker.clone();
         be_host_base::host::install_waker(move || waker.wake());
         be_host_base::host::install_clock(beui::reactive::now);
-        // The host's own apps draw on the window's device too: on the page its blocks' host
-        // components and exporters, which natively the stack's instance runs.
+        // The host's own apps draw on the window's device too.
         be_host_runtime::install(setup, be_host_audio::open);
         if self.core.desktop {
             Host::start(setup);
@@ -1325,6 +1298,7 @@ impl beui::native::Program for RootShell {
         if let Err(why) = self.surfaces.load(
             &self.app,
             self.core.data_dir.join(GRANTED_FILES),
+            self.dev_workspace.clone(),
             setup.waker.clone(),
         ) {
             self.stopped(&format!("it did not start: {why}"));
@@ -1369,10 +1343,9 @@ impl beui::native::Program for RootShell {
         }
         let was_hurried = std::mem::replace(&mut self.hurried, context.drive().hurried());
         if self.hurried {
-            Self::stack_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
-            // The host's own stack seals in every hurried frame; the root, and through it the
-            // stack's instance, is told once as a hurried stretch begins, since telling it each
-            // frame would leave it something to hear every frame, so it never settles.
+            // The root, and through it the stack's instance, is told once as a hurried stretch
+            // begins, since telling it each frame would leave it something to hear every frame,
+            // so it never settles.
             if !was_hurried {
                 self.tell_lifecycle(be_wasm_root_api::Lifecycle::Hurried);
             }
@@ -1578,9 +1551,7 @@ impl beui::native::Program for RootShell {
         Some(self.stack_connected())
     }
 
-    /// The soonest of the host's own stack's type modules' timers and, while the root reaches
-    /// the stack's instance, of the sleeps of the instances it granted timers, which a stopped
-    /// clock reaches only as it is moved there.
+    /// The soonest sleep of the instances the root granted timers (`stack_due`).
     fn in_step_due(&self) -> Option<Instant> {
         self.stack_due()
     }
@@ -1588,18 +1559,19 @@ impl beui::native::Program for RootShell {
     /// The root asks the person about the changes not saved yet to the stack it reaches, and
     /// closes the host once they answer (`host.close-asked`, `host-command.close`); with no root
     /// running, the host closes as its own UI would. The login session's power is asked first
-    /// on every close, whose log out closes the session's programs. Where the host knows the
-    /// stack the root reaches, its own (and on the web, whose tab close must answer at once),
-    /// it closes at once when nothing is unsaved.
+    /// on every close, whose log out closes the session's programs. It closes at once when the
+    /// stack's instance last said nothing is unsaved (`unsaved_here`), which is how the web, whose
+    /// tab close must answer at once, answers.
     fn close_requested(&mut self) -> bool {
         if self.root.is_none() {
             return self.core.close_requested();
         }
         let discard_answered = std::mem::take(&mut self.core.discard_answered);
+        let unsaved = self.unsaved_here();
         match crate::closing::close_answer(
             || self.core.power_allows_close(),
             discard_answered,
-            Self::unsaved_here,
+            || unsaved,
         ) {
             crate::closing::CloseAnswer::Wait => false,
             crate::closing::CloseAnswer::Close => true,
@@ -1614,21 +1586,15 @@ impl beui::native::Program for RootShell {
         }
     }
 
-    /// The host's own stack hears it, and the root, which tells the stack's instance it reaches.
+    /// The root hears it, which tells the stack's instance it reaches.
     fn lifecycle(&mut self, change: beui::native::Lifecycle) {
         use be_wasm_root_api::Lifecycle;
-        match change {
-            beui::native::Lifecycle::Background => {
-                Self::stack_lifecycle(Lifecycle::Background);
-                self.tell_lifecycle(Lifecycle::Background);
-            }
+        self.tell_lifecycle(match change {
+            beui::native::Lifecycle::Background => Lifecycle::Background,
             beui::native::Lifecycle::Foreground
             | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => {
-                Self::stack_lifecycle(Lifecycle::Foreground);
-                self.tell_lifecycle(Lifecycle::Foreground);
-            }
-        }
+            | beui::native::Lifecycle::NetworkChanged => Lifecycle::Foreground,
+        });
     }
 
     /// drive asks what the window shows: the root is asked what its own surfaces painted with

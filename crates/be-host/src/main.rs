@@ -320,8 +320,6 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         host_files::open(PathBuf::from(WEB_DATA_DIR), report)
             .await
             .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
-    let mut core = HostCore::new(host_state, accounts, workspaces, Some(jobs), Some(failures))
-        .map_err(|error| error.to_string())?;
     if let Some(status) = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.get_element_by_id("status"))
@@ -335,9 +333,32 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         .ok_or("no browser window is available")?;
     let address = location.href().map_err(thrown)?;
     let page = web_sys::Url::new(&address).map_err(thrown)?;
-    if page.search_params().has("dev-workspace") {
-        core.open_dev_workspace(Some(location.origin().map_err(thrown)?), None);
+    let dev_workspace = page.search_params().has("dev-workspace");
+    // A root in place of the host's own UI: `?root=APP` names one, as `--root` natively, and
+    // without it be-root runs, if the bundle stages it; `?root=none` shows the host's own UI.
+    let root = match page.search_params().get("root") {
+        Some(none) if none == "none" => None,
+        Some(app) => Some(app),
+        None => root::staged(root::BE_ROOT).then(|| root::BE_ROOT.to_owned()),
+    };
+    // Under a root be-host keeps the platform alone, as natively: the root reaches the block
+    // stack through the stack's instance it spawns, which opens the dev workspace on the page's
+    // own server, signing in through the browser.
+    if let Some(app) = root {
+        let mut platform = host_platform::Platform::new(host_state);
+        platform.data_dir = PathBuf::from(WEB_DATA_DIR);
+        be_host_base::push_device::publish();
+        let dev_workspace = match dev_workspace {
+            true => Some(be_wasm_root_api::DevWorkspace {
+                server: Some(location.origin().map_err(thrown)?),
+                token: None,
+            }),
+            false => None,
+        };
+        return root::run(app, platform, dev_workspace, options).await;
     }
+    let mut core = HostCore::new(host_state, accounts, workspaces, Some(jobs), Some(failures))
+        .map_err(|error| error.to_string())?;
     let hash = location.hash().map_err(thrown)?;
     if hash.starts_with("#invite/") {
         core.stack.open_invite(&address);
@@ -353,15 +374,8 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         page.set_hash("");
         location.replace(&page.href()).map_err(thrown)?;
     }
-    // A root in place of the host's own UI: `?root=APP` names one, as `--root` natively, and
-    // without it be-root runs, if the bundle stages it; `?root=none` shows the host's own UI.
-    let root = match page.search_params().get("root") {
-        Some(none) if none == "none" => None,
-        Some(app) => Some(app),
-        None => root::staged(root::BE_ROOT).then(|| root::BE_ROOT.to_owned()),
-    };
-    if let Some(app) = root {
-        return root::run(app, core, options).await;
+    if dev_workspace {
+        core.open_dev_workspace(Some(location.origin().map_err(thrown)?), None);
     }
     beui_host_window::run_program(options, Shell::new(core)).await
 }
@@ -650,18 +664,6 @@ struct HostCore {
     #[cfg(target_arch = "wasm32")]
     host_files: Option<host_files::Jobs>,
 
-    /// Whether the organization's blocks are open under a root but the stack does not list the
-    /// session's block yet: the host is busy until it does, so the root shows it.
-    root_session_pending: bool,
-    /// The blocks the root's editors asked to open (`open-block`), by the app and instance that
-    /// asked, until the root's host routes them (root.rs, `open_blocks`).
-    root_opens: Vec<(String, be_sdk_api::EditorInstanceId, BlockOpen)>,
-    /// The blocks whose editors the root's editors asked to close (`close-editor`), by the app
-    /// and instance that asked, until the root's host tells the root (`host.editor-asks`).
-    root_closes: Vec<(String, be_sdk_api::EditorInstanceId, Uuid)>,
-    /// The dialogs editors asked the shell for under a root (a share, an export), by the block
-    /// each is for, until the root's host asks the shell it embeds.
-    root_dialogs: Vec<(Uuid, ShellDialog)>,
     /// A local account was just made: its stack's start says so if the browser will not keep
     /// its storage.
     tell_unkept_storage: bool,
@@ -961,10 +963,6 @@ impl HostCore {
             host_files_failed: None,
             #[cfg(target_arch = "wasm32")]
             host_files: None,
-            root_session_pending: false,
-            root_opens: Vec::new(),
-            root_closes: Vec::new(),
-            root_dialogs: Vec::new(),
             tell_unkept_storage: false,
             warmed: false,
             apps_in_use: Vec::new(),
@@ -1325,12 +1323,6 @@ impl HostCore {
     }
 
     fn show_dialog(&mut self, from: Option<Uuid>, id: Uuid, dialog: ShellDialog) {
-        // Under a root the shell is the session's editor the root embeds, which the root's host
-        // asks (`serving::serve_editors`).
-        if self.under_root {
-            self.root_dialogs.push((id, dialog));
-            return;
-        }
         match self.handler_for(from, ShellRequest::Dialog) {
             Some(handler) => {
                 self.with_editor(handler, |handler| handler.show_dialog(id, dialog));
@@ -1476,8 +1468,7 @@ impl HostCore {
     }
 
     /// Takes in the artifacts editors watch, as they reported them, which `poll_artifacts`
-    /// keeps the states of; under a root, the only instance events the host acts on itself, the
-    /// rest dropped. Answers the rest.
+    /// keeps the states of. Answers the rest.
     fn hear_artifact_watches(&mut self) -> Vec<be_host_runtime::Heard> {
         let mut rest = Vec::new();
         let mut watches = Vec::new();
@@ -1894,38 +1885,6 @@ impl HostCore {
         use be_host_runtime::InstanceEvent::{
             ArtifactWatch, ChildClosed, ChildCommitted, ChildDismissed, Focused,
         };
-        // Under a root the compositor that takes editors' actions does not run: the root's
-        // host routes the blocks its editors open itself.
-        if self.under_root
-            && let be_host_runtime::InstanceEvent::Action(EditorAction::OpenBlock(open)) =
-                &heard.event
-        {
-            self.root_opens
-                .push((heard.app_id.clone(), heard.instance, open.clone()));
-            return;
-        }
-        // Closing an editor, the root's to do: the session's closing itself closes the host as
-        // the root's Close does, and another's the root lets go of the place of.
-        if self.under_root
-            && let be_host_runtime::InstanceEvent::Action(EditorAction::Command {
-                id,
-                command: BlockCommand::CloseEditor,
-            }) = &heard.event
-        {
-            self.root_closes
-                .push((heard.app_id.clone(), heard.instance, *id));
-            return;
-        }
-        // The rest of what they ask (placing a block a picker made, moving, deleting, undoing,
-        // leaving, which the root asks about in its own dialog) the host does as it does
-        // be-host's own editors', for no editor of its own: what only be-host's shell shows
-        // (a share or export dialog, history) waits on a shell the root has none of.
-        if self.under_root
-            && let be_host_runtime::InstanceEvent::Action(action) = &heard.event
-        {
-            self.handle_editor_action(None, action.clone());
-            return;
-        }
         if matches!(
             heard.event,
             Focused(_) | ArtifactWatch(_) | ChildCommitted(_) | ChildDismissed(_) | ChildClosed(_)
@@ -1944,19 +1903,10 @@ impl HostCore {
 
     /// The block stack's part of the host's frame.
     fn run_stack_frame(&mut self) {
-        // A root shows the session's block only while the organization's blocks are open: a
-        // frame that returns before they are (signed out, no organization, locked, choosing a
-        // session) leaves it none.
-        {
-            self.stack.showing = None;
-            self.root_session_pending = false;
-        }
         self.stack.keep_clean_mark(be_host_core::stack_settled());
         self.watch_shell();
         self.deliver_letters();
-        if !self.under_root {
-            self.warm_apps();
-        }
+        self.warm_apps();
         if !self.stack.signed_in {
             be_host_stack::stop();
             return;
@@ -2009,17 +1959,7 @@ impl HostCore {
             changes.graph,
         );
         self.transfer(|transfers, host| transfers.step(host));
-        match self.under_root {
-            // Once the stack lists it: before, the root could not open it.
-            true => {
-                self.hear_artifact_watches();
-                self.stack.showing = self
-                    .ensure_session()
-                    .filter(|session| be_host_stack::node(*session).is_some());
-                self.root_session_pending = self.stack.showing.is_none();
-            }
-            _ => self.show_shell(),
-        }
+        self.show_shell();
         self.poll_artifacts();
         self.record_apps_in_use();
     }

@@ -3,17 +3,13 @@ use super::*;
 /// Under a root the host's writes to the settings it applies itself (cycling its theme) wait for
 /// the root's shell's next frame, which applies them and sends them to the stack the root
 /// reaches: through the root while it reaches the stack's instance, which holds them in the
-/// account's layers; otherwise to the host's own stack.
+/// account's layers; otherwise the host applies them alone.
 #[test]
 fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance() {
     let state = HostStateStore::open(":memory:").expect("the host state opens");
-    let mut core = HostCore::with_state(
-        host_platform::Platform::new(state),
-        AccountStore::open(":memory:").expect("the accounts open"),
-    )
-    .expect("the app starts");
+    let mut core = host_platform::Platform::new(state);
     core.under_root = true;
-    let theme = |core: &HostCore| {
+    let theme = |core: &host_platform::Platform| {
         core.display
             .applied()
             .and_then(|settings| DisplaySettings::theme_setting().get(settings))
@@ -47,7 +43,7 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
     assert_eq!(
         theme(&core),
         Some(beui::ThemeKind::Dark),
-        "reaching its own stack, the host applies it as the root's frame takes it"
+        "reaching no instance, the host applies it as the root's frame takes it"
     );
     assert!(core.display_writes.is_empty());
 }

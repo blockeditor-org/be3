@@ -97,6 +97,25 @@ impl DrawsCanvases for Drawer<'_> {
     }
 }
 
+/// What the block stack's instance the root spawns starts with (`host.stack-start`), as natively
+/// (`RootShell::stack_start`): the apps the page staged, the build, the time zone and the dev
+/// workspace (`?dev-workspace`).
+async fn stack_start(
+    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+) -> be_wasm_root_api::StartConfig {
+    let (build, apps) = be_host_stack::types::staged_for_instance().await;
+    let class = crate::device_class();
+    be_wasm_root_api::StartConfig {
+        dev_workspace,
+        device: be_host_stack::device_class::to_stack(class),
+        desktop: false,
+        device_name: be_host_core::root_settings::device_name(class).to_owned(),
+        apps,
+        build,
+        utc_offset: be_host_base::platform::utc_offset(),
+    }
+}
+
 /// The page's canvases for the root's frames, and the root as it loads and answers.
 pub(super) struct Surfaces {
     /// What the host's canvas draws of the root's last frame: nothing, since its canvases show
@@ -164,6 +183,7 @@ impl Surfaces {
         &mut self,
         app: &str,
         granted: std::path::PathBuf,
+        dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
         waker: beui::native::Waker,
     ) -> Result<(), String> {
         let manifest = be_host_runtime::root_manifest(app)?;
@@ -172,6 +192,7 @@ impl Surfaces {
         let rung = Rc::clone(&self.rung);
         self.loading.set(true);
         wasm_bindgen_futures::spawn_local(async move {
+            let stack_start = stack_start(dev_workspace).await;
             let root = Root::load(&url, Box::new(be_host_runtime::staged_app))
                 .await
                 // A page delivers Ctrl+V as a paste, from the browser's paste event.
@@ -183,6 +204,7 @@ impl Surfaces {
                             files: Some(granted),
                             type_modules: Some(be_host_runtime::staged_type_modules()),
                         })
+                        .with_stack_start(stack_start)
                 });
             if let Ok(root) = &root {
                 let waker = waker.clone();

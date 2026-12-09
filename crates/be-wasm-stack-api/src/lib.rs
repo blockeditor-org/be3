@@ -61,6 +61,10 @@ pub mod types {
         pub unsynced: Vec<String>,
         /// Whether it is connected to its server.
         pub connected: bool,
+        /// Whether some change is not saved to this device yet, as `saving` says: a
+        /// close asks the person first, which a host that must answer at once (a
+        /// browser tab's) answers from this.
+        pub unsaved: bool,
         /// Each editor it opened, as drive's `running` lists it (be-host-blocks'
         /// `child_status::running`).
         pub running: Vec<String>,
