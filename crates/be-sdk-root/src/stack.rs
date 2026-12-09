@@ -22,9 +22,9 @@ use be_wasm_sandbox_api::{
 };
 use be_wasm_stack_api::{
     BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeldLayers, InStep,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind,
-    SettingsWrite, Shown, ShownChild, ShownNotices, StartConfig, ViewSize,
-    services::embed::Call as services_call, stack::embed as stack,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
+    ShownChild, ShownNotices, StartConfig, ViewSize, services::embed::Call as services_call,
+    stack::embed as stack,
 };
 
 /// What the instance calls of its root (`be3:stack`'s `services`).

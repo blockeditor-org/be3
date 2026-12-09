@@ -29,7 +29,10 @@ fn painted(
 fn be_hosts_root_path_moves_its_clock_only_by_drives_pause_alike_one_at_a_time_and_in_parallel() {
     let expected = painted(Run::OneAtATime);
     assert!(expected.0 == expected.1, "settling again moves no clock");
-    assert!(expected.1 != expected.2, "the pause reaches the root's timer");
+    assert!(
+        expected.1 != expected.2,
+        "the pause reaches the root's timer"
+    );
     let parallel = painted(Run::Parallel);
     assert!(
         parallel.0 == expected.0 && parallel.2 == expected.2,

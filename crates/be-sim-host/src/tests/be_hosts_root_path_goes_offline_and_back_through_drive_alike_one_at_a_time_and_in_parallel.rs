@@ -34,5 +34,9 @@ fn reconnected(run: Run) -> String {
 #[test]
 fn be_hosts_root_path_goes_offline_and_back_through_drive_alike_one_at_a_time_and_in_parallel() {
     let expected = reconnected(Run::OneAtATime);
-    assert_eq!(reconnected(Run::Parallel), expected, "in parallel, the same tree");
+    assert_eq!(
+        reconnected(Run::Parallel),
+        expected,
+        "in parallel, the same tree"
+    );
 }

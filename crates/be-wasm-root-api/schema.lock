@@ -234,14 +234,6 @@ struct HostSavingArgs
 struct HostSetShellArgs
   1 instance
 
-struct HostSettingsBlocks
-  1 generation
-  2 display
-  3 input
-
-struct HostSettingsBlocksArgs
-  1 seen
-
 struct HostSettingsWritesArgs
 
 struct HostShowChildrenArgs
@@ -451,7 +443,7 @@ interface host
   39 retired forget_thumbnail
   40 open_page
   41 dismiss_notice
-  42 settings_blocks
+  42 retired settings_blocks
   43 apply_settings
   44 settings_writes
   45 program_editors

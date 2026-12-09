@@ -15,9 +15,8 @@ use be_wasm_stack_api::{
     BlockCatalog, Closing, CoreCommand, CoreSecret, CoreView, EditorApp, HeadlessEditor,
     HeadlessEditors, HeldLayers, HostedBlock, InStep, Lifecycle, Notice, OpenableBlock,
     OpenedEditor, PushEndpoint, PushService, RelayedFrames, SavingState, SecretCommand,
-    SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
-    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
-    stack::exports as stack,
+    SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices, ShownNotification, StartConfig,
+    StoredThumbnail, ThumbnailRead, ViewSize, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;

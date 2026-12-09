@@ -1818,8 +1818,8 @@ pub use types::{
     PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow,
     PushEndpoint, PushService, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange,
     SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside,
-    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea,
-    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification,
-    ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
-    UnsentEdit, ViewSize, WindowIcon, WindowMenuAsk, WindowState,
+    SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview,
+    ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    ViewSize, WindowIcon, WindowMenuAsk, WindowState,
 };
