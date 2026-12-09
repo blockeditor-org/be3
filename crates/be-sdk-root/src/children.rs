@@ -1360,6 +1360,10 @@ impl Children {
             live,
         };
         let block = above.last().map(|block| Uuid::from_bytes(*block));
+        // A creation a placer committed reaches its child's editor before this settle closes
+        // that editor, as the placer let go of the child it committed: its host applies the
+        // commit (a dialog's accepted settings) only while the editor is open.
+        self.take_commits(parent);
         self.settle_in(parent, None, above, block, &mut settling, Vec::new(), true);
         // Each editor is asked for its screens once every level was followed. Its own children
         // were followed against the screens it was asked for before: one that changed them lays
@@ -1985,21 +1989,7 @@ impl Children {
     /// placer, as Escape there does. The root draws no details of its own: an editor that asks
     /// with no placer hears nothing.
     fn hear_told(&mut self, parent: &Embedded, docks: &mut Docks) {
-        // The apps no place visited (one being opened, or whose child went) are heard too: what
-        // they told is taken, so none owes the root a frame for it.
-        let mut apps = self.every_app(parent);
-        let pooled: Vec<Embedded> = POOL.with_borrow(|pool| {
-            pool.apps
-                .values()
-                .map(|pooled| pooled.app.clone())
-                .collect()
-        });
-        for app in pooled {
-            if !apps.iter().any(|held| held.instance() == app.instance()) {
-                apps.push(app);
-            }
-        }
-        for app in apps {
+        for app in self.telling_apps(parent) {
             for (editor, message) in app.take_told() {
                 match message {
                     ShellMessage::Menu(MenuSet { view, items }) => {
@@ -2022,11 +2012,40 @@ impl Children {
                         self.pick_child_menu(editor, &choice);
                     }
                     ShellMessage::LeaveFrame => self.leave_frame(editor),
+                    // One heard since this settle began goes at its end.
                     ShellMessage::CommitChild(creation) => self.commits.push((editor, creation)),
                     ShellMessage::DismissChild(child) => self.dismiss_child(editor, child),
                     _ => {}
                 }
             }
+        }
+        self.relay_commits();
+    }
+
+    /// Every app whose editors may have told the shell something: `parent`, those shown, and
+    /// those no place visited (one being opened, or whose child went), so none owes the root a
+    /// frame for what it told.
+    fn telling_apps(&self, parent: &Embedded) -> Vec<Embedded> {
+        let mut apps = self.every_app(parent);
+        let pooled: Vec<Embedded> = POOL.with_borrow(|pool| {
+            pool.apps
+                .values()
+                .map(|pooled| pooled.app.clone())
+                .collect()
+        });
+        for app in pooled {
+            if !apps.iter().any(|held| held.instance() == app.instance()) {
+                apps.push(app);
+            }
+        }
+        apps
+    }
+
+    /// Takes the creations placers committed (`commit-child`) and hands each to its child's
+    /// editor (`relay_commits`).
+    fn take_commits(&mut self, parent: &Embedded) {
+        for app in self.telling_apps(parent) {
+            self.commits.extend(app.take_commits());
         }
         self.relay_commits();
     }

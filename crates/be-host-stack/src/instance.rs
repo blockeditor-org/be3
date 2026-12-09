@@ -532,7 +532,7 @@ impl Stack {
             && self.0.notices.count(notices_now());
         let held = self.hold();
         let asked = self.ask_editors();
-        let relayed = self.relay();
+        let relayed = self.relay(executor);
         let headless = self.0.headless.count(HeadlessEditors {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
@@ -609,12 +609,14 @@ impl Stack {
     /// Steps the editors, answering the `forwarded` calls waiting: the first that is still
     /// waited for with what they sent the apps, and any after it with nothing, as it was taken.
     /// Whether it answered one.
-    fn relay(&self) -> bool {
+    fn relay(&self, executor: &Executor) -> bool {
         let (showing, shell) = (self.showing(), self.shell());
-        let (relayed, leaving) = {
+        // Entered, as the core's step is: what the editors' step does may call the host (an
+        // artifact's export, a copy rendered for the clipboard).
+        let (relayed, leaving) = executor.enter(|| {
             let mut editors = self.0.editors.borrow_mut();
             (editors.step(showing, shell), editors.take_leaving())
-        };
+        });
         for block in leaving {
             self.with_core(|core| core.ask_to_leave(block));
         }
