@@ -54,7 +54,7 @@ pub enum Transport {
     /// server on a thread of its own.
     #[default]
     Tcp,
-    /// Streams in memory (`Server::dialer`), the server on `runtime`: a current-thread runtime
+    /// Streams in memory (`Server::connect`), the server on `runtime`: a current-thread runtime
     /// the test polls (be-sim's `Polled`), with its randomness from `seed` and its time of day
     /// from that runtime's clock, starting at `Options::starts_at`
     /// (`be_server::outside::Outside::seeded`), so it answers the same every run.
@@ -69,6 +69,9 @@ enum Listening {
     Tcp(SocketAddr),
     Memory(Mutex<be_server::listen::Dialer>),
 }
+
+/// How many bytes each direction of a pipe to a server in memory holds before its writer waits.
+const PIPE_BYTES: usize = 64 * 1024;
 
 /// The URL a server in memory is reached at.
 const IN_MEMORY_URL: &str = "http://be-server.test";
@@ -88,6 +91,9 @@ struct Inner {
     /// set the database up at once; it makes accounts and signs devices in.
     store: be_server::ServerStore,
     listening: Listening,
+    /// Whether the server is away from its devices in memory (`offline`), which cuts every pipe
+    /// `connect` made.
+    cut: tokio::sync::watch::Sender<bool>,
     /// What it serves with, again when it starts again.
     config: be_server::ServerConfig,
     relays: Mutex<Vec<Weak<Relay>>>,
@@ -214,6 +220,7 @@ impl Server {
                 running: Mutex::new(Some(running)),
                 store,
                 listening,
+                cut: tokio::sync::watch::channel(false).0,
                 config,
                 relays: Mutex::new(Vec::new()),
                 latency: Mutex::new(Duration::ZERO),
@@ -241,12 +248,36 @@ impl Server {
         }
     }
 
-    /// What connects to it in memory (`Transport::Memory`), until it stops.
-    pub fn dialer(&self) -> be_server::listen::Dialer {
-        match &self.inner.listening {
-            Listening::Memory(dialer) => lock(dialer).clone(),
-            Listening::Tcp(_) => panic!("a server over TCP is reached at its address"),
+    /// A new connection to it in memory (`Transport::Memory`): none while it is offline
+    /// (`offline`) or stopped. Each runs through a pipe of its own on the test's runtime, which
+    /// going offline cuts, as a device's relay cuts its connections over TCP.
+    pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
+        let Listening::Memory(dialer) = &self.inner.listening else {
+            panic!("a server over TCP is reached at its address");
+        };
+        if *self.inner.cut.borrow() {
+            return None;
         }
+        let mut server = lock(dialer).connect()?;
+        let (device, mut near) = tokio::io::duplex(PIPE_BYTES);
+        let mut cut = self.inner.cut.subscribe();
+        self.inner.handle.spawn(async move {
+            let piped = tokio::io::copy_bidirectional(&mut near, &mut server);
+            tokio::pin!(piped);
+            loop {
+                tokio::select! {
+                    biased;
+                    changed = cut.changed() => {
+                        let away = changed.is_err() || *cut.borrow_and_update();
+                        if away {
+                            return;
+                        }
+                    }
+                    _ = &mut piped => return,
+                }
+            }
+        });
+        Some(device)
     }
 
     /// Runs a call of the test's store to its end: on the server's runtime over TCP, or, in
@@ -331,11 +362,13 @@ impl Server {
         *lock(&self.inner.latency) = by;
     }
 
-    /// Takes the server away from every device's relay, or brings it back.
+    /// Takes the server away from every device's relay, and in memory cuts every connection
+    /// `connect` made and refuses new ones, or brings it back.
     pub fn offline(&self, offline: bool) {
         for relay in self.relays() {
             relay.offline(offline);
         }
+        self.inner.cut.send_replace(offline);
     }
 
     /// Has the server serve `of` its account's block, which holds its contacts' records, with

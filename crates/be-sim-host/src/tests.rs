@@ -2,6 +2,7 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT, STARTS_STACK
 
 use super::*;
 
+mod a_root_in_the_test_host_is_driven_by_target_and_painted;
 mod a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it;
 mod the_network_reaches_the_server_alike_one_at_a_time_and_in_parallel;
 mod the_root_the_stack_and_its_app_give_the_same_trace_one_at_a_time_and_in_parallel;
@@ -18,7 +19,8 @@ const FRAMES: usize = 600;
 fn stack_started(setup: Setup) -> (SimHost, usize) {
     let mut host = SimHost::root(ROOT, setup).expect("the root starts");
     host.frame().expect("the root draws");
-    host.key(STARTS_STACK).expect("the root takes input");
+    let starts = STARTS_STACK.name().expect("the key has a name");
+    host.key(&starts).expect("the root takes input");
     host.wait_page(&format!("{CORE_SHOWS}{STACK_ACCOUNT}"), FRAMES)
         .expect("the instance lists the account the root added through it");
     host.wait_page(SESSION_SHOWN, FRAMES)

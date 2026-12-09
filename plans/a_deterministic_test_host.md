@@ -152,8 +152,8 @@ test (Rust, in process)
   WASI clock guests read, timers, and the server's tokio time. Not yet: an app granted no timers
   (the root, an app such as the triangle) has no clock of its own, so the monotonic clock WASI
   reads it is the wall's; WASI's `random_get` reads the system's randomness, and its `REALTIME`
-  the system's time (be-wasm-host's `Clock::pin_wall` pins it for instances granted timers,
-  which the test host pins to its virtual wall clock once it lands); and under `Run::Parallel`
+  the system's time for an app granted no timers (the test host pins the wall clock of the
+  instances granted them to its virtual one, `Root::pin_wall_clock`); and under `Run::Parallel`
   a socket's or fetch's call (`Net::connect`, `fetch`, `send`) reaches the polled runtime in the
   order the guests' threads made it, not the order they joined, which several devices (step 11)
   will meet. A step that runs past
@@ -168,7 +168,7 @@ test (Rust, in process)
   ids and secrets come from the seed, its time of day from that clock, and its file work runs in
   place on the polling thread. Its `select!`s are `biased;` and the hub and session registry keep
   their clients in ordered maps, so what a client is sent follows from what happened. Devices
-  dial it through `Server::dialer`.
+  dial it through `Server::connect`, which `Server::offline` cuts.
 - **Paintings.** be-host composes a window's painting from display lists the root's surfaces and
   its apps' screens painted (beui-root-painting's `decode` and `compose`), not from pixels read
   back: a crate both hosts use, so a painting is the same under either. The GPU
@@ -179,7 +179,7 @@ test (Rust, in process)
   (be-host-runtime's `start_root`: the bundle `BE_BUNDLE` names, its fonts, the type modules and
   the platform's grants the test gives) under `sim`, granting timers on the held clock, a
   temporary directory of its own and `net` as streams in memory to the server in process
-  (be-block-client's `net::Native::dialing` `Server::dialer`). Each `frame` moves the virtual
+  (be-block-client's `net::Native::dialing` `Server::connect`). Each `frame` moves the virtual
   clock (the root's frame time, the held clock from `be_wasm_host::Clock::origin`, and
   `Polled::advance_to`), then runs rounds until none is left, as natively instances run between
   frames: under `sim` a root's frame runs rounds only while the root itself waits.
@@ -189,14 +189,14 @@ test (Rust, in process)
 9. **The test host.**
    be-sim-host as Built says runs be-sdk-root-testing's root, which spawns the stack's instance
    and adds a local account through it; the root, the instance and the triangle give the same
-   trace one at a time and in parallel, and the network reaches the server alike either way.
+   trace one at a time and in parallel, and the network reaches the server alike either way. It
+   answers drive's commands as calls (`tree`, `place`, `click`, `key`, `type_text`, `wait`,
+   `settle`, `synced`, `offline`, `pause`, `frames`, `paint` with beui-root-painting), the same
+   tree and painting either way; `hold` comes with Seeds (step 12).
    Left:
    - A type module in that trace. The test root hands the instance no apps
      (`StartConfig::apps`), so it knows no type module: it hands it a staged app's manifest whose
      type is a module (the counter's) and makes a block of that type through it.
-   - Paintings with beui-root-painting as be-host composes them, and drive's commands (the tree,
-     input by target, `settle`, `synced`, `offline`, `pause`, `paint`, `frames`, `hold`) as
-     calls on `SimHost`.
    - be-wasm-root-host's tests under `sim`, but those about wall time itself (a frame past its
      deadline, `a_frame_past_its_deadline_draws_without_the_child_it_waits_for`; a root past its
      patience, `a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience`), which
@@ -206,8 +206,7 @@ test (Rust, in process)
    Done when: the stack's instance and a type module it spawns give the same trace one at a
    time and in parallel (their spawner, the stack, then steps between rounds, so
    be-block-type-host's type-module test can compare the whole trace, not only what it comes
-   to); a test paints the root's window and drives it by target through `SimHost`'s calls; and
-   be-wasm-root-host's tests run under `sim` but those two. Touches be-sim-host,
+   to); and be-wasm-root-host's tests run under `sim` but those two. Touches be-sim-host,
    be-sdk-root-testing, be-wasm-root-host.
 
 10. **be-root under the test host.**

@@ -4,8 +4,13 @@
 //! memory, all on one virtual clock that moves only when the test draws a frame. The apps are
 //! staged as be-host stages them, from the bundle `BE_BUNDLE` names.
 //!
+//! A test drives it with drive's commands as calls (guides/running/drive.md), in process: the
+//! tree (`tree`), input by target (`click`, `key`, `type_text`), `settle`, `synced`, `offline`,
+//! `pause`, `paint` and `frames`, which answer as drive's do, so a host test reads the same under
+//! either host (plans/a_deterministic_test_host.md, The surface tests use).
+//!
 //! What the root may grant its instances: the network, as streams to the server
-//! (be-block-client's `net::Native::dialing` `Server::dialer`); timers on the virtual clock; the staged
+//! (be-block-client's `net::Native::dialing` `Server::connect`); timers on the virtual clock; the staged
 //! apps' type modules; and directories under a temporary directory of the host's own
 //! (`granted`), one per name, as be-host grants them under its data directory.
 
@@ -22,6 +27,16 @@ use be_wasm_root_host::Root;
 
 /// How far the virtual clock moves for each frame.
 pub const FRAME: Duration = Duration::from_millis(16);
+
+/// The window's own node in its tree, outside every graft's document.
+const WINDOW_NODE: be_sdk_api::accesskit::NodeId = be_sdk_api::accesskit::NodeId(0);
+
+/// The document the root's tree is grafted under, as be-host reserves one for it.
+const GRAFT: u32 = 1;
+
+/// How many frames `settle`, `wait` and the rest draw at most before they give up: a count, so
+/// the bound does not depend on how fast the machine runs them.
+const SETTLE_FRAMES: usize = 2_000;
 
 /// How many rounds may run between two frames, past which the host fails: a count, so the bound
 /// does not depend on how fast the machine runs them.
@@ -74,6 +89,20 @@ pub struct SimHost {
     pages: Vec<(String, bool)>,
     /// The network the root grants.
     net: be_block_client::net::Native,
+    /// The root's tree as its frames described it, placed in the window as be-host grafts it
+    /// (`graft`), which drive's `tree` reads.
+    tree: beui_core::program::accessibility_dump::AccessibilityDump,
+    graft: be_sdk_app_host::accessibility::Graft,
+    /// What the stack the root reaches last said of being in step (`stack-state.in-step`), and
+    /// whether an ask for its next change is out.
+    in_step: Option<be_wasm_root_api::StackInStep>,
+    asking_in_step: bool,
+    /// The last frame the root drew.
+    drawn: Option<FrameDone>,
+    /// Whether the rounds after the last frame ran a step.
+    stepped_after: bool,
+    /// Frames drawn since `frames` last asked.
+    frames: u64,
     /// The virtual clock's time since the host started.
     now: Duration,
     /// Where the clock's zero falls on the monotonic clock, which the timers the root grants
@@ -113,7 +142,7 @@ impl SimHost {
 
         let dial: be_block_client::Dial = {
             let server = server.clone();
-            Arc::new(move || server.dialer().connect())
+            Arc::new(move || server.connect())
         };
         let net = be_block_client::net::Native::dialing(dial, runtime);
         let root = be_host_runtime::start_root(
@@ -138,6 +167,13 @@ impl SimHost {
             rounds,
             pages: Vec::new(),
             net,
+            tree: Default::default(),
+            graft: be_sdk_app_host::accessibility::Graft::new(GRAFT),
+            in_step: None,
+            asking_in_step: false,
+            drawn: None,
+            stepped_after: false,
+            frames: 0,
             now: Duration::ZERO,
             base,
             directory,
@@ -149,11 +185,23 @@ impl SimHost {
     /// Moves the virtual clock on by a frame, and draws one: the root steps inline, between
     /// rounds of its instances and the server's polls, until it answers.
     pub fn frame(&mut self) -> Result<FrameDone, String> {
+        if !self.asking_in_step {
+            let seen = self
+                .in_step
+                .as_ref()
+                .map_or(0, |in_step| in_step.generation);
+            self.root.ask_in_step(seen)?;
+            self.asking_in_step = true;
+        }
         self.now += FRAME;
         self.root.hold_clock(Some(self.base + self.now));
+        // The wall clock its instances read (WASI's `REALTIME`, what commits are stamped with) is
+        // the virtual one too, from `STARTS_AT`.
+        let wall = Duration::from_millis(u64::try_from(STARTS_AT).unwrap_or_default()) + self.now;
+        self.root.pin_wall_clock(Some(wall));
         self.rounds.polled().advance_to(self.now);
         let nanos = be_host_runtime::nanos;
-        let wall = Duration::from_millis(u64::try_from(STARTS_AT).unwrap_or_default()) + self.now;
+
         let done = self.root.frame(
             FrameRequest {
                 time: nanos(self.now),
@@ -161,7 +209,7 @@ impl SimHost {
                 utc_offset: 0,
                 preferences: Default::default(),
                 window: WINDOW,
-                describe: false,
+                describe: true,
                 phone: false,
                 held: None,
                 presents_late: false,
@@ -170,18 +218,72 @@ impl SimHost {
             self.base + self.now + FRAME,
         )?;
         self.pages.extend(self.root.take_pages());
-        self.run_rounds()?;
+        if let Some(tree) = done
+            .accessibility
+            .as_deref()
+            .and_then(be_sdk_api::ops::decode::<be_sdk_api::accesskit::TreeUpdate>)
+        {
+            self.graft.update(tree).map_err(|invalid| {
+                format!("the root described its window in a tree that is not one: {invalid}")
+            })?;
+        }
+        if self.graft.described() {
+            let full = !self.graft.grafted_yet();
+            let area = be_lib_geometry::Rect::from_min_size(
+                be_lib_geometry::Pos2::ZERO,
+                be_lib_geometry::vec2(WINDOW.width, WINDOW.height),
+            );
+            let grafted = self.graft.grafted(
+                be_sdk_app_host::accessibility::Placing {
+                    title: None,
+                    area,
+                    origin: be_lib_geometry::Vec2::ZERO,
+                    scale: 1.0,
+                },
+                true,
+                full,
+            );
+            // The window's own node, which the root's pane hangs under, as be-host's window
+            // holds it.
+            use be_sdk_api::accesskit;
+            let mut window = accesskit::Node::new(accesskit::Role::Window);
+            window.set_bounds(accesskit::Rect::new(
+                0.0,
+                0.0,
+                f64::from(WINDOW.width),
+                f64::from(WINDOW.height),
+            ));
+            window.set_children(vec![grafted.root]);
+            let mut nodes = grafted.nodes;
+            nodes.push((WINDOW_NODE, window));
+            self.tree.update(accesskit::TreeUpdate {
+                nodes,
+                tree: Some(accesskit::Tree::new(WINDOW_NODE)),
+                tree_id: accesskit::TreeId::ROOT,
+                focus: grafted.focus.unwrap_or(grafted.root),
+            });
+        }
+        if let Some(in_step) = self.root.take_in_step() {
+            self.in_step = Some(in_step?);
+            self.asking_in_step = false;
+        }
+        self.frames += 1;
+        self.stepped_after = self.run_rounds()?;
+        self.drawn = Some(done.clone());
         Ok(done)
     }
 
     /// Runs rounds until none is left to run: what the root's instances do between its frames,
     /// as natively they run on their threads while the host waits for its next frame. What they
     /// produced reaches the root as it steps through the next frame.
-    fn run_rounds(&mut self) -> Result<(), String> {
+    /// Whether they ran a step.
+    fn run_rounds(&mut self) -> Result<bool, String> {
+        let mut stepped = false;
         for _ in 0..ROUNDS {
             let ran = self.rounds.round()?;
+            stepped |= ran > 0;
             if ran == 0 && !self.rounds.wanted() {
-                return Ok(());
+                return Ok(stepped);
             }
         }
         Err(format!(
@@ -189,21 +291,220 @@ impl SimHost {
         ))
     }
 
-    /// Hands the root `key` pressed and let go, as the window's input.
-    pub fn key(&mut self, key: be_lib_ui_types::Key) -> Result<(), String> {
-        use be_lib_ui_types::input::{Input, Keystroke};
-        let stroke = |pressed| {
-            Input::Key(Keystroke {
-                key: Some(key),
+    /// Hands the root `events` as the window's input, then settles (drive's input commands).
+    pub fn input(&mut self, events: &[be_lib_ui_types::input::Timed]) -> Result<(), String> {
+        self.root
+            .input(None, be_lib_ui_types::input::encode(events))?;
+        self.settle()
+    }
+
+    /// Presses and lets go of each chord of `chords`, as drive's `key` takes them
+    /// (`ctrl+z Enter shift+Tab`).
+    pub fn key(&mut self, chords: &str) -> Result<(), String> {
+        use be_lib_ui_types::{
+            Key, Modifiers,
+            input::{Input, Keystroke},
+        };
+        let mut events = Vec::new();
+        for chord in chords.split_whitespace() {
+            let mut modifiers = Modifiers::NONE;
+            let mut key = None;
+            for name in chord.split('+') {
+                match Key::from_name(name).ok_or_else(|| format!("no key is named {name}"))? {
+                    Key::Ctrl => modifiers.ctrl = true,
+                    Key::Shift => modifiers.shift = true,
+                    Key::Alt => modifiers.alt = true,
+                    Key::Logo => modifiers.logo = true,
+                    named => key = Some(named),
+                }
+            }
+            let key = key.ok_or_else(|| format!("{chord} names no key but modifiers"))?;
+            let stroke = |pressed| {
+                Input::Key(Keystroke {
+                    key: Some(key),
+                    pressed,
+                    ..Keystroke::default()
+                })
+                .into()
+            };
+            let held = modifiers != Modifiers::NONE;
+            if held {
+                events.push(Input::Modifiers(modifiers).into());
+            }
+            events.extend([stroke(true), stroke(false)]);
+            if held {
+                events.push(Input::Modifiers(Modifiers::NONE).into());
+            }
+        }
+        self.input(&events)
+    }
+
+    /// Types `text`, as drive's `type` does.
+    pub fn type_text(&mut self, text: &str) -> Result<(), String> {
+        self.input(&[be_lib_ui_types::input::Input::Text(text.to_owned()).into()])
+    }
+
+    /// Presses and lets go of the primary button on `target` (drive's targets: `#TEST_ID`,
+    /// `X,Y`, or text in one line of the tree), at the middle of what of it shows.
+    pub fn click(&mut self, target: &str) -> Result<(), String> {
+        use be_lib_ui_types::input::{Input, PointerButton};
+        let at = self.place(target)?.center();
+        let button = |pressed| {
+            Input::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
                 pressed,
-                ..Keystroke::default()
-            })
+            }
             .into()
         };
-        self.root.input(
-            None,
-            be_lib_ui_types::input::encode(&[stroke(true), stroke(false)]),
-        )
+        self.input(&[Input::PointerMoved(at).into(), button(true), button(false)])
+    }
+
+    /// Where `target` shows in the window, in its points (drive's `find`).
+    pub fn place(&self, target: &str) -> Result<be_lib_geometry::Rect, String> {
+        let rendered = self.tree.rendered();
+        let shown = beui_types::target::shown_at(target, rendered.lines())?;
+        Ok(be_lib_geometry::Rect::from_min_max(
+            be_lib_geometry::pos2(shown.min.x, shown.min.y),
+            be_lib_geometry::pos2(shown.max.x, shown.max.y),
+        ))
+    }
+
+    /// The root's tree as drive's `tree` writes it, one node a line.
+    pub fn tree(&self) -> String {
+        self.tree.rendered().text().to_owned()
+    }
+
+    /// Draws frames until a line of the tree holds `text`, as drive's `wait` does, settling
+    /// first.
+    pub fn wait(&mut self, text: &str) -> Result<(), String> {
+        for _ in 0..SETTLE_FRAMES {
+            let rendered = self.tree.rendered();
+            if rendered.lines().iter().any(|line| {
+                beui_types::target::line_holds(&beui_types::target::TreeLine::text(&**line), text)
+            }) {
+                return Ok(());
+            }
+            self.frame()?;
+        }
+        Err(format!(
+            "no line of the tree holds {text:?}:\n{}",
+            self.tree()
+        ))
+    }
+
+    /// Draws frames until the root settles, as drive's `settle` does: a frame owes no other,
+    /// the rounds after it ran no step, and the stack the root reaches is busy with nothing. The
+    /// clock moves a frame at a time meanwhile, so a timer due in that time fires.
+    pub fn settle(&mut self) -> Result<(), String> {
+        for _ in 0..SETTLE_FRAMES {
+            let done = self.frame()?;
+            if done.owes.is_empty() && !self.stepped_after && self.busy().is_empty() {
+                return Ok(());
+            }
+        }
+        Err(format!(
+            "the root did not settle within {SETTLE_FRAMES} frames: it owes {:?}, the stack is busy with {:?}",
+            self.drawn
+                .as_ref()
+                .map(|done| done.owes.clone())
+                .unwrap_or_default(),
+            self.busy()
+        ))
+    }
+
+    /// What the stack the root reaches is busy with, as it last said.
+    fn busy(&self) -> Vec<String> {
+        self.instance()
+            .map(|in_step| in_step.busy.clone())
+            .unwrap_or_default()
+    }
+
+    /// What the stack's instance the root reaches last said of being in step; none while the root
+    /// reaches none.
+    fn instance(&self) -> Option<&be_wasm_stack_api::InStep> {
+        self.in_step.as_ref()?.instance.as_ref()
+    }
+
+    /// Settles, then draws frames until the stack the root reaches has nothing out of step, as
+    /// drive's `synced` does (be-host reads the instance's `unsynced`; being connected is
+    /// `offline`'s). Fails while the root reaches no stack's instance: it has nothing outside its
+    /// window to keep in step with.
+    pub fn synced(&mut self) -> Result<(), String> {
+        for _ in 0..SETTLE_FRAMES {
+            self.settle()?;
+            let Some(instance) = self.instance() else {
+                return Err(
+                    "the root reaches no stack's instance: nothing outside its window keeps in step"
+                        .to_owned(),
+                );
+            };
+            if instance.unsynced.is_empty() {
+                return Ok(());
+            }
+        }
+        Err(format!(
+            "the stack did not come in step: {:?}",
+            self.instance()
+        ))
+    }
+
+    /// Takes the server away from the root's network, or brings it back (`HostTest::offline`,
+    /// `online`): every connection to it is cut and no new one reaches it, while it keeps
+    /// running. Taken away, draws frames until the stack the root reaches says it is not
+    /// connected, as drive's `offline` waits.
+    pub fn offline(&mut self, offline: bool) -> Result<(), String> {
+        self.server.offline(offline);
+        if !offline {
+            return self.settle();
+        }
+        for _ in 0..SETTLE_FRAMES {
+            self.frame()?;
+            if self.instance().is_some_and(|instance| !instance.connected) {
+                return Ok(());
+            }
+        }
+        Err("the stack still says it is connected".to_owned())
+    }
+
+    /// Moves the clock on by `time`, a frame at a time, as drive's `pause` does with the clock
+    /// stopped.
+    pub fn pause(&mut self, time: Duration) -> Result<(), String> {
+        let until = self.now + time;
+        while self.now < until {
+            self.frame()?;
+        }
+        Ok(())
+    }
+
+    /// How many frames were drawn since this was last asked, as drive's `frames` counts them.
+    pub fn frames(&mut self) -> u64 {
+        std::mem::take(&mut self.frames)
+    }
+
+    /// What the window paints, as drive's `paint` does under be-host: each surface of the
+    /// root's next frame painted, placed where its layer shows it (beui-root-painting).
+    pub fn paint(&mut self) -> Result<beui_paint_format::Painting, String> {
+        self.root.ask_paintings()?;
+        let done = self.frame()?;
+        let painted = self
+            .root
+            .take_paintings()
+            .ok_or("the root did not answer its paintings with the frame")?;
+        let paintings = beui_root_painting::decode("the root", &painted);
+        let layers = be_lib_layers::LayerList::decode(&done.layers)
+            .map_err(|why| format!("the root's frame is no layer list: {why}"))?;
+        let painted: Vec<_> = layers
+            .windows
+            .into_iter()
+            .flat_map(|window| window.layers)
+            .filter(|layer| layer.shown)
+            .filter_map(|layer| {
+                let painting = paintings.get(&beui_root_painting::key(&layer)?)?.clone();
+                Some((layer, std::borrow::Cow::Owned(painting)))
+            })
+            .collect();
+        Ok(beui_root_painting::compose(&painted, |_| None))
     }
 
     /// Draws frames until the root said `page` through its host, up to `frames` of them.
