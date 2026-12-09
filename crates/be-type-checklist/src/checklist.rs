@@ -53,7 +53,10 @@ impl Root for Checklist {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6368_6563_6b6c_6973_742d_626c_6f63_6b31);
 
     /// One document: each item's text on a line of its own, in order.
-    fn search_text_in(document: &Document<Self>) -> Vec<SearchDocument> {
+    fn search_text_in(
+        document: &Document<Self>,
+        _: &std::collections::HashSet<be_block_content::PartRef>,
+    ) -> Vec<SearchDocument> {
         let root = document.root();
         let items: Vec<&str> = root.items.iter().map(|item| item.text.as_str()).collect();
         vec![SearchDocument::whole(items.join("\n"))]

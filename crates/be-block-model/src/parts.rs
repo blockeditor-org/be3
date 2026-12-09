@@ -582,6 +582,22 @@ pub(crate) fn saved(stored: &be_block_store::Stored) -> HashMap<Hash, PartRef> {
     saved
 }
 
+/// The parts a `Text` field of these bytes is saved in, in order (`shrink`): each one's range
+/// of the bytes and its hash, which names it in `saved`. None for bytes short enough to stay in
+/// the part that holds the field.
+pub(crate) fn text_parts(bytes: &[u8]) -> Vec<(std::ops::Range<usize>, Hash)> {
+    if bytes.len() <= MAX {
+        return Vec::new();
+    }
+    split(bytes, BYTES)
+        .into_iter()
+        .map(|range| {
+            let hash = Hash::of(&encode(&Stored::Bytes(bytes[range.clone()].to_vec())));
+            (range, hash)
+        })
+        .collect()
+}
+
 /// What a document's parts were saved as once a save of `vault_parts` wrote them as `parts`
 /// say: as `saved` learns them on loading, keeping of `before` only the parts the save reused.
 pub(crate) fn saved_as(

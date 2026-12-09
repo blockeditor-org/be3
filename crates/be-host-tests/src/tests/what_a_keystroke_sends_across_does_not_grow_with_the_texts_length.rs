@@ -47,11 +47,15 @@ fn sent_per_key(host: &mut HostTest) -> BTreeMap<(String, String), u64> {
 /// A keystroke into a text sends what it changed across from the editor, the text's type module
 /// and the block stack to the host, not the text: the bytes each sends for a key into a short
 /// text and into one of about a megabyte. The type module's save seals and sends the parts
-/// that changed (`BlockContent::saved`), about one in the long text.
+/// that changed (`BlockContent::saved`), and its search text answers only theirs
+/// (`TextBlock::search_text_in`), about one each in the long text.
 #[test]
 fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
-    const PUBLISH: (&str, &str) = ("be3.text", "be3:block-type/host#publish");
+    const TEXT: &str = "be3.text";
+    const PUBLISH: &str = "be3:block-type/host#publish";
     const SEARCH_TEXT: &str = "be3:block-type/replicas#search_text";
+    /// The most a part of a text's stored form holds (be-block-model's `parts::MAX`).
+    const PART: u64 = 64 * 1024;
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
@@ -76,22 +80,20 @@ fn what_a_keystroke_sends_across_does_not_grow_with_the_texts_length() {
         "bytes sent per key into a text of a megabyte:\n{}",
         report(&long)
     );
-    let published = long
-        .get(&(PUBLISH.0.to_owned(), PUBLISH.1.to_owned()))
-        .copied()
-        .unwrap_or(0);
-    // Each save is indexed once, though a local account's device queues it twice.
-    let searched = long
-        .get(&(PUBLISH.0.to_owned(), SEARCH_TEXT.to_owned()))
-        .copied()
-        .unwrap_or(0);
-    assert!(
-        searched < 3 * 1_000_000 / 2,
-        "a key into a text of a megabyte has its text read for search more than once: {searched} bytes"
-    );
-    assert!(
-        published < 128 * 1024,
-        "a key into a text of a megabyte publishes {published} bytes, not only the parts it changed"
-    );
+    // What a key sends of the text's saves and search text: its part, not the text, so at
+    // most a part or two more into the long text than into the short one.
+    for method in [PUBLISH, SEARCH_TEXT] {
+        let sent = |per_key: &BTreeMap<(String, String), u64>| {
+            per_key
+                .get(&(TEXT.to_owned(), method.to_owned()))
+                .copied()
+                .unwrap_or(0)
+        };
+        let (short, long) = (sent(&short), sent(&long));
+        assert!(
+            long < short + 2 * PART,
+            "a key sends {long} bytes of {method} into a text of a megabyte, {short} into a short one"
+        );
+    }
     host.close();
 }

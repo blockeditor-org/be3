@@ -290,11 +290,11 @@ Each step lands on its own.
    `what_a_keystroke_sends_across_does_not_grow_with_the_texts_length` (the bytes each paced
    guest sends by method, `Rounds::sent`), per key into a short text and into one of a
    megabyte, each key settled and so sealed: the text's type module's `publish` sends 0.4 and
-   18.7 KB (one changed part, `BlockContent::saved`), but its `search-text` answers the whole
-   text once a seal (45 bytes and 1.0 MB: `Document::search_text` answers one document and
-   ignores `indexed`, so the text's documents would follow its parts), the text editor's
-   `laid_out` sends 3.9 and 37.9 KB, and the stack's `forwarded` 7.3 KB in both. Done when:
-   that test asserts none grows with the block. Touches
+   18.7 KB (one changed part, `BlockContent::saved`) and its `search-text` 45 bytes and 22.5 KB
+   (a document per part and per seam, `TextBlock::search_text_in`), which the test asserts stay within a
+   part or two of each other; the text editor's `laid_out` sends 3.9 and 37.9 KB, and the
+   stack's `forwarded` 7.3 KB in both. Done when: that test asserts none grows with the
+   block. Touches
    be-host-stack, be-host-core, be-wasm-stack-api, be-sdk-root, be-root.
 
 10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and

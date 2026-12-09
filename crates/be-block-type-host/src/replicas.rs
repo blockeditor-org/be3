@@ -4443,10 +4443,10 @@ impl<H: Host> Replicas<H> {
                     document.key
                 )));
             }
+            // A body is kept though its source is indexed: a document of an unchanged part
+            // whose key is new (a text's seam beside a part that changed) needs it.
             let source = document.source.filter(|source| scope.allows(*source));
-            if source.is_some_and(|source| indexed.contains(&source)) {
-                document.body = None;
-            } else if document.body.is_none() {
+            if document.body.is_none() && !source.is_some_and(|source| indexed.contains(&source)) {
                 return Err(NotSearched::Type(format!(
                     "the type answered no text for the document {:?}",
                     document.key

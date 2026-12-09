@@ -597,6 +597,31 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// The parts a `Text` field is saved in, in order: each one's range of the text's bytes, the
+    /// hash that names it, and the part it was saved as (`from_stored`, `saved`), none for one
+    /// not saved yet. Empty for a text short enough to stay in the part that holds it. A type
+    /// answers its search documents by them, so reindexing reads only the parts that changed.
+    pub fn text_parts<M>(
+        &self,
+        object: ObjectId,
+        field: FieldRef<M, Text>,
+    ) -> Vec<(
+        std::ops::Range<usize>,
+        be_block_store::Hash,
+        Option<be_block_store::PartRef>,
+    )> {
+        let Some(text) = self.text(object, field) else {
+            return Vec::new();
+        };
+        parts::text_parts(&text.items())
+            .into_iter()
+            .map(|(range, hash)| {
+                let part = self.saved.get(&hash).copied();
+                (range, hash, part)
+            })
+            .collect()
+    }
+
     pub fn series<M, T>(
         &self,
         object: ObjectId,

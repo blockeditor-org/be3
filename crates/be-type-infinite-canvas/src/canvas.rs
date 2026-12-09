@@ -1356,6 +1356,7 @@ impl Root for Canvas {
     /// One document: the text of each item that holds some, back to front, one per line.
     fn search_text_in(
         document: &be_block_model::Document<Self>,
+        _: &std::collections::HashSet<be_block_content::PartRef>,
     ) -> Vec<be_block_content::SearchDocument> {
         let texts: Vec<String> = document
             .root()
