@@ -102,7 +102,11 @@ pub(crate) fn leave(
                 AND id NOT IN (
                     SELECT id FROM mailbox WHERE account_id = ?1 AND kind = 'notice'
                     ORDER BY id DESC LIMIT ?2)",
-            params![to.to_string(), MAX_ACCOUNT_NOTICES, crate::outside::current().system_milliseconds() - NOTICE_HOLD],
+            params![
+                to.to_string(),
+                MAX_ACCOUNT_NOTICES,
+                crate::outside::current().system_milliseconds() - NOTICE_HOLD
+            ],
         )?;
     }
     Ok(())
@@ -172,7 +176,9 @@ impl ServerStore {
             let Some((kind, created)) = found else {
                 return Ok(false);
             };
-            if kind == "notice" && created > crate::outside::current().system_milliseconds() - NOTICE_HOLD {
+            if kind == "notice"
+                && created > crate::outside::current().system_milliseconds() - NOTICE_HOLD
+            {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
                     "a notice stays on every device for its first week".into(),

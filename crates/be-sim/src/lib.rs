@@ -11,8 +11,8 @@
 //! the decision (the guest's name and its step's number, `Schedule::holds`), never a draw from
 //! one stream, so a change in one guest leaves the decisions about the others as they were.
 //!
-//! What runs on tokio, as be-server does, runs on a [`Polled`] runtime the scheduler polls on its
-//! own thread, with the clock it moves.
+//! What runs on tokio, as be-server does, runs on a [`Polled`] runtime (`Rounds::poll`), which
+//! each round polls on the spawner's thread until nothing in it is ready, before its guests step.
 
 mod polled;
 
@@ -87,6 +87,8 @@ pub struct Rounds(Arc<Inner>);
 struct Inner {
     state: Mutex<State>,
     changed: Condvar,
+    /// The tokio runtime each round polls first (`Rounds::poll`).
+    polled: Mutex<Option<Polled>>,
 }
 
 struct State {
@@ -134,7 +136,21 @@ impl Rounds {
                 rounding: false,
             }),
             changed: Condvar::new(),
+            polled: Mutex::new(None),
         }))
+    }
+
+    /// Has each round first poll `polled` until nothing in it is ready (a server in process, its
+    /// clients), on the spawner's thread as the round runs, so what it does falls between the
+    /// guests' steps in the same place every run.
+    pub fn poll(&self, polled: Polled) {
+        *self.0.polled.lock().unwrap_or_else(PoisonError::into_inner) = Some(polled);
+    }
+
+    /// The runtime each round polls (`poll`): to spawn on it, run a future on it or move its
+    /// clock, between rounds.
+    pub fn polled(&self) -> impl std::ops::DerefMut<Target = Polled> + '_ {
+        PolledGuard(self.0.polled.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// What the rounds ran so far, in order.
@@ -164,6 +180,15 @@ impl Rounds {
                 );
             }
             state.rounding = true;
+        }
+        if let Some(polled) = self
+            .0
+            .polled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_mut()
+        {
+            polled.settle();
         }
         let ran = self.run_round();
         self.0.lock().rounding = false;
@@ -246,6 +271,27 @@ impl Rounds {
             wake();
         }
         Ok(picked.len())
+    }
+}
+
+/// The runtime a `Rounds` polls, while it is lent out.
+struct PolledGuard<'a>(MutexGuard<'a, Option<Polled>>);
+
+impl std::ops::Deref for PolledGuard<'_> {
+    type Target = Polled;
+
+    fn deref(&self) -> &Polled {
+        self.0
+            .as_ref()
+            .expect("the rounds poll a runtime (`Rounds::poll`)")
+    }
+}
+
+impl std::ops::DerefMut for PolledGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Polled {
+        self.0
+            .as_mut()
+            .expect("the rounds poll a runtime (`Rounds::poll`)")
     }
 }
 

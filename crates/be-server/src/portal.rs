@@ -536,7 +536,10 @@ pub(crate) async fn handle(
     if !code.is_empty() {
         match browser_auth::code_status(services, &code) {
             Ok((asking, age)) => {
-                let when = session_age(services, services.store.outside().system_seconds() - age.as_secs() as i64);
+                let when = session_age(
+                    services,
+                    services.store.outside().system_seconds() - age.as_secs() as i64,
+                );
                 requester_elsewhere =
                     crate::address::address_key(asking) != crate::address::address_key(client);
                 requester = match requester_elsewhere {
