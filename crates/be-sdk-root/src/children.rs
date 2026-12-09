@@ -3108,6 +3108,13 @@ impl Children {
                     for layer in &mut held {
                         layer.input.focuses = false;
                     }
+                    // Over it, the views it and its children anchored outside their groups (a
+                    // tooltip, a menu), which a presentation shows as be-host's own UI does.
+                    child
+                        .editor
+                        .nested
+                        .borrow()
+                        .anchored_layers(&app, Some(editor), &mut held);
                     PRESENTED.with_borrow_mut(|presented| presented.extend(held));
                 }
                 continue;
