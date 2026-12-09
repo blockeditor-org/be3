@@ -125,7 +125,7 @@ struct Inner {
     scope: ScopeContext,
     views: RefCell<HashMap<WindowId, View>>,
     commands: RefCell<Vec<Command>>,
-    input: RefCell<Vec<(WindowId, ForwardedInput)>>,
+    input: RefCell<Vec<(WindowId, ForwardedInput, Option<WindowId>)>>,
     fullscreen_requests: RefCell<Vec<(WindowId, bool)>>,
     activate: Cell<Option<WindowId>>,
     focused: Cell<Option<WindowId>>,
@@ -481,7 +481,9 @@ impl Windows {
     /// Hands `id`, placed by a host that composites it itself (`place`), what that host's
     /// router delivered to it, as its view's catcher hands it what it catches: a focus it got
     /// or lost, then the rest of the input.
-    pub fn deliver(&self, id: WindowId, mut input: ForwardedInput) {
+    /// `over` is another window it places the pointer is over while a press on `id` holds it,
+    /// the input's positions in its pixels: a drag the program began enters it.
+    pub fn deliver(&self, id: WindowId, mut input: ForwardedInput, over: Option<WindowId>) {
         input.events.retain(|event| match event {
             beui::Forwarded::Focus(focused) => {
                 self.focus(id, *focused);
@@ -490,7 +492,8 @@ impl Windows {
             _ => true,
         });
         if !input.events.is_empty() {
-            self.forward(id, input);
+            let inner = self.0.value();
+            inner.input.borrow_mut().push((id, input, over));
         }
     }
 
@@ -616,10 +619,12 @@ impl Windows {
 
     pub(crate) fn forward(&self, id: WindowId, input: ForwardedInput) {
         let inner = self.0.value();
-        inner.input.borrow_mut().push((id, input));
+        inner.input.borrow_mut().push((id, input, None));
     }
 
-    pub(crate) fn take_input(&self) -> Vec<(WindowId, ForwardedInput)> {
+    /// What was forwarded to each window, with the window a host that composites them itself
+    /// said the pointer is over (`deliver`).
+    pub(crate) fn take_input(&self) -> Vec<(WindowId, ForwardedInput, Option<WindowId>)> {
         let inner = self.0.value();
         std::mem::take(&mut *inner.input.borrow_mut())
     }

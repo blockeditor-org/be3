@@ -1202,10 +1202,14 @@ impl Embedding {
     pub fn take_host_input(&mut self) -> Vec<be_wasm_root_api::HostInput> {
         let delivered = std::mem::take(&mut self.host_input);
         delivered
-            .chunk_by(|left, right| left.surface == right.surface)
+            .chunk_by(|left, right| (left.surface, left.over) == (right.surface, right.over))
             .filter_map(|run| {
                 let Surface::Host(surface) = run[0].surface else {
                     return None;
+                };
+                let over = match run[0].over {
+                    Some(Surface::Host(over)) => Some(over),
+                    _ => None,
                 };
                 let events: Vec<input::Timed> = run
                     .iter()
@@ -1217,6 +1221,7 @@ impl Embedding {
                 Some(be_wasm_root_api::HostInput {
                     surface,
                     events: input::encode(&events),
+                    over,
                 })
             })
             .collect()
@@ -1673,7 +1678,11 @@ impl Embedding {
             };
             if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
                 let shortcut = pastes(&delivery);
-                app.input(surface, delivery.input, delivery.time, delivery.over);
+                let over = delivery.over.and_then(|over| match over {
+                    Surface::Screen { surface, .. } => Some(surface),
+                    _ => None,
+                });
+                app.input(surface, delivery.input, delivery.time, over);
                 // The app hears the key, and, unless the root's host delivers the paste shortcut
                 // itself (`host.paste-shortcut`, a page's browser), the paste it asks for.
                 if let Some(plain) = shortcut.filter(|_| !self.paste_shortcut) {

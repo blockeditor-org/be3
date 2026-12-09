@@ -690,17 +690,17 @@ impl Compositor {
         if !self.owned() {
             return;
         }
-        for (id, input) in &inputs {
-            let id = *id;
+        for (id, input, over) in &inputs {
+            let (id, over) = (*id, *over);
             if !self.server.state.windows().contains(&id) {
                 continue;
             }
             let hovered = inputs
                 .iter()
-                .any(|(other, input)| *other == id && input.hovered);
+                .any(|(other, input, _)| *other == id && input.hovered);
             match self.windows.blocked_by(id) {
                 Some(dialog) => self.refuse(id, dialog, input, now),
-                None => self.deliver(id, input, hovered, now),
+                None => self.deliver(id, input, over, hovered, now),
             }
         }
     }
@@ -729,7 +729,7 @@ impl Compositor {
                     .collect(),
                 ..input.clone()
             };
-            self.deliver(id, &releases, false, now);
+            self.deliver(id, &releases, None, false, now);
         }
         let state = &mut self.server.state;
         if !state.buttons_held() && state.pointer_window() == Some(id) {
@@ -737,19 +737,36 @@ impl Compositor {
         }
     }
 
-    fn deliver(&mut self, id: WindowId, input: &ForwardedInput, hovered: bool, now: Instant) {
+    /// Hands `id` its `input`. A drag the program began goes over the window the pointer is
+    /// over: by the catcher under it (`Over`), or the window a host that composites them itself
+    /// said it is over (`over`), the positions in that window's pixels.
+    fn deliver(
+        &mut self,
+        id: WindowId,
+        input: &ForwardedInput,
+        over: Option<WindowId>,
+        hovered: bool,
+        now: Instant,
+    ) {
         let state = &mut self.server.state;
         let dragging = state.dragging();
         let windows = &self.windows;
         let shift = windows
             .rect(id)
             .map_or(beui::Vec2::ZERO, |desktop| desktop.min - input.rect.min);
-        let at = |over: Option<NodeId>, pos: Pos2| {
+        let composited = windows.composited(id);
+        let at = |node: Option<NodeId>, pos: Pos2| {
             let (id, local) = match dragging {
-                true => windows
-                    .caught_at(over?)
-                    .filter(|(target, _)| windows.blocked_by(*target).is_none())
-                    .map(|(target, rect)| (target, pos + shift - rect.min))?,
+                true => match node {
+                    Some(node) => windows
+                        .caught_at(node)
+                        .map(|(target, rect)| (target, pos + shift - rect.min)),
+                    // A window a host composites itself is over no other window but itself.
+                    None => over
+                        .or(composited.then_some(id))
+                        .map(|target| (target, pos - input.rect.min)),
+                }
+                .filter(|(target, _)| windows.blocked_by(*target).is_none())?,
                 false => (id, pos - input.rect.min),
             };
             Some((id, (f64::from(local.x), f64::from(local.y)).into()))

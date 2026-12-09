@@ -187,7 +187,14 @@ pub trait DesktopHost {
     /// Hands `window`, which a host that composites windows itself shows (`place_windows`),
     /// what its router delivered to it, in the window's logical pixels, each with when it was
     /// sampled: the pointer, the keys and the keyboard's focus, as its view would catch them.
-    fn deliver(_window: HostWindowId, _input: Vec<(beui::Input, std::time::Instant)>) {}
+    /// `over` is another window the pointer is over while a press on this one holds it, the
+    /// positions in its pixels, which a drag the program began enters.
+    fn deliver(
+        _window: HostWindowId,
+        _input: Vec<(beui::Input, std::time::Instant)>,
+        _over: Option<HostWindowId>,
+    ) {
+    }
 
     /// Why the desktop is not settled, if it is not (a program window shown has yet to draw
     /// what it was configured to), which a host waits out as it waits for its own UI.

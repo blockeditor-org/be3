@@ -310,8 +310,6 @@ Each step lands on its own.
 
 20. **Program windows under the root.** be-host's desktop host (be-host-desktop, be-host-wayland)
     and `src/root.rs`:
-    - A drag a program starts (a Wayland data-device drag, a window's move) stays over the window
-      it began on: `Catch` carries no `Over`.
     - A window's popups show only within its place, clipped by its layer; the pointer shape a
       program asks for is not shown.
     - Of what the core asks of its window (`host::finish`), `RootShell` hands on only `copied` and
