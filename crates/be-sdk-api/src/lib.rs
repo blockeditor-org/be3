@@ -3288,7 +3288,6 @@ pub mod shell_types {
         pub error: Option<String>,
     }
 
-
     /// The menu of one of the editor's views, replacing the one it sent for
     /// that view before. The menu of the view that holds the editor's
     /// content is its frame's (a placer reads it as `child-status.menu`);
@@ -3462,7 +3461,6 @@ pub mod shell {
         fn new(instance: crate::EditorInstanceId);
         async fn next(&self) -> AudioStatus;
     }
-
 
     /// The statuses of the children an editor placed. `next` answers with every
     /// status that changed since the last answer, the latest of each child.
@@ -7065,7 +7063,6 @@ impl ScreenLayout {
 #[schema(unfrozen)]
 pub struct ChildId(pub u64);
 
-
 #[derive(
     Clone,
     Copy,
@@ -7274,7 +7271,6 @@ pub fn starts_anew(open: ops::MethodId) -> bool {
 }
 
 pub use blocks::MetadataEntries;
-
 
 impl Insets {
     pub fn between(outer: Rect, inner: Rect) -> Self {

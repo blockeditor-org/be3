@@ -81,9 +81,9 @@ pub use be_sdk_api::{
     TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar,
     TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle,
     TrayWatch, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
-    VersionOperation, VersionStatus, ViewChange, Watched,
-    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind,
-    WindowOrigin, WindowRequests, WindowsWatch,
+    VersionOperation, VersionStatus, ViewChange, Watched, WheelTurn, WifiLink, WifiNetwork,
+    WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind, WindowOrigin, WindowRequests,
+    WindowsWatch,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, Scrim, View,

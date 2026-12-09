@@ -477,7 +477,6 @@ impl Serving {
         )]
     }
 
-
     /// Whether `instance` said it presents (`shell-message.present`).
     pub fn presenting(&self, instance: EditorInstanceId) -> bool {
         self.blocks

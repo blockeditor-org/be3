@@ -11,14 +11,29 @@ fn a_fullscreen_window_is_left_over_the_bars_its_opener_keeps_others_clear_of() 
         &mut windows,
         &[main_screen(true)],
         vec![
-            open_at(7, 1, pos2(0.0, 0.0), vec2(800.0, 600.0), WindowLevel::Fullscreen),
-            open_at(8, 2, pos2(0.0, 0.0), vec2(800.0, 600.0), WindowLevel::Normal),
+            open_at(
+                7,
+                1,
+                pos2(0.0, 0.0),
+                vec2(800.0, 600.0),
+                WindowLevel::Fullscreen,
+            ),
+            open_at(
+                8,
+                2,
+                pos2(0.0, 0.0),
+                vec2(800.0, 600.0),
+                WindowLevel::Normal,
+            ),
         ],
         None,
         Pos2::ZERO,
     );
     let work = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 560.0)));
-    let areas: Vec<_> = windows.iter().map(|window| areas_of(window, work)).collect();
+    let areas: Vec<_> = windows
+        .iter()
+        .map(|window| areas_of(window, work))
+        .collect();
     keep_in_work_areas(&mut windows, None, &areas);
     let rect = |view| {
         windows

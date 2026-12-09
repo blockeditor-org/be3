@@ -3,9 +3,7 @@
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::{
-    ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId,
-};
+use be_sdk_api::{ArtifactDescription, BlockPick, ChildId, ChildStatus, DialogStatus, ViewId};
 use be_sdk_app_host::calls::Outbound;
 use std::collections::BTreeMap;
 use uuid::Uuid;

@@ -2471,7 +2471,6 @@ impl EditorHost {
         Asked::of(self.ask(|| host_services::read_data(path)))
     }
 
-
     pub fn request_frame_in(&self, delay: Duration) {
         let mut next = self.next_frame.borrow_mut();
         let held = next.entry(self.shown_view()).or_insert(delay);

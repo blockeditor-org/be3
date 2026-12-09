@@ -12,13 +12,28 @@ fn a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved() {
         &mut windows,
         &[main_screen(true)],
         vec![
-            open_at(7, 1, pos2(700.0, 300.0), vec2(200.0, 400.0), WindowLevel::Normal),
-            open_at(8, 2, pos2(40.0, 550.0), vec2(200.0, 300.0), WindowLevel::Normal),
+            open_at(
+                7,
+                1,
+                pos2(700.0, 300.0),
+                vec2(200.0, 400.0),
+                WindowLevel::Normal,
+            ),
+            open_at(
+                8,
+                2,
+                pos2(40.0, 550.0),
+                vec2(200.0, 300.0),
+                WindowLevel::Normal,
+            ),
         ],
         None,
         Pos2::ZERO,
     );
-    let areas: Vec<_> = windows.iter().map(|window| areas_of(window, None)).collect();
+    let areas: Vec<_> = windows
+        .iter()
+        .map(|window| areas_of(window, None))
+        .collect();
     keep_in_work_areas(&mut windows, None, &areas);
     let rect = |windows: &[Floating], view| {
         windows
@@ -47,7 +62,10 @@ fn a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved() {
     );
     let held = held.expect("the move begins");
     dragged(&mut windows, held, pos2(710.0, 305.0));
-    let areas: Vec<_> = windows.iter().map(|window| areas_of(window, None)).collect();
+    let areas: Vec<_> = windows
+        .iter()
+        .map(|window| areas_of(window, None))
+        .collect();
     keep_in_work_areas(&mut windows, None, &areas);
     let moved = rect(&windows, 7).expect("the window is open");
     assert!(
