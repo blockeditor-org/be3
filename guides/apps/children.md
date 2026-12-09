@@ -51,8 +51,8 @@ reads each view's placements from the app's layout commits
 apps it awaited answered, before it draws (be-root's `session_frame`), so a
 child shows where it is placed in the frame that placed it, as be-host lays out
 again with its apps' answers. It shows each block child placed to run its editor as
-that block's editor, which the host opens and serves as it does the root's
-other editors (`be3:root`'s `host.open-editor`, and `host.close-editor` once no
+that block's editor, which the stack's instance opens and serves as it does the root's
+other editors (`be3:stack`'s `open-editor`, and `stack.close-editor` once no
 place shows it). Each staged app runs once for every child, holding every
 editor of it the root shows, each asked for screens of its own; the app
 showing the session's block is not one of them. Each place gets a live editor
@@ -61,7 +61,7 @@ of one open block each get their own, and what one changes reaches the other
 through the block. Its screen is the size of its place, at its
 placer's raster, composited under the placer's layer (over it when placed
 `Above`), and the placer is hit everywhere but where a child that takes input
-is. The root tells the host through `be3:root`'s `host.show-children` which
+is. The root tells the host through `be3:stack`'s `show-children` which
 editor shows each child, and the host makes each child's status from that
 editor's manifest and tells the placer, as it does for its own children.
 
@@ -96,7 +96,7 @@ Docks join as under be-host (Docks across apps, below): the outermost
 `Children` holds one be-sdk-app-host `Docks` for every editor it shows, hears
 what each app's docks say once its placements are in (`Embedded::take_docks`),
 and hands the root's host what the docks have for each editor through
-`be3:root`'s `host.dock`, which the host's `Forwarded` answers the editor's
+`be3:stack`'s `dock`, which the host's `Forwarded` answers the editor's
 dock watch with. A child placed in a dock tab's body is asked for its frame
 `docked`, and stays open while the dock hosting it keeps it, placed or not. The
 bodies of a joined dock's tabs and bars the outermost dock places
@@ -143,7 +143,7 @@ dock, as under be-host.
 
 A block a root's editor opens (`open-block`) goes to the editor that handles
 show requests, as under be-host: the nearest of the asking editor and those
-placing it, which the root names in `host.show-children`, whose manifest
+placing it, which the root names in `stack.show-children`, whose manifest
 accepts them, else the editor showing the session's block. A root that reaches
 the stack through its instance asks it (`be3:stack`'s `open-block`), which routes
 it alike among the editors it opened (be-host-blocks' `placing::handler`), as it
@@ -168,8 +168,8 @@ A child is drawn where it was placed as under be-host: turned by its
 children with it, since each layer is placed through its placer's transform).
 One placed with an intrinsic size, whose editor does not pan and zoom, is laid
 out at its place's size over the zoom that fits that size in it and drawn at
-that zoom (`child_screen`), and the host tells its editor that size
-(`host.assign-size`, the `resized` event be-host sends). One placed to `fit`
+that zoom (`child_screen`), and the stack's instance tells its editor that size
+(`stack.assign-size`, the `resized` event be-host sends). One placed to `fit`
 its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
 (`layout-commit.sizes`) as its status's `intrinsic`. A view's occluders give the placer the presses over the children
@@ -190,14 +190,14 @@ placer, a pick from a child's menu goes to the editor drawing that child's
 frame, and `leave-frame` gives the frame back. A block an editor drags
 (`drag-block`) is carried by the router of the window its press is in
 (be-lib-input-router's `start_drag`) over the views under the pointer that take
-a drag, each told through its host (`host.tell-editor`, `editor-event.drag`),
+a drag, each told through the stack's instance (`stack.tell-editor`, `editor-event.drag`),
 dropped on release and put down by Escape.
 
 A picker, a rename form or an Export dialog an editor places is a dialog the
 root opens, like a block's editor, in the editor that runs it (`be3:root`'s
 `shown.dialog`), its placer's own; what it tells the shell that its placer's
-status says (its pick, its answer) the root relays to the host
-(`host.tell-shell`). It is available at once, as under be-host, and registers
+status says (its pick, its answer) the root relays to the stack's instance
+(`stack.tell-shell`). It is available at once, as under be-host, and registers
 no dock. A creation child is opened the same way, in the template's editor:
 the placer's `commit-child` reaches the host through the root, which makes the
 block once the editor is open, and the child's status says how far it got. An
@@ -226,7 +226,7 @@ Host panels are the root's to draw: be-sdk-root lists each placed
 own in each place (`Children::show_panels`), framed and cut out like a
 child's. be-root draws Performance and Menu as be-host does and says the
 others are not drawn yet. Its menu lists every panel and asks the session's
-editor to show one (`host.show-panel`), as be-host asks its shell; it has no
+editor to show one (`stack.show-panel`), as be-host asks its shell; it has no
 statistics overlay of its own. Its menu and a Menu panel are built one way
 (`MenuParts`) and follow the host's views as they change; the Performance
 panels share one feed of the host's statistics, watched while any shows.

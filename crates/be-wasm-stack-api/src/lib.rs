@@ -15,8 +15,7 @@ pub const STAGED_APP: &str = "be3.stack";
 pub const STAGED_ENTRY: &str = "stack.wasm";
 
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
-/// here once: `be3:root` passes it on to the root, until the root hears it from the stack itself
-/// (plans/host_as_platform_adapter.md, step 8).
+/// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
@@ -1417,7 +1416,7 @@ pub mod types {
         /// The surface of the instance `shown-child.shown-in` names that
         /// shows the preview view, as its app presented it last; none for a
         /// block's kept thumbnail, which the host offered already (the
-        /// root's `host.thumbnail`).
+        /// root's `stack.thumbnail`).
         pub surface: Option<u32>,
         /// The image the placer's app imports it as (`import-texture`), new
         /// for each frame the view is presented with.
@@ -1604,9 +1603,7 @@ pub mod stack {
         pub utc_offset: i32,
     }
 
-    // The editors the stack opens in apps the root spawned, which `be3:root`'s host opens with
-    // the same calls until the root reaches the stack for them (plans/host_as_platform_adapter.md,
-    // step 8).
+    // The editors the stack opens in apps the root spawned.
 
     pub trait Stack {
         /// Starts the stack for `config`: from then on it runs the block stack for the account

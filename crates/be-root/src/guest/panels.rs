@@ -2,7 +2,7 @@
 //! tabs and a menu button's popover): be-host draws its own, and the root draws them itself, as
 //! surfaces of its own the size of each place. Its
 //! menu opens every one of them the way be-host's does, asking the session's editor to show it
-//! (`host.show-panel`).
+//! (`stack.show-panel`).
 
 use be_lib_layers::Layer;
 use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
@@ -556,7 +556,7 @@ impl Root {
     }
 
     /// Asks the session's editor to show the host's panel `panel`, as be-host asks its shell
-    /// (`host.show-panel`): it places it, and the root draws it there.
+    /// (`stack.show-panel`): it places it, and the root draws it there.
     pub(super) fn show_panel(&self, panel: HostPanel) {
         let Some((instance, editor)) = self.session_editor() else {
             return;

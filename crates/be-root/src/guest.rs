@@ -120,8 +120,7 @@ struct Root {
     shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
     /// The host's notices, as it said last.
     host_notices: Rc<RefCell<Vec<Notice>>>,
-    /// The stack's instance's notices, as it said last, while the root reaches the stack through
-    /// it: through the host, none, its notices being the host's.
+    /// The stack's instance's notices, as it said last, while the root reaches it.
     stack_notices: Rc<RefCell<Vec<Notice>>>,
     /// Whether its host's changes are saved, as its host said last, which the toasts' document
     /// shows (the slow save's toast).
@@ -712,8 +711,7 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
-        // The host's writes to its settings go to whichever instance the root reaches then:
-        // through the host, which writes them itself, it hands none.
+        // The host's writes to its settings go to whichever instance the root reaches then.
         let guest = self.clone();
         be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_push();
@@ -2836,9 +2834,10 @@ async fn store_file(
             .map_err(|error| error.to_string())??;
         offset += chunk.len() as u64;
         let last = chunk.len() < DROPPED_CHUNK as usize || offset >= file.size;
-        let written = be_sdk_root::stack::reach()
-            .store_dropped(block.into(), writer, chunk, last)
-            .await??;
+        let written = be_sdk_root::stack::reached(|stack| {
+            stack.store_dropped(block.into(), writer, chunk, last)
+        })
+        .await??;
         if last {
             return written.ok_or_else(|| "the stack answered no part".to_owned());
         }

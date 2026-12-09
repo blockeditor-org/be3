@@ -15,9 +15,9 @@ fn listed(host: &mut HostTest) -> Vec<String> {
 #[test]
 fn be_root_in_place_of_the_hosts_ui_quick_opens_a_file_from_the_workspace() {
     // With two texts made and the tab of one closed, the workspace's Ctrl+P opens quick open in
-    // the one palette the root draws, listing the blocks the host finds for what is typed
-    // (`host.find-blocks`); choosing the text that is not open opens it in a tab
-    // (`host.open-block`).
+    // the one palette the root draws, listing the blocks the stack's instance finds for what is typed
+    // (`stack.find-blocks`); choosing the text that is not open opens it in a tab
+    // (`stack.open-block`).
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     add_to_my_files(&mut host, "Text");

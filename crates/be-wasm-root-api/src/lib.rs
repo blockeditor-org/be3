@@ -420,9 +420,9 @@ pub mod host {
         /// The clipboard calls below are the root's alone: the host trusts its
         /// own root with the person's clipboard, as it never trusts an app (an
         /// app reads a paste only as the input the host delivers it). What an app
-        /// it embeds copies the root relays with `tell-shell` (`copy`), which the
-        /// host puts on the clipboard as it does a copy from one of its own apps;
-        /// never with these.
+        /// it embeds copies the root relays to the stack's instance (`be3:stack`'s
+        /// `tell-shell`, `copy`), which renders each representation through the
+        /// editor it serves and hands them back to put here (`copy`).
         ///
         /// Puts `items` on the platform's clipboard in place of what it held:
         /// representations of the same content, richest first, each the app
@@ -923,8 +923,7 @@ pub mod stack_state {
         /// `seen`: never 0.
         pub generation: u64,
         /// What the stack's instance the root reaches says (be3:stack's
-        /// `in-step`); none while the root reaches its host's own stack, whose
-        /// state the host reads itself (until step 8).
+        /// `in-step`); none until the root reaches one.
         pub instance: Option<InStep>,
     }
 

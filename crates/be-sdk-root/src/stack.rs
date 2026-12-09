@@ -592,72 +592,62 @@ pub struct Keep {
 impl Stack {
     /// Whether the person's changes are saved, once it differs from the generation `seen`.
     pub fn saving(&self, seen: u64) -> Answer<SavingState> {
-        { let stack = self; stack.ask(|connection| stack::saving(connection, seen)) }
+        self.ask(|connection| stack::saving(connection, seen))
     }
 
     /// What the stack shows the person, once it differs from the generation `seen`: the stack's
-    /// own view, which the root shows in place of its host's `host-view.stack`. Through the
-    /// host it never answers, the host-view carrying it.
+    /// own view, which the root shows beside its host's (`host-view`).
     pub fn core(&self, seen: u64) -> Answer<CoreView> {
-        { let stack = self; stack.ask(|connection| stack::core(connection, seen)) }
+        self.ask(|connection| stack::core(connection, seen))
     }
 
     /// The stack's notices, once they differ from those of the generation `seen`, which the root
-    /// shows beside its host's own. Through the host it never answers: the host's notices are
-    /// the stack's too.
+    /// shows beside its host's own.
     pub fn notices(&self, seen: u64) -> Answer<ShownNotices> {
-        { let stack = self; stack.ask(|connection| stack::notices(connection, seen)) }
+        self.ask(|connection| stack::notices(connection, seen))
     }
 
-    /// The person dismissed the stack's notice `id` (`notices`), or did what it offered. Through
-    /// the host there is none, its notices being the host's.
+    /// The person dismissed the stack's notice `id` (`notices`), or did what it offered.
     pub fn dismiss_notice(&self, id: u64) -> Answer<()> {
-        { let stack = self; stack.ask(|connection| stack::dismiss_notice(connection, id)) }
+        self.ask(|connection| stack::dismiss_notice(connection, id))
     }
 
     /// The browser sign-in pages the stack asked to open since this was last answered, oldest
     /// first, once there are some, which the root opens through its host's `open-page` as
-    /// sign-in pages. Through the host it never answers: the host opens them itself.
+    /// sign-in pages.
     pub fn sign_in_pages(&self) -> Answer<Vec<String>> {
-        { let stack = self; stack.ask(stack::sign_in_pages) }
+        self.ask(stack::sign_in_pages)
     }
 
     /// `kind` as the stack holds it, once it differs from the generation `seen`, which the root
-    /// hands its host to apply. Through the host it never answers: the host applies what it
-    /// holds itself.
+    /// hands its host to apply.
     pub fn held_settings(&self, kind: SettingsKind, seen: u64) -> Answer<HeldLayers> {
-        { let stack = self; {
-                stack.ask(|connection| stack::held_settings(connection, kind, seen))
-            } }
+        self.ask(|connection| stack::held_settings(connection, kind, seen))
     }
 
     /// Writes the host's `writes` to `kind`'s layers, or says why the stack refused them.
-    /// Through the host there is nothing to write: it writes its settings itself, so none is
-    /// handed to the root, and one that were would be refused.
     pub fn write_settings(
         &self,
         kind: SettingsKind,
         writes: Vec<SettingsWrite>,
     ) -> Answer<Result<(), String>> {
-        { let stack = self; {
-                stack.ask(|connection| stack::write_settings(connection, kind, writes))
-            } }
+        self.ask(|connection| stack::write_settings(connection, kind, writes))
     }
 
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
     pub fn lifecycle(&self, change: be_wasm_stack_api::Lifecycle) -> Answer<()> {
-        { let stack = self; stack.ask(|connection| stack::lifecycle(connection, change)) }
+        self.ask(|connection| stack::lifecycle(connection, change))
     }
 
     /// The catalog of the apps staged on this device, once it differs from the generation
     /// `seen`, to which the root adds its host's program editors.
     pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {
-        { let stack = self; stack.ask(|connection| stack::block_types(connection, seen)) }
+        self.ask(|connection| stack::block_types(connection, seen))
     }
 
     /// The blocks quick open offers for `text`, once the stack's search index answered it.
     pub fn find_blocks(&self, text: String) -> Answer<Vec<be_wasm_stack_api::OpenableBlock>> {
-        { let stack = self; stack.ask(|connection| stack::find_blocks(connection, text)) }
+        self.ask(|connection| stack::find_blocks(connection, text))
     }
 
     /// Opens `block` as the editor `opener` names asked to, or as the session's editor would for
@@ -667,14 +657,11 @@ impl Stack {
         opener: Option<be_wasm_stack_api::OpenedIn>,
         block: be_wasm_stack_api::OpenableBlock,
     ) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::open_block(connection, opener, block))
-            } }
+        self.ask(|connection| stack::open_block(connection, opener, block))
     }
 
     /// Writes the next chunk of a file dropped on an editor of `block` into a part of the block
-    /// (`stack.store-dropped`), answered once sealed, the `last` with the part. Only the
-    /// stack's instance stores one: until the root spawns it, a drop lands nothing.
+    /// (`stack.store-dropped`), answered once sealed, the `last` with the part.
     pub fn store_dropped(
         &self,
         block: be_wasm_ops::ids::BlockId,
@@ -682,17 +669,7 @@ impl Stack {
         chunk: Vec<u8>,
         last: bool,
     ) -> Answer<Result<Option<Vec<u8>>, String>> {
-        match self {
-            // plans/host_as_platform_adapter.md, step 8: remove
-            Self::Host => Box::pin(async {
-                Ok(Err(
-                    "a dropped file is stored only through the stack's instance".to_owned(),
-                ))
-            }),
-            Self::Instance(stack) => {
-                stack.ask(|connection| stack::store_dropped(connection, block, writer, chunk, last))
-            }
-        }
+        self.ask(|connection| stack::store_dropped(connection, block, writer, chunk, last))
     }
 
     /// How the block `block`, placed as a preview by an editor in the root's `placer` instance,
@@ -704,13 +681,11 @@ impl Stack {
         block: be_wasm_ops::ids::BlockId,
         image: u64,
     ) -> Answer<be_wasm_root_api::ThumbnailAnswer> {
-        { let stack = self; {
-                let read = stack.ask(|connection| stack::thumbnail(connection, block));
+        let read = self.ask(|connection| stack::thumbnail(connection, block));
                 Box::pin(async move {
                     let read = read.await?;
                     hosted(host::offer_thumbnail(placer, image, read)).await
                 })
-            } }
     }
 
     /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
@@ -721,8 +696,7 @@ impl Stack {
         keep: Keep,
         image: u64,
     ) -> Answer<Result<be_wasm_root_api::KeptThumbnail, String>> {
-        { let stack = self; {
-                let stack = stack.clone();
+        let stack = self.clone();
                 let picture = hosted(host::keep_picture(
                     keep.placer,
                     keep.instance,
@@ -737,7 +711,7 @@ impl Stack {
                         Err(why) => return Ok(Err(why)),
                     };
                     let (width, height) = (picture.width, picture.height);
-                    let written = stack.ask(|connection| {
+                    let written = self.ask(|connection| {
                         stack::keep_thumbnail(
                             connection,
                             keep.block,
@@ -759,7 +733,6 @@ impl Stack {
                         source: keep.source,
                     }))
                 })
-            } }
     }
 
     /// The names of `blocks`, in their order, as the stack's graph holds them.
@@ -767,49 +740,41 @@ impl Stack {
         &self,
         blocks: Vec<be_wasm_ops::ids::BlockId>,
     ) -> Answer<Vec<Option<String>>> {
-        { let stack = self; stack.ask(|connection| stack::block_names(connection, blocks)) }
+        self.ask(|connection| stack::block_names(connection, blocks))
     }
 
     /// Does what the person asked.
     pub fn ask_core(&self, command: CoreCommand) -> Answer<()> {
-        { let stack = self; stack.ask(|connection| stack::ask_core(connection, command)) }
+        self.ask(|connection| stack::ask_core(connection, command))
     }
 
     /// Makes the secret `command` asks for: dropping the answer before it comes cancels it.
     pub fn make_secret(&self, command: SecretCommand) -> Answer<Option<CoreSecret>> {
-        { let stack = self; {
-                stack.ask(|connection| stack::make_secret(connection, command))
-            } }
+        self.ask(|connection| stack::make_secret(connection, command))
     }
 
     /// The editor that shows `shown`, or why none does.
     pub fn editor_of(&self, shown: Shown) -> Answer<Result<EditorApp, String>> {
-        { let stack = self; stack.ask(|connection| stack::editor_of(connection, shown)) }
+        self.ask(|connection| stack::editor_of(connection, shown))
     }
 
     /// Opens `shown`'s editor in the app the root spawned as `instance`.
     pub fn open_editor(&self, instance: u64, shown: Shown) -> Answer<Result<OpenedEditor, String>> {
-        { let stack = self; {
-                stack.ask(|connection| stack::open_editor(connection, instance, shown))
-            } }
+        self.ask(|connection| stack::open_editor(connection, instance, shown))
     }
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
-            } }
+        self.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
     }
 
     /// What the editors the stack serves asked to close (`EditorAsks`), once it differs from the
     /// generation `seen`.
     pub fn editor_asks(&self, seen: u64) -> Answer<EditorAsks> {
-        { let stack = self; stack.ask(|connection| stack::editor_asks(connection, seen)) }
+        self.ask(|connection| stack::editor_asks(connection, seen))
     }
 
     pub fn close_editor(&self, instance: u64, editor: u64) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::close_editor(connection, instance, editor))
-            } }
+        self.ask(|connection| stack::close_editor(connection, instance, editor))
     }
 
     /// The app the root spawned as `instance` stopped: the stack lets go of every editor it
@@ -817,40 +782,33 @@ impl Stack {
     /// (as an app's last `Embedded` is dropped with the executor). The host hears it of the
     /// sandbox itself.
     pub fn let_go(&self, instance: u64) {
-        { let stack = self; stack.tell(|connection| stack::let_go(connection, instance)) }
+        self.tell(|connection| stack::let_go(connection, instance))
     }
 
     /// The frames the app the root spawned as `instance` sent for the stack.
     pub fn forward(&self, instance: u64, frames: Vec<Vec<u8>>) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::forward(connection, instance, frames))
-            } }
+        self.ask(|connection| stack::forward(connection, instance, frames))
     }
 
     /// The editors the stack wants run with no view, once they differ from the generation
-    /// `seen`: none through the host, which runs its host components itself until the root
-    /// always reaches the instance (plans/host_as_platform_adapter.md, step 8).
+    /// `seen`.
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
-        { let stack = self; stack.ask(|connection| stack::headless(connection, seen)) }
+        self.ask(|connection| stack::headless(connection, seen))
     }
 
     /// Opens the headless editor `key` in the app the root spawned as `instance`.
     pub fn open_headless(&self, instance: u64, key: u64) -> Answer<Result<OpenedEditor, String>> {
-        { let stack = self; {
-                stack.ask(|connection| stack::open_headless(connection, instance, key))
-            } }
+        self.ask(|connection| stack::open_headless(connection, instance, key))
     }
 
     /// Tells the stack the headless editor `key` failed, for `why`.
     pub fn headless_failed(&self, key: u64, why: String) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::headless_failed(connection, key, why))
-            } }
+        self.ask(|connection| stack::headless_failed(connection, key, why))
     }
 
     /// What the stack sent the apps the root spawned since the last call, once it sent some.
     pub fn forwarded(&self) -> Answer<Vec<RelayedFrames>> {
-        { let stack = self; stack.ask(stack::forwarded) }
+        self.ask(stack::forwarded)
     }
 
     pub fn show_children(
@@ -860,33 +818,25 @@ impl Stack {
         view: u64,
         children: Vec<ShownChild>,
     ) -> Answer<()> {
-        { let stack = self; stack.ask(|connection| {
+        self.ask(|connection| {
                 stack::show_children(connection, instance, editor, view, children)
-            }) }
+            })
     }
 
     pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::tell_editor(connection, instance, editor, event))
-            } }
+        self.ask(|connection| stack::tell_editor(connection, instance, editor, event))
     }
 
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::show_panel(connection, instance, editor, panel))
-            } }
+        self.ask(|connection| stack::show_panel(connection, instance, editor, panel))
     }
 
     pub fn assign_size(&self, instance: u64, editor: u64, size: ViewSize) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::assign_size(connection, instance, editor, size))
-            } }
+        self.ask(|connection| stack::assign_size(connection, instance, editor, size))
     }
 
     pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
-        { let stack = self; {
-                stack.ask(|connection| stack::dock(connection, instance, editor, updates))
-            } }
+        self.ask(|connection| stack::dock(connection, instance, editor, updates))
     }
 }
 

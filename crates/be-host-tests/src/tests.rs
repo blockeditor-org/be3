@@ -511,3 +511,4 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     host.run(&["--no-settle", "move", &to]);
     host.run(&["state"])
 }
+mod a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view;

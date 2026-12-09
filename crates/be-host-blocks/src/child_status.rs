@@ -1,4 +1,4 @@
-//! The status of a child an editor the root embeds placed (`host.show-children`), as the host
+//! The status of a child an editor the root embeds placed (`stack.show-children`), as the stack's instance
 //! that serves the editor words it: be-host's root serving and the stack's instance alike.
 
 use be_sdk_api::{
@@ -79,7 +79,7 @@ pub fn child_status<H: ServingHost + Default>(
         || (dialog_shown && child.error.is_none())
         || (child.preview != ShownPreview::None && child.error.is_none());
     // A dialog's pick, answer and card, as what it told the shell that the root relays says
-    // (`host.tell-shell`).
+    // (`stack.tell-shell`).
     let dialog =
         facts
             .shown

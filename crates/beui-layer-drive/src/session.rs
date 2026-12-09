@@ -207,7 +207,7 @@ enum Kind {
 
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
-        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "hold"
+        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "pastes" | "hold"
         | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline" | "network"
         | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
@@ -1532,6 +1532,19 @@ impl Session {
                 match held {
                     // What it holds never settles: it returns at once, the next frame telling
                     // the program.
+                    true => Ok(Started::Done(Reply::Text(String::new()))),
+                    false => Ok(Started::Phase(Phase::Settling { before: None })),
+                }
+            }
+            "pastes" => {
+                let held = match argument(0)? {
+                    "hold" => true,
+                    "now" => false,
+                    other => return Err(format!("pastes takes hold or now, not {other}")),
+                };
+                frame.context.drive().set_pastes_held(held);
+                // A read held waits for no frame: it returns at once.
+                match held {
                     true => Ok(Started::Done(Reply::Text(String::new()))),
                     false => Ok(Started::Phase(Phase::Settling { before: None })),
                 }

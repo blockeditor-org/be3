@@ -273,8 +273,8 @@ impl BlockIds for ShellCall {
     }
 }
 
-/// What the editor `instance` told the shell, as its root relays it (`be3:root`'s
-/// `host.tell-shell`): the block ids it names cross as a `Tell`'s do.
+/// What the editor `instance` told the shell, as its root relays it (`be3:stack`'s
+/// `tell-shell`): the block ids it names cross as a `Tell`'s do.
 impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let (instance, messages) = self;

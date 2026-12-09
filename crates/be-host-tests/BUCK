@@ -95,6 +95,7 @@ APPS = {
     "a_tab_keeps_its_view_through_a_resize": ["example-pan-zoom"],
     "a_tab_popped_out_in_space_is_a_panel_of_its_own": ["settings"],
     "a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret": ["text"],
+    "a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view": ["text"],
     "a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard": ["text"],
     "a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up": ["text"],
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],

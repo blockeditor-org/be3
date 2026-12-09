@@ -4,9 +4,7 @@
 //! open it there (`Embedded::open_headless`), paces it with its own frames (`frame`), and lets
 //! go of it once the stack lists it no more, which stops its app. One whose app failed (its open
 //! refused, or it stopped) is let go of and told to the stack (`headless-failed`), which stops
-//! wanting it; it is not spawned again while the stack still lists it. A root that reaches the
-//! stack through its host runs none: the host runs its own until the root always reaches the
-//! instance (plans/host_as_platform_adapter.md, step 8).
+//! wanting it; it is not spawned again while the stack still lists it.
 
 use std::{
     cell::{Cell, RefCell},

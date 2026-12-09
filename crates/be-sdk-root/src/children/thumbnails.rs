@@ -1,10 +1,10 @@
 //! Previews drawn from kept thumbnails (guides/blocks/host.md, "Thumbnails"). A block placed as a
-//! preview first asks the host for its thumbnail (`host.thumbnail`): one that is current is its
+//! preview first asks the stack's instance for its thumbnail (`stack.thumbnail`): one that is current is its
 //! picture, and no editor opens; a block open on this device is drawn live, as any preview is.
 //! One with none, or a stale one (shown meanwhile), waits for a render: at most
 //! `RENDERS_AT_ONCE` at a time, in the order asked, opening its editor for its preview view at
-//! the thumbnail's size; once a frame of it has nothing left to load the host keeps it
-//! (`host.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
+//! the thumbnail's size; once a frame of it has nothing left to load the stack's instance keeps it
+//! (`stack.keep-thumbnail`), the editor closes, and the kept picture shows. A place that goes
 //! drops its editor, and with it its turn in the queue.
 
 use std::{cell::RefCell, collections::VecDeque, rc::Weak, time::Duration};
