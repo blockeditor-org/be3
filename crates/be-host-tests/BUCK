@@ -123,6 +123,7 @@ APPS = {
     "be_root_in_place_of_the_hosts_ui_keeps_the_key_it_saw_of_a_contact_the_server_rolls_back": [],
     "be_root_in_place_of_the_hosts_ui_lands_a_block_dragged_from_the_files_on_a_canvas": ["checklist", "infinite-canvas"],
     "be_root_in_place_of_the_hosts_ui_lands_a_file_dropped_from_outside_on_a_canvas": ["image", "infinite-canvas"],
+    "a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped": ["image", "infinite-canvas"],
     "be_root_in_place_of_the_hosts_ui_leaves_the_workspace_tabs_alone_while_its_palette_is_open": ["text"],
     "be_root_in_place_of_the_hosts_ui_lets_a_player_dig_through_the_editor_that_hosts_the_hunt": ["gem-hunt", "settings"],
     "be_root_in_place_of_the_hosts_ui_lists_a_programs_window_on_the_desktop": ["desktop"],
