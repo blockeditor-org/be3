@@ -331,8 +331,6 @@ Each step lands on its own.
     dock nested in a window the root floats, fix it there and move the test.
 
 14. **Own-UI host tests to the root: the rest.** Some may need step 4 first.
-    - `players_carry_on_with_the_next_host_once_the_first_closes_the_world`: under the root the
-      phone's switch of organization to Studio never returns.
     - `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`: it passes under the root,
       but painted without a GPU (`BEUI_RENDERER=none`) the creation's dialog is cut off at the
       picker card's height before it grew to the dialog's (the "Choose file…" row shows, its
