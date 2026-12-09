@@ -5,7 +5,7 @@ use beui::native::painting::Pixels;
 
 thread_local! {
     /// The pixels of each block's kept thumbnail offered to an app, by its image
-    /// (`serving::serve_thumbnails`), which a painting drawing that picture holds as its texture.
+    /// (`thumbnails::serve_thumbnails`), which a painting drawing that picture holds as its texture.
     static KEPT: std::cell::RefCell<std::collections::HashMap<u64, Pixels>> =
         std::cell::RefCell::default();
 }

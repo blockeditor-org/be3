@@ -255,12 +255,10 @@ Each step lands on its own.
    Left: be-host natively under the root runs a host of the platform's parts alone (its
    state and the host-applied settings, displays, the lock and power, input devices, the desktop's
    services, the login session, statistics, the clipboard, `open-page`): no `StackState`,
-   `AccountStore`, block stack, `Forwarded`, `root/block_stack.rs` or `root/serving.rs` serving,
-   `Hosts` or transfers. be-host's own UI keeps `HostCore` until step 16.
-   Under the root be-host reports none of the in-process stack's busy reasons
-   (`be_host_stack::busy`, `Seen::busy_with`, `Shared::starting`): the instance's steps and its
-   awaited ops say what it does (plans/a_deterministic_test_host.md, Settled, from the
-   executor), and the server requests it awaits are its block client's.
+   `AccountStore`, block stack, `Hosts` or transfers. be-host's own UI keeps `HostCore` until
+   step 16. Natively the root's serving from be-host's own stack is gone already (the web keeps
+   it in `src/root/own_stack`), and `RootShell` reads busy, synced, connected and running only
+   from what the root says of the instance.
 
    Done when: the host tests under the root pass, the instance's data in its own directory;
    guides/apps/runtime.md and guides/blocks/workspaces.md say where the accounts live. Touches
@@ -282,8 +280,12 @@ Each step lands on its own.
    `unregister-push` and `open-push`, and hands the notification each answers to the host. A tab's
    close (`beforeunload`) must answer at once, which be-host answers from its own stack today
    (`RootShell::close_requested`): the root keeps the host told whether closing must ask the
-   person (the instance's `saving`), so the page answers without waiting on the root. Done when:
-   the root's web host test scripts pass. Touches be-host (`src/root/page.rs`, `main.rs`), be-root.
+   person (the instance's `saving`), so the page answers without waiting on the root. Delete
+   what serves the root from be-host's own stack on the page, all web-only: `src/root/own_stack`
+   (with its `serving.rs` and `block_stack.rs`), its `mod` and the `own_stack` field and calls in
+   `src/root.rs`, the `cfg` on `RootShell`'s native `stack_*` methods there, and the three
+   `EditorRegistry` methods in `src/editors.rs` marked for it. Done when: the root's web host test
+   scripts pass. Touches be-host (`src/root/page.rs`, `src/root*`, `main.rs`), be-root.
 
 8. **Remove `Reach::Host` and the `be3:root` twins.** Depends on steps 4 and 6. be-root holds
    the `Stack` directly: `Reach`, `reach()` and `reach_through`'s `Host` go, and `be3:root` loses
