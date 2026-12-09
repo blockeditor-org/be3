@@ -6,7 +6,9 @@ use beui_tree::reactive::*;
 use crate::types::{KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_core_html::keys::KeyHandler;
 
-pub(crate) use beui_core_html::focus::{focus_ancestry, focused_node, set_focus};
+pub(crate) use beui_core_html::focus::{
+    focus_ancestry, focused_node, kept_focus_within, set_focus,
+};
 pub(crate) use beui_core_html::frame::{
     Timer, create_timer, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
 };

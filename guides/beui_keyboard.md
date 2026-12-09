@@ -276,6 +276,12 @@ window to report to the document, so the runner tells the window `Focused` once 
 to a view that still has the keyboard (`ModuleRunner::tell_focus`, which wakes the app so it
 asks the host for the frame that takes it in), and the document then gives the window its kept
 focus or its first focusable, as for any window that takes the keyboard.
+Each window of a document keeps its own focus, as OS windows do: the keyboard given to one
+window (a picker an editor placed, run by the same app) leaves another's focus kept, not
+wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads
+what `node`'s window holds meanwhile, the document's focus only while the keyboard is there; a
+dock asks it of the tab it leaves, so a tab shown while a dialog of the same app has the
+keyboard still takes it over from the tab that had it.
 `Editor::has_keyboard` says whether one of that editor's own views has it
 (be-sdk-beui-platform's runner tells `Views::keyboard`), so of two chats shown
 at once only the one typed in counts as focused. A restarted app's runner

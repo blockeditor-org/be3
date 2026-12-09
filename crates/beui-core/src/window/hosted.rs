@@ -669,6 +669,29 @@ impl Document {
     /// same place is the one that had the keyboard, where its first (a scroll view around the
     /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
     /// window with nothing kept does.
+    /// The node within `root` that `root`'s window holds the focus at, as an OS window remembers
+    /// its own: the focused node while the keyboard is in that window, else the one it kept when
+    /// the keyboard went to another window (`Focused { focused: false }`), which it gets back
+    /// once the keyboard returns. Giving the keyboard to one window leaves another's kept. None
+    /// when that is not within `root`.
+    pub fn kept_focus_within(&self, root: NodeId) -> Option<NodeId> {
+        let window = self.window_of(root);
+        let focused = self
+            .input
+            .focused
+            .filter(|focused| self.window_of(*focused) == window);
+        let held = match focused {
+            Some(focused) => Some(focused),
+            None => self
+                .windows
+                .kept_focus
+                .get(&window)
+                .map(|(node, _)| *node)
+                .filter(|node| self.contains(*node)),
+        };
+        held.filter(|held| self.is_within(*held, root))
+    }
+
     fn keep_focus(&mut self, window: WindowId, node: NodeId) {
         let at = self.window_node(window).and_then(|root| {
             self.focusables_within(root.id())
