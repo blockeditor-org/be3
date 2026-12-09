@@ -7,9 +7,12 @@
 // forget the endpoint.
 export default async function (test) {
     const ada = await test.account("Ada");
-    // Each press waits for its target first.
+    // Each press waits for its target and for the page to settle first: without the settle, a
+    // press after the picker's "More" landed beside "Chat", and Dev's page closed too soon after
+    // its last press opened on the account chooser again (plans/backlog.md, 60).
     const press = async (account, target, ...rest) => {
         await account.drive("wait", target);
+        await account.drive("settle");
         await account.drive("click", target, ...rest);
     };
 
