@@ -62,7 +62,9 @@ fn heard(run: be_sim::Run, schedule: be_sim::Schedule) -> Heard {
         for (at, (worker, connection)) in guests.iter_mut().enumerate() {
             assert_eq!(worker.poll(), None, "guest {at} runs");
             for frame in worker.take_received() {
-                connection.receive(&frame).expect("the guest's frames decode");
+                connection
+                    .receive(&frame)
+                    .expect("the guest's frames decode");
             }
             while let Some(event) = connection.next_event() {
                 if let Incoming::Started(started) = event {
@@ -109,7 +111,10 @@ fn a_paced_app_awaits_its_pipeline_and_map_on_lavapipe_alike_one_at_a_time_in_pa
         for frame in &frames {
             assert_eq!(frame.len(), 2 + (SIZE * SIZE * 4) as usize);
         }
-        assert_ne!(frames[0], frames[1], "each frame is cleared to a shade of its own");
+        assert_ne!(
+            frames[0], frames[1],
+            "each frame is cleared to a shade of its own"
+        );
         let centre = 2 + ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
         assert_eq!(
             &frames[0][centre..centre + 4],
@@ -137,5 +142,8 @@ fn a_paced_app_awaits_its_pipeline_and_map_on_lavapipe_alike_one_at_a_time_in_pa
         );
         held |= one.rounds != expected.rounds;
     }
-    assert!(held, "some seed holds a report back, so its spawner hears it rounds later");
+    assert!(
+        held,
+        "some seed holds a report back, so its spawner hears it rounds later"
+    );
 }

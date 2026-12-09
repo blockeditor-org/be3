@@ -65,8 +65,7 @@ fn drawn(
 /// time and in parallel; and over seeds, which hold the triangle's calls rounds back, so a frame
 /// may show it a frame later, they settle on the same pixels.
 #[test]
-fn a_root_paced_after_it_loaded_draws_alike_on_lavapipe_one_at_a_time_in_parallel_and_over_seeds()
- {
+fn a_root_paced_after_it_loaded_draws_alike_on_lavapipe_one_at_a_time_in_parallel_and_over_seeds() {
     let (expected, canonical) = drawn(be_sim::Run::OneAtATime, be_sim::Schedule::Canonical);
     for (own, _) in &expected {
         assert!(
@@ -95,5 +94,8 @@ fn a_root_paced_after_it_loaded_draws_alike_on_lavapipe_one_at_a_time_in_paralle
         );
         held |= one.1 != canonical;
     }
-    assert!(held, "some seed holds a call back, which steps the guests otherwise");
+    assert!(
+        held,
+        "some seed holds a call back, which steps the guests otherwise"
+    );
 }

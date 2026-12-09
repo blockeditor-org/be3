@@ -17,16 +17,16 @@ cargo_library()
 # third-party/sysroot's Vulkan set, as the embedding root draws there too.
 cargo_test(
     env = {
-        "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
-        "PACED_GPU_WASM": "$(location //crates/be-wasm-guest-paced-gpu:module)",
-        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
         "BASE_LIBRARY_WASM": "$(location //crates/be-sdk-library-base:module)",
         "BEUI_LIBRARY_WASM": "$(location //crates/be-sdk-library-beui:module)",
         "EMBEDDING_ROOT_WASM": "$(location //crates/be-sdk-root-testing:module)",
         "GUEST_ECHO_APP_WASM": "$(location //crates/be-wasm-guest-echo:app)",
+        "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
+        "PACED_GPU_WASM": "$(location //crates/be-wasm-guest-paced-gpu:module)",
         "ROOT_GUEST_WASM": "$(location //crates/be-wasm-root-testing:module)",
         "STACK_WASM": "$(location //crates/be-host-stack-instance:module)",
         "TRIANGLE_WASM": "$(location //crates/be-app-example-triangle:module)",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     },
     paints = True,
 )

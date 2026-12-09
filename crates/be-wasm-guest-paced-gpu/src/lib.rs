@@ -45,7 +45,10 @@ type Made = Pin<Box<dyn Future<Output = Result<wgpu::RenderPipeline, String>>>>;
 
 enum Stage {
     Making(Made),
-    Mapping { frame: u8, mapped: Arc<Mutex<Option<bool>>> },
+    Mapping {
+        frame: u8,
+        mapped: Arc<Mutex<Option<bool>>>,
+    },
     Done,
 }
 
@@ -87,11 +90,9 @@ impl PacedGpu {
                     Some(false) => return Err(format!("frame {frame}'s map failed")),
                     Some(true) => {
                         let mut report = vec![FRAME, frame];
-                        let mapped = self
-                            .buffer
-                            .slice(..)
-                            .get_mapped_range()
-                            .map_err(|error| format!("frame {frame}'s map reads nothing: {error}"))?;
+                        let mapped = self.buffer.slice(..).get_mapped_range().map_err(|error| {
+                            format!("frame {frame}'s map reads nothing: {error}")
+                        })?;
                         report.extend_from_slice(&mapped);
                         drop(mapped);
                         self.buffer.unmap();
@@ -173,7 +174,10 @@ impl PacedGpu {
 }
 
 impl Guest for PacedGpu {
-    fn start(_waker: be_wasm_guest_abi::Waker, outbound: &mut Vec<Vec<u8>>) -> Result<Self, String> {
+    fn start(
+        _waker: be_wasm_guest_abi::Waker,
+        outbound: &mut Vec<Vec<u8>>,
+    ) -> Result<Self, String> {
         let (device, queue) = be_wasm_gpu_guest::request_device(&wgpu::DeviceDescriptor {
             required_limits: be_wasm_gpu_guest::limits(),
             ..Default::default()
