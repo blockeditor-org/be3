@@ -94,9 +94,15 @@ struct Inner {
     /// Whether the server is away from its devices (`offline`), refusing new connections in
     /// memory.
     away: std::sync::atomic::AtomicBool,
-    /// How many times it went offline: each time cuts every pipe `connect` made before, even
-    /// when it comes back before a pipe hears of it.
+    /// How many times its connections in memory were cut (`offline`, `cut`): each time ends
+    /// every pipe `connect` made before, even when it comes back before a pipe hears of it.
     cuts: tokio::sync::watch::Sender<u64>,
+    /// How many times its connections in memory were stalled (`stall`): each time leaves every
+    /// pipe made before open, carrying nothing, until it is cut.
+    stalls: tokio::sync::watch::Sender<u64>,
+    /// Whether a new connection in memory is held (`hold_new`): accepted, and never reaching the
+    /// server, until it is cut.
+    holding: std::sync::atomic::AtomicBool,
     /// What it serves with, again when it starts again.
     config: be_server::ServerConfig,
     relays: Mutex<Vec<Weak<Relay>>>,
@@ -225,6 +231,8 @@ impl Server {
                 listening,
                 away: std::sync::atomic::AtomicBool::new(false),
                 cuts: tokio::sync::watch::channel(0).0,
+                stalls: tokio::sync::watch::channel(0).0,
+                holding: std::sync::atomic::AtomicBool::new(false),
                 config,
                 relays: Mutex::new(Vec::new()),
                 latency: Mutex::new(Duration::ZERO),
@@ -254,23 +262,38 @@ impl Server {
 
     /// A new connection to it in memory (`Transport::Memory`): none while it is offline
     /// (`offline`) or stopped. Each runs through a pipe of its own on the test's runtime, which
-    /// going offline cuts, as a device's relay cuts its connections over TCP.
+    /// going offline or `cut` ends and `stall` stops, as a device's relay does its connections
+    /// over TCP; while `hold_new` holds, it is accepted and reaches nothing.
     pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
+        use std::sync::atomic::Ordering;
         let Listening::Memory(dialer) = &self.inner.listening else {
             panic!("a server over TCP is reached at its address");
         };
-        if self.inner.away.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.inner.away.load(Ordering::SeqCst) {
             return None;
         }
-        let mut server = lock(dialer).connect()?;
         let (device, mut near) = tokio::io::duplex(PIPE_BYTES);
         let mut cuts = self.inner.cuts.subscribe();
+        if self.inner.holding.load(Ordering::SeqCst) {
+            // Its far end is kept, answering nothing, until a cut ends it.
+            self.inner.handle.spawn(async move {
+                let _ = cuts.changed().await;
+                drop(near);
+            });
+            return Some(device);
+        }
+        let mut server = lock(dialer).connect()?;
+        let mut stalls = self.inner.stalls.subscribe();
         self.inner.handle.spawn(async move {
             // Any cut since the pipe was made ends it: dropping both ends, the device reads the
-            // end of its stream.
+            // end of its stream. A stall stops it carrying anything, both ends held open, until a
+            // cut.
             tokio::select! {
                 biased;
                 _ = cuts.changed() => {}
+                _ = stalls.changed() => {
+                    let _ = cuts.changed().await;
+                }
                 _ = tokio::io::copy_bidirectional(&mut near, &mut server) => {}
             }
         });
@@ -371,6 +394,36 @@ impl Server {
         if offline {
             self.inner.cuts.send_modify(|cuts| *cuts += 1);
         }
+    }
+
+    /// Has every connection to it so far carry nothing, held open, as a network that silently
+    /// drops what it is sent: each device's relay's, and in memory every pipe `connect` made,
+    /// until `cut`.
+    pub fn stall(&self) {
+        for relay in self.relays() {
+            relay.stall();
+        }
+        self.inner.stalls.send_modify(|stalls| *stalls += 1);
+    }
+
+    /// Has each new connection to it accepted and never answered while `holding`, as a network
+    /// that drops what it is sent: each device's relay's, and in memory `connect`'s, until `cut`.
+    pub fn hold_new(&self, holding: bool) {
+        for relay in self.relays() {
+            relay.hold_new(holding);
+        }
+        self.inner
+            .holding
+            .store(holding, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Ends every connection to it so far, stalled and held ones too, as a network that comes
+    /// back resets what timed out on it: each device's relay's, and in memory `connect`'s.
+    pub fn cut(&self) {
+        for relay in self.relays() {
+            relay.cut();
+        }
+        self.inner.cuts.send_modify(|cuts| *cuts += 1);
     }
 
     /// Has the server serve `of` its account's block, which holds its contacts' records, with
