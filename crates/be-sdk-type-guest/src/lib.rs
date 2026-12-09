@@ -25,6 +25,7 @@ use be_sdk_type_api::MergedParts;
 use be_sdk_type_api::Opening;
 use be_sdk_type_api::Plain;
 use be_sdk_type_api::PlainFile;
+use be_sdk_type_api::Publication;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::ReplicaId;
 use be_sdk_type_api::SessionState;
@@ -857,17 +858,28 @@ impl Module {
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|published| published) {
-                        Ok(PublishOutcome::Published(head)) => HeadEvent::Published {
+                        Ok(Publication {
+                            outcome: PublishOutcome::Published(head),
+                            saved,
+                        }) => HeadEvent::Published {
                             token,
                             head,
                             held: true,
+                            saved,
                         },
-                        Ok(PublishOutcome::Kept(head)) => HeadEvent::Published {
+                        Ok(Publication {
+                            outcome: PublishOutcome::Kept(head),
+                            saved,
+                        }) => HeadEvent::Published {
                             token,
                             head,
                             held: false,
+                            saved,
                         },
-                        Ok(PublishOutcome::Rejected(head)) => HeadEvent::Rejected { token, head },
+                        Ok(Publication {
+                            outcome: PublishOutcome::Rejected(head),
+                            ..
+                        }) => HeadEvent::Rejected { token, head },
                         Err(error) => HeadEvent::Failed { token, error },
                     })
                 });

@@ -167,6 +167,63 @@ impl Part<'_> {
     }
 }
 
+impl Part<'_> {
+    /// What each part of this tree was saved as, in pre-order, read from `outline`, the tree of
+    /// the commit written of it (`Vault::outline`): none when the two differ. A content that
+    /// hears it after a save (`BlockContent::saved`) hands those parts back as `Reused` next
+    /// time, so a save after an edit seals and sends only what changed. Empty parts, which the
+    /// vault leaves out, are left out here too.
+    pub fn saved_as(&self, outline: &LoadedPart) -> Option<Vec<SavedPart>> {
+        let mut saved = Vec::new();
+        self.saved_into(outline, &mut saved).then_some(saved)
+    }
+
+    fn saved_into(&self, outline: &LoadedPart, saved: &mut Vec<SavedPart>) -> bool {
+        match self {
+            Self::Bytes(bytes) => {
+                saved.push(SavedPart::Bytes {
+                    hash: Hash::of(bytes),
+                    part: outline.reference,
+                });
+                outline.children.is_empty()
+            }
+            Self::Reused(part) => {
+                saved.push(SavedPart::Reused(*part));
+                *part == outline.reference
+            }
+            Self::Node { parts, .. } => {
+                let parts: Vec<&Part<'_>> = parts.iter().filter(|part| part.length() > 0).collect();
+                saved.push(SavedPart::Node {
+                    part: outline.reference,
+                    parts: u32::try_from(parts.len()).unwrap_or(u32::MAX),
+                });
+                parts.len() == outline.children.len()
+                    && parts
+                        .iter()
+                        .zip(&outline.children)
+                        .all(|(part, outline)| part.saved_into(outline, saved))
+            }
+        }
+    }
+}
+
+/// What one part of a saved `Part` tree was saved as, in the tree's pre-order (`Part::saved_as`).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum SavedPart {
+    /// `Part::Bytes` of this hash (`Hash::of` its bytes).
+    Bytes {
+        hash: Hash,
+        part: PartRef,
+    },
+    /// `Part::Node`, whose `parts` children follow.
+    Node {
+        part: PartRef,
+        parts: u32,
+    },
+    Reused(PartRef),
+}
+
 impl<'a> From<&'a [u8]> for Part<'a> {
     fn from(bytes: &'a [u8]) -> Self {
         Self::Bytes(Cow::Borrowed(bytes))

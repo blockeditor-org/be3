@@ -146,8 +146,8 @@ struct Guest {
     in_flight: u64,
     /// The calls its steps since the last barrier started, by method, in order.
     started: Vec<be_wasm_ops::MethodId>,
-    /// The bytes its steps sent, in all.
-    sent: u64,
+    /// The bytes its steps sent, by the method of the call each frame started or answered.
+    sent: std::collections::BTreeMap<Option<be_wasm_ops::MethodId>, u64>,
     /// What each step it ran produced, in order, by the round its spawner may take it from.
     releases: std::collections::VecDeque<u64>,
     /// Steps run, its start the first.
@@ -198,13 +198,16 @@ impl Rounds {
         self.0.lock().trace.clone()
     }
 
-    /// How many bytes each guest sent so far, by its name, in every frame its steps produced:
-    /// what a test measures leaving the guests (the block stack's instance's answers to the
-    /// root, and its calls) as something is done.
-    pub fn sent(&self) -> std::collections::BTreeMap<String, u64> {
+    /// How many bytes each guest sent so far, by its name and the method of the call each frame
+    /// started or answered (none for one it could not tell): what a test measures leaving the
+    /// guests (a type module's saves, the block stack's answers to the root) as something is
+    /// done.
+    pub fn sent(&self) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
         let mut sent = std::collections::BTreeMap::new();
         for guest in &self.0.lock().guests {
-            *sent.entry(guest.name.clone()).or_insert(0) += guest.sent;
+            for (method, bytes) in &guest.sent {
+                *sent.entry((guest.name.clone(), *method)).or_insert(0) += bytes;
+            }
         }
         sent
     }
@@ -512,7 +515,7 @@ impl Pacer for Rounds {
             permits: 0,
             in_flight: 0,
             started: Vec::new(),
-            sent: 0,
+            sent: std::collections::BTreeMap::new(),
             releases: std::collections::VecDeque::new(),
             steps: 0,
             closed: false,
@@ -567,11 +570,17 @@ impl Gate for Place {
         }
     }
 
-    fn left(&self, started: &[be_wasm_ops::MethodId], sent: usize) {
+    fn left(
+        &self,
+        started: &[be_wasm_ops::MethodId],
+        sent: &[(Option<be_wasm_ops::MethodId>, usize)],
+    ) {
         self.with(|guest| {
             guest.in_flight = guest.in_flight.saturating_sub(1);
             guest.started.extend_from_slice(started);
-            guest.sent += sent as u64;
+            for (method, bytes) in sent {
+                *guest.sent.entry(*method).or_insert(0) += *bytes as u64;
+            }
         });
     }
 

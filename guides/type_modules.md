@@ -281,7 +281,11 @@ host owes a replica (be-sdk-type-api documents each call):
   refused ones it holds (`refused-commits`). The replica tells editors from these what the
   server lacks (guides/blocks/apps.md, "Sending").
 - **IO.** `load`, `publish` (a compare-and-swap on `expected`), `stash` and
-  `resume-session` are async imports the host completes. A replica waits on
+  `resume-session` are async imports the host completes. `publish` answers a
+  `publication`: its outcome, and for a commit published, kept or unchanged
+  what each part of `content` was saved as (`saved`, read from the commit's
+  outline on this device), which the replica hands its content
+  (`BlockContent::saved`) so its next save reuses them. A replica waits on
   one answer at a time. `load` answers a commit's stored form with the parts it
   was saved in (`loaded`, which becomes a `be_block_store::Stored`), only the
   first part's bytes for a type that loads only that (`be_block_content::Loads`).

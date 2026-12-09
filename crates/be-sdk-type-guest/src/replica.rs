@@ -3069,7 +3069,15 @@ where
 
     fn answer_wait(&mut self, event: HeadEvent) {
         match (self.waiting.take(), event) {
-            (Some(Wait::Publish { then, .. }), HeadEvent::Published { head, held, .. }) => {
+            (
+                Some(Wait::Publish { then, .. }),
+                HeadEvent::Published {
+                    head, held, saved, ..
+                },
+            ) => {
+                // The next save hands back what this one saved and has not changed since.
+                self.confirmed.saved(&saved);
+                self.visible.saved(&saved);
                 self.published(then, head, held);
             }
             (Some(Wait::Publish { then, .. }), HeadEvent::Rejected { head, .. }) => {

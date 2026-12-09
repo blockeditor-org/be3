@@ -502,6 +502,17 @@ pub mod host {
         Rejected(Option<be_block_commit::CommitId>),
     }
 
+    /// A publish's answer: its outcome, and what each part of `content` was saved as for one
+    /// published or kept (`be_block_store::Part::saved_as`), which the replica hands its
+    /// content (`BlockContent::saved`) so its next save sends only what changed. Empty when
+    /// the host cannot tell.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Publication {
+        pub outcome: PublishOutcome,
+        pub saved: Vec<be_block_store::SavedPart>,
+    }
+
     /// Why an entry was not appended. `id` names one the server refused,
     /// which the device keeps until let go (`log-page.refused`); none for
     /// one the device never made (too large, or no key to seal it with).
@@ -622,7 +633,7 @@ pub mod host {
             journal_state: Option<Vec<u8>>,
             journal_parts: Vec<be_block_store::PartRef>,
             restarts: u64,
-        ) -> Result<PublishOutcome, String>;
+        ) -> Result<Publication, String>;
         /// Writes a commit that moves no head.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
@@ -1029,7 +1040,7 @@ pub fn executor<G: replicas::exports::Guest>(guest: G) -> ops::guest::Executor {
     }))
 }
 
-pub use host::PublishOutcome;
+pub use host::{Publication, PublishOutcome};
 pub use replicas::{KeptCommits, Opening, SealedHead};
 pub use types::*;
 

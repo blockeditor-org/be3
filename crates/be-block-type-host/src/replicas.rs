@@ -20,6 +20,7 @@ use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::Entries;
 use be_sdk_type_api::Opening;
 use be_sdk_type_api::PlainFile;
+use be_sdk_type_api::Publication;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::Recipients;
 use be_sdk_type_api::ReplicaId;
@@ -337,9 +338,30 @@ const SETTLED: u8 = 2;
 struct Publishing {
     state: std::sync::atomic::AtomicU8,
     kept: Mutex<Option<CommitId>>,
+    /// What the content was saved as in the commit it wrote or found unchanged, for the
+    /// replica's answer (`Publication::saved`).
+    saved: Mutex<Vec<be_block_store::SavedPart>>,
 }
 
 impl Publishing {
+    /// `part` was saved in `commit`, which this device holds.
+    fn learn<S: be_block_store::ObjectStore>(
+        &self,
+        peer: &Peer<S>,
+        commit: CommitId,
+        part: &be_block_store::Part<'_>,
+    ) {
+        if let Ok(Some(outline)) = peer.outline_of(commit)
+            && let Some(saved) = part.saved_as(&outline)
+        {
+            *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = saved;
+        }
+    }
+
+    fn saved(&self) -> Vec<be_block_store::SavedPart> {
+        std::mem::take(&mut *self.saved.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
     fn keep(&self, commit: CommitId) {
         *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(commit);
     }
@@ -369,7 +391,7 @@ struct Unanswered {
     module: usize,
     generation: u64,
     epoch: u64,
-    reply: Reply<Result<PublishOutcome, String>>,
+    reply: Reply<Result<Publication, String>>,
     publishing: Arc<Publishing>,
 }
 
@@ -4229,12 +4251,19 @@ impl<H: Host> Replicas<H> {
             generation,
             epoch,
             reply,
-            ..
+            publishing,
         } = unanswered;
         let delivered = self.modules.generation(module) == generation;
         if delivered {
+            let answer = result.clone().map(|outcome| Publication {
+                outcome,
+                saved: match outcome {
+                    PublishOutcome::Published(_) | PublishOutcome::Kept(_) => publishing.saved(),
+                    PublishOutcome::Rejected(_) => Vec::new(),
+                },
+            });
             self.modules
-                .call(module, |connection| reply.send(connection, &result));
+                .call(module, |connection| reply.send(connection, &answer));
         }
         if let Ok(PublishOutcome::Published(head) | PublishOutcome::Kept(head)) = result
             && let Some(block) = self.open.get(&replica).map(|open| open.block)
@@ -7139,6 +7168,7 @@ impl<H: Host> Replicas<H> {
                 let io = self.io.clone();
                 H::spawn(async move {
                     let sealed = io.clone();
+                    let part = be_sdk_type_api::written_parts(&content.bytes, &content.parts);
                     let mut write = Write::encoded(
                         content_type,
                         be_sdk_type_api::written_parts(&content.bytes, &content.parts),
@@ -7182,9 +7212,17 @@ impl<H: Host> Replicas<H> {
                     let saved = match reached {
                         Ok(true) if failing => Some(Err(ClientError::Locked(block))),
                         Ok(true) => Some(
-                            commit::<H>(&peer, block, write, local, &publishing, move || {
-                                let _ = sealed.send(Io::Sealed);
-                            })
+                            commit::<H>(
+                                &peer,
+                                block,
+                                write,
+                                &part,
+                                local,
+                                &publishing,
+                                move || {
+                                    let _ = sealed.send(Io::Sealed);
+                                },
+                            )
                             .await,
                         ),
                         Ok(false) => None,
@@ -7523,6 +7561,7 @@ async fn commit<H: Host>(
     peer: &Peer<H::Store>,
     block: Uuid,
     write: Write<'_>,
+    part: &be_block_store::Part<'_>,
     local: bool,
     publishing: &Publishing,
     sealed: impl FnOnce(),
@@ -7532,9 +7571,13 @@ async fn commit<H: Host>(
     // answered as failed: the replica keeps the edit unsaved and seals again on its retry timer
     // (`seal_failed`).
     let commit = match peer.seal(block, write).await? {
-        Sealed::Unchanged(head) => return Ok(Saved::Unchanged(head)),
+        Sealed::Unchanged(head) => {
+            publishing.learn(peer, head, part);
+            return Ok(Saved::Unchanged(head));
+        }
         Sealed::Sealed(commit) => commit,
     };
+    publishing.learn(peer, commit, part);
     publishing.keep(commit);
     sealed();
     if local || !peer.is_attached() {

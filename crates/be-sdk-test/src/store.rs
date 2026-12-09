@@ -7,8 +7,8 @@ use be_sdk_api::{BlockCommand, EditorInstanceId, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, SeededContent};
 use be_sdk_type_guest::api::{
-    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, PublishOutcome,
-    Recipients, Resume, SessionState, SessionTag,
+    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, Publication,
+    PublishOutcome, Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
     ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor, wire},
     replicas::embed::{self as replicas, Replica},
@@ -458,7 +458,13 @@ impl Inner {
                 };
                 let head = self.blocks.get(&block).and_then(|held| held.head);
                 if expected != head {
-                    return reply.send(&mut self.host, &Ok(PublishOutcome::Rejected(head)));
+                    return reply.send(
+                        &mut self.host,
+                        &Ok(Publication {
+                            outcome: PublishOutcome::Rejected(head),
+                            saved: Vec::new(),
+                        }),
+                    );
                 }
                 // Unchanged content keeps the head: its parts' bytes whole are the head's.
                 let unchanged = head.is_some_and(|head| {
@@ -497,7 +503,9 @@ impl Inner {
                     }
                     false => PublishOutcome::Published(head),
                 };
-                reply.send(&mut self.host, &Ok(outcome));
+                // Its commits are whole bytes, not parts: it says nothing of what it saved.
+                let saved = Vec::new();
+                reply.send(&mut self.host, &Ok(Publication { outcome, saved }));
             }
             Call::Stash { reply, content, .. } => {
                 let content_type = block

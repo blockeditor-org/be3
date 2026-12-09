@@ -11,7 +11,7 @@ pub mod vault;
 pub use chunker::{ChunkerConfig, Splitter, split};
 pub use hash::Hash;
 pub use manifest::{
-    ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored, decode_value,
+    ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, SavedPart, Stored, decode_value,
     encode_value,
 };
 pub use store::{FileStore, MemoryStore, ObjectStore};

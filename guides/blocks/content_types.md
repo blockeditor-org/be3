@@ -38,8 +38,8 @@ rewrite.
 ### Parts
 
 `BlockContent::parts` returns the stored form as a tree of `Part`s
-(`be_block_store::manifest`): new bytes, a `Reused` part of the head the
-content was loaded from, or a `Node` of child parts. The leaves in order are
+(`be_block_store::manifest`): new bytes, a `Reused` part the content was loaded
+from or last saved as, or a `Node` of child parts. The leaves in order are
 `encode()` exactly, so everything that reads bytes (`decode`, merge, type
 modules, export) is unaffected; parts only decide what a save seals and
 uploads. Each `Bytes` leaf is sealed on its own (split by the chunker only
@@ -48,14 +48,16 @@ manifest tree (guides/blocks/server.md), so an edit costs the changed leaf and
 the nodes above it. `from_stored(&Stored)` decodes and keeps the `PartRef` of
 each `LoadedPart` it may hand back as `Reused`; the tree it gets has the shape
 the content wrote, a leaf the vault split over chunks still being one part.
-Keep a node's children to dozens, choose parts from the content alone (every
+After a save, `saved(&[SavedPart])` hands it what each part of the tree it
+returned was saved as, in pre-order (`Part::saved_as`, which reads the commit's
+outline): content that keeps those refs too sends only what changed since its
+last save, not since it loaded. Keep a node's children to dozens, choose parts from the content alone (every
 replica must choose the same ones), and leave reuse to parts whose bytes did
 not change. The default is one leaf of `encode()`. Peer-level `save` and
 `open` use parts. A type module's replica sends its parts' shape with the
 bytes (`written.parts`, `be_sdk_type_api::written_shape` and
-`written_parts`); it holds no `PartRef`s, so nothing is `Reused`, but sealing
-is deterministic, so unchanged parts seal to the chunks the head already has
-and only the changed ones upload.
+`written_parts`), a `Reused` part by its ref alone, and `publish` answers what
+each was saved as (`publication.saved`), which the replica hands its content.
 
 A `Node` also lists the blocks its own bytes reference (`Part::Node {
 references }`, read back as `LoadedPart::references`). A commit references
@@ -240,9 +242,11 @@ root, moving one changes two, and typing in a large `Text` changes one.
 `Document`'s `BlockContent::parts` saves each part with children or block
 references as a `Node` of its own bytes and then its children, listing the
 blocks its own bytes reference (`DocumentPart::references`), and any other as
-`Bytes`. `from_stored` maps each loaded part's hash to its `PartRef`, so a
-part whose hash didn't change goes back as `Reused` with everything under it,
-references included. `references_in` still lists every block reference too
+`Bytes`. `from_stored` maps each loaded part's hash to its `PartRef`, and
+`saved` each part a save wrote (keeping only the loaded parts the save reused),
+so a part whose hash didn't change goes back as `Reused` with everything under
+it, references included: typing into a text of a megabyte saves about one
+part. `references_in` still lists every block reference too
 (`Document::block_refs`), since describing a block for the graph mirror reads
 only `references_in`; the commit lists each once.
 

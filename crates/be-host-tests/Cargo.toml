@@ -12,9 +12,13 @@ be-block-store = { path = "../be-block-store" }
 beui-core = { path = "../beui-core" }
 be-host = { path = "../be-host" }
 be-host-server = { path = "../be-host-server" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sim-host = { path = "../be-sim-host" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 beui = { path = "../beui" }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 uuid = { workspace = true, features = ["default", "v4"] }

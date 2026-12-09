@@ -582,6 +582,41 @@ pub(crate) fn saved(stored: &be_block_store::Stored) -> HashMap<Hash, PartRef> {
     saved
 }
 
+/// What a document's parts were saved as once a save of `vault_parts` wrote them as `parts`
+/// say: as `saved` learns them on loading, keeping of `before` only the parts the save reused.
+pub(crate) fn saved_as(
+    parts: &[be_block_store::SavedPart],
+    before: &HashMap<Hash, PartRef>,
+) -> HashMap<Hash, PartRef> {
+    use be_block_store::SavedPart;
+    let mut saved = HashMap::new();
+    let mut reused = HashSet::new();
+    let mut parts = parts.iter().peekable();
+    while let Some(part) = parts.next() {
+        match *part {
+            // A node's first part is its own bytes, which `store` hands back as the node.
+            SavedPart::Node { part: node, .. } => {
+                if let Some(SavedPart::Bytes { hash, .. }) = parts.peek() {
+                    saved.insert(*hash, node);
+                    parts.next();
+                }
+            }
+            SavedPart::Bytes { hash, part } => {
+                saved.insert(hash, part);
+            }
+            SavedPart::Reused(part) => {
+                reused.insert(part);
+            }
+        }
+    }
+    for (hash, part) in before {
+        if reused.contains(part) {
+            saved.entry(*hash).or_insert(*part);
+        }
+    }
+    saved
+}
+
 /// A part with children or references was saved as a node of its own bytes
 /// then each child; one without, as its bytes.
 fn learn(stored: &be_block_store::Stored, loaded: &LoadedPart, saved: &mut HashMap<Hash, PartRef>) {

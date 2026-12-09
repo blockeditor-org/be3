@@ -114,6 +114,10 @@ impl<R: Root> BlockContent for Document<R> {
         self.vault_parts()
     }
 
+    fn saved(&mut self, saved: &[be_block_store::SavedPart]) {
+        Document::saved(self, saved);
+    }
+
     fn from_stored(stored: &crate::Stored) -> Result<Self, ContentError> {
         Document::from_stored(stored).map_err(|_| ContentError::Malformed("model document"))
     }
