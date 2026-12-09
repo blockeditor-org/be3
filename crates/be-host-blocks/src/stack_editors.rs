@@ -651,7 +651,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<EditorApp, String>> {
         let chosen = self.chosen(shown, shell)?;
-        // The desktop shell's windows float on the desktop, as be-host's own UI floats them.
+        // The desktop shell's windows float on the desktop.
         let desktop = self.desktop;
         Some(chosen.map(|(app, editor, _)| {
             crate::apps::to_spawn(&app, editor, desktop && editor == be_block::DESKTOP_EDITOR)
@@ -696,8 +696,8 @@ impl be_host_stack::instance::Editors for StackEditors {
                 ),
             )
         });
-        // The session's own editor is the shell, as be-host's own UI makes it (`set_shell`):
-        // the dialogs editors ask for show in it.
+        // The session's own editor is the shell (`set_shell`): the dialogs editors ask for show
+        // in it.
         if block.is_some() && shell.map(|shell| shell.session) == block {
             forwarded.set_shell(opened);
         }
@@ -1113,8 +1113,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             .filter_map(|text| crate::quick_open::search_ask(text))
             .collect();
         be_host_stack::want_searches(be_host_stack::Owner::Root, searching);
-        // The stack lists what was asked after and every block an editor it opened shows, as
-        // it lists the blocks be-host's own editors show.
+        // The stack lists what was asked after and every block an editor it opened shows.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
             .into_iter()
             .chain(self.opened.values().filter_map(|opened| opened.block))
@@ -1164,16 +1163,16 @@ fn unlisted_yet(block: Uuid) -> bool {
 
 /// The app and editor that show `shown`'s block, and the block as it opens: the editor its
 /// placement names if that edits it, else the `shell` for the session's block, which views
-/// itself, else its type's default, as be-host's own `editor_of`. Why not, when the block is
-/// not listed, the person may neither view nor join it, or no app edits its type.
+/// itself, else its type's default. Why not, when the block is not listed, the person may
+/// neither view nor join it, or no app edits its type.
 fn editor_of(
     shown: &ShownBlock,
     shell: Option<be_host_stack::instance::Shell>,
 ) -> Result<(Arc<AppManifest>, Uuid, EditorBlock), String> {
     let block = Uuid::from_bytes(shown.block);
     let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
-    // A block this account may only join opens its editor as a Join member, with no content,
-    // as under be-host's own UI (guides/blocks/hosted.md).
+    // A block this account may only join opens its editor as a Join member, with no content
+    // (guides/blocks/hosted.md).
     if !be_host_stack::access(block).can_join() {
         return Err("the person may neither view nor join the block".to_owned());
     }

@@ -4,10 +4,9 @@
 use std::cell::RefCell;
 
 use be_sdk_api::{
-    ChildId, DockMessage, DockTabPath, DockUpdate, EditorInstanceId, MenuItem, ViewId,
+    ChildId, DockMessage, DockUpdate, EditorInstanceId, MenuItem, ViewId,
 };
 pub(super) use be_sdk_app_host::docks::{DockedChild, Docks, Pick};
-use uuid::Uuid;
 
 thread_local! {
     static DOCKS: RefCell<Docks> = RefCell::new(Docks::default());
@@ -25,16 +24,9 @@ fn with_changed<R>(act: impl FnOnce(&mut Docks) -> R) -> (R, bool) {
     });
     let any = !changed.is_empty();
     if any {
-        for app in changed {
-            super::runtime::mark(&app);
-        }
         be_host_base::host::request_repaint();
     }
     (result, any)
-}
-
-pub(super) fn register(instance: EditorInstanceId, app: &str, block: Option<Uuid>) {
-    with(|docks| docks.register(instance, app, block));
 }
 
 pub(super) fn forget(instance: EditorInstanceId) {
@@ -57,21 +49,8 @@ pub(super) fn heard(app: &str, messages: Vec<DockMessage>) -> bool {
     with_changed(|docks| docks.heard(app, messages)).1
 }
 
-/// The app and instance that place a docked instance, and the child it is to them.
-pub(super) fn placed_by(instance: EditorInstanceId) -> Option<(String, EditorInstanceId, ChildId)> {
-    DOCKS.with(|docks| docks.borrow().placed_by(instance))
-}
-
 pub(super) fn docked(instance: EditorInstanceId) -> bool {
     DOCKS.with(|docks| docks.borrow().docked(instance))
-}
-
-pub(super) fn resolve(placer: EditorInstanceId, path: &DockTabPath) -> Option<(Uuid, u64)> {
-    DOCKS.with(|docks| docks.borrow().resolve(placer, path))
-}
-
-pub(super) fn is_bar(instance: EditorInstanceId, view: u64) -> bool {
-    DOCKS.with(|docks| docks.borrow().is_bar(instance, view))
 }
 
 pub(super) fn details(instance: EditorInstanceId) -> bool {

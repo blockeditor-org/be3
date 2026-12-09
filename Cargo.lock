@@ -1871,7 +1871,6 @@ dependencies = [
  "be-wasm-schema",
  "beui-documents",
  "beui-font-skrifa",
- "beui-layer-drive",
  "beui-renderer-wgpu",
  "image",
  "js-sys",

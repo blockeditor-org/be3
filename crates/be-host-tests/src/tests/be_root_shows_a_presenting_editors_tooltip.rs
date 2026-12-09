@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn be_root_shows_a_presenting_editors_tooltip() {
     // A deck presenting fills the window, and the views it anchors outside its screen show over
-    // it, as under be-host's own UI: the tooltip of its playback bar's Stop button.
+    // it: the tooltip of its playback bar's Stop button.
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");

@@ -1,6 +1,6 @@
 //! Making a block from an app's template (`ChildContent::Creation`): the templates the apps
 //! staged offer, and how a creation's editor is asked to make its block once its placer commits
-//! it, as be-host's own UI, its root serving and the stack's instance all step one.
+//! it, as the stack's instance steps one.
 
 use std::sync::Arc;
 

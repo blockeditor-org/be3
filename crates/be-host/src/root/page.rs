@@ -1,14 +1,12 @@
-//! What a root's frame shows on the web (`?root=APP`): each layer of its frame in a canvas of
-//! the page's, in `#layers` above the host's canvas, placed by its layer's transform, clip and
-//! opacity and stacked by its place in the list (be-host-runtime's `canvas_style`, as an app's
-//! screens are placed under be-host's own UI). The root's own surfaces draw into theirs on the
-//! page's gpu shim (`Root::show_surface`, `paint`), and each screen of an app it spawned shows the
-//! pictures that app's worker takes of its presents (`Root::show_app_surface`), drawn as the frame
-//! that took each present in shows its layers (`Root::take_pictures`). They are
-//! be-host-runtime's `Canvases`, as an app's screens are under be-host's own UI: a canvas whose
-//! layer leaves the list stays hidden while its app holds its surface
-//! (`Root::holds_app_surface`). The root loads asynchronously (`load`), and its frames answer
-//! once its children did (`frame`).
+//! What a root's frame shows on the web (`?root=APP`): each layer of its frame in a canvas of the
+//! page's, in `#layers` above the host's canvas, placed by its layer's transform, clip and opacity
+//! and stacked by its place in the list (be-host-runtime's `canvas_style`). The root's own surfaces
+//! draw into theirs on the page's gpu shim (`Root::show_surface`, `paint`), and each screen of an
+//! app it spawned shows the pictures that app's worker takes of its presents
+//! (`Root::show_app_surface`), drawn as the frame that took each present in shows its layers
+//! (`Root::take_pictures`). They are be-host-runtime's `Canvases`: a canvas whose layer leaves the
+//! list stays hidden while its app holds its surface (`Root::holds_app_surface`). The root loads
+//! asynchronously (`load`), and its frames answer once its children did (`frame`).
 
 use std::{
     borrow::Cow,
@@ -124,8 +122,7 @@ impl DrawsCanvases for Drawer<'_> {
         }
     }
 
-    /// An app's anchored view is an overlay, as be-host's own page names the canvas it draws them
-    /// in.
+    /// An app's anchored view is an overlay.
     fn kind(&self, key: Key) -> &'static str {
         match key {
             Key::Root(_) => "root",

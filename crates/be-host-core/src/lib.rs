@@ -1,8 +1,8 @@
 //! The block stack as the person deals with it, apart from how a host shows it
 //! (plans/host_as_platform_adapter.md, The block stack): their accounts, organizations, keys and what they
 //! share. It has no beui of its own, so the block stack's instance links it as be-host does
-//! (built as the instance's wasm it has no wgpu or V8 either); be-host's own UI and a root
-//! guest's `core-view` show it.
+//! (built as the instance's wasm it has no wgpu or V8 either); a root guest's `core-view` shows
+//! it.
 
 use std::collections::HashMap;
 
@@ -78,9 +78,9 @@ pub enum StackEvent {
     },
 }
 
-/// The block stack as the person deals with it, which a host keeps (be-host's `HostCore::stack`).
+/// The block stack as the person deals with it, which a host keeps.
 pub struct StackState {
-    /// What it asked of the host that the host has not done yet (be-host's `HostCore::hear_stack`).
+    /// What it asked of the host that the host has not done yet.
     pub events: Vec<StackEvent>,
     /// The name its host gives this device ("Desktop", "Phone", or "Browser" on the web), which
     /// its session and a pairing request it sends another device take.

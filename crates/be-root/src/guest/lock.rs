@@ -3,10 +3,10 @@
 use super::*;
 use beui::datetime::{DateTime, HourCycle};
 
-/// The lock screen, as be-host's own shows it: the time and date at the host's UTC offset
-/// (`utc_offset`, seconds east of UTC), whose session it is, a password field it focuses, why
-/// the last password was refused, and what the host offers besides unlocking. What is typed is
-/// handed to the host to check, and the field cleared as it is.
+/// The lock screen: the time and date at the host's UTC offset (`utc_offset`, seconds east of UTC),
+/// whose session it is, a password field it focuses, why the last password was refused, and what
+/// the host offers besides unlocking. What is typed is handed to the host to check, and the field
+/// cleared as it is.
 #[component]
 pub(super) fn LockCard(
     state: Signal<LockState>,
@@ -163,7 +163,7 @@ pub(super) fn unlock(typed: String) {
     });
 }
 
-/// Super+L, which locks the session as it does under be-host's own UI.
+/// Super+L, which locks the session.
 pub(super) fn lock_chord() -> KeyChord {
     KeyChord::new(Key::L, Modifiers::LOGO)
 }

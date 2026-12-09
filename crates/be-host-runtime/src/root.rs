@@ -1,5 +1,5 @@
-//! Starting a root guest in place of the host's own UI, as every native host does (be-host's
-//! window, the deterministic test host's `SimHost`): the staged app that says it is a root, loaded
+//! Starting a root guest, as every native host does (be-host's window, the deterministic test
+//! host's `SimHost`): the staged app that says it is a root, loaded
 //! as an app is and stepped inline, its apps found as the host stages them, the host's fonts
 //! told, and what it may grant the instances it spawns.
 
