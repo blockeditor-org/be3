@@ -55,6 +55,7 @@ APPS = {
     "a_joined_demos_tab_bodies_are_in_the_accessibility_tree": ["example-beui-gallery"],
     "a_keystroke_into_a_text_settles_in_five_frames_or_fewer": ["text"],
     "a_local_accounts_block_menus_offer_no_share": ["text"],
+    "a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on": ["text"],
     "a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed": ["text"],
     "a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size": ["checklist", "infinite-canvas"],
     "a_new_folder_is_named_in_the_files_and_opens_no_tab": [],

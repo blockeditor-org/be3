@@ -580,6 +580,25 @@ impl RootShell {
         }
     }
 
+    /// Starts the root on `setup`'s device, the `roots_started`th the host started.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_root(&mut self, setup: &beui::native::Setup) {
+        match window::start(
+            &self.app,
+            setup,
+            self.roots_started + 1,
+            self.core.data_dir.join(GRANTED_FILES),
+            self.stack_start(),
+            self.sim.as_ref(),
+        ) {
+            Ok(root) => {
+                self.root = Some(root);
+                self.roots_started += 1;
+            }
+            Err(why) => self.stopped(&format!("it did not start: {why}")),
+        }
+    }
+
     /// The root stopped, or never started, for `why`: it draws nothing again, and be-host exits
     /// saying so once the window closes, which it asks for at the end of the frame.
     fn stopped(&mut self, why: &str) {
@@ -589,6 +608,12 @@ impl RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
+        self.let_go_of_root();
+    }
+
+    /// Lets go of what the host kept for the root it ran (`root`, which is gone): what it asked
+    /// of the window and the shell it named.
+    fn let_go_of_root(&mut self) {
         // What the host wrote of its settings for the root goes to its own stack.
         self.core.drain_display_writes(None);
         // No instance of the stopped root holds the shell any more.
@@ -1186,20 +1211,7 @@ impl beui::native::Program for RootShell {
         }
         self.core.start_platform(setup);
         #[cfg(not(target_arch = "wasm32"))]
-        match window::start(
-            &self.app,
-            setup,
-            self.roots_started + 1,
-            self.core.data_dir.join(GRANTED_FILES),
-            self.stack_start(),
-            self.sim.as_ref(),
-        ) {
-            Ok(root) => {
-                self.root = Some(root);
-                self.roots_started += 1;
-            }
-            Err(why) => self.stopped(&format!("it did not start: {why}")),
-        }
+        self.start_root(setup);
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.load(
             &self.app,
@@ -1210,10 +1222,21 @@ impl beui::native::Program for RootShell {
         }
     }
 
-    fn renderer_replaced(&mut self, _setup: &beui::native::Setup) {
-        // What the root's children drew is on the device it started on, which is gone.
-        if self.root.is_some() {
-            self.stopped("the window's device was replaced, and the root cannot move to another");
+    fn renderer_replaced(&mut self, setup: &beui::native::Setup) {
+        // The host's own apps move to the new device as be-host's own UI moves them.
+        be_host_runtime::replace_gpu(setup);
+        if self.core.desktop {
+            Host::replace_gpu(setup);
+        }
+        // What the root and its instances drew, and the objects they drew with, are on the
+        // device that is gone: the root is let go of, which stops its instances, and started
+        // again on the new device. The block stack's instance it spawns opens what it keeps on
+        // disk again, and the session it showed with it.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.root.take().is_some() {
+            eprintln!("be-host: the window's device was replaced: the root {} starts again on the new one", self.app);
+            self.let_go_of_root();
+            self.start_root(setup);
         }
     }
 
