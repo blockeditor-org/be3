@@ -236,6 +236,14 @@ impl Root {
         self
     }
 
+    /// What the root's `host.fallbacks` answers for characters no face it has draws: faces
+    /// from the system's fonts as be-sdk-api's `Fonts` in be-wasm-ops' encoding, as
+    /// `with_fonts`'; none unless set.
+    pub fn with_fallbacks(mut self, fallbacks: fn(&[char]) -> Option<Vec<u8>>) -> Self {
+        self.core.fallbacks = fallbacks;
+        self
+    }
+
     /// Whether the host delivers the paste shortcut as a paste itself, as input
     /// (`host.paste-shortcut`): false unless set, as a native window's platform asks for pastes.
     pub fn with_paste_shortcut(mut self, delivers: bool) -> Self {

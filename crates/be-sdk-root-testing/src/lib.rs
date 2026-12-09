@@ -125,8 +125,12 @@ pub const TEXT: &str = "The root draws this line with beui";
 /// it, never reaches it.
 pub const LATER: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
-/// What `TEXT_SURFACE` shows from `LATER` on.
-pub const LATER_TEXT: &str = "The root draws this line with beui, and redraws it on time";
+/// What `TEXT_SURFACE` shows from `LATER` on: ending in a character the host's fonts lack
+/// (`LATER_MISSING`), which the root asks its host for (`host.fallbacks`).
+pub const LATER_TEXT: &str = "The root draws this line with beui, and redraws it on time \u{1F331}";
+
+/// The character of `LATER_TEXT` no font the tests' hosts give their roots draws.
+pub const LATER_MISSING: char = '\u{1F331}';
 
 /// The layer showing `TOAST_SURFACE`, over everything else, while a toast shows.
 pub const TOAST_LAYER: LayerId = LayerId(3);

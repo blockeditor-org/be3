@@ -167,6 +167,8 @@ struct Core<G> {
     patience: Duration,
     /// The fonts the host bundles, which `host.fonts` answers: be-sdk-api's `Fonts`, encoded.
     fonts: Vec<u8>,
+    /// What `host.fallbacks` answers: the system's faces for characters, as `Fonts` encoded.
+    fallbacks: fn(&[char]) -> Option<Vec<u8>>,
     /// The paintings asked of the root and not answered yet.
     painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
     /// What the root answered it painted, until the host takes it.
@@ -432,6 +434,7 @@ impl<G: Inline> Core<G> {
             failure: None,
             patience: STEP_TIMEOUT,
             fonts: Vec::new(),
+            fallbacks: |_| None,
             painting: None,
             painted: None,
             in_step: None,
@@ -1495,6 +1498,9 @@ impl<G: Inline> Core<G> {
             },
             host::embed::Call::Fonts { reply } => {
                 reply.send(&mut self.connection, &self.fonts);
+            }
+            host::embed::Call::Fallbacks { characters, reply } => {
+                reply.send(&mut self.connection, &(self.fallbacks)(&characters));
             }
             host::embed::Call::ProgramEditors { seen, reply } => {
                 match seen == self.program_editors.generation {

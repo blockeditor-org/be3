@@ -2662,6 +2662,7 @@ impl State {
                 );
             }
             Heard::FrameNeeded => self.run.pacing.need(),
+            Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);
                 self.wake();
@@ -2673,10 +2674,9 @@ impl State {
                     .fail(SessionFailure::Protocol(failure.clone()));
                 self.fail(failure);
             }
-            // The root bundles no fonts and offers no published values yet; a watch it never
-            // sets waits until the app drops it.
-            Heard::MissingCharacters(_)
-            | Heard::Watch(..)
+            // The root offers no published values yet; a watch it never sets waits until the
+            // app drops it.
+            Heard::Watch(..)
             | Heard::Unwatch(..)
             | Heard::Ended(_)
             | Heard::Withdrawn(_)
@@ -2749,6 +2749,35 @@ impl State {
             };
             if let Some(state) = state.upgrade() {
                 state.borrow_mut().paste_into(screen, item);
+            }
+        });
+    }
+
+    /// Asks the root's host for faces that draw `characters`, which no face the app has draws
+    /// (`host.fallbacks`), and tells the app those there are, as be-host tells its own apps. The
+    /// app asks for a character once.
+    fn ask_fallbacks(&mut self, characters: Vec<char>) {
+        let asked = host::fallbacks(characters);
+        let state = self.this.clone();
+        be_wasm_ops::guest::spawn(async move {
+            let Some(fonts) = asked
+                .await
+                .ok()
+                .flatten()
+                .and_then(|fonts| be_wasm_ops::decode::<Fonts>(&fonts))
+            else {
+                return;
+            };
+            if let Some(state) = state.upgrade() {
+                let mut state = state.borrow_mut();
+                if state.failure.is_some() {
+                    return;
+                }
+                let send = state
+                    .run
+                    .send_for_frame(vec![AppCall::Fonts(fonts).into()], Some);
+                state.wire.send(send);
+                state.flush();
             }
         });
     }

@@ -5,6 +5,8 @@
 //!
 //! `BeuiRoot` is what every surface of one root shares: the device `be3:gpu` gives it, the
 //! fonts its host gave (`be3:root`'s `host.fonts`) and the frame clock its host hands each frame.
+//! A character none of those faces draws its documents ask the host for (`host.fallbacks`), and
+//! every document draws again with the faces the host answers.
 //! A host that does not draw (`be3:root`'s `host.draws`; be-host under `BEUI_RENDERER=none`)
 //! gives no device: its documents run with no renderer, so they paint (`BeuiSurface::painting`)
 //! but never draw or present, and the root spawns its apps not to draw either
@@ -65,6 +67,11 @@ struct Shared {
     /// The device `be3:gpu` gave, none when the host has none.
     gpu: Option<Gpu>,
     fonts: FontLibrary,
+    /// The characters no face draws that the host is yet to be asked for (`host.fallbacks`).
+    missing: Rc<RefCell<Vec<char>>>,
+    /// Each surface's wake and the flag it sets, which faces the host adds wake: the surface
+    /// is gone once its flag is.
+    surfaces: RefCell<Vec<(std::sync::Weak<AtomicBool>, Arc<dyn Fn() + Send + Sync>)>>,
     /// The instant the frame clock's zero is at, so beui's clock reads the host's frame time.
     epoch: Instant,
     /// The frame clock's time and the wall clock at it, as the host handed them last.
@@ -87,13 +94,18 @@ impl BeuiRoot {
     ) -> Result<Self, String> {
         let fonts: Fonts = be_wasm_ops::decode(fonts).ok_or("the host's fonts cannot be read")?;
 
-        // TODO: a character none of these has is drawn as nothing: the host has no call yet that
-        // answers a fallback face for it from the system's fonts, as an app's
-        // `MissingCharacters` would be (plans/host_as_platform_adapter.md, step 21).
+        // A character none of these has is asked of the host after the frame that missed it
+        // (`ask_fallbacks`): the library asks for each once.
+        let missing = Rc::<RefCell<Vec<char>>>::default();
+        let missed = Rc::clone(&missing);
         let fonts = FontLibrary::new(FontSources::of_faces(fonts.faces.into_iter().map(|face| {
             let data = FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index);
             (face.role, data)
-        })));
+        })))
+        .with_fallback(move |character| {
+            missed.borrow_mut().push(character);
+            None
+        });
         // A host that does not draw has no device: asking it for one would stop the root.
         let gpu = match draws {
             true => {
@@ -116,6 +128,8 @@ impl BeuiRoot {
         Ok(Self(Rc::new(Shared {
             gpu,
             fonts,
+            missing,
+            surfaces: RefCell::default(),
             epoch: real.checked_sub(time).unwrap_or(real),
             clock: Cell::new((time, wall_clock)),
             paste_shortcut: Cell::new(false),
@@ -152,6 +166,46 @@ impl BeuiRoot {
     /// The frame clock's time the host handed last.
     pub fn time(&self) -> Duration {
         self.0.clock.get().0
+    }
+
+    /// Asks the host for faces that draw the characters no face drew since it last asked
+    /// (`host.fallbacks`); the faces it answers are added, and every surface draws again with
+    /// them.
+    fn ask_fallbacks(&self) {
+        let missing = std::mem::take(&mut *self.0.missing.borrow_mut());
+        if missing.is_empty() {
+            return;
+        }
+        let asked = host::fallbacks(missing);
+        let root = Rc::downgrade(&self.0);
+        be_wasm_ops::guest::spawn(async move {
+            let Some(fonts) = asked
+                .await
+                .ok()
+                .flatten()
+                .and_then(|fonts| be_wasm_ops::decode::<Fonts>(&fonts))
+            else {
+                return;
+            };
+            let Some(root) = root.upgrade() else {
+                return;
+            };
+            root.fonts.add_fallback(
+                fonts
+                    .faces
+                    .into_iter()
+                    .map(|face| FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index))
+                    .collect(),
+            );
+            let mut surfaces = root.surfaces.borrow_mut();
+            surfaces.retain(|(woken, _)| woken.strong_count() > 0);
+            for (woken, wake) in surfaces.iter() {
+                if let Some(woken) = woken.upgrade() {
+                    woken.store(true, Ordering::Release);
+                    wake();
+                }
+            }
+        });
     }
 
     /// Pins beui's clocks for `context` to the host's.
@@ -309,6 +363,10 @@ impl BeuiSurface {
         let waking = Arc::clone(&woken);
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let waker = Arc::clone(&wake);
+        root.0
+            .surfaces
+            .borrow_mut()
+            .push((Arc::downgrade(&woken), Arc::clone(&wake)));
         let renderer: Box<dyn Renderer> = match &root.0.gpu {
             Some(gpu) => Box::new(OwnRenderer {
                 gpu: gpu.clone(),
@@ -472,6 +530,7 @@ impl BeuiSurface {
         if let Some(failure) = self.runner.failure() {
             return Err(failure.to_owned());
         }
+        self.root.ask_fallbacks();
         let time = self.root.time();
         self.due = frame.and_then(|frame| frame.wait()).map(|wait| time + wait);
         match self.drawn.failure.borrow_mut().take() {

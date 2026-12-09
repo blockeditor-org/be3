@@ -305,17 +305,12 @@ Each step lands on its own.
 
 21. **What `be3:root` lacks for text and the clipboard.** be-wasm-root-api, be-wasm-root-host,
     be-sdk-root, be-sdk-beui-root, be-host's `src/root.rs`:
-    - Missing characters (an app's `MissingCharacters`, a `BeuiSurface`'s own) have no host call: a
-      `host.fallbacks(characters)` answers from the system's fonts, as be-host-runtime's
-      `Fallbacks` does.
     - A lazy clip (`ClipData::Lazy`) the root copies is never rendered: a `render-clip` export the
       host calls when a paste asks for it. An editor the root embeds offers unrendered pastes as
       nothing, since `be_host_runtime::render_clip` reaches only be-host's own apps.
     - Invite member offers no Share: a `host.share` call for the platform's share sheet.
     - Intercepted chords are the same in every window (`Embedding::intercept`); they become per
       window with step 23.
-    - `drive paint` places the root's surfaces without their layer's opacity
-      (`beui_root_painting::compose`).
 
 22. **The lock under the root.** be-root, be-wasm-root-api, be-host's `src/root/platform.rs`:
     `frame-done` marks a frame locked, and the host shows nothing new after a resume or a lock
