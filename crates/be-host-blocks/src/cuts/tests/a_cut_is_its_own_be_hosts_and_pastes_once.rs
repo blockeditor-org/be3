@@ -13,7 +13,11 @@ fn a_cut_is_its_own_be_hosts_and_pastes_once() {
     be_host_base::shell::enter(cutter);
     record([(block, cut)]);
     be_host_base::shell::enter(other);
-    assert_eq!(take(block), None, "another be-host has no record of the cut");
+    assert_eq!(
+        take(block),
+        None,
+        "another be-host has no record of the cut"
+    );
     be_host_base::shell::enter(cutter);
     assert_eq!(take(block), Some(cut));
     assert_eq!(take(block), None, "the first paste used the record up");
