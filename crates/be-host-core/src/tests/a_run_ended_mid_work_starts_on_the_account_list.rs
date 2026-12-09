@@ -36,7 +36,10 @@ fn a_run_ended_mid_work_starts_on_the_account_list() {
     // Opened, the account is marked running: the run ends before it settled.
     ended_settled();
     let started = StackState::open(store()).expect("the stack's state opens");
-    assert!(started.signed_in, "a run that ended settled opens the account");
+    assert!(
+        started.signed_in,
+        "a run that ended settled opens the account"
+    );
     drop(started);
     let after = StackState::open(store()).expect("the stack's state opens");
     assert!(

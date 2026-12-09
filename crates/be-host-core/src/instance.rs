@@ -261,7 +261,6 @@ impl Core for InstanceCore {
     ) -> Result<be_host_stack::device_push::Registration, String> {
         be_host_stack::device_push::keep_address(&self.stack.store, address)
     }
-
 }
 
 /// The settings the host applies itself, as the instance holds them: each kind's
