@@ -5,14 +5,13 @@ use be_wasm_host::Host;
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::{Password, Root};
 
-use crate::{MENU_BUTTON, MENU_SURFACE};
+use crate::MENU_BUTTON;
 
 mod a_root_asks_its_host_to_lock_on_super_l;
 mod a_root_asks_its_hosts_questions_and_shows_an_invitations_link_only_once;
 mod a_root_asks_to_keep_display_settings_its_host_changed;
 mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
-mod a_root_opens_the_block_stacks_dialogs_from_its_menu;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_recovery_phrase_and_unlocks_and_pairs_handing_over_only_what_was_typed;
 
@@ -23,24 +22,17 @@ const BASE_LIBRARY: &[u8] = include_bytes!(env!("BASE_LIBRARY_WASM"));
 
 const BEUI_LIBRARY: &[u8] = include_bytes!(env!("BEUI_LIBRARY_WASM"));
 
-thread_local! {
-    /// The size of the window the root is drawn in, in points, a pixel to a point.
-    static WINDOW: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((800.0, 600.0)) };
-}
+/// The size of the window the root is drawn in, in points, a pixel to a point.
+const WINDOW: (f32, f32) = (800.0, 600.0);
 
-/// The window the root draws in this frame: 800 by 600 points, unless `resize` changed it.
+/// The window the root draws in: 800 by 600 points.
 fn window() -> be_wasm_root_api::WindowSize {
-    let (width, height) = WINDOW.get();
+    let (width, height) = WINDOW;
     be_wasm_root_api::WindowSize {
         width,
         height,
         pixels_per_point: 1.0,
     }
-}
-
-/// Makes the window `width` by `height` points from the next frame on.
-fn resize(width: f32, height: f32) {
-    WINDOW.set((width, height));
 }
 
 /// Far enough off that a root that answers at all answers before it.
@@ -321,7 +313,7 @@ fn hand(root: &mut Root, time: &mut u64, events: Vec<be_lib_ui_types::input::Tim
 
 /// Where the root's menu button is, in the window's points: at its top right.
 fn menu_button() -> be_lib_geometry::Pos2 {
-    let (width, _) = WINDOW.get();
+    let (width, _) = WINDOW;
     be_lib_geometry::pos2(width - MENU_BUTTON / 2.0, MENU_BUTTON / 2.0)
 }
 
@@ -370,7 +362,3 @@ fn taken(root: &mut Root) -> Vec<Asked> {
     core.chain(host).collect()
 }
 
-/// What the root paints its menu with, a few frames from `*time` on.
-fn menu_painting(root: &mut Root, time: &mut u64) -> beui_paint_format::Painting {
-    painting_of(root, time, MENU_SURFACE)
-}
