@@ -474,6 +474,8 @@ fn take_acts(
 #[derive(Clone, Copy, Default)]
 struct Requests {
     cursor: CursorIcon,
+    /// The program window the pointer is over, whose own cursor shows in place of `cursor`.
+    cursor_window: Option<HostWindowId>,
     pointer_locked: bool,
     every_sample: bool,
     fullscreen: bool,
@@ -1219,6 +1221,7 @@ impl RootShell {
         self.owes = done.owes;
         self.requests = Requests {
             cursor: CursorIcon::from_name(&done.cursor).unwrap_or_default(),
+            cursor_window: done.cursor_window.map(HostWindowId),
             pointer_locked: done.pointer_locked,
             every_sample: done.every_sample,
             fullscreen: done.fullscreen,
@@ -1554,11 +1557,18 @@ impl beui::native::Program for RootShell {
         // root's replace.
         let Requests {
             cursor,
+            cursor_window,
             pointer_locked,
             every_sample,
             fullscreen,
         } = self.requests;
+        // Over a program window, the cursor its program asks for, as its view showed it.
+        let (cursor, image) = match cursor_window.filter(|_| self.core.desktop) {
+            Some(window) => Host::cursor(window),
+            None => (cursor, None),
+        };
         context.set_cursor_icon(cursor);
+        context.set_cursor_image(image);
         context.set_pointer_locked(pointer_locked);
         // Only once it changed: the window's own fullscreen (a person's F11) stays theirs.
         if self.fullscreen != fullscreen {

@@ -2116,6 +2116,7 @@ fn background_frame() -> FrameDone {
         pastes: Vec::new(),
         every_sample: false,
         cursor: be_lib_ui_types::CursorIcon::Default.name().to_owned(),
+        cursor_window: None,
         pointer_locked: false,
         fullscreen: false,
         host_input: Vec::new(),
@@ -2490,6 +2491,7 @@ impl frames::exports::Guest for Root {
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
+                cursor_window: requests.cursor_window,
                 pointer_locked: requests.pointer_locked,
                 fullscreen: embedding
                     .apps()

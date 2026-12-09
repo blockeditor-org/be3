@@ -41,6 +41,7 @@ struct FrameDone
   9 accessibility
   10 host_input
   11 pastes
+  12 cursor_window
 
 struct FrameRequest
   1 time

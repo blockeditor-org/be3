@@ -374,6 +374,18 @@ impl DesktopHost for Linux {
         windows.deliver(id, caught, over.map(|over| WindowId(over.0)));
     }
 
+    fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
+        // The compositor's cursor is the one of the window its pointer is in, which is the one
+        // the root's router delivers the pointer to.
+        let Some(windows) = windows() else {
+            return (beui::CursorIcon::Default, None);
+        };
+        (
+            windows.cursor().get_untracked(),
+            windows.cursor_image().get_untracked(),
+        )
+    }
+
     fn busy() -> Option<String> {
         RUNNING.with_borrow(|running| running.as_ref()?.compositor.busy())
     }

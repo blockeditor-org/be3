@@ -1826,6 +1826,9 @@ pub struct Requests {
     /// Whether the window hands the root every sample of the pointer's moves, rather than
     /// merging a frame's into its last.
     pub every_sample: bool,
+    /// The program window the pointer is over (a surface the host owns), whose own cursor the
+    /// host shows in place of `cursor`.
+    pub cursor_window: Option<u64>,
 }
 
 /// What `window` asks for its layers, given what the surface each shows asks of its window
@@ -1835,10 +1838,14 @@ pub(crate) fn requests(
     window: Option<u64>,
     asks: impl Fn(&Surface) -> Option<WindowRequests>,
 ) -> Requests {
-    let cursor = windows
-        .hovered(window)
+    let hovered = windows.hovered(window);
+    let cursor = hovered
         .and_then(|layer| asks(&layer.surface))
         .map_or(CursorIcon::Default, |asked| asked.cursor);
+    let cursor_window = hovered.and_then(|layer| match layer.surface {
+        Surface::Host(window) => Some(window),
+        _ => None,
+    });
     let pointer_locked = windows
         .locked(window)
         .is_some_and(|layer| asks(&layer.surface).is_some_and(|asked| asked.pointer_locked));
@@ -1851,6 +1858,7 @@ pub(crate) fn requests(
         cursor,
         pointer_locked,
         every_sample,
+        cursor_window,
     }
 }
 
