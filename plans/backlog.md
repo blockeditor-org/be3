@@ -324,12 +324,6 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
 ## 64. The stack's state across the root
 
 Left from the native switch to the stack's instance (plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
-- `reach_through` tells a newly reached instance `Lifecycle::Hurried` from a task of its own, which
-  can land after an `Unhurried` `relay_lifecycle` relayed meanwhile, leaving the instance hurried.
-  Done when: both are sent from one task, in order, with a test.
-- While the root moves from be-host's stack to the instance, it keeps answering that it reaches
-  be-host's own until the instance first answers. Done when: the relay answers the instance as
-  busy and unsynced ("has yet to say") from the moment it reaches it.
 - `in_step_due` moves a stopped clock to the earliest of every granted sleep
   (`Root::pending_sleeps`), editors' timers included, not only the stack's in-step work. Done when:
   the stack's instance names its own next due work, and `synced` steps only to that.
