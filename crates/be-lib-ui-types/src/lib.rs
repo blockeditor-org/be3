@@ -678,7 +678,8 @@ pub use be_lib_ui_preferences::{
 };
 pub use clipboard::ClipItem;
 pub use files::{
-    DroppedFile, FileFilter, FilePick, KeptFile, FileSave, PickedFile, SavedFile, StoredFile, StoredPick,
+    DroppedFile, FileFilter, FilePick, FileSave, KeptFile, PickedFile, SavedFile, StoredFile,
+    StoredPick,
 };
 pub use input::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Key, KeyChord, KeyPress, Keyboard,
