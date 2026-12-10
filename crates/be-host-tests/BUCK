@@ -135,6 +135,7 @@ APPS = {
     "closing_a_demos_block_tab_closes_the_tabs_its_dock_put_in_the_workspace": ["example-beui-gallery"],
     "closing_a_presentation_while_its_notes_wait_for_the_keyboard_leaves_the_host_settled": ["infinite-canvas", "presentation", "text"],
     "closing_a_tab_shuts_its_editor_down": ["text"],
+    "closing_the_window_with_a_change_unsaved_asks_and_discard_exits": ["text"],
     "creates_an_agent_in_a_personal_organization": [],
     "ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown": ["text"],
     "ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard": ["text"],

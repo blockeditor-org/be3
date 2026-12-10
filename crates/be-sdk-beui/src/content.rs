@@ -28,9 +28,8 @@ struct Projection<C: LiveEdit> {
     found: Option<BlockWatch>,
     live: LiveContent<C>,
     /// Where what the projection builds once for every view that reads it (its `payload`)
-    /// lives: opened with the projection, so it pauses with what holds the projection, never
-    /// with the view that asked first.
-    scope: Scope,
+    /// lives, so it never waits on the view that asked first.
+    scope: SharedScope,
     payload: std::cell::Cell<Option<AsyncMemo<Payload>>>,
 }
 
@@ -103,7 +102,7 @@ impl<C: LiveEdit + Clone + Default + 'static> OwnedContentProjection<C> {
             arrived: OwnedSource::from(arrival(&live, found.as_ref())),
             found,
             live,
-            scope: Scope::detached(),
+            scope: SharedScope::new(),
             payload: std::cell::Cell::new(None),
         });
         let held = state.handle();

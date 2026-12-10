@@ -12,20 +12,21 @@ pub(crate) enum CloseAnswer {
     Ask,
 }
 
-/// The login session's power is asked first, on every close, even once the person answered
-/// (`discard_answered`): in a login session a close logs out, closing the session's programs
-/// before the window. Then a close the person answered goes through, and else one with nothing
-/// unsaved, which `unsaved` answers last, as it flushes what is owed.
+/// The person is asked first about what is unsaved (`unsaved`, which flushes what is owed),
+/// unless they answered already (`discard_answered`); then the login session's power, on every
+/// close: in a login session a close logs out, closing the session's programs before the window,
+/// which closes once they did with nothing more to ask. Asked after the power, the question
+/// would come once the log out closed the window by itself, which skips it.
 pub(crate) fn close_answer(
     power_allows: impl FnOnce() -> bool,
     discard_answered: bool,
     unsaved: impl FnOnce() -> bool,
 ) -> CloseAnswer {
-    if !power_allows() {
-        CloseAnswer::Wait
-    } else if discard_answered || !unsaved() {
+    if !discard_answered && unsaved() {
+        CloseAnswer::Ask
+    } else if power_allows() {
         CloseAnswer::Close
     } else {
-        CloseAnswer::Ask
+        CloseAnswer::Wait
     }
 }

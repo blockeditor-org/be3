@@ -42,8 +42,8 @@ pub use runtime::{
     untrack, wake_with, wake_zone_with, zone_pending,
 };
 pub use scope::{
-    Release, RootScope, Scope, ScopeContext, child_scope, current_scope, on_cleanup, on_release,
-    owner_scope, provide_context, use_context,
+    Release, RootScope, Scope, ScopeContext, SharedScope, child_scope, current_scope, on_cleanup,
+    on_release, owner_scope, provide_context, use_context,
 };
 pub use selector::{Selector, create_selector};
 pub use signal::{Get, OwnedSignal, ReadSignal, Set, Signal, create_signal};

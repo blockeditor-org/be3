@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 use crate::arena::{self, Key};
 use crate::computation::{Computation, no_computation};
 use crate::runtime::{
-    Context, RUNTIME, batch, defer, flush_within, leave_component_body, next_sequence,
+    Context, RUNTIME, Reset, batch, defer, flush_within, leave_component_body, next_sequence,
 };
 
 pub(crate) struct Gate {
@@ -300,6 +300,32 @@ impl Scope {
     /// effect queued. A node building its own subtree during layout relies on this.
     pub fn flush_owned(&self) {
         flush_within(&self.owner);
+    }
+}
+
+/// A scope for state that several readers share and that is built on its first read (a cache
+/// an editor keeps of its block's content, say). It belongs to whatever holds it, never to the
+/// reader that first asked: it is opened under no scope, so it reads no context, pauses with
+/// none and is disposed only when dropped, and what `run` builds runs in no zone. A reader
+/// paused, or whose document went, so holds up none of the others: built in that reader's
+/// scope instead, an async memo's next ask would wait behind its pause (or its zone) for good.
+pub struct SharedScope(Scope);
+
+impl SharedScope {
+    pub fn new() -> Self {
+        Self(Scope::root())
+    }
+
+    /// Builds `build` in this scope, outside every zone, as `Scope::run` does.
+    pub fn run<T>(&self, build: impl FnOnce() -> T) -> T {
+        let _zone = Reset::set(|runtime| &runtime.zone, 0);
+        self.0.run(build)
+    }
+}
+
+impl Default for SharedScope {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

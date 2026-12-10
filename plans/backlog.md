@@ -356,18 +356,8 @@ executor; be-block-client, be-host-stack):
 
 Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
 stack's `editor-asks`):
-- Under the root, `ask_close` counts the stack's instance's `saving.unsaved` with no flush, so an
-  edit still on its way from an editor to the instance, or newer than the last count, is missed.
-  Done when: forwarded edits reach the instance before the count (ordered or drained).
-- In a login session with programs open, a close logs out without asking about unsaved changes
-  (power's `exit()` skips the question), where one with no programs asks. Done when: both ask.
 - beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
   borrowed as it fires. Done when: it prevents the unload then.
-- No host test closes through drive with a root running and something unsaved. Done when: one
-  answers the root's discard question and sees be-host exit.
-- `Root::stop_instance` is only used by a test: the host opens no editor in the root's apps since
-  the stack's instance does (`relay_broken` went with `host.forwarded`). Done when: it and its
-  test are gone, or something of the host's stops an instance again.
 
 ## 67. Rounds
 

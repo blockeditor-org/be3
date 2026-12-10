@@ -251,6 +251,9 @@ pub(crate) fn run_async_memos() {
 pub(crate) struct Contents {
     live: Rc<ContentCache>,
     projections: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
+    /// Where its projections are made, on their first read: the editor and its preview share
+    /// them, and they outlive the view that first read each.
+    shared: SharedScope,
 }
 
 #[derive(Clone, Copy)]
@@ -362,7 +365,8 @@ impl OwnedEditor {
             }
         });
         let state = OwnedStored::new(EditorState {
-            scope: owner.into_scope(),
+            _scope: owner.into_scope(),
+            shared: SharedScope::new(),
             core,
             _showing: [showing, syncing],
             shown,
@@ -411,9 +415,10 @@ impl std::ops::Deref for OwnedEditor {
 }
 
 struct EditorState {
-    /// The editor's own scope, under no view: what it builds once for every view that reads it
-    /// (its content projections) lives here, so it never pauses with the view that asked first.
-    scope: Scope,
+    _scope: Scope,
+    /// Where what its views read in common is made, on the first read (the settings it
+    /// watches), so it outlives the view that first read it.
+    shared: SharedScope,
     core: EditorCore,
     _showing: [Subscription; 2],
     shown: ShownSignals,
@@ -632,7 +637,7 @@ impl Editor {
         if let Some(source) = cached {
             return source;
         }
-        let owned = state.scope.run(|| match block {
+        let owned = state.contents.shared.run(|| match block {
             // A reading editor's block is not its instance's own, so it is held as another's.
             Some(block) => OwnedContentProjection::unless_unviewable(
                 match state.reads_another.get() {

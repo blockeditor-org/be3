@@ -1067,6 +1067,17 @@ impl Embedded {
         self.instance
     }
 
+    /// Hands the stack's instance what the app sent it and the root holds still
+    /// (`stack.forward`), unless drive holds the app: a call of the stack's made after this
+    /// reaches it after them, as calls go out in the order they are made. What the root asks
+    /// before counting what is unsaved (a close) calls it first.
+    pub fn forward_held(&self) {
+        let mut state = self.state.borrow_mut();
+        if !state.held() {
+            state.forward();
+        }
+    }
+
     /// Why the app stopped, if it did.
     pub fn failure(&self) -> Option<String> {
         self.state.borrow().failure.clone()
