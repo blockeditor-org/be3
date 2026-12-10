@@ -41,7 +41,7 @@ pub mod reactive {
     pub use beui_reactive::{
         AsyncMemo, Boundary, Effect, ErrorBoundary, Get, KeyedItems, KeyedStore, Memo,
         OwnedKeyedStore, OwnedSignal, OwnedSource, OwnedStored, OwnedTrigger, Pending, ReadSignal,
-        Reader, Ready, RootScope, Scope, ScopeContext, Selector, Set, Signal, Source, Store,
+        Reader, Ready, RootScope, Scope, ScopeContext, Selector, SharedScope, Set, Signal, Source, Store,
         Stored, StoredCell, Trackable, Trigger, child_scope, create_async_memo, create_binding,
         create_effect, create_effect_on, create_effect_on_change, create_linked_signal,
         create_memo, create_selector, create_signal, create_source, create_trigger, flush, hold,
