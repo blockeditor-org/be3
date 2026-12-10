@@ -808,8 +808,12 @@ impl Root {
             }
             self.reach_instance(stack.clone());
             // The links the host was opened at go to the stack it reaches once it reaches one.
-            if !std::mem::replace(&mut hearing_links, true) {
-                be_wasm_ops::guest::spawn(hear_opened_links());
+            // One spawned in place of another that stopped: the editors that one served went
+            // with it, so the session and every app they ran in go too, and this one opens the
+            // session again.
+            match std::mem::replace(&mut hearing_links, true) {
+                false => be_wasm_ops::guest::spawn(hear_opened_links()),
+                true => self.let_go_of_stacks_apps(),
             }
             // On a fresh frame's clock, as are the stop's, since the root may draw nothing
             // for a long while between.

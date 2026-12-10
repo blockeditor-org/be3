@@ -432,9 +432,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
   be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
 - `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
   one into the other. Done when: one type.
-- be-root's `run_stack` respawns an instance that ran 30 s or more; nothing can stop the instance
-  from a host test. Done when: a be-sdk-root-testing key makes the instance trap, and a host
-  test sees one respawn.
 - `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
   trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
   it, or it settles once per root frame.
