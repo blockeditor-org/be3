@@ -1367,7 +1367,6 @@ impl Handover {
     pub(crate) fn closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
     }
-
 }
 
 impl Drop for Handover {

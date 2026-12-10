@@ -28,9 +28,10 @@ impl Players {
                     };
                     // A change of its status, from its own thread, wakes the host for a frame
                     // that shows it the root.
-                    let player = self.players.entry(player).or_insert_with(|| {
-                        be_host_audio::open(Box::new(be_host_base::host::wake))
-                    });
+                    let player = self
+                        .players
+                        .entry(player)
+                        .or_insert_with(|| be_host_audio::open(Box::new(be_host_base::host::wake)));
                     match command {
                         AudioCommand::Load(source) => player.load(source),
                         AudioCommand::Toggle => player.toggle(),

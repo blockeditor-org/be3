@@ -1026,9 +1026,7 @@ impl Runtime {
         } = self;
         let messages = messages.into_iter().map(Into::into).collect();
         let sending = run.send_for_frame(messages, |messages| {
-            error
-                .is_none()
-                .then(|| ready(instances, messages))
+            error.is_none().then(|| ready(instances, messages))
         });
         self.backend_send(sending);
     }

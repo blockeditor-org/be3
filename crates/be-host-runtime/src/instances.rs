@@ -28,9 +28,7 @@ use be_host_base::host;
 
 mod serving;
 
-use be_host_blocks::serving::{
-    AppCatalog, EditorView, Focus, ScreenTelling, Screens, Serving,
-};
+use be_host_blocks::serving::{AppCatalog, EditorView, Focus, ScreenTelling, Screens, Serving};
 pub use serving::Outside;
 
 thread_local! {
@@ -1050,7 +1048,6 @@ impl Instances {
     pub(super) fn note_menu_pick(&mut self, instance: EditorInstanceId) {
         self.serving.note_menu_pick(instance)
     }
-
 
     /// Tells the app its screens: the `Screens` call, then `Input::Focus` for each newly
     /// announced screen that has the keyboard, since the app's views start without it. Input

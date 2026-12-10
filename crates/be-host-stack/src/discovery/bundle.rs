@@ -114,7 +114,10 @@ pub fn open(path: &str) -> Result<Stored, String> {
 /// compiled once for all of them (be_wasm_host::keep_exports). Only the apps `runs` says run are
 /// read, once for the process, by the first module staged: `be`, which runs only host components,
 /// reads only the apps that have one, since a deployed `be` would download each module it read.
-pub fn staged_module(module: String, runs: fn(&AppManifest) -> bool) -> be_wasm_host::sandbox::Staged {
+pub fn staged_module(
+    module: String,
+    runs: fn(&AppManifest) -> bool,
+) -> be_wasm_host::sandbox::Staged {
     be_wasm_host::sandbox::Staged::new(
         module,
         Arc::new(move |name| {

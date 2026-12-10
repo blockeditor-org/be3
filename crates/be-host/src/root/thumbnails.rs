@@ -42,9 +42,9 @@ pub(super) fn serve_thumbnails(root: &mut Root) {
             }
             ThumbnailRead::Kept(kept) => kept,
         };
-        let offered = pictures::pixels_of(&kept.picture).filter(
-            |(rgba, width, height)| offer(root, ask.placer, ask.image, rgba, *width, *height),
-        );
+        let offered = pictures::pixels_of(&kept.picture).filter(|(rgba, width, height)| {
+            offer(root, ask.placer, ask.image, rgba, *width, *height)
+        });
         let answer = match offered {
             Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
                 width,
@@ -70,8 +70,7 @@ pub(super) fn serve_thumbnails(root: &mut Root) {
         };
         // Encoded first: a picture offered and then not kept would be offered for nothing, and
         // the root, told it was not kept, would never let go of it.
-        let Some(picture) = pictures::png_of(&rgba, width, height)
-        else {
+        let Some(picture) = pictures::png_of(&rgba, width, height) else {
             root.answer_keep(
                 keep.id,
                 Err("the preview's picture could not be encoded".to_owned()),

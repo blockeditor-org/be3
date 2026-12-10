@@ -136,11 +136,11 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
     Ok(root
         .with_warm_apps(start.warm_apps)
         .with_capabilities(be_wasm_root_host::Capabilities {
-        net: Some(start.net),
-        files: Some(start.granted),
-        type_modules: Some(staged_type_modules()),
-        platform: start.platform,
-    }))
+            net: Some(start.net),
+            files: Some(start.granted),
+            type_modules: Some(staged_type_modules()),
+            platform: start.platform,
+        }))
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

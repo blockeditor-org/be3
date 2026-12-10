@@ -14,13 +14,13 @@ mod bundle;
 mod web;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use bundle::{open, staged_module};
-#[cfg(not(target_arch = "wasm32"))]
 pub use bundle::use_assets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use bundle::{AssetsForTesting, assets_for_testing};
 #[cfg(not(target_arch = "wasm32"))]
 use bundle::{fetch, scan};
+#[cfg(not(target_arch = "wasm32"))]
+pub use bundle::{open, staged_module};
 #[cfg(be_guest)]
 pub use web::adopt;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]

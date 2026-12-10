@@ -13,14 +13,14 @@ mod fonts;
 mod headless;
 mod input;
 mod instances;
-pub use headless::Headless;
 use be_host_blocks::published;
+pub use headless::Headless;
 mod runtime;
 mod surface;
 mod wasm;
 
-pub use runtime::{close, host};
 pub(crate) use runtime::{begin_frame, flush, install_headless, poll, set_focus, settle};
+pub use runtime::{close, host};
 
 pub(crate) struct CreationSlot<'a> {
     pub app: &'a AppManifest,

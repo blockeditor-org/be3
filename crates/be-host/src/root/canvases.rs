@@ -232,10 +232,7 @@ fn update<S: Copy>(mut shown: Shown<S>, placement: CanvasPlacement<S>) -> Shown<
     shown
 }
 
-fn create<D: DrawsCanvases>(
-    drawer: &D,
-    surface: D::Surface,
-) -> Result<Shown<D::Surface>, String> {
+fn create<D: DrawsCanvases>(drawer: &D, surface: D::Surface) -> Result<Shown<D::Surface>, String> {
     thread_local! {
         static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     }

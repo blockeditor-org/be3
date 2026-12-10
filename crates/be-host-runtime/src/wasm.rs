@@ -6,10 +6,7 @@ use be_sdk_manifest::AppManifest;
 use be_wasm_guest_host::thread::Threaded;
 use be_wasm_host::{Host, PresentedTexture, Presenting, sandbox::Staged};
 
-use super::{
-    surface::SurfaceFrame,
-    wire::Wire,
-};
+use super::{surface::SurfaceFrame, wire::Wire};
 
 const NO_GPU: &str = "The app host has no graphics device.";
 

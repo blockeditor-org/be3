@@ -75,9 +75,10 @@ mod windows;
 
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
-    PanelReport, Spawning, apps_in_use, child_screen, embed_pooled, framing_screen, main_screen,
-    preview_screen, preview_screen_of, release_pooled, let_go_of_apps, set_host_popups, set_memory_pressure, set_passes_pictures, settle_pictures,
-    set_window, stop_idle_apps, warm_app,
+    PanelReport, Spawning, apps_in_use, child_screen, embed_pooled, framing_screen, let_go_of_apps,
+    main_screen, preview_screen, preview_screen_of, release_pooled, set_host_popups,
+    set_memory_pressure, set_passes_pictures, set_window, settle_pictures, stop_idle_apps,
+    warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,

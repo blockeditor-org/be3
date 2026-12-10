@@ -8,9 +8,9 @@ mod closing;
 mod display;
 mod frame;
 mod host_files;
+mod host_platform;
 #[cfg(target_arch = "wasm32")]
 mod host_worker;
-mod host_platform;
 mod input;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod instance;

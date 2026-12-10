@@ -92,7 +92,8 @@ impl Serving {
                 be_host_stack::Owner::Editor(instance.0),
                 blocks.versions_wanted(),
             );
-            let Some(screen) = screens.telling(instance, blocks.role.clone(), blocks.state.opened) else {
+            let Some(screen) = screens.telling(instance, blocks.role.clone(), blocks.state.opened)
+            else {
                 continue;
             };
             let Some((client_id, (account, organization))) = client else {
