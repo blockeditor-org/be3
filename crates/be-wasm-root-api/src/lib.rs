@@ -30,6 +30,17 @@ pub mod host {
 
     use super::input::DroppedFile;
 
+    /// An app the person used last time, which the root starts ahead of its first use: its
+    /// staged id, its entry point and the extensions it is granted, as `be3:stack`'s
+    /// `editor-app` names them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WarmApp {
+        pub app: String,
+        pub module: String,
+        pub extensions: Vec<String>,
+    }
+
     /// The program windows the host shows (`host.windows`), each by its id with what it says of
     /// itself; the generation counts each change.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -292,6 +303,18 @@ pub mod host {
         pub editors: Vec<u8>,
     }
 
+    /// Whether the host's system is short of memory, as `memory-pressure`
+    /// answers: the root stops the apps it idles at once while it is.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct MemoryPressure {
+        /// Which change of it this is, which the next `memory-pressure` call
+        /// names as `seen`: never 0.
+        pub generation: u64,
+        /// Whether the system is short of memory, as the host judges it.
+        pub pressed: bool,
+    }
+
     /// A block's kept thumbnail, which the host offered a placer
     /// (guides/blocks/host.md, "Thumbnails").
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -516,6 +539,17 @@ pub mod host {
         /// on a host that cannot, whose own stack the root reaches (`core` and the rest). The
         /// same every call: a root asks once.
         async fn stack_start() -> Option<StartConfig>;
+        /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
+        /// starts ahead of their first use, as be-host warmed the apps a restored workspace
+        /// would need (decisions/host_startup_overlaps_app_loading.md); those no longer staged
+        /// are left out. The same every call: a root asks once.
+        async fn warm_apps() -> Vec<WarmApp>;
+        /// Whether the host's system is short of memory, once it differs from
+        /// the generation `seen`, as `notices` answers: while it is, the root
+        /// stops the apps it runs with no editor open at once, not once idle a
+        /// while. The host judges it; a host that cannot never says so.
+        #[standing]
+        async fn memory_pressure(seen: u64) -> MemoryPressure;
         /// The host's memory over time, once it differs from the generation
         /// `seen`, as `statistics` answers; the host measures it only while the
         /// root watches the statistics, and turning the watch off answers a call
@@ -947,6 +981,9 @@ pub mod frames {
         /// showing a surface of the host's: program windows) since its last
         /// frame, in order: the host hands each to what it owns.
         pub host_input: Vec<HostInput>,
+        /// The apps the root runs editors in, by their staged ids, once they changed: the host
+        /// keeps them, and hands them back as the apps to start early next time (`warm-apps`).
+        pub apps_in_use: Option<Vec<String>>,
         /// Whether the frame shows the root's lock screen over everything:
         /// it was shown the session locked (`host.lock`), and drew its lock
         /// screen in this frame. While the session is locked the host shows
@@ -1094,7 +1131,8 @@ pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Window
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows,
-    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect,
+    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow,
+    ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer,
+    ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

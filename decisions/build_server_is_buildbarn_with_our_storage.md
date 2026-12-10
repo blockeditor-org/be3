@@ -17,7 +17,8 @@ passes Execute and WaitExecution on to the scheduler with buck2's RequestMetadat
   nothing replaces, stay however long ago they were last used. NativeLink and bb-storage evict by age alone, so
   agents' Linux verifies pushed those outputs out.
 - **No client is told a blob is held and then finds it gone.** buck2 trusts for hours that a blob is on the
-  server once it has been told so: 12 hours for FindMissingBlobs' answers in the pinned release. re-storage does
+  server once it has been told so: 12 hours for FindMissingBlobs' answers in the release pinned then; from buck2
+  2026-11-01 it is `cas_ttl_secs`, set to an hour in .buckconfig, and the window is 90 minutes. re-storage does
   not evict a blob used within that window unless nothing older is left, and it counts the times it had to.
   Dropping such a blob is what made a daemon fail with `Record not found` until it was killed.
 - **It keeps its order across a restart.** The index, with each blob's last use, its tier and each result's

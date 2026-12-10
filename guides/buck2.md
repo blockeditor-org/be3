@@ -2,7 +2,8 @@
 
 buck2 builds, lints and tests the workspace, and every action runs on a remote execution
 server (guides/build_server.md). Every script is `crates/be-tool-bootstrap`
-(guides/bootstrap.md); `./scripts/verify` and `./scripts/ci` are one buck2 command each.
+(guides/bootstrap.md); `./scripts/verify` and `./scripts/ci` are up to three buck2 commands each, one
+for each of their rounds (What verify builds).
 cargo builds nothing: `Cargo.toml` is where a crate's dependencies are declared, and buck2 reads
 it through cargo's own plans. Every third-party dependency is declared and pinned as
 guides/dependencies.md says. Every command and target is in guides/common_commands.md.
@@ -294,8 +295,24 @@ test the accepted paintings (`hidden`), which it compares in-process to pass or 
 
 ## What verify builds
 
-`./scripts/verify` and `./scripts/ci` are one `buck2 bxl --keep-going` of `buck/dev/verify.bxl`,
-with `--host` and a `--part` for each part asked for: `lint`, every `source_fix` in the root and
+`./scripts/verify` and `./scripts/ci` run in rounds, each one `buck2 bxl --keep-going` of
+`buck/dev/verify.bxl` that crates/be-tool-verify then reads (be-tool-bootstrap's verify.rs):
+
+1. With the `lint` part, the fixes alone (`--part lint`), which be-tool-verify applies, so what
+   follows checks the tree as they leave it and the next verify finds it cached. When nothing
+   needs fixing it costs the cache and analysis.
+2. The main run, the parts asked for on the fixed tree, which accepts the paintings that changed.
+   A fix found here is an error: the fix round applied every fix, so the fix is not idempotent,
+   or what it reads changed between the rounds.
+3. Only once the main run accepted a painting: the same run again, with those paintings named in
+   `be3.again` (`_again` in buck/dev/test.bzl), so their tests run once more although the
+   checkout now holds what they paint, and the rest comes from the cache. A painting that would
+   change again is an error: its test is nondeterministic. A main run that accepted none ends
+   verify.
+
+Each round writes `target/verify-manifest.txt`, `verify.log` and `verify-events.json-lines`, the
+fix round's and the again round's with `-fix` and `-again` in their names. A run's
+`--part` for each part asked for: `lint`, every `source_fix` in the root and
 toolchains cells, and the root's `:interfaces` (an `interfaces_fix`), which rewrites
 `interfaces.lock`, the ids of every `#[interface]`, from every crate's Rust files, since a
 package's own `:fix` sees only its crate; `tests`, the `[run]` of every `_be_test` that does not paint and the check
@@ -310,13 +327,13 @@ script declares no action of its own and only ensures what targets build, so its
 ones `./scripts/buck build` of the same target shares: an action declared in BXL would have its
 output under a path keyed by the script's arguments. It prints the manifest
 crates/be-tool-verify reads, a `kind<TAB>path` line each, worked out before anything builds, so
-the bootstrap writes it whole to `target/verify-manifest.txt` even when something failed, and
+the bootstrap writes it whole to the round's manifest even when something failed, and
 buck2 still exits non-zero.
 
 **Thorough tests** carry the label `THOROUGH` (buck/dev/test.bzl): each run stays costly on the
 build server however it is written, and a change most verifies make reruns it, so
-`./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, one buck2
-command as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
+`./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, in rounds
+as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
 too after a change to what they cover; `./scripts/test` runs one by name as any other, and
 `./scripts/test --update` accepts its paintings. `./scripts/deploy` runs them in the same buck2
 command as its release builds (`--deploy` in buck/dev/verify.bxl) and deploys only if they pass.

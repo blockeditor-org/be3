@@ -208,7 +208,22 @@ can overlap running at once (decisions/host_startup_overlaps_app_loading.md):
   once per process and shared by every app that links it. Tests run on Liftoff alone
   (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
-- An app with no editors open is stopped after `IDLE_TIMEOUT` (30 s, `Host::stop_idle`).
+- be-host starts the root before it opens its window and steps it once (`RootShell::start_before_window`,
+  `Root::prepare`, which the in-process test host takes too): the root's `begin` spawns the
+  block stack's instance and the apps in use when the host last ran
+  (`be_sdk_root::warm_app`), which load and link on their own threads while the window and its
+  device are set up. They draw on a `be_wasm_host::Display` the window's setup connects
+  (`window::connect`); one that reaches the gpu sooner waits for it on its own thread. The root
+  reports the apps in use in `frame-done.apps-in-use`, be-host keeps them in its state
+  (`warm_apps`) and hands them back at the next start (`host.warm-apps`). What an app sends the
+  stack before the root reaches it waits until it does (`Embedded::forward`).
+- An app with no editors open idles in the root's pool, wanting no frames, and stops after
+  `IDLE_TIMEOUT` (30 s, `be_sdk_root::stop_idle_apps`); an editor of it opened meanwhile finds it
+  running. Apps it idles count as in use until they stop. While the system is short of memory
+  they stop at once: be-host's memory sampler (crates/be-host/src/memory.rs) reads
+  `/proc/meminfo` every 10 s, watched or not, and calls it short below a tenth available; the
+  root hears it as `host.memory-pressure`. Only Linux reads it yet. Host tests take it to be
+  never short unless they press it (`HostTest::press_memory`).
 - The content of an editor's references (up to four) is prefetched once its block's node is
   known. The be worker joins queued `Open`s concurrently, but awaits listings between commands,
   so a query making several listing requests holds up everything behind it: a block's
@@ -278,12 +293,17 @@ faster by more threads is no cheaper there, and one that waits idle costs little
   unstable-options --report-time`.
 - **A cached test** keeps its output, `run-test` line included, so `./scripts/test //crates/x:test`
   reads what each of a crate's test targets cost without running them again.
-- **A whole verify.** `target/verify-events.json-lines` is buck2's event log of the last verify:
+- **A whole verify.** `target/verify-events.json-lines` is buck2's event log of the last verify's
+  main run (its fix round's and again round's are `verify-fix-events.json-lines` and
+  `verify-again-events.json-lines`, guides/buck2.md, What verify builds; each round sends a record
+  of its own, and `target/build-record.json` is the last one's):
   each `SpanEnd` with `ActionExecution` data names the action (its `key`'s owner and
   configuration, its `name`'s category), whether it was cached, and `execution_time_us`; summed
   by category and configuration, that says where the work went. `target/build-record.json`
   holds the critical path, each step with its queue time: when queue time is most of it, the
-  worker's slots were full and the wall time follows the total work.
+  worker's slots were full and the wall time follows the total work. A verify's wall time is its
+  rounds': the fix round's, about the cache and analysis when nothing needs fixing, the main
+  run's, and the again round's only when the main run accepted a painting.
 - **One rustc action.** A compile's CPU is not in the log, and `aquery` prints placeholder paths
   for a rustc action. To run one here:
   1. Append `compile_error!("measure");` to the crate's root source.
@@ -347,6 +367,16 @@ cache and its genrules are gone (they saved the tests nothing), tests run on Lif
 host test 12.5 CPU s to about 9.8), and `:web-dist` and the HTML core are thorough. Pipelining's
 `-Zno-codegen` metadata compiles were 670 s across every configuration, each repeating the
 frontend of the rlib compile beside it.
+
+Later in December the host tests ran in process, 238 of them in 48 shared groups, and the block
+stack's instance became a guest every test starts, which cost about a fifth more per test. A
+group's process then kept the modules it compiled across the hosts its tests start, as be-host's
+shared sessions already did (`be_host::testing`, `keep_compiled`); a painting's tidy was
+compiled optimised (a quarter of the CPU of a test painting a large window); a guest's `fd_sync`
+honoured `BE3_NO_FSYNC`; and the 32 MiB drop became thorough. Run locally, the 48 groups went
+from 1,738 CPU s to 1,114, and a be-host edit's verify spent 1,511 execution s on painting tests.
+What is left of a test is spread thin: guest code under Liftoff, instantiating each guest,
+V8's GC, and the stack's SQLite.
 
 A `run_apart` part (guides/buck2.md, Tests) costs its test, not its process: in December 2026
 be-host-stack's 290 parts spent 213 execution seconds, of which the launcher, the harness's start

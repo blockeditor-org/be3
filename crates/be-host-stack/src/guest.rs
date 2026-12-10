@@ -86,9 +86,6 @@ pub(super) async fn next_step() {
     be_wasm_ops::guest::next_step().await;
 }
 
-/// Nothing runs first in a guest: it keeps its files itself.
-pub(super) fn first() {}
-
 /// A guest waits on nothing: what is sealed is sealed as its worker takes the stop, and what is
 /// not when its host drops the instance is lost.
 pub(super) fn await_flush(_: std::sync::mpsc::Receiver<usize>) -> Option<usize> {

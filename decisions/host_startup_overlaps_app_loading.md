@@ -22,5 +22,10 @@ per process. Mapping compiled code is superseded; warming the apps before the wi
 still stands.
 
 December 2026: the warming was be-host's own UI's (`HostCore::warm_apps`) and went with it;
-plans/host_as_platform_adapter.md, step 25, has the root, or the host for it, warm the apps in
+plans/host_as_platform_adapter.md had the root, or the host for it, warm the apps in
 use, and the host start the root before its window.
+
+December 2026: the root warms the apps in use again: be-host hands it those it reported in use
+last time (`host.warm-apps`), and it starts them once it reaches the block stack
+(guides/performance.md, "Starting be-host"). be-host starts the root before its window too, so
+the stack's instance and those apps load and link while the window and its device are set up.

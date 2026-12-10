@@ -180,7 +180,7 @@ pub struct Config {
     pub memory_limit: usize,
     /// The device a staged app draws on: the host's, so what it presents never leaves the GPU.
     /// None gives it no display, so its gpu calls fail. A module from bytes never has one.
-    pub display: Option<(wgpu::Device, wgpu::Queue)>,
+    pub display: Option<crate::Display>,
     /// What it may do beside its frames (capabilities.rs): only a staged app may be granted any.
     pub grants: Grants,
 }
@@ -265,7 +265,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         }
         Source::Module { seed, .. } | Source::Pure { seed, .. } => Host::pure()?.with_seed(*seed),
         Source::App(_) => match config.display {
-            Some((device, queue)) => Host::new(device, queue)?,
+            Some(display) => Host::drawing(display)?,
             None => Host::on_demand(|| Err(NO_DISPLAY.to_owned()))?,
         },
     };

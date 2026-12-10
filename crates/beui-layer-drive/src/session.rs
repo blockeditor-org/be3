@@ -19,7 +19,6 @@ use beui_types::ActionGroup;
 use beui_types::ClipItem;
 use beui_types::FileSave;
 use beui_types::Keyboard;
-use beui_types::PickedFile;
 use beui_types::WindowId;
 use beui_types::clip::Clip;
 use beui_types::clipboard::formats;
@@ -1102,15 +1101,24 @@ impl Session {
         if let Phase::Uploading { file, before } = &mut active.phase {
             let picked = (!self.picks.is_empty()).then(|| self.picks.remove(0));
             match picked {
-                Some((_, _, answer)) => match std::fs::read(&*file) {
-                    Ok(data) => {
+                // Answered with the file where it is, as a native dialog answers.
+                Some((_, _, answer)) => match std::fs::metadata(&*file) {
+                    Ok(metadata) if metadata.is_file() => {
                         let name = file
                             .file_name()
                             .map(|name| name.to_string_lossy().into_owned())
                             .unwrap_or_default();
-                        answer.send(Ok(Some(PickedFile { name, data })));
+                        answer.send(Ok(Some(DroppedFile {
+                            name,
+                            path: Some(file.clone()),
+                            bytes: None,
+                        })));
                         active.phase = settling(before);
                         return;
+                    }
+                    Ok(_) => {
+                        answer.send(Ok(None));
+                        failed = Some(format!("{} is not a file", file.display()));
                     }
                     Err(error) => {
                         answer.send(Ok(None));

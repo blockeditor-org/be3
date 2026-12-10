@@ -161,7 +161,7 @@ impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T>
 /// bytes, and the mailbox decodes it as it delivers it. On the web this is the only way a
 /// worker's letter reaches the page, and since only the page makes mailboxes there, an `Across`
 /// is its mailbox's number alone: it travels to a worker as bytes too (its serde form), in
-/// what the worker starts from (`be_host_stack::start_in_worker`).
+/// what the worker starts from (be-host's `host_worker::start`).
 pub struct Across<T> {
     mailbox: u64,
     /// Natively, the thread whose letters the mailbox is among.

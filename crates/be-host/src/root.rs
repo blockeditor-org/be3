@@ -251,6 +251,8 @@ pub(crate) async fn run(
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
     shell.dev_workspace = dev_workspace;
     shell.opened_links.extend(opened_link);
+    #[cfg(not(target_arch = "wasm32"))]
+    shell.start_before_window();
     beui_host_window::run_program(options, shell).await?;
     match stopped.take() {
         Some(why) => Err(why.into()),
@@ -286,6 +288,10 @@ pub struct RootShell {
     /// outside it, in order.
     input: Vec<Taken>,
     root: Option<Root>,
+    /// The device the root and its apps draw on, which the window's setup connects once it has
+    /// it (`window::connect`); none for a window with no renderer.
+    #[cfg(not(target_arch = "wasm32"))]
+    display: Option<be_wasm_host::Display>,
     /// Where the frame clock's time the root is asked for starts.
     time_origin: Option<Instant>,
     /// Where the real time the frame deadlines are kept in starts.
@@ -507,6 +513,8 @@ impl RootShell {
             layers: be_lib_layers::WindowLayers::default(),
             input: Vec::new(),
             root: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            display: None,
             time_origin: None,
             origin: None,
             next: None,
@@ -588,18 +596,21 @@ impl RootShell {
         for (id, answer) in self.file_dialogs.answered(self.roots_started) {
             match answer {
                 file_dialogs::Answered::Save(saved) => root.answer_save(id, saved),
-                // The file picked is kept as a dropped one is, which the root reads by range.
+                // The file picked is kept as a dropped one is, where it is, which the root reads
+                // by range.
                 file_dialogs::Answered::Pick(picked) => {
-                    let picked = picked.map(|picked| {
-                        picked.map(|picked| {
-                            let size = picked.data.len() as u64;
-                            let file = beui::DroppedFile {
-                                name: picked.name,
-                                path: None,
-                                bytes: Some(picked.data.into()),
-                            };
-                            keep_file(&mut self.dropped, &mut self.last_dropped, file, size)
-                        })
+                    let picked = picked.and_then(|picked| {
+                        picked
+                            .map(|file| match dropped_size(&file) {
+                                Some(size) => Ok(keep_file(
+                                    &mut self.dropped,
+                                    &mut self.last_dropped,
+                                    file,
+                                    size,
+                                )),
+                                None => Err(format!("{} could not be read", file.name)),
+                            })
+                            .transpose()
                     });
                     root.answer_pick(id, picked);
                 }
@@ -715,24 +726,50 @@ impl RootShell {
         }
     }
 
-    /// Starts the root on `setup`'s device, the `roots_started`th the host started.
+    /// Starts the root before its window opens, as be-host started a restored workspace's apps
+    /// (decisions/host_startup_overlaps_app_loading.md), and steps it once: it spawns the block
+    /// stack's instance and the apps in use, which load and link on their own threads while
+    /// the window and its device are set up, and draw once the window's setup connects them.
     #[cfg(not(target_arch = "wasm32"))]
-    fn start_root(&mut self, setup: &beui::native::Setup) {
+    pub(crate) fn start_before_window(&mut self) {
+        self.start_root();
+        if let Some(root) = &mut self.root
+            && let Err(why) = root.prepare()
+        {
+            self.stopped(&format!("it did not start: {why}"));
+        }
+    }
+
+    /// Starts the root, the `roots_started`th the host started, on a display its window's setup
+    /// connects (`connect_root`).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_root(&mut self) {
         match window::start(
             &self.app,
-            setup,
             self.roots_started + 1,
             self.core.data_dir.join(GRANTED_FILES),
             self.stack_start(),
+            self.warm_apps(),
             self.sim.as_ref(),
             self.background,
         ) {
-            Ok(root) => {
+            Ok((root, display)) => {
                 self.root = Some(root);
+                self.display = display;
                 self.roots_started += 1;
                 self.core.tell_again();
             }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
+        }
+    }
+
+    /// Connects the root it started to the window `setup` sets up: the device it and its apps
+    /// draw on, and its wakes.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn connect_root(&mut self, setup: &beui::native::Setup) {
+        let simulated = self.sim.is_some();
+        if let Some(root) = &mut self.root {
+            window::connect(root, self.display.as_ref(), setup, simulated);
         }
     }
 
@@ -819,6 +856,29 @@ impl RootShell {
             build,
             utc_offset: self.utc_offset(),
         })
+    }
+
+    /// The apps the root starts ahead of their first use (`host.warm-apps`): those it said were
+    /// in use when it last ran (`frame-done.apps-in-use`), which a restored workspace most
+    /// likely opens again, that are still staged.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn warm_apps(&self) -> Vec<be_wasm_root_api::WarmApp> {
+        let Ok(apps) = self.core.host_state.warm_apps() else {
+            return Vec::new();
+        };
+        let manifests = be_host_stack::discovery::manifests();
+        apps.iter()
+            .filter_map(|app| {
+                manifests
+                    .iter()
+                    .find(|manifest| manifest.identity.id == *app)
+            })
+            .map(|manifest| be_wasm_root_api::WarmApp {
+                app: manifest.identity.id.clone(),
+                module: manifest.entry_point.clone(),
+                extensions: manifest.extensions.clone(),
+            })
+            .collect()
     }
 
     /// The time zone's offset from UTC in seconds, which the root and the stack's instance are
@@ -944,6 +1004,7 @@ impl RootShell {
         show_notices(root, &mut self.notices);
         show_program_editors(root, &mut self.program_editors);
         show_statistics(root, &mut self.memory);
+        show_memory_pressure(root);
         for (id, item) in self.pasted.take() {
             root.answer_paste(id, item.as_ref().map(be_sdk_api::ops::encode));
         }
@@ -1230,6 +1291,11 @@ impl RootShell {
             }
             None => {}
         }
+        if let Some(apps) = &done.apps_in_use
+            && let Err(why) = self.core.host_state.set_warm_apps(apps)
+        {
+            eprintln!("be-host: the apps in use were not saved: {why:?}");
+        }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
         self.requests = Requests {
@@ -1445,8 +1511,14 @@ impl beui::native::Program for RootShell {
             Host::start(setup);
         }
         self.core.start_platform(setup);
+        // Started before the window opened, unless it runs in a test or without a window.
         #[cfg(not(target_arch = "wasm32"))]
-        self.start_root(setup);
+        {
+            if self.roots_started == 0 && self.stopped.borrow().is_none() {
+                self.start_root();
+            }
+            self.connect_root(setup);
+        }
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.load(
             &self.app,
@@ -1473,7 +1545,8 @@ impl beui::native::Program for RootShell {
                 self.app
             );
             self.let_go_of_root();
-            self.start_root(setup);
+            self.start_root();
+            self.connect_root(setup);
         }
     }
 

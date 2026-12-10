@@ -116,9 +116,10 @@ pub struct Server {
     modules: HashMap<ModuleId, Module>,
     compiling: Vec<(Compiling, Answer<Result<ModuleId, String>>)>,
     instances: BTreeMap<OpId, Served>,
-    /// The device the staged apps it spawns draw on: the host's, given only to the root guest.
+    /// The device the staged apps it spawns draw on: the host's, given only to the root guest,
+    /// which may spawn them before the host's window has it (`Display::pending`).
     #[cfg(not(target_arch = "wasm32"))]
-    display: Option<(wgpu::Device, wgpu::Queue)>,
+    display: Option<be_wasm_host::Display>,
     /// Whether the staged apps it spawns draw, each on a device of its worker's own into the
     /// canvases the page hands it (`show`): the root guest's alone.
     #[cfg(target_arch = "wasm32")]
@@ -277,8 +278,8 @@ impl Server {
     /// children: what they present stays on it, and the guest names it only by the instance and
     /// the surface (`surface`). Workers an app spawns never get one.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn with_display(mut self, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        self.display = Some((device, queue));
+    pub fn with_display(mut self, display: be_wasm_host::Display) -> Self {
+        self.display = Some(display);
         self
     }
 
@@ -367,7 +368,7 @@ impl Server {
         to: OpId,
         image: u64,
     ) -> Option<[u32; 2]> {
-        let (device, queue) = self.display.as_ref()?;
+        let (device, queue) = &self.display.as_ref()?.device()?;
         let shown = self.surface(from, surface)?;
         let target = self.instances.get(&to)?.instance.as_ref().ok()?;
         // What the surface painted, at its texture's top left: the texture may be larger.
@@ -383,7 +384,11 @@ impl Server {
     /// `MAX_PICTURE_SIDE` pixels along a side.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-        let Some((device, queue)) = self.display.as_ref() else {
+        let Some((device, queue)) = self
+            .display
+            .as_ref()
+            .and_then(be_wasm_host::Display::device)
+        else {
             return false;
         };
         let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) else {
@@ -441,7 +446,7 @@ impl Server {
         width: u32,
         height: u32,
     ) -> Option<(Vec<u8>, u32, u32)> {
-        let (device, queue) = self.display.as_ref()?;
+        let (device, queue) = &self.display.as_ref()?.device()?;
         let shown = &self.surface(from, surface)?.texture;
         let swapped = match shown.format() {
             wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => false,

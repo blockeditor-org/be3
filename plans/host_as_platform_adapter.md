@@ -224,8 +224,8 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
   predicted display time.
 - **Sound** is PCM output from the host, decoded in guests (step 29); hardware video
   decoding into textures, if it comes, stays in the host.
-- **Memory:** the root decides which idle apps to stop; the host enforces hard limits and reports
-  memory pressure (step 25).
+- **Memory:** the root decides which idle apps to stop; the host enforces hard limits
+  (`APP_MEMORY` per instance) and reports memory pressure (`host.memory-pressure`).
 - **The HTML core:** on the web the root and shell still draw to canvases. Moving them onto
   beui's HTML core (VISION.md) is left to a later plan.
 
@@ -235,7 +235,7 @@ Each step lands on its own.
 
 6. **The switch on the web.** be-root reaches the instance on the page as natively (the page
    offers `host.stack-start`, `src/root/page.rs`), and be-host's page under the root runs no stack
-   of its own (`be-worker.js`'s stack serves only `?root=none`). On the web a page opens only
+   of its own. On the web a page opens only
    within a press, so the root drops the stack's sign-in pages there and the person presses Open
    browser. The page's pushes (`src/web_push.rs`) go through the root's `push-asks`,
    `answer-push` and `sync-push` (`src/root/push.rs`, through `RootShell`'s push relay, as
@@ -313,15 +313,6 @@ Each step lands on its own.
       yet), in beui-root-painting's `compose` and in the web host. Demonstrate it with a painting
       `compose` makes of a layer whose surface is smaller than its fill.
 
-25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
-    - Nothing warms an app ahead of its first use since `HostCore::warm_apps` went with the own
-      UI: the root, or the host for it, warms the apps in use.
-    - The root stops idle apps, as be-host-runtime's runtime stops an app with no editor open once
-      unused for a while; the host enforces hard memory limits and reports memory pressure.
-    - The host starts the root before its window, as it starts a restored workspace's apps
-      (decisions/host_startup_overlaps_app_loading.md), so the root can spawn them meanwhile;
-      until the window and the GPU exist, the root can only spawn and link apps.
-
 26. **The editor as a grant.** Write the design note
     decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
     editor's frames, rendering and input as a grant the root hands an app, its grants per editor
@@ -367,10 +358,10 @@ Each step lands on its own.
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
    31b. **The block stack leaves be-host.** Delete be-host-stack's
-   native thread, tokio runtime, rustls, tungstenite and ureq path, its browser path (`web.rs`,
-   `be-worker.js`, `be_worker_run`, `host_files.rs`'s keeper, which the stack's own files
-   replace), be-host-runtime's `Forwarded` and block serving with be-host's own apps, and
-   `HostCore`'s core part. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
+   native thread, tokio runtime, rustls, tungstenite and ureq path; the rest of the web host's
+   worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper, which the
+   stack's own files replace); be-host-runtime's `Forwarded` and block serving with be-host's own
+   apps; and `HostCore`'s core part. The stack's browser path is gone already. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
    native transport.
 
    31c. **The decisions and guides.** Depends on steps 31a and 31b. Rewrite

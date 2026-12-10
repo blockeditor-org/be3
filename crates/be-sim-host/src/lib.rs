@@ -259,11 +259,15 @@ impl SimHost {
             be_host::RootStart {
                 // A stand-in for the host's device, which takes their work and draws nothing:
                 // what the root and its apps paint is asked of them.
-                display: Some(wgpu::Device::noop(&wgpu::DeviceDescriptor::default())),
+                display: Some({
+                    let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+                    be_wasm_host::Display::ready(device, queue)
+                }),
                 granted,
                 net: Arc::new(seams.net.clone()),
                 platform: setup.platform,
                 stack_start: setup.stack_start,
+                warm_apps: Vec::new(),
             },
         )?
         .paced(seams.pacer());

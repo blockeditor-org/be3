@@ -761,18 +761,33 @@ struct Pool {
     menus: HashMap<(EditorInstanceId, ViewId), Vec<MenuItem>>,
 }
 
+/// How long an app the root runs keeps running once no editor is open in it, so an editor
+/// opened again soon finds it running, as be-host's runtime kept one.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// An app the root runs for its children's editors.
 struct PooledApp {
     app: Embedded,
-    /// The editors opened in it, or being opened: it stops once none is left.
+    /// The editors opened in it, or being opened: it stops once none has been for a while.
     editors: usize,
     /// Whether it is embedded, so input routed to its screens reaches it.
     embedded: bool,
+    /// When on the frame clock it last held no editor, while it holds none.
+    idle_since: Option<Duration>,
 }
 
 thread_local! {
     /// The root's pool: one root runs per guest.
     static POOL: RefCell<Pool> = RefCell::default();
+    /// Whether its host's system is short of memory (`set_memory_pressure`).
+    static PRESSED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Tells the pool whether its host's system is short of memory (`host.memory-pressure`): while
+/// it is, `stop_idle_apps` stops an app with no editor open at once, not once idle for
+/// `IDLE_TIMEOUT`. Its host judges it, so the root keeps no threshold of its own.
+pub fn set_memory_pressure(pressed: bool) {
+    PRESSED.set(pressed);
 }
 
 /// The app running the staged app `app`, spawned with `module` if none does, holding one more
@@ -796,8 +811,12 @@ pub(crate) fn reserve_app(
             ),
             editors: 0,
             embedded: false,
+            idle_since: None,
         });
         pooled.editors += 1;
+        if pooled.idle_since.take().is_some() {
+            pooled.app.set_idle(false);
+        }
         pooled.app.clone()
     })
 }
@@ -830,17 +849,97 @@ fn embed_app(app: &Embedded, embedding: &mut Embedding) {
     });
 }
 
-/// Lets go of the apps holding no editor, which stop once nothing else holds them.
-fn sweep_apps(embedding: &mut Embedding) {
+/// Lets go of the apps that held no editor for `IDLE_TIMEOUT`, or at once while the host's
+/// system is short of memory (`set_memory_pressure`), or that stopped holding none,
+/// which stop once nothing else holds them. Answers when on the frame clock the next idle one
+/// is due to go.
+fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
+    let now = crate::now();
+    let mut due: Option<Duration> = None;
     POOL.with_borrow_mut(|pool| {
         pool.apps.retain(|_, pooled| {
-            let keep = pooled.editors > 0;
-            if !keep && pooled.embedded {
-                embedding.remove(pooled.app.instance());
+            if pooled.editors > 0 {
+                if pooled.idle_since.take().is_some() {
+                    pooled.app.set_idle(false);
+                }
+                return true;
+            }
+            // Idle, it is asked for no screens and owes the root nothing (`Embedded::set_idle`):
+            // no editor of it shows what it lays out or places any longer.
+            if pooled.idle_since.is_none() {
+                pooled.app.set_idle(true);
+            }
+            let idle_since = *pooled.idle_since.get_or_insert(now);
+            let goes = match PRESSED.get() {
+                true => now,
+                false => idle_since + IDLE_TIMEOUT,
+            };
+            let keep = goes > now && pooled.app.failure().is_none();
+            match keep {
+                true => due = Some(due.map_or(goes, |due| due.min(goes))),
+                false if pooled.embedded => embedding.remove(pooled.app.instance()),
+                false => {}
             }
             keep
         });
     });
+    due
+}
+
+/// Starts the staged app `app` from its entry point `module` ahead of its first use, as be-host
+/// warmed the apps a restored workspace would need: it links on its own thread meanwhile, and
+/// runs idle in the pool, which an editor of it opened soon finds running, until it idled for
+/// `IDLE_TIMEOUT` (`stop_idle_apps`). It is embedded at once, so it is listed among the apps
+/// running. One the pool runs already is left as it is.
+pub fn warm_app(
+    app: String,
+    module: String,
+    extensions: Vec<String>,
+    spawning: &Spawning,
+    embedding: &mut Embedding,
+) {
+    let now = crate::now();
+    POOL.with_borrow_mut(|pool| {
+        if pool.apps.contains_key(&app) {
+            return;
+        }
+        let started = Embedded::spawn_app(
+            app.clone(),
+            module,
+            extensions,
+            spawning.surface.clone(),
+            Rc::clone(&spawning.fonts),
+            now,
+        );
+        started.set_idle(true);
+        embedding.embed(started.clone());
+        pool.apps.insert(
+            app,
+            PooledApp {
+                app: started,
+                editors: 0,
+                embedded: true,
+                idle_since: Some(now),
+            },
+        );
+    });
+}
+
+/// The staged apps the root runs, by their ids, in order: the apps in use, which its host keeps
+/// to warm next time (`warm_app`), as be-host kept those it ran. One idling counts until it
+/// stops (`stop_idle_apps`), so a tab closed just before the host stops is warmed still.
+pub fn apps_in_use() -> Vec<String> {
+    POOL.with_borrow(|pool| {
+        let mut apps: Vec<String> = pool.apps.keys().cloned().collect();
+        apps.sort();
+        apps
+    })
+}
+
+/// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
+/// its own: answers when on the frame clock the next is due to, which the root wakes for.
+pub fn stop_idle_apps(embedding: &mut Embedding) -> Option<Duration> {
+    sweep_apps(embedding)
 }
 
 /// What an editor's app is spawned with.
@@ -856,11 +955,13 @@ pub fn embed_pooled(app: &Embedded, embedding: &mut Embedding) {
     embed_app(app, embedding);
 }
 
-/// The session's editor, opened in `app` by `Embedded::spawn_block`, goes: the app holds one
-/// editor fewer, and stops once the children it runs went too (`Children::release` first).
-pub fn release_pooled(app: &Embedded, embedding: &mut Embedding) {
+/// The session's editor `editor`, opened in `app` by `Embedded::spawn_block`, goes: it closes,
+/// and the app holds one editor fewer, idling once the children it runs went too
+/// (`Children::release` first).
+pub fn release_pooled(app: &Embedded, editor: EditorInstanceId, embedding: &mut Embedding) {
+    app.close_editor(editor);
     release_app(app);
-    sweep_apps(embedding);
+    let _ = sweep_apps(embedding);
 }
 
 impl Child {
@@ -1430,7 +1531,7 @@ impl Children {
         pictures::settle(&spawning.wake);
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
-        sweep_apps(embedding);
+        let _ = sweep_apps(embedding);
     }
 
     /// Tells each child that shows within an editor that presents, at any depth, that it is
@@ -2812,7 +2913,7 @@ impl Children {
     pub fn release(&mut self, embedding: &mut Embedding) {
         self.release_in(embedding, None);
         self.docks = Docks::default();
-        sweep_apps(embedding);
+        let _ = sweep_apps(embedding);
     }
 
     /// Lets go of the place showing the editor `editor` in the app the root runs as `instance`,
@@ -2829,7 +2930,7 @@ impl Children {
         let found = self.let_go_in(instance, editor, embedding, Some(&mut docks));
         self.docks = docks;
         if found {
-            sweep_apps(embedding);
+            let _ = sweep_apps(embedding);
         }
         found
     }

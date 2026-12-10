@@ -17,10 +17,6 @@ pub(super) type Frame = SurfaceFrame;
 
 pub(super) type Channel = Threaded<PresentedTexture>;
 
-pub(super) type Picture = wgpu::Texture;
-
-pub(super) type Mailbox = be_wasm_host::Imports;
-
 /// A frame's presents, whose textures a headless runtime has no device to show.
 pub(super) fn frame(_textures: Vec<PresentedTexture>, presents: u64) -> SurfaceFrame {
     SurfaceFrame {
@@ -32,7 +28,7 @@ pub(super) fn frame(_textures: Vec<PresentedTexture>, presents: u64) -> SurfaceF
 pub(super) fn spawn(
     app: &AppManifest,
     module: String,
-) -> Result<(Channel, Mailbox, Arc<AtomicBool>), String> {
+) -> Result<(Channel, Arc<AtomicBool>), String> {
     // The runtime runs headless, with no device: an app that asks for one is told there is none.
     let host = Host::on_demand(|| Err(NO_GPU.to_owned()))?;
     start(app, &module, host)
@@ -72,40 +68,16 @@ fn start(
     app: &AppManifest,
     module: &str,
     host: Host,
-) -> Result<(Channel, Mailbox, Arc<AtomicBool>), String> {
+) -> Result<(Channel, Arc<AtomicBool>), String> {
     let staged = staged(module.to_owned());
     let waiting = Arc::<AtomicBool>::default();
-    let mailbox = host.imports();
     let channel = host.spawn(
         format!("app {}", app.identity.id),
         move |host| staged.load(host).map(Presenting),
         Arc::new(be_host_base::host::wake),
         Arc::clone(&waiting),
     )?;
-    Ok((channel, mailbox, waiting))
-}
-
-pub(super) fn offer(mailbox: &Mailbox, _channel: &mut Channel, image: u64, picture: &Picture) {
-    mailbox
-        .lock()
-        .unwrap_or_else(|held| held.into_inner())
-        .insert(image, picture.clone());
-}
-
-pub(super) fn withdraw(mailbox: &Mailbox, _channel: &mut Channel, image: u64) {
-    mailbox
-        .lock()
-        .unwrap_or_else(|held| held.into_inner())
-        .remove(&image);
-}
-
-pub(super) fn export(_channel: &mut Channel, _surfaces: Vec<u32>) {}
-
-pub(super) fn release(_picture: &Picture) {}
-
-/// The pictures of `surfaces` in `frame`, which a headless runtime has no device to copy.
-pub(super) fn pictures(_frame: &SurfaceFrame, _surfaces: &[u32]) -> Vec<(u32, Picture)> {
-    Vec::new()
+    Ok((channel, waiting))
 }
 
 #[cfg(test)]

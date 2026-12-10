@@ -90,9 +90,10 @@ fn staged(file: String) -> be_wasm_sandbox_host::Staged {
 /// What a root may grant the instances it spawns, and what it draws on.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct RootStart {
-    /// The host's device, which the root and its apps draw on; none for a host that draws
-    /// nothing, whose root and apps only paint.
-    pub display: Option<(wgpu::Device, wgpu::Queue)>,
+    /// The host's device, which the root and its apps draw on, connected once its window
+    /// exists if not yet (`Display::pending`); none for a host that draws nothing, whose root
+    /// and apps only paint.
+    pub display: Option<be_wasm_host::Display>,
     /// Where the directories it grants are kept, one per name.
     pub granted: std::path::PathBuf,
     /// The network it grants.
@@ -101,6 +102,8 @@ pub struct RootStart {
     pub platform: Option<be_wasm_root_host::Platform>,
     /// How the block stack's instance it spawns starts, if the host says.
     pub stack_start: Option<be_wasm_root_api::StartConfig>,
+    /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
+    pub warm_apps: Vec<be_wasm_root_api::WarmApp>,
 }
 
 /// What a root guest's own work is told when the host draws nothing.
@@ -116,7 +119,7 @@ const NO_DEVICE: &str = "the window has no GPU renderer (BEUI_RENDERER=none)";
 pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root, String> {
     let manifest = root_manifest(app)?;
     let host = match start.display.clone() {
-        Some((device, queue)) => be_wasm_host::Host::new(device, queue)?,
+        Some(display) => be_wasm_host::Host::drawing(display)?,
         None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
     };
     // The root's own sleeps and monotonic clock follow the host's frame clock, as the timers it
@@ -130,7 +133,9 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
     if let Some(stack_start) = start.stack_start {
         root = root.with_stack_start(stack_start);
     }
-    Ok(root.with_capabilities(be_wasm_root_host::Capabilities {
+    Ok(root
+        .with_warm_apps(start.warm_apps)
+        .with_capabilities(be_wasm_root_host::Capabilities {
         net: Some(start.net),
         files: Some(start.granted),
         type_modules: Some(staged_type_modules()),

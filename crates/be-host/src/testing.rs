@@ -115,6 +115,16 @@ pub fn background(
     start(seams, Some(asks))
 }
 
+/// Has the be-host this thread runs take its system to be short of memory, or not, whatever it
+/// is, as its memory sampler reads it (`host.memory-pressure`); None reads the system again.
+/// Only Linux reads it, so elsewhere nothing changes.
+pub fn press_memory(pressed: Option<bool>) {
+    #[cfg(target_os = "linux")]
+    crate::memory::press_for_test(pressed);
+    #[cfg(not(target_os = "linux"))]
+    let _ = pressed;
+}
+
 fn start(
     seams: Seams,
     background: Option<Vec<be_wasm_root_api::PushAskKind>>,
@@ -126,6 +136,9 @@ fn start(
     }
     // A test process starts the same apps host after host: each compiles once.
     be_wasm_host::keep_compiled();
+    // Its memory is never short unless the test says (`press_memory`): the machine's would
+    // stop idle apps by how busy it is.
+    press_memory(Some(false));
     let shell = be_host_base::shell::fresh();
     be_host_base::shell::enter(shell);
     let gone = Gone(shell);
@@ -151,6 +164,8 @@ fn start(
     });
     let origin = be_wasm_host::Clock::origin();
     beui::reactive::pin_wall_clock(Some((origin, seams.wall)));
+    // As be-host's window does, before the window's setup (`root::run`).
+    shell.start_before_window();
     let mut stepped = crate::root::headless(shell, seams.window, seams.screen, Some(origin));
     stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();

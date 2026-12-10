@@ -329,6 +329,9 @@ struct State {
     /// The move or resize of one of them under way, which follows the main window's pointer
     /// until it is released (`Embedded::follow_held`).
     held: Option<floating::Held>,
+    /// Whether it runs with no editor open in it, waiting to stop or to be used again
+    /// (`set_idle`).
+    idle: bool,
     /// The band a window moved past where its grip can be reached is pulled on, and springs
     /// back on once let go.
     spring: floating::Sprung,
@@ -715,6 +718,13 @@ impl Embedded {
     /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
     /// still waits for its paintings hears none: they would come only with its next frame
     /// while the clock is stopped (`Deferred`).
+    /// Marks it idle, kept running with no editor open in it until the root stops it
+    /// (`children::stop_idle_apps`): asked for no screens, it wants no frame and owes the root
+    /// nothing, whatever it lays out or places meanwhile.
+    pub(crate) fn set_idle(&self, idle: bool) {
+        self.state.borrow_mut().idle = idle;
+    }
+
     pub(crate) fn let_go(&self) {
         let mut state = self.state.borrow_mut();
         state.let_go = true;
@@ -816,6 +826,7 @@ impl Embedded {
             pressed: None,
             held: None,
             spring: floating::Sprung::default(),
+            idle: false,
             pointer: Pos2::ZERO,
             work_areas: HashMap::default(),
             failure: None,
@@ -1160,8 +1171,8 @@ impl Embedded {
     /// stopped.
     pub fn wants(&self) -> Wants {
         let state = self.state.borrow();
-        // Held back, it counts as settled until the hold ends.
-        if state.failure.is_some() || state.held() {
+        // Held back, it counts as settled until the hold ends; idle, it shows nothing.
+        if state.failure.is_some() || state.held() || state.idle {
             return Wants::default();
         }
         let mut wants = wants(
@@ -2339,7 +2350,7 @@ impl State {
 
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
-        if self.failure.is_some() || self.held() {
+        if self.failure.is_some() || self.held() || self.idle {
             return Vec::new();
         }
         let mut owes = match self.run.session.state() {
@@ -2996,6 +3007,11 @@ impl State {
     /// it is spawned (be-wasm-ops' `guest::call`), so the host hears each app's frames in the
     /// order it sent them.
     fn forward(&mut self) {
+        // Held until the root reaches the stack: an app it spawned as it started (`warm_app`)
+        // may send before then, and the stack must hear all of it.
+        if crate::stack::reach().is_none() {
+            return;
+        }
         let frames = self.wire.take_forwarded();
         if frames.is_empty() {
             return;
@@ -3166,7 +3182,15 @@ fn relay_to(handle: u64, state: &Rc<RefCell<State>>) {
         relays.retain(|_, state| state.strong_count() > 0);
         relays.insert(handle, Rc::downgrade(state));
     });
-    if !HEARING_HOST.replace(true) {
+    hear_host_again();
+}
+
+/// Hears the host if it relays to any app and nothing hears it: an app spawned before the root
+/// reached a stack (`warm_app`) found none to hear, so reaching one hears it again
+/// (`stack::reach_through`).
+pub(crate) fn hear_host_again() {
+    let relaying = RELAYS.with_borrow(|relays| !relays.is_empty());
+    if relaying && !HEARING_HOST.replace(true) {
         be_wasm_ops::guest::spawn(hear_host());
     }
 }
@@ -3268,10 +3292,15 @@ fn stop(state: &RefCell<State>, why: String) {
     }
 }
 
-/// Hears what the stack's instance sends the apps it spawned (`stack.forwarded`) and relays each its
-/// own, until the host stops answering.
+/// Hears what the stack's instance the root reaches sends the apps it spawned
+/// (`stack.forwarded`) and relays each its own, until that instance stops answering: then the
+/// one reached in its place, if any, is heard instead.
 async fn hear_host() {
-    while let Ok(relayed) = crate::stack::reached(|stack| stack.forwarded()).await {
+    let Some(stack) = crate::stack::reach() else {
+        HEARING_HOST.set(false);
+        return;
+    };
+    while let Ok(relayed) = stack.forwarded().await {
         for relayed in relayed {
             let state =
                 RELAYS.with_borrow(|relays| relays.get(&relayed.instance).and_then(Weak::upgrade));
@@ -3288,6 +3317,9 @@ async fn hear_host() {
         }
     }
     HEARING_HOST.set(false);
+    if !crate::stack::reaches(&stack) && crate::stack::reach().is_some() {
+        hear_host_again();
+    }
 }
 
 /// Hears the app until it stops or the last `Embedded` of it goes: then it lets go of the

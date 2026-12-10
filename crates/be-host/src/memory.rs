@@ -3,6 +3,9 @@
 //! Performance panel and written to `memory.tsv` in the state directory, beside the login
 //! session's log. The previous run's file is kept as `memory.previous.tsv`. Under a root it
 //! samples only while the root watches the host's statistics, and writes no file.
+//!
+//! Each tick, watched or not, it also reads whether the system is short of memory (`pressed`),
+//! which the root hears (`host.memory-pressure`) and stops its idle apps at once for.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{File, OpenOptions};
@@ -222,6 +225,52 @@ fn history() -> MutexGuard<'static, History> {
 
 /// Whether a Performance panel is open, which each sample then wakes the host to redraw, and
 /// what a sampler that samples only while watched parks on.
+/// The system is short of memory while less than this share of it is available
+/// (`MemAvailable` of `MemTotal`).
+const PRESSED_BELOW: f64 = 0.1;
+
+/// Whether the system was short of memory at the last tick (`pressed`).
+static PRESSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    /// What a test says of the pressure in place of the system, on the host's thread
+    /// (`press_for_test`).
+    static PRESSED_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the system is short of memory, as the last tick read it, or as a test said.
+pub(crate) fn pressed() -> bool {
+    PRESSED_FOR_TEST
+        .get()
+        .unwrap_or_else(|| PRESSED.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Has the host on this thread take the system to be short of memory, or not, whatever it is:
+/// a test's seam (`testing::press_memory`). None reads the system again.
+pub(crate) fn press_for_test(pressed: Option<bool>) {
+    PRESSED_FOR_TEST.set(pressed);
+}
+
+/// Whether less than `PRESSED_BELOW` of the system's memory is available, from
+/// `/proc/meminfo`; never, where it cannot be read.
+fn system_pressed() -> bool {
+    let Ok(info) = std::fs::read_to_string("/proc/meminfo") else {
+        return false;
+    };
+    let field = |name: &str| {
+        info.lines()
+            .find_map(|line| line.strip_prefix(name))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|kib| kib.parse::<u64>().ok())
+    };
+    match (field("MemTotal:"), field("MemAvailable:")) {
+        (Some(total), Some(available)) if total > 0 => {
+            (available as f64) < (total as f64) * PRESSED_BELOW
+        }
+        _ => false,
+    }
+}
+
 static WATCHED: Mutex<bool> = Mutex::new(false);
 static WATCHING: Condvar = Condvar::new();
 
@@ -266,7 +315,7 @@ pub(crate) fn start() {
 
 /// Starts sampling only while a Performance panel is open (`watch`), once a process, written
 /// nowhere: a root's, which keeps no data directory and must not touch a desktop
-/// session's file. Its sampler parks while nothing watches.
+/// session's file. While nothing watches it only reads the pressure each tick.
 pub(crate) fn start_watched() {
     begin(None, false);
 }
@@ -288,28 +337,25 @@ fn begin(log: Option<Log>, always: bool) {
 
 fn run(mut log: Option<Log>, always: bool) {
     loop {
-        if !always {
-            // Parked until something watches.
-            drop(
-                WATCHING
-                    .wait_while(watched(), |watching| !*watching)
-                    .unwrap_or_else(|held| held.into_inner()),
-            );
+        let pressed = system_pressed();
+        let changed = PRESSED.swap(pressed, std::sync::atomic::Ordering::Relaxed) != pressed;
+        let watching = *watched();
+        if always || watching {
+            let ended = history().record(sample());
+            if let (Some(ended), Some(writing)) = (ended, log.as_mut())
+                && let Err(error) = writing.write(&ended)
+            {
+                eprintln!("be-host: memory statistics stopped being written: {error}");
+                log = None;
+            }
         }
-        let ended = history().record(sample());
-        if let (Some(ended), Some(writing)) = (ended, log.as_mut())
-            && let Err(error) = writing.write(&ended)
-        {
-            eprintln!("be-host: memory statistics stopped being written: {error}");
-            log = None;
-        }
-        if *watched() {
+        if watching || changed {
             be_host_base::host::wake();
         }
-        // Until the next sample; a sampler that samples only while watched parks at once
-        // when watching stops.
+        // Until the next tick; one that samples only while watched samples at once when
+        // watching starts.
         let _ = WATCHING
-            .wait_timeout_while(watched(), INTERVAL, |watching| always || *watching)
+            .wait_timeout_while(watched(), INTERVAL, |now| always || *now == watching)
             .unwrap_or_else(|held| held.into_inner());
     }
 }

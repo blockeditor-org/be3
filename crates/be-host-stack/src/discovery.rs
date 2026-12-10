@@ -24,8 +24,6 @@ use bundle::{fetch, scan};
 #[cfg(be_guest)]
 pub use web::adopt;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub(crate) use web::adopt;
-#[cfg(target_arch = "wasm32")]
 pub(crate) use web::fetched;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub use web::load;
@@ -266,9 +264,9 @@ pub fn counts_unread(content_type: Uuid) -> bool {
 }
 
 /// What a start read to find its apps: the build's id, and each manifest the index names with
-/// what reading it gave, or why the index could not be read. On the web the page reads it once
-/// and hands it to its host's worker as a stack starts there (`web::fetched`), since the two
-/// share no memory.
+/// what reading it gave, or why the index could not be read. On the web the page reads it once,
+/// and hands it to the root's stack instance it starts (`types::staged_for_instance`), since the
+/// two share no memory.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Read {
     build_id: Option<String>,

@@ -30,8 +30,8 @@ pub use be_wasm_password::Password;
 
 use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::AudioStatuses,
-    host::HostStatistics, host::LockState, host::PlayerStatus, host::PowerAction,
-    host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
+    host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus,
+    host::PowerAction, host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -192,6 +192,11 @@ struct Core<G> {
     program_editors: ProgramEditors,
     /// The root's `host.program-editors` calls waiting for them to change from those it saw.
     program_editors_watchers: Vec<Reply<ProgramEditors, be_wasm_ops::wire::Schema>>,
+    /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
+    /// generation counts each change.
+    memory_pressure: MemoryPressure,
+    /// The root's `host.memory-pressure` calls waiting for it to change from what it saw.
+    memory_pressure_watchers: Vec<Reply<MemoryPressure, be_wasm_ops::wire::Schema>>,
     /// What the root asked of its players (`host.play-audio`, `host.close-audio`), in order,
     /// until the host takes it.
     audio_asks: Vec<AudioAsk>,
@@ -227,6 +232,8 @@ struct Core<G> {
     /// What the block stack's instance starts with, where the host grants it
     /// (`host.stack-start`).
     stack_start: Option<be_wasm_root_api::StartConfig>,
+    /// The apps the root starts ahead of their first use (`host.warm-apps`).
+    warm_apps: Vec<be_wasm_root_api::WarmApp>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
     watching_statistics: bool,
     /// The host's statistics, which `host.statistics` answers: the generation counts each change.
@@ -465,6 +472,11 @@ impl<G: Inline> Core<G> {
                 editors: Vec::new(),
             },
             program_editors_watchers: Vec::new(),
+            memory_pressure: MemoryPressure {
+                generation: 1,
+                pressed: false,
+            },
+            memory_pressure_watchers: Vec::new(),
             audio_asks: Vec::new(),
             audio: AudioStatuses {
                 generation: 1,
@@ -487,6 +499,7 @@ impl<G: Inline> Core<G> {
             draws,
             background: false,
             stack_start: None,
+            warm_apps: Vec::new(),
             watching_statistics: false,
             statistics: HostStatistics {
                 generation: 1,
@@ -691,6 +704,25 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.program_editors);
+        }
+        answered
+    }
+
+    /// Tells the root whether the host's system is short of memory (`host.memory-pressure`).
+    /// Answers whether a root's call waited for it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn set_memory_pressure(&mut self, pressed: bool) -> bool {
+        if pressed == self.memory_pressure.pressed {
+            return false;
+        }
+        self.memory_pressure = MemoryPressure {
+            generation: self.memory_pressure.generation + 1,
+            pressed,
+        };
+        let watching = std::mem::take(&mut self.memory_pressure_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.memory_pressure);
         }
         answered
     }
@@ -1246,6 +1278,20 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.lock_powers)
     }
 
+    /// Steps the root, and serves what it asks, until it waits on what has not come: what it
+    /// does as it starts goes out with no frame asked, as before its host's window exists.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn prepare(&mut self) -> Result<(), String> {
+        self.guest.step()?;
+        self.received()?;
+        loop {
+            self.serve();
+            if !self.step()? {
+                return Ok(());
+            }
+        }
+    }
+
     /// Asks the root for a frame for `request`, drawn by `deadline`, or says why the root drew
     /// nothing since it stopped.
     fn begin(&mut self, request: FrameRequest, deadline: Instant) -> Result<(), String> {
@@ -1582,6 +1628,12 @@ impl<G: Inline> Core<G> {
                     false => reply.send(&mut self.connection, &self.program_editors),
                 }
             }
+            host::embed::Call::MemoryPressure { seen, reply } => {
+                match seen == self.memory_pressure.generation {
+                    true => self.memory_pressure_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.memory_pressure),
+                }
+            }
             host::embed::Call::Notices { seen, reply } => match seen == self.notices.generation {
                 true => self.watching.push(reply),
                 false => reply.send(&mut self.connection, &self.notices),
@@ -1878,6 +1930,9 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::StackStart { reply } => {
                 reply.send(&mut self.connection, &self.stack_start);
+            }
+            host::embed::Call::WarmApps { reply } => {
+                reply.send(&mut self.connection, &self.warm_apps);
             }
             host::embed::Call::Paste { formats, reply } => {
                 let id = self.next_paste;

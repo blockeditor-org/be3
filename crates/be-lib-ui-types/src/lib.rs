@@ -53,8 +53,6 @@ pub mod types {
         pub data: Vec<u8>,
     }
 
-    pub type FilePick = Result<Option<PickedFile>, String>;
-
     /// A file the host stored for an editor, `size` bytes, as a part of the block the editor
     /// edits (`stored`, be-block-store's `PartRef` in be-wasm-ops' encoding): dropped on it from
     /// outside its host's window (`clipboard::StoredFiles`), or picked for it (`StoredPick`).
@@ -679,7 +677,9 @@ pub use be_lib_ui_preferences::{
     PreferenceLayer, Preferences, Rotation, ThemeKind,
 };
 pub use clipboard::ClipItem;
-pub use files::{FileFilter, FilePick, FileSave, PickedFile, SavedFile, StoredFile, StoredPick};
+pub use files::{
+    DroppedFile, FileFilter, FilePick, FileSave, PickedFile, SavedFile, StoredFile, StoredPick,
+};
 pub use input::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Key, KeyChord, KeyPress, Keyboard,
     Keystroke, Modifiers, Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,

@@ -241,6 +241,11 @@ impl InProcess {
         self.done(Job::Restart(self.frames))
     }
 
+    /// Has it take its system to be short of memory, or not, whatever it is.
+    pub(crate) fn press_memory(&mut self, pressed: bool) -> Result<(), String> {
+        self.done(Job::PressMemory(pressed))
+    }
+
     /// Asks it to close, and fails unless it does.
     pub(crate) fn close(self) -> Result<(), String> {
         self.done(Job::Close(self.frames))
@@ -330,6 +335,8 @@ enum Job {
     /// Runs the frames it wants, up to as many.
     Frames(usize),
     Restart(usize),
+    /// Takes the system to be short of memory, or not (`be_host::testing::press_memory`).
+    PressMemory(bool),
     Close(usize),
     Exits(usize),
 }
@@ -429,6 +436,10 @@ fn run(
                 {
                     host.run_wanted_frames(most);
                 }
+                Answer::Done(Ok(()))
+            }
+            Job::PressMemory(pressed) => {
+                be_host::testing::press_memory(Some(pressed));
                 Answer::Done(Ok(()))
             }
             Job::Restart(frames) => Answer::Done(match host.take() {

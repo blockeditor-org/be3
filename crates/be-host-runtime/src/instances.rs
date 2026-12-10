@@ -1335,21 +1335,10 @@ impl Instances {
 #[cfg(test)]
 mod tests;
 
-/// The origin of the web page the host runs in, empty natively (`OpenBlock::page_origin`).
+/// The origin of the web page the host runs in: none, as the runtime runs natively
+/// (`OpenBlock::page_origin`).
 fn page_origin() -> String {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let global = js_sys::global();
-        js_sys::Reflect::get(&global, &"location".into())
-            .and_then(|location| js_sys::Reflect::get(&location, &"origin".into()))
-            .ok()
-            .and_then(|origin| origin.as_string())
-            .unwrap_or_default()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        String::new()
-    }
+    String::new()
 }
 
 /// What the app's views described, which a restart forgets (`Run::restart`).

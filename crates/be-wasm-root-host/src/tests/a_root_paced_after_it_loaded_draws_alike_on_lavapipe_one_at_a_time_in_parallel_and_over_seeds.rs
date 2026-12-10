@@ -30,7 +30,7 @@ fn drawn(
     let mut root = Root::start(
         app,
         Box::new(staged),
-        Some((device.clone(), queue.clone())),
+        Some(be_wasm_host::Display::ready(device.clone(), queue.clone())),
         be_wasm_host::Clock::default(),
     )
     .expect("the root starts")
