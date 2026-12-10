@@ -31,7 +31,9 @@ pub mod reactive {
     pub use crate::errored::Errored;
     pub use crate::into_prop_via;
     pub use crate::keep::{AnyKey, KeepSet, KeptKey};
-    pub use crate::keep::{KeepAlive, kept_shown, provide_kept_shown};
+    pub use crate::keep::{
+        KeepAlive, KeepAliveHandle, keep_alive, kept_shown, kept_within, provide_kept_shown,
+    };
     pub use crate::one_child_slot;
     pub use crate::prop::{Func, IntoLiftedProp, IntoProp, IntoPropFrom, IntoReadProp, Prop};
     pub use crate::prop_value::{

@@ -130,13 +130,8 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
         };
         let measured = measure(pill);
         create_effect(move || {
-            // A joined dock shows the bar in a window of its own, which the root may ask for
-            // anew as a frame is handed over: while it is between windows it is measured as
-            // nowhere, and keeps the size it last had, so the selection bar stays above it.
             let shown = match open.get() {
-                true => measured
-                    .get()
-                    .map_or_else(|| size.get_untracked(), |measured| measured.size),
+                true => measured.get().map_or(Vec2::ZERO, |measured| measured.size),
                 false => Vec2::ZERO,
             };
             size.set(shown);

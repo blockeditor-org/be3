@@ -299,18 +299,6 @@ Left from plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
 ## 63. Children under the root
 
 Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- The inner canvas's tool bar is built twice across a joined dock's hand-over
-  (`a_canvas_in_a_canvas_*`), and both builds write one `size`: the first (`build_bar_panel` for
-  the outer dock's foreign bar, kept in beui-dock-host's `KeepAlive` as `Held::Bar`) loses its
-  place as the outer canvas's tab windows close and is never placed or disposed again, while the
-  second comes through beui-dock's `place_foreign` or the bars link (hosting.rs's `DockBodies`).
-  The first's `measure(pill)` reads none and sets the size to zero for a frame, which
-  be-app-infinite-canvas's `toolbar.rs` guards by keeping the last size. Fixes, likeliest first:
-  (a) a foreign bar keeps its one built panel across the hand-over; (b) a `Held::Bar` panel no
-  longer declared leaves the `KeepAlive`; (c) a kept, unshown panel's effects pause
-  (`provide_kept_shown` only advises). Done when: fixed, the guard deleted, and a test of two
-  joined `Docking`s where the outer closes one `DockedTabs`' windows finds the inner bar built
-  once and measured throughout.
 - A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
   change only at its next press, release or wheel, in be-lib-input-router as in be-host's
   `Replay`. Done when: decided, and held pointer moves restate too if so.

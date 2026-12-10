@@ -352,6 +352,8 @@ struct State {
     /// document taking it (a dialog of the same app) leaves what the dock's tabs held.
     keyboard: Memo<bool>,
     bar_panels: Stored<BarPanels>,
+    /// Its `KeepAlive`, which a bar's panel lent to a host is shown from (`lent_bar`).
+    keeping: Stored<RefCell<Option<KeepAliveHandle>>>,
     bodies: Stored<RefCell<HashMap<LeafId, (NodeRef, NodeRef)>>>,
     bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
     bar_placements: Signal<HashMap<String, WindowPlacement>>,
@@ -366,6 +368,9 @@ struct State {
     covered: Signal<bool>,
     reveal: reveal::BandReveal,
     bars_away: Memo<bool>,
+    /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
+    /// choices go, which forwards them while the host holds the bar.
+    bars_lent: Option<BarsLent>,
     bar_band: RenderFn<DockBarBandHandle, NodeId>,
     lifting: Lifting,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
@@ -1559,6 +1564,7 @@ pub(crate) struct DockConfig {
     pub(crate) area: Signal<Rect>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
+    pub(crate) bars_lent: Option<BarsLent>,
     pub(crate) bar_key: Func<TabId, Option<String>>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
 }
@@ -1623,6 +1629,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         reveal,
         area: dock_rect_held,
         bars_away,
+        bars_lent,
         bar_key,
         tab_key,
     } = config;
@@ -1721,6 +1728,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         focused_windows: create_signal(Vec::new()),
         keyboard: use_window_keyboard(move || dock_body.try_get()),
         bar_panels: store(RefCell::default()),
+        keeping: store(RefCell::default()),
         bodies: store(RefCell::default()),
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
@@ -1733,6 +1741,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         covered,
         reveal,
         bars_away,
+        bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, carried_bar),
@@ -1840,6 +1849,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     });
     let built = view! {
         <KeepAlive keep={held} awake={awake}>
+            <WithinKeepAlive dock>
             <List @node_ref=&area spacing=0.0>
                 <ListItem grow=1.0>
                     <DockBarred dock leaf={None} holder={BarHolder::Dock}>
@@ -1865,6 +1875,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                 <DockDialogs dock={dock} />
                 <DockSwitchView dock={dock} />
             </List>
+            </WithinKeepAlive>
         </KeepAlive>
     };
     let outer_measured = measure(built);
@@ -2851,6 +2862,34 @@ fn EmptyPane(dock: State, leaf: LeafId) -> NodeId {
         }),
     ));
     dock.empty.call(leaf)
+}
+
+/// The host a dock lends its bars to: its answers, and where a lent bar's requests go
+/// (`DockHostLayout::apply`, which forwards them while the host holds the bar).
+#[derive(Clone, Copy)]
+pub(crate) struct BarsLent {
+    pub(crate) hosted: Memo<Option<beui_dock::DockHosted>>,
+    pub(crate) request: Callback<DockRequest>,
+}
+
+/// Notes the dock's `KeepAlive`, which it is built inside, for the bars shown from outside it.
+#[component]
+fn WithinKeepAlive(dock: State, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    *dock.keeping.value().borrow_mut() = keep_alive();
+    content.call()
+}
+
+impl State {
+    /// `bar`'s panel, which the dock's `KeepAlive` keeps, shown where its host places the bars
+    /// the dock lends it (`DockHost`'s `bars`), from outside that `KeepAlive`: one panel,
+    /// whichever shows it. None before the dock is built.
+    pub(crate) fn lent_bar(&self, bar: TabId) -> Option<NodeId> {
+        let within = self.keeping.try_value()?.borrow().clone()?;
+        let dock = *self;
+        Some(view! {
+            <Kept key={Held::Bar(bar)} within={Some(within)}>|| { dock.build_bar_panel(bar) }</Kept>
+        })
+    }
 }
 
 /// What the dock's `KeepAlive` keeps while hidden: a tab's panel or a bar's.
