@@ -377,15 +377,9 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
   an instance the root spawns from one of them runs unpaced. Done when: every call into the root
   under `sim` is paced, with a test.
-- `Rounds::round() -> usize` and `Pacer::round() -> Result<bool, String>` share a name and mean
-  different things. Done when: one is renamed (the trait's to `step_round`, say).
-- `Stepped.joined` is recorded but read by nothing. Done when: read by Seeds, or removed.
 - A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
   the completion then lands whenever it finishes. No test reaches that path. Done when: a test
   reaches it, and under `sim` it fails the step rather than logging.
-- be-sim's `net::Echo` serves one be-wasm-sandbox-host test and gives be-sim its dependency on
-  be-wasm-capabilities-api. Done when: it moves into that test, or goes once the server in process
-  answers there.
 - be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
   Done when: it asserts both.
 - be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it

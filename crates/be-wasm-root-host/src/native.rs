@@ -866,7 +866,7 @@ impl Root {
                             "the root's frame ran {SIM_ROUNDS} rounds without an answer"
                         ));
                     }
-                    let ran = match pacer.round() {
+                    let ran = match pacer.step_round() {
                         Ok(ran) => ran,
                         Err(why) => return self.core.fail_frame(why),
                     };

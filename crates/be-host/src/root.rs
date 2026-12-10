@@ -218,7 +218,7 @@ impl Sim {
     /// threads between its passes: what they produced reaches the root as it steps next.
     fn run_rounds(&self) -> Result<(), String> {
         for _ in 0..SIM_ROUNDS {
-            if !self.pacer.round()? {
+            if !self.pacer.step_round()? {
                 return Ok(());
             }
         }

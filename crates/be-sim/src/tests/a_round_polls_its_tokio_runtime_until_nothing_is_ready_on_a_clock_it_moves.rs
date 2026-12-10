@@ -31,7 +31,7 @@ fn a_round_polls_its_tokio_runtime_until_nothing_is_ready_on_a_clock_it_moves() 
 
     send.send(1).unwrap();
     assert!(echoed.try_recv().is_err(), "nothing runs between rounds");
-    assert!(!Pacer::round(&rounds).unwrap(), "no guest has a step");
+    assert!(!Pacer::step_round(&rounds).unwrap(), "no guest has a step");
     assert_eq!(echoed.try_recv(), Ok(2), "the round ran every hop");
     assert!(
         !slept.load(Ordering::SeqCst),

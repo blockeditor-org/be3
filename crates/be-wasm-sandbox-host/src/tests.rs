@@ -359,7 +359,7 @@ impl Pump {
 
     fn wait(&self) {
         if let Some(pacer) = &self.pacer {
-            match pacer.round() {
+            match pacer.step_round() {
                 Ok(true) => return,
                 Ok(false) => panic!("nothing in the rounds can answer what the test waits on"),
                 Err(why) => panic!("{why}"),
