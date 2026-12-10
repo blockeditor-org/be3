@@ -762,6 +762,8 @@ impl Root {
         }
         be_wasm_ops::guest::spawn(self.clone().run_stack());
         if !background {
+            // A host that cannot answer passes none.
+            be_sdk_root::set_passes_pictures(host::passes_pictures().await.unwrap_or(false));
             be_wasm_ops::guest::spawn(self.clone().hear_memory_pressure());
             be_wasm_ops::guest::spawn(self.warm_apps());
         }

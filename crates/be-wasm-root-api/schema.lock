@@ -186,6 +186,8 @@ struct HostOpenPageArgs
 
 struct HostOpenedLinksArgs
 
+struct HostPassesPicturesArgs
+
 struct HostPasteArgs
   1 formats
 
@@ -507,6 +509,7 @@ interface host
   78 audio
   79 warm_apps
   80 memory_pressure
+  81 passes_pictures
 
 interface input
   1 deliver

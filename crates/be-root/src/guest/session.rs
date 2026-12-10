@@ -236,6 +236,11 @@ impl Root {
         }
         let notice = session.as_ref().and_then(|session| session.state.notice());
         drop(session);
+        // Once a frame, after the session's children were told: the previews' pictures, which
+        // go once nothing names them, as those of a session that ended.
+        let waker = self.waker.clone();
+        let wake: Rc<dyn Fn()> = Rc::new(move || waker.wake());
+        be_sdk_root::settle_pictures(&wake);
         if let (Some(surface), Some(shown)) = (
             &mut *self.session_notice.borrow_mut(),
             self.session_notice_shown.get(),

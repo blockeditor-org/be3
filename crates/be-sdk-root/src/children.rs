@@ -1539,7 +1539,6 @@ impl Children {
         self.tell_presented(parent, false);
         self.hear_told(parent, &mut docks);
         self.tell_all();
-        pictures::settle(&spawning.wake);
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
         let _ = sweep_apps(embedding);
@@ -4205,6 +4204,8 @@ impl Future for All {
 
 mod pictures;
 mod thumbnails;
+
+pub use pictures::{set_passes_pictures, settle_pictures};
 mod windows;
 
 #[cfg(test)]

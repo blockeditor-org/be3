@@ -10,8 +10,16 @@
 //! being offered, its child goes on naming the one offered before, so its placer keeps drawing
 //! that rather than waiting on every present; the old one is withdrawn once the new one is
 //! answered, or the child falls back to waiting if it could not be offered.
+//!
+//! The pictures of every tree the root shows settle once per root frame (`settle_pictures`), so
+//! one named by no child any more, as those of a session that ended, is withdrawn then. A host
+//! that passes no pictures between instances (`host.passes-pictures`: the web's) is asked to
+//! offer none.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_wasm_root_api::host::guest as host;
@@ -20,8 +28,10 @@ use be_wasm_root_api::{PictureSize, PreviewPicture};
 /// How far offering a picture to a placer got.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Offer {
-    /// The host was asked to offer it.
-    Asking,
+    /// The host was asked to offer it, the `Pictures::asked`th time it was asked for one: its
+    /// answer must say the same, since a picture withdrawn while asked for may be asked for
+    /// again before the first answer comes.
+    Asking(u64),
     /// It was offered, at this size.
     Offered(PictureSize),
     /// The host could not.
@@ -42,10 +52,22 @@ struct Pictures {
     /// The live previews' pictures named since the last `settle` that were not asked for yet:
     /// the instance presenting it, its surface, the placer's instance and the image.
     wanted: Vec<(u64, u32, u64, u64)>,
+    /// How many offers it asked the host for (`Offer::Asking`).
+    asked: u64,
 }
 
 thread_local! {
     static PICTURES: RefCell<Pictures> = RefCell::new(Pictures::default());
+    /// Whether the root's host passes pictures between instances (`set_passes_pictures`):
+    /// until it says, taken to.
+    static PASSES: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Tells the root whether its host passes pictures between instances (`host.passes-pictures`):
+/// where it does not, a live preview's picture is never offered, and the preview waits on its
+/// thumbnail or label.
+pub fn set_passes_pictures(passes: bool) {
+    PASSES.set(passes);
 }
 
 /// The picture `picture` that the child `child` of `placer`'s app shows, presented in `instance`
@@ -79,9 +101,11 @@ pub(super) fn named(
                     ..picture
                 };
             }
-            Some(Offer::Asking) => {}
+            Some(Offer::Asking(_)) => {}
             None => {
-                if let (Some(instance), Some(surface)) = (instance, picture.surface) {
+                if let (Some(instance), Some(surface), true) =
+                    (instance, picture.surface, PASSES.get())
+                {
                     pictures
                         .wanted
                         .push((instance, surface, placer, picture.image));
@@ -115,11 +139,14 @@ pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {
     });
 }
 
-/// What the host answered of offering `image` to `placer`'s app: its size, or none.
-fn answered(placer: u64, image: u64, offered: Option<PictureSize>) {
+/// What the host answered of the `asked`th offer, of `image` to `placer`'s app: its size, or
+/// none.
+fn answered(placer: u64, image: u64, asked: u64, offered: Option<PictureSize>) {
     PICTURES.with_borrow_mut(|pictures| {
-        // Withdrawn meanwhile: its answer is for nothing.
-        if let Some(offer) = pictures.offered.get_mut(&(placer, image)) {
+        // Withdrawn meanwhile, and maybe asked for again: its answer is for nothing.
+        if let Some(offer) = pictures.offered.get_mut(&(placer, image))
+            && *offer == Offer::Asking(asked)
+        {
             *offer = match offered {
                 Some(size) => Offer::Offered(size),
                 None => Offer::Failed,
@@ -131,7 +158,7 @@ fn answered(placer: u64, image: u64, offered: Option<PictureSize>) {
 /// What `settle` does once every view's children were told: the pictures to ask the host to
 /// offer, now asked for, and those no child names any more, now forgotten, to withdraw.
 #[allow(clippy::type_complexity)]
-fn settled() -> (Vec<(u64, u32, u64, u64)>, Vec<(u64, u64)>) {
+fn settled() -> (Vec<(u64, u32, u64, u64, u64)>, Vec<(u64, u64)>) {
     PICTURES.with_borrow_mut(|pictures| {
         let named = std::mem::take(&mut pictures.named);
         let children = std::mem::take(&mut pictures.children);
@@ -145,18 +172,25 @@ fn settled() -> (Vec<(u64, u32, u64, u64)>, Vec<(u64, u64)>) {
         for key in &gone {
             pictures.offered.remove(key);
         }
-        let wanted = std::mem::take(&mut pictures.wanted);
-        for (_, _, placer, image) in &wanted {
-            pictures.offered.insert((*placer, *image), Offer::Asking);
-        }
+        let wanted = std::mem::take(&mut pictures.wanted)
+            .into_iter()
+            .map(|(instance, surface, placer, image)| {
+                pictures.asked += 1;
+                let asked = pictures.asked;
+                pictures
+                    .offered
+                    .insert((placer, image), Offer::Asking(asked));
+                (instance, surface, placer, image, asked)
+            })
+            .collect();
         (wanted, gone)
     })
 }
 
-/// After every view's children were told: asks the host to offer the live previews' pictures
-/// named and not asked for yet, waking the root (`wake`) as each is answered, and withdraws
-/// those no child names any more.
-pub(super) fn settle(wake: &Rc<dyn Fn()>) {
+/// Once per root frame, after every tree it shows told its views' children: asks the host to
+/// offer the live previews' pictures named and not asked for yet, waking the root (`wake`) as
+/// each is answered, and withdraws those no child names any more.
+pub fn settle_pictures(wake: &Rc<dyn Fn()>) {
     let (wanted, gone) = settled();
     for (placer, image) in gone {
         be_wasm_ops::guest::spawn(async move {
@@ -164,11 +198,11 @@ pub(super) fn settle(wake: &Rc<dyn Fn()>) {
             let _ = host::withdraw_picture(placer, image).await;
         });
     }
-    for (instance, surface, placer, image) in wanted {
+    for (instance, surface, placer, image, asked) in wanted {
         let wake = Rc::clone(wake);
         be_wasm_ops::guest::spawn(async move {
             let offered = host::offer_picture(instance, surface, placer, image).await;
-            answered(placer, image, offered.ok().flatten());
+            answered(placer, image, asked, offered.ok().flatten());
             wake();
         });
     }
