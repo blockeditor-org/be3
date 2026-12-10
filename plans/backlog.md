@@ -324,15 +324,6 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
 ## 64. The stack's state across the root
 
 Left from the native switch to the stack's instance (plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
-- `reach_through` tells a newly reached instance `Lifecycle::Hurried` from a task of its own, which
-  can land after an `Unhurried` `relay_lifecycle` relayed meanwhile, leaving the instance hurried.
-  Done when: both are sent from one task, in order, with a test.
-- While the root moves from be-host's stack to the instance, it keeps answering that it reaches
-  be-host's own until the instance first answers. Done when: the relay answers the instance as
-  busy and unsynced ("has yet to say") from the moment it reaches it.
-- `in_step_due` moves a stopped clock to the earliest of every granted sleep
-  (`Root::pending_sleeps`), editors' timers included, not only the stack's in-step work. Done when:
-  the stack's instance names its own next due work, and `synced` steps only to that.
 
 ## 65. The server requests the block client awaits
 
@@ -356,8 +347,6 @@ executor; be-block-client, be-host-stack):
 
 Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
 stack's `editor-asks`):
-- beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
-  borrowed as it fires. Done when: it prevents the unload then.
 
 ## 67. Rounds
 
@@ -366,15 +355,9 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
   an instance the root spawns from one of them runs unpaced. Done when: every call into the root
   under `sim` is paced, with a test.
-- `Rounds::round() -> usize` and `Pacer::round() -> Result<bool, String>` share a name and mean
-  different things. Done when: one is renamed (the trait's to `step_round`, say).
-- `Stepped.joined` is recorded but read by nothing. Done when: read by Seeds, or removed.
 - A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
   the completion then lands whenever it finishes. No test reaches that path. Done when: a test
   reaches it, and under `sim` it fails the step rather than logging.
-- be-sim's `net::Echo` serves one be-wasm-sandbox-host test and gives be-sim its dependency on
-  be-wasm-capabilities-api. Done when: it moves into that test, or goes once the server in process
-  answers there.
 - be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
   Done when: it asserts both.
 - be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it

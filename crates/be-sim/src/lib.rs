@@ -93,13 +93,12 @@ pub enum Run {
     Parallel,
 }
 
-/// A step a round ran: which round, which guest (its name and the order it joined in) and the
-/// step's number within that guest, its start the first.
+/// A step a round ran: which round, which guest (by its name) and the step's number within that
+/// guest, its start the first.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Stepped {
     pub round: u64,
     pub guest: String,
-    pub joined: usize,
     pub step: u64,
 }
 
@@ -295,7 +294,6 @@ impl Rounds {
             let stepped = Stepped {
                 round,
                 guest: guest.name.clone(),
-                joined: at,
                 step: guest.steps,
             };
             state.trace.push(stepped);
@@ -467,7 +465,7 @@ impl Pacer for Rounds {
         }
     }
 
-    fn round(&self) -> Result<bool, String> {
+    fn step_round(&self) -> Result<bool, String> {
         let ran = Rounds::round(self)?;
         Ok(ran > 0 || self.wanted())
     }
@@ -636,8 +634,6 @@ impl Gate for Place {
         });
     }
 }
-
-pub mod net;
 
 #[cfg(test)]
 mod tests;

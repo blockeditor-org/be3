@@ -13,16 +13,25 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// A host's frame clock, shared by every instance it is handed to. Clones are the same clock.
+/// A host's frame clock, shared by every instance it is handed to. Clones are the same clock,
+/// and so is one handed to an instance of a staged app (`owned_by`), whose sleeps are counted
+/// as that app's (`pending_of`).
 #[derive(Clone)]
-pub struct Clock(Arc<Shared>);
+pub struct Clock {
+    shared: Arc<Shared>,
+    /// The staged app whose sleeps those set through it are, if any (`owned_by`).
+    owner: Option<Arc<str>>,
+}
 
 impl Default for Clock {
     fn default() -> Self {
         // The monotonic clock starts here at the latest, so the instants its host holds it at,
         // which come after, read on it as they are.
         crate::wasi::origin();
-        Self(Arc::default())
+        Self {
+            shared: Arc::default(),
+            owner: None,
+        }
     }
 }
 
@@ -55,6 +64,8 @@ struct Timers {
 
 struct Due {
     at: u64,
+    /// The staged app that set it, if any (`Clock::owned_by`).
+    owner: Option<Arc<str>>,
     order: u64,
     fire: Box<dyn FnOnce() + Send>,
     canceled: Arc<AtomicBool>,
@@ -111,7 +122,10 @@ impl Timers {
 
 impl Clock {
     fn lock(&self) -> MutexGuard<'_, Timers> {
-        self.0.timers.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shared
+            .timers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Holds it at `at`, the host's frame clock while it is stopped, firing the sleeps that
@@ -132,7 +146,7 @@ impl Clock {
         timers.held = held;
         let fired = timers.take_due();
         drop(timers);
-        self.0.changed.notify_all();
+        self.shared.changed.notify_all();
         for fire in fired {
             fire();
         }
@@ -170,14 +184,33 @@ impl Clock {
         self.lock().now()
     }
 
+    /// The same clock, handed to an instance of the staged app `owner`: the sleeps set through
+    /// it are that app's (`pending_of`).
+    pub fn owned_by(&self, owner: &str) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+            owner: Some(Arc::from(owner)),
+        }
+    }
+
     /// When each sleep that has not fired falls due, soonest first: those a held clock waits
     /// for the host to reach.
     pub fn pending(&self) -> Vec<Instant> {
+        self.pending_where(|_| true)
+    }
+
+    /// When each sleep the instances of the staged app `owner` set falls due, soonest first, as
+    /// `pending`: what that app has next to do on the clock.
+    pub fn pending_of(&self, owner: &str) -> Vec<Instant> {
+        self.pending_where(|due| due.owner.as_deref() == Some(owner))
+    }
+
+    fn pending_where(&self, of: impl Fn(&Due) -> bool) -> Vec<Instant> {
         let timers = self.lock();
         let mut due: Vec<u64> = timers
             .due
             .iter()
-            .filter(|due| !due.canceled.load(Ordering::Acquire))
+            .filter(|due| !due.canceled.load(Ordering::Acquire) && of(due))
             .map(|due| due.at)
             .collect();
         drop(timers);
@@ -217,14 +250,14 @@ impl Clock {
             };
             timers = match wait {
                 Some(wait) => {
-                    self.0
+                    self.shared
                         .changed
                         .wait_timeout(timers, wait)
                         .unwrap_or_else(PoisonError::into_inner)
                         .0
                 }
                 None => self
-                    .0
+                    .shared
                     .changed
                     .wait(timers)
                     .unwrap_or_else(PoisonError::into_inner),
@@ -248,6 +281,7 @@ impl be_wasm_capabilities_host::Timers for Clock {
         let order = timers.order;
         timers.due.push(Due {
             at,
+            owner: self.owner.clone(),
             order,
             fire,
             canceled: Arc::clone(&canceled),
@@ -260,7 +294,7 @@ impl be_wasm_capabilities_host::Timers for Clock {
                 .is_ok();
         }
         drop(timers);
-        self.0.changed.notify_all();
+        self.shared.changed.notify_all();
         canceled
     }
 
@@ -278,7 +312,7 @@ impl be_wasm_capabilities_host::Timers for Clock {
             timers.canceled = 0;
         }
         drop(timers);
-        self.0.changed.notify_all();
+        self.shared.changed.notify_all();
     }
 }
 

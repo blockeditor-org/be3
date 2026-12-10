@@ -216,6 +216,17 @@ impl Root {
         self.core.sandbox.pending_sleeps()
     }
 
+    /// When the block stack's instance's soonest sleep falls due (`Server::pending_sleeps_of`):
+    /// its own next due work, which drive's `synced` moves a stopped clock to, not to an
+    /// editor's timer.
+    pub fn stack_due(&self) -> Option<std::time::Instant> {
+        self.core
+            .sandbox
+            .pending_sleeps_of(be_wasm_stack_api::STAGED_APP)
+            .first()
+            .copied()
+    }
+
     /// Lets the root grant the instances it spawns `capabilities` (the block stack's instance its
     /// directory, the network and the sandbox for its type modules): nothing unless set.
     pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
@@ -866,7 +877,7 @@ impl Root {
                             "the root's frame ran {SIM_ROUNDS} rounds without an answer"
                         ));
                     }
-                    let ran = match pacer.round() {
+                    let ran = match pacer.step_round() {
                         Ok(ran) => ran,
                         Err(why) => return self.core.fail_frame(why),
                     };

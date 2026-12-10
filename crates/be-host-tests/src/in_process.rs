@@ -89,7 +89,7 @@ impl World {
     /// the server: what a raw peer of the test's waits on while nothing else runs.
     pub(crate) fn step(&self) -> Result<(), String> {
         step_others(&self.hosts, None);
-        be_wasm_guest_host::thread::Pacer::round(&*self.seams.pacer())?;
+        be_wasm_guest_host::thread::Pacer::step_round(&*self.seams.pacer())?;
         Ok(())
     }
 

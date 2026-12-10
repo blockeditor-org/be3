@@ -640,10 +640,12 @@ fn close_requested(event: &web_sys::Event) {
     let Some(runner) = runner else {
         return;
     };
-    let Ok(mut runner) = runner.try_borrow_mut() else {
-        return;
-    };
-    if runner.runner.exited() || runner.runner.os_close() {
+    // Borrowed as the event fires (it fired inside a frame): the program cannot be asked, so
+    // the browser asks the person, as for a close the program would not allow.
+    let leaves = runner
+        .try_borrow_mut()
+        .is_ok_and(|mut runner| runner.runner.exited() || runner.runner.os_close());
+    if leaves {
         LEAVING.set(true);
         return;
     }

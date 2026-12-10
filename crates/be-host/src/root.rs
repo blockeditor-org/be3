@@ -218,7 +218,7 @@ impl Sim {
     /// threads between its passes: what they produced reaches the root as it steps next.
     fn run_rounds(&self) -> Result<(), String> {
         for _ in 0..SIM_ROUNDS {
-            if !self.pacer.round()? {
+            if !self.pacer.step_round()? {
                 return Ok(());
             }
         }
@@ -1415,14 +1415,12 @@ impl RootShell {
             .is_some_and(|instance| instance.connected)
     }
 
-    /// The soonest sleep of the instances the root granted timers, which a stopped clock
-    /// reaches only as it is moved there. On the web each guest's worker keeps its own timers.
+    /// The soonest sleep of the block stack's instance, its own next due work, which a stopped
+    /// clock reaches only as it is moved there: `synced` moves it only that far, not to an
+    /// editor's timer. On the web each guest's worker keeps its own timers.
     fn stack_due(&self) -> Option<Instant> {
         #[cfg(not(target_arch = "wasm32"))]
-        return self
-            .root
-            .as_ref()
-            .and_then(|root| root.pending_sleeps().first().copied());
+        return self.root.as_ref().and_then(Root::stack_due);
         #[cfg(target_arch = "wasm32")]
         None
     }

@@ -29,6 +29,7 @@ mod execute_goes_to_the_scheduler_with_the_request_metadata;
 mod large_blobs_are_kept_compressed_on_disk;
 mod replaced_versions_go_first_then_unnamed_blobs_then_current_ones_then_stable_ones;
 mod slots_ignore_the_hashes_in_output_paths;
+mod what_find_missing_blobs_says_is_held_can_be_read;
 
 /// A directory of its own, removed with it.
 struct TempDir(PathBuf);

@@ -526,12 +526,43 @@ thread_local! {
     /// The stack's instance the root reaches the block stack through: none until it spawned one
     /// (`reach_through`).
     static REACH: RefCell<Option<Stack>> = const { RefCell::new(None) };
-    /// Whether a hurried stretch is under way, as the host last told (`relay_lifecycle`).
-    static HURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// What the host last told of the device (`Lifecycle::Rest`, `Lifecycle::PushDevice`,
-    /// `Lifecycle::SavesHeld`), which
-    /// an instance reached later hears too.
-    static DEVICE: RefCell<Vec<be_wasm_stack_api::Lifecycle>> = const { RefCell::new(Vec::new()) };
+    /// What the host told of the app that an instance reached later hears too (`Told`).
+    static TOLD: RefCell<Told> = const { RefCell::new(Told { hurried: false, device: Vec::new() }) };
+}
+
+/// What the host told of the app (`relay_lifecycle`) that an instance reached later hears too, as
+/// it reaches it (`reach_through`): what it last told of the device, and whether a hurried
+/// stretch is under way.
+#[derive(Debug, Default)]
+struct Told {
+    hurried: bool,
+    /// The last `Lifecycle::Rest`, `Lifecycle::PushDevice` and `Lifecycle::SavesHeld` told.
+    device: Vec<be_wasm_stack_api::Lifecycle>,
+}
+
+impl Told {
+    fn hear(&mut self, change: be_wasm_stack_api::Lifecycle) {
+        use be_wasm_stack_api::Lifecycle;
+        match change {
+            Lifecycle::Hurried => self.hurried = true,
+            Lifecycle::Unhurried => self.hurried = false,
+            Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) | Lifecycle::SavesHeld(_) => {
+                self.device
+                    .retain(|told| std::mem::discriminant(told) != std::mem::discriminant(&change));
+                self.device.push(change);
+            }
+            Lifecycle::Background | Lifecycle::Foreground => {}
+        }
+    }
+
+    /// What an instance reached now hears, in order.
+    fn on_reach(&self) -> Vec<be_wasm_stack_api::Lifecycle> {
+        let mut heard = self.device.clone();
+        if self.hurried {
+            heard.push(be_wasm_stack_api::Lifecycle::Hurried);
+        }
+        heard
+    }
 }
 
 /// The stack's instance the root reaches now, if it spawned one yet (`reach_through`).
@@ -616,20 +647,23 @@ pub fn reach_through(stack: Stack) {
     crate::embedded::hear_host_again();
     crate::headless::hear_through(stack);
     // What drive waits on is the new stack's from now on, and a hurried stretch under way is
-    // the new instance's too.
+    // the new instance's too. Its calls start here, in order, before any `relay_lifecycle`
+    // relays after: one relayed meanwhile (an `Unhurried`) goes after a `Hurried` told here,
+    // not before it, which would leave the instance hurried.
     change_in_step(|relay| relay.reach_epoch += 1);
-    let mut heard = DEVICE.with_borrow(Clone::clone);
-    if HURRIED.get() {
-        heard.push(be_wasm_stack_api::Lifecycle::Hurried);
-    }
-    if !heard.is_empty()
-        && let Some(reached) = self::reach()
-    {
-        be_wasm_ops::guest::spawn(async move {
-            for change in heard {
-                let _ = reached.lifecycle(change).await;
-            }
-        });
+    if let Some(reached) = self::reach() {
+        let told: Vec<Answer<()>> = TOLD
+            .with_borrow(Told::on_reach)
+            .into_iter()
+            .map(|change| reached.lifecycle(change))
+            .collect();
+        if !told.is_empty() {
+            be_wasm_ops::guest::spawn(async move {
+                for answer in told {
+                    let _ = answer.await;
+                }
+            });
+        }
     }
     if let Some(before) = before
         && !reaches(&before)
@@ -1085,20 +1119,7 @@ pub fn relay_lifecycle() {
             for change in changes {
                 // A stack reached later hears a hurried stretch already under way, and what the host
                 // last told of the device.
-                use be_wasm_stack_api::Lifecycle;
-                match change {
-                    Lifecycle::Hurried => HURRIED.set(true),
-                    Lifecycle::Unhurried => HURRIED.set(false),
-                    Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) | Lifecycle::SavesHeld(_) => {
-                        DEVICE.with_borrow_mut(|device| {
-                            device.retain(|told| {
-                                std::mem::discriminant(told) != std::mem::discriminant(&change)
-                            });
-                            device.push(change);
-                        })
-                    }
-                    Lifecycle::Background | Lifecycle::Foreground => {}
-                }
+                TOLD.with_borrow_mut(|told| told.hear(change));
                 // An instance gone hears nothing more; the next one reached hears what comes.
                 let _ = reached(|stack| stack.lifecycle(change)).await;
             }
@@ -1195,24 +1216,34 @@ fn relay_in_step() {
         |said| said.generation,
         |heard| match heard {
             Heard::Reached(None) => publish_in_step(None),
-            Heard::Reached(Some(_)) => {}
+            // Reached, it is busy and out of step until it first says, rather than taken to be
+            // the stack the root reached before.
+            Heard::Reached(Some(_)) => publish_in_step(Some(unknown_in_step(
+                "the block stack's instance has yet to say whether it is busy",
+                "the block stack's instance has yet to say whether it is in step",
+            ))),
             Heard::Said(said) => publish_in_step(Some(said)),
-            Heard::Failed(why) => publish_in_step(Some(InStep {
-                generation: 0,
-                busy: vec![format!(
-                    "the block stack's instance did not say whether it is busy: {why}"
-                )],
-                unsynced: vec![format!(
-                    "the block stack's instance did not say whether it is in step: {why}"
-                )],
-                on_server: false,
-                connected: false,
-                // What it cannot say might be lost: a close asks.
-                unsaved: true,
-                running: Vec::new(),
-            })),
+            Heard::Failed(why) => publish_in_step(Some(unknown_in_step(
+                &format!("the block stack's instance did not say whether it is busy: {why}"),
+                &format!("the block stack's instance did not say whether it is in step: {why}"),
+            ))),
         },
     );
+}
+
+/// What drive waits on of an instance that has not said, or could not: busy and out of step
+/// for `busy` and `unsynced`, and holding what is unsaved, as what it cannot say might be lost,
+/// so a close asks.
+fn unknown_in_step(busy: &str, unsynced: &str) -> InStep {
+    InStep {
+        generation: 0,
+        busy: vec![busy.to_owned()],
+        unsynced: vec![unsynced.to_owned()],
+        on_server: false,
+        connected: false,
+        unsaved: true,
+        running: Vec::new(),
+    }
 }
 
 /// What a watch `follow` follows heard of the stack the root reaches.
