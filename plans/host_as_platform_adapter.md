@@ -7,6 +7,12 @@ services. Everything with a UI moves into wasm guests: a root guest the host cal
 which is the app, and below it the shell and apps as today. The root guest runs the block stack
 as an instance of its own, and the host knows nothing of it.
 
+The goal: be-host knows nothing of blocks or of be3. It opens a window and runs the root wasm.
+Its job is to run a wasm file and give it the system functions it needs: opening windows,
+spawning other wasms with the access each is granted, files, the network, timers, the GPU and
+the OS's services. Everything about blocks, accounts, workspaces, apps' manifests and settings
+is the root's and the guests' it spawns.
+
 Why:
 
 - An app written once behaves the same everywhere only if the host does. With the compositor and
@@ -48,6 +54,8 @@ Where it stands:
   (`crates/be-host-stack-instance`, `be3:stack`; `Reach::Instance`), which be-host grants the
   network, timers, files and type modules (natively `src/root/window.rs`, on the page
   `src/root/page.rs`), and be-host keeps the platform alone (`src/host_platform.rs`).
+- be-host still knows about blocks in places: `be3:root`'s calls and types, the settings it
+  applies, app discovery, grants, and the crates it links. Step 32 lists them.
 
 ## What the host keeps, and what moved into the root
 
@@ -82,8 +90,9 @@ What be-host keeps:
   that keeps a second be-host off it, WebSocket and HTTP, timers on the frame clock, randomness,
   opening URLs, push and notifications, sound output as PCM (step 29), password checks (PAM),
   read-only statistics, and the platform's published interfaces.
-- Through `be3:root` to the root alone: the screen lock and its power actions, keeping display
-  settings, the clipboard, notices, file dialogs, the fonts, the preferences, the lifecycle.
+- Through `be3:root` to the root alone: the screen lock and its power actions, applying display
+  and input settings the root hands it as plain values (step 32), the clipboard, notices, file
+  dialogs, the fonts, the lifecycle.
 - The AccessKit platform adapters, fed the one tree the root publishes (`frame-done.accessibility`),
   with actions handed back to it (`input.act`).
 - drive's socket and the clock controls (`clock`, `hurry`, `pause`, the pinned wall clock) and the
@@ -92,9 +101,6 @@ What be-host keeps:
 - OS desktop integration: be-host-wayland, be-host-services and be-host-win32*, and the login
   session.
 - Later, OpenXR (step 30).
-
-Under `?root=none` and `--own-ui` it keeps `HostCore`'s block stack for be-host's own UI; step
-31b removes what is left of it.
 
 The host has no text and no fallback UI of its own. A window opens at once and shows a plain
 background colour until the root commits its first frame. Where be-host already owns what the
@@ -371,3 +377,50 @@ Each step lands on its own.
    Update guides/apps/runtime.md, guides/desktop.md, guides/running/web.md,
    guides/running/drive.md, guides/beui/space.md, guides/pan_and_zoom.md and
    guides/testing_a_gui.md.
+
+32. **be-host knows no blocks.** Depends on steps 6, 10 and 31b. What step 31b leaves of the
+    block stack in be-host after the stack runs only in its instance:
+    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks: `stack-start`
+      (`StartConfig`: the dev workspace, staged apps, device class and name), `apply-settings`
+      and `settings-writes` as the stack's settings layers, the thumbnail calls
+      (`offer-thumbnail`, `ThumbnailRead` from be-wasm-stack-api, `KeptThumbnail`,
+      `ThumbnailAnswer`), the push asks (`push-asks`, `answer-push`, `sync-push`,
+      `PushAnswer::NoAccounts`), `open-page`'s `sign-in`, and the stack's saving and sync in the
+      host's view; be-wasm-root-host depends on be-block and be-block-content. The root works
+      these out itself from what the host offers in plain terms: staged modules by name, the
+      device's facts, pictures by surface, push payloads as bytes, URLs to open.
+    - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
+      layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
+      `Document` and be-host-core's `HeldSettings`, over be-block's `DisplaySettings` and
+      be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
+      to apply, in types of a crate that is no block crate; the host keeps on the device only what
+      it needs before the root runs.
+    - **App discovery** (`be_host_stack::discovery`, `types::staged_for_instance`): the host finds
+      and loads a staged module by name, in a crate of its own; what a manifest says is the
+      root's.
+    - **Grants and the desktop** (be-host-blocks' `platform_grant`, `published::run_as_desktop`,
+      `cuts`): the root decides what each instance it spawns is granted, from the app's
+      manifest; the host serves the interfaces granted.
+    - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
+      `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability,
+      be-block-protocol's `PushMessage` (`src/web_push.rs`).
+    - **Crates:** be-host-desktop depends on be-block, be-block-content, be-block-input,
+      be-block-type-host and be-host-stack, and be-host-base on be-block-protocol and
+      be-block-sqlite-schema. be-host lists be-block-keys, be-block-graph, be-block-session and
+      be-block-type-host, which its sources no longer use.
+
+    Done when: be-host and the crates it links for the platform depend on no block, type,
+    server or stack crate, and a rule in buck/cargo/layers.bzl keeps it so (the `be-host` family
+    holds the stack's crates too, so the rule names the platform's crates). Touches be-host,
+    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-blocks,
+    be-host-stack, be-host-stack-instance, be-sdk-root, be-root.
+
+33. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
+    blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file
+    and give it the system functions it needs: opening windows, spawning other wasms with the
+    access each is granted, and the like. Read be-host and every crate it links, and the host's
+    interfaces to its guests (`be3:root`, `be3:sandbox`, the capabilities), and ask of each part
+    whether a host that runs any root, one that never heard of be3, would have it. Whatever
+    would not is a finding, whether or not an earlier step named it. Done when: each finding has
+    a step of its own here, and those steps have landed, or the audit finds nothing and the plan
+    is removed.
