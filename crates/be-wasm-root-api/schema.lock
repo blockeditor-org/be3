@@ -163,6 +163,9 @@ struct HostLockSessionArgs
 struct HostMemoryHistoryArgs
   1 seen
 
+struct HostMemoryPressureArgs
+  1 seen
+
 struct HostNoticesArgs
   1 seen
 
@@ -332,6 +335,10 @@ struct MemoryPoint
   4 shared
   5 wasm
 
+struct MemoryPressure
+  1 generation
+  2 pressed
+
 struct PaintingsPaintingsArgs
 
 struct PlayerStatus
@@ -499,6 +506,7 @@ interface host
   77 close_audio
   78 audio
   79 warm_apps
+  80 memory_pressure
 
 interface input
   1 deliver

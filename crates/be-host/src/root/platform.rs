@@ -356,6 +356,16 @@ pub(super) fn show_notices(root: &mut Root, seen: &mut Option<u64>) {
     }
 }
 
+/// Tells `root` whether the system is short of memory (`host.memory-pressure`), as be-host's
+/// memory sampler last read it, which stops the apps it idles at once while it is. Only Linux
+/// reads it yet.
+pub(super) fn show_memory_pressure(root: &mut Root) {
+    #[cfg(target_os = "linux")]
+    root.set_memory_pressure(crate::memory::pressed());
+    #[cfg(not(target_os = "linux"))]
+    let _ = root;
+}
+
 /// Hands `root` the host's statistics while it watches them (`host.watch-statistics`), and
 /// measures be-host's memory only then, writing it nowhere: the sampling thread parks while
 /// nothing watches and wakes the window for each sample while the root does, and each frame
@@ -364,10 +374,9 @@ pub(super) fn show_statistics(root: &mut Root, memory: &mut Option<MemoryRows>) 
     let watching = root.watching_statistics();
     #[cfg(target_os = "linux")]
     {
-        if watching {
-            // Under a root it samples only while watched, and writes no file.
-            crate::memory::start_watched();
-        }
+        // Under a root it samples only while watched, and writes no file; it reads the
+        // memory pressure always (`show_memory_pressure`).
+        crate::memory::start_watched();
         crate::memory::watch(watching);
     }
     if !watching {

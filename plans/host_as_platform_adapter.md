@@ -224,8 +224,8 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
   predicted display time.
 - **Sound** is PCM output from the host, decoded in guests (step 29); hardware video
   decoding into textures, if it comes, stays in the host.
-- **Memory:** the root decides which idle apps to stop; the host enforces hard limits and reports
-  memory pressure (step 25).
+- **Memory:** the root decides which idle apps to stop; the host enforces hard limits
+  (`APP_MEMORY` per instance) and reports memory pressure (`host.memory-pressure`).
 - **The HTML core:** on the web the root and shell still draw to canvases. Moving them onto
   beui's HTML core (VISION.md) is left to a later plan.
 
@@ -312,10 +312,6 @@ Each step lands on its own.
       and no surface; and that fill in be-host's wgpu compositor (its quads have no solid color
       yet), in beui-root-painting's `compose` and in the web host. Demonstrate it with a painting
       `compose` makes of a layer whose surface is smaller than its fill.
-
-25. **The root's housekeeping.** be-root, be-sdk-root, be-host:
-    - The host enforces hard memory limits and reports memory pressure to the root, which stops
-      idle apps sooner under it (it stops them after `IDLE_TIMEOUT` already).
 
 26. **The editor as a grant.** Write the design note
     decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an

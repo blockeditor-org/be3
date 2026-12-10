@@ -344,6 +344,15 @@ impl Root {
         }
     }
 
+    /// Tells the root whether the host's system is short of memory (`host.memory-pressure`):
+    /// while it is, the root stops the apps it idles at once. If the root waits on it, its bell
+    /// rings, which wakes the host to step it.
+    pub fn set_memory_pressure(&mut self, pressed: bool) {
+        if self.core.set_memory_pressure(pressed) {
+            self.bell.ring();
+        }
+    }
+
     /// Shows the person `shown`, the host's notices, oldest first, in place of those shown
     /// before: the root hears them from its `host.notices`, and if it waits on that, its bell
     /// rings, which wakes the host (`on_wake`) to step it.

@@ -303,6 +303,18 @@ pub mod host {
         pub editors: Vec<u8>,
     }
 
+    /// Whether the host's system is short of memory, as `memory-pressure`
+    /// answers: the root stops the apps it idles at once while it is.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct MemoryPressure {
+        /// Which change of it this is, which the next `memory-pressure` call
+        /// names as `seen`: never 0.
+        pub generation: u64,
+        /// Whether the system is short of memory, as the host judges it.
+        pub pressed: bool,
+    }
+
     /// A block's kept thumbnail, which the host offered a placer
     /// (guides/blocks/host.md, "Thumbnails").
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -532,6 +544,12 @@ pub mod host {
         /// would need (decisions/host_startup_overlaps_app_loading.md); those no longer staged
         /// are left out. The same every call: a root asks once.
         async fn warm_apps() -> Vec<WarmApp>;
+        /// Whether the host's system is short of memory, once it differs from
+        /// the generation `seen`, as `notices` answers: while it is, the root
+        /// stops the apps it runs with no editor open at once, not once idle a
+        /// while. The host judges it; a host that cannot never says so.
+        #[standing]
+        async fn memory_pressure(seen: u64) -> MemoryPressure;
         /// The host's memory over time, once it differs from the generation
         /// `seen`, as `statistics` answers; the host measures it only while the
         /// root watches the statistics, and turning the watch off answers a call
@@ -1113,7 +1131,7 @@ pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Window
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows,
+    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows,
     PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;
