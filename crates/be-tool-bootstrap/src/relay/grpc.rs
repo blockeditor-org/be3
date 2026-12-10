@@ -191,7 +191,10 @@ pub fn resource_key(name: &str) -> Result<(BlobKey, bool), String> {
             let size: u64 = parts[hash_at + 1]
                 .parse()
                 .map_err(|_| format!("a resource name with a bad size: {name:?}"))?;
-            return Ok((digest_key(parts[hash_at], size), *part == "compressed-blobs"));
+            return Ok((
+                digest_key(parts[hash_at], size),
+                *part == "compressed-blobs",
+            ));
         }
     }
     Err(format!("a resource name without a blob: {name:?}"))

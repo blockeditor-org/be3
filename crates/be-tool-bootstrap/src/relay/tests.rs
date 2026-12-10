@@ -71,7 +71,10 @@ pub fn find_missing_request(digests: &[Vec<u8>]) -> Vec<u8> {
 /// The digests a message's repeated field `number` holds, as keys, sorted.
 pub fn keys_of(message: &[u8], number: u32) -> Vec<String> {
     let (_, digests) = split_repeated(message, number).unwrap();
-    let mut keys: Vec<String> = digests.into_iter().map(|digest| parse_digest(digest).unwrap()).collect();
+    let mut keys: Vec<String> = digests
+        .into_iter()
+        .map(|digest| parse_digest(digest).unwrap())
+        .collect();
     keys.sort();
     keys
 }
@@ -126,7 +129,8 @@ pub fn cache_holding(keys: &[&str]) -> (Arc<CasCache>, Arc<Mutex<Vec<String>>>) 
     let mut cache = CasCache::new(Arc::default());
     let log = Arc::new(Mutex::new(Vec::new()));
     let lines = Arc::clone(&log);
-    Arc::get_mut(&mut cache).unwrap().log = Box::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    Arc::get_mut(&mut cache).unwrap().log =
+        Box::new(move |line| lines.lock().unwrap().push(line.to_owned()));
     let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
     cache.mark_present(&keys);
     (cache, log)
@@ -160,7 +164,10 @@ impl Reply {
 
     pub fn status_with(code: u32, more: &[(&'static str, &str)]) -> Self {
         let mut headers = vec![("grpc-status", code.to_string())];
-        headers.extend(more.iter().map(|(name, value)| (*name, (*value).to_owned())));
+        headers.extend(
+            more.iter()
+                .map(|(name, value)| (*name, (*value).to_owned())),
+        );
         Self {
             headers,
             messages: Vec::new(),
@@ -171,7 +178,10 @@ impl Reply {
     /// `messages`, each framed, then status `code` and `more` in the trailers.
     pub fn messages(messages: &[&[u8]], code: u32, more: &[(&'static str, &str)]) -> Self {
         let mut trailers = vec![("grpc-status", code.to_string())];
-        trailers.extend(more.iter().map(|(name, value)| (*name, (*value).to_owned())));
+        trailers.extend(
+            more.iter()
+                .map(|(name, value)| (*name, (*value).to_owned())),
+        );
         Self {
             headers: Vec::new(),
             messages: messages.iter().map(|message| frame(message)).collect(),
@@ -190,8 +200,15 @@ impl Reply {
 
     fn response(self) -> UpResponse {
         let mut headers = header_map(&self.headers);
-        headers.insert(http::header::CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
-        let data: Vec<u8> = self.messages.iter().flat_map(|message| message.to_vec()).collect();
+        headers.insert(
+            http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/grpc"),
+        );
+        let data: Vec<u8> = self
+            .messages
+            .iter()
+            .flat_map(|message| message.to_vec())
+            .collect();
         let body = match self.trailers {
             Some(trailers) => RelayBody::with_trailers(data.into(), header_map(&trailers)),
             None => RelayBody::data(data.into()),
@@ -206,7 +223,10 @@ impl Reply {
 fn header_map(pairs: &[(&'static str, String)]) -> HeaderMap {
     let mut map = HeaderMap::new();
     for (name, value) in pairs {
-        map.insert(HeaderName::from_static(name), HeaderValue::from_str(value).unwrap());
+        map.insert(
+            HeaderName::from_static(name),
+            HeaderValue::from_str(value).unwrap(),
+        );
     }
     map
 }
@@ -228,7 +248,9 @@ impl FakeServer {
     }
 
     /// A server whose answers take as long as the future each returns.
-    pub fn waiting(answer: impl Fn(&str, &[u8]) -> BoxFuture<Reply> + Send + Sync + 'static) -> Arc<Self> {
+    pub fn waiting(
+        answer: impl Fn(&str, &[u8]) -> BoxFuture<Reply> + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             answer: Box::new(answer),
             called: Mutex::default(),
@@ -266,7 +288,12 @@ impl Answered {
 
     /// The one message of a unary answer, which must be OK.
     pub fn message(&self) -> Vec<u8> {
-        assert_eq!(self.status().as_deref(), Some("0"), "answered {:?}", self.headers);
+        assert_eq!(
+            self.status().as_deref(),
+            Some("0"),
+            "answered {:?}",
+            self.headers
+        );
         let messages = split_messages(&self.body).unwrap().unwrap();
         assert_eq!(messages.len(), 1);
         messages[0].to_vec()
@@ -286,7 +313,9 @@ pub async fn through(
         cas: Arc::clone(cache),
         results: Arc::clone(results),
     };
-    let (answer, _) = relay.relay(path, &HeaderMap::new(), Bytes::copy_from_slice(body)).await;
+    let (answer, _) = relay
+        .relay(path, &HeaderMap::new(), Bytes::copy_from_slice(body))
+        .await;
     let (parts, body) = answer.into_parts();
     let collected = body.collect().await.unwrap();
     let trailers = collected.trailers().cloned().unwrap_or_default();
@@ -298,9 +327,21 @@ pub async fn through(
 }
 
 /// A call through a relay of its own, with no results kept.
-pub async fn through_cache(cache: &Arc<CasCache>, path: &str, body: &[u8], reply: impl Fn() -> Reply + Send + Sync + 'static) -> Answered {
+pub async fn through_cache(
+    cache: &Arc<CasCache>,
+    path: &str,
+    body: &[u8],
+    reply: impl Fn() -> Reply + Send + Sync + 'static,
+) -> Answered {
     let server = FakeServer::new(move |_, _| reply());
-    through(&server, cache, &ActionResults::new(Arc::clone(cache)), path, body).await
+    through(
+        &server,
+        cache,
+        &ActionResults::new(Arc::clone(cache)),
+        path,
+        body,
+    )
+    .await
 }
 
 /// A google.rpc.Status of FAILED_PRECONDITION whose PreconditionFailure names these blobs MISSING, as Buildbarn's
@@ -308,11 +349,19 @@ pub async fn through_cache(cache: &Arc<CasCache>, path: &str, body: &[u8], reply
 pub fn missing_status(keys: &[&str]) -> Vec<u8> {
     let mut failure = Vec::new();
     for key in keys {
-        let violation = bytes_field(bytes_field(Vec::new(), 1, b"MISSING"), 2, format!("blobs/{key}").as_bytes());
+        let violation = bytes_field(
+            bytes_field(Vec::new(), 1, b"MISSING"),
+            2,
+            format!("blobs/{key}").as_bytes(),
+        );
         append_bytes_field(&mut failure, 1, &violation);
     }
     let detail = bytes_field(
-        bytes_field(Vec::new(), 1, b"type.googleapis.com/google.rpc.PreconditionFailure"),
+        bytes_field(
+            Vec::new(),
+            1,
+            b"type.googleapis.com/google.rpc.PreconditionFailure",
+        ),
         2,
         &failure,
     );
@@ -386,7 +435,8 @@ pub fn blobs_read(response: &[u8]) -> std::collections::HashMap<String, String> 
         .into_iter()
         .map(|entry| {
             let key = parse_digest(first_bytes_field(entry, 1).unwrap()).unwrap();
-            let data = String::from_utf8_lossy(first_bytes_field(entry, 2).unwrap_or_default()).into_owned();
+            let data = String::from_utf8_lossy(first_bytes_field(entry, 2).unwrap_or_default())
+                .into_owned();
             (key, data)
         })
         .collect()

@@ -9,7 +9,10 @@ async fn find_missing_answers_from_what_the_server_said_it_has() {
         async move { Ok(answer) }
     };
     let answer = cache
-        .find_missing(&find_missing_request(&digests_of(&["a/1", "b/2", "c/3"])), ask)
+        .find_missing(
+            &find_missing_request(&digests_of(&["a/1", "b/2", "c/3"])),
+            ask,
+        )
         .await
         .unwrap();
     assert_eq!(keys_of(&answer, 2), ["c/3"]);

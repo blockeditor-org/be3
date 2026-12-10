@@ -135,7 +135,12 @@ impl MessageReader {
             }
             return Err("unexpected EOF".to_owned());
         }
-        let length = u32::from_be_bytes([self.buffer[1], self.buffer[2], self.buffer[3], self.buffer[4]]) as usize;
+        let length = u32::from_be_bytes([
+            self.buffer[1],
+            self.buffer[2],
+            self.buffer[3],
+            self.buffer[4],
+        ]) as usize;
         if !self.fill(5 + length).await? {
             return Err("unexpected EOF".to_owned());
         }

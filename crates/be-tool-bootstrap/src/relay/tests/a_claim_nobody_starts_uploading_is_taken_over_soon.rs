@@ -14,9 +14,17 @@ async fn a_claim_nobody_starts_uploading_is_taken_over_soon() {
     let answer = cache.find_missing(&request, ask).await.unwrap();
     assert_eq!(keys_of(&answer, 2), ["dl/17"]);
     let (_, waits) = cache.claim(&keys(&["dl/17"]));
-    assert_eq!(waits.len(), 1, "a caller asking just after the first did not wait for its upload");
+    assert_eq!(
+        waits.len(),
+        1,
+        "a caller asking just after the first did not wait for its upload"
+    );
     cache.clock.advance(START_FOR + Duration::from_secs(1));
     let answer = cache.find_missing(&request, ask).await.unwrap();
-    assert_eq!(keys_of(&answer, 2), ["dl/17"], "the second must hear it is missing, to upload it");
+    assert_eq!(
+        keys_of(&answer, 2),
+        ["dl/17"],
+        "the second must hear it is missing, to upload it"
+    );
     assert_eq!(server.asked(), ["dl/17", "dl/17"]);
 }

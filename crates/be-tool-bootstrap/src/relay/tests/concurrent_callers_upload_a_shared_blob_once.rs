@@ -22,7 +22,10 @@ async fn concurrent_callers_upload_a_shared_blob_once() {
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
-    assert!(!second.is_finished(), "the second caller did not wait for the upload");
+    assert!(
+        !second.is_finished(),
+        "the second caller did not wait for the upload"
+    );
     cache.mark_present(&keys(&["x/9"]));
     assert!(second.await.unwrap().is_empty());
     assert_eq!(server.asked(), ["x/9"]);

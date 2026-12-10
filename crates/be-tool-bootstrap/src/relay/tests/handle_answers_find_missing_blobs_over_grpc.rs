@@ -15,10 +15,27 @@ async fn handle_answers_find_missing_blobs_over_grpc() {
     });
     let results = ActionResults::new(Arc::clone(&cache));
     let request = |keys: &[&str]| frame(&find_missing_request(&digests_of(keys)));
-    let answered = through(&server, &cache, &results, FIND_MISSING_PATH, &request(&["a/1"])).await;
-    assert!(answered.message().is_empty(), "want an empty answer from the cache");
+    let answered = through(
+        &server,
+        &cache,
+        &results,
+        FIND_MISSING_PATH,
+        &request(&["a/1"]),
+    )
+    .await;
+    assert!(
+        answered.message().is_empty(),
+        "want an empty answer from the cache"
+    );
     assert!(server.calls().is_empty());
-    let answered = through(&server, &cache, &results, FIND_MISSING_PATH, &request(&["a/1", "c/3"])).await;
+    let answered = through(
+        &server,
+        &cache,
+        &results,
+        FIND_MISSING_PATH,
+        &request(&["a/1", "c/3"]),
+    )
+    .await;
     assert_eq!(keys_of(&answered.message(), 2), ["c/3"]);
     assert_eq!(server.calls().len(), 1);
 }

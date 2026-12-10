@@ -37,11 +37,14 @@ use tokio::sync::Notify;
 
 use super::grpc::*;
 
-pub const FIND_MISSING_PATH: &str = "/build.bazel.remote.execution.v2.ContentAddressableStorage/FindMissingBlobs";
-pub const BATCH_UPDATE_PATH: &str = "/build.bazel.remote.execution.v2.ContentAddressableStorage/BatchUpdateBlobs";
+pub const FIND_MISSING_PATH: &str =
+    "/build.bazel.remote.execution.v2.ContentAddressableStorage/FindMissingBlobs";
+pub const BATCH_UPDATE_PATH: &str =
+    "/build.bazel.remote.execution.v2.ContentAddressableStorage/BatchUpdateBlobs";
 pub const WRITE_PATH: &str = "/google.bytestream.ByteStream/Write";
 pub const READ_PATH: &str = "/google.bytestream.ByteStream/Read";
-pub const BATCH_READ_PATH: &str = "/build.bazel.remote.execution.v2.ContentAddressableStorage/BatchReadBlobs";
+pub const BATCH_READ_PATH: &str =
+    "/build.bazel.remote.execution.v2.ContentAddressableStorage/BatchReadBlobs";
 pub const EXECUTE_PATH: &str = "/build.bazel.remote.execution.v2.Execution/Execute";
 pub const WAIT_PATH: &str = "/build.bazel.remote.execution.v2.Execution/WaitExecution";
 pub const PRESENT_FOR: Duration = Duration::from_secs(10 * 60);
@@ -84,7 +87,8 @@ impl Upload {
     }
 
     fn finish(&self) {
-        self.finished.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.finished
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         self.done.notify_waiters();
     }
 }
@@ -213,7 +217,8 @@ impl CasCache {
                 // Its uploader never finished: this caller asks instead.
                 Self::end(&mut held, key);
             }
-            held.pending.insert(key.clone(), Upload::new(now + START_FOR));
+            held.pending
+                .insert(key.clone(), Upload::new(now + START_FOR));
             ask.push(key.clone());
         }
         (ask, waits)
@@ -297,7 +302,10 @@ impl CasCache {
         for digest in missing_digests {
             missing.insert(parse_digest(digest)?);
         }
-        let held: Vec<BlobKey> = unknown.into_iter().filter(|key| !missing.contains(key)).collect();
+        let held: Vec<BlobKey> = unknown
+            .into_iter()
+            .filter(|key| !missing.contains(key))
+            .collect();
         self.mark_present(&held);
         // The rest are this caller's to upload: they stay pending on it.
         claimed.keys.clear();
@@ -368,7 +376,9 @@ impl CasCache {
                 self.uploading(std::slice::from_ref(&key));
                 let reply = send(Bytes::copy_from_slice(body)).await;
                 match &reply {
-                    Unary::Answer(answer) if write_committed(&key, compressed, &messages, answer) => {
+                    Unary::Answer(answer)
+                        if write_committed(&key, compressed, &messages, answer) =>
+                    {
                         self.mark_present(&[key]);
                     }
                     _ => self.release(&[key]),
@@ -455,7 +465,9 @@ fn write_committed(key: &str, compressed: bool, messages: &[&[u8]], reply: &[u8]
         return false;
     };
     if !compressed {
-        return key.split_once('/').is_some_and(|(_, size)| size == committed.to_string());
+        return key
+            .split_once('/')
+            .is_some_and(|(_, size)| size == committed.to_string());
     }
     if committed as i64 == -1 {
         return true;
@@ -517,8 +529,10 @@ impl AnswerWatch {
                     }
                 }
                 if !lost.is_empty() {
-                    self.cache
-                        .forget(&format!("{} answered NOT_FOUND", short_path(&self.path)), &lost);
+                    self.cache.forget(
+                        &format!("{} answered NOT_FOUND", short_path(&self.path)),
+                        &lost,
+                    );
                 }
             }
             _ => {}
@@ -532,9 +546,12 @@ impl AnswerWatch {
             return;
         }
         self.named = true;
-        let message = String::from_utf8_lossy(first_bytes_field(status, 2).unwrap_or_default()).into_owned();
+        let message =
+            String::from_utf8_lossy(first_bytes_field(status, 2).unwrap_or_default()).into_owned();
         let details = split_repeated(status, 3).map(|(_, details)| details);
-        let named = details.map(|details| missing_subjects(&details)).unwrap_or_default();
+        let named = details
+            .map(|details| missing_subjects(&details))
+            .unwrap_or_default();
         self.missing(
             named,
             &format!(
@@ -560,8 +577,13 @@ impl AnswerWatch {
             .get("grpc-message")
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default();
-        let why = format!("{} answered {}: {message}", short_path(&self.path), code_name(code));
-        if code == CODE_FAILED_PRECONDITION && (self.path == EXECUTE_PATH || self.path == WAIT_PATH) {
+        let why = format!(
+            "{} answered {}: {message}",
+            short_path(&self.path),
+            code_name(code)
+        );
+        if code == CODE_FAILED_PRECONDITION && (self.path == EXECUTE_PATH || self.path == WAIT_PATH)
+        {
             self.named = true;
             let named = headers
                 .get("grpc-status-details-bin")

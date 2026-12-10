@@ -45,7 +45,9 @@ fn summary(what: &str, values: &[i128]) {
 
 pub async fn probe(upstream: &str) -> Result<ExitCode> {
     let outer = Outer::https(upstream, 4)?;
-    let token = std::env::var("BE3_NL_TOKEN").ok().filter(|token| !token.is_empty());
+    let token = std::env::var("BE3_NL_TOKEN")
+        .ok()
+        .filter(|token| !token.is_empty());
     let request = |method: Method, path: &str, body: RelayBody| {
         let mut request = Request::builder()
             .method(method)
@@ -65,7 +67,10 @@ pub async fn probe(upstream: &str) -> Result<ExitCode> {
             .map_err(|error| error.to_string())?
             .to_bytes();
         if status != StatusCode::OK {
-            return Err(format!("{what} answered {status}: {}", String::from_utf8_lossy(&body)));
+            return Err(format!(
+                "{what} answered {status}: {}",
+                String::from_utf8_lossy(&body)
+            ));
         }
         Ok::<_, String>(String::from_utf8_lossy(&body).into_owned())
     };
@@ -77,7 +82,11 @@ pub async fn probe(upstream: &str) -> Result<ExitCode> {
         let started = Instant::now();
         let answer = read(
             Arc::clone(&outer),
-            request(Method::POST, "probe-up", RelayBody::data(Bytes::from_static(b"probe")))?,
+            request(
+                Method::POST,
+                "probe-up",
+                RelayBody::data(Bytes::from_static(b"probe")),
+            )?,
             "probe-up",
         )
         .await?;
@@ -100,16 +109,35 @@ pub async fn probe(upstream: &str) -> Result<ExitCode> {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     });
-    let answer = read(Arc::clone(&outer), request(Method::POST, "probe-stream", body)?, "probe-stream").await?;
-    let streamed: Vec<i128> = answer.split_whitespace().filter_map(|field| field.parse().ok()).collect();
-    summary("One streaming POST, a line every 100 ms: one way up for each line", &streamed);
+    let answer = read(
+        Arc::clone(&outer),
+        request(Method::POST, "probe-stream", body)?,
+        "probe-stream",
+    )
+    .await?;
+    let streamed: Vec<i128> = answer
+        .split_whitespace()
+        .filter_map(|field| field.parse().ok())
+        .collect();
+    summary(
+        "One streaming POST, a line every 100 ms: one way up for each line",
+        &streamed,
+    );
     if let (Some(first), Some(last)) = (streamed.first(), streamed.last()) {
-        println!("  first line {}, last line {}", milliseconds(*first), milliseconds(*last));
+        println!(
+            "  first line {}, last line {}",
+            milliseconds(*first),
+            milliseconds(*last)
+        );
     }
 
     for size in [32, 4096] {
         let response = outer
-            .request(request(Method::GET, &format!("probe-down?size={size}"), RelayBody::empty())?)
+            .request(request(
+                Method::GET,
+                &format!("probe-down?size={size}"),
+                RelayBody::empty(),
+            )?)
             .await?;
         if response.status() != StatusCode::OK {
             return Err(format!("probe-down answered {}", response.status()));
@@ -139,8 +167,13 @@ pub async fn probe(upstream: &str) -> Result<ExitCode> {
                 last = Some(now);
             }
         }
-        println!("GET lines of {size} bytes, sent every 100 ms: {bunched} arrived within 20 ms of the one before");
-        summary(&format!("  one way down, {size} bytes (our clock minus the server's)"), &downs);
+        println!(
+            "GET lines of {size} bytes, sent every 100 ms: {bunched} arrived within 20 ms of the one before"
+        );
+        summary(
+            &format!("  one way down, {size} bytes (our clock minus the server's)"),
+            &downs,
+        );
         summary(&format!("  gap between arrivals, {size} bytes"), &gaps);
     }
     Ok(ExitCode::SUCCESS)

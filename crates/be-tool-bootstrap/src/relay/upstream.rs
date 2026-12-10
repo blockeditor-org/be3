@@ -183,9 +183,9 @@ impl Outer {
                 .await
                 .map_err(|error| format!("connecting to {}: {error}", self.address))?,
             Some(proxy) => {
-                let mut stream = TcpStream::connect(&proxy.address)
-                    .await
-                    .map_err(|error| format!("connecting to the proxy {}: {error}", proxy.address))?;
+                let mut stream = TcpStream::connect(&proxy.address).await.map_err(|error| {
+                    format!("connecting to the proxy {}: {error}", proxy.address)
+                })?;
                 let mut connect = format!("CONNECT {0} HTTP/1.1\r\nHost: {0}\r\n", self.address);
                 if let Some(authorization) = &proxy.authorization {
                     connect.push_str(&format!("Proxy-Authorization: {authorization}\r\n"));
@@ -200,10 +200,9 @@ impl Outer {
                     if answer.len() > 16 << 10 {
                         return Err("the proxy's answer to CONNECT is too long".to_owned());
                     }
-                    let byte = stream
-                        .read_u8()
-                        .await
-                        .map_err(|error| format!("reading the proxy's answer to CONNECT: {error}"))?;
+                    let byte = stream.read_u8().await.map_err(|error| {
+                        format!("reading the proxy's answer to CONNECT: {error}")
+                    })?;
                     answer.push(byte);
                 }
                 let answer = String::from_utf8_lossy(&answer);
@@ -258,7 +257,10 @@ impl Outer {
     }
 
     /// Sends a request, its path and query given as a URL from `url`, its Host set here.
-    pub async fn request(self: &Arc<Self>, mut request: Request<RelayBody>) -> Result<Response<Incoming>, String> {
+    pub async fn request(
+        self: &Arc<Self>,
+        mut request: Request<RelayBody>,
+    ) -> Result<Response<Incoming>, String> {
         let mut idle = self.sender().await?;
         if let Ok(host) = HeaderValue::from_str(&self.address) {
             request.headers_mut().insert(http::header::HOST, host);
@@ -296,15 +298,19 @@ fn proxy_for(host: &str) -> Result<Option<Proxy>, String> {
         return Ok(None);
     };
     let excluded = variable(["NO_PROXY", "no_proxy"]).unwrap_or_default();
-    for entry in excluded.split(',').map(str::trim).filter(|entry| !entry.is_empty()) {
+    for entry in excluded
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+    {
         let entry = entry.trim_start_matches("*.").trim_start_matches('.');
         if entry == "*" || host == entry || host.ends_with(&format!(".{entry}")) {
             return Ok(None);
         }
     }
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| format!("the proxy {url} is not http://: only an HTTP proxy is supported"))?;
+    let rest = url.strip_prefix("http://").ok_or_else(|| {
+        format!("the proxy {url} is not http://: only an HTTP proxy is supported")
+    })?;
     let rest = rest.split('/').next().unwrap_or(rest);
     let (credentials, address) = match rest.rsplit_once('@') {
         Some((credentials, address)) => (Some(credentials), address),
@@ -362,11 +368,13 @@ fn tls_connector() -> Result<tokio_rustls::TlsConnector, String> {
             let _ = roots.add(certificate);
         }
     }
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .map_err(|error| error.to_string())?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|error| error.to_string())?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
     Ok(tokio_rustls::TlsConnector::from(Arc::new(config)))
 }
 

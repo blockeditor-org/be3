@@ -22,18 +22,20 @@ async fn a_tunnel_multiplexes_http2_calls() {
     let h2c_address = h2c.local_addr().unwrap().to_string();
     tokio::spawn(async move {
         while let Ok((connection, _)) = h2c.accept().await {
-            let service = hyper::service::service_fn(|request: http::Request<hyper::body::Incoming>| async move {
-                let path = request.uri().path().to_owned();
-                let body = request.into_body().collect().await.unwrap().to_bytes();
-                let mut answer = path.into_bytes();
-                answer.push(b':');
-                answer.extend_from_slice(&body);
-                let response = http::Response::builder()
-                    .header("content-type", "application/grpc")
-                    .body(Full::new(Bytes::from(answer)))
-                    .unwrap();
-                Ok::<_, Infallible>(response)
-            });
+            let service = hyper::service::service_fn(
+                |request: http::Request<hyper::body::Incoming>| async move {
+                    let path = request.uri().path().to_owned();
+                    let body = request.into_body().collect().await.unwrap().to_bytes();
+                    let mut answer = path.into_bytes();
+                    answer.push(b':');
+                    answer.extend_from_slice(&body);
+                    let response = http::Response::builder()
+                        .header("content-type", "application/grpc")
+                        .body(Full::new(Bytes::from(answer)))
+                        .unwrap();
+                    Ok::<_, Infallible>(response)
+                },
+            );
             tokio::spawn(
                 hyper::server::conn::http2::Builder::new(TokioExecutor::new())
                     .serve_connection(TokioIo::new(connection), service),
@@ -56,7 +58,8 @@ async fn a_tunnel_multiplexes_http2_calls() {
                     async move { Ok::<_, Infallible>(tunnel.handle(request).await) }
                 });
                 tokio::spawn(
-                    hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(connection), service),
+                    hyper::server::conn::http1::Builder::new()
+                        .serve_connection(TokioIo::new(connection), service),
                 );
             }
         }
@@ -90,5 +93,8 @@ async fn a_tunnel_multiplexes_http2_calls() {
         call.await.unwrap();
     }
     let made = requests.load(Relaxed);
-    assert!(made < CALLS, "{CALLS} calls took {made} requests to the tunnel's server");
+    assert!(
+        made < CALLS,
+        "{CALLS} calls took {made} requests to the tunnel's server"
+    );
 }

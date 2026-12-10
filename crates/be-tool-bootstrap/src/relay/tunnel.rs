@@ -176,7 +176,11 @@ impl Shared {
     }
 
     /// Waits until `ready` says the state is ready, or the tunnel ended, or `deadline` passes: false unless ready.
-    async fn wait(&self, deadline: Option<Instant>, mut ready: impl FnMut(&mut State) -> bool) -> bool {
+    async fn wait(
+        &self,
+        deadline: Option<Instant>,
+        mut ready: impl FnMut(&mut State) -> bool,
+    ) -> bool {
         loop {
             let notified = self.changed.notified();
             tokio::pin!(notified);
@@ -202,7 +206,13 @@ impl Shared {
         }
     }
 
-    fn request(&self, method: Method, what: &str, offset: u64, body: RelayBody) -> Result<Request<RelayBody>, String> {
+    fn request(
+        &self,
+        method: Method,
+        what: &str,
+        offset: u64,
+        body: RelayBody,
+    ) -> Result<Request<RelayBody>, String> {
         let received = self.state.lock().unwrap().received;
         let url = self.outer.url(&format!(
             "{}/{what}?s={}&off={offset}&ack={received}",
@@ -438,7 +448,10 @@ impl Shared {
                             continue;
                         }
                         failures = 0;
-                        if !self.wait(None, |state| state.down.len() < DOWN_BUFFER).await {
+                        if !self
+                            .wait(None, |state| state.down.len() < DOWN_BUFFER)
+                            .await
+                        {
                             return;
                         }
                         let mut state = self.state.lock().unwrap();
@@ -467,7 +480,9 @@ impl Shared {
 
 async fn status_failure(response: http::Response<hyper::body::Incoming>) -> Failure {
     let status = response.status();
-    let page = MessageReader::new(read_body(response.into_body())).page(512).await;
+    let page = MessageReader::new(read_body(response.into_body()))
+        .page(512)
+        .await;
     Failure {
         message: format!("the tunnel answered {status}: {page}"),
         permanent: matches!(
@@ -486,7 +501,11 @@ async fn back_off(failures: u32) {
 }
 
 impl AsyncRead for TunnelConn {
-    fn poll_read(self: Pin<&mut Self>, context: &mut Context<'_>, buffer: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
         let shared = &self.shared;
         let mut state = shared.state.lock().unwrap();
         if state.down.is_empty() {
@@ -505,7 +524,11 @@ impl AsyncRead for TunnelConn {
 }
 
 impl AsyncWrite for TunnelConn {
-    fn poll_write(self: Pin<&mut Self>, context: &mut Context<'_>, data: &[u8]) -> Poll<io::Result<usize>> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<io::Result<usize>> {
         let shared = &self.shared;
         let mut state = shared.state.lock().unwrap();
         if let Some(error) = &state.error {
@@ -545,7 +568,11 @@ impl Shared {
         if open && let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let shared = Arc::clone(self);
             runtime.spawn(async move {
-                let _ = tokio::time::timeout(Duration::from_secs(10), shared.ask(Method::POST, "close", 0)).await;
+                let _ = tokio::time::timeout(
+                    Duration::from_secs(10),
+                    shared.ask(Method::POST, "close", 0),
+                )
+                .await;
             });
         }
     }

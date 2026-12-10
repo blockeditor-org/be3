@@ -46,10 +46,15 @@ impl Body for TunnelBody {
     type Data = Bytes;
     type Error = Infallible;
 
-    fn poll_frame(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
         match self.get_mut() {
             Self::Frames(frames) => Poll::Ready(frames.pop_front().map(Ok)),
-            Self::Channel(receiver) => receiver.poll_recv(context).map(|data| data.map(|data| Ok(Frame::data(data)))),
+            Self::Channel(receiver) => receiver
+                .poll_recv(context)
+                .map(|data| data.map(|data| Ok(Frame::data(data)))),
         }
     }
 
@@ -121,7 +126,8 @@ impl Session {
             if ready(&mut self.state.lock().unwrap()) {
                 return true;
             }
-            let deadline = deadline.unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_secs(86_400));
+            let deadline = deadline
+                .unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_secs(86_400));
             let closed = async {
                 match stop {
                     Some(stop) => stop.closed().await,
@@ -142,7 +148,13 @@ impl Session {
         loop {
             let read = connection.read(&mut buffer).await;
             let n = *read.as_ref().unwrap_or(&0);
-            if n > 0 && !self.wait(None, None, |state| state.down.len() < DOWN_BUFFER || state.ended).await {
+            if n > 0
+                && !self
+                    .wait(None, None, |state| {
+                        state.down.len() < DOWN_BUFFER || state.ended
+                    })
+                    .await
+            {
                 return;
             }
             let mut state = self.state.lock().unwrap();
@@ -245,7 +257,11 @@ impl Tunnel {
     }
 
     pub async fn handle(self: &Arc<Self>, request: Request<Incoming>) -> Answer {
-        let Some(what) = request.uri().path().strip_prefix(TUNNEL_PATH).and_then(|rest| rest.strip_prefix('/'))
+        let Some(what) = request
+            .uri()
+            .path()
+            .strip_prefix(TUNNEL_PATH)
+            .and_then(|rest| rest.strip_prefix('/'))
         else {
             return answer(StatusCode::NOT_FOUND, "not the tunnel");
         };
@@ -448,8 +464,14 @@ impl Tunnel {
 }
 
 fn streaming_headers(headers: &mut http::HeaderMap) {
-    headers.insert(http::header::CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
-    headers.insert(http::header::CACHE_CONTROL, HeaderValue::from_static("no-store, no-transform"));
+    headers.insert(
+        http::header::CONTENT_TYPE,
+        HeaderValue::from_static("text/event-stream"),
+    );
+    headers.insert(
+        http::header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-transform"),
+    );
     headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
 }
 

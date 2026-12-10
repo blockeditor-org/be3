@@ -32,9 +32,14 @@ async fn a_tunnel_carries_a_stream_across_posts_and_gets_that_end() {
         up_life: Duration::from_millis(30),
         status_every: Duration::from_millis(10),
     };
-    let conn = dial(Outer::plain(&front_address), TUNNEL_PATH, Authorization::new(None), times)
-        .await
-        .unwrap();
+    let conn = dial(
+        Outer::plain(&front_address),
+        TUNNEL_PATH,
+        Authorization::new(None),
+        times,
+    )
+    .await
+    .unwrap();
     let (mut reading, mut writing) = tokio::io::split(conn);
     let mut want = vec![0u8; 24 << 20];
     getrandom::fill(&mut want).unwrap();

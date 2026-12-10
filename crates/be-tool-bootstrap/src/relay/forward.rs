@@ -35,7 +35,10 @@ pub struct Relay {
 pub fn grpc_error(code: u32, message: &str) -> Answer {
     let mut response = Response::new(RelayBody::empty());
     let headers = response.headers_mut();
-    headers.insert(http::header::CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
+    headers.insert(
+        http::header::CONTENT_TYPE,
+        HeaderValue::from_static("application/grpc"),
+    );
     headers.insert("grpc-status", HeaderValue::from(code));
     if let Ok(message) = HeaderValue::from_str(&encode_message(message)) {
         headers.insert("grpc-message", message);
@@ -48,9 +51,10 @@ pub fn write_unary(message: &[u8]) -> Answer {
     let mut trailers = HeaderMap::new();
     trailers.insert("grpc-status", HeaderValue::from_static("0"));
     let mut response = Response::new(RelayBody::with_trailers(frame(message), trailers));
-    response
-        .headers_mut()
-        .insert(http::header::CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
+    response.headers_mut().insert(
+        http::header::CONTENT_TYPE,
+        HeaderValue::from_static("application/grpc"),
+    );
     response
 }
 
@@ -107,7 +111,11 @@ pub async fn unary(
     match reader.trailers.as_ref().and_then(grpc_status) {
         Some(code) if code != 0 => Unary::Status {
             code,
-            message: reader.trailers.as_ref().map(grpc_message).unwrap_or_default(),
+            message: reader
+                .trailers
+                .as_ref()
+                .map(grpc_message)
+                .unwrap_or_default(),
         },
         _ => Unary::Answer(message),
     }
@@ -115,8 +123,17 @@ pub async fn unary(
 
 impl Relay {
     /// Makes, or answers, one of buck2's calls, and says how when the relay answered it itself.
-    pub async fn relay(&self, path: &str, headers: &HeaderMap, body: Bytes) -> (Answer, &'static str) {
-        if let Some((answer, how)) = self.results.handle(&self.upstream, path, headers, &body).await {
+    pub async fn relay(
+        &self,
+        path: &str,
+        headers: &HeaderMap,
+        body: Bytes,
+    ) -> (Answer, &'static str) {
+        if let Some((answer, how)) = self
+            .results
+            .handle(&self.upstream, path, headers, &body)
+            .await
+        {
             return (answer_unary(answer), how);
         }
         let send = |body: Bytes| unary(&self.upstream, path, headers, body, false);

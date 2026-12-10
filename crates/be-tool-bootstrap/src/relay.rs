@@ -54,17 +54,24 @@ pub fn log(line: &str) {
 
 /// A time as UTC, to the second: 2026-12-10T22:02:30Z.
 pub fn rfc3339(time: SystemTime) -> String {
-    let seconds = time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    let seconds = time
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
     let (days, rest) = (seconds / 86_400, seconds % 86_400);
     // Howard Hinnant's days-to-civil.
     let z = days as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z.rem_euclid(146_097);
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_index = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
@@ -178,7 +185,10 @@ impl Served {
     /// The headers of a call of the relay's own, such as a preload.
     fn own_headers(&self) -> HeaderMap {
         let mut headers = HeaderMap::new();
-        headers.insert(http::header::CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
+        headers.insert(
+            http::header::CONTENT_TYPE,
+            HeaderValue::from_static("application/grpc"),
+        );
         headers.insert(http::header::TE, HeaderValue::from_static("trailers"));
         if let Some(authorization) = self.authorization.get()
             && let Ok(value) = HeaderValue::from_str(&authorization)
@@ -198,7 +208,10 @@ impl Served {
         }
     }
 
-    async fn handle(self: Arc<Self>, request: Request<Incoming>) -> std::result::Result<Response<RelayBody>, Infallible> {
+    async fn handle(
+        self: Arc<Self>,
+        request: Request<Incoming>,
+    ) -> std::result::Result<Response<RelayBody>, Infallible> {
         let path = request.uri().path().to_owned();
         if path == CONTROL_PATH && request.method() == Method::GET {
             return Ok(Response::new(RelayBody::data(
@@ -289,14 +302,17 @@ async fn serve(options: Options) -> Result<ExitCode> {
         let _ = stream.set_nodelay(true);
         let served = Arc::clone(&served);
         tokio::spawn(async move {
-            let service = hyper::service::service_fn(move |request| Arc::clone(&served).handle(request));
+            let service =
+                hyper::service::service_fn(move |request| Arc::clone(&served).handle(request));
             let mut builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
             builder
                 .http2()
                 .max_concurrent_streams(4096)
                 .initial_stream_window_size(8 << 20)
                 .initial_connection_window_size(16 << 20);
-            let _ = builder.serve_connection(TokioIo::new(stream), service).await;
+            let _ = builder
+                .serve_connection(TokioIo::new(stream), service)
+                .await;
         });
     }
     // Asked to quit: the address is free once the listener goes, and what is under way has a moment to answer.
@@ -309,13 +325,15 @@ async fn serve(options: Options) -> Result<ExitCode> {
 /// does on Windows, which cannot replace a running executable), and its version.
 fn installed() -> Result<(PathBuf, u32)> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let metadata = std::fs::metadata(&executable).map_err(|error| format!("{}: {error}", executable.display()))?;
+    let metadata = std::fs::metadata(&executable)
+        .map_err(|error| format!("{}: {error}", executable.display()))?;
     let modified = metadata
         .modified()
         .ok()
         .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |since| since.as_nanos());
-    let version = cksum(format!("{}:{}:{modified}", executable.display(), metadata.len()).as_bytes());
+    let version =
+        cksum(format!("{}:{}:{modified}", executable.display(), metadata.len()).as_bytes());
     let suffix = if cfg!(windows) { ".exe" } else { "" };
     let relay = repository().join(format!("target/tools/re-relay-{version}/re-relay{suffix}"));
     if !relay.is_file() {
@@ -325,7 +343,8 @@ fn installed() -> Result<(PathBuf, u32)> {
         let partial = crate::partial_path(&relay);
         std::fs::copy(&executable, &partial)
             .map_err(|error| format!("could not write {}: {error}", partial.display()))?;
-        std::fs::rename(&partial, &relay).map_err(|error| format!("could not write {}: {error}", relay.display()))?;
+        std::fs::rename(&partial, &relay)
+            .map_err(|error| format!("could not write {}: {error}", relay.display()))?;
     }
     Ok((relay, version))
 }
@@ -361,7 +380,9 @@ pub fn ensure(upstream: &str, tunnel: bool, header: &str) -> Result<String> {
     let version = format!("{version}-{upstream}-{tunnel}");
     if let Some((status, body)) = control(&listen, "GET", CONTROL_PATH) {
         let Some(running) = body.strip_prefix("be3-re-relay ").filter(|_| status == 200) else {
-            return Err(format!("{listen} is taken by something other than the relay"));
+            return Err(format!(
+                "{listen} is taken by something other than the relay"
+            ));
         };
         if running == version {
             return Ok(listen);
@@ -369,7 +390,9 @@ pub fn ensure(upstream: &str, tunnel: bool, header: &str) -> Result<String> {
         control(&listen, "POST", &format!("{CONTROL_PATH}/quit"));
         // It lets go of the address as it quits.
         let asked = Instant::now();
-        while control(&listen, "GET", CONTROL_PATH).is_some() && asked.elapsed() < Duration::from_secs(5) {
+        while control(&listen, "GET", CONTROL_PATH).is_some()
+            && asked.elapsed() < Duration::from_secs(5)
+        {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -382,7 +405,14 @@ pub fn ensure(upstream: &str, tunnel: bool, header: &str) -> Result<String> {
         .map_err(|error| format!("could not open {}: {error}", log.display()))?;
     let mut command = Command::new(&relay);
     command
-        .args(["re-relay", "serve", "--listen", &listen, "--upstream", upstream])
+        .args([
+            "re-relay",
+            "serve",
+            "--listen",
+            &listen,
+            "--upstream",
+            upstream,
+        ])
         .args(["--version", &version, "--connections", "128", "--preload"])
         .args(tunnel.then_some("--tunnel"))
         .env(

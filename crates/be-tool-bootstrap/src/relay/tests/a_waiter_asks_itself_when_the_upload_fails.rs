@@ -22,5 +22,9 @@ async fn a_waiter_asks_itself_when_the_upload_fails() {
     }
     // The first caller's upload failed.
     cache.release(&keys(&["y/5"]));
-    assert_eq!(keys_of(&waiter.await.unwrap(), 2), ["y/5"], "the waiter must hear it is missing, to upload it");
+    assert_eq!(
+        keys_of(&waiter.await.unwrap(), 2),
+        ["y/5"],
+        "the waiter must hear it is missing, to upload it"
+    );
 }

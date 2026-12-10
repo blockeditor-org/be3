@@ -183,7 +183,8 @@ impl ActionResults {
         }
         let mut accept = headers.clone();
         accept.insert("grpc-accept-encoding", HeaderValue::from_static("gzip"));
-        let reply = super::forward::unary(upstream, RELAY_RESULT_PATH, &accept, body.clone(), true).await;
+        let reply =
+            super::forward::unary(upstream, RELAY_RESULT_PATH, &accept, body.clone(), true).await;
         match reply {
             Unary::Status { code, .. } if code == CODE_UNIMPLEMENTED => {
                 self.unsupported.store(true, Ordering::SeqCst);
@@ -191,9 +192,10 @@ impl ActionResults {
                 None
             }
             Unary::Answer(answer) => match self.keep(&[&answer]) {
-                Ok(results) if results.len() == 1 => {
-                    Some((Unary::Answer(results.into_iter().next().unwrap()), RELAY_CALL))
-                }
+                Ok(results) if results.len() == 1 => Some((
+                    Unary::Answer(results.into_iter().next().unwrap()),
+                    RELAY_CALL,
+                )),
                 other => Some((
                     Unary::Status {
                         code: CODE_INTERNAL,
@@ -245,7 +247,8 @@ impl ActionResults {
         }
         let mut request = rest;
         request.extend_from_slice(&missing);
-        let reply = super::forward::unary(upstream, BATCH_READ_PATH, headers, frame(&request), false).await;
+        let reply =
+            super::forward::unary(upstream, BATCH_READ_PATH, headers, frame(&request), false).await;
         let Unary::Answer(reply) = reply else {
             return Some((reply, IN_PART));
         };
@@ -288,7 +291,12 @@ impl ActionResults {
     /// Starts a preload in the background unless one started within `RESULTS_FOR`, or the server has no relay calls.
     /// A preload that failed is tried again after `RESULTS_FOR`, or as soon as the relay has an Authorization header if
     /// it had none: buck2 brings one with its first call.
-    pub fn maybe_preload(self: &Arc<Self>, upstream: &Arc<dyn Upstream>, headers: HeaderMap, authorized: bool) {
+    pub fn maybe_preload(
+        self: &Arc<Self>,
+        upstream: &Arc<dyn Upstream>,
+        headers: HeaderMap,
+        authorized: bool,
+    ) {
         if self.unsupported.load(Ordering::SeqCst) {
             return;
         }
@@ -296,7 +304,11 @@ impl ActionResults {
         let done = {
             let mut held = self.held.lock().unwrap();
             let again = held.unauthorized && authorized;
-            if !again && held.preloaded.is_some_and(|preloaded| now.duration_since(preloaded) < RESULTS_FOR) {
+            if !again
+                && held
+                    .preloaded
+                    .is_some_and(|preloaded| now.duration_since(preloaded) < RESULTS_FOR)
+            {
                 return;
             }
             held.preloaded = Some(now);
@@ -330,7 +342,11 @@ impl ActionResults {
     }
 
     /// Asks for the server's results, and keeps them as they come: how many, their size, and why it stopped early.
-    pub async fn preload(&self, upstream: &Arc<dyn Upstream>, mut headers: HeaderMap) -> (usize, usize, Option<String>) {
+    pub async fn preload(
+        &self,
+        upstream: &Arc<dyn Upstream>,
+        mut headers: HeaderMap,
+    ) -> (usize, usize, Option<String>) {
         headers.insert("grpc-accept-encoding", HeaderValue::from_static("gzip"));
         // PreloadRequest: max_bytes (1), the most this keeps.
         let mut request = Vec::new();
@@ -352,7 +368,10 @@ impl ActionResults {
         }
     }
 
-    async fn read_preload(&self, response: UpResponse) -> Result<(usize, usize, Option<String>), String> {
+    async fn read_preload(
+        &self,
+        response: UpResponse,
+    ) -> Result<(usize, usize, Option<String>), String> {
         if let Some(status) = grpc_status(&response.headers) {
             if status == CODE_UNIMPLEMENTED {
                 self.unsupported.store(true, Ordering::SeqCst);
@@ -392,7 +411,10 @@ impl ActionResults {
             return Ok((
                 count,
                 size,
-                Some(format!("the server answered {status}: {}", grpc_message(trailers))),
+                Some(format!(
+                    "the server answered {status}: {}",
+                    grpc_message(trailers)
+                )),
             ));
         }
         Ok((count, size, None))
