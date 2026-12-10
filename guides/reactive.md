@@ -166,6 +166,14 @@ woken when it pauses still runs, so the write that hides a subtree reaches it
 the subtree holds outside itself and must let go while hidden (a dock it joined);
 `Scope::pausable_effects()` pauses effects but not bindings, for `Loading`.
 
+A scope opened under another (`Scope::detached()`, `Scope::new()`, a component's)
+pauses with it, and what is created in it runs in the zone current then. So state
+several views share and build on the first read (a cache an editor keeps of its
+block's content) is made in a `SharedScope` its holder owns, never under the
+reader that asked first: built there, its effects would wait while that reader is
+paused, or its zone gone, and an async memo's next ask would never go out.
+`SharedScope::run` builds under no scope and in no zone.
+
 ## Loading
 
 Data that may not have arrived is a `Ready<T>` (`Result<T, Pending>`, with

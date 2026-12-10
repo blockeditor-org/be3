@@ -332,10 +332,6 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
   tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
   resize, and the test runs under the root (plans/host_as_platform_adapter.md step 14).
 
-## 64. The stack's state across the root
-
-Left from the native switch to the stack's instance (plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
-
 ## 65. The server requests the block client awaits
 
 Left from the requests the block client awaits (guides/test_host.md, Settled, from the
@@ -353,11 +349,6 @@ executor; be-block-client, be-host-stack):
   until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
 - `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
   awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
-
-## 66. Closing through the root
-
-Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
-stack's `editor-asks`):
 
 ## 67. Rounds
 
