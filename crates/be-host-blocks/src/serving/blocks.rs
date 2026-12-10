@@ -410,8 +410,8 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
     }
 
     /// Makes a block of a file the host stored for the editor, as `create_block` makes one, of
-    /// the type the host's types say takes it (`be_host_stack::create_of_stored_file`), once
-    /// they said: a file no type takes makes no block.
+    /// the type the host's types say takes it (`be_host_stack::import_stored`), once they said:
+    /// a file no type takes makes no block.
     fn create_block_of_file(
         &mut self,
         instance: EditorInstanceId,
@@ -420,7 +420,6 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         let CreatedOfFile {
             block,
             parent,
-            defined,
             name,
             stored,
         } = created;
@@ -432,21 +431,19 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         {
             return Err(OpError::Denied);
         }
-        let mut defined = be_host_stack::app_graph::entries_of(defined);
-        defined.remove(&be_block_content::LOCAL_ID.id);
-        let mut metadata = be_block_content::BlockMetadata {
-            defined,
-            ..be_block_content::BlockMetadata::default()
-        };
-        metadata.put(
-            &be_block_content::CREATED_BY,
-            self.serving.created_by().as_ref(),
+        let created_by = self.serving.created_by();
+        be_host_stack::import_stored(
+            block,
+            name,
+            &stored,
+            parent,
+            created_by.as_deref(),
+            |made| {
+                if let Err(why) = made {
+                    eprintln!("be-host: a dropped file made no block: {why}");
+                }
+            },
         );
-        be_host_stack::create_of_stored_file(block, name, &stored, parent, metadata, |made| {
-            if let Err(why) = made {
-                eprintln!("be-host: a dropped file made no block: {why}");
-            }
-        });
         if let Some(entry) = self.serving.blocks.get_mut(&instance) {
             entry.made.insert(block);
         }

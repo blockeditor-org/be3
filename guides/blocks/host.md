@@ -1047,9 +1047,14 @@ guides/type_modules.md, "Signed logs"), which verifies against the original
 block wherever the file is imported; an import keeps them as the new block's
 read-only history (guides/blocks/client.md, "Imports").
 
-`import-blocks(parent)` takes any file: non-`.block` files go to
-`be_host_stack::import_file`, which picks a type the way `be sync` does
-(guides/sync.md); a `.block` file is `be_host_stack::import`ed with fresh ids
+`import-blocks(parent)` takes any file, stored for the editor as a dropped one
+is. A non-`.block` file goes to `be_host_stack::import_stored`, as one an editor
+makes a block of (`blocks.create-block-of-file`, a file dropped on a canvas)
+does: the type that claims its name and first bytes, the way `be sync` picks
+one (guides/sync.md), makes its content (`Replicas::of_stored_file`), reusing
+the stored part where it keeps a file's bytes in the store (a blob's
+`FileForm::of_stored_file`) and of the whole file otherwise (`from_file`). A
+`.block` file is read back whole and `be_host_stack::import`ed with fresh ids
 swapped into content and references. The tree is in the mirror at once and
 uploads in a task beside the loop (`worker/uploads.rs`): `Peer::queue_import`
 mints keys and writes commits into the outbox (so an offline or interrupted

@@ -3613,22 +3613,32 @@ pub fn import(
     Ok(top)
 }
 
-/// Makes `block`, under `parent`, of the type that takes a file named `name` stored for an
-/// editor (`StoreDropped`; `stored` is its part as be-sdk-api's `StoredFile` names it), by its
-/// name and first bytes, its content made of the part, which the block reuses. `reply` hears
-/// the type, or why no block was made.
-pub fn create_of_stored_file(
+/// Makes `block`, under `parent`, of the type that takes a file named `name` the host stored
+/// for an editor (`StoreDropped`: one dropped on it or picked for it; `stored` is its part as
+/// be-sdk-api's `StoredFile` names it), named after the file. Its content reuses the part where
+/// its type keeps a file's bytes in the store, so a large file is never read whole here.
+/// `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type, or why
+/// none was made.
+pub fn import_stored(
     block: Uuid,
     name: String,
     stored: &[u8],
     parent: be_block_graph::BlockParent,
-    metadata: be_block_content::BlockMetadata,
+    created_by: Option<&str>,
     reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
 ) {
+    if account().is_none() {
+        return reply(Err("Sign in to import files.".to_owned()));
+    }
     let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
     else {
         return reply(Err("the stored file names no part".to_owned()));
     };
+    let mut metadata = be_block_content::BlockMetadata::named(&name);
+    metadata.put(
+        &be_block_content::CREATED_BY,
+        created_by.map(str::to_owned).as_ref(),
+    );
     send(Command::OfStoredFile {
         name,
         part,
@@ -3641,44 +3651,6 @@ pub fn create_of_stored_file(
             },
             || Err(replies::NO_STACK.to_owned()),
         ),
-    });
-}
-
-/// Makes a block of the type that claims a file, under `parent`; `created_by` is the app that
-/// asked (`CREATED_BY`).
-pub fn import_file(
-    name: String,
-    bytes: Vec<u8>,
-    parent: be_block_graph::BlockParent,
-    created_by: Option<&str>,
-    reply: impl FnOnce(Result<(Uuid, Uuid), String>) + Send + 'static,
-) {
-    if account().is_none() {
-        reply(Err("Sign in to import files.".to_owned()));
-        return;
-    }
-    let mut metadata = be_block_content::BlockMetadata::named(&name);
-    metadata.put(
-        &be_block_content::CREATED_BY,
-        created_by.map(str::to_owned).as_ref(),
-    );
-    send(Command::ContentOfFile {
-        name,
-        bytes,
-        reply: replies::expect(move |content: Result<(Uuid, Vec<u8>), String>| {
-            reply(content.map(|(content_type, content)| {
-                let block = Uuid::now_v7();
-                create(
-                    block,
-                    content_type,
-                    parent,
-                    metadata,
-                    Some(be_block_store::WrittenContent::whole(content)),
-                    false,
-                );
-                (block, content_type)
-            }));
-        }),
     });
 }
 

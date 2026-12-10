@@ -373,13 +373,11 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
             GraphCommand::CreateOfFile {
                 id,
                 parent,
-                defined,
                 name,
                 stored,
             } => blocks::create_block_of_file(
                 id.into_bytes(),
                 parent.encode(),
-                crate::graph::wire_entries(&defined),
                 name,
                 stored,
             )

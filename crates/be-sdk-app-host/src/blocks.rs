@@ -171,7 +171,6 @@ pub struct Created {
 pub struct CreatedOfFile {
     pub block: Uuid,
     pub parent: BlockLocation,
-    pub defined: MetadataEntries,
     pub name: String,
     /// The file's part, as be-sdk-api's `StoredFile.stored` names it.
     pub stored: Vec<u8>,
@@ -376,7 +375,6 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             reply,
             block,
             parent,
-            defined,
             name,
             stored,
         } => done(
@@ -386,7 +384,6 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                 CreatedOfFile {
                     block: Uuid::from_bytes(block),
                     parent,
-                    defined,
                     name,
                     stored,
                 },

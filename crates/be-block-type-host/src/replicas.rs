@@ -4969,47 +4969,26 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    pub async fn from_file(
-        &mut self,
-        ctx: Ctx<'_, H>,
-        name: &str,
-        bytes: Vec<u8>,
-    ) -> Result<(Uuid, Vec<u8>), String> {
-        let mut claimed = None;
-        for (module, claim) in self.modules.claim_requests(name, &bytes, false) {
-            if let Ok(Some(content_type)) = self
-                .ask(ctx, module, |connection| claim.call(connection))
-                .await
-            {
-                claimed = Some(content_type);
-                break;
-            }
-        }
-        let content_type = claimed.ok_or_else(|| format!("No block type takes {name}."))?;
-        let change = Change::FromFile(be_sdk_type_api::FileChange {
-            name: name.to_owned(),
-            bytes,
-        });
-        let content = self
-            .apply(ctx, content_type, None, 0, change)
-            .await?
-            .ok_or_else(|| format!("{name} has no block form."))?;
-        Ok((content_type, content))
-    }
-
-    /// The type that takes a file named `name` whose first bytes are `first`, the host stored
-    /// as `part`, and the block's first content made of it, the part left in the store: as
-    /// `from_file` claims, the types that take any file last. None takes it when the type that
-    /// claims it makes its blocks only of a file's bytes.
+    /// The type that takes a file named `name` the host stored as `part` (one dropped on or
+    /// picked for an editor), by its name and first bytes, the types that take any file last,
+    /// and the block's first content made of it: the part reused where the type keeps a file's
+    /// bytes in the store (`of-stored-file`), else made of the file's whole bytes
+    /// (`Change::FromFile`).
     pub async fn of_stored_file(
         &mut self,
         ctx: Ctx<'_, H>,
         name: &str,
-        first: &[u8],
         part: be_block_store::PartRef,
     ) -> Result<(Uuid, be_block_store::WrittenContent), String> {
+        let read = |length: u64| async move {
+            ctx.0
+                .read_part(part, 0, length)
+                .await
+                .map_err(|error| error.to_string())
+        };
+        let first = read(part.length().min(crate::modules::CLAIMED_BYTES as u64)).await?;
         let mut claimed = None;
-        for (module, claim) in self.modules.claim_requests(name, first, false) {
+        for (module, claim) in self.modules.claim_requests(name, &first, false) {
             if let Ok(Some(content_type)) = self
                 .ask(ctx, module, |connection| claim.call(connection))
                 .await
@@ -5020,21 +4999,31 @@ impl<H: Host> Replicas<H> {
         }
         let (module, content_type) =
             claimed.ok_or_else(|| format!("No block type takes {name}."))?;
-        let name = name.to_owned();
-        match self
+        let stored = match self
             .ask(ctx, module, |connection| {
-                replicas::of_stored_file(connection, content_type, name.clone(), part)
+                replicas::of_stored_file(connection, content_type, name.to_owned(), part)
             })
             .await
         {
-            Ok(Ok(Some(content))) => Ok((content_type, content)),
-            Ok(Ok(None)) => Err(format!("{name} has no block form made of a stored file.")),
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(error),
+            Ok(Ok(stored)) => stored,
+            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => return Err(error),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => {
-                Err(format!("no type module has the block type {content_type}"))
+                return Err(format!("no type module has the block type {content_type}"));
             }
-            Err(error) => Err(format!("the type module answered: {error}")),
+            Err(error) => return Err(format!("the type module answered: {error}")),
+        };
+        if let Some(content) = stored {
+            return Ok((content_type, content));
         }
+        let change = Change::FromFile(be_sdk_type_api::FileChange {
+            name: name.to_owned(),
+            bytes: read(part.length()).await?,
+        });
+        let content = self
+            .apply(ctx, content_type, None, 0, change)
+            .await?
+            .ok_or_else(|| format!("{name} has no block form."))?;
+        Ok((content_type, be_block_store::WrittenContent::whole(content)))
     }
 
     pub async fn apply(

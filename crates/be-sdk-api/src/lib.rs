@@ -4139,15 +4139,14 @@ pub mod blocks {
             content: Option<be_block_store::WrittenContent>,
             owner_only: bool,
         );
-        /// Makes a block of the type that takes a file named `name` the host stored
-        /// for the editor as `stored` (be-sdk-api's `StoredFile.stored`, a file
-        /// dropped on it), as `create-block` does: the host's types say which takes
-        /// it, by its name and first bytes, and the block reuses the part. One no
-        /// type takes is made as the type that takes any file.
+        /// Makes a block, named after it, of a file named `name` the host stored for
+        /// the editor as `stored` (be-sdk-api's `StoredFile.stored`, a file dropped on
+        /// it), as `create-block` does: the host's types say which takes it, by its
+        /// name and first bytes, and the block reuses the part where its type keeps a
+        /// file's bytes in the store.
         async fn create_block_of_file(
             block: BlockId,
             parent: BlockLocation,
-            defined: MetadataEntries,
             name: String,
             stored: Vec<u8>,
         );

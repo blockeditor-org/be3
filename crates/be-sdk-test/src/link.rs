@@ -94,8 +94,9 @@ impl BlockStore for Linked<'_> {
         Ok(true)
     }
 
-    /// No type module runs here to say which type takes the file: the block is made with no
-    /// type and no content, which a test reads as made of the file (`Store::created`).
+    /// No type module runs here to say which type takes the file: the block is made named after
+    /// it, with no type and no content, which a test reads as made of the file
+    /// (`Store::created`).
     fn create_block_of_file(
         &mut self,
         _: EditorInstanceId,
@@ -106,7 +107,11 @@ impl BlockStore for Linked<'_> {
             created.block.into_bytes(),
             Uuid::nil().into_bytes(),
             created.parent,
-            created.defined,
+            be_sdk_beui::be_block_content::BlockMetadata::named(&created.name)
+                .defined
+                .iter()
+                .map(|(key, value)| (key.into_bytes(), value.clone()))
+                .collect(),
             None,
             false,
             author,

@@ -288,7 +288,6 @@ pub enum GraphCommand {
     CreateOfFile {
         id: Uuid,
         parent: BlockParent,
-        defined: Entries,
         name: String,
         /// The file's part, as the app protocol names it (be-sdk-api's `StoredFile.stored`).
         stored: Vec<u8>,
@@ -573,7 +572,6 @@ impl BlockGraph {
         self.graph.push(GraphCommand::CreateOfFile {
             id,
             parent,
-            defined: BlockMetadata::named(&file.name).defined,
             name: file.name.clone(),
             stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
                 &file.stored,

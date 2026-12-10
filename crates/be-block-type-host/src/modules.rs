@@ -298,7 +298,7 @@ pub struct Modules {
 pub(crate) const FAILURES_BEFORE_STOPPING: usize = 9;
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 
-pub const CLAIMED_BYTES: usize = 64 * 1024;
+pub(crate) const CLAIMED_BYTES: usize = 64 * 1024;
 
 fn unknown(content_type: Uuid) -> String {
     format!("no type module has the block type {content_type}")
