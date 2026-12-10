@@ -6,15 +6,14 @@
 # binaries built from the checkout are not these (guides/bootstrap.md). Every
 # other tool, buck2 and cargo among them, is pinned in
 # third-party/dependencies.json (guides/dependencies.md).
-bootstrap_sha256_x86_64_unknown_linux_gnu='4fd7575e2e1787f3298a2c8ee13b68e374ff1d0d712f525fddeb6305e647235e'
-bootstrap_sha256_aarch64_unknown_linux_gnu='0218eeca537f24cc99016faeec336d21a4647cacc060e1c23321e67d4e1abc04'
-bootstrap_sha256_x86_64_apple_darwin='1dafee3101d7f790fc598410c1f9754f8f06759cfa76a105b2a63b3703e89e5a'
-bootstrap_sha256_aarch64_apple_darwin='da76e825f31010dd6f3e7d243e059d6facd633718ce7e81bbb5c74c7de650892'
-bootstrap_sha256_x86_64_pc_windows_msvc='8f41a10692a7e83dfa24375bda28002423c8486a10476473f53a0643cb18ad92'
-bootstrap_sha256_aarch64_pc_windows_msvc='d764a6a738fb4ce4e5b22716de9c8d9268100f375d3bad2aa1371b8277d371b8'
+bootstrap_sha256_x86_64_unknown_linux_gnu='b92f289a62274ea1cec6b5f55231e6931e0f9d1bac744deaa423aa0288d1492c'
+bootstrap_sha256_aarch64_unknown_linux_gnu='4a74e949289119d0b83030a3e5d120b61a78d8278db1611435d59fbce86df34b'
+bootstrap_sha256_x86_64_apple_darwin='b7e3a1532784588a1b21a4bdd9eaa7a7b666fac178a7b8c34f90caee1a7fa684'
+bootstrap_sha256_aarch64_apple_darwin='4bc30392c8d089c1b4dd075f30d87052ece83dc32ad9b44b53ef475a3f8d0372'
+bootstrap_sha256_x86_64_pc_windows_msvc='1a1b641931d913f02a5935b5d14d15d3260d63d0af131549c7b28c9fa4b55093'
+bootstrap_sha256_aarch64_pc_windows_msvc='2654cd645ac4d887d81fc552e34d3336deab0bff7c1a4829ce57f273d791c7c9'
 
 # bootstrap_from='cargo', added by hand to a change that needs the checkout's
 # own bootstrap, has every script build crates/be-tool-bootstrap with cargo and
 # run that, as BE3_BOOTSTRAP=cargo does (guides/bootstrap.md). CI removes the
 # line in the commit that pins the release built from that change.
-bootstrap_from='cargo'
