@@ -235,7 +235,7 @@ Each step lands on its own.
 
 6. **The switch on the web.** be-root reaches the instance on the page as natively (the page
    offers `host.stack-start`, `src/root/page.rs`), and be-host's page under the root runs no stack
-   of its own (`be-worker.js`'s stack serves only `?root=none`). On the web a page opens only
+   of its own. On the web a page opens only
    within a press, so the root drops the stack's sign-in pages there and the person presses Open
    browser. The page's pushes (`src/web_push.rs`) go through the root's `push-asks`,
    `answer-push` and `sync-push` (`src/root/push.rs`, through `RootShell`'s push relay, as
@@ -358,10 +358,10 @@ Each step lands on its own.
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
    31b. **The block stack leaves be-host.** Delete be-host-stack's
-   native thread, tokio runtime, rustls, tungstenite and ureq path, its browser path (`web.rs`,
-   `be-worker.js`, `be_worker_run`, `host_files.rs`'s keeper, which the stack's own files
-   replace), be-host-runtime's `Forwarded` and block serving with be-host's own apps, and
-   `HostCore`'s core part. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
+   native thread, tokio runtime, rustls, tungstenite and ureq path; the rest of the web host's
+   worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper, which the
+   stack's own files replace); be-host-runtime's `Forwarded` and block serving with be-host's own
+   apps; and `HostCore`'s core part. The stack's browser path is gone already. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
    native transport.
 
    31c. **The decisions and guides.** Depends on steps 31a and 31b. Rewrite

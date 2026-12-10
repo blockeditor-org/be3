@@ -96,9 +96,6 @@ pub(super) async fn next_step() {
     .await;
 }
 
-/// Nothing runs first natively: the host keeps its files itself.
-pub(super) fn first() {}
-
 pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
     crate::wait_for_answer(&sealed, FLUSH_TIMEOUT)
 }

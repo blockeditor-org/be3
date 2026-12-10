@@ -3,7 +3,7 @@
 //! The host reads it from the copy it holds (`HostStateStore`), and each change goes to the copy
 //! at once and to where it is kept. A native host keeps it itself, in this process. On the web
 //! the page makes no file call (decisions/the_web_page_never_waits.md): the host's worker
-//! (`web/be-worker.js`, which runs the block stacks too) opens it, hands the page what it holds
+//! (`web/be-worker.js`, `host_worker`) opens it, hands the page what it holds
 //! once (`open`), and keeps each change the page sends after
 //! (decisions/web_host_state_in_a_worker.md).
 
@@ -42,7 +42,7 @@ mod web {
             data_dir,
             report: report.across(),
         };
-        let mut port = be_host_stack::start_in_worker(
+        let mut port = crate::host_worker::start(
             ENTRY,
             postcard::to_stdvec(&start).expect("what the host's worker starts from encodes"),
         );
@@ -109,13 +109,6 @@ mod web {
                 });
             }
         }
-
-        /// Keeps every change sent so far.
-        fn run_sent(&mut self) {
-            while let Ok(write) = self.taken.try_recv() {
-                self.run(decode(&write));
-            }
-        }
     }
 
     /// A change the page encoded from a `Write`: bytes that do not decode are a bug.
@@ -124,10 +117,8 @@ mod web {
     }
 
     /// In the host's worker, started as `ENTRY` from the bytes `open` sent: opens the state,
-    /// answers what it holds on `port`, then keeps each change the page posts when the worker
-    /// next yields or starts a stack's pass (`be_host_stack::run_first`), whichever comes first:
-    /// a change waits at most for the synchronous stretch it arrived in.
-    pub(crate) async fn keep(mut port: be_host_stack::Port, bytes: Vec<u8>) {
+    /// answers what it holds on `port`, then keeps each change the page posts as it arrives.
+    pub(crate) async fn keep(mut port: crate::host_worker::Port, bytes: Vec<u8>) {
         // The page encoded them from a `Start`: bytes that do not decode are a bug.
         let Start { data_dir, report } =
             postcard::from_bytes(&bytes).expect("what the host's worker starts from decodes");
@@ -168,17 +159,9 @@ mod web {
                 return;
             }
         };
-        let kept = Rc::new(RefCell::new(kept));
-        be_host_stack::run_first({
-            let kept = Rc::clone(&kept);
-            move || kept.borrow_mut().run_sent()
-        });
-        loop {
-            let write = std::future::poll_fn(|context| kept.borrow_mut().taken.poll_recv(context));
-            match write.await {
-                Some(write) => kept.borrow_mut().run(decode(&write)),
-                None => return,
-            }
+        let mut kept = kept;
+        while let Some(write) = kept.taken.recv().await {
+            kept.run(decode(&write));
         }
     }
 }

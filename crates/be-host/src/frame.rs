@@ -40,9 +40,12 @@ pub(crate) fn begin(context: &beui::native::Context) {
     for (deliver, save) in saved {
         deliver(save);
     }
-    be_host_stack::hold_clock(context.clock_stopped().then(|| context.now()));
-    be_host_stack::pin_wall_clock(
-        beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
+    // Commit times in this process follow a test's pinned wall clock: a server a test runs in
+    // process stamps and keeps history by it (`be_block_commit::pin_now`).
+    be_block_commit::pin_now(
+        beui::reactive::wall_clock_is_pinned()
+            .then(beui::reactive::wall_clock)
+            .map(|at| i64::try_from(at.as_millis()).unwrap_or(i64::MAX)),
     );
     let mut frame = Frame {
         now: Some(context.now()),
@@ -64,13 +67,7 @@ pub(crate) fn begin(context: &beui::native::Context) {
     frame.screen_scale = context.simulation().screen_scale();
     frame.pixels_per_point = context.pixels_per_point() * frame.screen_scale;
     frame.opens_windows = context.windows().opens_windows();
-    // What the block stack's worker handed over since the last frame, then the frame's clock
-    // and the letters waiting for it.
-    #[cfg(not(target_arch = "wasm32"))]
-    if frame.clock_stopped {
-        be_host_stack::finish_commands(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
-    }
-    be_host_stack::take_updates_in_frame();
+    // The frame's clock, and the letters waiting for it.
     host::start(frame);
 }
 

@@ -15,11 +15,9 @@ at the bundle root in the browser; native and Android share one loader
 
 ## Backends
 
-Every platform runs the same host: `be-host-runtime/src/runtime.rs` owns the
-runtimes, their instances, input, errors and restarts, and a platform only
-implements a `Backend`: `wasm.rs` (V8, everywhere but the browser) or
-`web.rs` (a worker). Both are a `be_wasm_guest_host::Channel` under a
-`Worker`, which queues frames, steps the guest when it is ready and finds a
+`be-host-runtime/src/runtime.rs` owns the runtimes `be` runs natively, their
+instances, input, errors and restarts, over a `Backend` (`wasm.rs`, V8): a
+`be_wasm_guest_host::Channel` under a `Worker`, which queues frames, steps the guest when it is ready and finds a
 hung step. Neither side polls: everything an app says wakes the host, in
 order, and the reverse.
 

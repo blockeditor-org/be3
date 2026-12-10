@@ -166,9 +166,6 @@ fn run(
         })?
         .join()
         .map_err(|_| "the session panicked")??;
-    // A process ends with its stack's worker, which keeps what it held as it stops; a session
-    // ends once it has, so the next one, here or in another process, finds it kept.
-    be_host_stack::stop_and_wait();
     Ok(())
 }
 
@@ -177,8 +174,8 @@ const SESSION_STACK: usize = 8 << 20;
 
 /// Lets go of what the session before left in the process's own state, which a process of its
 /// own starts without: its notices, whether it ran as a desktop, the blocks it cut. The rest of
-/// that state is set again as a host starts (the block stack's, `be_host_stack::start`), keyed
-/// by thread (a session runs on a thread of its own), or the same for every session.
+/// that state is set again as a host starts, keyed by thread (a session runs on a thread of its
+/// own), or the same for every session.
 fn forget_last_session() {
     be_host_base::notices::clear();
     be_host_blocks::published::run_as_desktop(false);
