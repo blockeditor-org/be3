@@ -384,7 +384,10 @@ impl Server {
     /// `MAX_PICTURE_SIDE` pixels along a side.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-        let Some((device, queue)) = self.display.as_ref().and_then(be_wasm_host::Display::device)
+        let Some((device, queue)) = self
+            .display
+            .as_ref()
+            .and_then(be_wasm_host::Display::device)
         else {
             return false;
         };

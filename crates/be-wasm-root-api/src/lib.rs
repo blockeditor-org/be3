@@ -1131,7 +1131,8 @@ pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Window
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow, ProgramWindows,
-    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
+    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow,
+    ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer,
+    ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

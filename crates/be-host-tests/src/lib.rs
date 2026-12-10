@@ -116,7 +116,9 @@ impl Host {
 
     fn press_memory(&mut self, pressed: bool) -> Result<(), String> {
         match self {
-            Self::Process(_) => Err("a host in a process of its own reads its system's memory".to_owned()),
+            Self::Process(_) => {
+                Err("a host in a process of its own reads its system's memory".to_owned())
+            }
             Self::InProcess(host) => host.press_memory(pressed),
         }
     }

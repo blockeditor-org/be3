@@ -41,7 +41,11 @@ impl Display {
     }
 
     fn settle(&self, device: Result<(wgpu::Device, wgpu::Queue), String>) {
-        let mut held = self.0.device.lock().unwrap_or_else(|held| held.into_inner());
+        let mut held = self
+            .0
+            .device
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
         if held.is_none() {
             *held = Some(device);
             self.0.connected.notify_all();
@@ -50,13 +54,22 @@ impl Display {
 
     /// Its device, if it was connected yet.
     pub fn device(&self) -> Option<(wgpu::Device, wgpu::Queue)> {
-        let held = self.0.device.lock().unwrap_or_else(|held| held.into_inner());
-        held.as_ref().and_then(|device| device.as_ref().ok().cloned())
+        let held = self
+            .0
+            .device
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        held.as_ref()
+            .and_then(|device| device.as_ref().ok().cloned())
     }
 
     /// Its device, waiting until it is connected, or why it has none.
     pub(crate) fn wait(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
-        let held = self.0.device.lock().unwrap_or_else(|held| held.into_inner());
+        let held = self
+            .0
+            .device
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
         let held = self
             .0
             .connected

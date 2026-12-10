@@ -3,7 +3,12 @@ use super::*;
 /// The type a viewer app and a drawing app both edit.
 const SKETCH: &str = "736b6574-6368-2d62-6c6f-636b2d000001";
 
-fn app(id: &str, editor: &str, exporters: &str, types: &str) -> std::sync::Arc<be_sdk_manifest::AppManifest> {
+fn app(
+    id: &str,
+    editor: &str,
+    exporters: &str,
+    types: &str,
+) -> std::sync::Arc<be_sdk_manifest::AppManifest> {
     std::sync::Arc::new(
         be_sdk_manifest::manifest_from_json(&format!(
             r#"{{"id":"{id}","name":"{id}","version":"0.1.0","editors":{{"sketch":{{"id":"{editor}","edits":"{SKETCH}","display_name":"Sketch","icon":"\ue0ef"{exporters}}}}},"block_types":{{{types}}},"entry_point":"{id}.wasm"}}"#
