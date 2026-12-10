@@ -114,6 +114,13 @@ impl Host {
         }
     }
 
+    fn press_memory(&mut self, pressed: bool) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own reads its system's memory".to_owned()),
+            Self::InProcess(host) => host.press_memory(pressed),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -266,6 +273,21 @@ impl HostTest {
         }
         self.wait(FILES);
         self.run(&["clock", "stop"]);
+    }
+
+    /// Has the host take its system to be short of memory, or not, whatever it is, as be-host's
+    /// memory sampler would say: a host run in process only, since one in a process of its own
+    /// reads its system's.
+    pub fn press_memory(&mut self, pressed: bool) {
+        self.steps.push(format!("# memory pressed: {pressed}"));
+        let pressed = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .press_memory(pressed);
+        if let Err(error) = pressed {
+            self.fail(&format!("the host's memory could not be pressed: {error}"));
+        }
     }
 
     /// Takes this device's network to the server away: its connections drop and it cannot

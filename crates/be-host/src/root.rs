@@ -1002,6 +1002,7 @@ impl RootShell {
         show_notices(root, &mut self.notices);
         show_program_editors(root, &mut self.program_editors);
         show_statistics(root, &mut self.memory);
+        show_memory_pressure(root);
         for (id, item) in self.pasted.take() {
             root.answer_paste(id, item.as_ref().map(be_sdk_api::ops::encode));
         }

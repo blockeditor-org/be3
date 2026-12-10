@@ -31,7 +31,7 @@ pub use be_wasm_password::Password;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::AudioStatuses,
     host::HostStatistics, host::LockState, host::PlayerStatus, host::PowerAction,
-    host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
+    host::MemoryPressure, host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -192,6 +192,11 @@ struct Core<G> {
     program_editors: ProgramEditors,
     /// The root's `host.program-editors` calls waiting for them to change from those it saw.
     program_editors_watchers: Vec<Reply<ProgramEditors, be_wasm_ops::wire::Schema>>,
+    /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
+    /// generation counts each change.
+    memory_pressure: MemoryPressure,
+    /// The root's `host.memory-pressure` calls waiting for it to change from what it saw.
+    memory_pressure_watchers: Vec<Reply<MemoryPressure, be_wasm_ops::wire::Schema>>,
     /// What the root asked of its players (`host.play-audio`, `host.close-audio`), in order,
     /// until the host takes it.
     audio_asks: Vec<AudioAsk>,
@@ -467,6 +472,11 @@ impl<G: Inline> Core<G> {
                 editors: Vec::new(),
             },
             program_editors_watchers: Vec::new(),
+            memory_pressure: MemoryPressure {
+                generation: 1,
+                pressed: false,
+            },
+            memory_pressure_watchers: Vec::new(),
             audio_asks: Vec::new(),
             audio: AudioStatuses {
                 generation: 1,
@@ -694,6 +704,25 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.program_editors);
+        }
+        answered
+    }
+
+    /// Tells the root whether the host's system is short of memory (`host.memory-pressure`).
+    /// Answers whether a root's call waited for it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn set_memory_pressure(&mut self, pressed: bool) -> bool {
+        if pressed == self.memory_pressure.pressed {
+            return false;
+        }
+        self.memory_pressure = MemoryPressure {
+            generation: self.memory_pressure.generation + 1,
+            pressed,
+        };
+        let watching = std::mem::take(&mut self.memory_pressure_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &self.memory_pressure);
         }
         answered
     }
@@ -1597,6 +1626,12 @@ impl<G: Inline> Core<G> {
                 match seen == self.program_editors.generation {
                     true => self.program_editors_watchers.push(reply),
                     false => reply.send(&mut self.connection, &self.program_editors),
+                }
+            }
+            host::embed::Call::MemoryPressure { seen, reply } => {
+                match seen == self.memory_pressure.generation {
+                    true => self.memory_pressure_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.memory_pressure),
                 }
             }
             host::embed::Call::Notices { seen, reply } => match seen == self.notices.generation {

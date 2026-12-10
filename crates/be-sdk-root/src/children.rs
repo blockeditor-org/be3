@@ -779,6 +779,15 @@ struct PooledApp {
 thread_local! {
     /// The root's pool: one root runs per guest.
     static POOL: RefCell<Pool> = RefCell::default();
+    /// Whether its host's system is short of memory (`set_memory_pressure`).
+    static PRESSED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Tells the pool whether its host's system is short of memory (`host.memory-pressure`): while
+/// it is, `stop_idle_apps` stops an app with no editor open at once, not once idle for
+/// `IDLE_TIMEOUT`. Its host judges it, so the root keeps no threshold of its own.
+pub fn set_memory_pressure(pressed: bool) {
+    PRESSED.set(pressed);
 }
 
 /// The app running the staged app `app`, spawned with `module` if none does, holding one more
@@ -840,7 +849,8 @@ fn embed_app(app: &Embedded, embedding: &mut Embedding) {
     });
 }
 
-/// Lets go of the apps that held no editor for `IDLE_TIMEOUT`, or that stopped holding none,
+/// Lets go of the apps that held no editor for `IDLE_TIMEOUT`, or at once while the host's
+/// system is short of memory (`set_memory_pressure`), or that stopped holding none,
 /// which stop once nothing else holds them. Answers when on the frame clock the next idle one
 /// is due to go.
 fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
@@ -859,7 +869,11 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
             if pooled.idle_since.is_none() {
                 pooled.app.set_idle(true);
             }
-            let goes = *pooled.idle_since.get_or_insert(now) + IDLE_TIMEOUT;
+            let idle_since = *pooled.idle_since.get_or_insert(now);
+            let goes = match PRESSED.get() {
+                true => now,
+                false => idle_since + IDLE_TIMEOUT,
+            };
             let keep = goes > now && pooled.app.failure().is_none();
             match keep {
                 true => due = Some(due.map_or(goes, |due| due.min(goes))),

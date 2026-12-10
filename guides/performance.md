@@ -219,7 +219,11 @@ can overlap running at once (decisions/host_startup_overlaps_app_loading.md):
   stack before the root reaches it waits until it does (`Embedded::forward`).
 - An app with no editors open idles in the root's pool, wanting no frames, and stops after
   `IDLE_TIMEOUT` (30 s, `be_sdk_root::stop_idle_apps`); an editor of it opened meanwhile finds it
-  running. Apps it idles count as in use until they stop.
+  running. Apps it idles count as in use until they stop. While the system is short of memory
+  they stop at once: be-host's memory sampler (crates/be-host/src/memory.rs) reads
+  `/proc/meminfo` every 10 s, watched or not, and calls it short below a tenth available; the
+  root hears it as `host.memory-pressure`. Only Linux reads it yet. Host tests take it to be
+  never short unless they press it (`HostTest::press_memory`).
 - The content of an editor's references (up to four) is prefetched once its block's node is
   known. The be worker joins queued `Open`s concurrently, but awaits listings between commands,
   so a query making several listing requests holds up everything behind it: a block's

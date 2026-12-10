@@ -762,7 +762,19 @@ impl Root {
         }
         be_wasm_ops::guest::spawn(self.clone().run_stack());
         if !background {
+            be_wasm_ops::guest::spawn(self.clone().hear_memory_pressure());
             be_wasm_ops::guest::spawn(self.warm_apps());
+        }
+    }
+
+    /// Hears whether its host's system is short of memory (`host.memory-pressure`), for its
+    /// life: while it is, the apps it idles stop at the next frame, which it asks for.
+    async fn hear_memory_pressure(self) {
+        let mut seen = 0;
+        while let Ok(pressure) = host::memory_pressure(seen).await {
+            seen = pressure.generation;
+            be_sdk_root::set_memory_pressure(pressure.pressed);
+            self.waker.wake();
         }
     }
 
