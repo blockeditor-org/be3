@@ -1082,9 +1082,8 @@ impl Child {
     /// takes over is drawn.
     fn shows_frame(&self) -> bool {
         self.placed
-            && self.up
             && self.hosted().is_some_and(|(app, editor)| {
-                app.layer(main_screen(editor), pos2(0.0, 0.0)).is_some()
+                app.started() && app.layer(main_screen(editor), pos2(0.0, 0.0)).is_some()
             })
     }
 
@@ -1296,9 +1295,11 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[[u8; 16]]) -> Recon
             Some(shown) => {
                 child.editor = shown.editor;
                 child.took = shown.took;
-                // Its editor's app runs still: the screens asked of its placer before the next
-                // `tell_all` withdraw the chrome of the frame it takes (`shows_frame`).
+                // Its editor's app runs still, shown in the same layer: until the next
+                // `tell_all` finds them again, it keeps the keyboard it may take and the layer
+                // presses and asks find it in.
                 child.up = shown.up;
+                child.layer = shown.layer;
                 let relabelled = (matches!(&*child.editor.showing.borrow(), Showing::Label)
                     || thumbnails::pictured(&child.editor))
                     && !child.previewed();
