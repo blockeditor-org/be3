@@ -961,7 +961,11 @@ impl Root {
         // The editors' edits the root holds reach the stack's instance before it counts what is
         // unsaved: its calls go out in the order they are made.
         let embedding = self.embedding.borrow();
-        for app in embedding.apps().iter().chain(&be_sdk_root::headless::apps()) {
+        for app in embedding
+            .apps()
+            .iter()
+            .chain(&be_sdk_root::headless::apps())
+        {
             app.forward_held();
         }
         drop(embedding);

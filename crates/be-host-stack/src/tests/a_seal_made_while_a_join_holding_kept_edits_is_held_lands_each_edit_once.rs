@@ -84,7 +84,9 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     });
     assert_eq!(head, Some(seal), "the timer seals nothing more");
     assert!(
-        waiting.iter().all(|commit| *commit == seal || sealed.contains(commit)),
+        waiting
+            .iter()
+            .all(|commit| *commit == seal || sealed.contains(commit)),
         "the timer seals nothing more: {waiting:?} waits beside {sealed:?}"
     );
     // The flush sends the seal if it still waits, so the server's head moves past the journal
