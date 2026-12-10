@@ -53,8 +53,9 @@ pub fn accepting(
     })
 }
 
-/// The app and editor that run the Export dialog of a block of `block_type` with its
-/// `exporter`: the type's editor, when it declares it.
+/// The app and editor that export a block of `block_type` with its `exporter`, which run its
+/// Export dialog and make its artifacts (`artifacts::artifact_editor`): the first editor of the
+/// type, among the apps staged, that declares it.
 pub fn exporting(
     manifests: &[Arc<AppManifest>],
     block_type: Uuid,
