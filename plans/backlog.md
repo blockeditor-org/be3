@@ -367,8 +367,6 @@ executor; be-block-client, be-host-stack):
 
 Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
 stack's `editor-asks`):
-- beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
-  borrowed as it fires. Done when: it prevents the unload then.
 
 ## 67. Rounds
 
