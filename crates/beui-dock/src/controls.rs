@@ -328,6 +328,25 @@ enum BarBacking {
         request: Callback<DockRequest>,
         last: Signal<Option<Carry>>,
     },
+    /// A local bar its dock lends a host (`DockHost`'s `bars`): hosted while the host holds
+    /// it, local otherwise, one panel either way.
+    Joined {
+        local: Stored<Rc<dyn DockBarDriver>>,
+        hosted: Memo<Option<DockHosted>>,
+        request: Callback<DockRequest>,
+        last: Signal<Option<Carry>>,
+    },
+}
+
+/// How a bar is backed now (`DockBarControl::backing`).
+#[derive(Clone, Copy)]
+enum Backed {
+    Local(Stored<Rc<dyn DockBarDriver>>),
+    Hosted {
+        hosted: Memo<Option<DockHosted>>,
+        request: Callback<DockRequest>,
+        last: Signal<Option<Carry>>,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -370,10 +389,62 @@ impl DockBarControl {
         }
     }
 
-    fn driver(&self) -> Option<Rc<dyn DockBarDriver>> {
+    /// A local bar its dock lends a host through `request`, whose answers are `hosted`: its
+    /// panel, built once, shows in the dock or the host, and goes to whichever holds it now.
+    /// Its `menu` is the local one, whose choices its dock forwards while the host holds it.
+    pub fn joined(
+        bar: TabId,
+        driver: Rc<dyn DockBarDriver>,
+        menu: Memo<Vec<MenuNode>>,
+        hosted: Memo<Option<DockHosted>>,
+        request: Callback<DockRequest>,
+    ) -> Self {
+        Self {
+            bar,
+            backing: BarBacking::Joined {
+                local: store(driver),
+                hosted,
+                request,
+                last: create_signal(None),
+            },
+            menu,
+            surface: NodeRef::new(),
+        }
+    }
+
+    /// How it is backed now: a joined bar is hosted while its host holds it.
+    fn backing(&self) -> Backed {
         match self.backing {
-            BarBacking::Local(driver) => driver.try_value().map(|driver| Rc::clone(&*driver)),
-            BarBacking::Hosted { .. } => None,
+            BarBacking::Local(driver) => Backed::Local(driver),
+            BarBacking::Hosted {
+                hosted,
+                request,
+                last,
+            } => Backed::Hosted {
+                hosted,
+                request,
+                last,
+            },
+            BarBacking::Joined {
+                local,
+                hosted,
+                request,
+                last,
+            } => match hosted.with(Option::is_some) {
+                true => Backed::Hosted {
+                    hosted,
+                    request,
+                    last,
+                },
+                false => Backed::Local(local),
+            },
+        }
+    }
+
+    fn driver(&self) -> Option<Rc<dyn DockBarDriver>> {
+        match self.backing() {
+            Backed::Local(driver) => driver.try_value().map(|driver| Rc::clone(&*driver)),
+            Backed::Hosted { .. } => None,
         }
     }
 
@@ -386,14 +457,14 @@ impl DockBarControl {
     }
 
     pub fn is_hosted(&self) -> bool {
-        matches!(self.backing, BarBacking::Hosted { .. })
+        matches!(self.backing(), Backed::Hosted { .. })
     }
 
     pub fn placement(&self) -> DockBarPlacement {
         let bar = self.bar;
-        let placement = match self.backing {
-            BarBacking::Local(_) => self.driver().and_then(|driver| driver.placement(bar)),
-            BarBacking::Hosted { hosted, .. } => {
+        let placement = match self.backing() {
+            Backed::Local(_) => self.driver().and_then(|driver| driver.placement(bar)),
+            Backed::Hosted { hosted, .. } => {
                 hosted.with(|hosted| hosted.as_ref()?.state.bar_placement(bar))
             }
         };
@@ -406,9 +477,9 @@ impl DockBarControl {
 
     pub fn is_hidden(&self) -> bool {
         let bar = self.bar;
-        match self.backing {
-            BarBacking::Local(_) => self.driver().is_some_and(|driver| driver.is_hidden(bar)),
-            BarBacking::Hosted { hosted, .. } => hosted.with(|hosted| {
+        match self.backing() {
+            Backed::Local(_) => self.driver().is_some_and(|driver| driver.is_hidden(bar)),
+            Backed::Hosted { hosted, .. } => hosted.with(|hosted| {
                 hosted
                     .as_ref()
                     .is_some_and(|hosted| hosted.state.is_bar_hidden(bar))
@@ -425,13 +496,13 @@ impl DockBarControl {
     }
 
     fn set_hidden(&self, hidden: bool) {
-        match self.backing {
-            BarBacking::Local(_) => {
+        match self.backing() {
+            Backed::Local(_) => {
                 if let Some(driver) = self.driver() {
                     driver.set_hidden(self.bar, hidden);
                 }
             }
-            BarBacking::Hosted { request, .. } => {
+            Backed::Hosted { request, .. } => {
                 request.call(DockRequest::HideBar(self.bar, hidden));
             }
         }
@@ -446,33 +517,33 @@ impl DockBarControl {
     }
 
     pub fn moving(&self) -> bool {
-        match self.backing {
-            BarBacking::Local(_) => self.driver().is_some_and(|driver| driver.moving(self.bar)),
-            BarBacking::Hosted { last, .. } => last.with(Option::is_some),
+        match self.backing() {
+            Backed::Local(_) => self.driver().is_some_and(|driver| driver.moving(self.bar)),
+            Backed::Hosted { last, .. } => last.with(Option::is_some),
         }
     }
 
     pub fn place(&self, placement: DockBarPlacement) {
-        match self.backing {
-            BarBacking::Local(_) => {
+        match self.backing() {
+            Backed::Local(_) => {
                 if let Some(driver) = self.driver() {
                     driver.place(self.bar, placement);
                 }
             }
-            BarBacking::Hosted { request, .. } => {
+            Backed::Hosted { request, .. } => {
                 request.call(DockRequest::PlaceBar(self.bar, Some(placement)));
             }
         }
     }
 
     pub fn pop_out(&self) {
-        match self.backing {
-            BarBacking::Local(_) => {
+        match self.backing() {
+            Backed::Local(_) => {
                 if let Some(driver) = self.driver() {
                     driver.pop_out(self.bar);
                 }
             }
-            BarBacking::Hosted { request, .. } => {
+            Backed::Hosted { request, .. } => {
                 request.call(DockRequest::PlaceBar(self.bar, None));
             }
         }
@@ -490,7 +561,7 @@ impl DockBarControl {
     /// the press that went down, then with each move; a local control ignores it. A hosted control turns it into `DockRequest::MoveBar`, mapping the press back
     /// into the body's window with `window_point` when the pointer is over another window of the program.
     pub fn begin_move(&self, press: PointerPress) {
-        let BarBacking::Hosted { request, last, .. } = self.backing else {
+        let Backed::Hosted { request, last, .. } = self.backing() else {
             return;
         };
         let carried = last.get_untracked();
@@ -515,7 +586,7 @@ impl DockBarControl {
 
     /// Drops a bar a hosted control is carrying; a local control ignores it.
     pub fn end_move(&self) {
-        let BarBacking::Hosted { request, last, .. } = self.backing else {
+        let Backed::Hosted { request, last, .. } = self.backing() else {
             return;
         };
         let Some(Carry { at, .. }) = last.get_untracked() else {

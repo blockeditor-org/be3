@@ -2,7 +2,7 @@
 
 use crate::components::portal::PortalProps;
 use crate::contract::{Active, Backend};
-use crate::reactive::{Build, KeptKey, NodeId, component};
+use crate::reactive::{Build, KeepAliveHandle, KeptKey, NodeId, component};
 pub use beui_tree::reactive::KeepAlive;
 
 /// A subtree its `KeepAlive` keeps by `key` (without one, the one unkeyed subtree of that
@@ -11,13 +11,20 @@ pub use beui_tree::reactive::KeepAlive;
 /// `kept_shown()` says whether it is shown, so what it holds outside itself (a dock it
 /// joined) lets go while it is hidden. It reads the context around the `Kept` showing it: what
 /// it reads while it builds comes from the `Kept` that first built it. A `Kept` inside another
-/// one's subtree pauses with it.
+/// one's subtree pauses with it. Given `within` (`keep_alive()` read inside another
+/// `KeepAlive`), it shows what that `KeepAlive` keeps, from outside its subtree.
 #[component]
-pub fn Kept<K>(key: K, #[prop(children)] content: Build<NodeId>) -> NodeId
+pub fn Kept<K>(
+    key: K,
+    within: Option<KeepAliveHandle>,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId
 where
     K: KeptKey,
 {
-    beui_tree::keep::kept(key.into_any_key(), content, |node| {
-        Active::portal(PortalProps { node })
-    })
+    let lend = |node| Active::portal(PortalProps { node });
+    match within {
+        Some(within) => beui_tree::keep::kept_within(within, key.into_any_key(), content, lend),
+        None => beui_tree::keep::kept(key.into_any_key(), content, lend),
+    }
 }
