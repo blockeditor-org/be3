@@ -274,6 +274,13 @@ impl Server {
         self.clock.pending()
     }
 
+    /// When each sleep of the instances of the staged app `app` falls due, soonest first, as
+    /// `pending_sleeps`: what that app has next to do on the clock.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pending_sleeps_of(&self, app: &str) -> Vec<std::time::Instant> {
+        self.clock.pending_of(app)
+    }
+
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
     /// children: what they present stays on it, and the guest names it only by the instance and
     /// the surface (`surface`). Workers an app spawns never get one.
@@ -665,6 +672,15 @@ impl Server {
         for grant in asked {
             match grant {
                 api::Grant::Net => grants.net = Some(self.net()?),
+                // Natively a staged app's sleeps are counted as its own (`pending_sleeps_of`).
+                #[cfg(not(target_arch = "wasm32"))]
+                api::Grant::Timers => {
+                    grants.timers = Some(match app {
+                        Some(app) => self.clock.owned_by(app),
+                        None => self.clock.clone(),
+                    });
+                }
+                #[cfg(target_arch = "wasm32")]
                 api::Grant::Timers => grants.timers = Some(self.clock.clone()),
                 #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Sandbox => grants.interfaces.push(self.sandbox_grant()?),
