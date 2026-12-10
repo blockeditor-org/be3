@@ -1112,6 +1112,7 @@ impl Session {
                             name,
                             path: Some(file.clone()),
                             bytes: None,
+                            kept: None,
                         })));
                         active.phase = settling(before);
                         return;
@@ -1908,6 +1909,7 @@ impl Session {
                                 .unwrap_or_default(),
                             path: Some(path),
                             bytes: None,
+                            kept: None,
                         }
                     })
                     .collect();

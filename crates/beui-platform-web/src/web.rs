@@ -1075,24 +1075,15 @@ fn listen(
             let files: Vec<web_sys::File> = (0..files.length())
                 .filter_map(|index| files.get(index))
                 .collect();
-            // Read one after another and handed on together, so they land as one drop.
-            wasm_bindgen_futures::spawn_local(async move {
-                let mut dropped = Vec::new();
-                for file in files {
-                    let bytes = wasm_bindgen_futures::JsFuture::from(file.array_buffer())
-                        .await
-                        .ok()
-                        .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec());
-                    dropped.push(DroppedFile {
-                        name: file.name(),
-                        path: None,
-                        bytes: bytes.map(Arc::from),
-                    });
-                }
-                for file in dropped {
-                    push(FileDrag::Dropped(file));
-                }
-            });
+            // Kept as the browser's files, which are read a range at a time.
+            for file in files {
+                push(FileDrag::Dropped(DroppedFile {
+                    name: file.name(),
+                    path: None,
+                    bytes: None,
+                    kept: Some(crate::kept::keep(file)),
+                }));
+            }
         }
     })?;
 

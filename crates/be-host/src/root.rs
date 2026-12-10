@@ -661,7 +661,9 @@ impl RootShell {
             return;
         };
         for file in root.take_dropped_let_go() {
-            self.dropped.remove(&file);
+            if let Some(file) = self.dropped.remove(&file) {
+                let_go(&file);
+            }
         }
         let started = self.roots_started;
         let read = std::mem::take(
@@ -1993,9 +1995,10 @@ fn keep_file(
 /// How many bytes a dropped file holds, or none for one that cannot be read (a folder, or one
 /// it may not read).
 fn dropped_size(file: &beui::DroppedFile) -> Option<u64> {
-    match &file.bytes {
-        Some(bytes) => Some(bytes.len() as u64),
-        None => size_at(file.path.as_ref()?),
+    match (&file.bytes, file.kept) {
+        (Some(bytes), _) => Some(bytes.len() as u64),
+        (None, Some(kept)) => Some(kept.size),
+        (None, None) => size_at(file.path.as_ref()?),
     }
 }
 
@@ -2029,8 +2032,42 @@ fn read_dropped(
             deliver(Ok(bytes[start..end].to_vec()));
         }
         (None, Some(path)) => read_at(path, offset, length, deliver),
-        (None, None) => deliver(Err("the dropped file is nowhere to read".to_owned())),
+        (None, None) => match file.kept {
+            Some(kept) => read_kept(kept.id, offset, length, deliver),
+            None => deliver(Err("the dropped file is nowhere to read".to_owned())),
+        },
     }
+}
+
+/// Reads a file the page keeps for the host (beui-platform-web's `read_kept`).
+#[cfg(target_arch = "wasm32")]
+fn read_kept(
+    id: u64,
+    offset: u64,
+    length: u32,
+    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
+) {
+    beui_host::native::read_kept(id, offset, length, deliver);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_kept(
+    _id: u64,
+    _offset: u64,
+    _length: u32,
+    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
+) {
+    deliver(Err("only the web's page keeps files".to_owned()));
+}
+
+/// Lets go of what the platform keeps of `file`, which the root let go of.
+fn let_go(file: &beui::DroppedFile) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(kept) = file.kept {
+        beui_host::native::let_go_kept(kept.id);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = file;
 }
 
 #[cfg(not(target_arch = "wasm32"))]
