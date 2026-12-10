@@ -65,6 +65,7 @@ APPS = {
     "a_menu_moves_with_its_view_before_its_app_lays_it_out_again": ["infinite-canvas", "checklist"],
     "a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it": ["infinite-canvas", "checklist"],
     "a_new_folder_is_named_in_the_files_and_opens_no_tab": [],
+    "a_sound_dropped_on_a_canvas_becomes_an_audio_block": ["infinite-canvas", "audio"],
     "a_new_image_asks_for_its_file_in_the_image_editors_own_dialog": ["image"],
     "a_new_image_made_from_a_picked_file_lands_in_my_files": ["image"],
     "a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair": [],

@@ -1000,6 +1000,15 @@ pub mod replicas {
             directory: bool,
             fallback: bool,
         ) -> Option<uuid::Uuid>;
+        /// The first content of a block of `content_type` made of a file named
+        /// `name` the host stored as `part` (a file dropped on an editor), in its
+        /// written form, its bytes left in the store so the block reuses the part;
+        /// none for a type that makes its blocks only of a file's bytes.
+        async fn of_stored_file(
+            content_type: uuid::Uuid,
+            name: String,
+            part: be_block_store::PartRef,
+        ) -> Result<Option<be_block_store::WrittenContent>, Failure>;
         /// A child or file change made to content bytes, or to the type's default
         /// for none. None when it does not apply.
         async fn apply(

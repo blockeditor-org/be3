@@ -3613,41 +3613,44 @@ pub fn import(
     Ok(top)
 }
 
-/// Makes a block of the type that claims a file, under `parent`; `created_by` is the app that
-/// asked (`CREATED_BY`).
-pub fn import_file(
+/// Makes `block`, under `parent`, of the type that takes a file named `name` the host stored
+/// for an editor (`StoreDropped`: one dropped on it or picked for it; `stored` is its part as
+/// be-sdk-api's `StoredFile` names it), named after the file. Its content reuses the part where
+/// its type keeps a file's bytes in the store, so a large file is never read whole here.
+/// `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type, or why
+/// none was made.
+pub fn import_stored(
+    block: Uuid,
     name: String,
-    bytes: Vec<u8>,
+    stored: &[u8],
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
-    reply: impl FnOnce(Result<(Uuid, Uuid), String>) + Send + 'static,
+    reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
 ) {
     if account().is_none() {
-        reply(Err("Sign in to import files.".to_owned()));
-        return;
+        return reply(Err("Sign in to import files.".to_owned()));
     }
+    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
+    else {
+        return reply(Err("the stored file names no part".to_owned()));
+    };
     let mut metadata = be_block_content::BlockMetadata::named(&name);
     metadata.put(
         &be_block_content::CREATED_BY,
         created_by.map(str::to_owned).as_ref(),
     );
-    send(Command::ContentOfFile {
+    send(Command::OfStoredFile {
         name,
-        bytes,
-        reply: replies::expect(move |content: Result<(Uuid, Vec<u8>), String>| {
-            reply(content.map(|(content_type, content)| {
-                let block = Uuid::now_v7();
-                create(
-                    block,
-                    content_type,
-                    parent,
-                    metadata,
-                    Some(be_block_store::WrittenContent::whole(content)),
-                    false,
-                );
-                (block, content_type)
-            }));
-        }),
+        part,
+        reply: replies::expect_or(
+            move |made: Result<(Uuid, be_block_store::WrittenContent), String>| {
+                reply(made.map(|(content_type, content)| {
+                    create(block, content_type, parent, metadata, Some(content), false);
+                    content_type
+                }));
+            },
+            || Err(replies::NO_STACK.to_owned()),
+        ),
     });
 }
 

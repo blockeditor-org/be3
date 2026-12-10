@@ -11,6 +11,12 @@ pub trait FileForm: BlockContent {
 
     fn from_file(current: Option<&Self>, name: &str, bytes: Vec<u8>, client: u64) -> Option<Self>;
 
+    /// A block's first content made of a file named `name` the host stored as `part`, its
+    /// bytes left in the store: none for a form made only of a file's bytes.
+    fn of_stored_file(_name: &str, _part: be_block_store::PartRef) -> Option<Self> {
+        None
+    }
+
     fn claims(name: &str, first: &[u8]) -> bool;
 }
 
@@ -99,6 +105,10 @@ impl<K: BlobFile> FileForm for Blob<K> {
     fn claims(name: &str, first: &[u8]) -> bool {
         K::claims(name, first)
     }
+
+    fn of_stored_file(name: &str, part: be_block_store::PartRef) -> Option<Self> {
+        Some(K::from_stored(name, part))
+    }
 }
 
 impl<R: DocumentFile> FileForm for Document<R> {
@@ -127,6 +137,13 @@ pub(crate) fn to_file<C: FileForm>(bytes: &[u8]) -> Result<Option<PlainFile>, St
     Ok(C::decode(bytes)
         .map_err(|error| error.to_string())?
         .to_file())
+}
+
+pub(crate) fn of_stored<C: FileForm>(
+    name: &str,
+    part: be_block_store::PartRef,
+) -> Option<be_block_store::WrittenContent> {
+    C::of_stored_file(name, part).map(|content| content.written())
 }
 
 pub(crate) fn from_file<C: FileForm>(

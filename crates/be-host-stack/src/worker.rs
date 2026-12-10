@@ -109,7 +109,6 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
-type ContentReply = Reply<Result<(Uuid, Vec<u8>), String>>;
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) enum Command {
@@ -148,6 +147,13 @@ pub(super) enum Command {
     ReadStored {
         part: be_block_store::PartRef,
         reply: Reply<Result<Vec<u8>, String>>,
+    },
+    /// The type that takes a file named `name` stored for an editor as `part`, by its name and
+    /// first bytes, and the first content of a block of it (`Replicas::of_stored_file`).
+    OfStoredFile {
+        name: String,
+        part: be_block_store::PartRef,
+        reply: Reply<Result<(Uuid, be_block_store::WrittenContent), String>>,
     },
     Open {
         block: Uuid,
@@ -359,12 +365,6 @@ pub(super) enum Command {
         reply: PlainReply,
     },
     Import(Vec<(be_block_client::transfer::SavedBlock, BlockParent)>),
-    ContentOfFile {
-        name: String,
-        #[serde(with = "serde_bytes")]
-        bytes: Vec<u8>,
-        reply: ContentReply,
-    },
     Version {
         block: Uuid,
         command: be_sdk_api::VersionCommand,
@@ -494,6 +494,7 @@ impl Command {
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
             Command::StoreDropped { .. } => "store dropped",
+            Command::OfStoredFile { .. } => "of stored file",
             Command::ReadStored { .. } => "read stored",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
@@ -545,7 +546,6 @@ impl Command {
             Command::PlainFile { .. } => "plain file",
             Command::FileOfContent { .. } => "file of content",
             Command::Import(..) => "import",
-            Command::ContentOfFile { .. } => "content of file",
             Command::Version { .. } => "version",
             Command::WatchVersion(..) => "watch version",
             Command::UnwatchVersion(..) => "unwatch version",
@@ -702,9 +702,9 @@ impl Command {
             | Command::HearHost { block, .. } => Some(*block),
             Command::Export { .. }
             | Command::ReadStored { .. }
+            | Command::OfStoredFile { .. }
             | Command::Unsent { .. }
             | Command::Import(_)
-            | Command::ContentOfFile { .. }
             | Command::FileOfContent { .. }
             | Command::Flush(_)
             | Command::SealOwed
@@ -4487,6 +4487,11 @@ async fn apply(
             crate::changes::wake();
             false
         }
+        Command::OfStoredFile { name, part, reply } => {
+            reply.send(replicas.of_stored_file(ctx, &name, part).await);
+            crate::changes::wake();
+            false
+        }
         Command::Thumbnail {
             block,
             request: request @ super::thumbnails::Asked::Read,
@@ -4977,11 +4982,6 @@ async fn apply(
             false
         }
         Command::Import(_) => false,
-        Command::ContentOfFile { name, bytes, reply } => {
-            reply.send(replicas.from_file(ctx, &name, bytes).await);
-            crate::changes::wake();
-            false
-        }
         Command::Flush(done) => {
             seal_now(peer, shared, replicas, tasks).await;
             flushes.push(done);

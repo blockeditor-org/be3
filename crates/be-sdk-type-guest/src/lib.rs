@@ -60,6 +60,7 @@ use effect::{Answer, Effect, HeadEvent, RequestId};
 use replica::{AnyReplica, Input, Opened, Replica};
 
 type FromFileFn = fn(Option<&[u8]>, &str, Vec<u8>, u64) -> Option<Vec<u8>>;
+type OfStoredFn = fn(&str, PartRef) -> Option<be_block_store::WrittenContent>;
 
 type MergeFn = fn(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) -> Result<(Vec<u8>, usize), String>;
 
@@ -133,6 +134,7 @@ pub struct Registration {
     child: ChildFn,
     to_file: Option<ToFileFn>,
     from_file: Option<FromFileFn>,
+    of_stored: Option<OfStoredFn>,
     claims: Option<fn(&str, &[u8]) -> bool>,
     claims_any_file: bool,
     claims_directories: bool,
@@ -172,6 +174,7 @@ impl Registration {
             child: child::<C>,
             to_file: None,
             from_file: None,
+            of_stored: None,
             claims: None,
             claims_any_file: false,
             claims_directories: false,
@@ -232,6 +235,7 @@ impl Registration {
         self.info.plain = Plain::File;
         self.to_file = Some(file::to_file::<C>);
         self.from_file = Some(file::from_file::<C>);
+        self.of_stored = Some(file::of_stored::<C>);
         self.claims = Some(C::claims);
         self.claims_any_file = C::ANY_FILE;
         self
@@ -1268,6 +1272,20 @@ impl replicas::Guest for Module {
                 .map_err(Failure::Malformed),
             Err(failure) => Err(failure),
         }))
+    }
+
+    fn of_stored_file(
+        &self,
+        content_type: Uuid,
+        name: String,
+        part: PartRef,
+    ) -> LocalFuture<Result<Option<be_block_store::WrittenContent>, Failure>> {
+        Box::pin(ready(
+            match self.with_kind(content_type, |kind| kind.of_stored) {
+                None => Err(Failure::UnknownType),
+                Some(of_stored) => Ok(of_stored.and_then(|of_stored| of_stored(&name, part))),
+            },
+        ))
     }
 
     fn claims(

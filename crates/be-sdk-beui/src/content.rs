@@ -27,7 +27,11 @@ struct Projection<C: LiveEdit> {
     /// viewer cannot view (`unless_unviewable`).
     found: Option<BlockWatch>,
     live: LiveContent<C>,
-    payload: std::cell::RefCell<Option<(Scope, AsyncMemo<Payload>)>>,
+    /// Where what the projection builds once for every view that reads it (its `payload`)
+    /// lives: opened with the projection, so it pauses with what holds the projection, never
+    /// with the view that asked first.
+    scope: Scope,
+    payload: std::cell::Cell<Option<AsyncMemo<Payload>>>,
 }
 
 pub struct ContentProjection<C: LiveEdit>(Stored<Projection<C>>);
@@ -99,7 +103,8 @@ impl<C: LiveEdit + Clone + Default + 'static> OwnedContentProjection<C> {
             arrived: OwnedSource::from(arrival(&live, found.as_ref())),
             found,
             live,
-            payload: std::cell::RefCell::new(None),
+            scope: Scope::detached(),
+            payload: std::cell::Cell::new(None),
         });
         let held = state.handle();
         let settle = move || {
@@ -429,14 +434,13 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
     /// thumbhash an image records) moves where the payload starts but not how long it is.
     pub fn payload(&self) -> AsyncMemo<Payload> {
         let projection = self.inner();
-        if let Some((_, payload)) = projection.payload.borrow().as_ref() {
-            return *payload;
+        if let Some(payload) = projection.payload.get() {
+            return payload;
         }
         let announced = projection.announced.handle();
         let this = *self;
-        // Kept with the projection, which outlives the scope that first asked for it.
-        let scope = Scope::detached();
-        let payload = scope.run(|| {
+        // Kept with the projection, which outlives the view that first asked for it.
+        let payload = projection.scope.run(|| {
             let stored = create_memo(move || {
                 announced.track();
                 let live = this.live();
@@ -478,7 +482,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
             });
             payload
         });
-        *projection.payload.borrow_mut() = Some((scope, payload));
+        projection.payload.set(Some(payload));
         payload
     }
 }

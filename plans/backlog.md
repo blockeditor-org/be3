@@ -529,10 +529,3 @@ step, as a dropped one does, but the platform's picker reads all of it into memo
 (beui's `PickedFile` holds bytes), where a native drop hands over its path. Done when: a native
 pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
 drop keep the browser's `File` rather than its bytes.
-
-## 82. A file dropped on a canvas always becomes an image block
-
-The infinite canvas makes an image block of every file dropped on it, whatever its type, so a
-dropped WAV becomes an image block no app can show (found adding sound under the root). Done
-when: a drop makes a block of the type that takes the file (an Audio block for a WAV), and a
-canvas test drops a non-image file.
