@@ -324,8 +324,9 @@ impl Placed {
 /// block the shell says has the focus is the host's, whether a block's editor presents, what
 /// any editor copied, and what an artifact's exporter (a headless editor) says it makes or why
 /// making it failed go on, and a dialog's placer hears the rest, which its status says. For a
-/// dialog that told its placer more, answers what it committed (`commit-child`), if anything,
-/// so the host makes a creation's block or applies an artifact's settings; none otherwise.
+/// dialog that told its placer more, answers what it committed (`commit-child`) last, if
+/// anything, as a commit told later replaces one told before, so the host makes a creation's
+/// block or applies an artifact's settings; none otherwise.
 pub fn relay_shell_tell<H: ServingHost + Default>(
     forwarded: &mut Forwarded<H>,
     editor: EditorInstanceId,
@@ -361,7 +362,7 @@ pub fn relay_shell_tell<H: ServingHost + Default>(
     if messages.is_empty() {
         return None;
     }
-    let commit = messages.iter().find_map(|message| match message {
+    let commit = messages.iter().rev().find_map(|message| match message {
         ShellMessage::CommitChild(commit) => Some(commit.clone()),
         _ => None,
     });
