@@ -16,7 +16,8 @@ use be_block_protocol::{
     OrganizationKind, OrganizationRole, PublishOutcome, ReferenceChange, ServerAccount, WrappedBy,
 };
 use be_block_store::{
-    ChunkerConfig, Hash, Keyring, Manifest, ObjectStore, Part, StoreError, Stored, Vault,
+    ChunkerConfig, Hash, Keyring, LoadedPart, Manifest, ObjectStore, Part, StoreError, Stored,
+    Vault,
 };
 use uuid::Uuid;
 
@@ -114,6 +115,10 @@ pub struct PeerConfig {
     pub organization_name: String,
     pub chunker: ChunkerConfig,
     pub refs: RefsDb,
+    /// What makes its connections' streams, in place of a socket to `url`'s host: a server in
+    /// process, over streams in memory (`Connection::connect_dialed`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub dial: Option<crate::Dial>,
 }
 
 impl PeerConfig {
@@ -126,7 +131,16 @@ impl PeerConfig {
             organization_name: "Organization".into(),
             chunker: ChunkerConfig::DEFAULT,
             refs: RefsDb::memory(),
+            #[cfg(not(target_arch = "wasm32"))]
+            dial: None,
         }
+    }
+
+    /// Has its connections dialed by `dial` (`PeerConfig::dial`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn dialing(mut self, dial: crate::Dial) -> Self {
+        self.dial = Some(dial);
+        self
     }
 
     pub fn refs(mut self, refs: RefsDb) -> Self {
@@ -597,8 +611,31 @@ pub type Resolver = Arc<dyn Fn(Uuid, Vec<Uuid>) -> Vec<Uuid> + Send + Sync>;
 
 impl<S: ObjectStore> Peer<S> {
     pub async fn connect(config: PeerConfig, store: S) -> Result<Self, ClientError> {
-        let (connection, be_block_protocol::Authenticated { account, token, .. }) =
-            Connection::connect(&config.url, &crate::Clock::real(), &config.credentials).await?;
+        let clock = crate::Clock::real();
+        #[cfg(not(target_arch = "wasm32"))]
+        // Boxed, as each is a large future the peer's own need not hold.
+        let connected = match &config.dial {
+            Some(dial) => {
+                Box::pin(Connection::connect_dialed(
+                    &config.url,
+                    &clock,
+                    &config.credentials,
+                    dial,
+                ))
+                .await
+            }
+            None => {
+                Box::pin(Connection::connect(
+                    &config.url,
+                    &clock,
+                    &config.credentials,
+                ))
+                .await
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        let connected = Connection::connect(&config.url, &clock, &config.credentials).await;
+        let (connection, be_block_protocol::Authenticated { account, token, .. }) = connected?;
         Self::signed_in(connection, account, token, config, store).await
     }
 
@@ -2148,6 +2185,13 @@ impl<S: ObjectStore> Peer<S> {
         self.fetch_range(manifest, 0, u64::MAX).await?;
         self.retrying(|| Ok(self.commits.vault().read(manifest)?))
             .await
+    }
+
+    /// The tree of parts a commit this device holds was saved in, without its bytes: what a
+    /// save just made reads its parts as (`Part::saved_as`).
+    pub fn outline_of(&self, commit: CommitId) -> Result<Option<LoadedPart>, ClientError> {
+        let commit = self.commits.get(commit)?;
+        Ok(self.commits.vault().outline(&commit.manifest)?)
     }
 
     /// The stored form and the parts it was saved in, for `BlockContent::from_stored`.
@@ -4894,6 +4938,31 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<be_block_store::PartWriter<'_, S>, ClientError> {
         let key = self.sealing_key(block).await?;
         Ok(self.commits.vault().part_writer(key)?)
+    }
+
+    /// A writer of `part`'s bytes again, under the key a write of `block`'s content seals with
+    /// (as `write` takes it, offline too), when `part` is sealed under another: a part another
+    /// block's key sealed, which `block`'s write would reseal whole (`Vault::write`), streamed
+    /// through it a piece at a time instead (`read_part`), with the lengths of the pieces to
+    /// read it in, its chunks', so each is opened once. None when it is sealed under it.
+    #[allow(clippy::type_complexity)]
+    pub async fn resealer(
+        &self,
+        block: Uuid,
+        part: be_block_store::PartRef,
+    ) -> Result<Option<(be_block_store::PartWriter<'_, S>, Vec<u32>)>, ClientError> {
+        let key = self.sealing_key_kept(block).await?;
+        let vault = self.commits.vault();
+        self.fetch(&[part.hash()]).await?;
+        if vault.sealed_under(part.hash())? == key {
+            return Ok(None);
+        }
+        let manifest = Manifest {
+            content_type: Uuid::nil(),
+            root: Some(part),
+        };
+        self.fetch_nodes(&manifest).await?;
+        Ok(Some((vault.part_writer(key)?, vault.chunk_lengths(part)?)))
     }
 
     /// Uploads `part`, which this device wrote (`part_writer`), and has the server hold it for

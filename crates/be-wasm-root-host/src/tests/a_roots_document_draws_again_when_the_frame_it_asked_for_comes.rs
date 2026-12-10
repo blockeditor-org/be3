@@ -14,10 +14,10 @@ fn a_roots_document_draws_again_when_the_frame_it_asked_for_comes() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
@@ -52,10 +52,10 @@ fn a_roots_document_draws_again_when_the_frame_it_asked_for_comes() {
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

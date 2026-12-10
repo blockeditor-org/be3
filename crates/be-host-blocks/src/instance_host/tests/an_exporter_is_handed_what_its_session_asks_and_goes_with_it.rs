@@ -100,7 +100,13 @@ impl Instance {
             .open(&mut self.served, 9, key, Uuid::nil(), &catalog, |app| {
                 Forwarded::with_host(
                     app,
-                    InstanceHost::new(Raised::default(), Hosting::default(), Default::default()),
+                    InstanceHost::new(
+                        0,
+                        Raised::default(),
+                        Hosting::default(),
+                        Default::default(),
+                        Default::default(),
+                    ),
                 )
             })
             .expect("the root opens it");

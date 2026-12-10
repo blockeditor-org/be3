@@ -9,7 +9,7 @@ use be_sdk_api::blocks::embed::Call;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::blocks::{
-    self as dispatch, BlockStore, Created, EditorBlocks, Subject, Written,
+    self as dispatch, BlockStore, Created, CreatedOfFile, EditorBlocks, Subject, Written,
 };
 use uuid::Uuid;
 
@@ -409,6 +409,47 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         Ok(true)
     }
 
+    /// Makes a block of a file the host stored for the editor, as `create_block` makes one, of
+    /// the type the host's types say takes it (`be_host_stack::import_stored`), once they said:
+    /// a file no type takes makes no block.
+    fn create_block_of_file(
+        &mut self,
+        instance: EditorInstanceId,
+        created: CreatedOfFile,
+    ) -> Result<bool, OpError> {
+        let CreatedOfFile {
+            block,
+            parent,
+            name,
+            stored,
+        } = created;
+        let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
+            return Err(OpError::Denied);
+        };
+        if parent.block().is_some_and(|parent| !editable(parent))
+            || be_host_stack::node(block).is_some()
+        {
+            return Err(OpError::Denied);
+        }
+        let created_by = self.serving.created_by();
+        be_host_stack::import_stored(
+            block,
+            name,
+            &stored,
+            parent,
+            created_by.as_deref(),
+            |made| {
+                if let Err(why) = made {
+                    eprintln!("be-host: a dropped file made no block: {why}");
+                }
+            },
+        );
+        if let Some(entry) = self.serving.blocks.get_mut(&instance) {
+            entry.made.insert(block);
+        }
+        Ok(true)
+    }
+
     fn write_content(
         &mut self,
         instance: EditorInstanceId,
@@ -417,7 +458,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         let Written {
             block,
             content_type,
-            bytes,
+            content,
             replace,
         } = written;
         let allowed = match replace {
@@ -432,8 +473,8 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return Err(OpError::Denied);
         }
         match replace {
-            true => be_host_stack::replace(block, content_type, bytes),
-            false => be_host_stack::seed(block, content_type, bytes),
+            true => be_host_stack::replace(block, content_type, content),
+            false => be_host_stack::seed(block, content_type, content),
         }
         Ok(false)
     }

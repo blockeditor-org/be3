@@ -13,10 +13,8 @@ Space needs from the host (multiview, MSAA and mipmaps on the gpu, controller po
 pose latched just before the submit, composition layers) is what any XR guest needs, and Space
 is its first user.
 
-be-host stops offering Space (`BEUI_LAYERS=space`, the headset) when its own UI goes
-(plans/host_as_platform_adapter.md, step 16: be-host's `src/ui` and `src/compositor` are
-deleted), and
-Space keeps working in beui-demo meanwhile. This plan brings it back to be-host. Running today's
+be-host stopped offering Space (`BEUI_LAYERS=space`, the headset) when its own UI went
+(be-host's `src/ui` and `src/compositor`), and Space keeps working in beui-demo meanwhile. This plan brings it back to be-host. Running today's
 Space layer over be-host's root in the meantime was set aside: done well, it leans on the window
 contract plans/beui_platforms_stand_alone.md builds, so it is this plan's work, not a stopgap.
 

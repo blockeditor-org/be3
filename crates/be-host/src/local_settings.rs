@@ -3,7 +3,7 @@
 //! applied here and kept on the device, so the seat has them before anyone signs in.
 
 use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Layered, Layers, Root, SettingsLayer};
+use be_block_content::{BlockContent, Layered, Root, SettingsLayer};
 
 use be_host_base::host_state::{HostStateError, HostStateStore};
 use be_host_core::held_settings::HeldSettings;
@@ -63,29 +63,9 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         &self.held
     }
 
-    /// The blocks of its layers, as the host names them.
-    pub(crate) fn blocks(&self) -> Layers {
-        self.held.blocks()
-    }
-
-    pub(crate) fn set_layers(&mut self, layers: Layers) {
-        self.held.set_layers(layers);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn layers(&self) -> LayerContents<R> {
-        self.held.layers()
-    }
-
     /// What the next writes land on, which they are made of (`Landing::write`).
     pub(crate) fn landing(&self) -> Landing<R> {
         self.held.landing(self.applied.as_ref())
-    }
-
-    /// Notes what the host stack changed: a layer block that changed is read again at the next
-    /// `sync`.
-    pub(crate) fn heard(&mut self, changes: &be_host_stack::Changes) {
-        self.held.heard(changes);
     }
 
     pub(crate) fn sync(&mut self, store: &HostStateStore) {

@@ -9,7 +9,8 @@ use tokio::net::TcpListener;
 const USAGE: &str = "\
 Usage:
   re-storage --dir DIR [--listen ADDR] [--scheduler URL] [--metrics ADDR]
-             [--max-gb N] [--keep-versions N] [--window-hours N]
+             [--max-gb N] [--keep-versions N] [--window-minutes N]
+             [--stable-path PATH]...
 
   --dir DIR           Where the blobs, the action results and the index are kept
   --listen ADDR       The remote execution API's address (default: 127.0.0.1:50052)
@@ -17,11 +18,17 @@ Usage:
                       passed to (such as http://127.0.0.1:8982); without it this
                       server runs no actions
   --metrics ADDR      Where Prometheus scrapes the metrics (default: 127.0.0.1:9980)
-  --max-gb N          Evict once the blobs fill more than N GB (default: 470)
+  --max-gb N          Evict once the blobs fill more than N GB on disk, where
+                      the larger ones are compressed (default: 450)
   --keep-versions N   How many of each output's newest versions are kept with
-                      what nothing replaces (default: 4)
-  --window-hours N    Keep every blob a client was told is held for N hours,
-                      unless nothing older is left (default: 12)
+                      what nothing replaces (default: 1)
+  --window-minutes N  Keep every blob a client was told is held for N minutes,
+                      unless nothing older is left; past buck2's cas_ttl_secs
+                      (.buckconfig) with room for the relay (default: 90)
+  --stable-path PATH  Outputs whose paths have PATH in them, as a whole part
+                      such as third-party/, seldom change, so they are evicted
+                      last of all; each use adds one (default: third-party/ and
+                      buck/tools/)
 
 The build server's storage (guides/build_server.md): the CAS, the action cache,
 ByteStream and Capabilities, evicting replaced outputs first.
@@ -39,9 +46,10 @@ fn parse() -> Result<Options, String> {
     let mut listen = "127.0.0.1:50052".to_owned();
     let mut scheduler = None;
     let mut metrics = "127.0.0.1:9980".to_owned();
-    let mut max_gb = 470u64;
-    let mut keep_versions = 4usize;
-    let mut window_hours = 12u64;
+    let mut max_gb = 450u64;
+    let mut keep_versions = 1usize;
+    let mut window_minutes = 90u64;
+    let mut stable_paths = Vec::new();
     let mut arguments = env::args().skip(1);
     while let Some(argument) = arguments.next() {
         let mut value = || arguments.next().ok_or(format!("{argument} needs a value"));
@@ -57,7 +65,8 @@ fn parse() -> Result<Options, String> {
             "--metrics" => metrics = value()?,
             "--max-gb" => max_gb = number(value()?)?,
             "--keep-versions" => keep_versions = number(value()?)? as usize,
-            "--window-hours" => window_hours = number(value()?)?,
+            "--window-minutes" => window_minutes = number(value()?)?,
+            "--stable-path" => stable_paths.push(value()?),
             "--help" | "-h" => return Err(String::new()),
             _ => return Err(format!("unknown argument {argument}")),
         }
@@ -67,7 +76,12 @@ fn parse() -> Result<Options, String> {
             dir: dir.ok_or("--dir is needed")?,
             max_bytes: max_gb * 1_000_000_000,
             keep_versions,
-            window: window_hours * 3600,
+            window: window_minutes * 60,
+            stable_paths: if stable_paths.is_empty() {
+                vec!["third-party/".to_owned(), "buck/tools/".to_owned()]
+            } else {
+                stable_paths
+            },
         },
         listen,
         scheduler,

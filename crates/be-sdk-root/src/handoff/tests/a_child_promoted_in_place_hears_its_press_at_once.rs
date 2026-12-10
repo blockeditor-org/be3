@@ -18,6 +18,7 @@ fn a_child_promoted_in_place_hears_its_press_at_once() {
         input: button(pos2(50.0, 20.0), false),
         time: None,
         modifiers: Modifiers::NONE,
+        over: None,
     };
     assert!(handoff.hold(released, |_| Some(&card)).is_some());
 }

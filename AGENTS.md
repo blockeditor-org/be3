@@ -56,6 +56,7 @@ Guides:
 - guides/sync.md: `be sync`, which keeps a folder or workspace and a directory on disk in step both ways
 - guides/terminal.md: the terminal block, whose shell runs on a machine `be TARGET terminal-host` signs in from
 - guides/testing_a_gui.md: editor tests (BeuiTest), paintings and accepting them, host tests, tests on both beui cores
+- guides/test_host.md: how host tests run in process: settled from the executor, rounds, seeds, the host under test with its clock, server and paintings, holds
 - guides/the_new_block_stack.md: the `be-*` crates every block lives in: goals, layers, and an index of guides/blocks/
 - guides/blocks/server.md: the storage crates, be-server (protocol, publishing, organizations, access, announcements, accounts), running a server, test harnesses and the fault relay
 - guides/blocks/client.md: `Peer` and `Connection`, live sessions and ownership, the refs database, saving and the outbox

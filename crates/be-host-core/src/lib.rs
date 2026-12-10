@@ -1,8 +1,8 @@
 //! The block stack as the person deals with it, apart from how a host shows it
 //! (plans/host_as_platform_adapter.md, The block stack): their accounts, organizations, keys and what they
 //! share. It has no beui of its own, so the block stack's instance links it as be-host does
-//! (built as the instance's wasm it has no wgpu or V8 either); be-host's own UI and a root
-//! guest's `core-view` show it.
+//! (built as the instance's wasm it has no wgpu or V8 either); a root guest's `core-view` shows
+//! it.
 
 use std::collections::HashMap;
 
@@ -23,7 +23,6 @@ pub mod instance;
 pub mod invitations;
 pub mod members;
 pub mod root_settings;
-#[cfg(not(target_os = "android"))]
 pub mod secrets;
 pub mod share_link;
 pub mod workspaces;
@@ -68,22 +67,31 @@ pub enum StackEvent {
     SignInPage(String),
     /// An account at the server `url` is forgotten, signed in with `token`: the host signs it
     /// out there, through the device's push registration where it has one, which it turns off
-    /// with the `last` account kept.
+    /// with the `last` account kept. `push_address` is the endpoint this device registered, as
+    /// it was before the account went (`AccountStore::push_endpoint`), which the server forgets
+    /// for the account.
     SignedOut {
         url: String,
         token: String,
         last: bool,
+        push_address: Option<String>,
     },
 }
 
-/// The block stack as the person deals with it, which a host keeps (be-host's `HostCore::stack`).
+/// The block stack as the person deals with it, which a host keeps.
 pub struct StackState {
-    /// What it asked of the host that the host has not done yet (be-host's `HostCore::hear_stack`).
+    /// What it asked of the host that the host has not done yet.
     pub events: Vec<StackEvent>,
+    /// The name its host gives this device ("Desktop", "Phone", or "Browser" on the web), which
+    /// its session and a pairing request it sends another device take.
+    pub device_name: String,
     /// The organizations each saved account last listed (`host_files`).
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
     pub resumed: bool,
+    /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
+    /// none while no account is active.
+    marked_clean: Option<bool>,
     /// The device's accounts, kept apart from the host's own state (`accounts.sqlite3`).
     pub store: AccountStore,
     /// The accounts this device keeps, adding one, and why that last failed: what the block
@@ -116,6 +124,9 @@ pub struct StackState {
     pub server_url: String,
     pub account: Account,
     pub leaving: Option<Uuid>,
+    /// Whether switching organizations waits for the person to discard the changes not saved
+    /// to this device yet (`core-view.switch-discards`).
+    pub switch_discards: bool,
     /// The answer to leaving `leaving`, while it is on its way, and why it was refused (offline,
     /// it needs the server), which the leave dialog shows.
     pub leave_answers: Option<host::Mailbox>,
@@ -212,9 +223,22 @@ pub struct ReauthState {
 impl StackState {
     /// The block stack's state over the accounts `store` keeps: signed in to the account it
     /// last had open, if any, with nothing listed or asked yet.
+    ///
+    /// A last run that ended mid-work with the account open (`keep_clean_mark`) starts on the
+    /// account list, whatever ended it: a panic, a kill, the power lost. One that ended while
+    /// settled with nothing unsaved, as a closed browser tab ends, opens it again. The account it
+    /// opens is marked running until this run settles.
     pub fn open(store: AccountStore) -> Result<Self, String> {
         let accounts = store.accounts().map_err(|error| error.to_string())?;
+        if store.ran_uncleanly() {
+            store
+                .clear_active_account()
+                .map_err(|error| error.to_string())?;
+        }
         let active = store.active_account().map_err(|error| error.to_string())?;
+        if active.is_some() {
+            store.mark_running().map_err(|error| error.to_string())?;
+        }
         let account = active
             .and_then(|(server, id)| {
                 accounts
@@ -239,7 +263,9 @@ impl StackState {
         });
         Ok(Self {
             events: Vec::new(),
+            device_name: be_block::DeviceClass::Desktop.name().to_owned(),
             resumed: false,
+            marked_clean: signed_in.then_some(false),
             dev_workspace: false,
             workspaces: workspaces::WorkspaceCache::default(),
             store,
@@ -269,6 +295,7 @@ impl StackState {
             server_url: account.server.url(),
             account,
             leaving: None,
+            switch_discards: false,
             leave_answers: None,
             leave_refused: None,
             pairing_answers: HashMap::new(),
@@ -333,18 +360,20 @@ impl StackState {
 
     /// The session this device shows of the organization open, made with the account's files
     /// and a device profile of `class` first where they are not yet: none until the settings
-    /// at the root are read. A profile it set up is kept for the host to show
+    /// at the root are read, each named `name`, as the host names the device
+    /// (`root_settings::device_name`). A profile it set up is kept for the host to show
     /// (`set_up_profile`).
-    pub fn ensure_session(&mut self, class: be_block::DeviceClass) -> Option<Uuid> {
+    pub fn ensure_session(&mut self, class: be_block::DeviceClass, name: &str) -> Option<Uuid> {
         let settings = self.ensure_settings();
         self.root_settings.ensure_my_files();
         self.root_settings.ensure_unfiled();
         settings?;
-        self.root_settings.ensure_profile(self.client, class)?;
+        self.root_settings
+            .ensure_profile(self.client, class, name)?;
         if let Some(profile) = self.root_settings.take_set_up() {
             self.set_up_profile = Some(profile);
         }
-        self.root_settings.ensure_session(self.client, class)
+        self.root_settings.ensure_session(self.client, name)
     }
 
     /// Makes an invitation to the organization open, which the Invite member dialog shows.
@@ -374,6 +403,7 @@ impl StackState {
             self.server_url.clone(),
             self.account.token.clone(),
             self.account.id,
+            self.device_name.clone(),
             Self::paired(),
         );
     }
@@ -858,6 +888,23 @@ impl StackState {
         }
     }
 
+    /// Opens the link at `address`, the address a host was opened at, by what its fragment names:
+    /// an invitation's at once, a share's or a contact's once the organization open is ready.
+    /// Answers whether it named one.
+    pub fn open_address(&mut self, address: &str) -> bool {
+        let fragment = address.split_once('#').map_or("", |(_, fragment)| fragment);
+        if fragment.starts_with("invite/") {
+            self.open_invite(address);
+        } else if fragment.starts_with("share/") {
+            self.share_links.open_from_address(address);
+        } else if fragment.starts_with("contact/") {
+            self.contacts.open_from_address(address);
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub fn open_invite(&mut self, text: &str) {
         let Some(link) = InviteLink::parse(text) else {
             self.organization_error = Some(
@@ -903,7 +950,13 @@ impl StackState {
     /// mutes, what its settings keep offline, the reads kinds' layers) published, `changes`
     /// being what the block stack changed since the last call.
     pub fn serve_open(&mut self, changes: &be_host_stack::Changes) {
-        let connected = be_host_stack::status().connected;
+        let status = be_host_stack::status();
+        // The server ended the account's sign-in: the person is asked to sign in again, as an
+        // organization request refused for its token asks.
+        if status.signed_out && self.signed_in {
+            self.begin_reauth();
+        }
+        let connected = status.connected;
         if connected && !self.connected {
             self.retry_organizations();
         }
@@ -1153,7 +1206,42 @@ impl StackState {
         if let Err(error) = self.store.set_active_account(&self.account) {
             self.book.error = Some(error.to_string());
         }
+        // Made active, it is marked running (`AccountStore::set_active_account`).
+        self.marked_clean = Some(false);
         self.resume_organization();
+    }
+
+    /// Marks the run clean in the account store while the block stack is `settled`
+    /// (`stack_settled`), and running again once it is not, writing only when that changes: a
+    /// run that ends while it is marked running, however it ends, starts the next on the account
+    /// list (`open`). Whoever runs the stack calls it as the stack changes (be-host's frame, the
+    /// instance's steps).
+    pub fn keep_clean_mark(&mut self, settled: bool) {
+        if self.signed_in {
+            self.mark_clean(settled);
+        }
+    }
+
+    /// The run ended having saved what it held (it stopped, closed or restarts), after which the
+    /// stack is not stepped again to say it settled (`keep_clean_mark`).
+    pub fn ended_cleanly(&mut self) {
+        if self.signed_in {
+            self.mark_clean(true);
+        }
+    }
+
+    fn mark_clean(&mut self, clean: bool) {
+        if self.marked_clean == Some(clean) {
+            return;
+        }
+        let marked = match clean {
+            true => self.store.mark_clean(),
+            false => self.store.mark_running(),
+        };
+        match marked {
+            Ok(()) => self.marked_clean = Some(clean),
+            Err(error) => eprintln!("be-host-core: the run's clean mark was not kept: {error}"),
+        }
     }
 
     pub fn forget_account(&mut self, account: &Account) {
@@ -1163,6 +1251,7 @@ impl StackState {
                 url: account.server.url(),
                 token: account.token.clone(),
                 last: self.book.accounts().len() <= 1,
+                push_address: self.store.push_endpoint().ok().flatten(),
             });
         }
         if !self.book.forget(&self.store, account) {
@@ -1181,13 +1270,6 @@ impl StackState {
         self.forget_account(account);
     }
 
-    pub fn close_reauth(&mut self) {
-        self.reauth = None;
-        self.signed_in = false;
-        if let Err(error) = self.store.clear_active_account() {
-            self.book.error = Some(error.to_string());
-        }
-    }
     pub fn account_by_key(&self, key: &str) -> Option<Account> {
         self.book.by_key(key)
     }
@@ -1252,6 +1334,12 @@ impl StackState {
             Err(refused) => self.pairing_refused.insert(from, refused),
         };
     }
+}
+
+/// Whether the block stack this process runs is settled with nothing unsaved, as
+/// `StackState::keep_clean_mark` takes it (`be_host_stack::could_end_now`).
+pub fn stack_settled() -> bool {
+    be_host_stack::could_end_now()
 }
 
 #[cfg(test)]

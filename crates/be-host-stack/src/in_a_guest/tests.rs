@@ -13,6 +13,7 @@ use be_wasm_host::{
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
 mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root;
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
+mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
 mod the_stacks_instance_acts_on_each_change_of_the_apps_it_is_told;
 mod the_stacks_instance_answers_a_secret_its_core_hands_over_in_a_later_step;
 mod the_stacks_instance_finds_blocks_for_quick_open;
@@ -26,6 +27,7 @@ mod the_stacks_instance_runs_no_host_component_for_a_local_accounts_block;
 mod the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops;
 mod the_stacks_instance_shows_its_notices_and_lets_go_of_one_dismissed;
 mod the_stacks_instance_tells_the_catalog_of_the_apps_staged;
+mod the_stacks_instance_tells_the_root_of_an_editor_that_broke_the_app_protocol;
 mod the_stacks_instances_push_calls_reach_a_running_stack;
 
 const GUEST: &[u8] = include_bytes!(env!("HOST_STACK_GUEST_WASM"));
@@ -111,15 +113,16 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             display: None,
             grants: Grants {
                 files: Some(directory),
-                timers: true,
+                timers: Some(be_wasm_host::Clock::default()),
                 interfaces: vec![be_wasm_sandbox_host::type_module_sandbox(Arc::new(
-                    |app: &str| match app {
-                        "be3.counter" => Ok(Staged::new(
+                    [(
+                        "be3.counter".to_owned(),
+                        Staged::new(
                             "counter_types.wasm".to_owned(),
                             Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
-                        )),
-                        _ => Err(format!("{app} stages no type module here")),
-                    },
+                        ),
+                    )]
+                    .into(),
                 ))],
                 ..Grants::default()
             },
@@ -223,6 +226,15 @@ impl Served {
         }
     }
 
+    /// What the stack shows the person once it changed from `view` (`core`), which says only
+    /// what changed: `view` with that taken in.
+    fn core(&mut self, view: &be_wasm_stack_api::CoreView) -> be_wasm_stack_api::CoreView {
+        let asked = be_wasm_stack_api::stack::embed::core(&mut self.connection, view.generation);
+        let mut changed = view.clone();
+        changed.apply(self.answer(asked));
+        changed
+    }
+
     /// What the guest reports to `command`.
     fn report(&mut self, command: &str) -> String {
         self.command(command);
@@ -255,13 +267,11 @@ impl Served {
 fn start_and_open(served: &mut Served, config: be_wasm_stack_api::StartConfig) {
     let started = be_wasm_stack_api::stack::embed::start(&mut served.connection, config);
     served.answer(started);
-    let mut seen = 0;
+    let mut view = be_wasm_stack_api::CoreView::default();
     loop {
-        let core = be_wasm_stack_api::stack::embed::core(&mut served.connection, seen);
-        let view = served.answer(core);
+        view = served.core(&view);
         if !view.accounts.is_empty() && view.waits_for.is_none() {
             return;
         }
-        seen = view.generation;
     }
 }

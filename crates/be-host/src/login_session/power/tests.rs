@@ -1,5 +1,7 @@
 use super::*;
 
+mod a_close_the_person_answered_still_waits_to_log_out;
+mod a_close_with_programs_open_asks_about_unsaved_changes_before_logging_out;
 mod a_failed_power_call_ends_the_ending_as_cancelling_does;
 mod a_program_that_never_closes_holds_the_session_until_it_is_ended_now;
 mod cancelling_mid_way_leaves_the_programs_still_open;

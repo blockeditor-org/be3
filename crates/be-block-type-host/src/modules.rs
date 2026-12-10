@@ -9,6 +9,7 @@ use be_block_client::{ClientError, Clock, Peer};
 use be_block_store::ObjectStore;
 use be_lib_failure_budget::{Failed, FailureBudget};
 
+use be_block_store::WrittenPart;
 use be_sdk_type_api::ByteRange;
 use be_sdk_type_api::Change;
 use be_sdk_type_api::ClientId;
@@ -21,7 +22,6 @@ use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::SessionTag;
 use be_sdk_type_api::TypeInfo;
 use be_sdk_type_api::Written;
-use be_sdk_type_api::WrittenPart;
 use be_sdk_type_api::host::embed::Call;
 use be_sdk_type_api::ops::Backlog;
 use be_sdk_type_api::ops::Connection;
@@ -298,7 +298,7 @@ pub struct Modules {
 pub(crate) const FAILURES_BEFORE_STOPPING: usize = 9;
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 
-const CLAIMED_BYTES: usize = 64 * 1024;
+pub(crate) const CLAIMED_BYTES: usize = 64 * 1024;
 
 fn unknown(content_type: Uuid) -> String {
     format!("no type module has the block type {content_type}")
@@ -699,9 +699,22 @@ impl Modules {
         self.modules[module].generation
     }
 
+    /// Resolves once a module has something for the host. Under a pacer (a test's rounds,
+    /// `be_wasm_guest_host::thread::paced`), the host steps between rounds: waiting runs one, and
+    /// resolves at once unless nothing ran and nothing is left to run.
     pub fn notified(&self) -> impl Future<Output = ()> + 'static {
         let notify = Arc::clone(&self.notify);
-        async move { notify.notified().await }
+        #[cfg(not(target_arch = "wasm32"))]
+        let pacer = be_wasm_guest_host::thread::pacer();
+        async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(pacer) = pacer
+                && pacer.step_round().unwrap_or_else(|why| panic!("{why}"))
+            {
+                return;
+            }
+            notify.notified().await
+        }
     }
 
     pub async fn ready(&mut self) {

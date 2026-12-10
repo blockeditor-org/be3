@@ -1046,7 +1046,10 @@ impl ServerStore {
                 ),
             ));
         }
-        let latest = be_block_commit::now_milliseconds().saturating_add(MAX_COMMIT_AHEAD);
+        let latest = self
+            .outside()
+            .commit_milliseconds()
+            .saturating_add(MAX_COMMIT_AHEAD);
         if time > latest {
             return Err(ServerError::Refused(
                 ErrorCode::CommitAhead,
@@ -1224,7 +1227,7 @@ impl ServerStore {
                             encode_parents(&parents),
                             time,
                             pinned,
-                            be_block_commit::now_milliseconds()
+                            crate::outside::current().commit_milliseconds()
                         ],
                     )?;
                     note_history_change(&transaction, &organization, block, commit, false)?;
@@ -1426,7 +1429,7 @@ impl ServerStore {
             rests_on == Some(entry.commit)
                 || (entry.parents.len() > 1 && holding_base.contains(&entry.commit))
         };
-        let now = be_block_commit::now_milliseconds();
+        let now = crate::outside::current().commit_milliseconds();
         let mut received = BTreeMap::new();
         {
             let mut statement = transaction.prepare_cached(
@@ -1529,7 +1532,7 @@ impl ServerStore {
         self.confirm_uploads(identity, objects.clone()).await?;
         let since = match hold {
             Hold::Lasting => None,
-            Hold::UntilCommitted => Some(be_block_commit::now_milliseconds()),
+            Hold::UntilCommitted => Some(self.outside().commit_milliseconds()),
         };
         self.with_graph(identity.organization, move |store, graph, database| {
             store.keeping_refs(database, || {
@@ -1599,7 +1602,7 @@ impl ServerStore {
     /// deleted.
     pub(crate) async fn collect_holds(&self) -> Result<usize, ServerError> {
         let grace = i64::try_from(self.upload_grace().as_millis()).unwrap_or(i64::MAX);
-        let cutoff = be_block_commit::now_milliseconds().saturating_sub(grace);
+        let cutoff = self.outside().commit_milliseconds().saturating_sub(grace);
         let organizations: Vec<Uuid> = self
             .with_database(move |_, database| {
                 let mut statement = database.prepare(
@@ -1821,7 +1824,7 @@ impl ServerStore {
                 identity.organization,
                 &leaving,
                 &left,
-                be_block_commit::now_milliseconds(),
+                crate::outside::current().commit_milliseconds(),
             )?;
             let forgotten = crate::store::forget_orphaned_block_agents(
                 store, graph,

@@ -21,6 +21,8 @@ pub(super) type Replicas = be_block_type_host::Replicas<Shared>;
 impl be_block_type_host::Host for Shared {
     type Store = Store;
 
+    // Not through the worker's `Tasks` (`Shared::starting`): a replica's work is the type
+    // modules', which keep the stack busy while they have any (`Seen::typing`).
     fn spawn(task: impl Future<Output = ()> + 'static) {
         super::platform::spawn_local(task);
     }

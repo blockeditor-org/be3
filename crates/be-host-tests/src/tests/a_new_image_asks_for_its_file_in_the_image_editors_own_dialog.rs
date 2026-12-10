@@ -3,7 +3,6 @@ use super::*;
 #[test]
 fn a_new_image_asks_for_its_file_in_the_image_editors_own_dialog() {
     let mut host = HostTest::start(Options {
-        own_ui: true,
         ..Options::default()
     });
     open_add_to_my_files(&mut host);

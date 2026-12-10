@@ -22,8 +22,8 @@
 //!   may send, and reports what it fetched or `failed` and why;
 //! - `hold URL`: opens a WebSocket to URL, reports `holding` once it opened and keeps it open;
 //! - `panic`: panics, which stops the guest;
-//! - `sleep MILLISECONDS`: sleeps that long on the host's monotonic clock and reports `slept` once
-//!   the clock WASI reads has passed it;
+//! - `sleep MILLISECONDS`: sleeps that long on its host's frame clock, which WASI reads to it as
+//!   its monotonic one, and reports `slept` once that clock has passed it;
 //! - `file NAME TEXT`: writes TEXT to `/data/NAME`, reads it back and reports `wrote TEXT`;
 //! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
 //! - `large NAME BYTES`: writes BYTES bytes that differ from one to the next to `/data/NAME`, in

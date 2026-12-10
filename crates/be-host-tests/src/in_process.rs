@@ -1,0 +1,472 @@
+//! be-host's root path run in process for a test (guides/test_host.md,
+//! The test host): `be_host::testing`'s `RootShell`, each on a thread of its own, its instances in
+//! be-sim's rounds and its server in memory (be-sim-host's `Seams`), which drive's commands reach
+//! without a socket. A test's devices share one world: the rounds and the server. They are
+//! stepped in turn: while a command runs on one, each frame it runs is followed by a frame of
+//! every other that wants one, as each would run on its own in a process of its own. What a test
+//! does to them is the same every run.
+
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, Mutex, PoisonError, Weak, mpsc},
+    time::Duration,
+};
+
+use beui_layer_drive::Reply;
+
+/// How many frames a command may run in process per second a test would give it over drive's
+/// socket: a frame runs only once what it waits on in process is done, so a wait that runs out
+/// of them waits on what never comes.
+const FRAMES_PER_SECOND: u64 = 120;
+
+/// The window's size in points, as `SIZE` gives a host in a process of its own.
+const WINDOW: (f32, f32) = (1100.0, 720.0);
+
+/// The screen's size in points, as drive gives a headless host (be-tool-drive's `SCREEN`).
+const SCREEN: (f32, f32) = (1440.0, 900.0);
+
+/// The staged app be-host runs as its root by default.
+pub(crate) const ROOT: &str = "be3.root";
+
+/// How many frames another device runs at most for each frame of a command: those it asks
+/// for, as it would on its own.
+const BESIDE: usize = 1;
+
+/// What a test's hosts in process share: the rounds their instances step in and the server in
+/// memory they reach, and the hosts, which step in turn.
+pub(crate) struct World {
+    seams: be_sim_host::Seams,
+    hosts: Arc<Mutex<Vec<Weak<Worker>>>>,
+    /// How many hosts it started, which names each one's directory.
+    started: std::cell::Cell<usize>,
+}
+
+thread_local! {
+    /// The world of each server a test made (`server`), by its directory: a device of an
+    /// account on it joins that world.
+    static WORLDS: RefCell<Vec<(PathBuf, Rc<World>)>> = const { RefCell::new(Vec::new()) };
+}
+
+impl World {
+    fn new() -> Result<Rc<Self>, String> {
+        Ok(Rc::new(Self {
+            seams: be_sim_host::Seams::new(&be_sim_host::Setup::default())?,
+            hosts: Arc::default(),
+            started: std::cell::Cell::new(0),
+        }))
+    }
+
+    /// A test's server: in memory, in a world of its own that its devices join.
+    pub(crate) fn server() -> be_host_server::testing::Server {
+        let world =
+            Self::new().unwrap_or_else(|error| panic!("the test's world did not start: {error}"));
+        let server = world.seams.server().clone();
+        WORLDS.with_borrow_mut(|worlds| {
+            worlds.push((server.directory().to_owned(), world));
+        });
+        server
+    }
+
+    /// The world `server` is in.
+    pub(crate) fn of(server: &be_host_server::testing::Server) -> Option<Rc<Self>> {
+        WORLDS.with_borrow(|worlds| {
+            worlds
+                .iter()
+                .find(|(directory, _)| directory == server.directory())
+                .map(|(_, world)| Rc::clone(world))
+        })
+    }
+
+    fn directory(&self) -> PathBuf {
+        let number = self.started.get() + 1;
+        self.started.set(number);
+        self.seams.directory().join(format!("host-{number}"))
+    }
+
+    /// Runs a frame of every host in it that wants one, then a round of the rounds, which polls
+    /// the server: what a raw peer of the test's waits on while nothing else runs.
+    pub(crate) fn step(&self) -> Result<(), String> {
+        step_others(&self.hosts, None);
+        be_wasm_guest_host::thread::Pacer::step_round(&*self.seams.pacer())?;
+        Ok(())
+    }
+
+    /// Runs `future` on the runtime the rounds poll, stepping the world (`step`) until it ends,
+    /// `steps` times at most: what a raw peer of the test's does.
+    pub(crate) fn block_on<T: Send + 'static>(
+        &self,
+        future: impl std::future::Future<Output = T> + Send + 'static,
+        steps: usize,
+    ) -> Result<T, String> {
+        let (done, mut ended) = tokio::sync::oneshot::channel();
+        self.seams.rounds().polled().handle().spawn(async move {
+            let _ = done.send(future.await);
+        });
+        for _ in 0..steps {
+            match ended.try_recv() {
+                Ok(ended) => return Ok(ended),
+                Err(tokio::sync::oneshot::error::TryRecvError::Empty) => self.step()?,
+                Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
+                    return Err("it panicked".to_owned());
+                }
+            }
+        }
+        Err(format!("it did not end in {steps} steps"))
+    }
+}
+
+/// A be-host in process, in a world.
+pub(crate) struct InProcess {
+    // The worker goes first, then the world, which others may share.
+    worker: Arc<Worker>,
+    world: Rc<World>,
+    data_dir: PathBuf,
+    /// Its own network to the server, for a device (`Server::link`).
+    link: Option<Arc<be_host_server::testing::Link>>,
+    /// How many frames a command may run before it is given up (`set_timeout`).
+    frames: usize,
+}
+
+impl InProcess {
+    /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
+    /// server's address does, in a world of its own.
+    pub(crate) fn start() -> Result<Self, String> {
+        let world = World::new()?;
+        let workspace = be_wasm_root_api::DevWorkspace {
+            server: None,
+            token: None,
+        };
+        let net = world.seams.net().clone();
+        Self::open(world, net, None, ROOT, Some(workspace))
+    }
+
+    /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
+    /// root the staged app `app` (`--root=APP`).
+    pub(crate) fn root(app: &str) -> Result<Self, String> {
+        let world = World::new()?;
+        let net = world.seams.net().clone();
+        Self::open(world, net, None, app, None)
+    }
+
+    /// Starts a device of `account` on its server, in the server's world, signed in with a
+    /// token of its own over a network of its own.
+    pub(crate) fn device(account: &be_host_server::testing::Account) -> Result<Self, String> {
+        let world = World::of(&account.server)
+            .ok_or("the account's server was not made in process: make it with server()")?;
+        let workspace = be_wasm_root_api::DevWorkspace {
+            server: Some(account.server.url()),
+            token: Some(account.server.token(account.id)),
+        };
+        let link = account.server.link();
+        let net = world.seams.net_through(Arc::clone(&link));
+        Self::open(world, net, Some(link), ROOT, Some(workspace))
+    }
+
+    fn open(
+        world: Rc<World>,
+        net: be_block_client::net::Native,
+        link: Option<Arc<be_host_server::testing::Link>>,
+        app: &str,
+        workspace: Option<be_wasm_root_api::DevWorkspace>,
+    ) -> Result<Self, String> {
+        let data_dir = world.directory();
+        let opening = Opening {
+            data_dir: data_dir.clone(),
+            net,
+            pacer: world.seams.pacer(),
+            advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
+            app: app.to_owned(),
+            workspace,
+            others: Arc::clone(&world.hosts),
+        };
+        let worker = Worker::start(opening)?;
+        let mut hosts = world.hosts.lock().unwrap_or_else(PoisonError::into_inner);
+        hosts.retain(|host| host.strong_count() > 0);
+        hosts.push(Arc::downgrade(&worker));
+        drop(hosts);
+        Ok(Self {
+            worker,
+            world,
+            data_dir,
+            link,
+            frames: frames(be_tool_drive::TIMEOUT),
+        })
+    }
+
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
+    /// Its own network to the server: none for a host started on no test server.
+    pub(crate) fn link(&self) -> Option<&be_host_server::testing::Link> {
+        self.link.as_deref()
+    }
+
+    /// How many bytes each guest in its world sent so far, by name and method (`Rounds::sent`).
+    pub(crate) fn sent(
+        &self,
+    ) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
+        self.world.seams.rounds().sent()
+    }
+
+    pub(crate) fn set_timeout(&mut self, timeout: Duration) {
+        self.frames = frames(timeout);
+    }
+
+    pub(crate) fn request(&self, words: &[&str]) -> Result<Reply, String> {
+        self.request_frames(words, self.frames)
+    }
+
+    pub(crate) fn request_within(
+        &self,
+        words: &[&str],
+        timeout: Duration,
+    ) -> Result<Reply, String> {
+        self.request_frames(words, frames(timeout))
+    }
+
+    fn request_frames(&self, words: &[&str], frames: usize) -> Result<Reply, String> {
+        let words = words.iter().map(|word| (*word).to_owned()).collect();
+        match self.worker.ask(Job::Request(words, frames))? {
+            Answer::Reply(reply) => reply,
+            Answer::Done(_) | Answer::Exited(_) => Err("the host answered no reply".to_owned()),
+        }
+    }
+
+    /// Closes it and opens it again on the same data, as a person quitting it and opening it
+    /// again.
+    pub(crate) fn restart(&mut self) -> Result<(), String> {
+        self.done(Job::Restart(self.frames))
+    }
+
+    /// Has it take its system to be short of memory, or not, whatever it is.
+    pub(crate) fn press_memory(&mut self, pressed: bool) -> Result<(), String> {
+        self.done(Job::PressMemory(pressed))
+    }
+
+    /// Asks it to close, and fails unless it does.
+    pub(crate) fn close(self) -> Result<(), String> {
+        self.done(Job::Close(self.frames))
+    }
+
+    /// Waits for it to exit on its own, as it does once its root stopped.
+    /// Waits for it to exit on its own, and answers why its root stopped, as a process's log
+    /// says it, or nothing.
+    pub(crate) fn exits(self) -> Result<String, String> {
+        match self.worker.ask(Job::Exits(self.frames))? {
+            Answer::Exited(exited) => exited,
+            _ => Err("the host answered something other than its exit".to_owned()),
+        }
+    }
+
+    fn done(&self, job: Job) -> Result<(), String> {
+        match self.worker.ask(job)? {
+            Answer::Done(done) => done,
+            Answer::Reply(_) | Answer::Exited(_) => {
+                Err("the host answered something other than done".to_owned())
+            }
+        }
+    }
+
+    /// What it logged that a failed test reports: in process its log is the test's own output.
+    pub(crate) fn log_report(&self) -> String {
+        String::new()
+    }
+}
+
+/// Runs a frame of each host in `hosts` but the one on the thread `not` that wants one.
+fn step_others(hosts: &Mutex<Vec<Weak<Worker>>>, not: Option<std::thread::ThreadId>) {
+    let others: Vec<Arc<Worker>> = hosts
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter_map(Weak::upgrade)
+        .filter(|worker| Some(worker.thread_id) != not)
+        .collect();
+    for other in others {
+        // One whose thread stopped says so when the test next asks it.
+        let _ = other.ask(Job::Frames(BESIDE));
+    }
+}
+
+/// What a host's thread opens it with, again as it restarts.
+struct Opening {
+    data_dir: PathBuf,
+    net: be_block_client::net::Native,
+    pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
+    advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
+    /// The staged app the root is (`--root=APP`).
+    app: String,
+    /// The dev workspace it opens; none for no account.
+    workspace: Option<be_wasm_root_api::DevWorkspace>,
+    others: Arc<Mutex<Vec<Weak<Worker>>>>,
+}
+
+impl Opening {
+    fn open(&self) -> Result<be_host::testing::InProcess, String> {
+        let advance = Arc::clone(&self.advance);
+        let mut host = be_host::testing::root(be_host::testing::Seams {
+            app: self.app.clone(),
+            data_dir: self.data_dir.clone(),
+            net: self.net.clone(),
+            pacer: Arc::clone(&self.pacer),
+            advance: Box::new(move |to| {
+                (advance.lock().unwrap_or_else(PoisonError::into_inner))(to);
+            }),
+            wall: be_sim_host::WALL,
+            window: beui::vec2(WINDOW.0, WINDOW.1),
+            screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
+            dev_workspace: self.workspace.clone(),
+        })?;
+        // While a command runs on it, every other host runs the frames it wants beside it.
+        let others = Arc::clone(&self.others);
+        let me = std::thread::current().id();
+        host.between_frames(Box::new(move || {
+            step_others(&others, Some(me));
+        }));
+        Ok(host)
+    }
+}
+
+enum Job {
+    Request(Vec<String>, usize),
+    /// Runs the frames it wants, up to as many.
+    Frames(usize),
+    Restart(usize),
+    /// Takes the system to be short of memory, or not (`be_host::testing::press_memory`).
+    PressMemory(bool),
+    Close(usize),
+    Exits(usize),
+}
+
+enum Answer {
+    Reply(Result<Reply, String>),
+    Done(Result<(), String>),
+    /// Why its root stopped, once it exited.
+    Exited(Result<String, String>),
+}
+
+/// A host's thread, which runs it as the jobs it is handed say: one at a time, from the test's
+/// thread or another host's, never two at once.
+struct Worker {
+    asking: Mutex<(mpsc::Sender<Job>, mpsc::Receiver<Answer>)>,
+    thread_id: std::thread::ThreadId,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl Worker {
+    fn start(opening: Opening) -> Result<Arc<Self>, String> {
+        let (jobs, taken) = mpsc::channel::<Job>();
+        let (answer, answers) = mpsc::channel();
+        let (started, starting) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("be-host in process".to_owned())
+            .spawn(move || run(opening, taken, answer, started))
+            .map_err(|error| format!("the host's thread did not start: {error}"))?;
+        starting
+            .recv()
+            .map_err(|_| "the host's thread stopped as it started".to_owned())??;
+        Ok(Arc::new(Self {
+            asking: Mutex::new((jobs, answers)),
+            thread_id: thread.thread().id(),
+            thread: Mutex::new(Some(thread)),
+        }))
+    }
+
+    fn ask(&self, job: Job) -> Result<Answer, String> {
+        let asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking
+            .0
+            .send(job)
+            .map_err(|_| "the host's thread stopped".to_owned())?;
+        asking
+            .1
+            .recv()
+            .map_err(|_| "the host's thread stopped: it panicked".to_owned())
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        // Its channel closing ends its thread, which drops the host.
+        let (closed, _) = mpsc::channel();
+        self.asking.lock().unwrap_or_else(PoisonError::into_inner).0 = closed;
+        let thread = self
+            .thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(thread) = thread
+            && thread.join().is_err()
+            && !std::thread::panicking()
+        {
+            panic!("the host's thread panicked");
+        }
+    }
+}
+
+fn run(
+    opening: Opening,
+    jobs: mpsc::Receiver<Job>,
+    answers: mpsc::Sender<Answer>,
+    started: mpsc::Sender<Result<(), String>>,
+) {
+    let mut host = match opening.open() {
+        Ok(host) => Some(host),
+        Err(why) => {
+            let _ = started.send(Err(why));
+            return;
+        }
+    };
+    let _ = started.send(Ok(()));
+    for job in jobs {
+        let answer = match job {
+            Job::Request(words, frames) => Answer::Reply(match &mut host {
+                Some(host) => {
+                    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                    host.request(&words, frames)
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Frames(most) => {
+                if let Some(host) = &mut host
+                    && !host.closed()
+                {
+                    host.run_wanted_frames(most);
+                }
+                Answer::Done(Ok(()))
+            }
+            Job::PressMemory(pressed) => {
+                be_host::testing::press_memory(Some(pressed));
+                Answer::Done(Ok(()))
+            }
+            Job::Restart(frames) => Answer::Done(match host.take() {
+                Some(mut closing) => closing.close(frames).and_then(|()| {
+                    drop(closing);
+                    host = Some(opening.open()?);
+                    Ok(())
+                }),
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Close(frames) => Answer::Done(match host.take() {
+                Some(mut closing) => closing.close(frames),
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Exits(frames) => Answer::Exited(match host.take() {
+                Some(mut exiting) => exiting
+                    .exits(frames)
+                    .map(|()| exiting.why_stopped().unwrap_or_default()),
+                None => Err("the host is not running".to_owned()),
+            }),
+        };
+        if answers.send(answer).is_err() {
+            return;
+        }
+    }
+}
+
+fn frames(timeout: Duration) -> usize {
+    usize::try_from(timeout.as_secs().max(1) * FRAMES_PER_SECOND).unwrap_or(usize::MAX)
+}

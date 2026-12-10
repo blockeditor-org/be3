@@ -498,7 +498,7 @@ impl crate::store::ServerStore {
         tag: Hash,
         submission: Submission,
     ) -> Result<Submitted, ServerError> {
-        let received = be_block_commit::now_milliseconds();
+        let received = self.outside().commit_milliseconds();
         self.with_database(move |_, database| {
             submit(database, organization, block, tag, submission, received)
         })

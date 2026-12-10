@@ -17,7 +17,7 @@ fn a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again() {
         FolderContent::CONTENT_TYPE,
         BlockParent::Root,
         be_block_content::BlockMetadata::default(),
-        Some(listing.encode()),
+        Some(listing.written()),
         false,
     );
     create(

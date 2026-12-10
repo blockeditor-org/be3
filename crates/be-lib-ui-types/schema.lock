@@ -220,6 +220,15 @@ enum ScrollDelta
   2 Lines
   3 Pages
 
+struct StoredFile
+  1 name
+  2 size
+  3 stored
+
+enum TabEnd
+  1 First
+  2 Last
+
 struct TouchId
   1 device
   2 finger
@@ -338,6 +347,7 @@ struct WindowRequests
   8 clipboard_keys
   9 keyboard_toggles
   10 every_sample
+  11 tabbed_past
 
 enum WindowRole
   1 Normal

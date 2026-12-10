@@ -763,7 +763,6 @@ pub mod types {
             view_block: Option<BlockId>,
             editor: Option<EditorId>,
         },
-        WebView(crate::WebViewId),
         Host(HostPanel),
         Window(crate::HostWindowId),
         Creation {
@@ -1338,8 +1337,8 @@ pub mod types {
 
     /// A host component opening on a block (the manifest's `hosts`): no frame,
     /// no view and no input, attached to the block's replica as an editor is.
-    /// Host services that need a person or a screen (a picker, a dialog, a
-    /// web view, the clipboard) refuse it, and it gets no gpu.
+    /// Host services that need a person or a screen (a picker, a dialog, the
+    /// clipboard) refuse it, and it gets no gpu.
     #[derive(
         Clone,
         Copy,
@@ -2930,6 +2929,31 @@ pub mod accessibility {
     #[schema(unfrozen)]
     pub struct Description {
         pub tree: Option<TreeUpdate>,
+        /// Nodes of `tree` sent without what the host already holds of them from earlier
+        /// descriptions: a node that changed sends its long list of children only when the
+        /// list did, and a long value (a text's) as its edit (`Graft::update`).
+        pub kept: Vec<KeptNode>,
+    }
+
+    /// What a node sent in a description leaves out, which the host holds.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct KeptNode {
+        pub node: NodeId,
+        /// Its children are the ones the host holds.
+        pub children: bool,
+        /// Its value is the one the host holds with these edits made, in order; none when the
+        /// node carries its value, if it has one.
+        pub value: Option<Vec<ValueSplice>>,
+    }
+
+    /// An edit of a node's value: `removed` bytes at byte `at` replaced by `inserted`.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ValueSplice {
+        pub at: u64,
+        pub removed: u64,
+        pub inserted: String,
     }
 }
 
@@ -3264,20 +3288,6 @@ pub mod shell_types {
         pub error: Option<String>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum WebViewEvent {
-        Navigate(String),
-        Finished(String),
-        Push(String),
-        Replace(String),
-        Title(String),
-        History(i32),
-        NewWindow(String),
-        Address(String),
-        Failed(String),
-    }
-
     /// The menu of one of the editor's views, replacing the one it sent for
     /// that view before. The menu of the view that holds the editor's
     /// content is its frame's (a placer reads it as `child-status.menu`);
@@ -3442,7 +3452,6 @@ pub mod shell {
     pub use super::shell_types::Catalog;
     pub use super::shell_types::ChildStatus;
     pub use super::shell_types::ShellMessage;
-    pub use super::shell_types::WebViewEvent;
 
     /// The status of the audio the editor plays, watched like preferences once
     /// it plays any.
@@ -3451,20 +3460,6 @@ pub mod shell {
         #[constructor]
         fn new(instance: crate::EditorInstanceId);
         async fn next(&self) -> AudioStatus;
-    }
-
-    /// A web view the editor shows at a child it places; dropping it closes it.
-    #[resource]
-    pub trait WebView {
-        #[constructor]
-        fn new(instance: crate::EditorInstanceId, id: crate::WebViewId, url: String);
-        async fn load(&self, url: String);
-        async fn reload(&self);
-        async fn focus_host(&self);
-        /// The events since the last answer, in order. A title, address or
-        /// failure right after one of its own kind replaces it, and at most
-        /// 256 events wait: past that the oldest goes.
-        async fn next_events(&self) -> Vec<WebViewEvent>;
     }
 
     /// The statuses of the children an editor placed. `next` answers with every
@@ -4000,6 +3995,7 @@ pub mod blocks {
         fn new(block: BlockId, content_type: ContentTypeId);
         /// Every frame the replica sends the editor, in order, no further
         /// ahead than the editor's credit allows.
+        #[standing]
         fn frames(&self) -> Stream<Vec<u8>>;
         /// A frame for the replica, in order with the editor's others. The
         /// host answers once it has taken the frame in; an editor sends no
@@ -4120,6 +4116,7 @@ pub mod blocks {
     pub trait ShowRequests {
         #[constructor]
         fn new();
+        #[standing]
         async fn next(&self) -> Vec<ShowRequest>;
     }
 
@@ -4132,22 +4129,35 @@ pub mod blocks {
         /// Creates a block with the id the editor chose, so it can name the block
         /// before the host has seen it. With `owner-only`, only this account
         /// reads it, on any of its devices: a settings kind whose type says
-        /// `KindVisibility::Owner`, whose key is never escrowed.
+        /// `KindVisibility::Owner`, whose key is never escrowed. Its first
+        /// `content` is in its written form, as `write-content`'s is.
         async fn create_block(
             block: BlockId,
             block_type: BlockTypeId,
             parent: BlockLocation,
             defined: MetadataEntries,
-            content: Option<Vec<u8>>,
+            content: Option<be_block_store::WrittenContent>,
             owner_only: bool,
+        );
+        /// Makes a block, named after it, of a file named `name` the host stored for
+        /// the editor as `stored` (be-sdk-api's `StoredFile.stored`, a file dropped on
+        /// it), as `create-block` does: the host's types say which takes it, by its
+        /// name and first bytes, and the block reuses the part where its type keeps a
+        /// file's bytes in the store.
+        async fn create_block_of_file(
+            block: BlockId,
+            parent: BlockLocation,
+            name: String,
+            stored: Vec<u8>,
         );
         /// Gives a block content. With `replace`, replaces the content of a block
         /// the editor may edit; without, seeds a block the editor holds, unless it
-        /// already has content.
+        /// already has content. A part `content` reuses by its ref (a file the
+        /// host stored for a drop on the editor) is resealed for the block.
         async fn write_content(
             block: BlockId,
             content_type: ContentTypeId,
-            bytes: Vec<u8>,
+            content: be_block_store::WrittenContent,
             replace: bool,
         );
     }
@@ -4196,6 +4206,7 @@ pub mod host {
     pub trait Input {
         #[constructor]
         fn new();
+        #[standing]
         async fn next(&self) -> Vec<InputBatch>;
     }
 
@@ -4203,16 +4214,28 @@ pub mod host {
         /// The app's first call. Nothing else reaches it before the answer.
         async fn connect(hello: Hello) -> HelloAccepted;
         /// Where each screen the host asked for is drawn, after the screens changed.
+        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
+        /// and nothing in the app waits on the ack.
+        #[standing]
         async fn layout(layout: ScreenLayout);
         /// What the frame `draw` asked for laid out, sent before the app paints
         /// it, so the host can place children and resize their apps while it
         /// paints. Every draw sends exactly one, before its answer.
+        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
+        /// and nothing in the app waits on the ack.
+        #[standing]
         async fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
         /// The host answers input, `run-action`, `node-action` and `editor.hear`
         /// with a `draw` of its own, so the app need not ask for one for them.
+        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
+        /// and nothing in the app waits on the ack.
+        #[standing]
         async fn frame_needed();
         /// Characters no face the app has can draw; the host answers with fonts.
+        /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
+        /// and nothing in the app waits on the ack.
+        #[standing]
         async fn missing_characters(characters: Vec<char>);
     }
 }
@@ -4370,9 +4393,9 @@ pub mod host_services {
     pub use super::types::BlockLocation;
     pub use super::types::Failure;
     pub use be_lib_ui_types::types::FileFilter;
-    pub use be_lib_ui_types::types::FilePick;
     pub use be_lib_ui_types::types::FileSave;
     pub use be_lib_ui_types::types::SavedFile;
+    pub use be_lib_ui_types::types::StoredPick;
     pub use be_wasm_ops::access::AccessLevel;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
@@ -4635,11 +4658,18 @@ pub mod host_services {
         ) -> Result<RevisionsPage, Failure>;
         /// Makes `commit`'s content the block's newest revision.
         async fn restore_revision(block: BlockId, commit: CommitId) -> Result<(), Failure>;
-        /// Asks the user for a file to open.
-        async fn pick_file(filter: FileFilter) -> FilePick;
+        /// Asks the user for a file to open, which the host stores as a part of the editor's
+        /// block a chunk at a time, as a file dropped on it is: answered with it stored.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
+        async fn pick_file(filter: FileFilter) -> StoredPick;
         /// Asks the user where to save `file`.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn save_file(file: SavedFile) -> FileSave;
         /// Saves a block and everything inside it as a block file the user places.
+        /// Standing: it waits for a person to choose, which is no work of the host's.
+        #[standing]
         async fn export_block(block: BlockId) -> FileSave;
         /// The block as the plain file its type writes it as.
         async fn read_plain_file(block: BlockId) -> Result<SavedFile, Failure>;
@@ -6447,6 +6477,13 @@ pub mod editor_app {
                 }
             }
 
+            /// The methods of every interface of the app protocol, the app's exports among them,
+            /// each an interface's `METHODS`: what a host relaying its frames tells ops apart by
+            /// (`ops::open::Kinds`).
+            pub fn interfaces() -> Vec<&'static [ops::Method]> {
+                vec![$($($module)::+::METHODS,)* crate::app::METHODS, crate::debug::paintings::METHODS]
+            }
+
             /// The latest-value watches of every interface.
             pub fn watches() -> impl Iterator<Item = &'static ops::Watching> {
                 std::iter::empty()$(.chain($($module)::+::WATCHES))*
@@ -6480,6 +6517,8 @@ pub mod editor_app {
 
 pub use accessibility::DescribedAction;
 pub use app::ShellDialog;
+/// Content an editor hands the host in its written form (`blocks.create-block`, `write-content`).
+pub use be_block_store::WrittenContent;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
@@ -6502,7 +6541,7 @@ pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, AudioCommand, AudioSource, AudioStatus, Catalog, ChildPreview,
     CreationProgress, DialogAnswer, DialogStatus, DropAction, EditorDescriptor, ExporterDescriptor,
-    FitArea, OfferedClipItem, PreviewImage, Stopped, TemplateDescriptor, ViewChange, WebViewEvent,
+    FitArea, OfferedClipItem, PreviewImage, Stopped, TemplateDescriptor, ViewChange,
 };
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
@@ -6597,9 +6636,9 @@ mod watch;
 pub use be_lib_ui_types::clipboard;
 pub use be_lib_ui_types::geometry::{Pos2, Rect, Vec2};
 pub use be_lib_ui_types::{
-    BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FilePick, FileSave, ImeEvent, ImeText,
-    Input, Key, KeyChord, Keyboard, Keystroke, Modifiers, Pen, PenPhase, PickedFile, PointerButton,
-    SavedFile, ScrollDelta, TouchId, TouchPhase,
+    BackEdge, BackGesture, ClipItem, CursorIcon, FileFilter, FileSave, ImeEvent, ImeText, Input,
+    Key, KeyChord, Keyboard, Keystroke, Modifiers, Pen, PenPhase, PickedFile, PointerButton,
+    SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
     CanvasTouch, DisplayMode, InputDevice, Motion, PointerSettings, PointerSpeed, PreferenceLayer,
@@ -6616,7 +6655,7 @@ pub use docking::{
     DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING, dock_prefix,
     dock_prefix_block,
 };
-pub use watch::{Encoded, WAITING_WEB_VIEW_EVENTS, Watch};
+pub use watch::{Encoded, Watch};
 
 pub const MAX_COLLECTION_ITEMS: usize = 1024;
 pub const MAX_MENU_DEPTH: usize = 8;
@@ -6804,6 +6843,167 @@ impl MenuEntry {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Description {
     pub tree: Option<accesskit::TreeUpdate>,
+    /// What nodes of `tree` leave out, which the host holds (`accessibility::Description::kept`).
+    pub kept: Vec<accessibility::KeptNode>,
+}
+
+/// An accessibility tree as a describer's host holds it, from the updates it was sent: each
+/// description sends only what changed, less what the host holds of a node that changed
+/// (`accessibility::KeptNode`): its children when they are the same, and a long value that
+/// changed in part as its edit. So a keystroke into a long text sends its edit, not the text.
+/// The host grafts each onto what it holds (`Graft::update`); one that holds none of it is
+/// sent the tree whole by a new `SentTree`.
+#[derive(Default)]
+pub struct SentTree {
+    nodes: be_lib_stable_hash::HashMap<accesskit::NodeId, accesskit::Node>,
+    root: Option<accesskit::NodeId>,
+}
+
+impl SentTree {
+    /// A value shorter than this is sent whole: its edit would save little.
+    const LONG_VALUE: usize = 256;
+
+    /// `tree`, an update of the tree (AccessKit's, of what changed, or all of it), less what
+    /// the host holds.
+    pub fn describe(&mut self, mut tree: accesskit::TreeUpdate) -> Description {
+        if let Some(described) = &tree.tree {
+            self.root = Some(described.root);
+        }
+        let mut kept = Vec::new();
+        let mut restructured = false;
+        for (id, node) in std::mem::take(&mut tree.nodes) {
+            match self.nodes.get(&id) {
+                Some(held) if *held == node => continue,
+                Some(held) => {
+                    restructured |= held.children() != node.children();
+                    let (changed, left_out) = Self::left_out(id, held, &node);
+                    tree.nodes.push((id, changed));
+                    kept.extend(left_out);
+                }
+                None => {
+                    restructured = true;
+                    tree.nodes.push((id, node.clone()));
+                }
+            }
+            self.nodes.insert(id, node);
+        }
+        // What an update cuts off from the root the host lets go of, and so does this.
+        if restructured && let Some(root) = self.root {
+            let mut reached = be_lib_stable_hash::HashSet::default();
+            let mut walk = vec![root];
+            while let Some(at) = walk.pop() {
+                if reached.insert(at)
+                    && let Some(node) = self.nodes.get(&at)
+                {
+                    walk.extend(node.children().iter().copied());
+                }
+            }
+            self.nodes.retain(|id, _| reached.contains(id));
+        }
+        Description {
+            tree: Some(tree),
+            kept,
+        }
+    }
+
+    /// `node`, which changed since the host was sent `held`, less what the host holds of it.
+    fn left_out(
+        id: accesskit::NodeId,
+        held: &accesskit::Node,
+        node: &accesskit::Node,
+    ) -> (accesskit::Node, Option<accessibility::KeptNode>) {
+        let mut changed = node.clone();
+        let children = !node.children().is_empty() && held.children() == node.children();
+        if children {
+            changed.clear_children();
+        }
+        let value = match (held.value(), node.value()) {
+            (Some(before), Some(now)) if now.len() >= Self::LONG_VALUE => {
+                let splice = accessibility::ValueSplice::between(before, now);
+                (splice.inserted.len() < now.len() / 2).then(|| {
+                    changed.clear_value();
+                    match before == now {
+                        true => Vec::new(),
+                        false => vec![splice],
+                    }
+                })
+            }
+            _ => None,
+        };
+        let kept = (children || value.is_some()).then(|| accessibility::KeptNode {
+            node: id.0,
+            children,
+            value,
+        });
+        (changed, kept)
+    }
+}
+
+impl accessibility::KeptNode {
+    /// Puts back into `node`, sent less what its receiver holds, what `held` has of it: its
+    /// children, or its value with the edits made. False when the edits do not fit.
+    pub fn restore(&self, held: &accesskit::Node, node: &mut accesskit::Node) -> bool {
+        if self.children {
+            node.set_children(held.children().to_vec());
+        }
+        if let Some(splices) = &self.value {
+            let Some(mut value) = held.value().map(str::to_owned) else {
+                return false;
+            };
+            for splice in splices {
+                let Some(edited) = splice.apply(&value) else {
+                    return false;
+                };
+                value = edited;
+            }
+            node.set_value(value);
+        }
+        true
+    }
+}
+
+impl accessibility::ValueSplice {
+    /// The edit that turns `old` into `new`: what lies between their common start and end, on
+    /// characters.
+    pub fn between(old: &str, new: &str) -> Self {
+        let mut start = old
+            .bytes()
+            .zip(new.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while !old.is_char_boundary(start) || !new.is_char_boundary(start) {
+            start -= 1;
+        }
+        let mut end = old[start..]
+            .bytes()
+            .rev()
+            .zip(new[start..].bytes().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        while !old.is_char_boundary(old.len() - end) || !new.is_char_boundary(new.len() - end) {
+            end -= 1;
+        }
+        Self {
+            at: start as u64,
+            removed: (old.len() - end - start) as u64,
+            inserted: new[start..new.len() - end].to_owned(),
+        }
+    }
+
+    /// `value` with this edit made, or none for one that does not fit it.
+    pub fn apply(&self, value: &str) -> Option<String> {
+        let at = usize::try_from(self.at).ok()?;
+        let end = at.checked_add(usize::try_from(self.removed).ok()?)?;
+        if end > value.len() || !value.is_char_boundary(at) || !value.is_char_boundary(end) {
+            return None;
+        }
+        Some(format!(
+            "{}{}{}",
+            &value[..at],
+            self.inserted,
+            &value[end..]
+        ))
+    }
 }
 
 impl ScreenPlacement {
@@ -6873,22 +7073,6 @@ impl ScreenLayout {
 )]
 #[schema(unfrozen)]
 pub struct ChildId(pub u64);
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Hash,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Serialize,
-    Deserialize,
-    be_wasm_schema::Schema,
-)]
-#[schema(unfrozen)]
-pub struct WebViewId(pub u32);
 
 #[derive(
     Clone,
@@ -7064,8 +7248,7 @@ impl ChildContent {
     pub fn block_id(&self) -> Option<[u8; 16]> {
         match self {
             Self::Block { block_id, .. } => Some(*block_id),
-            Self::WebView(_)
-            | Self::Host(_)
+            Self::Host(_)
             | Self::Window(_)
             | Self::Creation { .. }
             | Self::ArtifactSettings { .. }
@@ -7099,15 +7282,6 @@ pub fn starts_anew(open: ops::MethodId) -> bool {
 }
 
 pub use blocks::MetadataEntries;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WebViewCommand {
-    Open(String),
-    Load(String),
-    Reload,
-    FocusHost,
-    Close,
-}
 
 impl Insets {
     pub fn between(outer: Rect, inner: Rect) -> Self {
@@ -7191,7 +7365,7 @@ impl blocks::embed::Call {
                 defined, content, ..
             } => {
                 metadata(defined)?;
-                content.as_ref().map_or(Ok(()), |content| blob(content))
+                content.as_ref().map_or(Ok(()), written)
             }
             Call::Act {
                 command:
@@ -7200,7 +7374,7 @@ impl blocks::embed::Call {
                     },
                 ..
             } => descriptor(value),
-            Call::WriteContent { bytes, .. } => blob(bytes),
+            Call::WriteContent { content, .. } => written(content),
             Call::ReplicaSend { frame, .. } => blob(frame),
             Call::Act {
                 command: BlockCommand::Version(command),
@@ -7294,6 +7468,11 @@ fn strings<'a>(values: impl IntoIterator<Item = &'a String>) -> Result<(), Decod
         string(value)?;
     }
     Ok(())
+}
+
+fn written(content: &WrittenContent) -> Result<(), DecodeError> {
+    blob(&content.bytes)?;
+    collection(content.parts.len())
 }
 
 fn blob(value: &[u8]) -> Result<(), DecodeError> {

@@ -1,18 +1,5 @@
 use super::*;
 
-/// The commits this device holds that the server lacks, for `block`.
-fn pending_commits(block: Uuid) -> Vec<be_block_commit::CommitId> {
-    crate::wait_until("read the commits the server lacks", |shared| {
-        Some(
-            shared
-                .peer
-                .as_ref()
-                .map(|peer| peer.pending_commits(block))
-                .unwrap_or_default(),
-        )
-    })
-}
-
 /// How many local edits the host keeps of `block` on the device, to give its replica again.
 fn kept_edits(shared: &Shared, block: Uuid) -> usize {
     shared
@@ -61,6 +48,9 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     harness.connect();
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 7);
+    let before = crate::wait_until("read the head kept from before the crash", |shared| {
+        Some(shared.peer.as_ref()?.local_head(block))
+    });
 
     let paused = std::sync::Arc::new(tokio::sync::Notify::new());
     let resume = std::sync::Arc::new(tokio::sync::Notify::new());
@@ -71,14 +61,13 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
 
     // The join is held with the server's answer: the made-up session seals the ordered edit
     // into the outbox, and an edit is made meanwhile.
-    wait_until("sealed what the made-up session held", |shared| {
-        shared
-            .peer
-            .as_ref()
-            .is_some_and(|peer| !peer.pending_commits(block).is_empty())
+    // The seal moves this device's head; the drain may send it before it is ever seen waiting,
+    // so what waits is read in the same look as the head that moved.
+    let (seal, sealed) = crate::wait_until("sealed what the made-up session held", |shared| {
+        let peer = shared.peer.as_ref()?;
+        let head = peer.local_head(block)?;
+        (Some(head) != before).then(|| (head, peer.pending_commits(block)))
     });
-    let sealed = pending_commits(block);
-    let seal = *sealed.last().expect("a seal waits");
     add(block, 8);
     wait_for_count(block, 15);
     // Asked to seal on its own, by its timer and a flush, it seals nothing more: the edit waits
@@ -95,7 +84,9 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     });
     assert_eq!(head, Some(seal), "the timer seals nothing more");
     assert!(
-        waiting.iter().all(|commit| sealed.contains(commit)),
+        waiting
+            .iter()
+            .all(|commit| *commit == seal || sealed.contains(commit)),
         "the timer seals nothing more: {waiting:?} waits beside {sealed:?}"
     );
     // The flush sends the seal if it still waits, so the server's head moves past the journal

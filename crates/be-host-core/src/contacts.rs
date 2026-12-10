@@ -89,7 +89,8 @@ impl Contacts {
         });
     }
 
-    #[cfg(target_arch = "wasm32")]
+    /// Holds the link the host was opened at (`StackState::open_address`) until the
+    /// organization open is ready (`poll`).
     pub fn open_from_address(&mut self, text: &str) {
         self.waiting = Some(text.to_owned());
     }
@@ -202,8 +203,7 @@ impl Contacts {
     }
 }
 
-/// What a root guest is handed (`be3:root`'s `make-secret`; root/block_stack.rs).
-#[cfg(not(target_os = "android"))]
+/// What a root guest is handed (`be3:root`'s `make-secret`; be-host's root/own_stack/block_stack.rs, and the stack's instance).
 impl Contacts {
     /// How the contact link `new_link` asked for stands: the link once made, or why it
     /// failed; none while it is being made.
@@ -225,7 +225,6 @@ impl Contacts {
 }
 
 /// What a root is shown of it (`be3:stack`'s `core-view`).
-#[cfg(not(target_os = "android"))]
 impl Contacts {
     /// The person's self and the link opened as a root shows them, whether or not the
     /// host's own dialog is open.

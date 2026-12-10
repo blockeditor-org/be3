@@ -58,8 +58,8 @@ impl ServerKey {
     }
 
     fn create(connection: &Connection) -> Result<Self, ServerError> {
-        let account = Uuid::new_v4();
-        let secret = RecoverySecret::from_bytes(crate::new_secret_bytes());
+        let account = crate::outside::current().uuid();
+        let secret = RecoverySecret::from_bytes(crate::outside::current().secret_bytes());
         connection.execute(
             "INSERT INTO accounts (id, email, display_name) VALUES (?1, ?2, ?3)",
             params![

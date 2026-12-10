@@ -72,8 +72,8 @@ the last seal replayed. `Replicas::forwarded` counts each attached editor's
 operations per block, kept across reopens until it detaches and less any a
 replica that ended never took; attaching an editor again tells the replica that
 count less those about to be given again, and its snapshot waits for `resent`,
-after them (guides/type_modules.md, Editors are endpoints). `native.rs` and `web.rs` run the loop
-over a `FileStore` (on the web in the origin private file system).
+after them (guides/type_modules.md, Editors are endpoints). `native.rs` and `guest.rs` run the loop
+over a `FileStore` (in a guest, the directory its spawner granted it).
 
 Nothing in the worker runs on a timer: it waits on commands and the
 connection's broadcast, with one deadline for the autosave a dirty session is
@@ -126,12 +126,10 @@ moved head) its host's reads don't show until the next frame's take: frames and 
 only from the next frame. Answers that land after the stack stopped are lost with it. A test that runs
 no frames has a thread take each update as it lands under `testing` (`start`), until a frame takes them;
 that thread tells the watchers only after it applied the update, so a test that runs passes
-takes the updates as each starts (be-host-runtime's `next_screens` does under `cfg(test)`). What answers
-outside a frame awaits its reply taking updates as they land (`taking_updates`): a hidden
-tab runs no frames, and a push the service worker asks the page to open must still be
-answered (`web_push.rs`). What must block on the worker natively (a flush as the window
-closes, a push opened by the running stack) takes updates as it waits (`wait_for_answer`);
-the web's page never blocks. `wait_until`, and a
+takes the updates as each starts (be-host-runtime's `next_screens` does under `cfg(test)`). In a
+guest (the root's stack instance) a task takes each update as it is handed over, since no frame
+does. What must block on the worker natively (a flush as a host closes) takes updates as it
+waits (`wait_for_answer`). `wait_until`, and a
 test's change to `Shared`, publish and take too.
 
 What the host changes itself is an `Edit` (`create`, `define`, `set_parent`, `want`, an
@@ -161,14 +159,10 @@ worker's modules know from `Seen::kinds` (`be_host_stack::is_known`, `kind_of`),
 be-block-type-host's registry, which only the worker reads; what the worker shows through
 be-host-base's notices goes in an update too (`seen::notice`), as answers do.
 
-On the web the page and the worker each hold their own ends of these channels and their own
-`Handover`, and a `MessagePort` joins them (`web.rs`): the page posts its commands, nudges and
-how much it took (`ToWorker`), and the worker posts each update, marked when it goes in place
-of those before (`ToPage`, which the page's handover takes in with `seen::put_in_place`), and
-a wake asked for with none (`Handover::wake_page`). The worker counts `held` as what it posted
-that the page has not said it took (`Handover::acknowledge`). The page dropping its port ends
-the stack, as dropping its ends of the channels does natively. Natively they are one process's
-channels and one `Handover`.
+The reader and the worker share one process's channels and one `Handover`: natively the worker
+is a thread, in a guest a task on its executor. The web's page runs no stack: be-host-stack
+builds there only for what needs none (`discovery`, `types`, `device_class`; its `web.rs`
+platform starts nothing).
 
 Tests wait on the stack with `be_host_stack::wait_until(what, read)`, which
 fails at the caller, naming `what` ("opened the note"), after `WAIT_LIMIT`
@@ -799,7 +793,9 @@ index and search it locally.
   (`will_want_index`), so no search is complete without it. Each round of the worker's
   loop takes the queued blocks whose root it may edit, reads each one's name
   from the mirror and its documents' text at its head with `search-text`
-  (`Replicas::search_text`; a type that answers nothing is found by its name),
+  (`Replicas::search_text`; a type that answers nothing is found by its name;
+  a head the index already holds the block at in full is not read again, as a
+  local account's device queues each seal twice),
   and for a type with a signed log its log's documents (`log_puts`,
   `Replicas::search_log`): one per entry the type says is searchable, keyed
   `log.` and the entry's place, put or removed as of the arrival of the entry
@@ -876,7 +872,8 @@ index and search it locally.
   server as far as this device knows, once per head, so two devices never make
   the same merges and nothing is loaded for an index no write here moved. The
   pass also waits for the device to be at rest as the host tells it
-  (`be_host_stack::set_rest`, `Rest`): the person away and the device on mains
+  (`Lifecycle::Rest`, through `be_host_stack::lifecycle`; under a root the root relays
+  it to the stack's instance): the person away and the device on mains
   power. be-host's login session says away while its screen is locked or its
   screens are off for want of input (`DesktopHost::idle`), and reads power from
   UPower's `OnBattery` (`be_host_services::battery`); a host that
@@ -929,14 +926,13 @@ index and search it locally.
   (`be_lib_search::fold`); an editor that supports no location ignores it.
 - **Apps** watch a search with `search-watch` (`Editor::search` in
   be-sdk-beui); the file tree's filter lists the hits under "In content", and
-  be-host's quick open (`found_blocks` in `compositor/palette.rs`) lists them
-  after the blocks whose names match.
+  quick open (be-host-blocks' `quick_open`, the stack's instance's `find-blocks`) lists them after the
+  blocks whose names match.
 
 ## Thumbnails
 
 A block's picture for the files' tiles and other previews, kept so showing a folder again
-starts no editor (decisions/a_thumbnail_is_a_block_its_block_holds.md). Only under a root:
-be-host's own UI draws every preview live.
+starts no editor (decisions/a_thumbnail_is_a_block_its_block_holds.md).
 
 - **The block.** A `be_block_graph::THUMBNAIL_TYPE` block under the block it pictures, named by
   its `THUMBNAIL` metadata, held like a search index: exactly its parent's access
@@ -968,17 +964,15 @@ be-host's own UI draws every preview live.
   shows kept across restarts), shown only while the mirror says the account may read the block
   and forgotten once it may not, its key is no longer current or the account loses the block,
   never synced. A read takes a current shared thumbnail over it.
-- **Drawing.** Under a root a preview asks the host first (`host.thumbnail`, be-sdk-root's
-  `children/thumbnails.rs`): a current one of its place's shape is offered to the placer's app
-  as its picture; otherwise its editor draws it for its preview view at the thumbnail's size,
-  `RENDERS_AT_ONCE` at a time in the order asked (a place that goes takes its queued render with
-  it), giving up after `RENDER_TIMEOUT` by the frame clock, and the host keeps
-  a frame with nothing loading (`host.keep-thumbnail`, be-host's `serve_thumbnails`), offering
-  it to the placer at once, so the editor closes with no second ask. A root that reaches the
-  stack through its instance reads and keeps the thumbnail there (`be3:stack`'s `thumbnail` and
-  `keep-thumbnail`) and asks its host only for the pixels: to offer what it read
-  (`host.offer-thumbnail`), and to read a render's frame back and offer it (`host.keep-picture`,
-  answering the PNG the root keeps); be-sdk-root's `Reach` picks the way. Pictures are decoded and
+- **Drawing.** Under a root a preview reads its thumbnail of the stack's instance first
+  (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`) and asks its host to
+  offer what it read (`host.offer-thumbnail`, be-host's `serve_thumbnails`): a current one of
+  its place's shape is offered to the placer's app as its picture; otherwise its editor draws
+  it for its preview view at the thumbnail's size, `RENDERS_AT_ONCE` at a time in the order
+  asked (a place that goes takes its queued render with it), giving up after `RENDER_TIMEOUT`
+  by the frame clock, and the host reads a frame with nothing loading back and offers it to the
+  placer at once (`host.keep-picture`, answering the PNG), which the root keeps through the
+  instance (`be3:stack`'s `keep-thumbnail`), so the editor closes with no second ask. Pictures are decoded and
   offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`, `MAX_PICTURE_SIDE`). A preview
   placed live while it draws keeps its editor. A render that fails (its editor does not open,
   it times out, or its picture is not kept) is remembered per block and `source`
@@ -1003,8 +997,7 @@ Unlink and settings a dialog accepted act on the metadata (`regenerate`,
 access), though its editors show it read-only; a watched block the account may
 not read starts no session and is told no state. In the instance, making it
 again asked twice before the exporter is handed it is asked once, after any new
-settings. be-host runs the sessions in its runtime
-(`AppArtifact`, whose settings dialog is its own UI's); the block stack's
+settings. The block stack's
 instance runs each exporter as a headless editor its root opens
 (`InstanceArtifact`, `be3:stack`'s `headless`), as it runs host components.
 
@@ -1048,9 +1041,14 @@ guides/type_modules.md, "Signed logs"), which verifies against the original
 block wherever the file is imported; an import keeps them as the new block's
 read-only history (guides/blocks/client.md, "Imports").
 
-`import-blocks(parent)` takes any file: non-`.block` files go to
-`be_host_stack::import_file`, which picks a type the way `be sync` does
-(guides/sync.md); a `.block` file is `be_host_stack::import`ed with fresh ids
+`import-blocks(parent)` takes any file, stored for the editor as a dropped one
+is. A non-`.block` file goes to `be_host_stack::import_stored`, as one an editor
+makes a block of (`blocks.create-block-of-file`, a file dropped on a canvas)
+does: the type that claims its name and first bytes, the way `be sync` picks
+one (guides/sync.md), makes its content (`Replicas::of_stored_file`), reusing
+the stored part where it keeps a file's bytes in the store (a blob's
+`FileForm::of_stored_file`) and of the whole file otherwise (`from_file`). A
+`.block` file is read back whole and `be_host_stack::import`ed with fresh ids
 swapped into content and references. The tree is in the mirror at once and
 uploads in a task beside the loop (`worker/uploads.rs`): `Peer::queue_import`
 mints keys and writes commits into the outbox (so an offline or interrupted

@@ -855,6 +855,10 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 reveal: layout.reveal,
                 area: layout.area,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
+                bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
+                    hosted: create_memo(move || bars_hosted.get()),
+                    request: Callback::new(move |request: DockRequest| layout.apply(request)),
+                }),
                 bar_key,
                 tab_key,
             }}
@@ -891,7 +895,12 @@ fn join_bars(layout: DockHostLayout, link: Rc<dyn DockHostLink>) {
     if let Some(scope) = owner_scope() {
         link.place(DockBodies {
             scope,
-            body: RenderFn::new(move |bar: TabId| layout.body(bar)),
+            // One panel per bar: the dock's own, shown here while the host holds it.
+            body: RenderFn::new(move |bar: TabId| {
+                let dock = layout.inner().dock.get().and_then(|dock| dock.try_get());
+                dock.and_then(|dock| dock.0.lent_bar(bar))
+                    .unwrap_or_else(|| layout.body(bar))
+            }),
             empty: RenderFn::new(|_: String| None),
             hosts: create_memo(Vec::new),
         });

@@ -80,23 +80,24 @@ pub(super) enum MenuShape {
         wants: Callback<Vec2>,
         done: Callback<()>,
     },
-    /// A sheet it draws itself over its place, rising from the bottom, as be-host's own does on
-    /// a phone: a pick, Escape or a swipe down goes to `done`.
+    /// A sheet it draws itself over its place, rising from the bottom, as on a phone: a pick,
+    /// Escape or a swipe down goes to `done`.
     Sheet { done: Callback<()> },
 }
 
-/// The root's menu, as be-host's own organization menu shows it: how its changes sync; its
-/// unsent edits while there are some; why the escrow key is not trusted yet, while it is not;
-/// the blocks it keeps hosting, each to stop; contacts and opening a share link; inviting a
-/// member to a company's organization, and its members and invitations for an administrator;
-/// agents, sessions, switching organization or account, and a new recovery phrase; About, and
-/// Close be-host where the host can close; every host panel, and the host's inspector. Each row
-/// has be-host's test id.
+/// The root's menu, the organization's: how its changes sync; its unsent edits while there are
+/// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
+/// to stop; contacts and opening a share link; inviting a member to a company's organization, and
+/// its members and invitations for an administrator; agents, sessions, switching organization or
+/// account, and a new recovery phrase; About, and Close be-host where the host can close; every
+/// host panel, and the host's inspector. Each row has be-host's test id.
 #[component]
 pub(super) fn HostMenu(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     saving: Signal<SavingState>,
     want: Callback<Asking>,
+    /// Closes the host, asking the person about unsaved changes first (`Root::ask_close`).
+    close: Callback<()>,
     /// Shows one of the host's panels, as be-host's menu does: in the session's editor, which
     /// places it, and the root draws it there.
     panel: Callback<HostPanel>,
@@ -150,21 +151,13 @@ pub(super) fn HostMenu(
     let company = create_memo(move || core.with(|view| view.stack.company));
     let served = create_memo(move || core.with(|view| !view.stack.local));
     let administrator = create_memo(move || core.with(|view| view.stack.administrator));
-    let can_close = create_memo(move || core.with(|view| view.can_close));
+    let can_close = create_memo(move || core.with(|view| view.host.can_close));
     let escrow_warning = create_memo(move || {
         core.with(|view| view.stack.escrow_warning.clone().unwrap_or_default())
     });
     let warned = create_memo(move || !escrow_warning.with(String::is_empty));
-    // The blocks kept hosting: the stack's instance's, which it stops (`stop-hosting`), and,
-    // for a root that reaches the stack through its host, the host's.
-    let hosting = create_memo(move || {
-        core.with(|view| {
-            let instance = view.stack.hosting.iter().map(|kept| (kept.clone(), true));
-            // plans/host_as_platform_adapter.md, step 8: remove
-            let host = view.hosting.iter().map(|kept| (kept.clone(), false));
-            instance.chain(host).collect::<Vec<(HostedBlock, bool)>>()
-        })
-    });
+    // The blocks kept hosting, the stack's instance's, which it stops (`stop-hosting`).
+    let hosting = create_memo(move || core.with(|view| view.stack.hosting.clone()));
     let items = view! {
         <MenuItem
             @test_id={"host.menu.status".to_owned()}
@@ -193,23 +186,17 @@ pub(super) fn HostMenu(
         </Show>
         <ForEach
             value={hosting}
-            key={|kept: &(HostedBlock, bool)| kept.0.block}
-        >|kept: ReadSignal<(HostedBlock, bool)>|
+            key={|kept: &HostedBlock| kept.block}
+        >|kept: ReadSignal<HostedBlock>|
             <MenuItem
-                @test_id={kept.with_untracked(|(kept, _)| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
-                label={move || kept.with(|(kept, _)| format!("Stop hosting {}", kept.name))}
+                @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
+                label={move || kept.with(|kept| format!("Stop hosting {}", kept.name))}
                 glyph=ICON_RADIO_TOWER
-                detail={move || kept.with(|(kept, _)| match kept.now {
+                detail={move || kept.with(|kept| match kept.now {
                     true => "Hosting here now".to_owned(),
                     false => "Kept here, standing by".to_owned(),
                 })}
-                on_click={move || {
-                    let (kept, instance) = kept.with_untracked(Clone::clone);
-                    match instance {
-                        true => command(CoreCommand::StopHosting(kept.block)),
-                        false => host_command(HostCommand::StopHosting(kept.block)),
-                    }
-                }}
+                on_click={move || command(CoreCommand::StopHosting(kept.with_untracked(|kept| kept.block)))}
             />
         </ForEach>
         <Show value={served}>
@@ -252,15 +239,17 @@ pub(super) fn HostMenu(
                 on_click={move || want.call(Asking::Invitations)}
             />
         </Show>
-        <MenuItem
-            label="Agents"
-            glyph=ICON_BOT
-            @test_id={"host.menu.agents"}
-            separated={move || !served.get() && !company.get() && !administrator.get()}
-            on_click={move || want.call(Asking::Agents)}
-        />
+        <Show value={served}>
+            <MenuItem
+                label="Agents"
+                glyph=ICON_BOT
+                @test_id={"host.menu.agents"}
+                on_click={move || want.call(Asking::Agents)}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.switch-session".to_owned()}
+            separated={move || !served.get() && !company.get() && !administrator.get()}
             label="Sessions and profiles"
             glyph=ICON_LAYOUT_PANEL_LEFT
             on_click={move || command(CoreCommand::ChooseSession)}
@@ -269,14 +258,16 @@ pub(super) fn HostMenu(
             @test_id={"host.menu.switch-organization".to_owned()}
             label="Switch organization"
             glyph=ICON_ARROW_LEFT_RIGHT
-            on_click={move || host_command(HostCommand::SwitchOrganization)}
+            on_click={move || command(CoreCommand::SwitchOrganization)}
         />
-        <MenuItem
-            @test_id={"host.menu.recovery-phrase".to_owned()}
-            label="New recovery phrase"
-            glyph=ICON_KEY
-            on_click={move || command(CoreCommand::NewRecoveryPhrase)}
-        />
+        <Show value={served}>
+            <MenuItem
+                @test_id={"host.menu.recovery-phrase".to_owned()}
+                label="New recovery phrase"
+                glyph=ICON_KEY
+                on_click={move || command(CoreCommand::NewRecoveryPhrase)}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.accounts".to_owned()}
             label="Manage accounts"
@@ -296,7 +287,10 @@ pub(super) fn HostMenu(
                 @test_id={"host.menu.close".to_owned()}
                 label="Close be-host"
                 glyph=ICON_POWER
-                on_click={move || host_command(HostCommand::Close)}
+                on_click={move || {
+                    close.call(());
+                    done.call(());
+                }}
             />
         </Show>
         <ForEach value={HostPanel::ALL.to_vec()}>|shown: HostPanel|
@@ -343,10 +337,9 @@ pub(super) fn HostMenu(
             />
         },
         MenuShape::Rows { wants, done } => {
-            // The popover starts at a size of its own and grows to what the rows want, which
-            // they measure against what that start gave them: that plus what their scroll holds
-            // beyond its viewport, as be-host's own menu panel reports it. Only a window too
-            // short for them scrolls, in the menu's own scroll.
+            // The popover starts at a size of its own and grows to what the rows want, which they
+            // measure against what that start gave them: that plus what their scroll holds beyond
+            // its viewport. Only a window too short for them scrolls, in the menu's own scroll.
             let scrolled = create_signal(ScrollPosition::ZERO);
             let rows = view! {
                 <MenuRows active=true items on_scroll={move |position| scrolled.set(position)} />

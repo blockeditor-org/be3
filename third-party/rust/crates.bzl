@@ -4257,6 +4257,16 @@ third_party = {
                     "alloc",
                 ],
             },
+            "wasi": {
+                "features": [
+                    "alloc",
+                ],
+            },
+            "wasi-guest": {
+                "features": [
+                    "alloc",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "alloc",
@@ -9277,6 +9287,8 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi": {},
+            "wasi-guest": {},
             "windows-arm64": {
                 "features": [
                     "db",
@@ -10528,6 +10540,32 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":generic-array-0.14.7",
+                    ":rand_core-0.6.4",
+                    ":subtle-2.6.1",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "generic-array",
+                    "rand_core",
+                    "zeroize",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":generic-array-0.14.7",
+                    ":rand_core-0.6.4",
+                    ":subtle-2.6.1",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "generic-array",
+                    "rand_core",
+                    "zeroize",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":generic-array-0.14.7",
                     ":rand_core-0.6.4",
@@ -12597,6 +12635,30 @@ third_party = {
                     "flagset",
                     "oid",
                     "pem",
+                    "std",
+                    "zeroize",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":const-oid-0.9.6",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "oid",
+                    "std",
+                    "zeroize",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":const-oid-0.9.6",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "oid",
                     "std",
                     "zeroize",
                 ],
@@ -15580,6 +15642,58 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":base16ct-0.2.0",
+                    ":crypto-bigint-0.5.5",
+                    ":digest-0.10.7",
+                    ":ff-0.13.1",
+                    ":generic-array-0.14.7",
+                    ":group-0.13.0",
+                    ":hkdf-0.12.4",
+                    ":rand_core-0.6.4",
+                    ":sec1-0.7.3",
+                    ":subtle-2.6.1",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "arithmetic",
+                    "digest",
+                    "ecdh",
+                    "ff",
+                    "group",
+                    "hazmat",
+                    "sec1",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":base16ct-0.2.0",
+                    ":crypto-bigint-0.5.5",
+                    ":digest-0.10.7",
+                    ":ff-0.13.1",
+                    ":generic-array-0.14.7",
+                    ":group-0.13.0",
+                    ":hkdf-0.12.4",
+                    ":rand_core-0.6.4",
+                    ":sec1-0.7.3",
+                    ":subtle-2.6.1",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "arithmetic",
+                    "digest",
+                    "ecdh",
+                    "ff",
+                    "group",
+                    "hazmat",
+                    "sec1",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":base16ct-0.2.0",
@@ -17144,6 +17258,24 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":rand_core-0.6.4",
+                    ":subtle-2.6.1",
+                ],
+                "features": [
+                    "alloc",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":rand_core-0.6.4",
+                    ":subtle-2.6.1",
+                ],
+                "features": [
+                    "alloc",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":rand_core-0.6.4",
                     ":subtle-2.6.1",
@@ -19693,17 +19825,21 @@ third_party = {
             "wasi": {
                 "deps": [
                     ":typenum-1.20.1",
+                    ":zeroize-1.9.0",
                 ],
                 "features": [
                     "more_lengths",
+                    "zeroize",
                 ],
             },
             "wasi-guest": {
                 "deps": [
                     ":typenum-1.20.1",
+                    ":zeroize-1.9.0",
                 ],
                 "features": [
                     "more_lengths",
+                    "zeroize",
                 ],
             },
             "wasm32-bindgen": {
@@ -19876,11 +20012,17 @@ third_party = {
                     ":cfg-if-1.0.4",
                     ":wasi-0.11.1+wasi-snapshot-preview1",
                 ],
+                "features": [
+                    "std",
+                ],
             },
             "wasi-guest": {
                 "deps": [
                     ":cfg-if-1.0.4",
                     ":wasi-0.11.1+wasi-snapshot-preview1",
+                ],
+                "features": [
+                    "std",
                 ],
             },
             "windows-arm64": {
@@ -20856,6 +20998,26 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":ff-0.13.1",
+                    ":rand_core-0.6.4",
+                    ":subtle-2.6.1",
+                ],
+                "features": [
+                    "alloc",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":ff-0.13.1",
+                    ":rand_core-0.6.4",
+                    ":subtle-2.6.1",
+                ],
+                "features": [
+                    "alloc",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":ff-0.13.1",
                     ":rand_core-0.6.4",
@@ -36560,6 +36722,30 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":elliptic-curve-0.13.8",
+                    ":primeorder-0.13.6",
+                ],
+                "features": [
+                    "alloc",
+                    "arithmetic",
+                    "ecdh",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":elliptic-curve-0.13.8",
+                    ":primeorder-0.13.6",
+                ],
+                "features": [
+                    "alloc",
+                    "arithmetic",
+                    "ecdh",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":elliptic-curve-0.13.8",
@@ -41291,6 +41477,16 @@ third_party = {
                     ":elliptic-curve-0.13.8",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":elliptic-curve-0.13.8",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":elliptic-curve-0.13.8",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":elliptic-curve-0.13.8",
@@ -43694,7 +43890,9 @@ third_party = {
                     ":getrandom-0.2.17",
                 ],
                 "features": [
+                    "alloc",
                     "getrandom",
+                    "std",
                 ],
             },
             "wasi-guest": {
@@ -43702,7 +43900,9 @@ third_party = {
                     ":getrandom-0.2.17",
                 ],
                 "features": [
+                    "alloc",
                     "getrandom",
+                    "std",
                 ],
             },
             "windows-arm64": {
@@ -45769,6 +45969,30 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":getrandom-0.2.17",
+                    ":untrusted-0.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "dev_urandom_fallback",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":getrandom-0.2.17",
+                    ":untrusted-0.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "dev_urandom_fallback",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":cfg-if-1.0.4",
                     ":getrandom-0.2.17",
@@ -49720,6 +49944,42 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":base16ct-0.2.0",
+                    ":der-0.7.10",
+                    ":generic-array-0.14.7",
+                    ":subtle-2.6.1",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "der",
+                    "point",
+                    "std",
+                    "subtle",
+                    "zeroize",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":base16ct-0.2.0",
+                    ":der-0.7.10",
+                    ":generic-array-0.14.7",
+                    ":subtle-2.6.1",
+                    ":zeroize-1.9.0",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                    "der",
+                    "point",
+                    "std",
+                    "subtle",
+                    "zeroize",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":base16ct-0.2.0",
                     ":der-0.7.10",
@@ -55230,8 +55490,16 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {},
-            "wasi-guest": {},
+            "wasi": {
+                "features": [
+                    "i128",
+                ],
+            },
+            "wasi-guest": {
+                "features": [
+                    "i128",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "const-generics",
@@ -63109,6 +63377,8 @@ third_party = {
             "linux-x86_64-html": {},
             "macos-arm64": {},
             "macos-x86_64": {},
+            "wasi": {},
+            "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -67258,6 +67528,7 @@ third_party = {
                     "HtmlTextAreaElement",
                     "HtmlVideoElement",
                     "ImageBitmap",
+                    "ImageBitmapRenderingContext",
                     "ImageData",
                     "InputEvent",
                     "KeyboardEvent",
@@ -67457,6 +67728,8 @@ third_party = {
                 "features": [
                     "AngleInstancedArrays",
                     "BinaryType",
+                    "Blob",
+                    "BlobPropertyBag",
                     "Document",
                     "Element",
                     "Event",
@@ -67478,7 +67751,9 @@ third_party = {
                     "ImageBitmap",
                     "ImageData",
                     "MediaQueryList",
+                    "MessageChannel",
                     "MessageEvent",
+                    "MessagePort",
                     "Navigator",
                     "Node",
                     "NodeList",
@@ -67500,6 +67775,7 @@ third_party = {
                     "RequestInit",
                     "RequestMode",
                     "Response",
+                    "Url",
                     "VideoFrame",
                     "WebGl2RenderingContext",
                     "WebGlActiveInfo",
@@ -67531,8 +67807,11 @@ third_party = {
                     "WebglDrawBuffers",
                     "WebglLoseContext",
                     "Window",
+                    "Worker",
                     "WorkerGlobalScope",
                     "WorkerNavigator",
+                    "WorkerOptions",
+                    "WorkerType",
                     "console",
                     "default",
                     "std",

@@ -51,6 +51,9 @@ struct Inner {
     zones_woken_in_frame: RefCell<Vec<u64>>,
     renderer_info: RefCell<Option<RendererInfo>>,
     clock: Cell<Option<Instant>>,
+    /// While set, a running clock moves on this much each frame rather than reading the
+    /// system's (`step_running_clock`).
+    running_step: Cell<Option<Duration>>,
     now: Cell<Instant>,
     simulation: crate::simulation::SimulationState,
     services: crate::platform_requests::RequestsState,
@@ -107,6 +110,7 @@ impl Context {
                 zones_woken_in_frame: RefCell::new(Vec::new()),
                 renderer_info: RefCell::new(None),
                 clock: Cell::new(None),
+                running_step: Cell::new(None),
                 now: Cell::new(crate::timer::frame_clock()),
                 simulation: crate::simulation::SimulationState::new(),
                 services: crate::platform_requests::RequestsState::new(),
@@ -213,8 +217,19 @@ impl Context {
         crate::timer::set_frame_clock(now);
     }
 
+    /// Has a running clock move on `step` each frame rather than read the system's, or read it
+    /// again for none: a program a test steps in process, whose frames run as fast as they can,
+    /// sees time pass with its frames, the same every run.
+    pub fn step_running_clock(&self, step: Option<Duration>) {
+        self.inner.running_step.set(step);
+    }
+
     pub fn frame_time(&self) -> Instant {
-        self.inner.clock.get().unwrap_or_else(Instant::now)
+        match (self.inner.clock.get(), self.inner.running_step.get()) {
+            (Some(stopped), _) => stopped,
+            (None, Some(step)) => self.inner.now.get() + step,
+            (None, None) => Instant::now(),
+        }
     }
 
     fn begin_frame(&self, events: Vec<Event>, now: Instant) {
@@ -525,6 +540,10 @@ impl Context {
         self.inner.windows.raise_requested.set(true);
     }
 
+    pub(crate) fn tabbed_past(&self, end: beui_types::window::TabEnd) {
+        self.inner.windows.window.borrow_mut().requests.tabbed_past = Some(end);
+    }
+
     pub(crate) fn handle_back(&self) {
         self.inner.windows.window.borrow_mut().requests.handles_back = true;
     }
@@ -602,7 +621,9 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.cursor = cursor_icon;
     }
 
-    pub(crate) fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
+    /// Shows `image` as the window's cursor in place of its icon, as a program's own cursor
+    /// shows over its window; `None` shows the icon.
+    pub fn set_cursor_image(&self, image: Option<beui_types::CursorImage>) {
         self.inner.windows.window.borrow_mut().cursor_image = image;
     }
 

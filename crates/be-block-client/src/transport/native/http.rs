@@ -25,7 +25,7 @@ const MAX_HEAD_BYTES: usize = 16 * 1024;
 const MAX_HEADERS: usize = 64;
 const BATCH_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES;
 
-trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+use super::{Dial, Io};
 
 /// When bytes last moved on a client's connection, either way.
 #[derive(Clone)]
@@ -113,8 +113,6 @@ async fn while_moving<T>(
     }
 }
 
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
-
 pub(super) async fn connect(
     url: &str,
 ) -> Result<
@@ -131,7 +129,7 @@ pub(super) async fn connect(
         session: None,
         moved: Moved::new(),
     };
-    let stream = client.target.open().await?;
+    let stream = client.target.open(None).await?;
     client.stream = Some(client.moving(stream));
     let (posts, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
     let (incoming, frames) = mpsc::unbounded_channel();
@@ -245,7 +243,11 @@ impl Target {
         }
     }
 
-    async fn open(&self) -> Result<Box<dyn Io>, String> {
+    /// A connection to it, or one `dial` makes.
+    async fn open(&self, dial: Option<&Dial>) -> Result<Box<dyn Io>, String> {
+        if let Some(dial) = dial {
+            return super::dialed(dial);
+        }
         let stream = match proxy_for(&self.host).filter(|_| self.secure) {
             Some(proxy) => tokio::time::timeout(TUNNEL_WAIT, tunnel(&proxy, &self.host, self.port))
                 .await
@@ -322,7 +324,7 @@ impl Client {
     async fn exchange(&mut self, body: &[u8]) -> Result<Result<Response, String>, Stale> {
         let stream = match self.stream.take() {
             Some(stream) => stream,
-            None => match self.target.open().await {
+            None => match self.target.open(None).await {
                 Ok(stream) => self.moving(stream),
                 Err(error) => return Ok(Err(error)),
             },
@@ -589,7 +591,7 @@ pub(crate) async fn request(
     limit: usize,
 ) -> Result<Vec<u8>, crate::http::Error> {
     use crate::http::Error;
-    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES).await?;
+    let (status, _, answer) = send(method, url, headers, body, limit, REFUSAL_BYTES, None).await?;
     if (200..300).contains(&status) {
         return answer;
     }
@@ -601,15 +603,17 @@ pub(crate) async fn request(
 }
 
 /// Sends one `method` request as `request` does and answers its status, headers and body,
-/// whatever the status, refusing a body longer than `limit`.
+/// whatever the status, refusing a body longer than `limit`, over a connection `dial` makes if
+/// given.
 pub(crate) async fn exchange(
     method: &str,
     url: &str,
     headers: &[(String, String)],
     body: &[u8],
     limit: usize,
+    dial: Option<&Dial>,
 ) -> Result<(u16, Vec<(String, String)>, Vec<u8>), crate::http::Error> {
-    let (status, headers, answer) = send(method, url, headers, body, limit, limit).await?;
+    let (status, headers, answer) = send(method, url, headers, body, limit, limit, dial).await?;
     Ok((status, headers, answer?))
 }
 
@@ -628,6 +632,7 @@ async fn send(
     body: &[u8],
     limit: usize,
     refusal_limit: usize,
+    dial: Option<&Dial>,
 ) -> Result<Answered, crate::http::Error> {
     use crate::http::Error;
     let target = Target::parse(url).map_err(Error::Invalid)?;
@@ -666,7 +671,7 @@ async fn send(
     let moved = Moved::new();
     let exchange = async {
         let mut stream: Box<dyn Io> = Box::new(Moving {
-            inner: target.open().await?,
+            inner: target.open(dial).await?,
             moved: moved.clone(),
         });
         stream

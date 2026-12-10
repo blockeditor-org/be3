@@ -25,6 +25,7 @@ pub mod types {
     };
     pub use be_block_protocol::{Journal, JournalBase, JournalEntry, Participant, SessionState};
     pub use be_block_session::Resume;
+    use be_block_store::WrittenPart;
     pub use be_block_store::{ChunkRef, Hash, NodeRef, PartRef};
     use be_wasm_schema::Schema;
 
@@ -117,26 +118,6 @@ pub mod types {
         pub parts: Vec<WrittenPart>,
         pub references: Vec<uuid::Uuid>,
         pub derived: crate::Entries,
-    }
-
-    /// One part of `written.bytes`, in pre-order: a part of the next
-    /// this-many bytes, a node, or a saved part kept as it is, whose bytes
-    /// `written.bytes` leaves out (`be_block::Loads::FirstPart`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum WrittenPart {
-        Bytes(u32),
-        Node(WrittenNode),
-        Reused(be_block_store::PartRef),
-    }
-
-    /// A node holding the next this-many parts, and the blocks it references
-    /// itself (not its parts').
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct WrittenNode {
-        pub parts: u32,
-        pub references: Vec<uuid::Uuid>,
     }
 
     /// A publish that merges: `ours` becomes the second parent.
@@ -502,6 +483,17 @@ pub mod host {
         Rejected(Option<be_block_commit::CommitId>),
     }
 
+    /// A publish's answer: its outcome, and what each part of `content` was saved as for one
+    /// published or kept (`be_block_store::Part::saved_as`), which the replica hands its
+    /// content (`BlockContent::saved`) so its next save sends only what changed. Empty when
+    /// the host cannot tell.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Publication {
+        pub outcome: PublishOutcome,
+        pub saved: Vec<be_block_store::SavedPart>,
+    }
+
     /// Why an entry was not appended. `id` names one the server refused,
     /// which the device keeps until let go (`log-page.refused`); none for
     /// one the device never made (too large, or no key to seal it with).
@@ -573,9 +565,11 @@ pub mod host {
         /// The frame clock in milliseconds. The module starts it once; the host
         /// yields the time whenever it moved, ahead of any other frame. The module
         /// never reads a clock of its own, so a test moves time by yielding.
+        #[standing]
         fn clock() -> Stream<u64>;
         /// Resolves once the clock reached `at`, after the host yielded that time.
         /// The module cancels it when it wants to wake at another time.
+        #[standing]
         async fn sleep_until(at: u64);
         /// The soonest clock time at which a timer of the module's own keeps a
         /// block in step with the server (a seal after a quiet spell, a journal
@@ -620,7 +614,7 @@ pub mod host {
             journal_state: Option<Vec<u8>>,
             journal_parts: Vec<be_block_store::PartRef>,
             restarts: u64,
-        ) -> Result<PublishOutcome, String>;
+        ) -> Result<Publication, String>;
         /// Writes a commit that moves no head.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
@@ -1006,6 +1000,15 @@ pub mod replicas {
             directory: bool,
             fallback: bool,
         ) -> Option<uuid::Uuid>;
+        /// The first content of a block of `content_type` made of a file named
+        /// `name` the host stored as `part` (a file dropped on an editor), in its
+        /// written form, its bytes left in the store so the block reuses the part;
+        /// none for a type that makes its blocks only of a file's bytes.
+        async fn of_stored_file(
+            content_type: uuid::Uuid,
+            name: String,
+            part: be_block_store::PartRef,
+        ) -> Result<Option<be_block_store::WrittenContent>, Failure>;
         /// A child or file change made to content bytes, or to the type's default
         /// for none. None when it does not apply.
         async fn apply(
@@ -1027,7 +1030,7 @@ pub fn executor<G: replicas::exports::Guest>(guest: G) -> ops::guest::Executor {
     }))
 }
 
-pub use host::PublishOutcome;
+pub use host::{Publication, PublishOutcome};
 pub use replicas::{KeptCommits, Opening, SealedHead};
 pub use types::*;
 
@@ -1125,75 +1128,5 @@ impl<'de> Deserialize<'de> for SessionTag {
     }
 }
 
-/// Content's parts as `Written` carries them: the bytes of its new parts, and its
-/// shape in pre-order, a `Reused` part kept by its ref. None only for a part
-/// too long to describe.
-pub fn written_shape(part: &be_block_store::Part<'_>) -> Option<(Vec<u8>, Vec<WrittenPart>)> {
-    let mut bytes = Vec::new();
-    let mut shape = Vec::new();
-    shape_into(part, &mut bytes, &mut shape)?;
-    Some((bytes, shape))
-}
-
-fn shape_into(
-    part: &be_block_store::Part<'_>,
-    bytes: &mut Vec<u8>,
-    shape: &mut Vec<WrittenPart>,
-) -> Option<()> {
-    match part {
-        be_block_store::Part::Bytes(held) => {
-            shape.push(WrittenPart::Bytes(u32::try_from(held.len()).ok()?));
-            bytes.extend_from_slice(held);
-        }
-        be_block_store::Part::Reused(part) => shape.push(WrittenPart::Reused(*part)),
-        be_block_store::Part::Node { parts, references } => {
-            shape.push(WrittenPart::Node(WrittenNode {
-                parts: u32::try_from(parts.len()).ok()?,
-                references: references.clone(),
-            }));
-            for part in parts {
-                shape_into(part, bytes, shape)?;
-            }
-        }
-    }
-    Some(())
-}
-
-/// The parts to save `Written`'s bytes in, from its shape; one part when the
-/// shape is empty or doesn't match the bytes.
-pub fn written_parts<'a>(bytes: &'a [u8], shape: &[WrittenPart]) -> be_block_store::Part<'a> {
-    let mut at = 0;
-    let mut shape = shape.iter();
-    match take_part(bytes, &mut at, &mut shape, 0) {
-        Some(part) if at == bytes.len() && shape.next().is_none() => part,
-        _ => be_block_store::Part::from(bytes),
-    }
-}
-
-fn take_part<'a>(
-    bytes: &'a [u8],
-    at: &mut usize,
-    shape: &mut std::slice::Iter<'_, WrittenPart>,
-    depth: usize,
-) -> Option<be_block_store::Part<'a>> {
-    match shape.next()? {
-        WrittenPart::Bytes(length) => {
-            let end = at.checked_add(usize::try_from(*length).ok()?)?;
-            let part = bytes.get(*at..end)?;
-            *at = end;
-            Some(be_block_store::Part::from(part))
-        }
-        WrittenPart::Node(node) if depth < 64 => {
-            let mut parts = Vec::new();
-            for _ in 0..node.parts {
-                parts.push(take_part(bytes, at, shape, depth + 1)?);
-            }
-            Some(be_block_store::Part::Node {
-                parts,
-                references: node.references.clone(),
-            })
-        }
-        WrittenPart::Node(_) => None,
-        WrittenPart::Reused(part) => Some(be_block_store::Part::Reused(*part)),
-    }
-}
+#[cfg(test)]
+mod tests;

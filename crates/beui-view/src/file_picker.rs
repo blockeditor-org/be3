@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-pub use crate::types::files::{FileFilter, FilePick, PickedFile};
+pub use crate::types::files::{DroppedFile, FileFilter, FilePick};
 
 use crate::reactive::{Get, ReadSignal, ScopeContext, Set, Signal, create_signal, owner_scope};
 
@@ -11,11 +11,11 @@ pub fn pick_file(filter: FileFilter, picked: impl FnOnce(FilePick) + 'static) {
 #[derive(Clone)]
 pub struct FilePicker {
     picking: Signal<bool>,
-    picked: Rc<dyn Fn(Result<PickedFile, String>)>,
+    picked: Rc<dyn Fn(Result<DroppedFile, String>)>,
     owner: Option<ScopeContext>,
 }
 
-pub fn create_file_picker(picked: impl Fn(Result<PickedFile, String>) + 'static) -> FilePicker {
+pub fn create_file_picker(picked: impl Fn(Result<DroppedFile, String>) + 'static) -> FilePicker {
     let picking = create_signal(false);
     FilePicker {
         picking,

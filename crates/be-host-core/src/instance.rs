@@ -7,15 +7,15 @@ use std::path::Path;
 
 use be_block::DisplaySettings;
 use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Layers, SettingsLayer};
+use be_block_content::{BlockContent, Layers, Root};
 use be_block_input::InputSettings;
 use be_host_base::host_state::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings};
 use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
-use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsBlocks, SettingsKind, SettingsWrite};
+use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
-use crate::held_settings::{HeldSettings, Kind, LayerContents, LayerWrite};
+use crate::held_settings::{HeldSettings, Kind, LayerContents};
 use crate::secrets::Secrets;
 use crate::{StackEvent, StackState, workspaces};
 
@@ -32,6 +32,54 @@ pub struct InstanceCore {
     device: be_block::DeviceClass,
     /// What the block stack changed since the last `run`.
     changes: be_host_stack::ChangeWatch,
+    /// The address a browser's subscription was registered at, as its host registered it
+    /// (`note_push_address`): its host registers it again as each stack connects.
+    registered_push: Option<String>,
+    /// Whether what the stack shows the person may have changed since `view` last built it: a
+    /// call that changed its state, a letter delivered, or what the block stack changed.
+    dirty: bool,
+    /// What `view` read of the block stack as it last built it, which it reads again each time
+    /// to tell whether that changed.
+    marks: Option<Marks>,
+}
+
+/// What the view shows of the block stack that it posts no `Changes` for, each cheap to read
+/// again: the unsent edits' part, held so it is never another's, the pairing requests, the
+/// connection, and the session shown.
+#[derive(Clone, PartialEq)]
+struct Marks {
+    unsent: Option<be_host_stack::Part<Vec<be_block_client::UnsentBlock>>>,
+    pairing: Vec<be_host_stack::PairingRequest>,
+    connected: bool,
+    signed_out: bool,
+    showing: Option<Uuid>,
+}
+
+impl Marks {
+    fn read(stack: &StackState) -> Self {
+        let status = be_host_stack::status();
+        Self {
+            unsent: be_host_stack::unsent_part(),
+            pairing: be_host_stack::pairing_requests(),
+            connected: status.connected,
+            signed_out: status.signed_out,
+            showing: stack.showing,
+        }
+    }
+
+    /// Whether `other` holds what this does, the unsent edits' very part.
+    fn same(&self, other: &Self) -> bool {
+        let unsent = match (&self.unsent, &other.unsent) {
+            (Some(mine), Some(theirs)) => mine.same(theirs),
+            (None, None) => true,
+            _ => false,
+        };
+        unsent
+            && self.pairing == other.pairing
+            && self.connected == other.connected
+            && self.signed_out == other.signed_out
+            && self.showing == other.showing
+    }
 }
 
 /// The directory the instance was granted, which the block stack keeps its data in.
@@ -53,6 +101,9 @@ impl InstanceCore {
             running: false,
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
+            registered_push: None,
+            dirty: true,
+            marks: None,
         }))
     }
 
@@ -63,6 +114,7 @@ impl InstanceCore {
             self.hear();
             self.run();
             if self.stack.events.is_empty() {
+                self.stack.keep_clean_mark(crate::stack_settled());
                 return;
             }
         }
@@ -95,6 +147,7 @@ impl InstanceCore {
         }
         state.load_organizations_if_needed();
         let changes = self.changes.take();
+        self.dirty |= !changes.is_empty();
         state.root_settings.heard(&changes);
         // What its editors watch of the account, polled and published as be-host's frame does,
         // before the stack starts, which reads what its settings keep offline.
@@ -113,7 +166,7 @@ impl InstanceCore {
             state.ensure_settings();
         } else {
             state.showing = state
-                .ensure_session(self.device)
+                .ensure_session(self.device, &state.device_name.clone())
                 .filter(|session| be_host_stack::node(*session).is_some());
         }
     }
@@ -123,22 +176,25 @@ impl InstanceCore {
     fn hear(&mut self) {
         for event in std::mem::take(&mut self.stack.events) {
             match event {
-                // Signed out with no push registration to turn off: the instance has none
-                // until it receives pushes itself (plans/host_as_platform_adapter.md, step 10).
+                // The session ends with this device's endpoint, which the server forgets for the
+                // account (`note_push_address`, `keep_push_address`).
                 StackEvent::SignedOut {
                     url,
                     token,
                     last: _,
+                    push_address,
                 } => {
+                    // A browser's subscription, which its host registered, or the endpoint this
+                    // device keeps beside its own keys (Android's).
+                    let push_address = self.registered_push.clone().or(push_address);
                     be_host_base::platform::spawn_request(async move {
-                        let _ = be_host_stack::accounts::logout(url, token, None).await;
+                        let _ = be_host_stack::accounts::logout(url, token, push_address).await;
                     });
                 }
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
                 // The block stack of the organization open before stops, and what it published
-                // for its editors goes with it, as be-host's own frame forgets it: `run` starts
-                // the next one's.
+                // for its editors goes with it: `run` starts the next one's.
                 StackEvent::OrganizationOpened | StackEvent::AccountSwitched => {
                     if self.running {
                         be_host_stack::stop();
@@ -155,23 +211,31 @@ impl InstanceCore {
 }
 
 impl Core for InstanceCore {
-    fn view(&self) -> CoreView {
-        self.stack.core_view()
+    fn view(&mut self) -> Option<CoreView> {
+        let marks = Marks::read(&self.stack);
+        let moved = !self.marks.as_ref().is_some_and(|last| last.same(&marks));
+        if !std::mem::take(&mut self.dirty) && !moved {
+            return None;
+        }
+        self.marks = Some(marks);
+        Some(self.stack.core_view())
     }
 
     fn ask(&mut self, command: CoreCommand) {
+        self.dirty = true;
         self.stack.core_command(command);
         self.settle();
     }
 
     fn make_secret(&mut self, id: u64, command: SecretCommand, answer: &mut Answer<'_>) {
+        self.dirty = true;
         self.secrets
             .ask(&mut self.stack, vec![(id, command)], &mut *answer);
         self.settle();
     }
 
     fn step(&mut self, answer: &mut Answer<'_>) {
-        crate::desk().deliver(&mut self.stack);
+        self.dirty |= crate::desk().deliver(&mut self.stack);
         self.secrets.answer_made(&mut self.stack, &mut &mut *answer);
         // An agent deferred until the organization's last request was answered.
         self.secrets.ask(&mut self.stack, Vec::new(), &mut *answer);
@@ -186,11 +250,31 @@ impl Core for InstanceCore {
         self.stack.showing
     }
 
+    fn session_editor(&self, session: Uuid) -> Option<Uuid> {
+        self.stack.root_settings.session_editor(session)
+    }
+
     fn ask_to_leave(&mut self, block: Uuid) {
-        // One asked about already is answered first, as be-host's own UI asks.
+        // One asked about already is answered first.
         if self.stack.leaving.is_none() {
+            self.dirty = true;
             self.stack.leaving = Some(block);
         }
+    }
+
+    /// As be-host reads them for its own stack (`sync_local_settings`).
+    fn settings_layers(&self, kind: SettingsKind) -> Option<Layers> {
+        if !self.running {
+            return Some(Layers::default());
+        }
+        let settings = &self.stack.root_settings;
+        settings.loaded().then(|| {
+            let content_type = match kind {
+                SettingsKind::Display => DisplaySettings::CONTENT_TYPE,
+                SettingsKind::Input => InputSettings::CONTENT_TYPE,
+            };
+            settings.layers(content_type, self.stack.client)
+        })
     }
 
     fn sign_in_pages(&mut self) -> Vec<String> {
@@ -201,23 +285,60 @@ impl Core for InstanceCore {
         self.stack.dismiss_notice(id);
     }
 
-    fn start(&mut self, dev_workspace: bool, device: be_wasm_stack_api::DeviceClass) {
+    fn start(&mut self, start: be_host_stack::instance::CoreStart) {
+        self.dirty = true;
+        let be_host_stack::instance::CoreStart {
+            dev_workspace,
+            device,
+            device_name,
+            desktop,
+        } = start;
         self.running = true;
-        self.device = match device {
-            be_wasm_stack_api::DeviceClass::Desktop => be_block::DeviceClass::Desktop,
-            be_wasm_stack_api::DeviceClass::Phone => be_block::DeviceClass::Phone,
-            be_wasm_stack_api::DeviceClass::Tablet => be_block::DeviceClass::Tablet,
-            be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
-        };
+        self.device = be_host_stack::device_class::from_stack(device);
+        self.stack.device_name = device_name;
+        // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
+        if desktop {
+            self.stack.root_settings =
+                crate::root_settings::RootSettings::new(be_block::DESKTOP_EDITOR);
+        }
         self.stack.resume_organization();
-        if dev_workspace {
-            self.stack.open_dev_workspace(None, None);
+        if let Some(dev) = dev_workspace {
+            self.stack.open_dev_workspace(dev.server, dev.token);
         }
         self.settle();
     }
 
     fn stop(&mut self) {
+        self.dirty = true;
         self.running = false;
+        self.stack.ended_cleanly();
+    }
+
+    fn unseal_push(&mut self, sealed: &[u8], now: i64) -> Option<be_block_protocol::PushMessage> {
+        be_host_stack::device_push::unseal(&self.stack.store, sealed, now)
+    }
+
+    fn open_offline(
+        &mut self,
+        message: &be_block_protocol::PushMessage,
+    ) -> be_host_stack::device_push::Shown {
+        be_host_stack::device_push::open_offline(
+            &self.stack.store,
+            std::path::Path::new(be_host_stack::instance::DATA),
+            message,
+        )
+    }
+
+    fn keep_push_address(
+        &mut self,
+        address: Option<String>,
+    ) -> Result<be_host_stack::device_push::Registration, String> {
+        be_host_stack::device_push::keep_address(&self.stack.store, address)
+    }
+
+    fn note_push_address(&mut self, address: Option<String>) {
+        self.dirty = true;
+        self.registered_push = address;
     }
 }
 
@@ -241,11 +362,7 @@ impl Default for InstanceSettings {
 }
 
 impl Settings for InstanceSettings {
-    fn hold(&mut self, kind: SettingsKind, blocks: SettingsBlocks) {
-        let layers = Layers {
-            every_device: blocks.every_device.map(Uuid::from_bytes),
-            this_device: blocks.this_device.map(Uuid::from_bytes),
-        };
+    fn hold(&mut self, kind: SettingsKind, layers: Layers) {
         match kind {
             SettingsKind::Display => self.display.held.set_layers(layers),
             SettingsKind::Input => self.input.held.set_layers(layers),
@@ -299,24 +416,7 @@ impl<R> Default for Held<R> {
 impl<R: Kind> Held<R> {
     /// Writes `writes`, or none if any one's settings do not decode.
     fn write(&mut self, writes: Vec<SettingsWrite>) -> Result<(), String> {
-        let writes = writes
-            .into_iter()
-            .map(|write| {
-                let layer = match write.layer {
-                    be_wasm_stack_api::SettingsLayer::EveryDevice => SettingsLayer::EveryDevice,
-                    be_wasm_stack_api::SettingsLayer::ThisDevice => SettingsLayer::ThisDevice,
-                };
-                let base = decoded(&write.base)?;
-                let wanted = decoded(&write.wanted)?;
-                Some((layer, LayerWrite { base, wanted }))
-            })
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| {
-                format!(
-                    "a write's settings are not {} settings",
-                    <R as be_block_content::Layered>::NAME
-                )
-            })?;
+        let writes = crate::held_settings::decode_writes::<R>(writes)?;
         self.held.commit(writes, None);
         self.show();
         Ok(())
@@ -340,10 +440,6 @@ impl<R: Kind> Held<R> {
         });
         self.shown = read.cloned();
     }
-}
-
-fn decoded<R: Kind>(bytes: &[u8]) -> Option<R> {
-    Some(Document::<R>::decode(bytes).ok()?.root())
 }
 
 fn encoded<R: Kind>(settings: &R) -> Vec<u8> {

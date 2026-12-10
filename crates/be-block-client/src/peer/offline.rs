@@ -692,10 +692,12 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Publishes the outbox in order (guides/blocks/client.md, "Saving and the outbox").
     /// Announcements the drain makes held wait for its end, so a burst goes as one: its caller
-    /// sends them (`send_announcements`).
+    /// sends them (`send_announcements`). Its requests are out of step, not awaited
+    /// (`crate::out_of_step`).
     pub async fn drain(&self, skip: impl Fn(Uuid) -> bool) -> Result<Vec<Drained>, ClientError> {
         let _draining = Draining::start(&self.draining);
-        self.drain_outbox(skip).await
+        // Sending what waits is keeping in step, not work a driver's `settle` waits for.
+        crate::out_of_step(self.drain_outbox(skip)).await
     }
 
     async fn drain_outbox(&self, skip: impl Fn(Uuid) -> bool) -> Result<Vec<Drained>, ClientError> {
@@ -1427,6 +1429,11 @@ impl<S: ObjectStore> Peer<S> {
                     .refs
                     .open_edits(block)
                     .map_or(0, |kept| kept.edits.len()),
+                belongs_to: self
+                    .refs
+                    .summary(block)
+                    .filter(|summary| be_block_graph::held_by_metadata(summary.content_type))
+                    .and_then(|summary| summary.parent?.block()),
             })
             .collect()
     }

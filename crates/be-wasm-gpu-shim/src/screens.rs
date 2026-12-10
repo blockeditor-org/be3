@@ -26,6 +26,9 @@ pub(crate) struct Screens {
     shown: HashMap<u32, Shown>,
     overlay: Option<Overlay>,
     exports: HashMap<u32, Option<Target>>,
+    /// The surfaces exported since they last presented, which the next paint exports whether
+    /// they present again or not: a canvas made for a surface shows what it last presented.
+    due: Vec<u32>,
     exported: Vec<(u32, ImageBitmap)>,
 }
 
@@ -141,6 +144,7 @@ impl Screens {
             shown: HashMap::new(),
             overlay: None,
             exports: HashMap::new(),
+            due: Vec::new(),
             exported: Vec::new(),
         };
         Ok((screens, device, queue))
@@ -205,8 +209,12 @@ impl Screens {
 
     pub(crate) fn export(&mut self, surfaces: Vec<u32>) {
         self.exports.retain(|surface, _| surfaces.contains(surface));
+        self.due.retain(|surface| surfaces.contains(surface));
         for surface in surfaces {
-            self.exports.entry(surface).or_insert(None);
+            if !self.exports.contains_key(&surface) {
+                self.exports.insert(surface, None);
+                self.due.push(surface);
+            }
         }
     }
 
@@ -221,8 +229,9 @@ impl Screens {
     ) -> Result<(), String> {
         let mut exports = std::mem::take(&mut self.exports);
         let mut result = Ok(());
+        let due = std::mem::take(&mut self.due);
         for (exported, target) in &mut exports {
-            if !presented.contains(exported) {
+            if !presented.contains(exported) && !due.contains(exported) {
                 continue;
             }
             let Some((texture, _)) = surface(*exported) else {

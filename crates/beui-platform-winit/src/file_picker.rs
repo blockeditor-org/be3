@@ -1,8 +1,7 @@
-use std::fs;
 use std::path::PathBuf;
 
 use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
-use beui_types::{FileFilter, FilePick, PickedFile};
+use beui_types::{DroppedFile, FileFilter, FilePick};
 
 pub fn open(request: FilePickRequest, answer: FilePickAnswer) {
     let unanswered = answer.clone();
@@ -23,9 +22,13 @@ fn pick(filter: &FileFilter) -> FilePick {
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .to_owned();
-    let data =
-        fs::read(&path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
-    Ok(Some(PickedFile { name, data }))
+    // Read where it is, by range, as a dropped file is: a large one is never held whole.
+    Ok(Some(DroppedFile {
+        name,
+        path: Some(path),
+        bytes: None,
+        kept: None,
+    }))
 }
 
 #[cfg(not(target_os = "linux"))]

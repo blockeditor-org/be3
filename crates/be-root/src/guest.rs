@@ -13,6 +13,7 @@ use std::{
 use be_lib_geometry::pos2;
 use be_lib_layers::{Area, LayerId, LayerInput, LayerList, WindowLayers};
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
+use be_lib_ui_types::window::TabEnd;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
 use be_sdk_root::{Delivery, Embedding, OwnSurface, Wants};
@@ -21,12 +22,12 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     AboutHost, AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand,
-    CoreSecret, CoreView, CoreWait, DiscardReason, DisplayQuestion, FrameDone, FrameRequest,
-    HostCommand, HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState,
-    MemberRole, MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
+    CoreSecret, CoreView, CoreWait, DisplayQuestion, FrameDone, FrameRequest, HostCommand,
+    HostStatistics, HostView, HostedBlock, InvitationRow, InvitationState, LockState, MemberRole,
+    MemberRow, MemoryMinutes, NewAccount, Notice, OrganizationRow, OrganizationsListed,
     PairingApproval, PowerAction, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand,
     ServerAccount, SetAside, ShareAccess, SharePreview, StatisticRow, SyncState, UnsentEdit,
-    WindowSize, frames, host::guest as host, input, paintings,
+    WindowSize, frames, host::guest as host, input, paintings, stack_state,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -62,6 +63,10 @@ mod statistics;
 
 use dialogs::*;
 use lock::*;
+
+/// A child that holds the keyboard, as its placer was told (`Session::follow_focus`): the
+/// root's instance and the editor placing it, and the child.
+type FocusedChild = (u64, be_sdk_api::EditorInstanceId, be_sdk_api::ChildId);
 use menu::*;
 use notices::*;
 use onboarding::*;
@@ -70,8 +75,27 @@ use panels::*;
 use session::*;
 use statistics::*;
 
+/// What the root shows of its host and of the block stack it reaches, each as last heard: the
+/// host's view (`host.core`), and the view of the stack's instance (`be3:stack`'s `core`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RootView {
+    pub host: HostView,
+    pub stack: CoreView,
+}
+
 #[derive(Clone)]
 struct Root {
+    /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
+    background: Rc<Cell<Option<bool>>>,
+    /// Its accessibility tree as its host holds it, while its host asks for it, so each frame
+    /// sends what changed (`frame-done.accessibility`).
+    sent_tree: Rc<RefCell<Option<be_sdk_api::SentTree>>>,
+    /// The layer list and input method area of its last frame, which a frame sends only when
+    /// they changed (`frame-done.layers`, `frame-done.ime`).
+    sent_layers: Rc<RefCell<Option<Vec<u8>>>>,
+    sent_ime: Rc<RefCell<Option<be_wasm_root_api::ImeShown>>>,
+    /// The apps in use it last told its host of (`FrameDone::apps_in_use`).
+    sent_apps_in_use: Rc<RefCell<Vec<String>>>,
     embedding: Rc<RefCell<Embedding>>,
     /// The fonts its host gave, which it tells the app it spawns, had on its first frame.
     fonts: Rc<RefCell<Option<Rc<Fonts>>>>,
@@ -85,7 +109,7 @@ struct Root {
     /// Its host's notices as toasts, which beui draws, made on its first frame.
     toasts: Rc<RefCell<Option<BeuiSurface>>>,
     /// Its menu, which beui draws, made on its first frame: what opens the block stack's
-    /// dialogs and its panel, in place of be-host's own menu.
+    /// dialogs and its panel.
     menu: Rc<RefCell<Option<BeuiSurface>>>,
     /// The core's view and the saving each menu drawn shows, its own and each menu panel's,
     /// which the host's answers set (`menus_show`).
@@ -98,8 +122,7 @@ struct Root {
     shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
     /// The host's notices, as it said last.
     host_notices: Rc<RefCell<Vec<Notice>>>,
-    /// The stack's instance's notices, as it said last, while the root reaches the stack through
-    /// it: through the host, none, its notices being the host's.
+    /// The stack's instance's notices, as it said last, while the root reaches it.
     stack_notices: Rc<RefCell<Vec<Notice>>>,
     /// Whether its host's changes are saved, as its host said last, which the toasts' document
     /// shows (the slow save's toast).
@@ -113,17 +136,23 @@ struct Root {
     /// root stores. An area's document is handed a signal of the whole view and splits off a
     /// memo of its own field, so it renders again only when that field changed; no area keeps
     /// a copy of its field apart from it.
-    core: Rc<RefCell<HostView>>,
-    /// What the stack's instance shows the person, once the root reaches the stack through it
-    /// (`stack::Reach::Instance`), which `core` shows in place of its host's `host-view.stack`.
-    stack_core: Rc<RefCell<Option<CoreView>>>,
+    core: Rc<RefCell<RootView>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
-    core_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    core_shown: Rc<Cell<Option<Signal<RootView>>>>,
     /// Its accounts, while the block stack waits for the person to open or add one.
     onboarding: Rc<RefCell<Option<Onboarding>>>,
     /// The core's view its accounts show, while they show.
-    onboarding_shown: Rc<Cell<Option<Signal<HostView>>>>,
+    onboarding_shown: Rc<Cell<Option<Signal<RootView>>>>,
+    /// How many changes deleting this device's copy of the blocks would lose, as the stack the
+    /// root reaches says (`saving.losing`), which the onboarding's failure card shows.
+    onboarding_losing: Rc<Cell<Option<Signal<u32>>>>,
+    /// Whether closing the host waits for the person to discard the changes not saved yet
+    /// (`ask_close`).
+    close_discards: Rc<Cell<bool>>,
+    /// Whether its menu's Close was picked since its last frame, which asks to close
+    /// (`ask_close`).
+    close_wanted: Rc<Cell<bool>>,
     /// The secret its onboarding shows (the recovery phrase, a pairing code), and whether it
     /// waits for one, while it shows.
     onboarding_secret: Rc<Cell<Option<(Signal<Option<Held>>, Signal<bool>)>>>,
@@ -138,6 +167,9 @@ struct Root {
     /// Whether the host's question of keeping display settings replaced the dialog adding an
     /// account mid sign-in, which reopens once no dialog is open if the sign-in goes on.
     resuming: Rc<Cell<bool>>,
+    /// Whether the stack was signing in an account at the last frame, so a sign-in it begins
+    /// by itself (the dev workspace's on the web, through the browser) shows its dialog once.
+    signing_seen: Rc<Cell<bool>>,
     /// A secret the host answered `make-secret` with (an invitation's link), until the next
     /// frame hands it to the dialog that asked, or drops it, zeroed, if that dialog closed.
     secret: Rc<RefCell<Option<Option<CoreSecret>>>>,
@@ -199,7 +231,7 @@ struct Root {
     /// The session's screen lock as the host said last, until a frame shows it.
     lock_state: Rc<RefCell<Option<LockState>>>,
     /// Whether the host can lock the session and it is not locked, as the host said last: Super+L
-    /// asks it to lock then (`host.lock-session`), as it does under be-host's own UI.
+    /// asks it to lock then (`host.lock-session`).
     lockable: Rc<Cell<bool>>,
     /// Its lock screen, while the session is locked.
     lock: Rc<RefCell<Option<Locked>>>,
@@ -212,6 +244,9 @@ struct Root {
     /// The layer that had the keyboard when the root last told placers where it went
     /// (`follow_focus`).
     followed_focus: Rc<Cell<Option<LayerId>>>,
+    /// Which child each placer was last told holds the keyboard (`follow_focus`), while it
+    /// still does and nothing was pressed since.
+    focused_children: Rc<RefCell<Vec<FocusedChild>>>,
     /// The notice over the session's editor (`SessionNotice`), which beui draws, made on its
     /// first frame.
     session_notice: Rc<RefCell<Option<BeuiSurface>>>,
@@ -314,6 +349,15 @@ enum Closed {
     Invite,
 }
 
+/// What discarding the changes not saved to this device yet would be for, which the root asks
+/// the person to confirm: switching organizations, as the stack waits to
+/// (`core-view.switch-discards`), or closing the host, as the root asks itself (`ask_close`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DiscardReason {
+    SwitchOrganization,
+    Close,
+}
+
 /// A question of the host's that the root asks in its dialog's place while the host asks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostAsks {
@@ -401,6 +445,11 @@ impl Root {
             wakes.wake();
         });
         Self {
+            background: Rc::default(),
+            sent_tree: Rc::default(),
+            sent_layers: Rc::default(),
+            sent_ime: Rc::default(),
+            sent_apps_in_use: Rc::default(),
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
             beui: Rc::default(),
@@ -414,6 +463,7 @@ impl Root {
                 unsaved: false,
                 saves: 0,
                 unsent: 0,
+                losing: 0,
                 sync: SyncState::Saved,
             })),
             shown: Rc::default(),
@@ -422,16 +472,19 @@ impl Root {
             saving: Rc::default(),
             keep_asking: Rc::default(),
             keep_answered: Rc::default(),
-            core: Rc::new(RefCell::new(HostView::default())),
-            stack_core: Rc::default(),
+            core: Rc::new(RefCell::new(RootView::default())),
             core_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
+            onboarding_losing: Rc::default(),
+            close_discards: Rc::default(),
+            close_wanted: Rc::default(),
             onboarding_secret: Rc::default(),
             onboarding_answer: Rc::default(),
             pairing_dismissed: Rc::default(),
             wanted: Rc::default(),
             resuming: Rc::default(),
+            signing_seen: Rc::default(),
             secret: Rc::default(),
             secret_shown: Rc::default(),
             window: Rc::new(Cell::new(Window::default())),
@@ -462,6 +515,7 @@ impl Root {
             session_rounds: Rc::default(),
             session_reload: Rc::default(),
             followed_focus: Rc::default(),
+            focused_children: Rc::default(),
             session_notice: Rc::default(),
             session_notice_shown: Rc::default(),
             waker,
@@ -541,9 +595,7 @@ impl Root {
             return Ok(());
         }
         let window = self.window.get();
-        let fonts = host::fonts()
-            .await
-            .map_err(|error| format!("the host gave no fonts: {error:?}"))?;
+        let fonts = self.load_fonts().await?;
         // A host that cannot answer is taken to draw.
         let draws = host::draws().await.unwrap_or(true);
         let beui = BeuiRoot::new(&fonts, draws, time, wall_clock)?;
@@ -552,8 +604,8 @@ impl Root {
         let delivers = host::paste_shortcut().await.unwrap_or(false);
         beui.set_paste_shortcut(delivers);
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
-        let fonts: Fonts = be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
-        *self.fonts.borrow_mut() = Some(Rc::new(fonts));
+        // A host that cannot answer has no share sheet: no document offers Share.
+        beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
         let waker = self.waker.clone();
         let backdrop = Rc::clone(&self.backdrop);
         let own = BeuiSurface::new(
@@ -597,6 +649,7 @@ impl Root {
                     unsaved: false,
                     saves: 0,
                     unsent: 0,
+                    losing: 0,
                     sync: SyncState::Saved,
                 });
                 saved.set(Some(saving));
@@ -615,7 +668,7 @@ impl Root {
         )?;
         let waker = self.waker.clone();
         let parts = self.menu_parts(MENU_SURFACE);
-        let menu = BeuiSurface::new(
+        let mut menu = BeuiSurface::new(
             &beui,
             OwnSurface::new(MENU_SURFACE, window.whole()),
             window.pixels_per_point,
@@ -626,11 +679,14 @@ impl Root {
                 }
             },
         )?;
+        // Its button and the session's notice sit beside the session's views: Tab walks on out
+        // of them, where its dialogs keep it.
+        menu.hand_tab_on();
         *self.menu.borrow_mut() = Some(menu);
         let waker = self.waker.clone();
         let notice_shown = Rc::clone(&self.session_notice_shown);
         let reload = Rc::clone(&self.session_reload);
-        let notice = BeuiSurface::new(
+        let mut notice = BeuiSurface::new(
             &beui,
             OwnSurface::new(SESSION_NOTICE_SURFACE, window.whole()),
             window.pixels_per_point,
@@ -645,6 +701,7 @@ impl Root {
                 }
             },
         )?;
+        notice.hand_tab_on();
         *self.session_notice.borrow_mut() = Some(notice);
         // F2 opens the dialog, wherever the focus is.
         self.embedding.borrow_mut().intercept(chords(false));
@@ -652,18 +709,134 @@ impl Root {
         *self.beui.borrow_mut() = Some(beui);
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
-        // The host's writes to its settings go to whichever instance the root reaches then:
-        // through the host, which writes them itself, it hands none.
-        let guest = self.clone();
-        be_sdk_root::stack::relay_lifecycle();
-        be_sdk_root::stack::relay_settings_writes(move |why| {
-            guest.toast_failure("Settings were not saved", &why)
-        });
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
-        be_wasm_ops::guest::spawn(self.clone().hear_saving());
+        self.clone().hear_saving();
+        be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
         Ok(())
+    }
+
+    /// The fonts its host gives it (`host.fonts`), in their encoding, kept decoded for the apps
+    /// it spawns (`spawning`).
+    async fn load_fonts(&self) -> Result<Vec<u8>, String> {
+        let fonts = host::fonts()
+            .await
+            .map_err(|error| format!("the host gave no fonts: {error:?}"))?;
+        let decoded: Fonts =
+            be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
+        *self.fonts.borrow_mut() = Some(Rc::new(decoded));
+        Ok(fonts)
+    }
+
+    /// What it does as it starts, before its first frame, which its host may step it for
+    /// before its window exists (decisions/host_startup_overlaps_app_loading.md): it relays
+    /// what its host asks of the block stack to whichever instance it reaches, starts that
+    /// instance, and, with a UI, the apps in use last time, so each loads and links while the
+    /// window opens. Without a UI (`host.background`) it relays only the host's pushes, what
+    /// happened to the app and its writes to its settings.
+    async fn begin(self) {
+        let background = self.in_background().await;
+        be_sdk_root::stack::relay_lifecycle();
+        be_sdk_root::stack::relay_push();
+        be_sdk_root::stack::relay_push_sync();
+        // The host's writes to its settings go to whichever instance the root reaches then.
+        match background {
+            true => be_sdk_root::stack::relay_settings_writes(|why| {
+                eprintln!("be-root: settings were not saved: {why}");
+            }),
+            false => {
+                // The session's editor closing itself closes the host, as the root's own Close
+                // does, and an editor the shell or a placer closed goes from its place.
+                let closes = self.clone();
+                let lets_go = self.clone();
+                be_sdk_root::stack::relay_editor_asks(
+                    move || closes.ask_close(),
+                    move |instance, editor| lets_go.let_go_of_editor(instance, editor),
+                );
+                let guest = self.clone();
+                be_sdk_root::stack::relay_settings_writes(move |why| {
+                    guest.toast_failure("Settings were not saved", &why)
+                });
+            }
+        }
+        be_wasm_ops::guest::spawn(self.clone().run_stack());
+        if !background {
+            // A host that cannot answer passes none.
+            be_sdk_root::set_passes_pictures(host::passes_pictures().await.unwrap_or(false));
+            be_wasm_ops::guest::spawn(self.clone().hear_memory_pressure());
+            be_wasm_ops::guest::spawn(self.warm_apps());
+        }
+    }
+
+    /// Hears whether its host's system is short of memory (`host.memory-pressure`), for its
+    /// life: while it is, the apps it idles stop at the next frame, which it asks for.
+    async fn hear_memory_pressure(self) {
+        let mut seen = 0;
+        while let Ok(pressure) = host::memory_pressure(seen).await {
+            seen = pressure.generation;
+            be_sdk_root::set_memory_pressure(pressure.pressed);
+            self.waker.wake();
+        }
+    }
+
+    /// Whether its host runs it without a UI (`host.background`): then it makes no surface,
+    /// and only relays what the host asks of the block stack (`begin`).
+    async fn in_background(&self) -> bool {
+        if let Some(background) = self.background.get() {
+            return background;
+        }
+        let background = host::background().await.unwrap_or(false);
+        self.background.set(Some(background));
+        background
+    }
+
+    /// Spawns the block stack's instance where its host grants it what it needs
+    /// (`host.stack-start`), starts it and reaches the stack through it, and spawns another in
+    /// place of one that stops, saying why it stopped. One that did not start, or stopped soon
+    /// after it started (`be_sdk_root::stack::respawns`), is not spawned again, as the next
+    /// would most likely stop the same way: the root says so once. On a host that cannot grant
+    /// it, the root reaches its host's stack.
+    async fn run_stack(self) {
+        let Ok(Some(config)) = host::stack_start().await else {
+            return;
+        };
+        let mut hearing_links = false;
+        loop {
+            let stack = be_sdk_root::stack::Stack::spawn_staged();
+            if let Err(why) = stack.start(config.clone()).await {
+                self.toast_failure("The block stack did not start", &why);
+                return;
+            }
+            self.reach_instance(stack.clone());
+            // The links the host was opened at go to the stack it reaches once it reaches one.
+            // One spawned in place of another that stopped: the editors that one served went
+            // with it, so the session and every app they ran in go too, and this one opens the
+            // session again.
+            match std::mem::replace(&mut hearing_links, true) {
+                false => be_wasm_ops::guest::spawn(hear_opened_links()),
+                true => self.let_go_of_stacks_apps(),
+            }
+            // On a fresh frame's clock, as are the stop's, since the root may draw nothing
+            // for a long while between.
+            let started = be_sdk_root::next_frame().await;
+            // Held until it stops, which the root reaching it keeps it from doing otherwise.
+            stack
+                .downgrade()
+                .unless_gone(std::future::pending::<()>())
+                .await;
+            let why = stack
+                .failure()
+                .unwrap_or_else(|| "it was let go of".to_owned());
+            if !be_sdk_root::stack::respawns(started, be_sdk_root::next_frame().await) {
+                self.toast_failure(
+                    "The block stack stopped as it started",
+                    &format!("{why}\n\nIt is not started again."),
+                );
+                return;
+            }
+            self.toast_stopped("The block stack", &why);
+        }
     }
 
     /// Reaches the block stack through its instance `stack` from now on
@@ -672,19 +845,36 @@ impl Root {
     /// in place of those the host carries, its sign-in pages, and the settings the host applies
     /// itself, relayed between them. A stack spawned again in place of one that stopped is
     /// reached the same way, the watches of the one before ending.
-    #[expect(
-        dead_code,
-        reason = "the root spawns the stack and reaches it so from plans/host_as_platform_adapter.md, step 4"
-    )]
     fn reach_instance(&self, stack: be_sdk_root::stack::Stack) {
-        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
-        *self.stack_core.borrow_mut() = None;
+        be_sdk_root::stack::reach_through(stack.clone());
         self.stack_notices.borrow_mut().clear();
         self.show_notices();
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
         be_wasm_ops::guest::spawn(hear_sign_in_pages(stack.clone()));
         be_sdk_root::stack::relay_settings(&stack);
+    }
+
+    /// Stores each file of `dropped` as a part of `block`, the block of the editor it was
+    /// dropped on (`be_sdk_root::stack::store_file`), then hands the editor those it stored
+    /// (`Embedding::deliver_dropped`). One that could not be read or stored is left out.
+    async fn store_dropped(self, dropped: be_sdk_root::Dropped, block: Option<[u8; 16]>) {
+        let mut stored = Vec::new();
+        for file in &dropped.files {
+            let Some(block) = block else {
+                let _ = host::let_go_dropped(file.id).await;
+                continue;
+            };
+            match be_sdk_root::stack::store_file(block, file).await {
+                Ok(file) => stored.push(file),
+                Err(why) => eprintln!(
+                    "be-root: the dropped file {} was not stored: {why}",
+                    file.name
+                ),
+            }
+        }
+        be_sdk_root::Embedding::deliver_dropped(dropped, stored);
+        self.waker.wake();
     }
 
     /// Shows its host's notices as toasts as each change of them comes, until the host stops
@@ -701,7 +891,7 @@ impl Root {
     /// Shows the notices of the stack's instance `stack` beside its host's as each change of
     /// them comes, while the root reaches the stack through it.
     async fn hear_stack_notices(self, stack: be_sdk_root::stack::Stack) {
-        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+        let instance = stack.clone();
         let mut seen = 0;
         while let Ok(notices) = instance.notices(seen).await {
             if !be_sdk_root::stack::reaches(&stack) {
@@ -725,20 +915,73 @@ impl Root {
         }
     }
 
-    /// Shows whether its host's changes are saved as each change of it comes, until the host
-    /// stops answering: the slow save's toast, in the toasts' document.
-    async fn hear_saving(self) {
-        let mut seen = 0;
-        while let Ok(saving) = be_sdk_root::stack::reach().saving(seen).await {
-            seen = saving.generation;
-            *self.saving_now.borrow_mut() = saving.clone();
-            self.menus_show(None, Some(&saving));
-            if let (Some(surface), Some(shown)) =
-                (&mut *self.toasts.borrow_mut(), self.saving.get())
-            {
-                surface.enter(|| shown.set(saving));
-            }
+    /// Shows whether the changes are saved to the stack the root reaches as each change of it
+    /// comes, following the reach as it changes: the menu's status row, and the slow save's
+    /// toast, in the toasts' document.
+    fn hear_saving(self) {
+        be_sdk_root::stack::follow(
+            |reach, seen| Some(reach.saving(seen)),
+            |saving| saving.generation,
+            move |heard| {
+                if let be_sdk_root::stack::Heard::Said(saving) = heard {
+                    self.saving_heard(saving);
+                }
+            },
+        );
+    }
+
+    fn saving_heard(&self, saving: SavingState) {
+        *self.saving_now.borrow_mut() = saving.clone();
+        self.menus_show(None, Some(&saving));
+        if let (Some(onboarding), Some(losing)) = (
+            &mut *self.onboarding.borrow_mut(),
+            self.onboarding_losing.get(),
+        ) {
+            onboarding.surface.enter(|| losing.set(saving.losing));
         }
+        if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.saving.get()) {
+            surface.enter(|| shown.set(saving));
+        }
+    }
+
+    /// Asks the person about closing each time the host is asked to close (`host.close-asked`),
+    /// until the host stops answering.
+    async fn hear_close(self) {
+        let mut seen = 0;
+        while let Ok(asked) = host::close_asked(seen).await {
+            seen = asked;
+            self.ask_close();
+        }
+    }
+
+    /// Closes the host once the person no longer needs asking: at once if every change is saved
+    /// to the stack the root reaches (`saving`), else once they discard the rest
+    /// (`close_discards`).
+    fn ask_close(&self) {
+        // The editors' edits the root holds reach the stack's instance before it counts what is
+        // unsaved: its calls go out in the order they are made.
+        let embedding = self.embedding.borrow();
+        for app in embedding
+            .apps()
+            .iter()
+            .chain(&be_sdk_root::headless::apps())
+        {
+            app.forward_held();
+        }
+        drop(embedding);
+        let root = self.clone();
+        be_wasm_ops::guest::spawn(async move {
+            let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
+                .await
+                .is_ok_and(|saving| saving.unsaved);
+            match unsaved {
+                true => {
+                    root.close_discards.set(true);
+                    root.waker.wake();
+                }
+                false => ask_host(HostCommand::Close),
+            }
+        });
     }
 
     /// Keeps whether its host asks to keep display settings as each change of it comes, for
@@ -756,11 +999,12 @@ impl Root {
     /// stops answering, and shows it in its accounts and its dialog while they show it.
     async fn hear_core(self) {
         let mut seen = 0;
-        while let Ok(mut view) = host::core(seen).await {
-            seen = view.generation;
-            if let Some(stack) = &*self.stack_core.borrow() {
-                view.stack = stack.clone();
-            }
+        while let Ok(host) = host::core(seen).await {
+            seen = host.generation;
+            let view = RootView {
+                host,
+                ..self.core.borrow().clone()
+            };
             self.show_core(view);
         }
     }
@@ -768,15 +1012,14 @@ impl Root {
     /// Keeps what the stack's instance `stack` shows the person as each change of it comes,
     /// while the root reaches the stack through it, in place of its host's `host-view.stack`.
     async fn hear_stack_core(self, stack: be_sdk_root::stack::Stack) {
-        let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+        let instance = stack.clone();
         let mut seen = 0;
         while let Ok(shown) = instance.core(seen).await {
             if !be_sdk_root::stack::reaches(&stack) {
                 return;
             }
             seen = shown.generation;
-            *self.stack_core.borrow_mut() = Some(shown.clone());
-            let view = HostView {
+            let view = RootView {
                 stack: shown,
                 ..self.core.borrow().clone()
             };
@@ -786,7 +1029,7 @@ impl Root {
 
     /// Keeps `view`, what the block stack shows the person, and shows it in its accounts and
     /// its dialog while they show it.
-    fn show_core(&self, view: HostView) {
+    fn show_core(&self, view: RootView) {
         *self.core.borrow_mut() = view.clone();
         self.menus_show(Some(&view), None);
         if let (Some(accounts), Some(shown)) = (
@@ -838,6 +1081,7 @@ impl Root {
         if !choosing {
             self.onboarding_shown.set(None);
             self.onboarding_secret.set(None);
+            self.onboarding_losing.set(None);
             let gone = self.onboarding.borrow_mut().take();
             if let Some(gone) = gone {
                 gone.closing.close();
@@ -851,6 +1095,8 @@ impl Root {
         };
         let core = self.core.borrow().clone();
         let shown = Rc::clone(&self.onboarding_shown);
+        let losing_shown = Rc::clone(&self.onboarding_losing);
+        let losing_now = self.saving_now.borrow().losing;
         let wanted = Rc::clone(&self.wanted);
         let waker = self.waker.clone();
         let wakes = self.waker.clone();
@@ -867,6 +1113,8 @@ impl Root {
             move || {
                 let core = create_signal(core);
                 shown.set(Some(core));
+                let losing = create_signal(losing_now);
+                losing_shown.set(Some(losing));
                 let want = Callback::new(move |asking: Asking| {
                     *wanted.borrow_mut() = Some(asking);
                     wakes.wake();
@@ -877,6 +1125,7 @@ impl Root {
                     <Root>
                         <Onboarding
                             core={core}
+                            losing={losing}
                             want={want}
                             secret={secret}
                             pending={pending}
@@ -974,6 +1223,57 @@ impl Root {
         }
         let told = self.embedding.borrow_mut().cycle_focus(None, back);
         self.heard(&told);
+    }
+
+    /// Moves the keyboard on from a surface of its own whose document Tab went past an end
+    /// (`BeuiSurface::take_tabbed_past`), to the layer after it or before it
+    /// (`Embedding::tab_on`): an app's view, or a surface of its own, focused at the end Tab came
+    /// in by, or passed over, as Tab passes a part with no stops, when it has none.
+    fn tab_on(&self) {
+        let mut past = None;
+        self.each_surface(&mut |surface| {
+            if let Some(end) = surface.take_tabbed_past() {
+                past = Some((surface.id(), end));
+            }
+        });
+        let Some((surface, past)) = past else {
+            return;
+        };
+        let Some(mut from) = self
+            .embedding
+            .borrow()
+            .focused(None)
+            .filter(|layer| layer.surface == be_lib_layers::Surface::Root(surface))
+            .map(|layer| layer.id)
+        else {
+            return;
+        };
+        let into = match past {
+            TabEnd::First => TabEnd::Last,
+            TabEnd::Last => TabEnd::First,
+        };
+        let mut passed = vec![from];
+        loop {
+            let (told, own) = self.embedding.borrow_mut().tab_on(None, from, past);
+            self.heard(&told);
+            let Some(own) = own else {
+                return;
+            };
+            let mut focused = false;
+            self.each_surface(&mut |surface| {
+                if surface.id() == own {
+                    focused = surface.tab_into(into);
+                }
+            });
+            let Some(now) = self.embedding.borrow().focused(None).map(|layer| layer.id) else {
+                return;
+            };
+            if focused || passed.contains(&now) {
+                return;
+            }
+            passed.push(now);
+            from = now;
+        }
     }
 
     /// Follows the editors that present: Escape or the system back over one asked the topmost
@@ -1137,6 +1437,9 @@ impl Root {
             .as_ref()
             .is_some_and(|dialog| dialog.signs_in);
         let wanted = self.wanted.borrow_mut().take();
+        if self.close_wanted.take() {
+            self.ask_close();
+        }
         let open_host = self
             .dialog
             .borrow()
@@ -1148,7 +1451,11 @@ impl Root {
             (
                 core.stack.reauthenticating.is_some(),
                 core.stack.signing_in.is_some(),
-                core.discarding.clone(),
+                match (self.close_discards.get(), core.stack.switch_discards) {
+                    (true, _) => Some(DiscardReason::Close),
+                    (false, true) => Some(DiscardReason::SwitchOrganization),
+                    (false, false) => None,
+                },
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),
                 core.stack
                     .pairing
@@ -1157,6 +1464,7 @@ impl Root {
                     .find(|id| !dismissed.contains(id)),
             )
         };
+        let began_signing_in = !self.signing_seen.replace(signing_in) && signing_in;
         // The host's question, the discard first, then leaving: each answers what the person
         // just did.
         let host_asks = discarding
@@ -1185,7 +1493,16 @@ impl Root {
                     self.answer_display(round, false);
                 }
             }
-            Some(Closed::Confirmed) => ask_host(HostCommand::ConfirmDiscard),
+            Some(Closed::Confirmed) => match open_host {
+                Some(HostAsks::Discard(DiscardReason::Close)) => {
+                    self.close_discards.set(false);
+                    ask_host(HostCommand::Close);
+                }
+                Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
+                    ask_core(CoreCommand::ConfirmDiscard)
+                }
+                _ => {}
+            },
             Some(Closed::Added | Closed::Invite) | None => {}
         }
         // Escape or a press on the scrim closes it, which for the question reverts at once.
@@ -1231,13 +1548,14 @@ impl Root {
             {
                 Some(Asking::Host(asks))
             }
-            _ if !locked && self.dialog.borrow().is_none() && self.resuming.take() => self
-                .core
-                .borrow()
-                .stack
-                .signing_in
-                .is_some()
-                .then_some(Asking::AddAccount { resumed: true }),
+            // A sign-in resumed, or one the stack began by itself, shows its dialog: once, as it
+            // begins, so one dismissed (which cancels it) does not show again meanwhile.
+            _ if !locked
+                && self.dialog.borrow().is_none()
+                && (self.resuming.take() || began_signing_in) =>
+            {
+                signing_in.then_some(Asking::AddAccount { resumed: true })
+            }
             _ if !locked && self.dialog.borrow().is_none() => wanted,
             _ => None,
         };
@@ -1253,10 +1571,13 @@ impl Root {
             && matches!(opening, Some(Asking::KeepDisplay(_)));
         // Closing the host's question other than by answering yes, unless the display question
         // replaced it or the host withdrew it, answers no: keeping the changes, or leaving the
-        // account for the accounts, as be-host's own dialogs do.
+        // account for the accounts.
         if closing && !replaced && !withdrawn && !matches!(closed, Some(Closed::Confirmed)) {
             match open_host {
-                Some(HostAsks::Discard(_)) => ask_host(HostCommand::CancelDiscard),
+                Some(HostAsks::Discard(DiscardReason::Close)) => self.close_discards.set(false),
+                Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
+                    ask_core(CoreCommand::CancelDiscard)
+                }
                 Some(HostAsks::Leave(_)) => ask_core(CoreCommand::CancelLeave),
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),
@@ -1514,16 +1835,16 @@ impl Root {
                         }
                     }
                     Asking::About => {
-                        let about = core.about.clone();
+                        let about = core.host.about.clone();
                         view! {
                             <AboutDialog about done={done} />
                         }
                     }
                 };
-                // be-host's own dialog: a card at its width over beui's scrim, or a sheet in a
-                // narrow window, which Escape and a press on the scrim dismiss. While it shows a
-                // secret it cannot show again (an agent's credentials, an invite or contact
-                // link), a stray press on the scrim leaves it open, as be-host's do.
+                // A card at its width over beui's scrim, or a sheet in a narrow window, which
+                // Escape and a press on the scrim dismiss. While it shows a secret it cannot show
+                // again (an agent's credentials, an invite or contact link), a stray press on the
+                // scrim leaves it open.
                 let secret = secret_shown.get();
                 let shows_secret =
                     create_memo(move || secret.is_some_and(|(held, _)| held.with(Option::is_some)));
@@ -1703,7 +2024,9 @@ fn secret_asker(
         let wakes = wakes.clone();
         let closing = closing.clone();
         be_wasm_ops::guest::spawn(async move {
-            let mut made = pin!(be_sdk_root::stack::reach().make_secret(command));
+            let mut made = pin!(be_sdk_root::stack::reached(
+                |stack| stack.make_secret(command)
+            ));
             let mut closed = pin!(closing.closed());
             // The answer, or none once the dialog closed first: dropping the call cancels it.
             let answer = std::future::poll_fn(|context| {
@@ -1756,8 +2079,18 @@ impl PartialEq for Held {
 fn ask_core(command: CoreCommand) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = be_sdk_root::stack::reach().ask_core(command).await;
+        let _ = be_sdk_root::stack::reached(|stack| stack.ask_core(command)).await;
     });
+}
+
+/// Asks the stack the root reaches to open each link its host was opened at
+/// (`host.opened-links`), until the host stops answering.
+async fn hear_opened_links() {
+    while let Ok(links) = host::opened_links().await {
+        for link in links {
+            ask_core(CoreCommand::OpenLink(link));
+        }
+    }
 }
 
 /// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its host
@@ -1765,7 +2098,7 @@ fn ask_core(command: CoreCommand) {
 /// no instance yet (plans/host_as_platform_adapter.md, steps 5 and 6), where a page opens only within a
 /// press.
 async fn hear_sign_in_pages(stack: be_sdk_root::stack::Stack) {
-    let instance = be_sdk_root::stack::Reach::Instance(stack.clone());
+    let instance = stack.clone();
     while let Ok(pages) = instance.sign_in_pages().await {
         if !be_sdk_root::stack::reaches(&stack) {
             return;
@@ -1806,8 +2139,8 @@ enum Wait {
 }
 
 /// What `view` waits for the person to do: none once an organization's blocks show.
-fn waits_for(view: &HostView) -> Option<Wait> {
-    if view.failure.is_some() {
+fn waits_for(view: &RootView) -> Option<Wait> {
+    if view.host.failure.is_some() {
         return Some(Wait::Failure);
     }
     match view.stack.waits_for {
@@ -1820,6 +2153,27 @@ fn waits_for(view: &HostView) -> Option<Wait> {
     }
 }
 
+/// A frame of a root run without a UI (`Root::in_background`): no layer, and nothing asked of
+/// the window.
+fn background_frame() -> FrameDone {
+    FrameDone {
+        accessibility: None,
+        layers: Some(LayerList::default().encode()),
+        next: None,
+        owes: Vec::new(),
+        ime: be_wasm_root_api::ImeShown::Hidden,
+        pastes: Vec::new(),
+        every_sample: false,
+        cursor: be_lib_ui_types::CursorIcon::Default.name().to_owned(),
+        cursor_window: None,
+        pointer_locked: false,
+        fullscreen: false,
+        host_input: Vec::new(),
+        apps_in_use: None,
+        locked: false,
+    }
+}
+
 impl frames::exports::Guest for Root {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         let root = self.clone();
@@ -1828,12 +2182,27 @@ impl frames::exports::Guest for Root {
             root.resize(Window::of(&request.window));
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_describing(request.describe);
-            be_sdk_root::set_phone(request.phone);
+            be_sdk_root::set_host_popups(
+                request
+                    .host_popups
+                    .iter()
+                    .map(|popup| {
+                        (
+                            popup.surface,
+                            be_lib_geometry::Rect::from_min_size(
+                                be_lib_geometry::pos2(popup.x, popup.y),
+                                be_lib_geometry::vec2(popup.width, popup.height),
+                            ),
+                        )
+                    })
+                    .collect(),
+            );
             be_sdk_root::set_drive(
                 request.held.clone(),
                 request.presents_late,
                 request.clock_stopped,
             );
+            be_sdk_root::take_in_deferred();
             root.each_surface(&mut |surface| surface.set_describing(request.describe));
             be_sdk_root::set_clock(
                 time,
@@ -1847,6 +2216,9 @@ impl frames::exports::Guest for Root {
                     .expect("the host hands the root be-sdk-api's preferences, encoded"),
             };
             be_sdk_root::set_preferences(preferences);
+            if root.in_background().await {
+                return background_frame();
+            }
             root.own(time, Duration::from_nanos(request.wall_clock))
                 .await
                 .expect("the root's host gives it fonts and a device to draw its own surface on");
@@ -1926,6 +2298,7 @@ impl frames::exports::Guest for Root {
             // ends by that frame's deadline at the latest.
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
             layers.extend(root.session_frame(time).await);
+            root.tab_on();
             layers.extend(root.session_notice_layer());
             // Its accounts while the block stack waits for one, over the app, taking every press.
             if let Some(accounts) = &*root.onboarding.borrow() {
@@ -2007,13 +2380,15 @@ impl frames::exports::Guest for Root {
                 .collect();
             // The list is taken as drawn first, so an ask can focus a layer it holds; what the
             // apps want is read after, as it was before (nothing between changes it).
-            // The session's editor takes the chords it intercepts over its children's views, as
-            // be-host's own UI hands them to the session's view.
+            // The session's editor takes the chords it intercepts over its children's views.
             let interceptor = match &*root.session.borrow() {
                 Some(Session {
                     state: Showing::Running(hosted),
                     ..
-                }) => Some((hosted.app.instance(), SESSION_SCREEN)),
+                }) => Some((
+                    hosted.app.instance(),
+                    session::session_screen(hosted.editor),
+                )),
                 _ => None,
             };
             root.embedding.borrow_mut().intercept_for(interceptor);
@@ -2098,9 +2473,13 @@ impl frames::exports::Guest for Root {
                 .borrow()
                 .as_ref()
                 .and_then(|accounts| accounts.surface.next());
+            // The apps it runs that held no editor for a while stop, as be-host's runtime
+            // stopped its own, and it wakes for the next.
+            let idle = be_sdk_root::stop_idle_apps(&mut embedding);
             let next = wants
                 .next
                 .into_iter()
+                .chain(idle)
                 .chain(root.panels_next())
                 .chain(documents)
                 .chain(dialog)
@@ -2143,24 +2522,59 @@ impl frames::exports::Guest for Root {
             // apps' screens', in the order its layers are drawn.
             let window = root.window.get();
             let size = be_lib_geometry::vec2(window.width, window.height);
-            let accessibility = embedding
-                .describe(None, size, root.described())
-                .map(|tree| be_wasm_ops::encode(&tree));
+            let tree = embedding.describe(None, size, root.described());
+            let mut sent_tree = root.sent_tree.borrow_mut();
+            let accessibility = match tree {
+                Some(tree) => {
+                    let sent = sent_tree.get_or_insert_with(be_sdk_api::SentTree::default);
+                    let described =
+                        be_sdk_api::accessibility::Description::from(sent.describe(tree));
+                    Some(be_wasm_ops::encode(&described))
+                }
+                // Its host lets go of the tree it held, so it is sent whole again.
+                None => {
+                    *sent_tree = None;
+                    None
+                }
+            };
+            drop(sent_tree);
+            // Its layer list and input method area only when they changed: a frame that
+            // changes neither (a key settling) sends neither.
+            let ime = match ime {
+                Some(area) => be_wasm_root_api::ImeShown::At(area.encode()),
+                None => be_wasm_root_api::ImeShown::Hidden,
+            };
+            let layers = root.sent_layers.borrow_mut().replace(drawn.layers.clone());
+            let layers = (layers.as_ref() != Some(&drawn.layers)).then_some(drawn.layers);
+            let sent_ime = root.sent_ime.borrow_mut().replace(ime.clone());
+            let ime = match sent_ime.as_ref() == Some(&ime) {
+                true => be_wasm_root_api::ImeShown::Unchanged,
+                false => ime,
+            };
+            // The apps in use only when they changed, and never none: its host warms the last
+            // ones next time, which a session closing as it stops would forget otherwise.
+            let in_use = be_sdk_root::apps_in_use();
+            let apps_in_use = (!in_use.is_empty() && *root.sent_apps_in_use.borrow() != in_use)
+                .then(|| root.sent_apps_in_use.replace(in_use.clone()))
+                .map(|_| in_use);
             FrameDone {
                 accessibility,
-                layers: drawn.layers,
+                layers,
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
                 owes,
-                ime: ime.map(|area| area.encode()),
+                ime,
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
+                cursor_window: requests.cursor_window,
                 pointer_locked: requests.pointer_locked,
                 fullscreen: embedding
                     .apps()
                     .iter()
                     .any(be_sdk_root::Embedded::is_presenting),
                 host_input: embedding.take_host_input(),
+                apps_in_use,
+                locked: root.lock.borrow().is_some(),
             }
         })
     }
@@ -2175,6 +2589,18 @@ impl input::exports::Guest for Root {
             .unwrap_or_default();
         self.heard(&routed.own);
         self.revoke_children(&routed.pressed);
+        // A press that took the keyboard tells the placers where it landed again, even in the
+        // child they were told of; one elsewhere (a dock's tab) leaves the keyboard's child
+        // untold.
+        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        if routed
+            .pressed
+            .iter()
+            .any(|pressed| !pressed.escape && Some(pressed.layer) == focused)
+        {
+            self.followed_focus.set(None);
+            self.focused_children.borrow_mut().clear();
+        }
         self.follow_focus();
         // What it asked of the dialog is done with the next frame, which this asks for.
         if self.asked.get().is_some() {
@@ -2190,7 +2616,20 @@ impl input::exports::Guest for Root {
         window: Option<u64>,
         drag: be_wasm_root_api::input::FileDrag,
     ) -> LocalFuture<()> {
-        self.embedding.borrow_mut().drag_files(window, drag);
+        let dropped = {
+            let mut embedding = self.embedding.borrow_mut();
+            embedding.drag_files(window, drag);
+            embedding.take_dropped()
+        };
+        for dropped in dropped {
+            let block = dropped.editor().and_then(|(_, editor)| {
+                self.session
+                    .borrow()
+                    .as_ref()
+                    .and_then(|session| session.block_of(editor))
+            });
+            be_wasm_ops::guest::spawn(self.clone().store_dropped(dropped, block));
+        }
         self.waker.wake();
         Box::pin(async {})
     }
@@ -2262,6 +2701,14 @@ impl Root {
             });
         });
         trees
+    }
+}
+
+impl stack_state::exports::Guest for Root {
+    /// Which block stack the root reaches and what drive waits on of its instance
+    /// (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
+        be_sdk_root::stack::in_step(seen)
     }
 }
 
@@ -2396,8 +2843,7 @@ impl paintings::exports::Guest for Root {
     }
 }
 
-/// How many levels of previews inside previews a painting shows (be-host's own
-/// `NESTED_PAINTINGS`).
+/// How many levels of previews inside previews a painting shows.
 const NESTED_PICTURES: usize = 8;
 
 /// `painting` with each preview picture it draws replaced by what `pictured` says that picture
@@ -2420,10 +2866,12 @@ pub struct Embedder {
 impl Guest for Embedder {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let root = Root::new(waker);
-        Ok(Self {
-            executor: be_wasm_root_api::executor(root.clone()),
-            root,
-        })
+        let executor = be_wasm_root_api::executor(root.clone());
+        // What it does as it starts goes out with its first step, which its host may take
+        // before its window exists (`begin`).
+        let starting = root.clone();
+        executor.enter(|| be_wasm_ops::guest::spawn(starting.begin()));
+        Ok(Self { executor, root })
     }
 
     fn step(

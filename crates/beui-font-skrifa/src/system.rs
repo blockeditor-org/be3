@@ -57,6 +57,46 @@ impl SystemFonts {
     }
 }
 
+/// Faces from the system's fonts for `missing`, as a host tells an app or a root what to fall
+/// back on (be3:ui's `Fonts`, added to what it has): the first candidate of each character none
+/// of `sent` already draws, each added to `sent` as it is read. None when there is none.
+pub fn fallback_fonts(
+    missing: &[char],
+    sent: &mut Vec<(PathBuf, u32)>,
+) -> Option<be_lib_ui_types::Fonts> {
+    thread_local! {
+        static SYSTEM: std::cell::RefCell<Option<SystemFonts>> = const { std::cell::RefCell::new(None) };
+    }
+    let mut faces = Vec::new();
+    for character in missing {
+        let candidates = SYSTEM.with(|system| {
+            system
+                .borrow_mut()
+                .get_or_insert_with(SystemFonts::new)
+                .candidates(*character)
+        });
+        if candidates.iter().any(|candidate| sent.contains(candidate)) {
+            continue;
+        }
+        let Some((path, index)) = candidates.into_iter().next() else {
+            continue;
+        };
+        let Ok(data) = std::fs::read(&path) else {
+            continue;
+        };
+        sent.push((path, index));
+        faces.push(be_lib_ui_types::FontFace {
+            role: be_lib_ui_types::FontRole::Fallback,
+            index,
+            data,
+        });
+    }
+    (!faces.is_empty()).then_some(be_lib_ui_types::Fonts {
+        replace: false,
+        faces,
+    })
+}
+
 impl Default for SystemFonts {
     fn default() -> Self {
         Self::new()

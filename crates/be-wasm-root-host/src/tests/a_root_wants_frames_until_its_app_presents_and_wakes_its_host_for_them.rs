@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
-    let mut root = embedding();
+    let mut root = embedding_unpaced();
     let woken = Arc::new(AtomicUsize::new(0));
     let rung = Arc::clone(&woken);
     root.on_wake(move || {
@@ -20,10 +20,10 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now(),
         )
@@ -53,10 +53,10 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
@@ -90,10 +90,10 @@ fn a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them() {
                     preferences: Default::default(),
                     window: window(),
                     describe: false,
-                    phone: false,
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
+                    host_popups: Vec::new(),
                 },
                 Instant::now() + PATIENT,
             )

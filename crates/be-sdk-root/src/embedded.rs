@@ -44,13 +44,15 @@ use be_sdk_api::accessibility::Color;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::DragStart;
-use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
+    anchored,
     calls::{AppCall, Heard, Outbound},
     holds::Held,
     pacing::{Ask, Asking, FRAME_TIMEOUT, Pacing},
     run::{Run, Telling},
+    sent::Sent,
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
@@ -90,8 +92,8 @@ pub struct Spawn {
     pub fonts: Rc<Fonts>,
 }
 
-/// What `Embedded::spawn_block` starts: the editor of a block, which the root's host opens and
-/// serves (`be3:root`'s `host.open-editor`), in the app it names (`host.editor-of`).
+/// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
+/// serves (`be3:stack`'s `open-editor`), in the app it names (`stack.editor-of`).
 pub struct BlockSpawn {
     /// The block, and the editor and view block its placement names, if any.
     pub shown: ShownBlock,
@@ -110,16 +112,16 @@ pub struct Hosted {
     pub editor: EditorInstanceId,
     /// The app's name, in words.
     pub name: String,
-    /// Whether the editor draws a preview of its block (`host.editor-of`'s `preview`).
+    /// Whether the editor draws a preview of its block (`stack.editor-of`'s `preview`).
     pub preview: bool,
-    /// Whether the editor pans and zooms its own world (`host.editor-of`'s `pan-and-zoom`).
+    /// Whether the editor pans and zooms its own world (`stack.editor-of`'s `pan-and-zoom`).
     pub pan_and_zoom: bool,
-    /// Which gestures over its content move its camera (`host.editor-of`'s `pan`).
+    /// Which gestures over its content move its camera (`stack.editor-of`'s `pan`).
     pub pan: be_wasm_root_api::PanMode,
-    /// The editor, as its app's manifest names it (`host.editor-of`'s `editor`).
+    /// The editor, as its app's manifest names it (`stack.editor-of`'s `editor`).
     pub shows: [u8; 16],
-    /// Whether the host shows the windows it opens from its main view as its own, which the
-    /// root floats (`host.editor-of`'s `hosts-windows`).
+    /// Whether the stack's instance shows the windows it opens from its main view as its own, which the
+    /// root floats (`stack.editor-of`'s `hosts-windows`).
     pub hosts_windows: bool,
 }
 
@@ -138,8 +140,8 @@ enum Opened {
     Root(Opening),
     /// Those the root's host opens in it (`Embedded::open_editor`), by the frames that open
     /// each, which the root relays as they are; everything the app then sends under them the
-    /// root forwards to its host (`host.forward`), and what the host answers it relays
-    /// (`host.forwarded`).
+    /// root forwards to the stack's instance (`stack.forward`), and what the stack's instance answers it relays
+    /// (`stack.forwarded`).
     Host,
 }
 
@@ -205,6 +207,15 @@ struct State {
     pass: u64,
     /// What each screen showed when the app last painted it.
     painted: HashMap<ScreenId, ScreenPlacement>,
+    /// The anchor space each screen was asked with, with the raster it was laid out at, by the
+    /// `configure` serial that went with it, as be-host keeps them: a view the app anchored is
+    /// moved by how far its view's space moved since the layout that placed it
+    /// (be-sdk-app-host's `anchored::anchor_shift`).
+    spaces: HashMap<ScreenId, Sent<Option<(be_sdk_api::AnchorSpace, f32)>>>,
+    /// The serial of the last `configure` sent, and of the one the app's last layout commit
+    /// answered.
+    configured: u64,
+    laid_serial: u64,
     /// The number of each laid-out screen's latest present, which names each picture of a
     /// preview anew (`Embedded::presented`), drawn from `present_serial`.
     presents: HashMap<ScreenId, u64>,
@@ -265,6 +276,9 @@ struct State {
     /// The size each editor's content wants, as it last told the shell
     /// (`shell-message.intrinsic-size`).
     intrinsics: HashMap<EditorInstanceId, be_lib_geometry::Vec2>,
+    /// The editors shown as dialogs that said they answer a dismissal themselves
+    /// (`HandlesDismiss`), which a placer's `dismiss-child` is passed to.
+    dismissing: HashSet<EditorInstanceId>,
     /// What its editors asked of their cameras (`shell-message.change-view`), in order, until
     /// its root's cameras take it (`Embedded::take_view_changes`).
     view_changes: Vec<(EditorInstanceId, be_sdk_api::ViewChange)>,
@@ -272,7 +286,7 @@ struct State {
     /// root walks down from the session's editor to the block focused (`Children::tell_focus`).
     focus_reports: HashMap<EditorInstanceId, be_sdk_api::shell_types::Focus>,
     /// Its editors that present (`shell-message.present`), which the root shows over the whole
-    /// window (`Children::presented_layers`), and those it closed, whose word no longer counts.
+    /// window (`Escaping::presented`), and those it closed, whose word no longer counts.
     presenting: Presenting,
     /// The focus its root last told its host as its shell's (`Embedded::tell_focus`).
     focus_told: Option<be_sdk_api::shell_types::Focus>,
@@ -285,6 +299,12 @@ struct State {
     /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
     /// as its last layout's frame report said (`frame-report.floating`).
     floats: HashMap<ScreenId, Vec<Rect>>,
+    /// What each screen's overlays paint, less its marks, in its points, as its last layout's
+    /// frame report said (`frame-report.floating-painted`): drawn over the windows it opens.
+    overlays: HashMap<ScreenId, Vec<Rect>>,
+    /// Where each screen takes a press while modifiers are held, ahead of the children it
+    /// places, in its points, as its last layout's frame report said (`frame-report.claims`).
+    claims: HashMap<ScreenId, Vec<be_sdk_api::PressClaim>>,
     /// The view each screen's editor was handed when it last laid the screen out, in its points
     /// (`frame-report.laid-view`).
     laid_views: HashMap<ScreenId, (Rect, f32)>,
@@ -309,6 +329,12 @@ struct State {
     /// The move or resize of one of them under way, which follows the main window's pointer
     /// until it is released (`Embedded::follow_held`).
     held: Option<floating::Held>,
+    /// Whether it runs with no editor open in it, waiting to stop or to be used again
+    /// (`set_idle`).
+    idle: bool,
+    /// The band a window moved past where its grip can be reached is pulled on, and springs
+    /// back on once let go.
+    spring: floating::Sprung,
     /// Where each screen keeps the windows opened from it, as its last layout's frame report
     /// said (`frame-report.work-area`).
     work_areas: HashMap<ScreenId, Insets>,
@@ -334,7 +360,9 @@ struct Stop {
 impl Drop for State {
     fn drop(&mut self) {
         // The app stops with it: the stack lets go of the editors it opened there.
-        crate::stack::reach().let_go(self.instance.op());
+        if let Some(stack) = crate::stack::reach() {
+            stack.let_go(self.instance.op());
+        }
         self.stop.stopped.set(true);
         if let Some(waker) = self.stop.waker.take() {
             waker.wake();
@@ -362,39 +390,48 @@ impl Embedded {
         )
     }
 
-    /// Spawns the app that edits `spawn`'s block, as its root's host names it
-    /// (`host.editor-of`), and has the host open the block's editor in it (`host.open-editor`),
-    /// which it serves from then on. Call it on the root's executor at the frame clock's `now`;
-    /// it answers once the host did, or with why the host would not.
+    /// Runs the app that edits `spawn`'s block, as the stack's instance names it (`stack.editor-of`),
+    /// and has the stack's instance open the block's editor in it (`stack.open-editor`), which it serves from
+    /// then on. The app is the children's pool's (`children::reserve_app`): the children the
+    /// editor places that the same staged app edits run in it too, and it stops once neither
+    /// holds it (`release_pooled`). Call it on the root's executor at the frame clock's `now`; it
+    /// answers once the host did, or with why the host would not.
     pub async fn spawn_block(spawn: BlockSpawn, now: Duration) -> Result<Hosted, SpawnFailure> {
-        let editor = crate::stack::reach()
-            .editor_of(Shown::Block(spawn.shown.clone()))
-            .await
-            .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
-            .and_then(|editor| editor)
-            .map_err(|why| SpawnFailure { name: None, why })?;
+        let editor =
+            crate::stack::reached(|stack| stack.editor_of(Shown::Block(spawn.shown.clone())))
+                .await
+                .map_err(|error| {
+                    format!("the host did not answer which app edits the block: {error}")
+                })
+                .and_then(|editor| editor)
+                .map_err(|why| SpawnFailure { name: None, why })?;
         let name = editor.name;
         let preview = editor.preview;
         let pan_and_zoom = editor.pan_and_zoom;
         let pan = editor.pan;
         let hosts_windows = editor.hosts_windows;
         let shows = editor.editor;
-        let app = Self::spawn_app(
+        let app = crate::children::reserve_app(
             editor.app,
             editor.module,
             editor.extensions,
-            spawn.surface,
-            spawn.fonts,
-            now,
+            &crate::children::SpawnWith {
+                surface: spawn.surface,
+                fonts: spawn.fonts,
+                now,
+            },
         );
-        let editor = app
-            .open_editor(Shown::Block(spawn.shown))
-            .await
-            .map_err(|why| SpawnFailure {
-                name: Some(name.clone()),
-                why,
-            })?;
-        app.show((spawn.screens)(editor));
+        let editor = match app.open_editor(Shown::Block(spawn.shown)).await {
+            Ok(editor) => editor,
+            Err(why) => {
+                crate::children::release_app(&app);
+                return Err(SpawnFailure {
+                    name: Some(name.clone()),
+                    why,
+                });
+            }
+        };
+        app.show_editor(editor, (spawn.screens)(editor));
         Ok(Hosted {
             app,
             editor,
@@ -429,12 +466,11 @@ impl Embedded {
         )
     }
 
-    /// Has the root's host open `shown`'s editor in this app (`host.open-editor`), which must
+    /// Has the stack's instance open `shown`'s editor in this app (`stack.open-editor`), which must
     /// run the app that edits it, and serve it from then on: the editor's instance, once the
     /// frames that open it are on their way to the app, or why the host would not.
     pub async fn open_editor(&self, shown: Shown) -> Result<EditorInstanceId, String> {
-        let opened = crate::stack::reach()
-            .open_editor(self.instance, shown)
+        let opened = crate::stack::reached(|stack| stack.open_editor(self.instance, shown))
             .await
             .map_err(|error| format!("the host did not open the block's editor: {error}"))
             .and_then(|opened| opened)?;
@@ -452,8 +488,7 @@ impl Embedded {
     /// app, which it serves from then on with no view: its instance, once the frames that open
     /// it are on their way to the app, or why the stack would not.
     pub async fn open_headless(&self, key: u64) -> Result<EditorInstanceId, String> {
-        let opened = crate::stack::reach()
-            .open_headless(self.instance, key)
+        let opened = crate::stack::reached(|stack| stack.open_headless(self.instance, key))
             .await
             .map_err(|error| format!("the stack did not open the headless editor: {error}"))
             .and_then(|opened| opened)?;
@@ -472,33 +507,42 @@ impl Embedded {
         self.show(with_editors_screens(self.screens(), editor, screens));
     }
 
-    /// Tells the root's host what its editor `editor` was told as the shell would hear it
-    /// (`host.tell-shell`): a dialog's pick or answer, or the creation its placer committed.
+    /// Tells the stack's instance what its editor `editor` was told as the shell would hear it
+    /// (`stack.tell-shell`): a dialog's pick or answer, or the creation its placer committed.
     pub(crate) fn tell_shell(&self, editor: EditorInstanceId, messages: Vec<ShellMessage>) {
         let op = self.state.borrow().instance.op();
-        let told = crate::stack::reach().tell_shell(op, editor.0, be_wasm_ops::encode(&messages));
+        let told = crate::stack::reached(|stack| {
+            stack.tell_shell(op, editor.0, be_wasm_ops::encode(&messages))
+        });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = told.await;
         });
     }
 
-    /// Closes its editor `editor`: the app is asked for none of its screens, and the root's host
-    /// stops serving it and closes it in the app (`host.close-editor`). The app keeps running
+    /// Closes its editor `editor`: the app is asked for none of its screens, and the stack's instance
+    /// stops serving it and closes it in the app (`stack.close-editor`). The app keeps running
     /// its other editors.
     pub fn close_editor(&self, editor: EditorInstanceId) {
         self.show_editor(editor, Vec::new());
         {
             // One that presented presents no more, which no host is told: it is gone, and what
-            // it says from now on is not heard.
+            // it says from now on is not heard (`hear_tell`), so what it said before is
+            // forgotten with it.
             let mut state = self.state.borrow_mut();
             state.presenting.close(editor);
             state.views.remove(&editor);
+            state.dismissing.remove(&editor);
+            state.intrinsics.remove(&editor);
+            state.accepting.remove(&editor);
+            state.focus_reports.remove(&editor);
+            state.menu_picked.remove(&editor);
         }
+        crate::audio::close(self.instance, editor);
         if self.state.borrow().failure.is_some() {
             return;
         }
-        let closed = crate::stack::reach().close_editor(self.instance, editor.0);
+        let closed = crate::stack::reached(|stack| stack.close_editor(self.instance, editor.0));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = closed.await;
@@ -536,7 +580,7 @@ impl Embedded {
         let mut state = self.state.borrow_mut();
         state.views.insert(editor, view);
         if now {
-            state.ask_screens();
+            state.ask_moved();
         }
     }
 
@@ -559,8 +603,11 @@ impl Embedded {
         let Some(held) = state.held else {
             return false;
         };
-        // Whichever pointer pressed it, a mouse, a finger or a pen, as be-host's desktop follows
-        // every pointer's phases.
+        // Only the pointer that pressed it, a mouse, a finger or a pen, as be-host's desktop
+        // follows a gesture's own pointer: another's input goes where it would have.
+        if !held.follows(input) {
+            return false;
+        }
         match input {
             Input::PointerMoved(at)
             | Input::Touch {
@@ -573,17 +620,30 @@ impl Embedded {
                 pos: at,
                 ..
             } => {
-                if floating::drag(&mut state.floating, held, *at) {
-                    state.ask_screens();
+                let areas = state.window_areas();
+                let now = state.now;
+                let state = &mut *state;
+                if floating::drag(
+                    &mut state.floating,
+                    held,
+                    *at,
+                    &mut state.spring,
+                    &areas,
+                    now,
+                ) {
+                    state.ask_moved();
                     state.wake();
                 }
                 true
             }
-            // Released, it is kept within its work area again, and a move or resize asked for
-            // later starts from a press of its own.
+            // Released, a window moved springs back from where it was let go, and is then kept
+            // within its work area again; a move or resize asked for later starts from a press
+            // of its own.
             input if ends(input) => {
                 state.held = None;
                 state.pressed = None;
+                let now = state.now;
+                state.spring.release(now);
                 state.ask_screens();
                 state.wake();
                 false
@@ -605,6 +665,26 @@ impl Embedded {
                     self.layer(window.screen, window.rect.min)?,
                 ))
             })
+            .collect()
+    }
+
+    /// The layers of the windows it opened that ask for the keyboard
+    /// (`window-requests.wants-keyboard`), as its last layouts said, bottom first.
+    pub fn windows_wanting_keyboard(&self) -> Vec<LayerId> {
+        let screens: Vec<ScreenId> = self
+            .state
+            .borrow()
+            .floating
+            .iter()
+            .map(|window| window.screen)
+            .collect();
+        screens
+            .into_iter()
+            .filter(|screen| {
+                self.screen_window(*screen)
+                    .is_some_and(|(_, requests)| requests.wants_keyboard)
+            })
+            .map(|screen| self.layer_id(screen))
             .collect()
     }
 
@@ -644,6 +724,13 @@ impl Embedded {
     /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
     /// still waits for its paintings hears none: they would come only with its next frame
     /// while the clock is stopped (`Deferred`).
+    /// Marks it idle, kept running with no editor open in it until the root stops it
+    /// (`children::stop_idle_apps`): asked for no screens, it wants no frame and owes the root
+    /// nothing, whatever it lays out or places meanwhile.
+    pub(crate) fn set_idle(&self, idle: bool) {
+        self.state.borrow_mut().idle = idle;
+    }
+
     pub(crate) fn let_go(&self) {
         let mut state = self.state.borrow_mut();
         state.let_go = true;
@@ -701,6 +788,9 @@ impl Embedded {
             now,
             pass: 0,
             painted: HashMap::default(),
+            spaces: HashMap::default(),
+            configured: 0,
+            laid_serial: 0,
             presents: HashMap::default(),
             present_serial: 0,
             loading: HashSet::default(),
@@ -722,6 +812,7 @@ impl Embedded {
             accepting: HashSet::default(),
             restyled: false,
             intrinsics: HashMap::default(),
+            dismissing: HashSet::default(),
             view_changes: Vec::new(),
             focus_reports: HashMap::default(),
             presenting: Presenting::default(),
@@ -729,6 +820,8 @@ impl Embedded {
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
+            overlays: HashMap::default(),
+            claims: HashMap::default(),
             laid_views: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
@@ -738,6 +831,8 @@ impl Embedded {
             floating: Vec::new(),
             pressed: None,
             held: None,
+            spring: floating::Sprung::default(),
+            idle: false,
             pointer: Pos2::ZERO,
             work_areas: HashMap::default(),
             failure: None,
@@ -825,17 +920,58 @@ impl Embedded {
         ))
     }
 
+    /// The program window `editor` placed as its child `child` (`ChildContent::Window`), if it
+    /// placed one so.
+    pub(crate) fn placed_window(
+        &self,
+        editor: EditorInstanceId,
+        child: be_sdk_api::ChildId,
+    ) -> Option<u64> {
+        let state = self.state.borrow();
+        let placements = state
+            .placed
+            .iter()
+            .find(|placements| placements.instance == editor)?;
+        placements.children.iter().find_map(|placed| {
+            match (placed.child == child, &placed.content) {
+                (true, be_sdk_api::ChildContent::Window(window)) => Some(window.0),
+                _ => None,
+            }
+        })
+    }
+
     /// What its editors told the shell around them that the root acts on since the last call, in
-    /// order: each editor's menus, asks for its details, picks from its children's menus, and
-    /// asks to leave the frame it takes.
+    /// order: each editor's menus, asks for its details, picks from its children's menus, closes
+    /// of their children, and asks to leave the frame it takes.
     pub fn take_told(&self) -> Vec<(EditorInstanceId, ShellMessage)> {
         std::mem::take(&mut self.state.borrow_mut().told)
+    }
+
+    /// The creations its editors committed (`commit-child`) since the last call, in order, taken
+    /// from what they told (`take_told`) ahead of the rest.
+    pub fn take_commits(&self) -> Vec<(EditorInstanceId, ChildCreation)> {
+        let mut state = self.state.borrow_mut();
+        let mut commits = Vec::new();
+        state.told.retain(|(editor, message)| match message {
+            ShellMessage::CommitChild(creation) => {
+                commits.push((*editor, creation.clone()));
+                false
+            }
+            _ => true,
+        });
+        commits
     }
 
     /// The room its screen `screen`, asked for to fit its content (`screen-request.fit`), used,
     /// in its points, as its last layout said.
     pub fn used(&self, screen: ScreenId) -> Option<Vec2> {
         self.state.borrow().used.get(&screen).copied()
+    }
+
+    /// Whether `editor`, shown as a dialog, said it answers a dismissal itself
+    /// (`HandlesDismiss`).
+    pub(crate) fn handles_dismiss(&self, editor: EditorInstanceId) -> bool {
+        self.state.borrow().dismissing.contains(&editor)
     }
 
     /// The size its editor `editor`'s content wants, as it last told the shell.
@@ -871,6 +1007,41 @@ impl Embedded {
             .unwrap_or_default()
     }
 
+    /// Its screen `screen`'s overlays (its dock's bars, its panels) drawn again over the windows
+    /// it opens, as be-host draws a view's overlays over its windows and its marks under them
+    /// (`frame-report.floating-painted`): `base`, the screen's layer, clipped to each. Each takes
+    /// presses where it shows, but for the holes the children under it show through, so a press
+    /// on a bar a window is carried over reaches the screen; it leaves the keyboard where it is.
+    pub fn overlay_layers(&self, screen: ScreenId, base: &Layer) -> Vec<Layer> {
+        let state = self.state.borrow();
+        let Some(placement) = state.painted.get(&screen) else {
+            return Vec::new();
+        };
+        let raster = raster(placement);
+        state
+            .overlays
+            .get(&screen)
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(at, painted)| {
+                let clip = painted.scaled(raster).intersect(base.clip);
+                clip.is_positive().then(|| Layer {
+                    id: overlay_layer(base.id, at),
+                    clip,
+                    // Its holes, where the children placed under it show, stay the children's.
+                    input: LayerInput {
+                        focuses: false,
+                        placer: None,
+                        claims: Vec::new(),
+                        ..base.input.clone()
+                    },
+                    ..base.clone()
+                })
+            })
+            .collect()
+    }
+
     /// The view the editor was handed when it last laid out the screen its surface `surface`
     /// shows, in the screen's points (`frame-report.laid-view`).
     pub fn laid_view_on(&self, surface: u32) -> Option<Rect> {
@@ -896,6 +1067,17 @@ impl Embedded {
         self.instance
     }
 
+    /// Hands the stack's instance what the app sent it and the root holds still
+    /// (`stack.forward`), unless drive holds the app: a call of the stack's made after this
+    /// reaches it after them, as calls go out in the order they are made. What the root asks
+    /// before counting what is unsaved (a close) calls it first.
+    pub fn forward_held(&self) {
+        let mut state = self.state.borrow_mut();
+        if !state.held() {
+            state.forward();
+        }
+    }
+
     /// Why the app stopped, if it did.
     pub fn failure(&self) -> Option<String> {
         self.state.borrow().failure.clone()
@@ -914,12 +1096,7 @@ impl Embedded {
     /// Stops the app, for `why`, as be-host's Running Apps panel kills or crashes one of its
     /// own: it is let go of at once, and stopped for `why` from then on (`failure`).
     pub fn stop(&self, why: String) {
-        let mut state = self.state.borrow_mut();
-        state.fail(why);
-        state.stop.stopped.set(true);
-        if let Some(waker) = state.stop.waker.take() {
-            waker.wake();
-        }
+        stop(&self.state, why);
     }
 
     /// Asks the app for a frame for the frame clock's `now`, if its pacing says one is due, and
@@ -955,6 +1132,7 @@ impl Embedded {
                 state.forward();
             }
             state.take_in(Vec::new(), false);
+            state.spring_back();
             state.failed_session();
             state.flush();
             // Asked to describe its screens while the root's host asks for the root's tree, and
@@ -1010,16 +1188,21 @@ impl Embedded {
     /// stopped.
     pub fn wants(&self) -> Wants {
         let state = self.state.borrow();
-        // Held back, it counts as settled until the hold ends.
-        if state.failure.is_some() || state.held() {
+        // Held back, it counts as settled until the hold ends; idle, it shows nothing.
+        if state.failure.is_some() || state.held() || state.idle {
             return Wants::default();
         }
-        let wants = wants(
+        let mut wants = wants(
             state.run.session.state(),
             state.draws(),
             &state.run.pacing,
             state.now,
         );
+        // A window springing back is stepped a frame later, as an animation asks for frames.
+        if state.spring.moving() {
+            let springing = state.now.saturating_add(SPRING_FRAME);
+            wants.next = Some(wants.next.map_or(springing, |next| next.min(springing)));
+        }
         match state.read_owed().is_empty() {
             true => Wants {
                 // What it owes is what `owes` words, so the two agree.
@@ -1123,6 +1306,25 @@ impl Embedded {
         )
     }
 
+    /// Whether a popover or other layer of its editor `editor`'s that takes the keyboard is
+    /// open, as its last frame said: a view it anchored (a menu or a popover it opened), or one
+    /// in a screen of its own, which the root does not see but as the screen asking for the
+    /// keyboard (`window-requests.wants-keyboard`), as be-host's `WANTING_KEYBOARD` counts it.
+    pub fn traps_keyboard(&self, editor: EditorInstanceId) -> bool {
+        let state = self.state.borrow();
+        let of_editor = |screen: &ScreenId| {
+            state
+                .painted
+                .get(screen)
+                .is_some_and(|painted| painted.instance == editor)
+        };
+        state.anchored.keys().any(of_editor)
+            || state
+                .windows
+                .iter()
+                .any(|(screen, window)| window.wants_keyboard && of_editor(screen))
+    }
+
     pub fn anchored(&self) -> Vec<AnchoredView> {
         let state = self.state.borrow();
         let mut anchored: Vec<(&ScreenId, &Hanging)> = state.anchored.iter().collect();
@@ -1147,20 +1349,38 @@ impl Embedded {
         anchored
             .into_iter()
             .filter_map(|(screen, hanging)| {
-                let placement = &hanging.placement;
                 let painted = state.painted.get(screen)?;
                 let raster = raster(painted);
                 let points = 1.0 / raster;
-                let size = placement.rect.size();
-                // Within the bounds of the view it hangs from, as that view's space says.
-                let owner = hung_from(painted, placement);
-                let bounds = state
-                    .run
-                    .screens
-                    .iter()
-                    .find(|request| (request.instance, request.view) == (painted.instance, owner))
+                // Within the bounds of the view it hangs from, as that view's space says, and
+                // moved as far as that space moved since the layout that placed it.
+                let owner = hung_from(painted, &hanging.placement);
+                let asked =
+                    state.run.screens.iter().find(|request| {
+                        (request.instance, request.view) == (painted.instance, owner)
+                    });
+                let bounds = asked
                     .and_then(|request| request.anchor_space)
                     .map(|space| space.bounds);
+                let shift = asked
+                    .and_then(|request| {
+                        let now = request.anchor_space?;
+                        let laid = state
+                            .spaces
+                            .get(&request.screen)
+                            .and_then(|spaces| spaces.at(state.laid_serial))
+                            .copied()
+                            .flatten();
+                        Some(anchored::anchor_shift(now, laid, request.metrics.raster).0)
+                    })
+                    .map_or(Vec2::ZERO, |shift| {
+                        anchored::shifted(&hanging.placement, shift)
+                    });
+                let mut placement = hanging.placement.clone();
+                placement.rect = placement.rect.translate(shift);
+                placement.trigger = placement.trigger.map(|rect| rect.translate(shift));
+                let placement = &placement;
+                let size = placement.rect.size();
                 let request = ScreenRequest {
                     screen: *screen,
                     instance: painted.instance,
@@ -1357,24 +1577,25 @@ impl Embedded {
         state.flush();
     }
 
-    /// Of the tree its screen showing on `surface` described (`grafted`), the screen and the
-    /// app's own id of the node `node` names in the root's ids, if it is one of that tree's.
-    pub(crate) fn described_node(
+    /// Of the tree its screen showing on `surface` described (`grafted`), the screen and an
+    /// action on one of its nodes in the app's own terms (`Graft::app_request`), if `request`
+    /// targets one of that tree's.
+    pub(crate) fn described_request(
         &self,
         surface: u32,
-        node: be_sdk_api::accesskit::NodeId,
-    ) -> Option<(ScreenId, be_sdk_api::accesskit::NodeId)> {
+        request: be_sdk_api::accesskit::ActionRequest,
+    ) -> Option<(ScreenId, be_sdk_api::accesskit::ActionRequest)> {
         let state = self.state.borrow();
         if state.failure.is_some() || !state.run.session.running() {
             return None;
         }
         let screen = state.surfaces.get(&surface)?.screen;
-        let node = state.described.get(&screen)?.app_node(node)?;
-        Some((screen, node))
+        let request = state.described.get(&screen)?.app_request(request)?;
+        Some((screen, request))
     }
 
     /// Does an assistive technology's action on a node of the screen `screen`, in the app's
-    /// ids (`described_node`): the app hears it there (`app.node-action`), as be-host's apps
+    /// ids (`described_request`): the app hears it there (`app.node-action`), as be-host's apps
     /// hear theirs.
     pub(crate) fn node_action(
         &self,
@@ -1423,7 +1644,7 @@ impl Embedded {
         Some(graft.grafted(
             Placing {
                 title: name.as_deref().filter(|_| titled),
-                scale: placing.scale * raster,
+                transform: placing.transform * be_sdk_api::accesskit::Affine::scale(raster.into()),
                 ..placing
             },
             focused,
@@ -1447,8 +1668,7 @@ impl Embedded {
     }
 
     /// Stops its editor `editor` presenting, as Escape or the system back does over a
-    /// presentation: its host tells it so (`editor-event.presenting-changed`), as be-host's own
-    /// UI stops one.
+    /// presentation: its host tells it so (`editor-event.presenting-changed`).
     pub fn stop_presenting(&self, editor: EditorInstanceId) {
         if !self.state.borrow_mut().presenting.stop(editor) {
             return;
@@ -1466,7 +1686,7 @@ impl Embedded {
 
     /// Tells its host where the focus is, as its shell `shell` reports it
     /// (`shell-message.focused`), once that changed: the host takes the shell's as the focus
-    /// every editor it serves hears (`Forwarded::shell_focus`), as be-host's own UI does.
+    /// every editor it serves hears (`Forwarded::shell_focus`).
     pub(crate) fn tell_focus(
         &self,
         shell: EditorInstanceId,
@@ -1539,14 +1759,14 @@ impl Embedded {
         Some((area, raster(placement)))
     }
 
-    /// What the screen `screen` asks of its window, as its last layout applied said, and the
-    /// surface it is painted on, once it is.
     /// How many times its layouts changed what a screen asks of its window: what it asks is read
     /// again only once this moves.
     pub(crate) fn window_changes(&self) -> u64 {
         self.state.borrow().window_changes
     }
 
+    /// What the screen `screen` asks of its window, as its last layout applied said, and the
+    /// surface it is painted on, once it is.
     pub(crate) fn screen_window(&self, screen: ScreenId) -> Option<(u32, WindowRequests)> {
         let state = self.state.borrow();
         let surface = state.painted.get(&screen)?.surface;
@@ -1565,10 +1785,9 @@ impl Embedded {
     }
 
     /// The paste shortcut (Ctrl+V, or Ctrl+Shift+V for plain text, `plain`) the root routed to
-    /// its surface `surface`, as be-host's own UI hands an app's view the paste its key asks
-    /// for: a paste read for the screen it shows (`State::ask_paste`), unless that screen's
-    /// window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a terminal's),
-    /// which hears the key alone.
+    /// its surface `surface`: a paste read for the screen it shows (`State::ask_paste`), unless
+    /// that screen's window takes the clipboard's keys itself (`window-requests.clipboard-keys`, a
+    /// terminal's), which hears the key alone.
     pub(crate) fn paste_shortcut(&self, surface: u32, plain: bool) {
         let mut state = self.state.borrow_mut();
         let Some(screen) = state
@@ -1593,8 +1812,10 @@ impl Embedded {
     /// frame. While the screen is not shown, only what ends a press and where the keyboard is
     /// still reach it, so the app holds nothing pressed, and a screen the router gave the
     /// keyboard as soon as its layer was listed, before the app painted it (a tab clicked
-    /// shows another text's screen), has it.
-    pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>) {
+    /// shows another text's screen), has it. `over` is another of its surfaces the pointer is
+    /// over while a press made on `surface` holds it, whose pixels `input`'s position is in:
+    /// the screen showing it is named as the input's `over`, in whose points it is then.
+    pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>, over: Option<u32>) {
         let mut state = self.state.borrow_mut();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
         // runs: every key, press and move is dropped, never held for when it runs
@@ -1630,8 +1851,13 @@ impl Embedded {
                     phase: PenPhase::Down(_),
                     ..
                 }
-        ) && let pointer = state.pointer
-            && let Some(pressed) = floating::press(&mut state.floating, screen, pointer)
+        ) && let at = state.pointer
+            && let Some(pressed) = floating::press(
+                &mut state.floating,
+                screen,
+                at,
+                floating::Pointer::of(&input),
+            )
         {
             state.pressed = Some(pressed);
         }
@@ -1650,11 +1876,12 @@ impl Embedded {
             .get(&placement.screen)
             .is_some_and(|window| window.every_sample);
         let mut batch = InputBatch::new(placement.screen, every_sample);
+        let over = over.and_then(|over| state.surfaces.get(&over));
         batch.push(TimedInput {
-            input: input.scaled(1.0 / raster(placement)),
+            input: input.scaled(1.0 / raster(over.unwrap_or(placement))),
             // The app's clock is the root's frame clock, in microseconds.
             time_micros: time.map(|nanos| nanos / 1000),
-            over: None,
+            over: over.map(|over| over.screen),
         });
         let send = state
             .run
@@ -1664,12 +1891,14 @@ impl Embedded {
     }
 }
 
-/// Tells the editor `editor` the root's host opened in the app whose handle is `instance` what
-/// the root saw that the app protocol says as an event (`host.tell-editor`): the keyboard went
+/// Tells the editor `editor` the stack's instance opened in the app whose handle is `instance` what
+/// the root saw that the app protocol says as an event (`stack.tell-editor`): the keyboard went
 /// into a child it placed, a child asked for its details, a pick from one of its menus, or a
 /// block dragged over its view. Its host sends it with its next step.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: &EditorEvent) {
-    let told = crate::stack::reach().tell_editor(instance, editor.0, be_wasm_ops::encode(event));
+    let told = crate::stack::reached(|stack| {
+        stack.tell_editor(instance, editor.0, be_wasm_ops::encode(event))
+    });
     be_wasm_ops::guest::spawn(async move {
         // A host that stopped answering stops the root too.
         let _ = told.await;
@@ -1847,8 +2076,25 @@ impl State {
     /// app last painted of it.
     fn layer(&self, instance: u64, screen: ScreenId, origin: Pos2) -> Option<Layer> {
         let placement = shown_from(&self.run, &self.painted, screen)?;
-        let points = 1.0 / raster(placement);
+        let pixels = raster(placement);
+        let points = 1.0 / pixels;
         let size = (placement.width, placement.height);
+        let claims = self
+            .claims
+            .get(&screen)
+            .into_iter()
+            .flatten()
+            .map(|claim| {
+                let rect = claim.rect;
+                (
+                    claim.modifiers,
+                    Rect::from_min_max(
+                        pos2(rect.min.x * pixels, rect.min.y * pixels),
+                        pos2(rect.max.x * pixels, rect.max.y * pixels),
+                    ),
+                )
+            })
+            .collect();
         Some(Layer {
             id: screen_layer(instance, screen),
             surface: Surface::Screen {
@@ -1861,7 +2107,10 @@ impl State {
             corner_radius: 0.0,
             opacity: 1.0,
             shown: true,
-            input: LayerInput::default(),
+            input: LayerInput {
+                claims,
+                ..LayerInput::default()
+            },
         })
     }
 
@@ -1882,29 +2131,78 @@ impl State {
     }
 
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
-    /// asked for those already.
+    /// asked for those already, each window kept within its opener's work area anew: for a
+    /// change to its windows, their openers or the work areas.
     fn ask_screens(&mut self) {
-        // Each window at its opener's pixels per point and within its bounds, as asked now, and
-        // kept within its opener's work area unless it is being moved or resized.
-        floating::follow_openers(&mut self.floating, &self.asked);
-        let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
-        let work = |opener: be_sdk_api::ViewRef| {
-            let request = self.asked.iter().chain(&windows).find(|request| {
+        self.ask_kept(true);
+    }
+
+    /// Asks the app for its screens with its windows where they are: as one is moved or resized,
+    /// or the camera moves, neither of which changes where the others are kept, as be-host's
+    /// desktop keeps them only as its work areas or the window held change.
+    fn ask_moved(&mut self) {
+        self.ask_kept(false);
+    }
+
+    /// Steps a window springing back, let go past where its grip can be reached, on to this
+    /// frame: it is asked for where it moved to, and once it comes to rest, kept within its
+    /// work area again.
+    fn spring_back(&mut self) {
+        if !self.spring.moving() {
+            return;
+        }
+        let areas = self.window_areas();
+        let moved = self.spring.step(&mut self.floating, &areas, self.now);
+        match self.spring.settling() {
+            Some(_) if moved => self.ask_moved(),
+            Some(_) => {}
+            None => self.ask_screens(),
+        }
+    }
+
+    /// Keeps each window but the one held within its opener's work area
+    /// (`floating::keep_in_work_areas`).
+    fn keep_windows(&mut self) {
+        let areas = self.window_areas();
+        // One held, or springing back once let go, shows where the pointer took it.
+        let moving = self.held.map(|held| held.view()).or(self.spring.settling());
+        floating::keep_in_work_areas(&mut self.floating, moving, &areas);
+    }
+
+    /// The work area of the view `opener` its last report said (`frame-report.work-area`), in
+    /// the root's window's points, among the screens asked for and the `windows` it floats.
+    fn work_area(&self, opener: be_sdk_api::ViewRef, windows: &[ScreenRequest]) -> Option<Rect> {
+        let request =
+            self.asked.iter().chain(windows).find(|request| {
                 (request.instance, request.view) == (opener.instance, opener.view)
             })?;
-            let insets = self.work_areas.get(&request.screen)?;
-            let origin = request.anchor_space?.to_host.origin;
-            let size = request.metrics.logical;
-            Some(Rect::from_min_max(
-                pos2(origin.x + insets.left, origin.y + insets.top),
-                pos2(
-                    origin.x + size.x - insets.right,
-                    origin.y + size.y - insets.bottom,
-                ),
-            ))
-        };
-        let moving = self.held.map(|held| held.view());
-        floating::keep_in_work_areas(&mut self.floating, moving, work);
+        let insets = self.work_areas.get(&request.screen)?;
+        let origin = request.anchor_space?.to_host.origin;
+        let size = request.metrics.logical;
+        Some(Rect::from_min_max(
+            pos2(origin.x + insets.left, origin.y + insets.top),
+            pos2(
+                origin.x + size.x - insets.right,
+                origin.y + size.y - insets.bottom,
+            ),
+        ))
+    }
+
+    /// Each floated window's displays with their work areas (`floating::areas_of`), in order.
+    fn window_areas(&self) -> Vec<Vec<(Rect, Rect)>> {
+        let windows: Vec<ScreenRequest> = self.floating.iter().map(Floating::request).collect();
+        self.floating
+            .iter()
+            .map(|window| floating::areas_of(window, self.work_area(window.opener(), &windows)))
+            .collect()
+    }
+
+    fn ask_kept(&mut self, keep: bool) {
+        // Each window at its opener's pixels per point and within its bounds, as asked now.
+        floating::follow_openers(&mut self.floating, &self.asked);
+        if keep {
+            self.keep_windows();
+        }
         let mut screens: Vec<ScreenRequest> = self
             .asked
             .iter()
@@ -1925,8 +2223,23 @@ impl State {
         if self.run.screens == screens {
             return;
         }
+        self.configured += 1;
+        let serial = self.configured;
+        for screen in &screens {
+            self.spaces.entry(screen.screen).or_default().push(
+                serial,
+                screen
+                    .anchor_space
+                    .map(|space| (space, screen.metrics.raster)),
+            );
+        }
+        self.spaces
+            .retain(|screen, _| screens.iter().any(|asked| asked.screen == *screen));
         self.run.screens.clone_from(&screens);
-        let send = self.run.queue([AppCall::Screens(screens).into()]);
+        let send = self.run.queue([
+            AppCall::Screens(screens).into(),
+            AppCall::Configure(serial).into(),
+        ]);
         self.run.pacing.need();
         self.wire.send(send);
         self.flush();
@@ -2054,7 +2367,7 @@ impl State {
 
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
-        if self.failure.is_some() || self.held() {
+        if self.failure.is_some() || self.held() || self.idle {
             return Vec::new();
         }
         let mut owes = match self.run.session.state() {
@@ -2165,6 +2478,8 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
+                self.overlays.retain(|screen, _| laid_out(screen));
+                self.claims.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
@@ -2206,9 +2521,12 @@ impl State {
                     self.pressed,
                     self.pointer,
                 );
-                // A press starts one move or resize: the next asks from where it then is.
-                if held.is_some() {
-                    self.held = held;
+                // A press starts one move or resize: the next asks from where it then is. A move
+                // grabs the window where it is drawn, on the band of one springing back.
+                if let Some(mut held) = held {
+                    let areas = self.window_areas();
+                    self.spring.grab(&mut self.floating, &mut held, &areas);
+                    self.held = Some(held);
                     self.pressed = None;
                 }
                 if changed {
@@ -2221,6 +2539,10 @@ impl State {
                 });
                 // Children that only move are placed at once; any that come or go wait for the
                 // present that follows, which draws the holes they fill.
+                self.laid_serial = self.laid_serial.max(commit.serial);
+                for spaces in self.spaces.values_mut() {
+                    spaces.confirm(self.laid_serial);
+                }
                 let placed = &self.placed;
                 self.run
                     .holds
@@ -2234,6 +2556,24 @@ impl State {
                 for report in &commit.reports {
                     self.contents.insert(report.screen, report.content);
                     self.floats.insert(report.screen, report.floating.clone());
+                    self.overlays.insert(
+                        report.screen,
+                        report
+                            .floating_painted
+                            .iter()
+                            .filter(|painted| !report.marks_painted.contains(painted))
+                            .copied()
+                            .collect(),
+                    );
+                    self.claims.insert(
+                        report.screen,
+                        report
+                            .claims
+                            .iter()
+                            .filter(|claim| claim.modifiers.any())
+                            .copied()
+                            .collect(),
+                    );
                     match report.laid_view {
                         Some(view) => self
                             .laid_views
@@ -2253,11 +2593,12 @@ impl State {
                     if let Some(actions) = &report.actions {
                         self.actions.insert(report.screen, actions.clone());
                     }
-                    if let Some(tree) = report
-                        .description
-                        .as_ref()
-                        .and_then(|description| description.tree.clone())
-                        .map(be_sdk_api::accesskit::TreeUpdate::from)
+                    if let Some((tree, kept)) =
+                        report.description.as_ref().and_then(|description| {
+                            let tree = description.tree.clone()?;
+                            let kept = description.kept.clone();
+                            Some((be_sdk_api::accesskit::TreeUpdate::from(tree), kept))
+                        })
                     {
                         // A tree AccessKit would reject stops the app, as be-host-runtime stops
                         // one of its own: the rest of the window's tree is left as it was.
@@ -2265,7 +2606,7 @@ impl State {
                             .described
                             .entry(report.screen)
                             .or_insert_with(|| Graft::new(next_document()));
-                        if let Err(invalid) = graft.update(tree) {
+                        if let Err(invalid) = graft.update(tree, &kept) {
                             self.fail(format!(
                                 "it described its screen in an accessibility tree that is not one: {invalid}"
                             ));
@@ -2348,6 +2689,7 @@ impl State {
                 );
             }
             Heard::FrameNeeded => self.run.pacing.need(),
+            Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);
                 self.wake();
@@ -2359,10 +2701,9 @@ impl State {
                     .fail(SessionFailure::Protocol(failure.clone()));
                 self.fail(failure);
             }
-            // The root bundles no fonts and offers no published values yet; a watch it never
-            // sets waits until the app drops it.
-            Heard::MissingCharacters(_)
-            | Heard::Watch(..)
+            // The root offers no published values yet; a watch it never sets waits until the
+            // app drops it.
+            Heard::Watch(..)
             | Heard::Unwatch(..)
             | Heard::Ended(_)
             | Heard::Withdrawn(_)
@@ -2439,6 +2780,35 @@ impl State {
         });
     }
 
+    /// Asks the root's host for faces that draw `characters`, which no face the app has draws
+    /// (`host.fallbacks`), and tells the app those there are, as be-host tells its own apps. The
+    /// app asks for a character once.
+    fn ask_fallbacks(&mut self, characters: Vec<char>) {
+        let asked = host::fallbacks(characters);
+        let state = self.this.clone();
+        be_wasm_ops::guest::spawn(async move {
+            let Some(fonts) = asked
+                .await
+                .ok()
+                .flatten()
+                .and_then(|fonts| be_wasm_ops::decode::<Fonts>(&fonts))
+            else {
+                return;
+            };
+            if let Some(state) = state.upgrade() {
+                let mut state = state.borrow_mut();
+                if state.failure.is_some() {
+                    return;
+                }
+                let send = state
+                    .run
+                    .send_for_frame(vec![AppCall::Fonts(fonts).into()], Some);
+                state.wire.send(send);
+                state.flush();
+            }
+        });
+    }
+
     /// Hands `screen` what a paste read for it brought, while it still has the keyboard.
     fn paste_into(&mut self, screen: ScreenId, item: be_lib_ui_types::ClipItem) {
         if self.failure.is_some() || !self.keyboard.contains(&screen) {
@@ -2476,9 +2846,16 @@ impl State {
                 | ShellMessage::Details
                 | ShellMessage::ChildMenuPick(_)
                 | ShellMessage::CommitChild(_)
+                | ShellMessage::DismissChild(_)
+                | ShellMessage::CloseChild(_)
                 | ShellMessage::LeaveFrame => {
                     self.told.push((instance, message));
                     self.wake();
+                    continue;
+                }
+                // Sound it plays, which the root's host plays (`audio`).
+                ShellMessage::PlayAudio(command) => {
+                    crate::audio::play(self.instance.op(), instance, &command);
                     continue;
                 }
                 // A paste it asks for, read for its screen that has the keyboard (`ask_paste`).
@@ -2491,21 +2868,30 @@ impl State {
                 // What a dialog's placer's status says (its pick, its answer, whether it takes
                 // Escape itself or shows as a card), which its host words that status from, the
                 // settings an artifact's settings view edited, which its host applies once its
-                // placer commits it, and a close of a child, which its host acts on for a
-                // program window (`shown-child.window`). And what it copied, which its host
-                // puts on the clipboard as be-host's own shell does.
-                ShellMessage::CloseChild(_)
-                | ShellMessage::Copy(_)
+                // placer commits it. What an artifact's exporter, a headless editor the root runs,
+                // says it makes or why making it failed, which its host tells the editors watching
+                // the artifact. And what it copied, which its host puts on the clipboard.
+                ShellMessage::Copy(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
                 | ShellMessage::ShowCard(_)
-                | ShellMessage::ArtifactEdited(_) => {
-                    let told = crate::stack::reach().tell_shell(
-                        self.instance.op(),
-                        instance.0,
-                        be_wasm_ops::encode(&vec![message]),
-                    );
+                | ShellMessage::ArtifactEdited(_)
+                | ShellMessage::ArtifactDescribed(_)
+                | ShellMessage::ArtifactFailed(_) => {
+                    if let ShellMessage::HandlesDismiss(handles) = message {
+                        match handles {
+                            true => self.dismissing.insert(instance),
+                            false => self.dismissing.remove(&instance),
+                        };
+                    }
+                    let told = crate::stack::reached(|stack| {
+                        stack.tell_shell(
+                            self.instance.op(),
+                            instance.0,
+                            be_wasm_ops::encode(&vec![message]),
+                        )
+                    });
                     be_wasm_ops::guest::spawn(async move {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
@@ -2529,11 +2915,13 @@ impl State {
                     if !self.presenting.hear(instance, presents) {
                         continue;
                     }
-                    let told = crate::stack::reach().tell_shell(
-                        self.instance.op(),
-                        instance.0,
-                        be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
-                    );
+                    let told = crate::stack::reached(|stack| {
+                        stack.tell_shell(
+                            self.instance.op(),
+                            instance.0,
+                            be_wasm_ops::encode(&vec![ShellMessage::Present(presents)]),
+                        )
+                    });
                     be_wasm_ops::guest::spawn(async move {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
@@ -2606,7 +2994,7 @@ impl State {
         self.tell_types();
     }
 
-    /// Tells the app the host's catalog (`host.block-types`) once it runs, if it has yet to hear
+    /// Tells the app the stack's instance's catalog (`stack.block-types`) once it runs, if it has yet to hear
     /// the catalog as it is now: the block types, templates and editors it names and draws
     /// blocks by, and the debug templates it offers.
     fn tell_types(&mut self) {
@@ -2631,23 +3019,28 @@ impl State {
         self.wake();
     }
 
-    /// Hands the root's host what the app sent it, under the editor the host opened
-    /// (`host.forward`). The call's `Start` goes out as it is made, before the task awaiting
+    /// Hands the stack's instance what the app sent it, under the editor the stack's instance opened
+    /// (`stack.forward`). The call's `Start` goes out as it is made, before the task awaiting
     /// it is spawned (be-wasm-ops' `guest::call`), so the host hears each app's frames in the
     /// order it sent them.
     fn forward(&mut self) {
+        // Held until the root reaches the stack: an app it spawned as it started (`warm_app`)
+        // may send before then, and the stack must hear all of it.
+        if crate::stack::reach().is_none() {
+            return;
+        }
         let frames = self.wire.take_forwarded();
         if frames.is_empty() {
             return;
         }
-        let forwarded = crate::stack::reach().forward(self.instance.op(), frames);
+        let forwarded = crate::stack::reached(|stack| stack.forward(self.instance.op(), frames));
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = forwarded.await;
         });
     }
 
-    /// Relays the app what its root's host sent it (`host.forwarded`), after the frames that
+    /// Relays the app what the stack's instance sent it (`stack.forwarded`), after the frames that
     /// open its editors: before its hello, held with them. The order holds because the host
     /// answers the open-editor call with those frames before it forwards anything, and the guest
     /// executor runs tasks first in, first out.
@@ -2696,6 +3089,8 @@ impl State {
         }
         self.failure.get_or_insert(failure);
         self.opening.clear();
+        // Its sound stops with it.
+        crate::audio::close_app(self.instance.op());
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();
@@ -2719,7 +3114,7 @@ impl State {
 }
 
 /// The catalog as the root last heard it, which every app it runs is told: the stack's
-/// (`block-types`, through its host or its instance), with the editors of the programs its host
+/// (`be3:stack`'s `block-types`), with the editors of the programs its host
 /// lists (`host.program-editors`).
 struct Types {
     generation: u64,
@@ -2743,8 +3138,8 @@ thread_local! {
     /// Which hearing of the stack's catalog is the one that tells the apps: each new one, and
     /// the hearing of the catalog ending, ends those before it (`hear_catalog_through`).
     static CATALOG_EPOCH: Cell<u64> = const { Cell::new(0) };
-    /// The apps whose editors the root's host opened, by their instances' handles, which hear
-    /// what the host sends them (`host.forwarded`).
+    /// The apps whose editors the stack's instance opened, by their instances' handles, which hear
+    /// what the stack's instance sends them (`stack.forwarded`).
     static RELAYS: RefCell<HashMap<u64, Weak<RefCell<State>>>> = RefCell::default();
     /// Whether a task hears what the root's host sends its apps.
     static HEARING_HOST: Cell<bool> = const { Cell::new(false) };
@@ -2770,7 +3165,7 @@ pub(crate) fn apps_changed() {
     }
 }
 
-/// The apps the root's host found staged, as it last said (`host.block-types`): none until the
+/// The apps the stack's instance found staged, as it last said (`stack.block-types`): none until the
 /// root runs an app, which hears them.
 pub fn staged_apps() -> Vec<be_wasm_root_api::FoundApp> {
     TYPES
@@ -2789,6 +3184,14 @@ pub fn told_catalog() -> Option<(u64, Catalog)> {
     })
 }
 
+/// Whether the root runs the staged app `app` as `handle`, an app whose editors its host or
+/// the stack's instance serves (`relay_to`).
+pub(crate) fn runs(handle: u64, app: &str) -> bool {
+    RELAYS
+        .with_borrow(|relays| relays.get(&handle).and_then(Weak::upgrade))
+        .is_some_and(|state| state.borrow().app == app)
+}
+
 /// Relays the app `state` runs as `handle` what the root's host sends it, hearing the host
 /// from now on if nothing did yet.
 fn relay_to(handle: u64, state: &Rc<RefCell<State>>) {
@@ -2796,7 +3199,15 @@ fn relay_to(handle: u64, state: &Rc<RefCell<State>>) {
         relays.retain(|_, state| state.strong_count() > 0);
         relays.insert(handle, Rc::downgrade(state));
     });
-    if !HEARING_HOST.replace(true) {
+    hear_host_again();
+}
+
+/// Hears the host if it relays to any app and nothing hears it: an app spawned before the root
+/// reached a stack (`warm_app`) found none to hear, so reaching one hears it again
+/// (`stack::reach_through`).
+pub(crate) fn hear_host_again() {
+    let relaying = RELAYS.with_borrow(|relays| !relays.is_empty());
+    if relaying && !HEARING_HOST.replace(true) {
         be_wasm_ops::guest::spawn(hear_host());
     }
 }
@@ -2813,11 +3224,13 @@ fn tell_types_to(state: &Rc<RefCell<State>>) {
     }
 }
 
-/// Hears the catalog as it changes and tells every app the root runs: the stack's, through the
-/// way the root reaches it now (`stack::reach`), and the host's program editors. A catalog the
-/// root cannot read is told no app: each keeps the one it heard before.
+/// Hears the catalog as it changes and tells every app the root runs: the stack's, of the
+/// instance the root reaches (`stack::reach`, and each reached after), and the host's program
+/// editors. A catalog the root cannot read is told no app: each keeps the one it heard before.
 async fn hear_types() {
-    hear_catalog_through(crate::stack::reach());
+    if let Some(stack) = crate::stack::reach() {
+        hear_catalog_through(stack);
+    }
     let mut seen = 0;
     while let Ok(heard) = host::program_editors(seen).await {
         seen = heard.generation;
@@ -2833,10 +3246,10 @@ async fn hear_types() {
     HEARING_TYPES.set(false);
 }
 
-/// Hears the stack's catalog through `reach` while the root reaches the stack that way and no
-/// later hearing replaced this one, once it hears the catalog at all: the stack spawned again
-/// is heard afresh (`stack::reach_through`), and the hearing before it ends.
-pub(crate) fn hear_catalog_through(reach: crate::stack::Reach) {
+/// Hears the catalog of the stack's instance `stack` while the root reaches it and no later
+/// hearing replaced this one, once it hears the catalog at all: the stack spawned again is heard
+/// afresh (`stack::reach_through`), and the hearing before it ends.
+pub(crate) fn hear_catalog_through(stack: crate::stack::Stack) {
     if !HEARING_TYPES.get() {
         return;
     }
@@ -2844,8 +3257,8 @@ pub(crate) fn hear_catalog_through(reach: crate::stack::Reach) {
     CATALOG_EPOCH.set(epoch);
     be_wasm_ops::guest::spawn(async move {
         let mut seen = 0;
-        while let Ok(heard) = reach.block_types(seen).await {
-            if CATALOG_EPOCH.get() != epoch || !crate::stack::reaches_by(&reach) {
+        while let Ok(heard) = stack.block_types(seen).await {
+            if CATALOG_EPOCH.get() != epoch || !crate::stack::reaches(&stack) {
                 return;
             }
             seen = heard.generation;
@@ -2886,20 +3299,44 @@ fn tell_types() {
     }
 }
 
-/// Hears what the root's host sends the apps it spawned (`host.forwarded`) and relays each its
-/// own, until the host stops answering.
+/// Stops the app whose state is `state`, for `why`: its hearing lets go of the instance.
+fn stop(state: &RefCell<State>, why: String) {
+    let mut state = state.borrow_mut();
+    state.fail(why);
+    state.stop.stopped.set(true);
+    if let Some(waker) = state.stop.waker.take() {
+        waker.wake();
+    }
+}
+
+/// Hears what the stack's instance the root reaches sends the apps it spawned
+/// (`stack.forwarded`) and relays each its own, until that instance stops answering: then the
+/// one reached in its place, if any, is heard instead.
 async fn hear_host() {
-    while let Ok(relayed) = crate::stack::reach().forwarded().await {
+    let Some(stack) = crate::stack::reach() else {
+        HEARING_HOST.set(false);
+        return;
+    };
+    while let Ok(relayed) = stack.forwarded().await {
         for relayed in relayed {
             let state =
                 RELAYS.with_borrow(|relays| relays.get(&relayed.instance).and_then(Weak::upgrade));
             // An app the root let go of is stopped: what the host still sent it goes nowhere.
-            if let Some(state) = state {
-                state.borrow_mut().relay(relayed.frames);
+            let Some(state) = state else {
+                continue;
+            };
+            state.borrow_mut().relay(relayed.frames);
+            // Its editors broke the app protocol: the stack serves them no more, and the app
+            // stops, as be-host stops an app of its own that breaks it.
+            if let Some(why) = relayed.broke {
+                stop(&state, format!("it broke the app protocol: {why}"));
             }
         }
     }
     HEARING_HOST.set(false);
+    if !crate::stack::reaches(&stack) && crate::stack::reach().is_some() {
+        hear_host_again();
+    }
 }
 
 /// Hears the app until it stops or the last `Embedded` of it goes: then it lets go of the
@@ -3006,6 +3443,9 @@ fn ends(input: &Input) -> bool {
     )
 }
 
+/// How long after a frame a window springing back is stepped again: a frame at 60 Hz.
+const SPRING_FRAME: Duration = Duration::from_micros(16_667);
+
 /// The pixels per point a screen is painted at.
 fn raster(placement: &ScreenPlacement) -> f32 {
     match placement.raster_millis {
@@ -3023,6 +3463,15 @@ fn screen_layer(instance: u64, screen: ScreenId) -> LayerId {
     ))
 }
 
+/// The layer drawing the `at`th overlay of the screen `screen_layer` shows
+/// (`Embedded::overlay_layers`): hashed from both under a tag of its own.
+fn overlay_layer(screen_layer: LayerId, at: usize) -> LayerId {
+    LayerId(std::hash::BuildHasher::hash_one(
+        &be_lib_stable_hash::State::default(),
+        ("overlay", screen_layer.0, at),
+    ))
+}
+
 thread_local! {
     /// The host's wall clock at a time of the frame clock, and its UTC offset in seconds, as
     /// the root's frame last said (`set_clock`).
@@ -3037,6 +3486,44 @@ thread_local! {
 /// reaches only apps that start after).
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
+    FRAMES.set(FRAMES.get() + 1);
+    for waker in FRAME_WAITERS.take() {
+        waker.wake();
+    }
+}
+
+thread_local! {
+    /// How many frames the root was handed (`set_clock`).
+    static FRAMES: Cell<u64> = const { Cell::new(0) };
+    /// The tasks waiting for the next frame (`next_frame`).
+    static FRAME_WAITERS: std::cell::RefCell<Vec<std::task::Waker>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The frame clock's time, as the root's frame last said (`set_clock`): however long ago that
+/// frame was, while the root draws none. `next_frame` waits for a fresh one.
+pub fn now() -> Duration {
+    CLOCK.get().0
+}
+
+/// The frame clock's time at the next frame the root is handed, which the root asks its host
+/// for (`Embedding::wants`), drawing nothing else: what `now` is while the root drew nothing
+/// for a while.
+pub async fn next_frame() -> Duration {
+    let seen = FRAMES.get();
+    std::future::poll_fn(|context| {
+        if FRAMES.get() != seen {
+            return std::task::Poll::Ready(now());
+        }
+        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(context.waker().clone()));
+        std::task::Poll::Pending
+    })
+    .await
+}
+
+/// Whether a task waits for the next frame (`next_frame`), which the root then wants at once.
+pub(crate) fn frame_awaited() -> bool {
+    FRAME_WAITERS.with_borrow(|waiters| !waiters.is_empty())
 }
 
 thread_local! {
@@ -3081,10 +3568,10 @@ pub fn describing() -> bool {
     DESCRIBING.get()
 }
 
-/// Takes whether the root's shell said it lays out as on a phone, as its frame request says
-/// (`frame-request.phone`): every frame the root asks of the apps it embeds says it
-/// (`FrameSpec::phone`), as be-host's frames say it to its own.
-pub fn set_phone(phone: bool) {
+/// Takes whether the root's shell said it lays out as on a phone, as the stack the root reaches
+/// says (`EditorAsks::phone_layout`, which `relay_editor_asks` hears): every frame the root asks of the
+/// apps it embeds says it (`FrameSpec::phone`), as be-host's frames say it to its own.
+pub(crate) fn set_phone(phone: bool) {
     PHONE.set(phone);
 }
 
@@ -3103,6 +3590,41 @@ pub fn phone() -> bool {
 /// as the next frame starts (`Deferred`).
 pub fn set_drive(held: Option<String>, presents_late: bool, clock_stopped: bool) {
     DRIVE.set((held, presents_late, clock_stopped));
+}
+
+/// Each app the root runs that holds what it sent for the root's next frame
+/// (`take_in_deferred`), as `owes` names it.
+pub(crate) fn deferred_owes() -> Vec<String> {
+    APPS.with_borrow(|apps| {
+        apps.iter()
+            .filter_map(Weak::upgrade)
+            .filter_map(|state| {
+                let state = state.borrow();
+                (state.failure.is_none() && state.deferred.holds()).then(|| {
+                    format!(
+                        "{} sent after its frame was answered what the next frame takes in",
+                        state.app
+                    )
+                })
+            })
+            .collect()
+    })
+}
+
+/// The root's frame starts: every app it runs takes in what it sent after the frame asked of it
+/// was answered while the clock was stopped (`Deferred`), in the order it came. An app's own
+/// frame does too, but an app the root frames no more (its editor closed, it shutting down)
+/// has none, and what it sent would wait for one for ever.
+pub fn take_in_deferred() {
+    let apps: Vec<Rc<RefCell<State>>> =
+        APPS.with_borrow(|apps| apps.iter().filter_map(Weak::upgrade).collect());
+    for state in apps {
+        let mut state = state.borrow_mut();
+        let deferred = state.deferred.next_frame();
+        if !deferred.is_empty() && state.failure.is_none() {
+            state.receive(deferred);
+        }
+    }
 }
 
 fn presents_late() -> bool {

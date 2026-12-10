@@ -21,7 +21,7 @@ fn a_root_that_is_a_text_run_is_never_one_to_another_node() {
     selecting(&mut root, 1, 1);
     let mut graft = Graft::new(6);
     graft
-        .update(update(vec![(1, root)], Some(1), 1))
+        .update(update(vec![(1, root)], Some(1), 1), &[])
         .expect("a run alone is a tree");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
@@ -37,15 +37,18 @@ fn a_root_that_is_a_text_run_is_never_one_to_another_node() {
     selecting(&mut text, 3, 1);
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[2])),
-                (2, parent(Role::Label, &[3])),
-                (3, text),
-            ],
-            Some(1),
-            3,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[2])),
+                    (2, parent(Role::Label, &[3])),
+                    (3, text),
+                ],
+                Some(1),
+                3,
+            ),
+            &[],
+        )
         .expect("a focused run in a label is a tree");
     let tree = consumer_of(&mut graft);
     let text = labelled_in(&tree, "Text");

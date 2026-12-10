@@ -8,6 +8,11 @@ state.
 
 ## Organizations and workspaces
 
+A device's accounts live with the block stack that runs them: natively under a root, the stack's
+instance keeps them in the directory be-host granted it (`granted/stack/accounts.sqlite3` in
+be-host's data directory), and be-host keeps none; the page keeps them in
+be-host's own `accounts.sqlite3` (guides/apps/runtime.md).
+
 The account switcher picks an account, the Organizations screen one of its
 organizations (opening the only one by itself), and everything below happens
 inside that one. A workspace is any root block (`BlockParent::Root`) that is
@@ -136,15 +141,16 @@ keeps the outbox of writes not yet written. A kind the host applies implements
 be-host's `local_settings::LocalSettings` and is kept by a `SettingsSync`, which
 wraps a `HeldSettings` with the value last applied; its `apply` answers whether
 the settings may be saved now. The stack's instance serves the same through
-`be3:stack`'s `hold-settings`, `held-settings` and `write-settings`
-(be-host-core's `instance::InstanceSettings`). A root that reaches the stack
-through its instance relays them (be-sdk-root's `stack::relay_settings`): the
-blocks the host names (`be3:root`'s `settings-blocks`) to `hold-settings`, what
-the stack holds to the host's `apply-settings`, which layers and applies it
+`be3:stack`'s `held-settings` and `write-settings` (be-host-core's
+`instance::InstanceSettings`), holding the layer blocks its own `RootSettings`
+names for this device (`Core::settings_layers`), as be-host's
+`sync_local_settings` names its own. A root that reaches the stack through its
+instance relays them (be-sdk-root's `stack::relay_settings`): what the stack
+holds to the host's `apply-settings`, which layers and applies it
 (`SettingsSync::apply_held`), for each instance it reaches; and the host's
 writes (`settings-writes`) to `write-settings` of whichever instance it reaches
 then (`stack::relay_settings_writes`). be-host hands no writes until it stops holding the settings
-itself (plans/host_as_platform_adapter.md, step 4).
+itself (on the page, until plans/host_as_platform_adapter.md step 6).
 
 - `sync_local_settings` hands the input settings to the login session's seat
   (`beui_platform_drm::InputControl`) and nested Wayland clients, and the

@@ -8,7 +8,7 @@ use std::{
 };
 
 use be_sdk_api::{
-    EditorInstanceId, Failure, FilePick, FileSave, Watched,
+    EditorInstanceId, Failure, FileSave, Watched,
     ops::{
         OpError, OpId,
         guest::{self, Pending},
@@ -58,7 +58,7 @@ impl<T> Refused for Result<T, Failure> {
     }
 }
 
-impl Refused for FilePick {
+impl Refused for be_sdk_api::StoredPick {
     fn refused(error: OpError) -> Self {
         Err(Failure::from(error).to_string())
     }

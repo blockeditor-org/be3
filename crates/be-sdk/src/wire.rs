@@ -147,11 +147,22 @@ impl Shared {
         !self.0.borrow().draws.is_empty()
     }
 
+    /// How many of the host's draws wait for a frame.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    pub(crate) fn drawn(&self, commit: PresentCommit) {
-        let draw = self.0.borrow_mut().draws.pop_front();
-        if let Some(draw) = draw {
-            draw.send(commit);
+    pub(crate) fn draws_asked(&self) -> usize {
+        self.0.borrow().draws.len()
+    }
+
+    /// Answers the `answers` draws asked first with the frame painted for them (`commit`).
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn drawn(&self, commit: PresentCommit, answers: usize) {
+        let draws: Vec<_> = {
+            let mut held = self.0.borrow_mut();
+            let answered = answers.min(held.draws.len());
+            held.draws.drain(..answered).collect()
+        };
+        for draw in draws {
+            draw.send(commit.clone());
         }
     }
 
@@ -369,9 +380,12 @@ impl OpenEditor {
 
 /// What a drag over the editor carries: a block, or files.
 fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
-    use be_sdk_api::clipboard::{Blocks, Files};
+    use be_sdk_api::clipboard::{Blocks, StoredFiles};
     let blocks = drag.items.iter().find_map(|item| item.decode::<Blocks>());
-    let files = drag.items.iter().find_map(|item| item.decode::<Files>());
+    let files = drag
+        .items
+        .iter()
+        .find_map(|item| item.decode::<StoredFiles>());
     match (
         blocks.and_then(|blocks| blocks.blocks.into_iter().next()),
         files,
@@ -388,10 +402,8 @@ fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
             files: files
                 .files
                 .into_iter()
-                .map(|file| crate::PickedFile {
-                    name: file.name,
-                    data: file.data,
-                })
+                // A file whose part does not decode is no file the host stored.
+                .filter_map(crate::StoredFile::of)
                 .collect(),
             dropped: drag.dropped,
         })),

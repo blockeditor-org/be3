@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-block-store = { path = "../be-block-store", default-features = false }
 accesskit = { workspace = true, features = ["serde"] }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }

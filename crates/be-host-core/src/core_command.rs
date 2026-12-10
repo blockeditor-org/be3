@@ -1,5 +1,5 @@
-//! What the person asks of the block stack, as its state does it: be-host's own UI's commands
-//! (`stack_command`) and a root's `ask-core` (`StackState::core_command`) share these.
+//! What the person asks of the block stack, as its state does it: a root's `ask-core`
+//! (`StackState::core_command`).
 
 use be_block_protocol::OrganizationRole;
 use be_host_base::host_state::ServerLocation;
@@ -56,6 +56,9 @@ impl StackState {
             }
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
+            CoreCommand::OpenLink(link) => {
+                self.open_address(&text(link));
+            }
             CoreCommand::JoinInvited => self.join_invited(),
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),
@@ -99,13 +102,20 @@ impl StackState {
             CoreCommand::ForgetShareLink => self.share_links.close(),
             CoreCommand::ConfirmLeave(block) => self.confirm_leave(id(block)),
             CoreCommand::CancelLeave => self.cancel_leave(),
+            CoreCommand::SwitchOrganization => self.switch_organization(),
+            CoreCommand::ConfirmDiscard => {
+                if std::mem::take(&mut self.switch_discards) {
+                    self.scheduled_organization_list = true;
+                }
+            }
+            CoreCommand::CancelDiscard => self.switch_discards = false,
             CoreCommand::ConfirmRecovery(words) => self.confirm_recovery(
                 &text(words)
                     .split_whitespace()
                     .map(str::to_owned)
                     .collect::<Vec<_>>(),
             ),
-            CoreCommand::NewRecoveryPhrase => self.keys.replace_recovery(),
+            CoreCommand::NewRecoveryPhrase => self.new_recovery_phrase(),
             CoreCommand::CancelRecovery => self.keys.cancel_replacing(),
             CoreCommand::UnlockWithPhrase(phrase) => self.unlock_with_phrase(&text(phrase)),
             CoreCommand::CancelPairing => self.keys.cancel_pairing(),
@@ -158,11 +168,15 @@ impl StackState {
     }
 
     /// Shows the accounts to choose from, none signed in until one is.
+    /// Leaves the account signed in for the accounts, and stops asking it to sign in again: the
+    /// question of an account left is moot.
     pub fn choose_account(&mut self) {
+        self.reauth = None;
         self.signed_in = false;
         if let Err(error) = self.store.clear_active_account() {
             self.book.error = Some(error.to_string());
         }
+        self.marked_clean = None;
     }
 
     pub fn open_add_account(&mut self) {
@@ -196,7 +210,7 @@ impl StackState {
         if let Some(account) = self.reauth.take().map(|reauth| reauth.account) {
             self.log_out_account(&account);
         }
-        self.close_reauth();
+        self.choose_account();
     }
 
     pub fn reload_organizations(&mut self) {
@@ -249,6 +263,14 @@ impl StackState {
         self.agent_created = None;
     }
 
+    /// Starts taking a new phrase, unless the account signed in is a local one: it has no
+    /// server, and so no phrase to replace, its key kept on the device, and no menu offers one.
+    pub fn new_recovery_phrase(&mut self) {
+        if !(self.signed_in && self.account.server == ServerLocation::Local) {
+            self.keys.replace_recovery();
+        }
+    }
+
     /// Whether the account signed in has a server, which contacts and share links need; the
     /// person is told when not.
     pub fn has_server(&self) -> bool {
@@ -281,6 +303,15 @@ impl StackState {
             be_host_stack::leave(block, move |left| post.send(left));
             self.leave_answers = Some(answers);
             self.leave_refused = None;
+        }
+    }
+
+    /// Chooses another organization: lists them at once if every change is saved to this
+    /// device, else waits for the person to discard those not saved (`switch_discards`).
+    pub fn switch_organization(&mut self) {
+        match be_host_stack::flush() {
+            0 => self.scheduled_organization_list = true,
+            _ => self.switch_discards = true,
         }
     }
 

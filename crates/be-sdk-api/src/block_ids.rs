@@ -34,8 +34,7 @@ impl ChildPlacements {
                         visit(self.instance, BlockIdRole::Existing, view_block);
                     }
                 }
-                ChildContent::WebView(_)
-                | ChildContent::Host(_)
+                ChildContent::Host(_)
                 | ChildContent::Window(_)
                 | ChildContent::Creation { .. }
                 | ChildContent::DockTab(_) => {}
@@ -325,7 +324,8 @@ impl crate::blocks::embed::Call {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         let existing = BlockIdRole::Existing;
         match self {
-            Self::CreateBlock { block, parent, .. } => {
+            Self::CreateBlock { block, parent, .. }
+            | Self::CreateBlockOfFile { block, parent, .. } => {
                 parent.visit_block_ids(visit);
                 visit(BlockIdRole::Created, block);
             }
@@ -365,7 +365,9 @@ impl crate::blocks::embed::Call {
     pub fn may_be_made_by_a_host(&self) -> bool {
         let block = |location: &BlockLocation| matches!(location, BlockLocation::Block(_));
         match self {
-            Self::CreateBlock { parent, .. } => block(parent),
+            Self::CreateBlock { parent, .. } | Self::CreateBlockOfFile { parent, .. } => {
+                block(parent)
+            }
             Self::Act { command, .. } => command.may_be_made_by_a_host(),
             Self::BlockWatchNew { subject, .. } => match subject {
                 crate::blocks::BlockSubject::Blocks(query) => match query {

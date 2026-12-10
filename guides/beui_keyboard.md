@@ -202,21 +202,22 @@ its enabled capturing host and window actions are
 host offers them ahead of the focused program and hands a press it takes, with
 its repeats and release, back as `Event::InterceptedKey` (taps as
 `InterceptedTap`), and keeps sending held modifiers until the chord's are
-released, which is how Alt+Tab works over any window. be-host takes intercepted
-keys only from the shell's frame, and not while the view has the keyboard
-itself (`be_host_runtime::view_has_keyboard`), when it hears them in order
-instead, nor while one of be-host's own layers takes the keyboard (its palette, a
-prompt; the lock screen excepted, which limits keys itself). A document with a focus-trapping layer open reports
-`WindowRequests::wants_keyboard` (guides/apps/framework.md, Views), so be-host gives an app's view the focus
+released, which is how Alt+Tab works over any window. Under a root, only the
+session's editor intercepts (be-sdk-root's `intercept.rs`): the root takes its
+chords ahead of the focus while the focus is on one of that editor's children's
+views and hands them to the session's screen as intercepted keys; while the
+focus is on the session's screen itself or on a surface of the root's own (its
+palette, a dialog), the key goes to the focus in order, as if no one had
+intercepted it. A document with a focus-trapping layer open reports
+`WindowRequests::wants_keyboard` (guides/apps/framework.md, Views), so its host gives an app's view the focus
 while its dialog is open.
 
 `styled::CommandPalette` lists the actions live where the focus was when it
 opened and puts the focus back before running one. Given
 `items={PaletteItems::list(..)}` it searches arbitrary `PaletteItem`s instead,
-which is how be-host draws its one palette over every app (Ctrl+Shift+P; an
-editor frame opens its own only in a host that draws none; guides/apps/editor.md,
-Actions and the palette). Under a root, the root draws it instead, from the
-actions its apps' frames describe (be-root's `guest/palette.rs`). A document
+which is how the root draws its one palette over every app, from the actions its
+apps' frames describe (be-root's `guest/palette.rs`; an editor frame opens its own
+only in a host that draws none; guides/apps/editor.md, Actions and the palette). A document
 publishes its actions outside itself (`DocumentActions::published`, from a
 reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
@@ -236,8 +237,7 @@ Every embedded editor - an app's view, and each Wayland program's window in
 catcher under the event, which a drag between Wayland windows needs), `Left`,
 `Focus`, `KeyTaken` (a press an action took while it had the focus), and keys,
 text, IME and drops. The host keeps no capture, hover or
-focus of its own (`be_host_runtime::forward_view` for an app,
-`be_host_wayland::Compositor` for a window), so capture, claims, overlays,
+focus of its own (`be_host_wayland::Compositor` for a window), so capture, claims, overlays,
 focus, interception and the lock apply to both by one set of rules. Those rules
 are `be-lib-input-router`'s `Router`, which beui-core keeps one of per document
 (`interact::forward`): a press holds its catcher per pointer and button until it
@@ -276,6 +276,15 @@ window to report to the document, so the runner tells the window `Focused` once 
 to a view that still has the keyboard (`ModuleRunner::tell_focus`, which wakes the app so it
 asks the host for the frame that takes it in), and the document then gives the window its kept
 focus or its first focusable, as for any window that takes the keyboard.
+Each window of a document keeps its own focus, as OS windows do: the keyboard given to one
+window (a picker an editor placed, run by the same app) leaves another's focus kept, not
+wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads
+what `node`'s window holds meanwhile, the document's focus only while the keyboard is there; a
+dock asks it of the tab it leaves, so a tab shown while a dialog of the same app has the
+keyboard still takes it over from the tab that had it. Likewise `use_window_keyboard(node)`
+(`Document::window_has_keyboard`) says whether `node`'s window has the keyboard: where the
+host places windows, only once it names that window (`WindowReport::Focused`), so another
+window of the document taking the keyboard does not read as the dock's own.
 `Editor::has_keyboard` says whether one of that editor's own views has it
 (be-sdk-beui-platform's runner tells `Views::keyboard`), so of two chats shown
 at once only the one typed in counts as focused. A restarted app's runner
@@ -312,6 +321,12 @@ in one frame (the inspector beside the program) gives each its share with
 ## Focus
 
 Tab walks visible controls in tree order and wraps within the document. A
+document that is one of several its window shows (a root's own surface beside its
+apps') calls `Document::set_tab_hands_on`: Tab past the last stop of its base
+layer, or Shift+Tab past the first, leaves it with no focus and says so in the
+window's requests (`tabbed_past`) instead, for its host to move the keyboard on
+and `Document::tab_into` the next document at the end Tab came in by; a layer
+that traps the focus still wraps. A
 hidden or removed node loses the focus and hears `on_focus_change(false)`.
 `tab_stop=false` keeps a control focusable by pointer and code but off Tab
 (single-stop groups use it). `press_focus=false` on any `Interactive` or
@@ -363,10 +378,8 @@ where the host shows the input method and its keyboard
 An app's paste is read for the app's view that has the keyboard, in the
 formats that view's window takes (`window-requests.pastes`): its own ask
 (`shell-message.paste`), or the paste shortcut routed to it unless its window
-takes the clipboard's keys itself (`clipboard-keys`). Under a root the root
-reads it through `host.paste` (`Embedded::paste_shortcut`), and under
-be-host's own UI be-host reads it (`be_host_runtime::paste_formats`). Either
-way what the read brings reaches that view only if it still has the keyboard
+takes the clipboard's keys itself (`clipboard-keys`). The root
+reads it through `host.paste` (`Embedded::paste_shortcut`), and what the read brings reaches that view only if it still has the keyboard
 when it lands (`paste_into`), and an editor without the keyboard has nothing
 read. A host that delivers the shortcut itself, as a page's browser does
 (`host.paste-shortcut`), reads its paste event in the formats

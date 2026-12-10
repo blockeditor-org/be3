@@ -9,8 +9,7 @@ use crate::types::{
 };
 
 pub use crate::animation::{
-    Animation, AnimationFrame, Easing, Fling, Motion, Spring, SpringMotion, Velocity,
-    create_animation, motion, tween,
+    Animation, AnimationFrame, Easing, Fling, Motion, Velocity, create_animation, motion, tween,
 };
 pub use crate::colors::{color_scheme, define_colors, resolve_color};
 pub use crate::component_ref::ComponentRef;
@@ -214,6 +213,13 @@ pub fn focused_node() -> Option<NodeId> {
     core::focused_node()
 }
 
+/// The node within `root` that `root`'s window holds the focus at: the focused one while the
+/// keyboard is in that window, else the one the window kept when the keyboard went to another of
+/// the document's windows, which it gets back when the keyboard returns.
+pub fn kept_focus_within(root: NodeId) -> Option<NodeId> {
+    core::kept_focus_within(root)
+}
+
 pub fn set_focus(node: Option<NodeId>) {
     core::set_focus(node);
 }
@@ -321,6 +327,14 @@ pub fn touched_by_finger() -> bool {
 /// An editor asks `Editor::has_keyboard` whether one of its own views has it.
 pub fn use_document_keyboard() -> ReadSignal<bool> {
     core::use_document_keyboard()
+}
+
+/// Whether the window holding the node `node` names has the keyboard
+/// (`Document::window_has_keyboard`): the document has it, and where its host places its
+/// windows, the host says it is that window. Another window of the document (a dialog of the same
+/// app) taking the keyboard is not this one's. While `node` names none, as the document's.
+pub fn use_window_keyboard(node: impl Fn() -> Option<NodeId> + 'static) -> Memo<bool> {
+    core::use_window_keyboard(node)
 }
 
 pub fn use_fullscreen() -> ReadSignal<bool> {

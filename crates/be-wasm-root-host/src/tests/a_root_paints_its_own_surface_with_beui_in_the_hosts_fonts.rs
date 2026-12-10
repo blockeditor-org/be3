@@ -13,10 +13,10 @@ fn a_root_paints_its_own_surface_with_beui_in_the_hosts_fonts() {
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

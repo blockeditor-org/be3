@@ -1,5 +1,5 @@
 //! Which of an app's editors present (`shell-message.present`), which the root shows over the
-//! whole window (`Children::presented_layers`), kept apart from the app's wire so what closes
+//! whole window (`Escaping::presented`), kept apart from the app's wire so what closes
 //! an editor or stops the app ends its presenting whatever arrives after.
 
 use be_lib_stable_hash::HashSet;

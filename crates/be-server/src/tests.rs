@@ -14,7 +14,8 @@ use be_wasm_ops::net::{Caller, Peer, Stream};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::oneshot;
 use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message as WsMessage,
+    WebSocketStream, client_async,
+    tungstenite::{Message as WsMessage, client::IntoClientRequest},
 };
 use uuid::Uuid;
 
@@ -142,6 +143,7 @@ mod a_seal_by_the_old_build_after_a_new_build_started_over_trims_nothing;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
 mod a_secret_derived_from_the_servers_own_is_hkdf_of_it;
+mod a_server_in_process_signs_in_and_syncs_a_block_the_same_every_run;
 mod a_server_without_a_portal_answers_its_pages_as_json;
 mod a_session_hands_the_lease_over_without_a_merge;
 mod a_session_started_again_counts_its_membership_past_the_one_before;
@@ -1970,7 +1972,30 @@ fn verifies(page: &be_block_protocol::LogPage, from: u64) -> bool {
         ) == Some(*page.head.root.as_bytes())
 }
 
-type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+/// What a test's socket runs over: TCP, or a stream in memory to a server in process.
+trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
+
+type Socket = WebSocketStream<Box<dyn Io>>;
+
+/// A websocket to the server `request` names, over TCP.
+// tungstenite's own error, as connecting gives it.
+#[allow(clippy::result_large_err)]
+async fn connect(
+    request: impl IntoClientRequest,
+) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+    let request = request.into_client_request()?;
+    let address = request
+        .uri()
+        .authority()
+        .expect("a test connects to an address")
+        .to_string();
+    let stream = tokio::net::TcpStream::connect(address).await?;
+    Ok(client_async(request, Box::new(stream) as Box<dyn Io>)
+        .await?
+        .0)
+}
 
 /// The greeting of a one-shot call, or of a client that signs in with the request's
 /// Authorization header: our build, and no token.
@@ -2004,7 +2029,11 @@ fn build_of(frame: &[u8]) -> Option<String> {
 
 /// A socket that greeted the server as `build`, signing in with `token`.
 async fn greet(url: &str, build: &str, token: Option<&str>) -> Socket {
-    let (mut socket, _) = connect_async(url).await.unwrap();
+    greet_over(connect(url).await.unwrap(), build, token).await
+}
+
+/// Greets the server over `socket` as `greet` does.
+async fn greet_over(mut socket: Socket, build: &str, token: Option<&str>) -> Socket {
     let greeting = be_block_protocol::Greeting {
         token: token.map(str::to_owned),
     };
@@ -2981,7 +3010,7 @@ async fn fixture_account(
 /// Proves the browser session is the account's owner, as the portal's code to its email does.
 async fn prove(store: &ServerStore, account: Uuid, email: &str, browser: &str) {
     use crate::store::codes::{CodePurpose, CodeRequest};
-    let attempt = crate::new_secret();
+    let attempt = crate::outside::Outside::SYSTEM.secret();
     let mailed = store
         .request_code(CodeRequest {
             purpose: CodePurpose::Proof,

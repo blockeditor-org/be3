@@ -11,8 +11,11 @@ package main
 //   - the blobs some caller was just told are missing, which it is uploading: another caller asking about one waits
 //     for that upload instead of hearing "missing" and sending it again.
 //
-// A blob is remembered for presentFor, after which the server is asked again, in case it lost it. A caller that never
-// uploads what it was told is missing (it failed, or did not need it) holds the others back for at most pendingFor.
+// A blob is remembered for presentFor, after which the server is asked again, in case it lost it. A caller told a blob
+// is missing holds the others back for startFor, and once its upload starts, until it ends or for at most pendingFor. A
+// caller can be told a blob is missing and never upload it: buck2 asks about a download's digest only to learn whether
+// it can skip the download, and asks again before it uploads the file; a build can also fail or be cancelled. Held back
+// for long, that second question would wait on itself.
 //
 // A FindMissingBlobs the relay answers itself does not reach the server, so does not keep the blob from its eviction;
 // but its cache is 450 GB (re-storage's --max-gb, servers/build/default.nix), far more than goes through it in presentFor, and an action
@@ -50,7 +53,10 @@ const (
 	executePath     = "/build.bazel.remote.execution.v2.Execution/Execute"
 	waitPath        = "/build.bazel.remote.execution.v2.Execution/WaitExecution"
 	presentFor      = 10 * time.Minute
+	startFor        = 15 * time.Second
 	pendingFor      = 5 * time.Minute
+	// FindMissingBlobsResponse's missing_blob_digests.
+	missingDigestsField = 2
 )
 
 // A digest as the cache keys it: "hash/size".
@@ -71,7 +77,7 @@ type casCache struct {
 }
 
 // A blob some caller was told is missing: done is closed when its upload ends, either way, and nobody waits for it
-// past until.
+// past until, which an upload starting moves on (c.mu guards it).
 type upload struct {
 	done  chan struct{}
 	until time.Time
@@ -132,6 +138,20 @@ func (c *casCache) end(key blobKey) {
 	}
 }
 
+// An upload of these is starting: whoever asks about them waits for it to end, for at most pendingFor.
+func (c *casCache) uploading(keys ...blobKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	until := c.now().Add(pendingFor)
+	for _, key := range keys {
+		if pending, ok := c.pending[key]; ok {
+			pending.until = until
+		} else {
+			c.pending[key] = &upload{done: make(chan struct{}), until: until}
+		}
+	}
+}
+
 // Nobody is uploading these after all: whoever waits on them asks the server itself.
 func (c *casCache) release(keys ...blobKey) {
 	c.mu.Lock()
@@ -159,7 +179,7 @@ func (c *casCache) claim(keys []blobKey) (ask []blobKey, waits map[blobKey]*uplo
 			}
 			c.end(key) // its uploader never finished: this caller asks instead
 		}
-		c.pending[key] = &upload{done: make(chan struct{}), until: now.Add(pendingFor)}
+		c.pending[key] = &upload{done: make(chan struct{}), until: now.Add(startFor)}
 		ask = append(ask, key)
 	}
 	return ask, waits
@@ -170,15 +190,9 @@ func (c *casCache) claim(keys []blobKey) (ask []blobKey, waits map[blobKey]*uplo
 func (c *casCache) await(stop <-chan struct{}, waits map[blobKey]*upload) ([]blobKey, error) {
 	var again []blobKey
 	for key, pending := range waits {
-		timer := time.NewTimer(time.Until(pending.until))
-		select {
-		case <-pending.done:
-		case <-timer.C:
-		case <-stop:
-			timer.Stop()
-			return nil, errors.New("the call was cancelled")
+		if err := c.waitFor(stop, pending); err != nil {
+			return nil, err
 		}
-		timer.Stop()
 		c.mu.Lock()
 		held := c.isPresent(key)
 		c.mu.Unlock()
@@ -187,6 +201,28 @@ func (c *casCache) await(stop <-chan struct{}, waits map[blobKey]*upload) ([]blo
 		}
 	}
 	return again, nil
+}
+
+// Waits until an upload ends, or its deadline passes, which may move on while it waits.
+func (c *casCache) waitFor(stop <-chan struct{}, pending *upload) error {
+	for {
+		c.mu.Lock()
+		left := pending.until.Sub(c.now())
+		c.mu.Unlock()
+		if left <= 0 {
+			return nil
+		}
+		timer := time.NewTimer(left)
+		select {
+		case <-pending.done:
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		case <-stop:
+			timer.Stop()
+			return errors.New("the call was cancelled")
+		}
+	}
 }
 
 // The relay's answer to FindMissingBlobs: from the cache where it can, the server for the rest. A caller told a blob
@@ -232,7 +268,7 @@ func (c *casCache) findMissing(stop <-chan struct{}, request []byte, ask func([]
 		c.release(unknown...)
 		return nil, err
 	}
-	_, missingDigests, err := splitRepeated(answer, 1)
+	_, missingDigests, err := splitRepeated(answer, missingDigestsField)
 	if err != nil {
 		c.release(unknown...)
 		return nil, err
@@ -397,6 +433,7 @@ func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, s
 		if err != nil || len(messages) != 1 {
 			return false
 		}
+		c.uploading(keys...)
 		reply, code, failure := unary(send, body)
 		if failure != "" || code != "0" {
 			c.release(keys...)
@@ -416,6 +453,7 @@ func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, s
 		if err != nil {
 			return false
 		}
+		c.uploading(key)
 		reply, code, failure := unary(send, body)
 		if failure != "" || code != "0" {
 			c.release(key)

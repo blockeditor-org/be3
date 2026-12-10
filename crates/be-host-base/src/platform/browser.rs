@@ -27,11 +27,42 @@ pub fn open_link(url: &str) -> Result<(), String> {
     }
 }
 
+/// The pages each be-host that keeps them was asked to open (`be_host_base::shell`), in order,
+/// which a test's host keeps rather than opens (`keep_opened_pages`).
+static KEPT: std::sync::Mutex<std::collections::BTreeMap<u64, Vec<String>>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn kept() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<u64, Vec<String>>> {
+    KEPT.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Has the be-host this thread works for keep each page it is asked to open from now on, in
+/// place of opening it in the person's browser: a test's host, which drive's `opened` lists
+/// (`opened_pages`).
+pub fn keep_opened_pages() {
+    kept().entry(crate::shell::current()).or_default();
+}
+
+/// The pages the be-host this thread works for kept, in order, if it keeps them.
+pub fn opened_pages() -> Option<Vec<String>> {
+    kept().get(&crate::shell::current()).cloned()
+}
+
+/// Lets go of the pages the be-host `shell` kept, once it went.
+pub fn forget_opened_pages(shell: u64) {
+    kept().remove(&shell);
+}
+
 fn opening(url: &str) -> Result<(), Unopened> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(Unopened::Failed(
             "The link must use HTTP or HTTPS.".to_owned(),
         ));
+    }
+    if let Some(pages) = kept().get_mut(&crate::shell::current()) {
+        pages.push(url.to_owned());
+        return Ok(());
     }
     open(url)
 }

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     net::IpAddr,
     sync::Arc,
 };
@@ -460,7 +460,7 @@ struct Following {
     events: Option<OpId>,
     topics: HashSet<Followed>,
     /// The live sessions the connection is in, with the build it runs in each.
-    sessions: HashMap<Place, be_block_store::Hash>,
+    sessions: BTreeMap<Place, be_block_store::Hash>,
 }
 
 /// Who a call was let through as: its account, and who it is in the organization it names.
@@ -758,6 +758,7 @@ impl Client {
         tokio::spawn(async move {
             loop {
                 let changed = tokio::select! {
+                    biased;
                     changed = changes.recv() => changed,
                     () = late.closed() => return,
                 };
@@ -788,6 +789,11 @@ impl Client {
         self.peer.close();
         registry.leave_all(client).await;
         hub.remove(client).await;
+        // Once this is logged the connection counts as gone, for whom a push is sent
+        // (`WatchHub::connected`): a test that ends a device's connection waits for it.
+        if let Some(account) = account {
+            tracing::info!(%account, client, "a connection ended");
+        }
     }
 
     fn reply<T, E, W: be_wasm_ops::wire::Encode<Result<T, E>>>(
@@ -1762,7 +1768,7 @@ impl Client {
                 server: store.server_account(),
                 push_key: connection.pusher.public_key(),
                 offers_fcm: connection.pusher.offers_fcm(),
-                time: be_block_commit::now_milliseconds(),
+                time: store.outside().commit_milliseconds(),
             }),
             Query::Mutes => Page::Mutes(store.mutes(admitted.identity()?).await?),
             Query::Session { .. } => {
@@ -2849,7 +2855,7 @@ impl Client {
                                 block: place,
                                 from: connection.client,
                                 payload: payload.into(),
-                                received: be_block_commit::now_milliseconds(),
+                                received: connection.store.outside().commit_milliseconds(),
                             },
                         )
                         .await;
@@ -2881,7 +2887,7 @@ impl Client {
                             block: place,
                             from: connection.client,
                             payload: payload.into(),
-                            received: be_block_commit::now_milliseconds(),
+                            received: connection.store.outside().commit_milliseconds(),
                         };
                         match to {
                             Some(target) if participants.contains(&target) => {

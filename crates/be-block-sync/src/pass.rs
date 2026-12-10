@@ -844,7 +844,7 @@ impl<S: ObjectStore> Pass<'_, S> {
         let mut at = 0;
         for part in &written.parts {
             match part {
-                be_sdk_type_api::WrittenPart::Bytes(length) => {
+                be_block_store::WrittenPart::Bytes(length) => {
                     let end = at + *length as usize;
                     bytes.extend_from_slice(
                         written
@@ -854,7 +854,7 @@ impl<S: ObjectStore> Pass<'_, S> {
                     );
                     at = end;
                 }
-                be_sdk_type_api::WrittenPart::Reused(part) => {
+                be_block_store::WrittenPart::Reused(part) => {
                     let part = *part;
                     let read = peer
                         .read_part(part, 0, part.length())
@@ -862,7 +862,7 @@ impl<S: ObjectStore> Pass<'_, S> {
                         .map_err(explain)?;
                     bytes.extend_from_slice(&read);
                 }
-                be_sdk_type_api::WrittenPart::Node(_) => {}
+                be_block_store::WrittenPart::Node(_) => {}
             }
         }
         if written.parts.is_empty() {

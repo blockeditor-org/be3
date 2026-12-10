@@ -14,7 +14,7 @@ it. This guide is what every host shares. The rest:
 shell alone, with no program windows, tray, media, power or lock screen. The web and Android have
 no `--desktop`.
 
-Only `--desktop` hosts program windows: `HostCore::desktop`, set by `run_as_desktop`, makes be-host
+Only `--desktop` hosts program windows: `Platform::desktop` (`src/host_platform.rs`), set by `run_as_desktop`, makes be-host
 start the platform's `DesktopHost` (Linux's compositor and Xwayland, Windows' window watcher), and
 only then are the package's `windows` and `programs` offered. Any other run answers those two
 `unsupported`, so it lists no program windows, no programs to launch and no program as an editor of
@@ -29,11 +29,16 @@ root shows the lock on its own lock screen (`host.lock`) and locks on Super+L th
 `host.lock-session`. Its compositor
 runs as under be-host's UI (`RootShell` drives `DesktopHost`), and a program window the desktop
 places is a `Surface::Host` layer of the root's, which `RootShell` configures to its place's size
-and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). What the
+and draws from the compositor's picture of it (`DesktopHost::place_windows`, `picture`). The
+compositor is told the layer's whole transform, so a window the root shows zoomed or turned keeps
+its popups on the screen as it shows there and counts as on the output it covers most. A
+window's popups the host tells the root each frame (`frame-request.host-popups`), and the root
+shows each in a layer of its own over every window, as a view anchored outside its window
+escapes it, which takes presses there; over a window, the cursor its program asks for shows
+(`frame-done.cursor-window`). What the
 root's router delivers to a window's layer comes back with the root's frame (`frame-done.host-input`)
 and reaches the compositor as the window's view would catch it (`DesktopHost::deliver`). The root
-floats the app windows the desktop opens (be-sdk-root's `floating.rs`; what it still lacks is
-plans/host_as_platform_adapter.md, step 19).
+floats the app windows the desktop opens (be-sdk-root's `floating.rs`).
 
 To run it headless: `./scripts/buck run //crates/be-host:dev -- --desktop`, then drive it
 (guides/running/drive.md). The host test `the_desktop_shell_opens_and_closes_cleanly`
@@ -84,7 +89,7 @@ thread that may not share the mailbox's memory (the web's workers) sends through
 value is dropped with an error. On the web only the page makes mailboxes, so an `Across` there
 is its mailbox's number and travels to a worker in the bytes it starts from (serde). Dropping the `Mailbox` drops whatever is still on its way. A
 handler that needs `&mut` state its owner holds is made on a `host::Desk<C>` and runs when the owner
-calls `desk.deliver(&mut c)` (`HostCore`'s requests, logind, `Programs`, `ScreenLock`).
+calls `desk.deliver(&mut c)` (the platform's hand-overs and logind, `Programs`, `ScreenLock`).
 
 The host keeps what it knows of each window in be-host-desktop's `KnownWindow` and publishes only
 its `listed()` part, from an effect (`desktop_host::publish_windows`) over the platform's windows
@@ -168,21 +173,21 @@ arguments are not saved (decisions/kept_windows_store_no_program_arguments.md).
 overhangs the rect, fills with the theme's background what the buffer does not cover yet (a window
 being resized before the program draws the new size), says "Too small for" below the program's least size, and draws the "not
 responding" Wait and Force close. Window drawings paint (`Paints` on `WindowDraw`), so paintings and
-`drive paint` show what programs drew. be-host's `compositor/editors.rs` turns `close-child`,
-fullscreen and the keyboard into requests to the program.
+`drive paint` show what programs drew. The root asks the host to close a program window its
+session's editor placed (`close-child`, be-sdk-root's `children`, `host.close-window`).
 
 ## Displays
 
 The desktop is one space in points: the displays as arranged in Settings > Display, or side by
 side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rect` and `scale`.
 
-- Each display gets a window with its own view of the shell: display 0 the main view (`ui::Root`),
-  each further one a `HostView::Display(n)` of the same instance (`ui::SecondaryDisplay`). The
+- Each display gets a window with its own view of the shell: display 0 the main view,
+  each further one a `HostView::Display(n)` of the same instance. The
   desktop app draws in each a dock with that display's bars and its level display; the frame alone
   draws windows, pickers and toasts (`root.rs`, `DesktopRoot`).
 - The shell's views ask the host to show the windows they open (`windows` in the screen request),
-  so every dock window becomes a host window view (`HostView::Window`) placed in desktop points.
-  be-host keeps them in `compositor/desktop.rs`.
+  so every dock window becomes a host window view (`HostView::Window`) placed in desktop points,
+  which the root floats (be-sdk-root's `floating`).
 - The window manager without signals is the `be-sdk-window-stack` crate: window requests (`ask`),
   stacking (`raise`, `settle`), moves and resizes, work areas (`keep_in_work_areas`, `fitted`,
   `home`) and placement. be-host wraps it in signals, and be-sdk-test's desk runs it directly, so
@@ -194,33 +199,29 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
   reports it per view (`frame-report.work-area`). A window keeps only its grip, the top-left corner
   where its handle is (`be_sdk_window_stack::KEPT`), on some display's work area (`reachable`), so
   it can always be grabbed again; the rest of it may hang off any edge or over any band.
-  be-lib-geometry's `Rect::grabbable` is that one rule, which be-host's own window
-  (`compositor/desktop.rs`, a grip of its handle's height) and beui-dock-host's floating windows
-  call too, each with its own grip. A window taller or wider than a work area a band insets shrinks
+  be-lib-geometry's `Rect::grabbable` is that one rule, which be-sdk-window-stack and beui-dock-host's floating windows
+  call, each with its own grip. A window taller or wider than a work area a band insets shrinks
   to it (`fitted`), except a `WindowLevel::Fullscreen` window (the dock's fullscreen), which covers
   the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
   where its grip can be reached follows the pointer on a rubber band, and let go, springs back from
-  there at the speed it was moving (`desktop.rs`, `Spring`); be-host's own window springs the
-  windows it carries itself (`carried`). Keeping only changes where a window shows
+  there at the speed it was moving (be-sdk-root's `floating::Sprung`, on be-lib-motion's `Band`);
+  a move or resize follows only the pointer that pressed the window. Keeping only changes where a window shows
   (`Stacked::show_at`), never where it is wanted (`Stacked::wanted`, set by the user's and the app's
   moves): a window pushed in by a smaller or unplugged display goes back once there is room. Its
   `host-place` is the wanted place, which the dock saves with the window (`dock-window.placed`) and
-  reopens it at, so a layout saved meanwhile keeps it too. be-host's own window shrinks by its own
-  rule (`clamped`; decisions/a_host_window_and_a_desktop_window_shrink_by_different_rules.md).
+  reopens it at, so a layout saved meanwhile keeps it too.
 - A window is drawn on the display holding most of it, at that display's raster scale; while it is
   moved, on every display it overlaps.
 - The shell's view draws its surface, every child it places (the tabs docked in its own dock)
   and its marks over them (`frame-report.marks`: a splitter's line and reach) under the
-  windows, and only its overlays (menus, scrims) above them, for drawing and input (`AppView`).
+  windows, and only its overlays (menus, scrims) above them, for drawing and input.
 - A raised dock bar (`bar_level` `Raised`) is a floating layer above windows; a bar popped into its
   own window opens at `WindowLevel::Above`. A fullscreen window drops bars to `Normal`.
 - The pointer crosses display windows with a press held (beui's cross-window rules) and between the
   shell's views by the protocol's `over`, so a tab dragged from one window lands on another's bar
   on any display.
 
-A windowed or headless `--desktop` is one display, be-host's window. In be-host's own window with no
-desktop (`OverlaidWindows`), windows are kept reachable inside it (`desktop::reachable`,
-`carried`, `clamped`).
+A windowed or headless `--desktop` is one display, be-host's window.
 
 App tests use be-sdk-test's `BeuiTest::show_on_displays`, which hosts the views and windows as
 be-host does: input in desktop points (`desk_press`, `desk_drag`, `desk_moves`, and `click`,

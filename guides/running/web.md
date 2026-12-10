@@ -76,31 +76,13 @@ format; input comes from Playwright. crates/beui-tests' `:web-test` drives its s
 
 Each app runs in a Web Worker of its own with its own GPU device: be-wasm-guest-host's worker
 runtime (src/guest.js, which runs type modules too), crates/be-host/web/app.js, and
-crates/be-wasm-gpu-shim for the gpu ABI. Nothing an app draws leaves its worker; the page
-hands workers canvases instead (crates/be-host-runtime/src/web):
-
-- Each shown screen is a `<canvas>` in `#apps`, behind the host's canvas `#host`, transferred
-  as an `OffscreenCanvas` and placed by CSS transform, `clip-path` and `z-index`
-  (`web/canvases.rs`); the host's canvas punches a hole where it shows.
-- An app with an anchored view (crates/be-sdk-api/PROTOCOL.md, Anchored views) gets one overlay
-  canvas in `#layers` above `#host`, with `pointer-events: none` (`web/overlay.rs`); input
-  still lands on the host's canvas, which routes it. Scrims are drawn by the host, below every
-  overlay. A screen over an anchored view painted before it (a child placed in one) goes into
-  `#layers` too, stacked with the overlays by paint order, so it shows above the view as it does
-  natively; every other screen stays in `#apps`, under the host's chrome (`presenter::lifted`).
-  Screens and overlays carry `data-kind="screen"` or `"overlay"`.
-- A layer that shows another surface keeps its canvas, which shows what it did until the app's
-  worker draws the new surface there. A canvas whose layer leaves the list is handed to a new
-  layer that shows the same surface (a view mounted anew), else kept hidden while the runtime
-  retains its surface (the app's layout, or a hidden view's kept frame: guides/apps/runtime.md,
-  Layout and present commits), else removed: a tab shown again shows its views' last frames
-  until their app draws them anew (be-host-runtime's `Canvases`).
-- Screens and overlays are placed from the host's last frame, so on the web they follow the host
-  by one frame. The frame's blits become its layer list first (`layers::frame`, guides/apps/runtime.md,
-  The layer list): the screens below `Surface::Root(0)`, the host's canvas, go in `#apps`, the
-  layers above it in `#layers`, each stacked by its place in the list, and a screen's CSS is its
-  layer's transform and clip (`layers::canvas_style`). An anchored view's pieces are its
-  `Surface::Anchored` layers, kept to the view's bounds.
+crates/be-wasm-gpu-shim for the gpu ABI. No worker draws into the page: each sends pictures of
+its presents, which the page draws into the canvases of the root's layers (A root on the page,
+below). A layer that shows another surface of the same app keeps its canvas, which shows what it
+did until a picture of the new surface is drawn there (`retarget` in `root/page.rs`). A canvas
+whose layer leaves the list is handed to a new layer that shows the same surface (a view mounted
+anew), else kept hidden while its surface is retained, else removed (be-host-runtime's
+`Canvases`). Canvases carry `data-kind="root"`, `"screen"` or, for an anchored view, `"overlay"`.
 
 An app's workers (guides/adding_an_app.md, Workers) are Web Workers too, one each, started by the
 page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and linked by
@@ -108,15 +90,15 @@ page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and lin
 
 ## A root on the page
 
-The page runs be-root (`be3.root`) in place of be-host's own UI, as `--root` does natively
-(be-host's `src/root.rs`), when the bundle stages it, as `:web` does; `?root=APP` runs another
-staged root, and `?root=none`, or a bundle that stages no be-root (`:web-dist`, whose apps ship
-beside it), shows be-host's own UI. The root runs on the page, linked through app.js on a WASI of
+The page runs be-root (`be3.root`), as be-host does natively (be-host's `src/root.rs`); every
+bundle stages it, as `:web` and `:web-dist` do (CI's, whose editing apps ship beside it), and
+`?root=APP` runs another staged root. The root runs on the page, linked through app.js on a WASI of
 its own, and draws its own surfaces on the page's gpu shim, one linked root a page
 (be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
 `#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
-which that app's worker draws), placed by the layer's CSS as an app's screen is, in
-be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the list stays hidden
+which shows the pictures that app's worker sends of its presents, drawn as the frame that took
+each present in shows its layers, guides/apps/runtime.md), placed by its layer's CSS (`root/canvases.rs`'s `canvas_style`), in
+`Canvases` (`root/canvases.rs`, which `root/page.rs` drives): a canvas whose layer leaves the list stays hidden
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a
 hidden view, guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
@@ -125,23 +107,27 @@ its session shows. The host asks the root for frames only as its answers want th
 one it asked for is still being drawn, and one more when the root rang between frames (an app's
 answer arriving after the root's frame ended, which only a step of its next frame takes in:
 `Surfaces::rung`); a frame the root answers inline wakes no other. So an idle page draws none.
+The host frame that shows an answer steps the root again while serving it sent the root
+something and the page's frame has time left, as natively (`ROOT_PASSES`, `another_root_pass`):
+a pass that answers at once is shown with the rest, one that does not answers later and wakes
+the host; the window's tree is published once, after the last pass.
 Open it on a page with
 no other tab of the host open, since one tab holds the files. A root that fails to start or
 stops ends the host, as natively: the page is left without it, and the console (`browser.log`)
 says why (`be-host: the root APP stopped: ...`).
 
 drive under a root reads its tree, and `paint` the window as the root's surfaces and its apps'
-screens painted, placed where its layers show them (`root/painting.rs`, as natively; the page's
+screens painted, placed where its layers show them (`beui_root_painting::compose`, as natively; the page's
 `automate` answers a painting's bytes, which web-drive.mjs writes to `FILE.paint`). be-host's
-`busy` there counts what waits between the root and its host (`Root::apps_unsettled`) and what
-the root's frames say its apps owe, but not an app's step in flight, which in its worker
-outlasts the page's frames while it animates: what an app shows for a click settles after the
-click does, so a script waits for its target and settles before pressing it, or a press on a
-view still moving into place lands beside it. `web_host_test` signs in on be-host's own UI
-(`?root=none`) and, for a target with `root`, opens the page again under that root (be-root by
-the page's default); `//crates/be-host:root-web-host-test` runs be-root, and the
-`root-*-web-host-test` targets run other scripts under it (`test.root`). A target with no `root`
-tests be-host's own UI.
+`busy` there counts, as natively, what waits between the root and its host and an app's step on
+the frames the root sent it (`Root::apps_unsettled`), with what the root's frames say its apps
+owe; a step an app woke itself for (an animation) does not count, so a settle after a press
+answers once its app reacted. `web_host_test` signs in under
+the root its target names (`root`, be-root by default, the page's own default), whose block
+stack's instance signs in through the portal: `//crates/be-host:root-web-host-test` runs be-root,
+and the `root-*-web-host-test` targets run other scripts under it (`test.root`). An account's
+`close()` closes its page and waits until be-server logs that its connection ended ("a connection
+ended", naming the account), as a closed tab does not tell the server at once.
 
 ## Files and offline
 
@@ -159,26 +145,22 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
 - SQLite's WASI build locks with a `NAME.lock` directory, which a reload mid-transaction leaves
   behind, so `be_block_sqlite_schema::open` uses the `unix-none` VFS on WASI; the `block-files`
   Web Lock keeps one tab as owner (a second tab waits for it).
-- The block stack (`be_host_stack::start`) runs in its own worker, `web/be-worker.js`: the
-  module instantiated again on a memory of the worker's own, which shares nothing with the
-  page's, with its own sockets and timers. A first instance makes that memory and stays idle as
-  its main thread; a second on it runs the work on an 8 MiB stack, since wasm-bindgen's main
-  thread gets the linker's 1 MiB and the stack runs SQLite and deep futures. Each stack it
-  starts waits for the previous one's end (a oneshot, `web.rs`), never polls for it, and takes
-  the app list the page read (`discovery::load`) with its start rather than reading it again
-  (`discovery::adopt`).
-  The same worker keeps the host's own files from start-up (be-host's `host_files`):
-  `host.sqlite3`, `accounts.sqlite3` and the organizations each account last listed. The page starts each work
-  there by a name, the bytes it starts from and a `MessagePort` (`be_host_stack::start_in_worker`,
-  `Port`; be-host's `be_worker_run` names every entry), never a closure: what is data travels
-  encoded (a stack's `Config`, `host_files`' data directory and its report's `Across`, which is
-  its mailbox's number), and everything after goes over the port as bytes (guides/blocks/host.md,
-  "What the page reads"). A port dropped tells the other end (an empty message), so an entry the
-  worker does not know drops its port and the page hears it stopped; a worker that fails (a
-  trap) drops nothing, so `web/threads.js` tells the page's ends itself on the worker's `error`,
-  and the page shows the stack's error (`Handover::gone`). be-host's `beui_start` waits for
-  what the host's files hold while the page's start-up look (`#status`) stays up, then hides
-  it and shows the first screen; the page reads its copy and sends the worker each change
+- The page runs no block stack: the root's stack instance does, as a guest of its own. The
+  host's own files (`host.sqlite3`, `accounts.sqlite3` and the organizations each account last
+  listed) are kept from start-up by the host's worker, `web/be-worker.js` (be-host's
+  `host_files`, started through `host_worker`): the module instantiated again on a memory of the
+  worker's own, which shares nothing with the page's. A first instance makes that memory and
+  stays idle as its main thread; a second on it runs the work on an 8 MiB stack, since
+  wasm-bindgen's main thread gets the linker's 1 MiB and the host's files are SQLite. The page
+  starts each work there by a name, the bytes it starts from and a `MessagePort`
+  (`host_worker::start`, `Port`; be-host's `be_worker_run` names every entry), never a closure:
+  what is data travels encoded (`host_files`' data directory and its report's `Across`, which is
+  its mailbox's number), and everything after goes over the port as bytes. A port dropped tells
+  the other end (an empty message), so an entry the worker does not know drops its port and the
+  page hears it stopped; a worker that fails (a trap) drops nothing, so `web/threads.js` tells
+  the page's ends itself on the worker's `error`. be-host's `beui_start` waits for what the
+  host's files hold while the page's start-up look (`#status`) stays up, then hides it and shows
+  the first screen; the page reads its copy and sends the worker each change
   (decisions/web_host_state_in_a_worker.md).
 - Nothing may spin or poll while it waits; a worker waits with `Atomics.wait` (std's locks and
   `Condvar`, `web/wasi.js`'s file calls), woken by the side that
@@ -199,15 +181,9 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   them to `be_letter_arrived`, which puts the letter on the page's own list and wakes the
   host; the mailbox decodes it as it delivers it. One thread's letters arrive in the order it posted
   them. Only the page makes mailboxes on the web.
-- A server connection's `Peer` locks a `std::sync::Mutex`, so connections never cross between
-  the page and the worker (`be_host_stack::link` keeps them per thread on wasm).
-- An unload cannot wait for the worker, so durability does not depend on it: a replica submits
-  each edit as it is made, and the server's journal holds it from then on (guides/blocks/client.md, "The journal"), `beforeunload` asks while anything is unsaved
-  (`be_host_stack::status().unsaved`), and the worker seals while the browser asks.
-  A change to the host's own state (a sign-in, a setting) is kept when the host's worker next
-  yields or finishes a pass, whichever comes first (`be_host_stack::run_first`), so it waits
-  at most for the synchronous stretch it arrived in; one made in that stretch before an unload
-  is lost (decisions/web_host_state_in_a_worker.md).
+- A change to the host's own state (a sign-in, a setting) is kept when the host's worker next
+  takes it, as the port delivers it; one still on its way as the page unloads is lost
+  (decisions/web_host_state_in_a_worker.md).
 - Every context counts the monotonic clock from `performance.timeOrigin`, so an `Instant` means
   the same time in the page and the worker.
 - `web/sw.js`, the service worker, keeps what the page fetched (network first, except `/api` and
@@ -239,7 +215,7 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     of another organization first opens that organization, unless changes are unsaved; the host
     holds it until the organizations, the graph or the unsaved changes change, and drops it
     after 30 s. A worker killed before a loading page says it is ready (30 s) loses a press.
-  - *Tests.* `//crates/be-host:push-web-host-test` runs the whole page (`web_host_test`, below):
+  - *Tests.* `//crates/be-host:root-push-web-host-test` runs the whole page (`web_host_test`, below):
     Ada writes in a chat Dev shared while Dev's tab is closed, be-server pushes it to Dev's
     endpoint, and Dev's worker shows it named, once, or "New message" without a tab or the key;
     signing out forgets the endpoint. `//crates/be-host:push-web-test` runs the real `sw.js` and
@@ -268,8 +244,9 @@ harness serves and decrypts (RFC 8291) what be-server posts to it (`pushes.next(
 `deliverPush` dispatches a push in the worker, since DevTools' `deliverPushMessage` carries text,
 not a push's bytes, and needs an open page. buck/program/web-host-test.mjs lists the rest.
 
-A test that reads what a frame drew reads the host's canvas (`#host`; app screens are their
-workers' canvases under it, in `#apps`, seen through holes cut in it). It is blank after the
+A test that reads what a frame drew reads a canvas in `#layers` (the root's own,
+`data-kind="root"`, under its apps' screens; the host's canvas `#host` shows only the
+background). It is blank after the
 frame that drew it unless its WebGL context keeps its drawing buffer, so the test forces
 `preserveDrawingBuffer` in `context.addInitScript`, reopens the page (`openPage()`), and copies
 it with `drawImage` in the frame it wants. After a resize, the window's `resize` animation frame
@@ -279,7 +256,7 @@ starting size first, so pick reports by size. The workspace clears to the theme'
 the host's canvas clears to transparent over the page's background of the same colour, so to
 tell them apart the test has every colour clear the page makes, WebGL's and WebGPU's render
 passes', clear to an opaque colour of its own and reads only the canvas the backdrop is drawn on
-(`grown-web-host-test`).
+(`root-grown-web-host-test`).
 
 Typing offline then reloading is checked by hand: open a text block, `kill -STOP` the
 instance's be-server (or Playwright's `context.setOffline(true)`), type with

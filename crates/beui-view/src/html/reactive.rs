@@ -6,7 +6,9 @@ use beui_tree::reactive::*;
 use crate::types::{KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_core_html::keys::KeyHandler;
 
-pub(crate) use beui_core_html::focus::{focus_ancestry, focused_node, set_focus};
+pub(crate) use beui_core_html::focus::{
+    focus_ancestry, focused_node, kept_focus_within, set_focus,
+};
 pub(crate) use beui_core_html::frame::{
     Timer, create_timer, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
 };
@@ -157,6 +159,12 @@ pub(crate) use beui_core_html::page::touched_by_finger;
 
 pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     create_signal(true).read_only()
+}
+
+/// A page is one window, which has the keyboard while the page does.
+pub(crate) fn use_window_keyboard(_node: impl Fn() -> Option<NodeId> + 'static) -> Memo<bool> {
+    let keyboard = use_document_keyboard();
+    create_memo(move || keyboard.get())
 }
 
 pub(crate) fn request_paste() {}

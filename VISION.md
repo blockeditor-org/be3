@@ -352,9 +352,8 @@ engine.
 
 ### Browser tab
 
-Paused. A system web view never worked well, so the tab only says that the host
-can't show web pages yet. A real browser means embedding Chromium, and would
-make sense once be-host can be your whole desktop. Sharing a tab, so someone
+Paused. A system web view never worked well. A real browser means embedding
+Chromium, and would make sense once be-host can be your whole desktop. Sharing a tab, so someone
 else sees your browser live, is one possible direction.
 
 ### Games

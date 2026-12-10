@@ -15,8 +15,10 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let block = uuid::Uuid::new_v4();
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
+        device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),

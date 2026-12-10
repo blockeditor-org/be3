@@ -1,8 +1,8 @@
 use be_sdk_api::Watched;
 
-/// Whoever runs the block stack (be-host's frame, the stack's instance) publishes what its
-/// editors watch of the account through the state it shares (`StackState::serve_open`): its
-/// contacts, storage and mutes, so an editor the instance serves hears them as be-host's own do.
+/// Whoever runs the block stack (the stack's instance) publishes what its editors watch of the
+/// account through the state it shares (`StackState::serve_open`): its contacts, storage and
+/// mutes, so an editor the instance serves hears them.
 #[test]
 fn the_open_organization_publishes_what_its_editors_watch_of_the_account() {
     let harness = be_host_testing::Harness::start();

@@ -17,7 +17,7 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Plans"),
-        Some(be_type_text::TextBlock::of("Lunch?").encode()),
+        Some(be_type_text::TextBlock::of("Lunch?").written()),
         false,
     );
     flush();
@@ -51,16 +51,24 @@ fn a_push_opens_through_the_stack_running_in_its_organization() {
     let keys = device_push::keys(&state).expect("the device makes its push keys");
     let body = be_lib_web_push::encrypt(&keys.public(), &keys.auth(), &message.encode(), 0)
         .expect("the push encrypts");
-    // The refs database this directory holds has nothing of the account's: only the stack
-    // can open it.
-    let elsewhere = harness.directory.join("elsewhere");
+    // Unsealed with this device's keys and opened through the stack, as the stack's instance
+    // opens a push the distributor handed over (`open-push`).
+    let unsealed = device_push::unseal(&state, &body, now).expect("the push unseals");
+    assert_eq!(unsealed, message);
     assert_eq!(crate::running_organization(), Some(personal));
+    let (reply, answer) = std::sync::mpsc::channel();
+    crate::open_push(unsealed, move |opened| {
+        let _ = reply.send(opened);
+    });
+    let opened = crate::wait_for_answer(&answer, std::time::Duration::from_secs(30))
+        .expect("the stack answers")
+        .expect("the stack opens the push");
     assert_eq!(
-        device_push::receive(&state, &elsewhere, &body, now),
-        Some(Shown {
+        device_push::named_by_stack(opened),
+        Shown {
             title: "Plans".to_owned(),
             body: "Ada: Noon?".to_owned(),
             opens: Some((personal, block)),
-        })
+        }
     );
 }

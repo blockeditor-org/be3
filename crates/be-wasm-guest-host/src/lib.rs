@@ -1,5 +1,6 @@
 pub mod bell;
 mod in_process;
+pub mod tally;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod thread;
 #[cfg(target_arch = "wasm32")]

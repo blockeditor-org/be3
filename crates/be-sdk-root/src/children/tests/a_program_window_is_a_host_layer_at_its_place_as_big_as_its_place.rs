@@ -44,7 +44,7 @@ fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
         input: LayerInput::default(),
     };
     let mut layers = Vec::new();
-    children.layers(&screen(), placer, &mut layers);
+    children.layers(&screen(), placer, &mut layers, &mut Escaping::default());
     let at = |surface: Surface| {
         layers
             .iter()
@@ -66,7 +66,11 @@ fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
     assert_eq!(window.input.hit, Area::Whole);
     assert_eq!(window.input.placer, Some(PLACER));
     assert!(at(Surface::Host(9)) < at(placer_surface()));
-    assert_ne!(layers[at(placer_surface())].input.hit, Area::Whole);
+    let placer = &layers[at(placer_surface())];
+    assert!(
+        !placer.takes(window.transform.apply(pos2(10.0, 10.0))),
+        "its placer is hit around it"
+    );
 }
 
 fn placer_surface() -> Surface {

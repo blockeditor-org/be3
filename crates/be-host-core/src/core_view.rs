@@ -5,7 +5,6 @@ use be_block_protocol::{InvitationState, OrganizationKind};
 use be_host_base::host_state::SavedAccount;
 pub use be_wasm_root_api::CoreWait;
 use be_wasm_root_api::Invitation;
-#[cfg(not(target_os = "android"))]
 use be_wasm_root_api::{
     AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OrganizationRow, OrganizationsArea,
     OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
@@ -42,7 +41,6 @@ impl StackState {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 impl StackState {
     /// The block stack as a root is shown it (`be3:stack`'s `core-view`).
     pub fn core_view(&self) -> CoreView {
@@ -116,6 +114,7 @@ impl StackState {
             },
             contacts: self.contacts.root_area(),
             share_links: self.share_links.root_area(),
+            switch_discards: self.switch_discards,
             leaving: self.leaving.map(|block| {
                 let (name, within) = named_block(block);
                 Leaving {
@@ -211,8 +210,8 @@ impl StackState {
                     .collect(),
             },
             showing: self.showing.map(Uuid::into_bytes),
-            // Kept by whoever runs the host components (the stack's instance's editors, or
-            // be-host's own hosts, which the host's view names), not this state.
+            // Kept by whoever runs the host components (the stack's instance's editors), not
+            // this state.
             hosting: Vec::new(),
         }
     }
@@ -283,7 +282,6 @@ fn sentence(text: &str) -> String {
 }
 
 /// Why a block's changes were set aside, as the root words it.
-#[cfg(not(target_os = "android"))]
 fn set_aside(aside: be_block_client::Aside) -> SetAside {
     use be_block_protocol::ErrorCode;
     match aside {

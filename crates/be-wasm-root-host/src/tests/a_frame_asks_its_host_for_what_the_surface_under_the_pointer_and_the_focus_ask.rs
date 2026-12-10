@@ -16,10 +16,10 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

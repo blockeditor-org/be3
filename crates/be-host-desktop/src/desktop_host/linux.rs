@@ -320,6 +320,7 @@ impl DesktopHost for Linux {
                 rect: surface.rect,
                 uv: surface.uv,
                 alpha: surface.alpha,
+                popup: surface.popup,
             })
             .collect();
         Some(super::WindowPicture {
@@ -328,26 +329,36 @@ impl DesktopHost for Linux {
         })
     }
 
-    fn place_windows(placed: &[(HostWindowId, Rect)]) {
+    fn place_windows(placed: &[(HostWindowId, beui::Vec2, be_lib_layers::Affine)]) {
         let Some(windows) = windows() else {
             return;
         };
-        let before = PLACED.replace(placed.iter().map(|(window, _)| *window).collect());
+        let before = PLACED.replace(placed.iter().map(|(window, ..)| *window).collect());
         CATCHES.with_borrow_mut(|catches| {
-            catches.retain(|window, _| placed.iter().any(|(placed, _)| placed == window));
+            catches.retain(|window, _| placed.iter().any(|(placed, ..)| placed == window));
         });
         for gone in before
             .into_iter()
-            .filter(|window| !placed.iter().any(|(placed, _)| placed == window))
+            .filter(|window| !placed.iter().any(|(placed, ..)| placed == window))
         {
             windows.place(WindowId(gone.0), None);
         }
-        for (window, rect) in placed {
-            windows.place(WindowId(window.0), Some(*rect));
+        for (window, size, to_host) in placed {
+            windows.place(
+                WindowId(window.0),
+                Some(be_host_wayland::Placed {
+                    size: *size,
+                    to_host: *to_host,
+                }),
+            );
         }
     }
 
-    fn deliver(window: HostWindowId, input: Vec<(beui::Input, std::time::Instant)>) {
+    fn deliver(
+        window: HostWindowId,
+        input: Vec<(beui::Input, std::time::Instant)>,
+        over: Option<HostWindowId>,
+    ) {
         let Some(windows) = windows() else {
             return;
         };
@@ -361,7 +372,19 @@ impl DesktopHost for Linux {
                 .or_default()
                 .caught(input, beui::WindowId::MAIN, size)
         });
-        windows.deliver(id, caught);
+        windows.deliver(id, caught, over.map(|over| WindowId(over.0)));
+    }
+
+    fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
+        // The compositor's cursor is the one of the window its pointer is in, which is the one
+        // the root's router delivers the pointer to.
+        let Some(windows) = windows() else {
+            return (beui::CursorIcon::Default, None);
+        };
+        (
+            windows.cursor().get_untracked(),
+            windows.cursor_image().get_untracked(),
+        )
     }
 
     fn busy() -> Option<String> {
@@ -374,13 +397,19 @@ impl DesktopHost for Linux {
         let id = WindowId(window.0);
         windows.list().with(|list| {
             let info = list.iter().find(|info| info.id == id)?;
-            let parent = info
-                .parent
-                .and_then(|parent| list.iter().find(|info| info.id == parent))
-                .map(|parent| known_window(windows, parent.clone(), &[]));
-            let drawn = info.drawn;
-            let record = known_window(windows, info.clone(), &[]);
-            Some(WindowStatus::of(&record, parent.as_ref(), drawn))
+            Some(status_of(windows, list, info))
+        })
+    }
+
+    fn window_statuses() -> Vec<(HostWindowId, WindowStatus)> {
+        let Some(windows) = windows() else {
+            return Vec::new();
+        };
+        windows.changes().track();
+        windows.list().with(|list| {
+            list.iter()
+                .map(|info| (HostWindowId(info.id.0), status_of(windows, list, info)))
+                .collect()
         })
     }
 
@@ -698,3 +727,17 @@ impl ProgramSource for LinuxPrograms {
 
 #[cfg(test)]
 mod tests;
+
+/// What `info`, one of the windows `list` holds, says of itself (`DesktopHost::window_status`).
+fn status_of(
+    windows: Windows,
+    list: &[be_host_wayland::WindowInfo],
+    info: &be_host_wayland::WindowInfo,
+) -> WindowStatus {
+    let parent = info
+        .parent
+        .and_then(|parent| list.iter().find(|info| info.id == parent))
+        .map(|parent| known_window(windows, parent.clone(), &[]));
+    let record = known_window(windows, info.clone(), &[]);
+    WindowStatus::of(&record, parent.as_ref(), info.drawn)
+}

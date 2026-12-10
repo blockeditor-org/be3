@@ -62,6 +62,7 @@ workspace = true
 
 [dev-dependencies]
 be-lib-test-pause = { path = "../be-lib-test-pause" }
+be-sim = { path = "../be-sim" }
 futures-util = { workspace = true, features = ["default"] }
 jiff.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util", "time"] }

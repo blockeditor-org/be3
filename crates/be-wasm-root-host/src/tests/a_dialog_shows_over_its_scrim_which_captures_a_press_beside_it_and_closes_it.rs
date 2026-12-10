@@ -5,6 +5,7 @@ use be_sdk_root_testing::{
 };
 
 use super::*;
+use be_wasm_root_api::ImeShown;
 
 #[test]
 fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it() {
@@ -39,8 +40,11 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
         pos2(DIALOG_ORIGIN.0, DIALOG_ORIGIN.1),
         be_lib_geometry::vec2(DIALOG_SIZE.0 as f32, DIALOG_SIZE.1 as f32),
     );
-    let ime = be_lib_ui_types::ImeArea::decode(open.ime.as_deref().expect("the field edits text"))
-        .expect("the input method's area reads back");
+    let ime = be_lib_ui_types::ImeArea::decode(match &open.ime {
+        ImeShown::At(area) => area,
+        _ => panic!("the field edits text"),
+    })
+    .expect("the input method's area reads back");
     assert!(
         dialog.contains_rect(ime.rect),
         "the dialog took the focus, and the input method sits on its field, in the window's \
@@ -84,7 +88,7 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
         "the scrim goes with the dialog"
     );
     assert!(
-        closed.ime.is_none(),
+        closed.ime == ImeShown::Hidden,
         "with the dialog gone, nothing edits text"
     );
 }

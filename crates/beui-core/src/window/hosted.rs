@@ -313,7 +313,7 @@ impl Document {
                 crate::window::WindowFit::Size(size) => {
                     let size = size.min(max).max(Vec2::splat(1.0));
                     if self.windows.fitted.insert(window, size) != Some(size) {
-                        self.arena.invalidate_node(overlay);
+                        self.refitted(window, overlay);
                     }
                     continue;
                 }
@@ -343,7 +343,20 @@ impl Document {
                 .min(max)
                 .max(Vec2::splat(1.0));
             if self.windows.fitted.insert(window, size) != Some(size) {
-                self.arena.invalidate_node(overlay);
+                self.refitted(window, overlay);
+            }
+        }
+    }
+
+    /// `window` took a new size fitting what it holds: it is laid out again at it, and so is each
+    /// overlay open in it, which places itself in the window's viewport rather than in its parent
+    /// (one filling the window, one centred in it), as a resize of the document's own viewport
+    /// does for every open overlay (`relay_for_viewport`).
+    fn refitted(&mut self, window: WindowId, overlay: NodeOf<OverlayNode>) {
+        self.arena.invalidate_node(overlay);
+        for open in self.open_overlays() {
+            if open != overlay && self.window_of(open.id()) == window {
+                self.arena.invalidate_node(open);
             }
         }
     }
@@ -461,6 +474,7 @@ impl Document {
                 WindowReport::Closed(window) => {
                     if self.windows.host_focused == Some(*window) {
                         self.windows.host_focused = None;
+                        self.input.keyboard_window.set(None);
                     }
                     self.windows.closed_by_host.insert(*window);
                     self.windows.asked.retain(|asked| asked != window);
@@ -487,6 +501,9 @@ impl Document {
                             self.windows.host_focused = None;
                         }
                         false => {}
+                    }
+                    if self.input.keyboard_window.get_untracked() != self.windows.host_focused {
+                        self.input.keyboard_window.set(self.windows.host_focused);
                     }
                     if !self.window_focused(*window, *focused) {
                         unfocused.extend(node);
@@ -656,6 +673,43 @@ impl Document {
     /// same place is the one that had the keyboard, where its first (a scroll view around the
     /// text that had it) is not. Where it now has fewer, its first gets the keyboard, as a
     /// window with nothing kept does.
+    /// Whether the window `window` has the keyboard: the document has it, and in a document whose
+    /// host places its windows, the host said it is that window (`WindowReport::Focused`), not
+    /// another or none yet. Another window of the document taking the keyboard (a dialog of the
+    /// same app) is not this one's.
+    pub fn window_has_keyboard(&self, window: WindowId) -> bool {
+        if !self.input.keyboard.get_untracked() {
+            return false;
+        }
+        match self.windows.host_focused {
+            Some(focused) => focused == window,
+            None => !self.windows.placed.get_untracked(),
+        }
+    }
+
+    /// The node within `root` that `root`'s window holds the focus at, as an OS window remembers
+    /// its own: the focused node while the keyboard is in that window, else the one it kept when
+    /// the keyboard went to another window (`Focused { focused: false }`), which it gets back
+    /// once the keyboard returns. Giving the keyboard to one window leaves another's kept. None
+    /// when that is not within `root`.
+    pub fn kept_focus_within(&self, root: NodeId) -> Option<NodeId> {
+        let window = self.window_of(root);
+        let focused = self
+            .input
+            .focused
+            .filter(|focused| self.window_of(*focused) == window);
+        let held = match focused {
+            Some(focused) => Some(focused),
+            None => self
+                .windows
+                .kept_focus
+                .get(&window)
+                .map(|(node, _)| *node)
+                .filter(|node| self.contains(*node)),
+        };
+        held.filter(|held| self.is_within(*held, root))
+    }
+
     fn keep_focus(&mut self, window: WindowId, node: NodeId) {
         let at = self.window_node(window).and_then(|root| {
             self.focusables_within(root.id())

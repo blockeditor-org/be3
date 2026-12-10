@@ -30,7 +30,7 @@ fn a_copy_put_in_a_childs_place_in_a_text_made_offline_is_taken() {
             TextContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Root,
             be_block_content::BlockMetadata::named(name),
-            Some(TextBlock::of(body).encode()),
+            Some(TextBlock::of(body).written()),
             false,
         );
     }

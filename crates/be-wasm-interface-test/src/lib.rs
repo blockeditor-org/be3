@@ -1,6 +1,6 @@
 //! A protocol `#[interface]` defines (be-wasm-interface), with each kind of function it takes:
-//! calls answered with a value, a `Result` or nothing, a secret argument, a stream, and a
-//! resource with a constructor and methods; and tests of the guest calls and the host's `Call`
+//! calls answered with a value, a `Result` or nothing, a secret argument, a stream, a standing
+//! watch, and a resource with a constructor and methods; and tests of the guest calls and the host's `Call`
 //! it generates.
 
 #[be_wasm_ops::interface(package = "be3:interface-test")]
@@ -56,6 +56,10 @@ pub mod shelf {
         /// Shelves `count` books at `op`, a shelf's number, answering how many fit: its
         /// parameters are named as the generated code's own locals are, which they never meet.
         async fn shelve(op: u64, started: u64, decoded: u64) -> u64;
+        /// How many books the shelf holds, once that differs from the generation `seen`: a
+        /// watch, whose op stands open until the shelf changes.
+        #[standing]
+        async fn restocked(seen: u64) -> u64;
     }
 
     #[resource]

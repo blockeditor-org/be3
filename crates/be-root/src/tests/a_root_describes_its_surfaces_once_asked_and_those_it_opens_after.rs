@@ -3,7 +3,6 @@ use std::time::Instant;
 
 use be_lib_ui_types::{Key, Modifiers};
 use be_sdk_api::accesskit::{Node, NodeId, TreeUpdate};
-use be_wasm_root_api::HostView;
 
 use super::*;
 
@@ -19,21 +18,30 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
                 preferences: Default::default(),
                 window: window(),
                 describe: true,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
         .expect("the root draws");
-    let update: TreeUpdate = be_wasm_ops::decode(
+    let described: be_sdk_api::accessibility::Description = be_wasm_ops::decode(
         &done
             .accessibility
             .expect("the root answers its tree while asked for it"),
     )
-    .expect("the tree is an AccessKit update");
-    tree.extend(update.nodes);
+    .expect("the tree is a description");
+    let Some(update) = described.tree.map(TreeUpdate::from) else {
+        return;
+    };
+    for (id, mut node) in update.nodes {
+        // What it leaves out of a node it sent before, as its host's graft puts it back.
+        if let Some(kept) = described.kept.iter().find(|kept| kept.node == id.0) {
+            assert!(kept.restore(&tree[&id], &mut node), "what it kept fits");
+        }
+        tree.insert(id, node);
+    }
 }
 
 /// Whether the tree has a node labelled `label`, reached from its window node.
@@ -56,7 +64,6 @@ fn a_root_describes_its_surfaces_once_asked_and_those_it_opens_after() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    show_core(&mut root, HostView::default());
 
     // Its palette opens while its host asks for no tree: the root answers none.
     let chord = chord(

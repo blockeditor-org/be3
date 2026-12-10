@@ -86,13 +86,16 @@ pub const TERMINAL_HOST_ARCHES: [(&str, &str); 2] = [
     ("arm64", "aarch64-unknown-linux-gnu"),
 ];
 
-static CURRENT: OnceLock<Result<Metadata, String>> = OnceLock::new();
+/// The build, once installed or read from beside the executable. A read that failed is not
+/// kept: a program (or a test) that installs its build after something asked too early has it.
+static CURRENT: OnceLock<Metadata> = OnceLock::new();
 
 pub fn metadata() -> Result<&'static Metadata, String> {
-    CURRENT
-        .get_or_init(beside_executable)
-        .as_ref()
-        .map_err(Clone::clone)
+    if let Some(metadata) = CURRENT.get() {
+        return Ok(metadata);
+    }
+    let read = beside_executable()?;
+    Ok(CURRENT.get_or_init(|| read))
 }
 
 pub fn current() -> Result<&'static str, String> {
@@ -100,18 +103,18 @@ pub fn current() -> Result<&'static str, String> {
 }
 
 pub fn install(id: &str) {
-    let _ = CURRENT.set(Ok(Metadata {
+    let _ = CURRENT.set(Metadata {
         id: id.to_owned(),
         program_id: "be-host-dev".to_owned(),
         default_server: None,
         terminal_hosts: Vec::new(),
         apps: None,
-    }));
+    });
 }
 
 pub fn install_metadata(json: &str) -> Result<(), String> {
     let info = Metadata::parse(json)?;
-    let _ = CURRENT.set(Ok(info));
+    let _ = CURRENT.set(info);
     Ok(())
 }
 

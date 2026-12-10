@@ -39,8 +39,8 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
             memory_limit: 1 << 30,
             display: None,
             grants: Grants {
-                net: Some(Arc::new(crate::net::Native)),
-                timers: true,
+                net: Some(Arc::new(crate::net::Native::default())),
+                timers: Some(be_wasm_host::Clock::default()),
                 files: Some(directory),
                 ..Grants::default()
             },

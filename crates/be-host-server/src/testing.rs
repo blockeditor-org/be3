@@ -15,6 +15,7 @@ use std::{
     time::Duration,
 };
 
+pub use be_block_fault_relay::Refused;
 use be_block_fault_relay::Relay;
 use uuid::Uuid;
 
@@ -32,6 +33,8 @@ pub struct Options {
     /// The host-channel messages an account may send a holder at once, for a test that holds
     /// sends back after a few (`ServerConfig::host_message_burst`); none for the server's own.
     pub host_message_burst: Option<f64>,
+    /// How its devices reach it.
+    pub transport: Transport,
 }
 
 impl Default for Options {
@@ -40,9 +43,46 @@ impl Default for Options {
             push: be_server::push::PushConfig::DEFAULT,
             starts_at: None,
             host_message_burst: None,
+            transport: Transport::Tcp,
         }
     }
 }
+
+/// How a test's devices reach its server.
+#[derive(Clone, Default)]
+pub enum Transport {
+    /// A TCP listener on loopback, each device through a fault relay of its own (`relay`), the
+    /// server on a thread of its own.
+    #[default]
+    Tcp,
+    /// Streams in memory (`Server::connect`), the server on `runtime`: a current-thread runtime
+    /// the test polls (be-sim's `Polled`), with its randomness from `seed` and its time of day
+    /// from that runtime's clock, starting at `Options::starts_at`
+    /// (`be_server::outside::Outside::seeded`), so it answers the same every run. `ticks`
+    /// counts the test's polls of that runtime (be-sim's `Polled::ticks`, once a round), which
+    /// a device's network holds a slow server's answers by (`link`).
+    Memory {
+        runtime: tokio::runtime::Handle,
+        seed: u64,
+        ticks: tokio::sync::watch::Receiver<u64>,
+    },
+}
+
+/// Where the server listens, as it started.
+enum Listening {
+    Tcp(SocketAddr),
+    /// What dials the server, and the count of the test's polls of its runtime.
+    Memory(
+        Mutex<be_server::listen::Dialer>,
+        tokio::sync::watch::Receiver<u64>,
+    ),
+}
+
+/// How many bytes each direction of a pipe to a server in memory holds before its writer waits.
+const PIPE_BYTES: usize = 64 * 1024;
+
+/// The URL a server in memory is reached at.
+const IN_MEMORY_URL: &str = "http://be-server.test";
 
 /// A test's block server. Clones are handles on one server, which stops and deletes its data
 /// when the last goes.
@@ -58,13 +98,19 @@ struct Inner {
     /// The test's own handle on the server's data, opened before the server so the two never
     /// set the database up at once; it makes accounts and signs devices in.
     store: be_server::ServerStore,
-    address: SocketAddr,
+    listening: Listening,
+    /// What it does to its connections in memory (`offline`, `stall`, `hold_new`, `cut`).
+    wire: Wire,
     /// What it serves with, again when it starts again.
     config: be_server::ServerConfig,
     relays: Mutex<Vec<Weak<Relay>>>,
     /// How long each device's relay holds each answer of the server's (`slow`).
     latency: Mutex<Duration>,
-    runtime: tokio::runtime::Runtime,
+    /// Where the test's store calls run (`block_on`): the runtime of the server's own thread
+    /// over TCP, or in memory the test's, between its polls.
+    handle: tokio::runtime::Handle,
+    /// The runtime of a server on a thread of its own, kept while it runs; none in memory.
+    _runtime: Option<tokio::runtime::Runtime>,
     /// Whether it started the process's clock at a set moment (`Options::starts_at`), which
     /// it undoes as it goes.
     shifted: bool,
@@ -106,46 +152,94 @@ pub struct Account {
     pub name: String,
 }
 
+/// The test's own handle on the server's data in `directory`.
+fn open(directory: &Path, outside: be_server::outside::Outside) -> be_server::ServerStore {
+    be_server::ServerStore::open_with(
+        directory,
+        be_server::store::StorageLimits::DEFAULT,
+        None,
+        outside,
+    )
+    .unwrap_or_else(|error| panic!("the test server's data could not be set up: {error}"))
+}
+
 impl Server {
     pub fn start() -> Self {
         Self::with(Options::default())
     }
 
     pub fn with(options: Options) -> Self {
-        if let Some(starts_at) = options.starts_at {
-            be_block_commit::start_now_at(starts_at);
-        }
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("test-server")
-            .enable_all()
-            .build()
-            .expect("the test server's runtime starts");
         let directory = std::env::temp_dir().join(format!("be3-test-server-{}", Uuid::new_v4()));
-        let store = be_server::ServerStore::open(&directory)
-            .unwrap_or_else(|error| panic!("the test server's data could not be set up: {error}"));
         let mut config = crate::embedded_config(options.push);
+        // A device may begin a browser sign-in, which waits for a browser no test opens.
+        config.allow_login = true;
         if let Some(burst) = options.host_message_burst {
             config.host_message_burst = burst;
         }
-        let running =
-            crate::start_embedded_server_at("127.0.0.1:0", directory.clone(), config.clone())
+        let shifted = matches!(options.transport, Transport::Tcp) && options.starts_at.is_some();
+        let (store, running, listening, handle, runtime) = match options.transport {
+            Transport::Tcp => {
+                if let Some(starts_at) = options.starts_at {
+                    be_block_commit::start_now_at(starts_at);
+                }
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .thread_name("test-server")
+                    .enable_all()
+                    .build()
+                    .expect("the test server's runtime starts");
+                let store = open(&directory, be_server::outside::Outside::SYSTEM);
+                let running = crate::start_embedded_server_at(
+                    "127.0.0.1:0",
+                    directory.clone(),
+                    config.clone(),
+                )
                 .expect("the test server starts");
-        let address = running
-            .url
-            .trim_start_matches("http://")
-            .parse()
-            .expect("the test server listens on an address");
+                let address = running
+                    .url
+                    .trim_start_matches("http://")
+                    .parse()
+                    .expect("the test server listens on an address");
+                let handle = runtime.handle().clone();
+                (
+                    store,
+                    running,
+                    Listening::Tcp(address),
+                    handle,
+                    Some(runtime),
+                )
+            }
+            Transport::Memory {
+                runtime,
+                seed,
+                ticks,
+            } => {
+                let starts_at = options.starts_at.unwrap_or_default();
+                config.outside = be_server::outside::Outside::seeded(seed, starts_at);
+                // The test's handle draws from a seed of its own, on the server's clock.
+                let store = open(&directory, config.outside.with_seed(seed.wrapping_add(1)));
+                let (running, dialer) = crate::start_in_memory(
+                    &runtime,
+                    IN_MEMORY_URL,
+                    directory.clone(),
+                    config.clone(),
+                );
+                let listening = Listening::Memory(Mutex::new(dialer), ticks);
+                (store, running, listening, runtime, None)
+            }
+        };
         Self {
             inner: Arc::new(Inner {
                 running: Mutex::new(Some(running)),
                 store,
-                address,
+                listening,
+                wire: Wire::default(),
                 config,
                 relays: Mutex::new(Vec::new()),
                 latency: Mutex::new(Duration::ZERO),
-                runtime,
-                shifted: options.starts_at.is_some(),
+                handle,
+                _runtime: runtime,
+                shifted,
                 data: Data(directory),
             }),
         }
@@ -153,11 +247,54 @@ impl Server {
 
     /// Where a device that reaches it directly, past any relay, signs in.
     pub fn url(&self) -> String {
-        format!("http://{}", self.inner.address)
+        match &self.inner.listening {
+            Listening::Tcp(address) => format!("http://{address}"),
+            Listening::Memory(..) => IN_MEMORY_URL.to_owned(),
+        }
     }
 
+    /// The address it listens on over TCP (`Transport::Tcp`).
     pub fn address(&self) -> SocketAddr {
-        self.inner.address
+        match &self.inner.listening {
+            Listening::Tcp(address) => *address,
+            Listening::Memory(..) => panic!("a server in memory has no address: dial it"),
+        }
+    }
+
+    /// A new connection to it in memory (`Transport::Memory`): none while it is offline
+    /// (`offline`) or stopped. Each runs through a pipe of its own on the test's runtime, which
+    /// going offline or `cut` ends and `stall` stops, as a device's relay does its connections
+    /// over TCP; while `hold_new` holds, it is accepted and reaches nothing.
+    pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
+        let Listening::Memory(dialer, _) = &self.inner.listening else {
+            panic!("a server over TCP is reached at its address");
+        };
+        self.inner
+            .wire
+            .carry(&self.inner.handle, None, || lock(dialer).connect())
+    }
+
+    /// A network of its own in memory for one device (`Transport::Memory`), as `relay` is over
+    /// TCP: its connections to the server, which it takes away, stalls, holds and cuts apart
+    /// from every other device's, its answers as late as `slow` said when it was made.
+    pub fn link(&self) -> Arc<Link> {
+        let Listening::Memory(_, ticks) = &self.inner.listening else {
+            panic!("a server over TCP is reached through a relay");
+        };
+        // A round stands for a frame of the network's time.
+        let latency = (*lock(&self.inner.latency)).max(stressed_latency());
+        let rounds = latency.as_millis().div_ceil(ROUND.as_millis());
+        Arc::new(Link {
+            server: self.clone(),
+            late: (rounds > 0).then(|| (u64::try_from(rounds).unwrap_or(u64::MAX), ticks.clone())),
+            wire: Wire::default(),
+        })
+    }
+
+    /// Runs a call of the test's store to its end: on the server's runtime over TCP, or, in
+    /// memory, in place on the test's runtime, between its polls.
+    fn block_on<T>(&self, call: impl Future<Output = T>) -> T {
+        self.inner.handle.block_on(call)
     }
 
     /// The server's data, which a test may read or change behind its back.
@@ -171,8 +308,6 @@ impl Server {
     pub fn account(&self, name: &str) -> Account {
         let email = format!("{}@example.com", name.to_lowercase().replace(' ', "."));
         let (profile, _) = self
-            .inner
-            .runtime
             .block_on(self.inner.store.register(&email, name))
             .unwrap_or_else(|error| {
                 panic!("the test server could not make the account {name}: {error}")
@@ -187,9 +322,7 @@ impl Server {
 
     /// A new sign-in for one device of `account`.
     pub fn token(&self, account: Uuid) -> String {
-        self.inner
-            .runtime
-            .block_on(self.inner.store.issue_session(account))
+        self.block_on(self.inner.store.issue_session(account))
             .unwrap_or_else(|error| panic!("the test server could not sign a device in: {error}"))
     }
 
@@ -202,26 +335,28 @@ impl Server {
     }
 
     /// Starts the server again on the same data and address after `stop`.
+    /// In memory, devices connect to it again (`connect`).
     pub fn start_again(&self) {
-        let running = crate::start_embedded_server_at(
-            &self.inner.address.to_string(),
-            self.inner.data.0.clone(),
-            self.inner.config.clone(),
-        )
-        .expect("the test server starts again");
+        let (data, config) = (self.inner.data.0.clone(), self.inner.config.clone());
+        let running = match &self.inner.listening {
+            Listening::Tcp(address) => {
+                crate::start_embedded_server_at(&address.to_string(), data, config)
+                    .expect("the test server starts again")
+            }
+            Listening::Memory(dialer, _) => {
+                let (running, again) =
+                    crate::start_in_memory(&self.inner.handle, IN_MEMORY_URL, data, config);
+                *lock(dialer) = again;
+                running
+            }
+        };
         *lock(&self.inner.running) = Some(running);
     }
 
     /// A network of its own for one device, carrying its connections to the server.
     pub fn relay(&self) -> Arc<Relay> {
-        let relay = Arc::new(Relay::start(self.inner.address));
-        // `HOST_TEST_LATENCY_MS` slows every answer too, for every test that relays: host tests
-        // under `stress --latency` (crates/be-tool-local), and the stack's own.
-        let stressed = std::env::var("HOST_TEST_LATENCY_MS")
-            .ok()
-            .and_then(|milliseconds| milliseconds.parse().ok())
-            .map_or(Duration::ZERO, Duration::from_millis);
-        relay.delay_answers((*lock(&self.inner.latency)).max(stressed));
+        let relay = Arc::new(Relay::start(self.address()));
+        relay.delay_answers((*lock(&self.inner.latency)).max(stressed_latency()));
         lock(&self.inner.relays).push(Arc::downgrade(&relay));
         relay
     }
@@ -232,11 +367,65 @@ impl Server {
         *lock(&self.inner.latency) = by;
     }
 
-    /// Takes the server away from every device's relay, or brings it back.
+    /// Takes the server away from every device's relay, and in memory cuts every connection
+    /// `connect` made and refuses new ones, or brings it back.
     pub fn offline(&self, offline: bool) {
         for relay in self.relays() {
             relay.offline(offline);
         }
+        self.inner.wire.offline(offline);
+    }
+
+    /// Has every connection to it so far carry nothing, held open, as a network that silently
+    /// drops what it is sent: each device's relay's, and in memory every pipe `connect` made,
+    /// until `cut`.
+    pub fn stall(&self) {
+        for relay in self.relays() {
+            relay.stall();
+        }
+        self.inner.wire.stall();
+    }
+
+    /// Has each new connection to it accepted and never answered while `holding`, as a network
+    /// that drops what it is sent: each device's relay's, and in memory `connect`'s, until `cut`.
+    pub fn hold_new(&self, holding: bool) {
+        for relay in self.relays() {
+            relay.hold_new(holding);
+        }
+        self.inner.wire.hold_new(holding);
+    }
+
+    /// Ends each connection on which a device sends a request `refused` matches, before the
+    /// server hears it, as a network that drops it: each device's relay's, and in memory every
+    /// pipe `connect` makes, until `refuse(None)`.
+    pub fn refuse(&self, refused: Option<Refused>) {
+        for relay in self.relays() {
+            relay.refuse(refused.clone());
+        }
+        self.inner.wire.refuse(refused);
+    }
+
+    /// Ends every connection to it so far, stalled and held ones too, as a network that comes
+    /// back resets what timed out on it: each device's relay's, and in memory `connect`'s.
+    pub fn cut(&self) {
+        for relay in self.relays() {
+            relay.cut();
+        }
+        self.inner.wire.cut();
+    }
+
+    /// Ends every sign-in of `of`'s devices, as the server does once a session expires or the
+    /// account signs out everywhere, and cuts the connections they are on (`cut`): each device
+    /// finds its token refused as it connects again.
+    pub fn end_sessions(&self, of: &Account) {
+        be_block_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+            .unwrap_or_else(|error| panic!("the test server's database did not open: {error}"))
+            .execute(
+                "DELETE FROM sessions WHERE account_id = ?1",
+                [of.id.to_string().as_str()],
+            )
+            .unwrap_or_else(|error| panic!("the test server could not end the sessions: {error}"));
+        self.cut();
     }
 
     /// Has the server serve `of` its account's block, which holds its contacts' records, with
@@ -316,6 +505,220 @@ impl Server {
     }
 }
 
+/// `HOST_TEST_LATENCY_MS`, which slows every answer too, for every test that relays or links:
+/// host tests under `stress --latency` (crates/be-tool-local), and the stack's own.
+fn stressed_latency() -> Duration {
+    std::env::var("HOST_TEST_LATENCY_MS")
+        .ok()
+        .and_then(|milliseconds| milliseconds.parse().ok())
+        .map_or(Duration::ZERO, Duration::from_millis)
+}
+
+/// One device's network to a [`Server`] in memory (`Server::link`), as a [`Relay`] is over TCP.
+pub struct Link {
+    server: Server,
+    /// How many of the test's polls it holds each of the server's answers, if it holds them,
+    /// and their count.
+    late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
+    wire: Wire,
+}
+
+/// How much of a slow server's latency a round of the test's stands for in memory (`link`).
+const ROUND: Duration = Duration::from_millis(16);
+
+impl Link {
+    /// A new connection to the server through it: none while it is offline.
+    pub fn connect(&self) -> Option<tokio::io::DuplexStream> {
+        self.wire
+            .carry(&self.server.inner.handle, self.late.clone(), || {
+                self.server.connect()
+            })
+    }
+
+    /// Takes the server away from this device, cutting its connections and refusing new ones,
+    /// as a laptop that lost its Wi-Fi, or gives it back.
+    pub fn offline(&self, offline: bool) {
+        self.wire.offline(offline);
+    }
+
+    /// Has every connection so far carry nothing, held open, until `cut`.
+    pub fn stall(&self) {
+        self.wire.stall();
+    }
+
+    /// Has each new connection accepted and never answered while `holding`, until `cut`.
+    pub fn hold_new(&self, holding: bool) {
+        self.wire.hold_new(holding);
+    }
+
+    /// Ends every connection so far, stalled and held ones too.
+    pub fn cut(&self) {
+        self.wire.cut();
+    }
+}
+
+/// What a network in memory does to the connections it carries: the server's own
+/// (`Server::connect`) and each device's (`Link`).
+#[derive(Default)]
+struct Wire {
+    /// Whether it is away (`offline`), refusing new connections.
+    away: std::sync::atomic::AtomicBool,
+    /// How many times its connections were cut (`offline`, `cut`): each time ends every pipe it
+    /// made before, even when it comes back before a pipe hears of it.
+    cuts: Counter,
+    /// How many times its connections were stalled (`stall`): each time leaves every pipe made
+    /// before open, carrying nothing, until it is cut.
+    stalls: Counter,
+    /// Whether a new connection is held (`hold_new`): accepted, and never reaching the far end,
+    /// until it is cut.
+    holding: std::sync::atomic::AtomicBool,
+    /// Which requests end the pipe they come on (`refuse`).
+    refusing: Arc<Mutex<Option<Refused>>>,
+}
+
+/// A count a pipe watches for a change of.
+struct Counter(tokio::sync::watch::Sender<u64>);
+
+impl Default for Counter {
+    fn default() -> Self {
+        Self(tokio::sync::watch::channel(0).0)
+    }
+}
+
+impl Wire {
+    fn offline(&self, offline: bool) {
+        self.away
+            .store(offline, std::sync::atomic::Ordering::SeqCst);
+        if offline {
+            self.cut();
+        }
+    }
+
+    fn stall(&self) {
+        self.stalls.0.send_modify(|stalls| *stalls += 1);
+    }
+
+    fn hold_new(&self, holding: bool) {
+        self.holding
+            .store(holding, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn cut(&self) {
+        self.cuts.0.send_modify(|cuts| *cuts += 1);
+    }
+
+    fn refuse(&self, refused: Option<Refused>) {
+        *lock(&self.refusing) = refused;
+    }
+
+    /// A new connection over it to what `far` connects to, through a pipe of its own on
+    /// `handle`'s runtime, its far end's answers each held as many polls as `late` says: none
+    /// while it is away.
+    fn carry(
+        &self,
+        handle: &tokio::runtime::Handle,
+        late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
+        far: impl FnOnce() -> Option<tokio::io::DuplexStream>,
+    ) -> Option<tokio::io::DuplexStream> {
+        use std::sync::atomic::Ordering;
+        if self.away.load(Ordering::SeqCst) {
+            return None;
+        }
+        let (device, mut near) = tokio::io::duplex(PIPE_BYTES);
+        let mut cuts = self.cuts.0.subscribe();
+        if self.holding.load(Ordering::SeqCst) {
+            // Its far end is kept, answering nothing, until a cut ends it.
+            handle.spawn(async move {
+                let _ = cuts.changed().await;
+                drop(near);
+            });
+            return Some(device);
+        }
+        let mut far = far()?;
+        let mut stalls = self.stalls.0.subscribe();
+        let refusing = Arc::clone(&self.refusing);
+        handle.spawn(async move {
+            // Any cut since the pipe was made ends it: dropping both ends, the device reads the
+            // end of its stream. A stall stops it carrying anything, both ends held open, until a
+            // cut.
+            tokio::select! {
+                biased;
+                _ = cuts.changed() => {}
+                _ = stalls.changed() => {
+                    let _ = cuts.changed().await;
+                }
+                _ = pipe(&mut near, &mut far, late, &refusing) => {}
+            }
+        });
+        Some(device)
+    }
+}
+
+/// Carries bytes both ways between `near` and `far` until either ends, what `far` sends each
+/// held as many polls as `late` says, in order, and ends once `near` sends a request `refusing`
+/// refuses.
+async fn pipe(
+    near: &mut tokio::io::DuplexStream,
+    far: &mut tokio::io::DuplexStream,
+    late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
+    refusing: &Mutex<Option<Refused>>,
+) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (mut near_reads, mut near_writes) = tokio::io::split(near);
+    let (mut far_reads, mut far_writes) = tokio::io::split(far);
+    let sending = async {
+        let mut requests = be_block_fault_relay::Requests::default();
+        let mut bytes = vec![0; PIPE_BYTES];
+        loop {
+            let read = match near_reads.read(&mut bytes).await {
+                Ok(0) | Err(_) => return,
+                Ok(read) => read,
+            };
+            let heard = requests.heard(&bytes[..read]);
+            let refused = lock(refusing).clone();
+            if let Some(refused) = refused
+                && heard.iter().any(|(method, args)| refused(*method, args))
+            {
+                return;
+            }
+            if far_writes.write_all(&bytes[..read]).await.is_err() {
+                return;
+            }
+        }
+    };
+    let Some((polls, mut ticks)) = late else {
+        tokio::select! {
+            () = sending => {}
+            _ = tokio::io::copy(&mut far_reads, &mut near_writes) => {}
+        }
+        return;
+    };
+    let answering = async {
+        let mut bytes = vec![0; PIPE_BYTES];
+        loop {
+            let read = match far_reads.read(&mut bytes).await {
+                Ok(0) | Err(_) => return,
+                Ok(read) => read,
+            };
+            for _ in 0..polls {
+                if ticks.changed().await.is_err() {
+                    return;
+                }
+            }
+            if near_writes.write_all(&bytes[..read]).await.is_err() {
+                return;
+            }
+        }
+    };
+    tokio::select! {
+        () = sending => {}
+        () = answering => {}
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+#[cfg(test)]
+mod tests;

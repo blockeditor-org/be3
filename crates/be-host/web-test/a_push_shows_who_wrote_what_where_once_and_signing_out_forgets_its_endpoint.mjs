@@ -3,15 +3,23 @@
 // it to Dev's endpoint, and Dev's service worker shows it under the block's name and Ada's, as
 // Dev's device names them, with what she wrote, opened with the block's key. Without a tab to
 // open it, or without the key, it shows "New message"; a push delivered again shows nothing new;
-// a tab that runs no frames (a hidden one) still opens one; and signing out has the server
+// a hidden tab, given no animation frames, still opens one; and signing out has the server
 // forget the endpoint.
 export default async function (test) {
     const ada = await test.account("Ada");
+    // Each press waits for its target and for the page to settle first: without the settle, a
+    // press after the picker's "More" landed beside "Chat", and Dev's page closed too soon after
+    // its last press opened on the account chooser again (plans/backlog.md, 60).
+    const press = async (account, target, ...rest) => {
+        await account.drive("wait", target);
+        await account.drive("settle");
+        await account.drive("click", target, ...rest);
+    };
 
     // Dev and Ada become contacts through Dev's link.
-    await test.drive("click", "#file-tree.host-menu");
-    await test.drive("click", "#host.menu.contacts");
-    await test.drive("click", "#host.contacts.new-link");
+    await press(test, "#file-tree.host-menu");
+    await press(test, "#host.menu.contacts");
+    await press(test, "#host.contacts.new-link");
     await test.drive("wait", "#host.contacts.link");
     const link = (await test.drive("tree"))
         .split("\n")
@@ -19,28 +27,28 @@ export default async function (test) {
         .find((value) => value?.includes("#contact/"));
     await test.drive("key", "Escape");
     await test.drive("wait", "not", 'Dialog "Contacts"');
-    await ada.drive("click", "#file-tree.host-menu");
-    await ada.drive("click", "#host.menu.contacts");
-    await ada.drive("click", "#host.contacts.paste");
+    await press(ada, "#file-tree.host-menu");
+    await press(ada, "#host.menu.contacts");
+    await press(ada, "#host.contacts.paste");
     await ada.drive("type", link);
-    await ada.drive("click", "#host.contacts.open");
+    await press(ada, "#host.contacts.open");
     // The offer comes from the server.
     await ada.drive("wait", "#host.contacts.offered.accept");
-    await ada.drive("click", "#host.contacts.offered.accept");
+    await press(ada, "#host.contacts.offered.accept");
     await ada.drive("wait", 'Label value="Dev"');
     await ada.drive("key", "Escape");
     await ada.drive("wait", "not", 'Dialog "Contacts"');
     // Dev's device hears of Ada as a contact, which it names her by and shares with.
-    await test.drive("click", "#file-tree.host-menu");
-    await test.drive("click", "#host.menu.contacts");
+    await press(test, "#file-tree.host-menu");
+    await press(test, "#host.menu.contacts");
     await test.drive("wait", 'Label value="Ada"');
     await test.drive("key", "Escape");
     await test.drive("wait", "not", 'Dialog "Contacts"');
 
     // Dev turns notifications on, which registers this browser's endpoint with the server.
-    await test.drive("click", 'Tab "Settings"');
+    await press(test, 'Tab "Settings"');
     await test.drive("wait", "#settings.push-device");
-    await test.drive("click", "#settings.push-device");
+    await press(test, "#settings.push-device");
     await test.drive("wait", 'Switch "Notifications on this device" toggled=True');
     const [endpoint] = await test.until(async () => {
         const held = await test.endpoints();
@@ -48,45 +56,44 @@ export default async function (test) {
     }, "the server holding Dev's endpoint");
 
     // Dev makes a chat, Roadmap, and shares it with Ada, who opens it.
-    await test.drive("click", 'Tab "Files"');
-    await test.drive("click", "#file-tree.new");
-    await test.drive("click", 'MenuItem "New in My files…"');
+    await press(test, 'Tab "Files"');
+    await press(test, "#file-tree.new");
+    await press(test, 'MenuItem "New in My files…"');
     await test.drive("wait", "#picker.more");
-    await test.drive("click", "#picker.more");
-    await test.drive("wait", 'Button "Chat"');
-    await test.drive("click", 'Button "Chat"');
+    await press(test, "#picker.more");
+    await press(test, 'ListBoxOption "Chat"');
     await test.drive("wait", 'TextInput "Name" value="Chat"');
-    await test.drive("click", 'TextInput "Name" value="Chat"');
+    await press(test, 'TextInput "Name" value="Chat"');
     await test.drive("key", "ctrl+a");
     await test.drive("type", "Roadmap");
     await test.drive("key", "Enter");
     await test.drive("wait", 'TreeItem "Roadmap"');
     await test.drive("wait", "#dock.editors.pin.editor.share");
-    await test.drive("click", "#dock.editors.pin.editor.share");
+    await press(test, "#dock.editors.pin.editor.share");
     await test.drive("wait", "#share.query");
-    await test.drive("click", "#share.query");
+    await press(test, "#share.query");
     await test.drive("wait", 'TextInput "Add contacts" focused');
     await test.drive("type", "Ada");
     // Ada is suggested once the block's access listing has loaded from the server.
     await test.drive("wait", 'Button "Ada (ada@localhost)"');
-    await test.drive("click", 'Button "Ada (ada@localhost)"');
+    await press(test, 'Button "Ada (ada@localhost)"');
     await test.drive("wait", "#share.add");
-    await test.drive("click", "#share.add");
+    await press(test, "#share.add");
     await test.drive("wait", 'Label value="ada@localhost"');
-    await test.drive("click", "#share.close");
+    await press(test, "#share.close");
     // The share reaches Ada's files from the server.
     await ada.drive("wait", 'TreeItem "Roadmap"');
-    await ada.drive("click", 'TreeItem "Roadmap"');
+    await press(ada, 'TreeItem "Roadmap"');
     await ada.drive("wait", "#chat.draft");
 
     // With Dev's tab closed, Dev is not connected, so what Ada writes is pushed to Dev.
     const says = async (text) => {
-        await ada.drive("click", "#chat.draft");
+        await press(ada, "#chat.draft");
         await ada.drive("type", text);
-        await ada.drive("click", "#chat.send");
+        await press(ada, "#chat.send");
         return test.pushes.next();
     };
-    await test.page.close();
+    await test.close();
     const lunch = await says("lunch?");
     const noon = await says("see you at noon");
     const onMyWay = await says("on my way");
@@ -114,19 +121,31 @@ export default async function (test) {
     shown = await test.notifications();
     expect(shown.length === 2, "the same push delivered again shows once", shown);
 
-    // A hidden tab runs no animation frames, and so takes no update in one: the page still opens
-    // pushes, two at once too. The frames it asked for meanwhile run once it has them again.
-    await test.page.evaluate(() => {
-        window.heldFrames = [];
-        window.frameRequester = window.requestAnimationFrame;
-        window.requestAnimationFrame = (frame) => window.heldFrames.push(frame);
-    });
+    // A hidden tab runs no animation frames: the page still opens pushes, two at once too, the
+    // root and its block stack's instance stepped in the frames it runs on a task while hidden.
+    // The animation frames it asked for meanwhile run once it shows again.
+    const visibility = (hidden) =>
+        test.page.evaluate((hidden) => {
+            if (hidden) {
+                window.heldFrames = [];
+                window.frameRequester = window.requestAnimationFrame;
+                window.requestAnimationFrame = (frame) => window.heldFrames.push(frame);
+            }
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+            Object.defineProperty(document, "visibilityState", {
+                configurable: true,
+                get: () => (hidden ? "hidden" : "visible"),
+            });
+            document.dispatchEvent(new Event("visibilitychange"));
+            if (!hidden) {
+                window.requestAnimationFrame = window.frameRequester;
+                for (const frame of window.heldFrames) window.requestAnimationFrame(frame);
+            }
+        }, hidden);
+    await visibility(true);
     await Promise.all([test.deliverPush(onMyWay), test.deliverPush(parking)]);
     shown = await test.notifications();
-    await test.page.evaluate(() => {
-        window.requestAnimationFrame = window.frameRequester;
-        for (const frame of window.heldFrames) window.requestAnimationFrame(frame);
-    });
+    await visibility(false);
     expect(shown.length === 4, "two pushes to a hidden tab show two notifications", shown);
     const bodies = shown.slice(2).map((notification) => notification.body).sort();
     expect(
@@ -144,12 +163,12 @@ export default async function (test) {
     expect(shown.length === 5 && generic(shown[4]), "without the key, a push shows New message", shown);
 
     // Signing out has the server forget the endpoint, and drops the browser's subscription.
-    await test.drive("click", "#file-tree.host-menu");
-    await test.drive("click", "#host.menu.accounts");
+    await press(test, "#file-tree.host-menu");
+    await press(test, "#host.menu.accounts");
     await test.drive("wait", "#account.options.Dev");
-    await test.drive("click", "#account.options.Dev");
+    await press(test, "#account.options.Dev");
     await test.drive("wait", 'MenuItem "Log out"');
-    await test.drive("click", 'MenuItem "Log out"');
+    await press(test, 'MenuItem "Log out"');
     await test.drive("wait", 'Label value="No accounts yet. Add one to get started."');
     await test.until(
         async () => !(await test.endpoints()).some((held) => held.address === endpoint.address),

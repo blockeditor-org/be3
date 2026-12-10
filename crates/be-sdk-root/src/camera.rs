@@ -1,6 +1,5 @@
 //! The camera of each pan-and-zoom editor the root shows with a frame of its own (a canvas in a
-//! tab, or a joined dock's tab holding its content), as be-host's own UI keeps one for its
-//! views (guides/pan_and_zoom.md, Who owns the camera;
+//! tab, or a joined dock's tab holding its content) (guides/pan_and_zoom.md, Who owns the camera;
 //! decisions/a_roots_camera_is_the_host_camera_for_its_editors.md). It is the root's: the editor
 //! asks it to move (`shell-message.change-view`, which its app sends the root as it sends
 //! everything it tells the shell), the gestures over its content move it (the wheel, Ctrl and
@@ -334,6 +333,7 @@ impl Camera {
             },
             time: None,
             modifiers: Modifiers::NONE,
+            over: None,
         })
     }
 
@@ -868,6 +868,7 @@ impl Cameras {
                         },
                         time: None,
                         modifiers: Modifiers::NONE,
+                        over: None,
                     })
                 })
                 .collect();

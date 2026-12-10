@@ -94,18 +94,16 @@ impl Surfaces {
     }
 
     pub(crate) fn place(&mut self, layout: ScreenLayout) {
-        let Some((_, format)) = &self.gpu else {
-            self.layout = layout;
-            return;
-        };
-        let format = *format;
+        let format = self.gpu.as_ref().map(|(_, format)| *format);
         for gone in &self.layout.screens {
             if !layout
                 .screens
                 .iter()
                 .any(|placement| placement.surface == gone.surface)
             {
-                be_wasm_gpu_guest::release_surface(gone.surface);
+                if format.is_some() {
+                    be_wasm_gpu_guest::release_surface(gone.surface);
+                }
                 self.fresh.remove(&gone.surface);
             }
         }
@@ -115,15 +113,19 @@ impl Surfaces {
                     && (previous.width, previous.height) == (placement.width, placement.height)
             });
             if !kept {
-                be_wasm_gpu_guest::configure_surface(
-                    placement.surface,
-                    placement.width,
-                    placement.height,
-                    format,
-                    &[],
-                    // beui draws premultiplied, and a surface may be translucent anywhere.
-                    wgpu::CompositeAlphaMode::PreMultiplied,
-                );
+                if let Some(format) = format {
+                    be_wasm_gpu_guest::configure_surface(
+                        placement.surface,
+                        placement.width,
+                        placement.height,
+                        format,
+                        &[],
+                        // beui draws premultiplied, and a surface may be translucent anywhere.
+                        wgpu::CompositeAlphaMode::PreMultiplied,
+                    );
+                }
+                // Painted afresh at its new size, unrendered too (`SurfaceSpec::render` false):
+                // its present tells the host the size its painting has now.
                 self.fresh.insert(placement.surface);
             }
         }

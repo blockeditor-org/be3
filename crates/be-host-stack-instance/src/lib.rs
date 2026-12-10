@@ -5,12 +5,6 @@
 //! the host applies through its `InstanceSettings`. The root spawns it with a directory, timers and the sandbox
 //! granted, and a network for an account with a server.
 
-/// The id its manifest gives it.
-pub const APP_ID: &str = "be3.stack";
-
-/// Its entry point's name among the staged files.
-pub const ENTRY: &str = "stack.wasm";
-
 #[cfg(target_arch = "wasm32")]
 mod entry {
     use be_host_blocks::stack_editors::StackEditors;

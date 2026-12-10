@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-static LAST_PANIC: Mutex<Option<String>> = Mutex::new(None);
-static PREVIOUS_PANIC: Mutex<Option<String>> = Mutex::new(None);
+/// Each be-host's last crash, by the be-host the thread that panicked works for
+/// (`crate::shell`): a thread of no other's is the process's own be-host's.
+static LAST_PANIC: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
+/// Each be-host's crash before it last started, as its report file held it.
+static PREVIOUS_PANIC: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
 
 /// Held by each of this crate's tests that panics outside `be_wasm_panic::contain` on purpose:
 /// once a test has `install`ed the hook, which stays for the whole test binary, such a panic
@@ -12,8 +16,15 @@ pub(crate) fn loose_panics_in_turn() -> std::sync::MutexGuard<'static, ()> {
     lock(&TURN)
 }
 
+/// Where each be-host writes its crash, by the be-host (`report_in`).
 #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-static REPORT_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+static REPORT_FILE: Mutex<BTreeMap<u64, std::path::PathBuf>> = Mutex::new(BTreeMap::new());
+
+/// Where the be-host this thread works for writes its crash, if it said.
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
+fn report_file() -> Option<std::path::PathBuf> {
+    lock(&REPORT_FILE).get(&crate::shell::current()).cloned()
+}
 
 /// Puts be-host's hook in place: a panic outside `be_wasm_panic::contain` is the whole host's
 /// crash, kept for `take` and written to last-panic.txt; one inside it is logged and left to
@@ -39,10 +50,10 @@ fn hook(info: &std::panic::PanicHookInfo<'_>) {
         return;
     }
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-    if let Some(path) = &*lock(&REPORT_FILE) {
+    if let Some(path) = report_file() {
         let _ = std::fs::write(path, &report);
     }
-    *lock(&LAST_PANIC) = Some(report);
+    lock(&LAST_PANIC).insert(crate::shell::current(), report);
 }
 
 pub fn summary(report: &str) -> &str {
@@ -52,18 +63,19 @@ pub fn summary(report: &str) -> &str {
 #[cfg(any(not(target_arch = "wasm32"), be_guest))]
 pub fn report_in(data_dir: &std::path::Path) {
     let path = data_dir.join("last-panic.txt");
+    let shell = crate::shell::current();
     if let Ok(report) = std::fs::read_to_string(&path) {
-        lock(&PREVIOUS_PANIC).get_or_insert(report);
+        lock(&PREVIOUS_PANIC).entry(shell).or_insert(report);
     }
-    *lock(&REPORT_FILE) = Some(path);
+    lock(&REPORT_FILE).insert(shell, path);
 }
 
 pub fn take() -> Option<String> {
-    lock(&LAST_PANIC).take()
+    lock(&LAST_PANIC).remove(&crate::shell::current())
 }
 
 pub fn take_previous() -> Option<String> {
-    let report = lock(&PREVIOUS_PANIC).take()?;
+    let report = lock(&PREVIOUS_PANIC).remove(&crate::shell::current())?;
     forget();
     Some(report)
 }
@@ -74,14 +86,14 @@ pub fn take_previous() -> Option<String> {
 )]
 pub fn persist(report: &str) {
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-    if let Some(path) = &*lock(&REPORT_FILE) {
+    if let Some(path) = report_file() {
         let _ = std::fs::write(path, report);
     }
 }
 
 pub fn forget() {
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-    if let Some(path) = &*lock(&REPORT_FILE) {
+    if let Some(path) = report_file() {
         let _ = std::fs::remove_file(path);
     }
 }

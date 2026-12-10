@@ -7,11 +7,12 @@ pub mod manifest;
 pub mod store;
 #[cfg(feature = "vault")]
 pub mod vault;
+pub mod written;
 
 pub use chunker::{ChunkerConfig, Splitter, split};
 pub use hash::Hash;
 pub use manifest::{
-    ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored, decode_value,
+    ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, SavedPart, Stored, decode_value,
     encode_value,
 };
 pub use store::{FileStore, MemoryStore, ObjectStore};
@@ -20,6 +21,7 @@ pub use vault::{
     ContentKey, Keyring, Ledger, Noted, PartWriter, Pins, Unnamed, Vault, VaultStore, WeakUnnamed,
     Written, sealed_key,
 };
+pub use written::{WrittenContent, WrittenNode, WrittenPart, written_parts, written_shape};
 
 #[derive(Debug)]
 pub enum StoreError {

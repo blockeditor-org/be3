@@ -22,8 +22,6 @@ use beui::styled::*;
 use super::SHOWN;
 
 /// What the root is told when it asks for a device the window has none of.
-const NO_DEVICE: &str = "the window has no GPU renderer (BEUI_RENDERER=none)";
-use super::serving::fonts;
 
 /// What the window shows of the root's frames: the surfaces of the last, drawn into the document
 /// as one drawing.
@@ -45,13 +43,13 @@ impl Surfaces {
     pub(super) fn document(desktop: bool) -> (beui::native::Document, Self) {
         let mut shown = None;
         let document = beui_host::native::build(|| {
-            // Under `--desktop` the platform's desktop host runs here as under be-host's own UI
-            // (the Wayland compositor on Linux), so programs run and their windows reach the
-            // desktop app.
+            // Under `--desktop` the platform's desktop host runs here (the Wayland compositor on
+            // Linux), so programs run and their windows reach the desktop app.
             if desktop {
                 Host::create();
-                // Its windows reach the desktop app the root shows.
+                // Its windows reach the desktop app the root shows, and the root.
                 be_host_desktop::desktop_host::publish_windows();
+                super::platform::publish_windows();
             }
             let drawing = create_signal(None::<GpuDrawing>);
             shown = Some(drawing);
@@ -70,10 +68,41 @@ impl Surfaces {
         (document, surfaces)
     }
 
+    /// The popups of the program windows the last frame showed: each popup surface's rect, in
+    /// its window's logical pixels, by the window's surface.
+    pub(super) fn host_popups(&self) -> Vec<be_wasm_root_api::HostPopup> {
+        let mut popups: Vec<be_wasm_root_api::HostPopup> = Vec::new();
+        let mut seen = Vec::new();
+        for (layer, shown) in self.drawn.borrow().iter() {
+            let (Surface::Host(surface), Shown::Window(picture)) = (layer.surface, shown) else {
+                continue;
+            };
+            // Its popups' layers show the same picture: its popups count once.
+            if seen.contains(&surface) {
+                continue;
+            }
+            seen.push(surface);
+            popups.extend(
+                picture
+                    .surfaces
+                    .iter()
+                    .filter(|shown| shown.popup)
+                    .map(|shown| be_wasm_root_api::HostPopup {
+                        surface,
+                        x: shown.rect.min.x,
+                        y: shown.rect.min.y,
+                        width: shown.rect.width(),
+                        height: shown.rect.height(),
+                    }),
+            );
+        }
+        popups
+    }
+
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings.
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
-        *self.paintings.borrow_mut() = super::painting::decode(app, &painted);
+        *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
     }
 
     /// Shows the layers of `list` in the host's one window, which the list names as none: each
@@ -101,7 +130,7 @@ impl Surfaces {
                 .collect();
         root.retain(|instance, surface| named.contains(&(instance, surface)));
         let mut layers = Vec::new();
-        let mut placed = Vec::new();
+        let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
         for layer in list
             .windows
             .into_iter()
@@ -122,17 +151,16 @@ impl Surfaces {
                 Surface::Root(surface) => painted(root.own_surface(surface)),
                 // A program window the root placed, which the desktop host configures to its
                 // layer's size (its pixels are the window's logical pixels) and draws once it
-                // drew something (`DesktopHost::picture`).
-                // Where it is placed is its layer's origin and its size, upright and unscaled:
-                // a window placed zoomed or turned is configured to its place's size and hears
-                // its pointer in its own pixels (the root's router maps it), but where the
-                // compositor thinks it is, which its popups follow, does not follow the zoom or
-                // the turn.
+                // drew something (`DesktopHost::picture`). It is placed as its layer shows it,
+                // zoomed or turned too, so its popups are kept on the screen as it shows there;
+                // it hears its pointer in its own pixels (the root's router maps it).
+                // Its popups' layer (what it draws past its place) shows the same picture.
                 Surface::Host(window) if desktop => {
                     let window = HostWindowId(window);
-                    let origin = layer.transform.apply(beui::pos2(0.0, 0.0));
-                    let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
-                    placed.push((window, beui::Rect::from_min_size(origin, size)));
+                    if !placed.iter().any(|(held, ..)| *held == window) {
+                        let size = beui::vec2(layer.size.0 as f32, layer.size.1 as f32);
+                        placed.push((window, size, layer.transform));
+                    }
                     Host::picture(window).map(Shown::Window)
                 }
                 Surface::Host(_) => None,
@@ -234,30 +262,73 @@ fn around(rect: beui::Rect) -> beui::native::Region {
 /// and its apps are told they have none, draw nothing and show nothing, and still paint what
 /// drive's `paint` asks of them.
 ///
+/// It may start before the window does: the device it and its apps draw on is the display it
+/// answers with, which `connect` connects once the window's setup has it, and until then they
+/// load, link and wait for it once they reach the gpu.
+///
 /// The root started is the host's `root`th (`RootShell::roots_started`), which names the
-/// instances it spawns to the grants it is given.
-pub(super) fn start(app: &str, setup: &beui::native::Setup, root: u64) -> Result<Root, String> {
-    let display = setup
-        .get::<beui_renderer_wgpu::present::GpuSetup>()
-        .map(|gpu| (gpu.device.clone(), gpu.queue.clone()));
-    let manifest = super::root_manifest(app)?;
-    // Loaded as an app is, linked against the libraries it names, which every app on this
-    // device shares one compile of; but stepped inline on the window's thread, never on a
-    // thread of its own.
-    let host = match display.clone() {
-        Some((device, queue)) => be_wasm_host::Host::new(device, queue)?,
-        None => be_wasm_host::Host::on_demand(|| Err(NO_DEVICE.to_owned()))?,
-    };
-    let module = be_host_runtime::staged_app(app, &manifest.entry_point)?.load(&host)?;
-    let root = Root::start(module, Box::new(be_host_runtime::staged_app), display)?
-        .with_fonts(fonts())
-        .with_capabilities(be_wasm_root_host::Capabilities {
+/// instances it spawns to the grants it is given. It may grant them the network, timers on the
+/// frame clock, the staged apps' type modules, and directories under `granted`, one per name,
+/// such as the block stack's instance's own (plans/host_as_platform_adapter.md, The block stack),
+/// which the root spawns to start as `stack_start` says, if given, and starts the apps
+/// `warm_apps` ahead of their first use. Under `sim` the network is
+/// the test's and the root runs in its rounds (`Root::paced`).
+pub(super) fn start(
+    app: &str,
+    root: u64,
+    granted: std::path::PathBuf,
+    stack_start: Option<be_wasm_root_api::StartConfig>,
+    warm_apps: Vec<be_wasm_root_api::WarmApp>,
+    sim: Option<&super::Sim>,
+    background: bool,
+) -> Result<(Root, Option<be_wasm_host::Display>), String> {
+    // A window with a GPU renderer has a device, as one under `sim` does (`connect`); the
+    // renderer is chosen before the window opens (`BEUI_RENDERER`).
+    let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
+    let display = (renders || sim.is_some()).then(be_wasm_host::Display::pending);
+    let net = sim.map_or_else(be_block_client::net::Native::default, |sim| sim.net.clone());
+    let mut started = super::start::start_root(
+        app,
+        super::start::RootStart {
+            display: display.clone(),
+            granted,
+            net: Arc::new(net),
             platform: Some(platform(root)),
-            ..Default::default()
-        });
+            stack_start,
+            warm_apps,
+        },
+    )?;
+    if let Some(sim) = sim {
+        started = started.paced(Arc::clone(&sim.pacer));
+    }
+    if background {
+        started = started.in_background();
+    }
+    Ok((started, display))
+}
+
+/// Connects the root started before the window (`start`) to the window's `setup`: its display
+/// to the window's device, or under `sim` with no renderer to a stand-in for one, which takes
+/// the root's and its apps' work and draws nothing (what they paint is asked of them); and its
+/// wakes to the window's.
+pub(super) fn connect(
+    root: &mut Root,
+    display: Option<&be_wasm_host::Display>,
+    setup: &beui::native::Setup,
+    simulated: bool,
+) {
+    if let Some(display) = display {
+        match setup.get::<beui_renderer_wgpu::present::GpuSetup>() {
+            Some(gpu) => display.connect(gpu.device.clone(), gpu.queue.clone()),
+            None if simulated => {
+                let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+                display.connect(device, queue);
+            }
+            None => display.fail("the window has no GPU renderer".to_owned()),
+        }
+    }
     let waker = setup.waker.clone();
     root.on_wake(move || waker.wake());
-    Ok(root)
 }
 
 /// The platform's published interfaces, which the root grants an app whose manifest names their
@@ -396,12 +467,13 @@ impl Paints for ShownLayers {
                 }
                 continue;
             }
-            if let Some(painting) = super::painting::key(layer).and_then(|key| paintings.get(&key))
+            if let Some(painting) =
+                beui_root_painting::key(layer).and_then(|key| paintings.get(&key))
             {
                 painted.push((layer.clone(), std::borrow::Cow::Borrowed(painting)));
             }
         }
-        Some(super::painting::compose(&painted))
+        Some(beui_root_painting::compose(&painted, super::painting::kept))
     }
 }
 
@@ -466,7 +538,7 @@ impl Draw for ShownLayers {
                     };
                     let quad = Quad {
                         clip: at.clip,
-                        // An app presents sRGB-encoded values, as it does to the host's own UI.
+                        // An app presents sRGB-encoded values.
                         srgb_encoded: true,
                         ..compose::quad(&held, at.pixels_per_point, [0.0; 2])
                     };

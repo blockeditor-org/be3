@@ -46,6 +46,19 @@ fn a_canvas_tool_bar_goes_where_its_grip_menu_puts_it() {
 
     let popped = put(&mut host, "#grip.dock.bar.window");
     assert_ne!(popped, bottom, "popped out, it leaves the edge");
+    // A window of the canvas's, which the root floats over everything as its own, as be-host
+    // floats a dock window: a press on it reaches a layer of its own, the bar's size.
+    let at = format!(
+        "{:.0},{:.0}",
+        popped.0 + popped.2 / 2.0,
+        popped.1 + popped.3 / 2.0
+    );
+    let hit = host.run(&["hit", &at]);
+    let size = format!("size {:.0}x{:.0} Screen", popped.2, popped.3);
+    assert!(
+        hit.lines().next().is_some_and(|top| top.contains(&size)),
+        "the popped bar is a window of its own: {hit}"
+    );
     host.snapshot("a_canvas_tool_bar_popped_out_from_its_grip_menu");
 
     let top = put(&mut host, "#grip.dock.bar.over.top");

@@ -16,6 +16,8 @@ fn options_name_the_tests_and_how_many_runs_at_once() {
             apart: false,
             group: None,
             latency: None,
+            seeds: None,
+            sim: false,
         })
     );
     let options = options(
@@ -54,6 +56,13 @@ fn options_name_the_tests_and_how_many_runs_at_once() {
             .latency,
         Some(Duration::from_millis(100))
     );
+    let seeded = super::options(arguments(&["a", "--seeds", "30"]), 8).expect("--seeds is known");
+    assert_eq!(
+        (seeded.seeds, seeded.repeat),
+        (Some(30), 30),
+        "one run under each seed"
+    );
+    assert!(super::options(arguments(&["a", "--seeds", "3", "--apart"]), 8).is_err());
     assert!(
         super::options(arguments(&[]), 8).is_err(),
         "a name is needed"

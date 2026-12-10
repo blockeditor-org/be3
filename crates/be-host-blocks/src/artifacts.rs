@@ -338,27 +338,21 @@ pub fn state_of(
 }
 
 /// The app and editor that make an artifact of a `source_type` block with its exporter
-/// `exporter` among the apps staged (`manifests`): the type's default editor, if its manifest
-/// declares that exporter.
+/// `exporter` among the apps staged (`manifests`), as the Export dialog's (`dialogs::exporting`);
+/// or why none does, naming the type.
 pub fn artifact_editor(
     manifests: &[std::sync::Arc<be_sdk_manifest::AppManifest>],
     source_type: Uuid,
     exporter: &str,
 ) -> Result<(std::sync::Arc<be_sdk_manifest::AppManifest>, Uuid), String> {
-    let (app, editor) = manifests
-        .iter()
-        .find_map(|app| {
-            let editor = app
-                .editors
-                .iter()
-                .find(|editor| editor.edits == be_sdk_api::Edits::Type(source_type.into_bytes()))?;
-            Some((app, editor))
-        })
-        .ok_or_else(|| format!("unsupported dynamic artifact source type {source_type}"))?;
-    match editor.exporter(exporter) {
-        Some(_) => Ok((std::sync::Arc::clone(app), Uuid::from_bytes(editor.id))),
-        None => Err(format!("these blocks are not exported as \"{exporter}\"")),
-    }
+    crate::dialogs::exporting(manifests, source_type, exporter).ok_or_else(|| {
+        let name = manifests
+            .iter()
+            .flat_map(|app| &app.block_types)
+            .find(|kind| kind.descriptor.block_type == source_type.into_bytes())
+            .map_or("These", |kind| kind.descriptor.display_name.as_str());
+        format!("{name} blocks are not exported as \"{exporter}\"")
+    })
 }
 
 /// Whether the account may make the artifact `block` again, change its settings or unlink it,

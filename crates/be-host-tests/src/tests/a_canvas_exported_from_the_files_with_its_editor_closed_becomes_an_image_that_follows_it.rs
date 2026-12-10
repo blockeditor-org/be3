@@ -33,6 +33,10 @@ fn a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that
     export(&mut host);
     host.wait("Export as PNG image");
     host.snapshot("a_canvas_exported_from_the_files_shows_its_export_dialog");
+    // Escape dismisses it, as its placer passes the dismissal on.
+    host.key("Escape");
+    host.gone("#export.copy");
+    export(&mut host);
     host.click("#export.copy");
     host.gone("#export.copy");
     host.gone("#infinite-canvas.canvas");

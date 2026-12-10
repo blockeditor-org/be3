@@ -199,7 +199,9 @@ disposed when the `KeepAlive` goes. Keys of any `Hash + Eq` type share one
 built last is. A `Kept` inside another one's subtree pauses and resumes with
 it. A key in `awake` keeps running while hidden and reads as shown, for a
 subtree whose purpose is shown elsewhere (a dock tab whose own dock joined);
-it is still dropped once `keep` no longer lists it.
+it is still dropped once `keep` no longer lists it. A place outside a
+`KeepAlive`'s subtree shows what it keeps with a `Kept` given `within`
+(`keep_alive()`, read inside it).
 
 `KeepAlive` and everything a `Kept` does with its scope are beui-tree's
 (`beui_tree::keep`), written once for every tree. A tree's `Kept` is

@@ -2,7 +2,8 @@
 
 buck2 builds, lints and tests the workspace, and every action runs on a remote execution
 server (guides/build_server.md). Every script is `crates/be-tool-bootstrap`
-(guides/bootstrap.md); `./scripts/verify` and `./scripts/ci` are one buck2 command each.
+(guides/bootstrap.md); `./scripts/verify` and `./scripts/ci` are up to three buck2 commands each, one
+for each of their rounds (What verify builds).
 cargo builds nothing: `Cargo.toml` is where a crate's dependencies are declared, and buck2 reads
 it through cargo's own plans. Every third-party dependency is declared and pinned as
 guides/dependencies.md says. Every command and target is in guides/common_commands.md.
@@ -112,15 +113,17 @@ rebuilds nothing else:
   (guides/build_server.md). `.buckconfig.local` is only ever a person's
   (guides/running/local_buck2.md).
 - **An HTTPS proxy relay.** buck2's remote execution client never reads `HTTPS_PROXY`, so when it
-  is set `./scripts/buck` builds `scripts/internal/re-relay` with Go (1.24+) and runs two relays
-  on ports picked from the checkout's path, which carry every call through nl.be3.pfg.pw's tunnel
-  (guides/build_server.md); errors go to `target/re-relay.log`. A relay remembers which blobs the
-  server holds and answers `FindMissingBlobs` about them itself, and holds back a caller asking
-  about a blob another is uploading, so a slow link carries each blob once (`cas.go`). It forgets a blob
-  when the server says it is missing (an `Execute` refused FAILED_PRECONDITION, a read NOT_FOUND);
-  buck2's daemon keeps its own 12-hour record, which only `./scripts/buck kill` clears. The storage relay
-  also preloads the server's recent action results and answers cache lookups itself (`results.go`,
-  guides/build_server.md).
+  is set `./scripts/buck` builds `scripts/internal/re-relay` with Go (1.24+) and runs one relay, on a
+  port picked from the checkout's path, which carries every call, executions and storage alike,
+  through nl.be3.pfg.pw's tunnel (guides/build_server.md); errors go to `target/re-relay.log`. The
+  relay remembers which blobs the server said it holds and answers `FindMissingBlobs` about them
+  itself, and holds back a caller asking about a blob another is uploading, so a slow link carries
+  each blob once (`cas.go`). It forgets a blob when the server says it is missing (an `Execute`
+  refused FAILED_PRECONDITION, a read NOT_FOUND), which is why one relay carries both: the
+  `Execute` that finds an input missing has to reach the cache that answers `FindMissingBlobs`.
+  buck2's daemon keeps its own record for `cas_ttl_secs`, which only `./scripts/buck kill` clears.
+  The relay also preloads the server's recent action results and answers cache lookups itself
+  (`results.go`, guides/build_server.md).
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with
@@ -209,8 +212,8 @@ A `-sys` crate's pkg-config is answered from the sysroot by the `_PKG_CONFIG` fi
 Every test is one rule, `be_test` (buck/dev/test.bzl): a harness (`:test-harness`, the test
 binary, or a wasm module, a fuzz target, a browser script), its arguments and environment, run
 through crates/be-tool-run-test, which gives it a short `TMPDIR` of its own, its
-`LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` then waits for no disk, and does not
-flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`) and the outputs below, stops what the test
+`LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` and a wasm guest's `fd_sync` then wait for no disk, and
+do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (guides/performance.md, Keeping verify cheap). Its
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless a worker ran it and
@@ -294,8 +297,24 @@ test the accepted paintings (`hidden`), which it compares in-process to pass or 
 
 ## What verify builds
 
-`./scripts/verify` and `./scripts/ci` are one `buck2 bxl --keep-going` of `buck/dev/verify.bxl`,
-with `--host` and a `--part` for each part asked for: `lint`, every `source_fix` in the root and
+`./scripts/verify` and `./scripts/ci` run in rounds, each one `buck2 bxl --keep-going` of
+`buck/dev/verify.bxl` that crates/be-tool-verify then reads (be-tool-bootstrap's verify.rs):
+
+1. With the `lint` part, the fixes alone (`--part lint`), which be-tool-verify applies, so what
+   follows checks the tree as they leave it and the next verify finds it cached. When nothing
+   needs fixing it costs the cache and analysis.
+2. The main run, the parts asked for on the fixed tree, which accepts the paintings that changed.
+   A fix found here is an error: the fix round applied every fix, so the fix is not idempotent,
+   or what it reads changed between the rounds.
+3. Only once the main run accepted a painting: the same run again, with those paintings named in
+   `be3.again` (`_again` in buck/dev/test.bzl), so their tests run once more although the
+   checkout now holds what they paint, and the rest comes from the cache. A painting that would
+   change again is an error: its test is nondeterministic. A main run that accepted none ends
+   verify.
+
+Each round writes `target/verify-manifest.txt`, `verify.log` and `verify-events.json-lines`, the
+fix round's and the again round's with `-fix` and `-again` in their names. A run's
+`--part` for each part asked for: `lint`, every `source_fix` in the root and
 toolchains cells, and the root's `:interfaces` (an `interfaces_fix`), which rewrites
 `interfaces.lock`, the ids of every `#[interface]`, from every crate's Rust files, since a
 package's own `:fix` sees only its crate; `tests`, the `[run]` of every `_be_test` that does not paint and the check
@@ -310,13 +329,13 @@ script declares no action of its own and only ensures what targets build, so its
 ones `./scripts/buck build` of the same target shares: an action declared in BXL would have its
 output under a path keyed by the script's arguments. It prints the manifest
 crates/be-tool-verify reads, a `kind<TAB>path` line each, worked out before anything builds, so
-the bootstrap writes it whole to `target/verify-manifest.txt` even when something failed, and
+the bootstrap writes it whole to the round's manifest even when something failed, and
 buck2 still exits non-zero.
 
 **Thorough tests** carry the label `THOROUGH` (buck/dev/test.bzl): each run stays costly on the
 build server however it is written, and a change most verifies make reruns it, so
-`./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, one buck2
-command as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
+`./scripts/verify` leaves them out and `./scripts/verify --thorough` runs them alone, in rounds
+as verify is. .github/workflows/thorough.yml runs that when started by hand. Run it
 too after a change to what they cover; `./scripts/test` runs one by name as any other, and
 `./scripts/test --update` accepts its paintings. `./scripts/deploy` runs them in the same buck2
 command as its release builds (`--deploy` in buck/dev/verify.bxl) and deploys only if they pass.
@@ -324,17 +343,17 @@ A thorough test may paint: the `thorough` part compares its paintings, and when 
 without it, verify names each accepted one as `kept` so crates/be-tool-verify does not delete it
 as unused. They are:
 
-- every `web_host_test` (buck/program/drive.bzl): `//crates/be-host:web-host-test`,
-  `//crates/be-host:push-web-host-test`, `//crates/be-host:own-memory-web-host-test`,
-  `//crates/be-host:shown-again-web-host-test` (about 79 CPU seconds) and
-  `//crates/be-host:grown-web-host-test` (about 44 CPU seconds and 1.5 GB), the
-  whole web page with every app in Chromium, drawn on
-  SwiftShader. In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
+- every `web_host_test` (buck/program/drive.bzl): be-host's `root-*-web-host-test` targets, the
+  whole web page under be-root with every app in Chromium, drawn on SwiftShader
+  (`:root-push-web-host-test` about 287 CPU seconds). In November 2026 a run took about 84 and 159 CPU seconds, a fifth of all test CPU
   when every test reran, and depends on be-host and every app (guides/performance.md, Keeping
   verify cheap). The `thorough` part also builds `//crates/be-host:web-dist` (the bundle
-  without its apps: be-host for wasi, the gpu shim, wasm-bindgen and the page), which recompiles
+  without its editing apps: be-host for wasi, the gpu shim, wasm-bindgen, the page, be-root and
+  the block stack's instance), which recompiles
   be-host and the crates under it for `wasi`: about 680 CPU seconds after an edit beneath them
   in December 2026.
+- the host tests named in `THOROUGH` in crates/be-host-tests/BUCK, each with what it costs,
+  grouped apart as `:test-thorough-<apps>-<n>`.
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//crates/beui-demo:web-html-test` and
   `//crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component

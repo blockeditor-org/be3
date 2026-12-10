@@ -13,7 +13,10 @@
 
 pub mod apps;
 pub mod artifacts;
+pub mod child_status;
+pub mod creations;
 pub mod cuts;
+pub mod dialogs;
 pub mod forwarded;
 pub mod heads;
 pub mod hosting;

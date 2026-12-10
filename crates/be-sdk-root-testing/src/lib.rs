@@ -35,8 +35,13 @@
 //! the focus for its password field and gives it back once unlocked; it intercepts none of its
 //! own keys then, only the F5 test fixture (`UNLOCKS_TWICE`). F7 (`DESCRIBES_AN_INVALID_TREE`)
 //! makes it describe its window in an update to its tree that is not one, which stops it.
+//! Otherwise, while its host asks, its tree is a window listing as labels the markers it said
+//! through its host (`CORE_SHOWS`, `SESSION_SHOWN` and the rest, also opened as pages), which a
+//! host test waits on.
 //! Its field hands what was typed to the host to check (`host.unlock`), cleared as it does, and
 //! shows why the host refused it. F4 (`LOCKS_SESSION`) asks the host to lock the session.
+//! F10 (`PICKS_FILE`) and F12 (`SAVES_FILE`) ask the host's file dialogs for the triangle, as an
+//! editor's are asked for, and say how they were answered (`PICKED`, `SAVED`).
 //! A frame at `CLOSES` lets go of the app, which stops it. The window's input is routed by the
 //! library over the layers it drew last; what lands on `TEXT_SURFACE` its beui document hears,
 //! and what lands on its own surface beside the strip nothing does.
@@ -120,8 +125,12 @@ pub const TEXT: &str = "The root draws this line with beui";
 /// it, never reaches it.
 pub const LATER: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
-/// What `TEXT_SURFACE` shows from `LATER` on.
-pub const LATER_TEXT: &str = "The root draws this line with beui, and redraws it on time";
+/// What `TEXT_SURFACE` shows from `LATER` on: ending in a character the host's fonts lack
+/// (`LATER_MISSING`), which the root asks its host for (`host.fallbacks`).
+pub const LATER_TEXT: &str = "The root draws this line with beui, and redraws it on time \u{1F331}";
+
+/// The character of `LATER_TEXT` no font the tests' hosts give their roots draws.
+pub const LATER_MISSING: char = '\u{1F331}';
 
 /// The layer showing `TOAST_SURFACE`, over everything else, while a toast shows.
 pub const TOAST_LAYER: LayerId = LayerId(3);
@@ -208,7 +217,7 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 /// A surface of the root's own the size of the window that beui draws its lock screen on.
 pub const LOCK_SURFACE: u32 = 8;
 
-/// The key that makes the root spawn the block stack's instance (`STACK_APP`) with its grants
+/// The key that makes the root spawn the block stack's instance (`be_sdk_root::stack::STAGED_APP`) with its grants
 /// and start it, which it holds from then on, add a local account through it (`STACK_ACCOUNT`)
 /// and open the account's organization, whose block stack the instance then runs: intercepted
 /// wherever the focus is.
@@ -229,6 +238,31 @@ pub const LOSES_STACK: Key = Key::F8;
 /// root opens `STACK_LET_GO` through its host once nothing keeps it alive.
 pub const RESPAWNS_STACK: Key = Key::F9;
 
+/// The key that makes the root ask its host to pick a file for the triangle's instance
+/// (`host.pick-file`), as an editor's file dialog is asked for, and say what was picked
+/// (`PICKED`): intercepted wherever the focus is.
+pub const PICKS_FILE: Key = Key::F10;
+
+/// What the root says through its host once its host answered `PICKS_FILE`, followed by the
+/// file's name and its length in bytes, as NAME:LENGTH, or `none` if the person cancelled, or why
+/// it could not.
+pub const PICKED: &str = "picked:";
+
+/// The key that makes the root ask its host where to save `SAVED_FILE`, holding `SAVED_TEXT`,
+/// for the triangle's instance (`host.save-file`), and say how it went (`SAVED`): intercepted
+/// wherever the focus is.
+pub const SAVES_FILE: Key = Key::F12;
+
+/// The name of the file `SAVES_FILE` saves.
+pub const SAVED_FILE: &str = "saved-by-the-root.txt";
+
+/// What the file `SAVES_FILE` saves holds.
+pub const SAVED_TEXT: &str = "The root saved this";
+
+/// What the root says through its host once its host answered `SAVES_FILE`, followed by
+/// `saved`, `cancelled` or why it failed.
+pub const SAVED: &str = "saved:";
+
 /// The page the root opens through its host, once it started the stack (`STARTS_STACK`), each
 /// time it tells its apps a new catalog
 /// (`be_sdk_root::told_catalog`): this, which telling it was and how many of its editors are
@@ -242,23 +276,17 @@ pub const PROGRAM_EDITOR: &str = "A program the host lists";
 /// The page the root opens through its host once an instance it reached before is dropped.
 pub const STACK_LET_GO: &str = "stack-let-go";
 
-/// The block stack's instance as a staged app (crates/be-host-stack-instance).
-pub const STACK_APP: &str = "be3.stack";
-
-/// Its entry point's name among the staged files.
-pub const STACK_ENTRY: &str = "stack.wasm";
-
 /// The local account the root adds through the stack once it started it, reaching the stack
-/// through the instance (`be_sdk_root::stack::Reach::Instance`): the instance keeps it in its
+/// through the instance (`be_sdk_root::stack::reach_through`): the instance keeps it in its
 /// own directory (`STACK_FILES`).
 pub const STACK_ACCOUNT: &str = "Kept by the stack";
 
 /// The page the root opens through its host, followed by the account's name, once the view the
-/// stack's instance shows (`Reach::core`) lists the account it added: what a test reads of it.
+/// stack's instance shows (`Stack::core`) lists the account it added: what a test reads of it.
 pub const CORE_SHOWS: &str = "core-shows:";
 
 /// The page the root opens through its host once a notice of the stack's instance reaches it
-/// (`Reach::notices`), and the one once that notice, dismissed, goes.
+/// (`Stack::notices`), and the one once that notice, dismissed, goes.
 pub const NOTICE_SHOWN: &str = "notice-shown";
 pub const NOTICE_GONE: &str = "notice-gone";
 

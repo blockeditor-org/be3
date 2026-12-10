@@ -174,7 +174,7 @@ impl Link {
             let (block, content_type) =
                 (seeded.block.into_bytes(), seeded.content_type.into_bytes());
             self.under(|| {
-                blocks::write_content(block, content_type, seeded.bytes, seeded.replace).detach()
+                blocks::write_content(block, content_type, seeded.content, seeded.replace).detach()
             });
         }
         for open in host.take_opens() {
@@ -370,6 +370,13 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 owner_only,
             )
             .detach(),
+            GraphCommand::CreateOfFile {
+                id,
+                parent,
+                name,
+                stored,
+            } => blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
+                .detach(),
             GraphCommand::SetParent { id, parent } => {
                 blocks::act(id.into_bytes(), BlockCommand::SetParent(parent.encode())).detach();
             }

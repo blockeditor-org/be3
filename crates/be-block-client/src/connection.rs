@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     pin::Pin,
     sync::{Arc, Mutex, PoisonError},
     task::{Context, Poll},
@@ -48,6 +48,47 @@ pub use be_block_protocol::{PING_INTERVAL, PONG_WAIT};
 pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
 
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, ClientError>> + Send>>;
+
+thread_local! {
+    /// Set while an `out_of_step` future is polled.
+    static OUT_OF_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `future`, the requests it starts on a `Connection` counted as out of step with the server
+/// rather than awaited (`Connection::awaited_requests`): work that keeps a device in step
+/// (sending the outbox, reading again what it shows already) and that a driver waits for with
+/// `synced`, not `settle`. A request is counted by the poll that starts it, so what `future`
+/// spawns is counted as its own task says. Wrap a read where it is defined, by what it is.
+pub fn out_of_step<F: Future>(future: F) -> OutOfStep<F> {
+    OutOfStep(Box::pin(future))
+}
+
+pub struct OutOfStep<F>(Pin<Box<F>>);
+
+impl<F: Future> Future for OutOfStep<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+        let _entered = OutOfStepScope::enter();
+        self.0.as_mut().poll(context)
+    }
+}
+
+/// Counts the requests started on this thread as out of step while `OutOfStep` polls, until it
+/// is dropped, which restores what was counted before, a panic unwinding through it too.
+struct OutOfStepScope(bool);
+
+impl OutOfStepScope {
+    fn enter() -> Self {
+        Self(OUT_OF_STEP.replace(true))
+    }
+}
+
+impl Drop for OutOfStepScope {
+    fn drop(&mut self) {
+        OUT_OF_STEP.set(self.0);
+    }
+}
 
 pub async fn ask<T>(
     pending: impl Future<Output = Result<Result<T, be_block_protocol::Error>, be_wasm_ops::OpError>>,
@@ -243,6 +284,8 @@ impl Credentials {
 
 pub struct Connection {
     peer: Peer,
+    /// The requests started on it that count as awaited (`awaited`), by op, with their method.
+    awaited: Mutex<BTreeMap<OpId, MethodId>>,
     shut: mpsc::UnboundedSender<()>,
     pumps: mpsc::UnboundedSender<Pump>,
     events: broadcast::Sender<Event>,
@@ -264,11 +307,19 @@ pub struct Connection {
 
 impl Caller for Connection {
     fn start(&self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId {
-        self.peer.start(parent, method, args)
+        let op = self.peer.start(parent, method, args);
+        if !OUT_OF_STEP.get() {
+            self.awaited().insert(op, method);
+        }
+        op
     }
 
     fn poll_op(&self, op: OpId, context: &mut Context<'_>) -> Poll<Arrival> {
-        self.peer.poll_op(op, context)
+        let arrival = self.peer.poll_op(op, context);
+        if let Poll::Ready(Arrival::Done(_)) = &arrival {
+            self.awaited().remove(&op);
+        }
+        arrival
     }
 
     fn credit(&self, op: OpId, items: u32, bytes: u64) {
@@ -276,10 +327,12 @@ impl Caller for Connection {
     }
 
     fn cancel(&self, op: OpId) {
+        self.awaited().remove(&op);
         self.peer.cancel(op);
     }
 
     fn forget(&self, op: OpId) {
+        self.awaited().remove(&op);
         self.peer.forget(op);
     }
 
@@ -297,11 +350,32 @@ impl Connection {
         clock: &Clock,
         credentials: &Credentials,
     ) -> Result<(Arc<Self>, Authenticated), ClientError> {
+        Self::open(connect(url), clock, credentials).await
+    }
+
+    /// Opens a connection as `connect` does, over a WebSocket to `url` on a stream `dial` makes
+    /// rather than one to its host: to a server in process, over streams in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn connect_dialed(
+        url: &str,
+        clock: &Clock,
+        credentials: &Credentials,
+        dial: &crate::Dial,
+    ) -> Result<(Arc<Self>, Authenticated), ClientError> {
+        let socket = crate::transport::native::socket(url, &[], Some(dial));
+        Self::open(socket, clock, credentials).await
+    }
+
+    async fn open(
+        opened: impl std::future::Future<Output = Result<(Writer, Reader), String>>,
+        clock: &Clock,
+        credentials: &Credentials,
+    ) -> Result<(Arc<Self>, Authenticated), ClientError> {
         let greeting = Greeting {
             token: credentials.token(),
         };
         let opening = std::pin::pin!(async {
-            let (mut writer, mut reader) = connect(url).await.map_err(ClientError::Disconnected)?;
+            let (mut writer, mut reader) = opened.await.map_err(ClientError::Disconnected)?;
             let signed_in = greet(&mut writer, &mut reader, &greeting).await?;
             Ok::<_, ClientError>((writer, reader, signed_in))
         });
@@ -322,6 +396,7 @@ impl Connection {
         let (due, watched) = watch::channel(opened + PING_INTERVAL);
         let connection = Arc::new(Self {
             peer: peer.clone(),
+            awaited: Mutex::default(),
             shut,
             pumps,
             events,
@@ -363,6 +438,7 @@ impl Connection {
         let (_, due) = watch::channel(Duration::MAX);
         Arc::new(Self {
             peer,
+            awaited: Mutex::default(),
             shut,
             pumps,
             events,
@@ -379,6 +455,35 @@ impl Connection {
     /// The clock this connection keeps time by: monotonic, or a test's manual one.
     pub fn clock(&self) -> &Clock {
         &self.clock
+    }
+
+    fn awaited(&self) -> std::sync::MutexGuard<'_, BTreeMap<OpId, MethodId>> {
+        self.awaited.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The requests this connection sent the server that hold up settle, by their method's
+    /// name: each it has not had (and handed on) the answer to, started outside `out_of_step`,
+    /// until the connection closes, as it does once it is declared lost (`ANSWER_WAIT` and
+    /// `PONG_WAIT` after a request went unanswered), so a link that silently stopped answering
+    /// holds up settle no longer than that.
+    pub fn awaited_requests(&self) -> Vec<&'static str> {
+        if self.is_closed() {
+            return Vec::new();
+        }
+        self.awaited()
+            .values()
+            .map(|method| {
+                be_block_protocol::embed::METHODS
+                    .iter()
+                    .find(|known| known.id == *method)
+                    .map_or("an unnamed request", |known| {
+                        known
+                            .name
+                            .split_once('#')
+                            .map_or(known.name, |(_, local)| local)
+                    })
+            })
+            .collect()
     }
 
     fn registry(&self) -> std::sync::MutexGuard<'_, Registry> {
@@ -866,11 +971,17 @@ async fn carry(
     let mut wrote = opened;
     let mut owed = false;
     let mut pinged: Option<Duration> = None;
-    // When something other than a ping was written with nothing heard since.
+    // When an op other than a ping was started with nothing heard since.
     let mut asked: Option<Duration> = None;
     let mut sending_message = false;
     let mut reading_first = false;
     let mut shut = Some(shut);
+    // The sleep to the next deadline, kept across passes and made again only when the deadline
+    // comes sooner: one that moved later (a frame heard puts the next ping off) is waited for
+    // as it is, the loop finding nothing due yet when it fires. In a guest each sleep is a call
+    // of its host's, which a sleep made afresh on every frame heard would ask, cancel and ask
+    // again, stepping the guest for each.
+    let mut timer: Option<(Duration, Pin<Box<_>>)> = None;
     loop {
         let now = clock.now();
         let early = asked.is_some_and(|at| now >= at + ANSWER_WAIT);
@@ -886,7 +997,11 @@ async fn carry(
             && let Some((out, is_ping)) = queued.pop_front()
             && let Some(idle) = writer.take()
         {
-            sending_message = matches!(out, Out::Message(_)) && !is_ping;
+            // Only an op started asks for an answer: credit, a yield, an answer or a cancel
+            // written asks for none, so nothing heard after one is no reason to ping early.
+            sending_message = !is_ping
+                && matches!(&out, Out::Message(frame)
+                    if matches!(be_wasm_ops::FrameHead::of(frame), Ok(be_wasm_ops::FrameHead::Start { .. })));
             sending = Some((write(idle, out, is_ping), now));
         }
         let stuck = sending
@@ -903,9 +1018,12 @@ async fn carry(
             },
         };
         due.send_if_modified(|due| std::mem::replace(due, next) != next);
+        if timer.as_ref().is_none_or(|(at, _)| next < *at) {
+            timer = Some((next, Box::pin(clock.sleep_until(next))));
+        }
         let woke = {
             let mut frame = std::pin::pin!(reader.next());
-            let mut timer = std::pin::pin!(clock.sleep_until(next));
+            let (_, sleeping) = timer.as_mut().expect("the timer was armed above");
             let accepting = sending.is_none();
             std::future::poll_fn(|context| {
                 if let Some(shutting) = &mut shut
@@ -931,7 +1049,7 @@ async fn carry(
                         return Poll::Ready(Woke::Outbound(outbound));
                     }
                 }
-                timer.as_mut().poll(context).map(|()| Woke::Timer)
+                sleeping.as_mut().poll(context).map(|()| Woke::Timer)
             })
             .await
         };
@@ -952,6 +1070,7 @@ async fn carry(
                 }
             }
             Woke::Timer => {
+                timer = None;
                 let now = clock.now();
                 if pinged.is_some_and(|sent| now >= sent + PONG_WAIT)
                     || stuck.is_some_and(|stuck| now >= stuck)

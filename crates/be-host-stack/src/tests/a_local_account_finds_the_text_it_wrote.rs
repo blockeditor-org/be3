@@ -34,7 +34,7 @@ fn a_local_account_finds_the_text_it_wrote() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Notes"),
-        Some(TextBlock::of("Quinces ripen late in the autumn").encode()),
+        Some(TextBlock::of("Quinces ripen late in the autumn").written()),
         false,
     );
     assert!(made(change_child(

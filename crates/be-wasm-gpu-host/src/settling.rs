@@ -362,6 +362,20 @@ impl Settling {
         Ok(())
     }
 
+    /// Polls the device without waiting while a map or finished work is pending, which runs the
+    /// callbacks that settled it (each waking the app): where no thread polls in the background
+    /// (the web), its host calls it between the app's steps (`Gpu::poll_pending`). Answers
+    /// whether any is still pending.
+    pub(crate) fn poll_pending(&self, device: &wgpu::Device) -> bool {
+        if self.shared.held().pending == 0 {
+            return false;
+        }
+        let _ = device.poll(wgpu::PollType::Poll);
+        self.shared.held().pending > 0
+    }
+
+    /// The web's browser runs WebGPU's callbacks itself; under WebGL they run as the host polls
+    /// (`poll_pending`).
     #[cfg(target_arch = "wasm32")]
     fn poll_in_background(&mut self, _device: &wgpu::Device) {}
 
@@ -452,6 +466,12 @@ fn start(
                 }
                 Some(State::Unmapping { map, .. }) if *map == ticket => {
                     held.pending -= 1;
+                    // Unmapped on the device before the buffer's state lets go, under its lock: a
+                    // map the app asks for once it has, which starts at once, must find the
+                    // buffer unmapped, or it fails as mapping a mapped buffer.
+                    if result.is_ok() {
+                        device_buffer.unmap();
+                    }
                     let then = match held.states.remove(&handle) {
                         Some(State::Unmapping { then, .. }) => then,
                         _ => None,
@@ -465,9 +485,6 @@ fn start(
             }
         };
         if let Some(then) = next {
-            if result.is_ok() {
-                device_buffer.unmap();
-            }
             if let Some(asked) = then {
                 start(
                     &answered,

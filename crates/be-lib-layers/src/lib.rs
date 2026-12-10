@@ -11,6 +11,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
 use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::WindowId;
+use be_lib_ui_types::input::Modifiers;
 use serde::{Deserialize, Serialize};
 
 /// A layer's identity, stable across frames while it shows the same thing, so damage can tell
@@ -32,8 +33,8 @@ impl LayerId {
 /// What a layer shows, by handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Surface {
-    /// One of the root's own surfaces: the host's own UI's, or the root guest's under it. It
-    /// may have several, such as one below its children and one above.
+    /// One of the root guest's own surfaces. It may have several, such as one below its children
+    /// and one above.
     Root(u32),
     /// A screen of an instance, `surface` being the app's surface. `instance` is be-host's
     /// runtime's slot, or for an instance a root guest spawned, its `instance` resource's op
@@ -189,11 +190,52 @@ impl Area {
     }
 }
 
+/// Where a layer that `LayerInput::hit` says is hit is not: the place of a child that takes the
+/// presses there, shown through it, in its pixels. A convex quad (a child's place, turned as
+/// it is drawn) within `clip`, but where `occluders`, the layer's own over the child, are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hole {
+    /// Its corners in order around it, either way.
+    pub corners: [Pos2; 4],
+    pub clip: Rect,
+    pub occluders: Vec<Rect>,
+}
+
+impl Hole {
+    /// An upright hole, as big as `rect`.
+    pub fn upright(rect: Rect) -> Self {
+        Self {
+            corners: Affine::IDENTITY.corners(rect),
+            clip: rect,
+            occluders: Vec::new(),
+        }
+    }
+
+    pub fn contains(&self, point: Pos2) -> bool {
+        if !self.clip.contains(point) || self.occluders.iter().any(|rect| rect.contains(point)) {
+            return false;
+        }
+        // Inside a convex quad, the point is on the same side of each of its edges.
+        let sides = (0..4).map(|index| {
+            let (from, to) = (self.corners[index], self.corners[(index + 1) % 4]);
+            (to - from).x * (point - from).y - (to - from).y * (point - from).x
+        });
+        let (mut left, mut right) = (false, false);
+        for side in sides {
+            left |= side < 0.0;
+            right |= side > 0.0;
+        }
+        !(left && right)
+    }
+}
+
 /// How a layer takes input (plans/host_as_platform_adapter.md, Input).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayerInput {
     /// Where a pointer lands on it.
     pub hit: Area,
+    /// Where it is not hit though `hit` says so.
+    pub holes: Vec<Hole>,
     /// Where its placer's camera takes wheel, pinch and pan-drag first.
     pub gestures: Area,
     /// Whether it captures presses, as a scrim or a popup does: a press anywhere outside it goes
@@ -203,16 +245,22 @@ pub struct LayerInput {
     pub focuses: bool,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
+    /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
+    /// layer it places (the desktop's Super+drag over a window's content): the app's
+    /// `frame-report.claims`.
+    pub claims: Vec<(Modifiers, Rect)>,
 }
 
 impl Default for LayerInput {
     fn default() -> Self {
         Self {
             hit: Area::Whole,
+            holes: Vec::new(),
             gestures: Area::Nowhere,
             captures: false,
             focuses: true,
             placer: None,
+            claims: Vec::new(),
         }
     }
 }
@@ -258,9 +306,11 @@ impl Layer {
     /// Whether a pointer at `at` lands on this layer.
     pub fn takes(&self, at: Pos2) -> bool {
         self.shown
-            && self
-                .local(at)
-                .is_some_and(|local| self.clip.contains(local) && self.input.hit.contains(local))
+            && self.local(at).is_some_and(|local| {
+                self.clip.contains(local)
+                    && self.input.hit.contains(local)
+                    && !self.input.holes.iter().any(|hole| hole.contains(local))
+            })
     }
 
     /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the
@@ -295,6 +345,43 @@ pub struct WindowLayers {
 }
 
 impl WindowLayers {
+    /// The layer a pointer at `at`, in the window's points, lands on: the topmost shown layer
+    /// that takes `at`, or the placer of a layer over it that captures presses
+    /// (`HitTest::hit`).
+    pub fn topmost(&self, at: Pos2) -> Option<LayerId> {
+        for layer in self.layers.iter().rev().filter(|layer| layer.shown) {
+            if layer.takes(at) {
+                return Some(layer.id);
+            }
+            if layer.input.captures {
+                return layer.input.placer;
+            }
+        }
+        None
+    }
+
+    /// `id`'s layer, then each layer that placed it, innermost first. A placer met twice ends
+    /// the walk.
+    pub fn placers(&self, id: LayerId) -> impl Iterator<Item = &Layer> {
+        let mut next = self.layer(id);
+        let mut walked = 0;
+        std::iter::from_fn(move || {
+            let layer = next?;
+            // Met before: the chain from `id` holds it within the steps walked.
+            let mut seen = self.layer(id);
+            for _ in 0..walked {
+                if seen.is_some_and(|seen| seen.id == layer.id) {
+                    next = None;
+                    return None;
+                }
+                seen = seen.and_then(|seen| self.layer(seen.input.placer?));
+            }
+            walked += 1;
+            next = layer.input.placer.and_then(|placer| self.layer(placer));
+            Some(layer)
+        })
+    }
+
     pub fn layer(&self, id: LayerId) -> Option<&Layer> {
         self.layers.iter().find(|layer| layer.id == id)
     }
@@ -376,18 +463,7 @@ impl HitTest for WindowLayers {
     type Target = LayerId;
 
     fn hit(&self, at: Pos2) -> Option<LayerId> {
-        for layer in self.layers.iter().rev() {
-            if !layer.shown {
-                continue;
-            }
-            if layer.takes(at) {
-                return Some(layer.id);
-            }
-            if layer.input.captures {
-                return layer.input.placer;
-            }
-        }
-        None
+        self.topmost(at)
     }
 
     fn local(&self, target: LayerId, at: Pos2) -> Option<Pos2> {
@@ -403,6 +479,18 @@ impl HitTest for WindowLayers {
             layer
                 .local(at)
                 .is_some_and(|local| layer.input.gestures.contains(local))
+        })
+    }
+
+    fn claims(&self, target: LayerId, at: Pos2, held: Modifiers) -> bool {
+        self.layer(target).is_some_and(|layer| {
+            layer.local(at).is_some_and(|local| {
+                layer
+                    .input
+                    .claims
+                    .iter()
+                    .any(|(modifiers, rect)| held.holds(*modifiers) && rect.contains(local))
+            })
         })
     }
 

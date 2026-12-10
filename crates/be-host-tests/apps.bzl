@@ -3,8 +3,8 @@ load("@root//buck/program:defs.bzl", "program")
 
 # The apps every test's host stages whatever else it names: the apps the host
 # needs to start, open the dev workspace and show the Files, and be-root, which
-# be-host runs by default.
-BASE = ["file-tree", "workspace", "//crates/be-root"]
+# be-host runs by default, with the block stack's instance it spawns.
+BASE = ["file-tree", "workspace", "//crates/be-root", "//crates/be-host-stack-instance"]
 
 # What a test's host runs from (be-lib-build-id's BE_BUNDLE): the apps it stages,
 # which are all that is in the directory, and the libraries in a directory every
@@ -46,9 +46,13 @@ GROUP = 8
 # cargo_test: the tests that stage the same apps, GROUP at most to a group, in
 # the order of their names, run against one be-host (BE3_DRIVE_SHARED,
 # crates/be-tool-drive/src/shared.rs) as :test-shared-<apps>-<n>.
-def host_test_apps(apps):
+#
+# The tests named in `thorough` are grouped apart, as :test-thorough-<apps>-<n>,
+# each group a thorough test of its own (THOROUGH in buck/dev/test.bzl), which
+# ./scripts/verify leaves out.
+def host_test_apps(apps, thorough = []):
     every = [package.removeprefix("crates/be-app-") for package in app_packages()]
-    hosts = {"host-with-all": every + ["//crates/be-root"]}
+    hosts = {"host-with-all": every + ["//crates/be-root", "//crates/be-host-stack-instance"]}
     apart_env = {}
     hosted = {}
     tests = [path.removeprefix("src/tests/").removesuffix(".rs") for path in glob(["src/tests/*.rs"])]
@@ -70,15 +74,23 @@ def host_test_apps(apps):
     for name, staged in hosts.items():
         _host_with(name, staged, "include" if name == "host-with-all" else "exclude")
     _host_with("host-libraries", every, "only")
+    for test in thorough:
+        if test not in tests:
+            fail("thorough names {}, which is no test under crates/be-host-tests/src/tests".format(test))
     by_host = {}
     for test in sorted(tests):
-        by_host.setdefault(hosted.get(test, "host-with-all"), []).append(test)
+        kind = "thorough" if test in thorough else "shared"
+        by_host.setdefault((kind, hosted.get(test, "host-with-all")), []).append(test)
     groups = {}
-    for host, grouped in by_host.items():
+    for (kind, host), grouped in by_host.items():
         env = apart_env.get(grouped[0], {}) | {"BE3_DRIVE_SHARED": "1"}
         count = (len(grouped) + GROUP - 1) // GROUP
         for index in range(count):
             # Spread evenly, so the last group is not left with one or two.
             parts = grouped[index * len(grouped) // count : (index + 1) * len(grouped) // count]
-            groups["shared-{}-{}".format(host.removeprefix("host-with-"), index + 1)] = {"env": env, "parts": parts}
+            groups["{}-{}-{}".format(kind, host.removeprefix("host-with-"), index + 1)] = {
+                "env": env,
+                "parts": parts,
+                "thorough": kind == "thorough",
+            }
     return apart_env, groups

@@ -1,7 +1,7 @@
-//! Apps' audio output (guides/apps/editor.md, "Holding the pointer and sound"): be-host hands
-//! `open` to `be_host_runtime::install`, which opens a player with it for each editor
-//! instance that plays. `be`, which runs host components headless, does not link this crate,
-//! so it needs no audio library (ALSA on Linux) to start.
+//! Apps' sound (guides/apps/editor.md, "Holding the pointer and sound"), the one place it is
+//! played: be-host's players for the apps its root embeds (`be3:root`'s `host.play-audio`,
+//! `open`), and the player of an app `be` runs headless, which has no output and says so
+//! (`silent`).
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,9 +9,67 @@ use std::{sync::Arc, time::Duration};
 
 use be_sdk_api::{AudioSource, AudioStatus};
 
-/// A player for one editor instance, which calls `changed` whenever its status changes.
-pub fn open(changed: Box<dyn Fn() + Send + Sync>) -> Box<dyn be_host_runtime::AudioPlayer> {
+/// One editor instance's player, opened on its first `PlayAudio`.
+pub trait AudioPlayer {
+    /// Holds `source`, stopping what played before.
+    fn load(&mut self, source: AudioSource);
+    /// Plays the source from the start, or pauses or resumes it.
+    fn toggle(&mut self);
+    /// Stops and forgets the source.
+    fn reset(&mut self);
+    fn status(&self) -> AudioStatus;
+}
+
+/// A player for one editor instance on the device's output, which calls `changed` whenever its
+/// status changes, from any thread.
+pub fn open(changed: Box<dyn Fn() + Send + Sync>) -> Box<dyn AudioPlayer> {
     Box::new(Player::new(Changed(Arc::from(changed))))
+}
+
+/// A player with no output, which says so when asked to play: an app's that `be` runs headless,
+/// which plays nothing. It calls `changed` whenever its status changes.
+pub fn silent(changed: Box<dyn Fn() + Send + Sync>) -> Box<dyn AudioPlayer> {
+    Box::new(Silent {
+        changed,
+        loaded: false,
+        refused: false,
+    })
+}
+
+struct Silent {
+    changed: Box<dyn Fn() + Send + Sync>,
+    loaded: bool,
+    refused: bool,
+}
+
+impl AudioPlayer for Silent {
+    fn load(&mut self, _: AudioSource) {
+        self.loaded = true;
+        self.refused = false;
+        (self.changed)();
+    }
+
+    fn toggle(&mut self) {
+        self.refused = self.loaded;
+        (self.changed)();
+    }
+
+    fn reset(&mut self) {
+        self.loaded = false;
+        self.refused = false;
+        (self.changed)();
+    }
+
+    fn status(&self) -> AudioStatus {
+        AudioStatus {
+            playing: false,
+            position_micros: 0,
+            duration_micros: None,
+            error: self
+                .refused
+                .then(|| "This host has no audio output".to_owned()),
+        }
+    }
 }
 
 struct Source {
@@ -37,7 +95,7 @@ impl Changed {
     }
 }
 
-impl be_host_runtime::AudioPlayer for Player {
+impl AudioPlayer for Player {
     fn load(&mut self, source: AudioSource) {
         self.reset();
         self.source = Some(source.into());
@@ -328,3 +386,6 @@ fn create_element(source: &Source, changed: &Changed) -> Result<Element, String>
         listeners,
     })
 }
+
+#[cfg(test)]
+mod tests;

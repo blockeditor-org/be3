@@ -115,6 +115,12 @@ pub(crate) fn apply_wanted() {
     }
 }
 
+/// The focused node, if it is within `root`: a page is one window, which keeps no focus of
+/// another's.
+pub fn kept_focus_within(root: NodeId) -> Option<NodeId> {
+    focused_node().filter(|_| focus_is_within(root))
+}
+
 pub fn focus_is_within(node: NodeId) -> bool {
     #[cfg(target_arch = "wasm32")]
     {

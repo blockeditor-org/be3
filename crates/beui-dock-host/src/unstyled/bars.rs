@@ -124,12 +124,32 @@ impl State {
         provide_kept_shown(self.shown);
         let panel = {
             let state = dock.state;
-            let placement = create_memo(move || state.with(|state| state.bar_placement(bar)));
-            let place = Callback::new(move |placement: Option<DockBarPlacement>| match placement {
-                Some(placement) => dock.place_bar(bar, placement),
-                None => dock.pop_out_bar(bar),
+            // A bar it lends a host goes there while the host holds it: its choices go through
+            // the host layout, which forwards them then, and its placement is the host's.
+            let lent = dock
+                .bars_lent
+                .filter(|_| !state.with_untracked(|state| state.is_dock_bar(bar)));
+            let placement = create_memo(move || {
+                let hosted = lent.and_then(|lent| {
+                    lent.hosted.with(|hosted| {
+                        hosted
+                            .as_ref()
+                            .map(|hosted| hosted.state.bar_placement(bar))
+                    })
+                });
+                hosted.unwrap_or_else(|| state.with(|state| state.bar_placement(bar)))
             });
-            let hide = Callback::new(move |()| dock.hide_bar(bar, true));
+            let place = Callback::new(move |placement: Option<DockBarPlacement>| match lent {
+                Some(lent) => lent.request.call(DockRequest::PlaceBar(bar, placement)),
+                None => match placement {
+                    Some(placement) => dock.place_bar(bar, placement),
+                    None => dock.pop_out_bar(bar),
+                },
+            });
+            let hide = Callback::new(move |()| match lent {
+                Some(lent) => lent.request.call(DockRequest::HideBar(bar, true)),
+                None => dock.hide_bar(bar, true),
+            });
             let auto_hide = BarAutoHide {
                 offered: create_memo(move || dock.offers_auto_hide(bar)),
                 on: create_memo(move || {
@@ -138,11 +158,13 @@ impl State {
                 }),
                 set: Callback::new(move |hidden: bool| dock.auto_hide_band(bar, hidden)),
             };
-            provide_context(DockBarControl::local(
-                bar,
-                Rc::new(dock),
-                bar_menu(placement, place, hide, Some(auto_hide)),
-            ));
+            let menu = bar_menu(placement, place, hide, Some(auto_hide));
+            provide_context(match lent {
+                Some(lent) => {
+                    DockBarControl::joined(bar, Rc::new(dock), menu, lent.hosted, lent.request)
+                }
+                None => DockBarControl::local(bar, Rc::new(dock), menu),
+            });
             // A menu or panel open from the bar keeps its hidden band out from under it.
             let within = OverlaysWithin::new();
             provide_context(within);

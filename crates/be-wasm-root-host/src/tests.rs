@@ -8,15 +8,18 @@ use be_wasm_root_testing::{
 };
 
 use super::*;
+use be_wasm_root_api::ImeShown;
 
 mod a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it;
 mod a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_ask;
 mod a_frame_past_its_deadline_draws_without_the_child_it_waits_for;
 mod a_frame_waits_for_its_child_and_shows_it;
-mod a_paste_an_editor_asks_for_is_read_for_it_and_lands_only_while_it_has_the_keyboard;
+mod a_paced_app_awaits_its_pipeline_and_map_on_lavapipe_alike_one_at_a_time_in_parallel_and_over_seeds;
+mod a_paste_an_editor_asks_for_is_read_for_it_only_while_it_has_the_keyboard;
 mod a_root_built_on_the_library_shows_the_editor_it_embeds;
 mod a_root_draws_its_own_surface_on_the_hosts_device;
 mod a_root_names_what_its_child_presented_only_by_handle;
+mod a_root_paced_after_it_loaded_draws_alike_on_lavapipe_one_at_a_time_in_parallel_and_over_seeds;
 mod a_root_paints_its_own_surface_with_beui_in_the_hosts_fonts;
 mod a_root_shows_its_hosts_lock_screen_and_hands_over_only_what_was_typed;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
@@ -24,13 +27,17 @@ mod a_root_shows_its_hosts_statistics_in_a_panel_watching_them_while_it_is_open;
 mod a_root_spawns_the_block_stack_with_its_grants_and_starts_it;
 mod a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience;
 mod a_root_wants_frames_until_its_app_presents_and_wakes_its_host_for_them;
+mod a_roots_dialog_shares_through_its_hosts_share_sheet;
+mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
 mod a_roots_document_draws_again_when_the_frame_it_asked_for_comes;
+mod a_roots_watch_of_program_windows_hears_each_change_once;
 mod a_surface_a_child_let_go_of_shows_only_while_the_list_names_it;
-mod an_app_its_host_stops_stops_toward_the_root_which_draws_on;
+mod an_op_the_host_withholds_names_the_root_busy_until_it_is_answered;
 mod escape_closes_a_dialog_that_has_the_focus;
 mod input_reaches_the_child_under_it_by_the_layers_drawn_last;
 mod input_reaches_the_root_with_the_time_it_was_sampled;
 mod the_apps_lifecycle_is_queued_once_a_change_and_bounded;
+mod the_root_and_its_child_run_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
 mod typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_the_hosts;
 
 const ROOT: &[u8] = include_bytes!(env!("ROOT_GUEST_WASM"));
@@ -71,11 +78,11 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
             }),
         ));
     }
-    if app_id == be_sdk_root_testing::STACK_APP && module == be_sdk_root_testing::STACK_ENTRY {
+    if app_id == be_sdk_root::stack::STAGED_APP && module == be_sdk_root::stack::STAGED_ENTRY {
         return Ok(Staged::new(
             module.to_owned(),
             Arc::new(|name| match name {
-                be_sdk_root_testing::STACK_ENTRY => Ok(Stored::Bytes(STACK_APP.to_vec())),
+                be_sdk_root::stack::STAGED_ENTRY => Ok(Stored::Bytes(STACK_APP.to_vec())),
                 _ => Err(format!("{name} is not staged")),
             }),
         ));
@@ -98,8 +105,28 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     ))
 }
 
-/// The test root, started on this thread, its children drawing on a device of the host's.
+/// The rounds the tests' roots run in (be-sim), their steps all at once: each test's root and its
+/// instances run under `sim` but those that test the native frame clock `sim` replaces.
+fn rounds() -> Arc<be_sim::Rounds> {
+    Arc::new(be_sim::Rounds::scheduled(
+        be_sim::Run::Parallel,
+        be_sim::Schedule::Canonical,
+    ))
+}
+
+/// The test root under `sim` (`rounds`).
 fn root() -> Root {
+    root_unpaced().paced(rounds())
+}
+
+/// The embedding root under `sim` (`rounds`).
+fn embedding() -> Root {
+    embedding_unpaced().paced(rounds())
+}
+
+/// The test root, started on this thread, its children drawing on a device of the host's, on
+/// threads of their own.
+fn root_unpaced() -> Root {
     assert_eq!(
         be_wasm_root_testing::CHILD,
         be_wasm_guest_echo::APP_ID,
@@ -118,13 +145,19 @@ fn start(module: &[u8]) -> Root {
                 .load_bytes(module)
         })
         .expect("the root loads");
-    Root::start(app, Box::new(staged), Some((device, queue))).expect("the root starts")
+    Root::start(
+        app,
+        Box::new(staged),
+        Some(be_wasm_host::Display::ready(device, queue)),
+        be_wasm_host::Clock::default(),
+    )
+    .expect("the root starts")
 }
 
 /// The embedding root, linked against the base and beui libraries and loaded as be-host loads
 /// a root, as an app is, started on this thread with beui's text face and icons, it and its
-/// children drawing on a stand-in for the host's device.
-fn embedding() -> Root {
+/// children drawing on a stand-in for the host's device, on threads of their own.
+fn embedding_unpaced() -> Root {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
     let base = be_wasm_dylink::identity(BASE_LIBRARY);
     let beui = be_wasm_dylink::identity(BEUI_LIBRARY);
@@ -137,9 +170,14 @@ fn embedding() -> Root {
             })
         })
         .expect("the root loads, linked against its libraries");
-    Root::start(app, Box::new(staged), Some((device, queue)))
-        .expect("the root starts")
-        .with_fonts(fonts())
+    Root::start(
+        app,
+        Box::new(staged),
+        Some(be_wasm_host::Display::ready(device, queue)),
+        be_wasm_host::Clock::default(),
+    )
+    .expect("the root starts")
+    .with_fonts(fonts())
 }
 
 /// The fonts the tests' host gives its root: beui's text face and its icons, as be-host hands
@@ -171,10 +209,10 @@ fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Pai
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -221,14 +259,81 @@ fn window() -> be_wasm_root_api::WindowSize {
 /// Far enough off that a child that answers at all answers before it.
 const PATIENT: Duration = Duration::from_secs(60);
 
+/// The guest that awaits its gpu across its steps (be-wasm-guest-paced-gpu).
+const PACED_GPU: &[u8] = include_bytes!(env!("PACED_GPU_WASM"));
+
+/// A device on lavapipe, Mesa's software Vulkan, which draws what it is asked to.
+fn lavapipe() -> (wgpu::Device, wgpu::Queue) {
+    let instance = wgpu::Instance::default();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .expect("the test has lavapipe");
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+        .expect("lavapipe gives a device")
+}
+
+/// The pixels of `size` at the top left of `texture` on `device`, row by row, four bytes each.
+fn read_back(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    size: (u32, u32),
+) -> Vec<u8> {
+    let row = (size.0 * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("read back"),
+        size: u64::from(row * size.1),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(size.1),
+            },
+        },
+        wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+        result.expect("the read back maps");
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("the device finishes its work");
+    let mapped = buffer
+        .slice(..)
+        .get_mapped_range()
+        .expect("the read back is mapped");
+    mapped
+        .chunks(row as usize)
+        .flat_map(|line| &line[..(size.0 * 4) as usize])
+        .copied()
+        .collect()
+}
+
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Vec<LayerId> {
-    LayerList::decode(&done.layers)
-        .expect("the frame is a layer list")
-        .windows
-        .iter()
-        .flat_map(|window| window.layers.iter().map(|layer| layer.id))
-        .collect()
+    LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list")
+    .windows
+    .iter()
+    .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+    .collect()
 }
 
 /// Draws a frame of the embedding root for the frame clock's `time`.
@@ -241,10 +346,10 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -253,12 +358,16 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
 
 /// The layer `id` of a frame's one window, if it shows.
 fn layer_of(done: &FrameDone, id: LayerId) -> Option<be_lib_layers::Layer> {
-    LayerList::decode(&done.layers)
-        .expect("the frame is a layer list")
-        .windows
-        .into_iter()
-        .flat_map(|window| window.layers)
-        .find(|layer| layer.id == id && layer.shown)
+    LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list")
+    .windows
+    .into_iter()
+    .flat_map(|window| window.layers)
+    .find(|layer| layer.id == id && layer.shown)
 }
 
 /// The key `key` pressed and let go, with `modifiers` held around it.
@@ -335,6 +444,9 @@ fn open_dialog(root: &mut Root, time: &mut u64) -> FrameDone {
             be_lib_ui_types::Modifiers::NONE,
         ),
         "F2 opens the dialog, which takes the focus for its field",
-        |done| layer_of(done, be_sdk_root_testing::DIALOG_LAYER).is_some() && done.ime.is_some(),
+        |done| {
+            layer_of(done, be_sdk_root_testing::DIALOG_LAYER).is_some()
+                && matches!(done.ime, ImeShown::At(_))
+        },
     )
 }

@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
@@ -21,9 +22,10 @@ be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["OffscreenCanvas"] }
+web-sys = { workspace = true, features = ["ImageBitmap", "OffscreenCanvas"] }
 
 [dev-dependencies]
+be-sim = { path = "../be-sim" }
 postcard = { workspace = true, features = ["use-std"] }
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }

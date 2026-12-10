@@ -1,6 +1,6 @@
 # A smaller app protocol
 
-Depends on: plans/host_as_platform_adapter.md, steps 4 to 6 (the switch, natively and on the
+Depends on: plans/host_as_platform_adapter.md, steps 5 and 6 (the switch on the
 web), 8 (`Reach::Host` removed) and 16 (be-host's own UI deleted), so each change below is made in be-sdk-app-host and the root
 alone, not also in be-host's compositor.
 
@@ -33,7 +33,7 @@ change that replaces a decision there.
 ### 1. One handle per editor
 
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
-`AudioStatusWatch::new`, `WebView::new`, `ChildStatusesWatch::new`, `DockWatch::new`,
+`AudioStatusWatch::new`, `ChildStatusesWatch::new`, `DockWatch::new`,
 `ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
 call (`host_services`, `blocks`), and the exported `Editor` resource.
 
@@ -76,7 +76,7 @@ the host's side (`EditorContext`) can land apart.
 
 All 38 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
 value (preferences, the UTC offset, the account's role), changes merged since the last answer
-(fonts, child statuses, dock updates), or queued events (`Input`, `WebView::next_events`,
+(fonts, child statuses, dock updates), or queued events (`Input`,
 `ShowRequests`). And what the host pushes arrives two ways: some as app exports (`screens`,
 `configure`, `describe`, `run_action`, `node_action`, `Editor::hear`), some as watches the app
 pulls (input, preferences).
@@ -158,7 +158,7 @@ duplicates around them:
 
 - `ChildContent` mirrors `OpeningKind` (creation, artifact settings, picker, rename, export and
   host each appear in both): `ChildContent` becomes an `OpeningKind`, or one of what is not an
-  editor (a web view, a program window, a dock tab's body).
+  editor (a program window, a dock tab's body).
 - Export has five forms (`BlockCommand::Export`, `ShellDialog::Export`, `ChildContent::Export`,
   `OpeningKind::Export`, `host_services::export_block`), and share and close more than one each
   (`ShellDialog`, `DialogRequest`): each dialog is asked for one way, as a child.

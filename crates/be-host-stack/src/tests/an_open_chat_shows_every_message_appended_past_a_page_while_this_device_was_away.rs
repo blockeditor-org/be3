@@ -30,7 +30,7 @@ fn an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_a
         ChatContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Lunch"),
-        Some(ChatContent::default().encode()),
+        Some(ChatContent::default().written()),
         false,
     );
     assert!(made(change_child(

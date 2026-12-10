@@ -121,8 +121,6 @@ Notes on particular calls:
   `ensure_edit_kind`): that names no one. It is not airtight: such an app can
   still copy what it reads into a block it makes and open that one to everyone
   inside at View.
-- Web views can be placed (`SubregionContent::WebView`) but no host shows one
-  yet: every open fails, and the editor shows that in its place.
 - A revision preview is a temporary, read-only block: the host isolates it
   from live updates and rejects edits from it and its nested editors.
   `preview_revision` answers a `RevisionPreview` (the `revision-preview`
@@ -155,7 +153,7 @@ Notes on particular calls:
   showing a change until the host answers and going back if it refuses.
   `BeuiTest::take_announced` records what the editor's log entries announced.
 - `set_push_device(on)` turns pushes to this device on or off and `PushDeviceWatch` follows it
-  (none on a host that cannot receive them, which is every host but the web build); turning
+  (none on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (guides/running/web.md, push notifications).
 - The shell-only calls (share dialog, access lists, show and dialog requests,
@@ -179,7 +177,7 @@ copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 `editor.host().report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
 it as it shows its own failures: a toast (`be_host_base::notices::report`,
-drawn by `notice_toasts` in `crates/be-host/src/ui.rs`). It is the
+drawn by the root, be-root's `guest/notices.rs`). It is the
 `report-failure` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its
@@ -307,7 +305,7 @@ On the host, `be_host_base::watches::publish::<W>(&value)` sets a value,
 `watched::<W>()` says whether any watch is open (the host starts PulseAudio
 only then), `openings::<W>()` counts openings and `take_calls(be_sdk_api::requested::power)` takes what instances
 asked. `be-sdk-app-host/src/wire.rs` refuses an extension the manifest does
-not grant or the platform cannot back (be-host-runtime's `published::offered`,
+not grant or the platform cannot back (be-host-blocks' `published::offered`,
 which it passes as `Wire::offering`). Adding one is a resource or
 function of its interface, a `publish` or `take_calls` on the host, and `watch` or `act` in the
 editor; nothing else lists them. Tests use `BeuiTest::set_watched::<W>`,
@@ -348,23 +346,38 @@ contacts, role, link base, storage, mutes) are no grant's: whichever process
 serves the editor answers them, and reads what the editors it serves for a root
 watch and call of them (`forwarded::ServedWatching`). They are published only
 through `watches::publish_stack`, and `publish` refuses them. The device's push
-state (`PushDeviceWatch`) is the host's, which only it publishes.
+state (`PushDeviceWatch`) is the host's: the handler its platform installs
+(`push_device::install`) keeps it, and under a root the host tells it to the
+stack's instance as a lifecycle change (`Lifecycle::PushDevice`, through
+`host.lifecycle`), which publishes it to the editors it serves.
 
 ## Platform services through the root
 
 What an editor asks of its host that only the platform does goes through
 `ServingHost`: picking and saving a file, opening a link, copying and pasting,
-reporting a failure. be-host's runtimes do it themselves (be-host-runtime's
+reporting a failure, reading the app's staged data, turning the device's
+notifications on or off. be-host's runtimes do it themselves (be-host-runtime's
 `Outside`). The block stack's instance does none of it itself
 (be-host-blocks' `InstanceHost`): a failure it reports is among its notices,
 which its root shows, and a paste its root reads for the editor's view as it
 does any. The rest it asks its root, which serves it the platform's services on
 the instance's own channel (`be3:stack`'s `services`, be-sdk-root's
 `Stack::serve`), a call each, answered when done and to that call alone, each
-naming the root's instance its editor runs in: a link opened as an app's
+naming the root's instance its editor runs in and the app the stack opened the
+editor in, which the root checks that instance runs (`embedded::runs`), refusing
+the call otherwise: a link opened as an app's
 (`host.open-page`), what it copied put on the clipboard once its editor
-rendered every representation it offered (`host.copy`), and a file picked or
-saved (`host.pick-file`, `host.save-file`). The instance asks it for what an
+rendered every representation it offered (`host.copy`), a file picked or
+saved (`host.pick-file`, `host.save-file`; a file picked is stored in the
+editor's block as a dropped one is, and answered as be-sdk's `StoredFile`, of
+which an editor makes a block of the type that takes it with
+`Editor::create_child_of_file`, as an import the stack makes of one does,
+`be_host_stack::import_stored`), the device's notifications turned
+on or off (`set-push-device`; `host.set-push-device`, which the host does with
+its platform's handler), and the app's staged data read
+(`list-data`, `read-data`; `host.read-data`, which the host reads with
+be-host-stack's `discovery::read_data`, as its own editors' are: a guest fetches
+no app). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
 export saved, an import picked), each step (`StackEditors::ask_platform`, from
 `instance_services::Services`). The host works out the app a dialog is for from
@@ -457,7 +470,7 @@ app asks (`Instances::hosting`):
   closing an editor, artifacts, and a fork, checkout, branch, pull or push
   (which find or place blocks of their own) are not;
 - of the host services, only its app's own data (`list-data`, `read-data`);
-- no shell message but a failure report, no web view, no `open-url`, and no
+- no shell message but a failure report, no `open-url`, and no
   gpu. A fetch is the manifest's `network` as for any instance. It is how a
 hosted block's host runs (guides/blocks/hosted.md), in be-host or headless in
 `be` (guides/apps/runtime.md, "Headless").
@@ -522,8 +535,9 @@ An editor hears whether this device hosts its block as `editor-event.hosting`
 hosting while it is anything but `no` (`Editor::hosting`,
 `Editor::keep_hosting`). It sends the block command `keep-hosting`: be-host
 then counts the block as edited here once its editors close, so its component
-runs on, and lists it in the host menu with Stop (`UiCommand::StopHosting`), saying
-whether it hosts the block now or stands by while another device does (`KeptHost::now`).
+runs on, and the root lists it in its host menu with Stop (be-root's `guest/menu.rs`,
+`CoreCommand::StopHosting`), saying whether it hosts the block now or stands by while another
+device does (be-wasm-stack-api's `HostedBlock::now`).
 While kept, be-host holds the block's replica open itself
 (`be_host_stack::open`, let go with `close`), so a lease lost to a disconnect
 comes back and the component starts again; only Stop, or the account no

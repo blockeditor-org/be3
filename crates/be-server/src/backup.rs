@@ -241,7 +241,7 @@ pub struct BackupKey([u8; 32]);
 
 impl BackupKey {
     pub fn generate() -> Self {
-        Self(crate::new_secret_bytes())
+        Self(crate::outside::Outside::SYSTEM.secret_bytes())
     }
 
     pub fn to_hex(&self) -> String {

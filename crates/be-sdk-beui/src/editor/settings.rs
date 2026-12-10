@@ -51,7 +51,7 @@ impl Editor {
         if state.settings.borrow().organization.is_none() {
             let editor = *self;
             let listed = state
-                ._scope
+                .shared
                 .run(|| editor.blocks().watch(BlockQuery::Block(settings)));
             state.settings.borrow_mut().organization = Some(listed);
         }
@@ -133,7 +133,7 @@ impl Editor {
         }
         let editor = *self;
         let state = self.state();
-        let memo = state._scope.run(|| {
+        let memo = state.shared.run(|| {
             let blocks = editor.blocks();
             let walk = [
                 blocks.watch(BlockQuery::Block(block)),
@@ -201,7 +201,7 @@ impl Editor {
             cache
                 .held
                 .entry(block)
-                .or_insert_with(|| state._scope.run(|| blocks.watch(BlockQuery::Block(block))));
+                .or_insert_with(|| state.shared.run(|| blocks.watch(BlockQuery::Block(block))));
         }
         blocks.info(block).is_some_and(|info| {
             info.block_type == block_type && info.parent == Some(BlockParent::Block(parent))
@@ -256,7 +256,7 @@ impl Editor {
             Follows::Viewer => None,
         };
         let state = self.state();
-        let memo = state._scope.run(|| {
+        let memo = state.shared.run(|| {
             create_memo(move || {
                 let read = |block: Option<Uuid>| -> Option<R> {
                     let block = block?;
@@ -348,7 +348,7 @@ impl Editor {
         let blocks = self.blocks();
         let settings = blocks.create_with(
             Settings::CONTENT_TYPE,
-            Some(content.encode()),
+            Some(content.written()),
             BlockParent::Block(owner),
             be_block_content::BlockMetadata::default(),
         );
@@ -400,7 +400,7 @@ impl Editor {
         self.blocks().create_at(
             block,
             kind,
-            Some(content.encode()),
+            Some(content.written()),
             BlockParent::Block(settings),
             be_block_content::BlockMetadata::default(),
             R::VISIBILITY.owner_only(),
@@ -439,7 +439,7 @@ impl Editor {
         blocks.create_at(
             block,
             kind,
-            Some(content.encode()),
+            Some(content.written()),
             BlockParent::Block(owner),
             be_block_content::BlockMetadata::default(),
             false,

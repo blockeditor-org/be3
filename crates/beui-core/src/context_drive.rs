@@ -18,6 +18,11 @@ pub(crate) struct DriveState {
     /// A driver asked for frames at the display's pace, not as fast as they settle.
     pub(crate) unhurried: Cell<bool>,
     pub(crate) presents_late: Cell<bool>,
+    /// A driver holds the program's storage, as a slow disk would (`drive store hold`).
+    pub(crate) store_held: Cell<bool>,
+    /// A driver holds what the program reads of the clipboard, as a slow platform would
+    /// (`drive pastes hold`).
+    pub(crate) pastes_held: Cell<bool>,
     /// The program of its own whose messages a driver holds back.
     pub(crate) held: RefCell<Option<String>>,
 }
@@ -34,6 +39,8 @@ impl DriveState {
             automated: Cell::new(false),
             unhurried: Cell::new(false),
             presents_late: Cell::new(false),
+            store_held: Cell::new(false),
+            pastes_held: Cell::new(false),
             held: RefCell::new(None),
         }
     }

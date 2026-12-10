@@ -14,7 +14,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
     let heard: Rc<RefCell<Vec<String>>> = Rc::default();
     let hear = |what: &'static str| {
         let heard = Rc::clone(&heard);
-        Box::new(move |picked: FilePick| heard.borrow_mut().push(format!("{what} {picked:?}")))
+        Box::new(move |picked: StoredPick| heard.borrow_mut().push(format!("{what} {picked:?}")))
     };
     services.pick(one, FileFilter::default(), hear("first"));
     services.pick(one, FileFilter::default(), hear("again"));
@@ -38,6 +38,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
             Asked::SaveFile(file) => format!("{} saves {}", editor.0, file.name),
             Asked::OpenLink(url) => format!("{} opens {url}", editor.0),
             Asked::Copy(_) => format!("{} copies", editor.0),
+            Asked::SetPushDevice(on) => format!("{} sets notifications {on}", editor.0),
         })
         .collect();
     assert_eq!(
@@ -52,7 +53,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
         *heard.borrow(),
         [format!(
             "again {:?}",
-            FilePick::Err(ONE_AT_A_TIME.to_owned())
+            StoredPick::Err(ONE_AT_A_TIME.to_owned())
         )],
         "the second pick of an editor that waits on one is refused"
     );
@@ -62,7 +63,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
         .find(|(_, _, asked)| matches!(asked, Asked::PickFile(_)))
         .map(|(id, _, _)| *id)
         .expect("the pick is asked");
-    let answer: FilePick = Ok(None);
+    let answer: StoredPick = Ok(None);
     assert!(services.answer(pick, &be_sdk_api::ops::encode(&answer)));
     assert!(
         !services.answer(pick, &be_sdk_api::ops::encode(&answer)),

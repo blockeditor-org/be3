@@ -1,28 +1,22 @@
 use std::cell::Cell;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use be_block_fault_relay::Relay;
 use be_tool_drive::Driven;
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
 use beui_paint_snapshot::Snapshot;
 
+mod in_process;
 mod player;
 
 pub use be_host_server::testing::{Account, Server};
 pub use player::Player;
 
-/// A test's own server, on the test's clock: its devices' clocks start at the test's moment,
-/// so the server's does too, since it stamps when it took each edit, which a device reads
-/// against when the edit was made.
+/// A test's own server, in memory in the world its devices run in (`in_process`), on the
+/// test's clock: its devices' clocks start at the test's moment, so the server's does too, since
+/// it stamps when it took each edit, which a device reads against when the edit was made.
 pub fn server() -> Server {
-    Server::with(be_host_server::testing::Options {
-        starts_at: Some(
-            i64::try_from(beui_core::timer::TEST_WALL_CLOCK.as_millis()).unwrap_or(i64::MAX),
-        ),
-        ..be_host_server::testing::Options::default()
-    })
+    in_process::World::server()
 }
 
 /// How long `wait_still` moves the clock on between two looks, and how many it takes.
@@ -39,13 +33,10 @@ const FILE_TREE: &str = "#file-tree.filter";
 /// What a host running a root shows once it runs: the drawing of what the root shows
 /// (crates/be-host/src/root.rs).
 const ROOT_SHOWN: &str = "#root";
-/// be-host's own UI in place of the root, until it goes (plans/host_as_platform_adapter.md,
-/// step 16).
-const OWN_UI: &str = "--own-ui";
 
 /// be-host started headless with the dev workspace open, driven as `drive` drives it, for a test
 /// of what happens between editors (guides/testing_a_gui.md, 6). It runs be-root, as be-host
-/// does by default, unless [`Options::own_ui`] asks for be-host's own UI.
+/// does by default.
 ///
 /// The clock is stopped as the host starts, so time passes only with [`HostTest::pause`], which
 /// costs only the frames it runs; a closing menu or sheet stays until a pause as long as its
@@ -56,18 +47,15 @@ const OWN_UI: &str = "--own-ui";
 /// [`Server`] the test owns as a device of one of its accounts: a test of what happens between
 /// devices (sync, going offline, restarting) runs two of them.
 pub struct HostTest {
-    host: Option<Driven>,
+    host: Option<Host>,
     steps: Vec<String>,
     recorded: Option<Snapshot>,
     overflows: Vec<String>,
     crop: Option<String>,
     started: Instant,
     reported: Cell<bool>,
-    space: bool,
     /// Whether it runs the desktop (`--desktop`).
     desktop: bool,
-    /// Whether it runs be-host's own UI (`--own-ui`) in place of the root.
-    own_ui: bool,
     editors: Option<String>,
     device: Option<Device>,
     /// The programs it started in the desktop's compositor (`open_test_window`), stopped as it
@@ -83,59 +71,145 @@ pub struct HostTest {
 pub struct Options {
     /// The desktop (`--desktop`) rather than the Files pane.
     pub desktop: bool,
-    /// The VR simulator (`BEUI_LAYERS=space`): the painting is the 3D view, targets and points
-    /// are the main panel's. It draws through lavapipe, since the 3D view is a texture. Only
-    /// be-host's own UI has it, so it runs that ([`Options::own_ui`]).
-    pub space: bool,
-    /// be-host's own UI (`--own-ui`) in place of the root, for a test whose root counterpart
-    /// is still to come (plans/host_as_platform_adapter.md, steps 12 to 14).
-    pub own_ui: bool,
-    /// A GPU renderer (lavapipe), whose device the root and its apps draw on: for a test that
-    /// reads the window's pixels ([`HostTest::shot`]) or shows what only exists drawn, such as
-    /// block previews and thumbnails, which are textures. It costs a test about a tenth more
-    /// CPU.
+    /// A GPU renderer (lavapipe), whose device the root and its apps draw on, in a be-host
+    /// process of its own: for a test that reads the window's pixels ([`HostTest::shot`]) or
+    /// what a texture holds (a kept thumbnail, a program window's picture), or loses the device.
+    /// A preview's texture paints without it, in process, as the same shape. It costs a test
+    /// about a tenth more CPU.
     pub gpu: bool,
 }
 
-/// What a host joined to a test's [`Server`] keeps: its account and its own network to the
-/// server.
+/// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
+/// server is its host's (`in_process::InProcess::link`).
 struct Device {
     account: Account,
-    relay: Arc<Relay>,
+}
+
+/// The be-host a test drives: in a process of its own over drive's socket, or in process
+/// (`in_process`), which a test reaches the same way.
+enum Host {
+    Process(Driven),
+    InProcess(in_process::InProcess),
+}
+
+impl Host {
+    fn request(&self, words: &[&str]) -> Result<Reply, String> {
+        match self {
+            Self::Process(driven) => driven.request(words),
+            Self::InProcess(host) => host.request(words),
+        }
+    }
+
+    fn request_within(&self, words: &[&str], timeout: Duration) -> Result<Reply, String> {
+        match self {
+            Self::Process(driven) => driven.request_within(words, timeout),
+            Self::InProcess(host) => host.request_within(words, timeout),
+        }
+    }
+
+    fn set_timeout(&mut self, timeout: Duration) {
+        match self {
+            Self::Process(driven) => driven.set_timeout(timeout),
+            Self::InProcess(host) => host.set_timeout(timeout),
+        }
+    }
+
+    fn press_memory(&mut self, pressed: bool) -> Result<(), String> {
+        match self {
+            Self::Process(_) => {
+                Err("a host in a process of its own reads its system's memory".to_owned())
+            }
+            Self::InProcess(host) => host.press_memory(pressed),
+        }
+    }
+
+    fn restart(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
+            Self::InProcess(host) => host.restart(),
+        }
+    }
+
+    fn close(self) -> Result<(), String> {
+        match self {
+            Self::Process(driven) => driven.close(),
+            Self::InProcess(host) => host.close(),
+        }
+    }
+
+    fn exits(self) -> Result<String, String> {
+        match self {
+            Self::Process(driven) => driven.exits(),
+            Self::InProcess(host) => host.exits(),
+        }
+    }
+
+    fn data_dir(&self) -> std::path::PathBuf {
+        match self {
+            Self::Process(driven) => driven.data_dir(),
+            Self::InProcess(host) => host.data_dir().to_owned(),
+        }
+    }
+
+    /// Its own network to the test's server, for a device in process.
+    fn link(&self) -> Option<&be_host_server::testing::Link> {
+        match self {
+            Self::Process(_) => None,
+            Self::InProcess(host) => host.link(),
+        }
+    }
+
+    fn log_report(&self) -> String {
+        match self {
+            Self::Process(driven) => driven.log_report(),
+            Self::InProcess(host) => host.log_report(),
+        }
+    }
 }
 
 impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
+        // What needs no GPU or desktop runs in process, the same every run.
+        if !(options.desktop || options.gpu) {
+            return Self::in_process();
+        }
         let ready = match options.desktop {
             true => "Pane \"Desktop\"",
             false => FILES,
         };
-        let own_ui = options.own_ui || options.space;
-        let render = options.space || options.gpu;
-        let mut start = Self::program(options.space, render);
+        let mut start = Self::program(options.gpu);
         start.arguments = std::iter::once("--dev-workspace")
             .chain(options.desktop.then_some("--desktop"))
-            .chain(own_ui.then_some(OWN_UI))
             .map(str::to_owned)
             .collect();
-        Self::begin(start, ready, options.space, None)
+        Self::begin(start, ready, None)
     }
 
-    /// Starts the host with no workspace, on no account: be-root shows its onboarding, drawn
-    /// through lavapipe. Look at it as [`HostTest::root`] says.
+    /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
+    /// in process, as [`HostTest::start`] does by default.
     pub fn signed_out() -> Self {
-        Self::begin(Self::program(false, true), ROOT_SHOWN, false, None)
+        Self::root_in_process(in_process::ROOT)
     }
 
     /// Starts the host with the staged app `app`'s entry point as the root guest in place of
-    /// its own UI (`--root=APP`), with no workspace. It draws through lavapipe, since the root's
-    /// apps draw on the window's device, and shows only what the root draws, so look at it with
-    /// [`HostTest::shot`]: the window has no painting of it yet.
-    pub fn root(app: &str) -> Self {
-        let mut start = Self::program(false, true);
+    /// be-root (`--root=APP`), with no workspace: in process, unless `options` asks for a GPU
+    /// (lavapipe), which a test that reads what the root's apps draw on the window's device
+    /// with [`HostTest::shot`] needs.
+    pub fn root(app: &str, options: Options) -> Self {
+        if !options.gpu {
+            return Self::root_in_process(app);
+        }
+        let mut start = Self::program(true);
         start.arguments = vec![format!("--root={app}")];
-        Self::begin(start, ROOT_SHOWN, false, None)
+        Self::begin(start, ROOT_SHOWN, None)
+    }
+
+    fn root_in_process(app: &str) -> Self {
+        let started = Instant::now();
+        let host = in_process::InProcess::root(app)
+            .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
+        Self::with_host(Host::InProcess(host), started, ROOT_SHOWN, false, None)
     }
 
     /// Starts a device of `account` on its test [`Server`], in a data directory of its own,
@@ -143,28 +217,37 @@ impl HostTest {
     /// which sets its key. Start its other devices with [`HostTest::another_device`], which
     /// unlocks them with that key.
     pub fn device(account: &Account) -> Self {
-        Self::join(account, FILES, false)
+        Self::join(account, FILES)
     }
 
-    /// Starts a device of `account` as [`HostTest::device`] does, with be-host's own UI
-    /// (`--own-ui`) in place of the root, for a test whose root counterpart is still to come.
-    pub fn own_ui_device(account: &Account) -> Self {
-        Self::join(account, FILES, true)
-    }
-
-    /// The address this device reaches its test [`Server`] at: a link made on another device
-    /// names that one's, which this device rewrites to its own to open it.
-    pub fn server_url(&self) -> String {
-        format!("http://{}", self.joined("server_url").relay.address())
+    /// Starts a device of `account` as [`HostTest::device`] does, returning once it shows
+    /// `ready` rather than its My files: for a test of what it shows on its way there, such as
+    /// a fault of the server's ([`Server::refuse`]) stopping it.
+    pub fn device_until(account: &Account, ready: &str) -> Self {
+        Self::join(account, ready)
     }
 
     /// Starts another device of this one's account, as [`HostTest::device`] does, and pairs it
     /// with this one, as a person adding a device does: the new device shows a code, which is
     /// typed into this one. It returns once the new device shows its My files.
     pub fn another_device(&mut self) -> Self {
-        let account = self.joined("another_device").account.clone();
-        let own_ui = self.own_ui;
-        let mut other = Self::join(&account, SHOW_A_CODE, own_ui);
+        let (mut other, code) = self.unpaired_device();
+        self.wait("Add a device");
+        self.click("TextInput \"Code\"");
+        self.type_text(&code);
+        self.click("Button \"Approve\"");
+        self.gone("Add a device");
+        other.wait(FILE_TREE);
+        other
+    }
+
+    /// Starts another device of this one's account, as [`HostTest::another_device`] does, up to
+    /// the code it shows to pair: the device and its code. This one asks whether to add it
+    /// (`Add a device`) as the new one asks, which a test answers, or holds unanswered while
+    /// this one is busy.
+    pub fn unpaired_device(&mut self) -> (Self, String) {
+        let account = self.joined("unpaired_device").account.clone();
+        let mut other = Self::join(&account, SHOW_A_CODE);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
         let tree = other.tree();
@@ -173,13 +256,7 @@ impl HostTest {
             .find(|word| pairing_code(word))
             .unwrap_or_else(|| other.fail("the new device shows no pairing code"))
             .to_owned();
-        self.wait("Add a device");
-        self.click("TextInput \"Code\"");
-        self.type_text(&code);
-        self.click("Button \"Approve\"");
-        self.gone("Add a device");
-        other.wait(FILE_TREE);
-        other
+        (other, code)
     }
 
     /// Closes the host, failing unless it exits cleanly, and starts it again on the data it
@@ -200,12 +277,27 @@ impl HostTest {
         self.run(&["clock", "stop"]);
     }
 
+    /// Has the host take its system to be short of memory, or not, whatever it is, as be-host's
+    /// memory sampler would say: a host run in process only, since one in a process of its own
+    /// reads its system's.
+    pub fn press_memory(&mut self, pressed: bool) {
+        self.steps.push(format!("# memory pressed: {pressed}"));
+        let pressed = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .press_memory(pressed);
+        if let Err(error) = pressed {
+            self.fail(&format!("the host's memory could not be pressed: {error}"));
+        }
+    }
+
     /// Takes this device's network to the server away: its connections drop and it cannot
     /// connect, as a laptop that lost its Wi-Fi. It returns once the device knows
     /// (`drive offline`). What it does meanwhile waits in its outbox.
     pub fn offline(&mut self) {
         self.steps.push("# offline".to_owned());
-        self.joined("offline").relay.offline(true);
+        self.link("offline").offline(true);
         self.run(&["offline"]);
     }
 
@@ -215,9 +307,9 @@ impl HostTest {
     /// not know at once; it returns at once.
     pub fn unreachable(&mut self) {
         self.steps.push("# unreachable".to_owned());
-        let relay = &self.joined("unreachable").relay;
-        relay.hold_new(true);
-        relay.stall();
+        let link = self.link("unreachable");
+        link.hold_new(true);
+        link.stall();
     }
 
     /// Gives this device its network back and tells it so (`drive network`), as the system tells
@@ -225,12 +317,12 @@ impl HostTest {
     /// the next try runs out. Wait for what it should catch up on with [`HostTest::synced`].
     pub fn online(&mut self) {
         self.steps.push("# online".to_owned());
-        let relay = &self.joined("online").relay;
+        let link = self.link("online");
         // Connections held by `unreachable` never reached the server: end them, as a
         // network that comes back resets what timed out on it.
-        relay.hold_new(false);
-        relay.cut();
-        relay.offline(false);
+        link.hold_new(false);
+        link.cut();
+        link.offline(false);
         self.run(&["network"]);
     }
 
@@ -249,54 +341,63 @@ impl HostTest {
         })
     }
 
-    fn join(account: &Account, ready: &str, own_ui: bool) -> Self {
-        let relay = account.server.relay();
-        let url = format!("http://{}", relay.address());
-        let token = account.server.token(account.id);
-        let start = be_tool_drive::Start {
-            arguments: std::iter::once(format!("--dev-workspace={url}"))
-                .chain(own_ui.then(|| OWN_UI.to_owned()))
-                .collect(),
-            environment: vec![("BE_DEV_TOKEN".to_owned(), token)],
-            ..Self::program(false, false)
-        };
-        Self::begin(
-            start,
-            ready,
-            false,
-            Some(Device {
-                account: account.clone(),
-                relay,
-            }),
-        )
+    /// This device's own network to its test [`Server`].
+    fn link(&self, what: &str) -> &be_host_server::testing::Link {
+        self.joined(what);
+        self.driven()
+            .link()
+            .unwrap_or_else(|| self.fail(&format!("{what} is for a device in process")))
     }
 
-    fn program(space: bool, render: bool) -> be_tool_drive::Start {
+    /// Starts a device of `account` in process, in its server's world, and waits for `ready`.
+    fn join(account: &Account, ready: &str) -> Self {
+        let started = Instant::now();
+        let host = in_process::InProcess::device(account)
+            .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
+        let device = Device {
+            account: account.clone(),
+        };
+        Self::with_host(Host::InProcess(host), started, ready, false, Some(device))
+    }
+
+    fn program(render: bool) -> be_tool_drive::Start {
         be_tool_drive::Start {
             program: std::env::var("BE_HOST")
                 .expect("BE_HOST names the host to test; run these through ./scripts/buck test //crates/be-host-tests:test"),
             size: SIZE.to_owned(),
             libraries: std::env::var("HOST_LIBRARIES").ok(),
-            space,
             render,
             ..be_tool_drive::Start::default()
         }
     }
 
-    fn begin(
-        start: be_tool_drive::Start,
-        ready: &str,
-        space: bool,
-        device: Option<Device>,
-    ) -> Self {
+    fn begin(start: be_tool_drive::Start, ready: &str, device: Option<Device>) -> Self {
         let started = Instant::now();
         let desktop = start
             .arguments
             .iter()
             .any(|argument| argument == "--desktop");
-        let own_ui = start.arguments.iter().any(|argument| argument == OWN_UI);
         let host = Driven::start(start)
             .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
+        Self::with_host(Host::Process(host), started, ready, desktop, device)
+    }
+
+    /// Starts be-host's root path in process with the dev workspace open, in place of a process
+    /// of its own (`in_process`).
+    fn in_process() -> Self {
+        let started = Instant::now();
+        let host = in_process::InProcess::start()
+            .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
+        Self::with_host(Host::InProcess(host), started, FILES, false, None)
+    }
+
+    fn with_host(
+        host: Host,
+        started: Instant,
+        ready: &str,
+        desktop: bool,
+        device: Option<Device>,
+    ) -> Self {
         let mut test = Self {
             host: Some(host),
             steps: Vec::new(),
@@ -305,9 +406,7 @@ impl HostTest {
             crop: None,
             started,
             reported: Cell::new(false),
-            space,
             desktop,
-            own_ui,
             programs: Vec::new(),
             editors: std::env::var("HOST_TEST_APPS").ok(),
             device,
@@ -326,6 +425,7 @@ impl HostTest {
         self.steps.push(line(words));
         match answered {
             Ok(Reply::Text(text)) => text,
+            Ok(Reply::Error(error)) => self.fail(&error),
             Ok(_) => self.fail(&format!(
                 "{} answered with something other than text",
                 words[0]
@@ -432,6 +532,16 @@ impl HostTest {
 
     pub fn type_text(&mut self, text: &str) -> String {
         self.run(&["type", text])
+    }
+
+    /// How many bytes each guest of a host in process sent so far, by its name and the method
+    /// of the call each frame started or answered (`be_sim::Rounds::sent`): what crosses from
+    /// the apps, the type modules and the block stack to the host as the test does something.
+    pub fn sent(&self) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
+        match self.driven() {
+            Host::InProcess(host) => host.sent(),
+            Host::Process(_) => self.fail("only a host in process counts what its guests send"),
+        }
     }
 
     pub fn key(&mut self, chord: &str) -> String {
@@ -545,10 +655,11 @@ impl HostTest {
         let painted = self.paint();
         self.run(&["settle"]);
         let again = self.paint();
-        if painted != again {
-            self.fail(
-                "the painting is not settled: it changed between two frames, so something was still arriving. Wait for it (`wait`, `wait not`) before the snapshot, or park the pointer (`leave`) if it is a hover",
-            );
+        if let Some(difference) = beui_paint_snapshot::difference(&painted, &again) {
+            self.fail(&format!(
+                "the painting is not settled: it changed between two frames ({}), so something was still arriving. Wait for it (`wait`, `wait not`) before the snapshot, or park the pointer (`leave`) if it is a hover",
+                difference.description
+            ));
         }
         let found = self.run(&["overflows"]);
         self.overflows.extend(found.lines().map(str::to_owned));
@@ -571,6 +682,18 @@ impl HostTest {
 
     pub fn snapshot(&mut self, name: &str) {
         self.record();
+        self.accept_recorded(name);
+    }
+
+    /// As [`HostTest::snapshot`], of the next frame as it is: for a window a test keeps from
+    /// settling (the device's storage held, drive's `store hold`), which a settled painting
+    /// would wait on for good.
+    pub fn snapshot_unsettled(&mut self, name: &str) {
+        self.record_frame();
+        self.accept_recorded(name);
+    }
+
+    fn accept_recorded(&mut self, name: &str) {
         let recorded = self.recorded.take().expect("a painting was just recorded");
         beui_paint_snapshot::assert_accepted(name, &recorded, beui_paint_snapshot::HOW_TO_ACCEPT);
         let mut found = std::mem::take(&mut self.overflows);
@@ -634,6 +757,14 @@ impl HostTest {
         );
     }
 
+    /// Sends `words`, which stop the host, as a press that closes it does: what it answers, if
+    /// it answers before it exits, is not waited on. Then as `stops`.
+    pub fn stops_after(mut self, words: &[&str]) -> String {
+        let _ = self.driven().request(words);
+        self.steps.push(line(words));
+        self.stops()
+    }
+
     /// Waits for the host to exit on its own, as it does once its root stopped, and answers
     /// its log, which says why.
     pub fn stops(mut self) -> String {
@@ -663,11 +794,13 @@ impl HostTest {
             words.insert(0, "--no-settle");
         }
         words.extend(self.crop.as_deref());
-        if self.space {
-            words.extend(["in", "platform"]);
-        }
-        self.steps
-            .push(line(&words).replacen("paint", "paint painted.paint", 1));
+        // A replay writes the painting to the temporary directory, never where it is run from.
+        let replayed = std::env::temp_dir().join("painted.paint");
+        self.steps.push(line(&words).replacen(
+            "paint",
+            &format!("paint {}", replayed.display()),
+            1,
+        ));
         let painted = match self.driven().request(&words) {
             Ok(Reply::Painting(bytes)) => Painting::decode(&bytes).and_then(Snapshot::of_painting),
             Ok(_) => Err("paint answered with something other than a painting".to_owned()),
@@ -676,7 +809,23 @@ impl HostTest {
         painted.unwrap_or_else(|error| self.fail(&error))
     }
 
-    fn driven(&self) -> &Driven {
+    /// The file `name` in be-host's data directory (its `XDG_DATA_HOME`'s directory for the
+    /// program), which a test reads what the host kept from.
+    pub fn data_file(&self, name: &str) -> Option<std::path::PathBuf> {
+        let data = self.driven().data_dir();
+        // In process the directory is the program's own; a process keeps one in it per program.
+        let own = data.join(name);
+        if own.exists() {
+            return Some(own);
+        }
+        std::fs::read_dir(&data)
+            .ok()?
+            .filter_map(Result::ok)
+            .map(|program| program.path().join(name))
+            .find(|path| path.exists())
+    }
+
+    fn driven(&self) -> &Host {
         self.host.as_ref().expect("the host is still open")
     }
 

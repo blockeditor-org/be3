@@ -131,7 +131,7 @@ pub fn run(options: &Options) -> Result<i32, String> {
         .args(&options.command[1..])
         .env("TMPDIR", &temporary.0)
         // What a test writes dies with it, so nothing waits for the disk
-        // (be_block_store::FileStore::open).
+        // (be_block_store::FileStore::open, and a guest's `fd_sync` in be-wasm-host's wasi.rs).
         .env("BE3_NO_FSYNC", "1");
     if let Some(library_path) = &options.library_path {
         command.env("LD_LIBRARY_PATH", library_path);

@@ -202,6 +202,10 @@ struct PlainFile
   3 extension
   4 media_type
 
+struct Publication
+  1 outcome
+  2 saved
+
 enum PublishOutcome
   1 Published
   2 Kept
@@ -240,6 +244,11 @@ struct ReplicasMergePartsArgs
   3 ours
   4 theirs
   5 organization
+
+struct ReplicasOfStoredFileArgs
+  1 content_type
+  2 name
+  3 part
 
 struct ReplicasPlacesArgs
   1 content_type
@@ -402,15 +411,6 @@ struct Written
   3 references
   4 derived
 
-struct WrittenNode
-  1 parts
-  2 references
-
-enum WrittenPart
-  1 Bytes
-  2 Node
-  3 Reused
-
 interface host
   1 part_writer.new
   2 part_writer.write
@@ -466,3 +466,4 @@ interface replicas
   27 unread
   28 claims
   29 apply
+  30 of_stored_file

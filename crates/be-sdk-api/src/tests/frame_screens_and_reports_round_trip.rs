@@ -88,6 +88,7 @@ fn frame_screens_and_reports_round_trip() {
                 rect: Rect::from_min_size(Pos2::new(0.0, 40.0), Vec2::new(320.0, 440.0)),
             }],
             description: Some(crate::accessibility::Description {
+                kept: Vec::new(),
                 tree: Some((&checklist_tree()).into()),
             }),
             actions: Some(vec![

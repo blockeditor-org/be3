@@ -6,13 +6,13 @@ struct AboutHost
   1 version
   2 build
 
+struct AudioStatuses
+  1 generation
+  2 players
+
 struct CoreFailure
   1 message
-  2 unsaved
-
-enum DiscardReason
-  1 SwitchOrganization
-  2 Close
+  2 retired unsaved
 
 struct DisplayQuestion
   1 round
@@ -24,7 +24,9 @@ struct DisplayState
 
 struct DroppedFile
   1 name
-  2 data
+  2 retired data
+  3 id
+  4 size
 
 enum FileDrag
   1 Hovered
@@ -43,6 +45,9 @@ struct FrameDone
   9 accessibility
   10 host_input
   11 pastes
+  12 cursor_window
+  13 locked
+  14 apps_in_use
 
 struct FrameRequest
   1 time
@@ -51,10 +56,11 @@ struct FrameRequest
   4 preferences
   5 window
   6 describe
-  7 phone
+  7 retired phone
   8 held
   9 presents_late
   10 clock_stopped
+  11 host_popups
 
 struct FramesFrameArgs
   1 request
@@ -63,30 +69,30 @@ struct HostAnswerDisplayArgs
   1 round
   2 keep
 
+struct HostAnswerPushArgs
+  1 id
+  2 answer
+
 struct HostApplySettingsArgs
   1 kind
   2 held
 
-struct HostAskCoreArgs
-  1 command
-
 struct HostAskHostArgs
   1 command
 
-struct HostAssignSizeArgs
-  1 instance
-  2 editor
-  3 size
-
-struct HostBlockNamesArgs
-  1 blocks
-
-struct HostBlockTypesArgs
+struct HostAudioArgs
   1 seen
 
-struct HostCloseEditorArgs
-  1 instance
-  2 editor
+struct HostBackgroundArgs
+
+struct HostCloseAskedArgs
+  1 seen
+
+struct HostCloseAudioArgs
+  1 player
+
+struct HostCloseWindowArgs
+  1 window
 
 enum HostCommand
   1 retired OpenSignInPage
@@ -97,10 +103,10 @@ enum HostCommand
   6 retired NewSession
   7 retired UseProfile
   8 retired NewProfile
-  9 SwitchOrganization
-  10 ConfirmDiscard
-  11 CancelDiscard
-  12 StopHosting
+  9 retired SwitchOrganization
+  10 retired ConfirmDiscard
+  11 retired CancelDiscard
+  12 retired StopHosting
   13 Restart
   14 DeleteClientDatabase
   15 Exit
@@ -121,34 +127,17 @@ struct HostDismissNoticeArgs
 struct HostDisplaysArgs
   1 seen
 
-struct HostDockArgs
-  1 instance
-  2 editor
-  3 updates
-
 struct HostDrawsArgs
 
-struct HostEditorOfArgs
-  1 shown
-
-struct HostFindBlocksArgs
-  1 text
+struct HostFallbacksArgs
+  1 characters
 
 struct HostFontsArgs
-
-struct HostForgetThumbnailArgs
-  1 placer
-  2 image
-
-struct HostForwardArgs
-  1 instance
-  2 frames
-
-struct HostForwardedArgs
 
 struct HostInput
   1 surface
   2 events
+  3 over
 
 struct HostKeepPictureArgs
   1 placer
@@ -158,16 +147,8 @@ struct HostKeepPictureArgs
   5 height
   6 image
 
-struct HostKeepThumbnailArgs
-  1 placer
-  2 instance
-  3 surface
-  4 width
-  5 height
-  6 block
-  7 app
-  8 source
-  9 image
+struct HostLetGoDroppedArgs
+  1 file
 
 struct HostLifecycleArgs
 
@@ -179,31 +160,33 @@ struct HostLockPowerArgs
 
 struct HostLockSessionArgs
 
-struct HostMakeSecretArgs
-  1 command
-
 struct HostMemoryHistoryArgs
+  1 seen
+
+struct HostMemoryPressureArgs
   1 seen
 
 struct HostNoticesArgs
   1 seen
+
+struct HostOfferPictureArgs
+  1 instance
+  2 surface
+  3 placer
+  4 image
 
 struct HostOfferThumbnailArgs
   1 placer
   2 image
   3 read
 
-struct HostOpenBlockArgs
-  1 opener
-  2 block
-
-struct HostOpenEditorArgs
-  1 instance
-  2 shown
-
 struct HostOpenPageArgs
   1 url
   2 sign_in
+
+struct HostOpenedLinksArgs
+
+struct HostPassesPicturesArgs
 
 struct HostPasteArgs
   1 formats
@@ -214,39 +197,50 @@ struct HostPickFileArgs
   1 instance
   2 filter
 
+struct HostPlayAudioArgs
+  1 player
+  2 command
+
+struct HostPopup
+  1 surface
+  2 x
+  3 y
+  4 width
+  5 height
+
 struct HostProgramEditorsArgs
   1 seen
+
+struct HostPushAsksArgs
+
+struct HostReadDataArgs
+  1 instance
+  2 path
+
+struct HostReadDroppedArgs
+  1 file
+  2 offset
+  3 length
 
 struct HostSaveFileArgs
   1 instance
   2 file
 
-struct HostSavingArgs
-  1 seen
+struct HostSetPushDeviceArgs
+  1 instance
+  2 on
 
 struct HostSetShellArgs
   1 instance
 
-struct HostSettingsBlocks
-  1 generation
-  2 display
-  3 input
-
-struct HostSettingsBlocksArgs
-  1 seen
-
 struct HostSettingsWritesArgs
 
-struct HostShowChildrenArgs
-  1 instance
-  2 editor
-  3 view
-  4 children
+struct HostShareArgs
+  1 items
 
-struct HostShowPanelArgs
-  1 instance
-  2 editor
-  3 panel
+struct HostShareSheetArgs
+
+struct HostStackStartArgs
 
 struct HostStatistics
   1 generation
@@ -257,38 +251,41 @@ struct HostStatistics
 struct HostStatisticsArgs
   1 seen
 
-struct HostTellEditorArgs
-  1 instance
-  2 editor
-  3 event
-
-struct HostTellShellArgs
-  1 instance
-  2 editor
-  3 messages
-
-struct HostThumbnailArgs
-  1 placer
-  2 block
-  3 image
+struct HostSyncPushArgs
+  1 sync
 
 struct HostUnlockArgs
   1 password
 
 struct HostView
   1 generation
-  2 stack
+  2 retired stack
   3 failure
   4 retired choosing_session
   5 retired sessions
-  6 discarding
-  7 hosting
+  6 retired discarding
+  7 retired hosting
   8 retired showing
   9 about
   10 can_close
+  11 kept_in_browser
+
+struct HostWarmAppsArgs
 
 struct HostWatchStatisticsArgs
   1 watching
+
+struct HostWindowsArgs
+  1 seen
+
+struct HostWithdrawPictureArgs
+  1 placer
+  2 image
+
+enum ImeShown
+  1 Unchanged
+  2 Hidden
+  3 At
 
 struct InputActArgs
   1 window
@@ -340,7 +337,15 @@ struct MemoryPoint
   4 shared
   5 wasm
 
+struct MemoryPressure
+  1 generation
+  2 pressed
+
 struct PaintingsPaintingsArgs
+
+struct PlayerStatus
+  1 player
+  2 status
 
 enum PowerAction
   1 Suspend
@@ -351,6 +356,46 @@ enum PowerAction
 struct ProgramEditors
   1 generation
   2 editors
+
+struct ProgramWindow
+  1 id
+  2 state
+
+struct ProgramWindows
+  1 generation
+  2 windows
+
+enum PushAnswer
+  1 Key
+  2 Done
+  3 Shown
+
+struct PushAsk
+  1 id
+  2 ask
+
+enum PushAskKind
+  1 Key
+  2 Register
+  3 Unregister
+  4 Address
+  5 Open
+  6 Pressed
+
+struct PushAskKind#Pressed
+  1 organization
+  2 block
+
+enum PushSync
+  1 Again
+  2 NoAccounts
+
+struct StackInStep
+  1 generation
+  2 instance
+
+struct StackStateInStepArgs
+  1 seen
 
 struct StatisticRow
   1 heading
@@ -369,6 +414,11 @@ struct ViewRect
   2 min_y
   3 max_x
   4 max_y
+
+struct WarmApp
+  1 app
+  2 module
+  3 extensions
 
 struct WindowSize
   1 width
@@ -393,34 +443,34 @@ interface host
   12 lock_session
   13 unlock
   14 lock_power
-  15 saving
+  15 retired saving
   16 displays
   17 answer_display
   18 core
-  19 ask_core
-  20 make_secret
-  21 block_types
-  22 editor_of
-  23 find_blocks
-  24 block_names
-  25 open_block
-  26 open_editor
-  27 tell_shell
-  28 close_editor
-  29 forward
-  30 forwarded
-  31 show_children
-  32 tell_editor
-  33 show_panel
-  34 assign_size
-  35 dock
+  19 retired ask_core
+  20 retired make_secret
+  21 retired block_types
+  22 retired editor_of
+  23 retired find_blocks
+  24 retired block_names
+  25 retired open_block
+  26 retired open_editor
+  27 retired tell_shell
+  28 retired close_editor
+  29 retired forward
+  30 retired forwarded
+  31 retired show_children
+  32 retired tell_editor
+  33 retired show_panel
+  34 retired assign_size
+  35 retired dock
   36 ask_host
-  37 thumbnail
-  38 keep_thumbnail
-  39 forget_thumbnail
+  37 retired thumbnail
+  38 retired keep_thumbnail
+  39 retired forget_thumbnail
   40 open_page
   41 dismiss_notice
-  42 settings_blocks
+  42 retired settings_blocks
   43 apply_settings
   44 settings_writes
   45 program_editors
@@ -434,6 +484,32 @@ interface host
   53 save_file
   54 set_shell
   55 draws
+  56 close_asked
+  57 retired closing
+  58 stack_start
+  59 offer_picture
+  60 withdraw_picture
+  61 windows
+  62 close_window
+  63 retired editor_asks
+  64 read_data
+  65 set_push_device
+  66 push_asks
+  67 answer_push
+  68 sync_push
+  69 background
+  70 opened_links
+  71 read_dropped
+  72 let_go_dropped
+  73 fallbacks
+  74 share_sheet
+  75 share
+  76 play_audio
+  77 close_audio
+  78 audio
+  79 warm_apps
+  80 memory_pressure
+  81 passes_pictures
 
 interface input
   1 deliver
@@ -442,3 +518,6 @@ interface input
 
 interface paintings
   1 paintings
+
+interface stack_state
+  1 in_step

@@ -4,7 +4,12 @@
 //! (`HostView::Window`) once it opens (`window-request.open`), where its placement says (at the
 //! pointer, or over its opener), above its opener in the stack, until it closes.
 
-use be_lib_geometry::{Pos2, Rect, pos2, vec2};
+use std::time::Duration;
+
+use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
+use be_lib_motion::Spring;
+use be_lib_motion::rubber_band::Band;
+use be_lib_ui_types::input::{Input, TouchId};
 use be_sdk_api::{
     AnchorSpace, EditorInstanceId, HostTransform, HostView, ScreenId, ScreenRequest, ViewId,
     ViewPlacement, ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
@@ -32,6 +37,9 @@ pub(crate) struct Floating {
     raster: f32,
     /// Where it may anchor views, in the root's window's points: its opener's bounds.
     bounds: Rect,
+    /// Whether the person moved it, which in the host window keeps only its grip within reach
+    /// rather than all of it (`WindowRoom::HostWindow`).
+    moved: bool,
 }
 
 impl Floating {
@@ -74,7 +82,10 @@ impl Floating {
                 bounds: self.bounds,
             }),
             fit: false,
-            origin: None,
+            // Where it is among its opener's windows, as be-host tells a window it floats: in the
+            // root's window's points, which are those of the session that opens windows, since
+            // be-root tells that session its view is at (0, 0) of the window (its `screen`).
+            origin: Some(self.rect.min),
             view_frame: None,
         }
     }
@@ -179,6 +190,27 @@ impl Host<Floating> for Opener<'_> {
             level: open.level,
             raster: raster.max(f32::EPSILON),
             bounds,
+            moved: false,
+        }
+    }
+}
+
+/// The pointer a press came from: the mouse, a finger, or a pen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Pointer {
+    Mouse,
+    Finger(TouchId),
+    Pen,
+}
+
+impl Pointer {
+    /// The pointer `input` comes from, if it comes from one.
+    pub(crate) fn of(input: &Input) -> Option<Self> {
+        match input {
+            Input::PointerMoved(_) | Input::PointerButton { .. } => Some(Self::Mouse),
+            Input::Touch { id, .. } => Some(Self::Finger(*id)),
+            Input::Pen { .. } => Some(Self::Pen),
+            _ => None,
         }
     }
 }
@@ -191,10 +223,12 @@ pub(crate) struct Pressed {
     at: Pos2,
     /// Where the window was then.
     rect: Rect,
+    pointer: Option<Pointer>,
 }
 
 /// A move or resize of a window under way (`window-request.begin-move`, `begin-resize`), which
-/// follows the pointer until it is released.
+/// follows the pointer that pressed it until that pointer lets go, as be-host's desktop follows
+/// a gesture's own pointer: another pointer's moves leave it alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Held {
     view: ViewId,
@@ -202,12 +236,24 @@ pub(crate) struct Held {
     /// Where the pointer began, and where the window was then.
     start: Pos2,
     from: Rect,
+    /// The pointer that pressed it, if a press began it: any pointer's moves follow one begun
+    /// with none.
+    pointer: Option<Pointer>,
 }
 
 impl Held {
     /// The window being moved or resized.
     pub(crate) fn view(&self) -> ViewId {
         self.view
+    }
+
+    /// Whether `input` comes from the pointer the gesture follows, or from none (the window
+    /// losing the pointer or the keyboard, which ends it too).
+    pub(crate) fn follows(&self, input: &Input) -> bool {
+        match (self.pointer, Pointer::of(input)) {
+            (Some(held), Some(from)) => held == from,
+            _ => true,
+        }
     }
 }
 
@@ -249,14 +295,15 @@ pub(crate) fn hear(
         }
         if let Some((index, gesture)) = be_sdk_window_stack::ask(windows, &mut opener, request) {
             let window = &windows[index];
-            let (start, from) = pressed
-                .filter(|pressed| pressed.view == window.view)
-                .map_or((pointer, window.rect), |pressed| (pressed.at, pressed.rect));
+            let pressed = pressed.filter(|pressed| pressed.view == window.view);
+            let (start, from) =
+                pressed.map_or((pointer, window.rect), |pressed| (pressed.at, pressed.rect));
             held = Some(Held {
                 view: window.view,
                 gesture,
                 start,
                 from,
+                pointer: pressed.and_then(|pressed| pressed.pointer),
             });
         }
     }
@@ -272,28 +319,189 @@ pub(crate) fn hear(
 pub(crate) fn press(
     windows: &mut Vec<Floating>,
     screen: ScreenId,
-    pointer: Pos2,
+    at: Pos2,
+    pointer: Option<Pointer>,
 ) -> Option<Pressed> {
     let index = windows.iter().position(|window| window.screen == screen)?;
     let pressed = Pressed {
         view: windows[index].view,
-        at: pointer,
+        at,
         rect: windows[index].rect,
+        pointer,
     };
     be_sdk_window_stack::raise(windows, index);
     Some(pressed)
 }
 
 /// Follows `held` to the pointer at `at`: the window moves, with those opened over it, or is
-/// resized, by as much as the pointer moved since it began. Answers whether any changed.
-pub(crate) fn drag(windows: &mut [Floating], held: Held, at: Pos2) -> bool {
+/// resized, by as much as the pointer moved since it began. A window moved past where its grip
+/// can be reached on `areas` (each window's, as `areas_of` gives them) follows on `spring`'s
+/// band. Answers whether any changed.
+pub(crate) fn drag(
+    windows: &mut [Floating],
+    held: Held,
+    at: Pos2,
+    spring: &mut Sprung,
+    areas: &[Vec<(Rect, Rect)>],
+    now: Duration,
+) -> bool {
     let Some(index) = windows.iter().position(|window| window.view == held.view) else {
         return false;
     };
     let before: Vec<Rect> = windows.iter().map(|window| window.rect).collect();
-    be_sdk_window_stack::drag(windows, index, held.gesture, held.from, at - held.start);
+    match held.gesture {
+        Gesture::Move => {
+            let to = spring.pull(
+                &windows[index],
+                &areas[index],
+                held.from.min + (at - held.start),
+                now,
+            );
+            be_sdk_window_stack::move_in(windows, index, to);
+            windows[index].moved = true;
+        }
+        Gesture::Resize(_) => {
+            be_sdk_window_stack::drag(windows, index, held.gesture, held.from, at - held.start);
+        }
+    }
     keep_a_size(&mut windows[index]);
     windows.iter().map(|window| window.rect).ne(before)
+}
+
+/// The curve a window pulled past where its grip can be reached springs back on: beui's
+/// `Movement::Pull` (copied: the root runs no beui), critically damped, so it never passes its
+/// rest.
+const PULL: Spring = Spring {
+    stiffness: 400.0,
+    damping: 40.0,
+};
+
+/// The rubber band a window moved past where its grip can be reached follows the pointer on,
+/// which springs it back once let go from where it was at the speed it was moving, as be-host's
+/// desktop springs one. While it is pulled or springs back the window shows at its banded
+/// place and is left out of keeping windows in their work areas. One window at a time: grabbing
+/// another puts the one springing back where it comes to rest.
+pub(crate) struct Sprung {
+    band: Band,
+    /// Where the window is on the near end of its band, which it comes to rest at.
+    origin: Pos2,
+    /// The window being pulled or springing back.
+    settling: Option<ViewId>,
+}
+
+impl Default for Sprung {
+    fn default() -> Self {
+        Self {
+            band: Band::new(PULL),
+            origin: Pos2::ZERO,
+            settling: None,
+        }
+    }
+}
+
+impl Sprung {
+    /// The window being pulled or springing back, which keeping windows in their work areas
+    /// leaves alone.
+    pub(crate) fn settling(&self) -> Option<ViewId> {
+        self.settling
+    }
+
+    /// Whether a window springs back, let go: the root steps it each frame (`step`).
+    pub(crate) fn moving(&self) -> bool {
+        self.settling.is_some() && self.band.moving()
+    }
+
+    /// A move begins on `held`: a window still springing back comes to rest, unless it is the
+    /// one grabbed, which carries on from where it is drawn: the move starts that far along
+    /// the band.
+    pub(crate) fn grab(
+        &mut self,
+        windows: &mut [Floating],
+        held: &mut Held,
+        areas: &[Vec<(Rect, Rect)>],
+    ) {
+        if held.gesture != Gesture::Move {
+            return;
+        }
+        if let Some(springing) = self.settling.filter(|view| *view != held.view) {
+            self.band.settle();
+            rest(windows, springing, areas);
+        }
+        self.settling = Some(held.view);
+        let drawn = self.band.offset;
+        let display = windows
+            .iter()
+            .find(|window| window.view == held.view)
+            .map_or(Vec2::splat(1.0), |window| window.bounds.size());
+        let along = self.band.grab(display) - drawn;
+        held.from = held.from.translate(along);
+    }
+
+    /// Where the move of `window` to `to` shows it, on `areas`: on the band past where its grip
+    /// can be reached.
+    fn pull(&mut self, window: &Floating, areas: &[(Rect, Rect)], to: Pos2, now: Duration) -> Pos2 {
+        let limit =
+            be_sdk_window_stack::reachable(Rect::from_min_size(to, window.rect.size()), areas);
+        self.origin = limit;
+        self.band
+            .stretch(limit, to - limit, window.bounds.size(), true, now);
+        limit + self.band.offset
+    }
+
+    /// The window held is let go at `now`: it springs back from where it is.
+    pub(crate) fn release(&mut self, now: Duration) {
+        self.band.release(now);
+    }
+
+    /// Steps the window springing back on to `now`; answers whether it moved. Once it comes to
+    /// rest it is put where its grip can be reached, and wanted there.
+    pub(crate) fn step(
+        &mut self,
+        windows: &mut [Floating],
+        areas: &[Vec<(Rect, Rect)>],
+        now: Duration,
+    ) -> bool {
+        let Some(view) = self.settling else {
+            return false;
+        };
+        let Some(index) = windows.iter().position(|window| window.view == view) else {
+            self.band.settle();
+            self.settling = None;
+            return false;
+        };
+        let size = windows[index].rect.size();
+        let limit = |origin: Pos2| {
+            be_sdk_window_stack::reachable(Rect::from_min_size(origin, size), &areas[index])
+        };
+        let before = windows[index].rect;
+        if self.band.step(now, &mut self.origin, limit, true) {
+            be_sdk_window_stack::move_in(windows, index, self.origin + self.band.offset);
+        }
+        if !self.band.moving() {
+            self.band.settle();
+            self.settling = None;
+            rest(windows, view, areas);
+        }
+        windows[index].rect != before
+    }
+}
+
+/// Puts the window `view` where its grip can be reached on its `areas`, and wants it there.
+fn rest(windows: &mut [Floating], view: ViewId, areas: &[Vec<(Rect, Rect)>]) {
+    let Some(index) = windows.iter().position(|window| window.view == view) else {
+        return;
+    };
+    let to = be_sdk_window_stack::reachable(windows[index].rect, &areas[index]);
+    if to != windows[index].rect.min {
+        be_sdk_window_stack::move_in(windows, index, to);
+    }
+}
+
+/// The displays `window` may show on, each with its work area, given its opener's `work` area:
+/// the bounds it anchors views within, inset by that.
+pub(crate) fn areas_of(window: &Floating, work: Option<Rect>) -> Vec<(Rect, Rect)> {
+    let work = work.unwrap_or(window.bounds);
+    vec![(window.bounds, window.bounds.intersect(work))]
 }
 
 /// Each of `windows` follows its opener's request among `screens` (the screens asked for and
@@ -312,21 +520,93 @@ pub(crate) fn follow_openers(windows: &mut [Floating], screens: &[ScreenRequest]
     }
 }
 
-/// Shows each of `windows` but the one `moving` where it is wanted, kept within the work area of
-/// its opener (`frame-report.work-area`), as be-host's desktop keeps one clear of its bars: fitted
-/// to it where it is inset, its grip on it. `area` gives a window's display (its bounds) and that
-/// work area, in the window's points; one it gives none is left alone. Answers whether any
-/// moved.
+/// Where a root keeps the windows it floats, which decides how one too big for it shrinks
+/// (decisions/a_host_window_and_a_desktop_window_shrink_by_different_rules.md): the host's
+/// window, with nothing past its edges, or the displays of a desktop, which a window may hang
+/// off. The root says which (`set_window_room`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowRoom {
+    #[default]
+    HostWindow,
+    Displays,
+}
+
+thread_local! {
+    static ROOM: std::cell::Cell<WindowRoom> = const { std::cell::Cell::new(WindowRoom::HostWindow) };
+}
+
+/// Tells the root's apps where the windows they open are kept: on the displays while the session
+/// shows a desktop (its editor hosts windows), else in the host's window.
+pub fn set_window_room(room: WindowRoom) {
+    ROOM.with(|held| held.set(room));
+}
+
+/// The smallest a window shrinks to from below in the host's window before it moves up
+/// instead (`clamped`).
+const SHRINK_TO: f32 = 160.0;
+
+/// `rect` kept wholly within `room`: as wide and as tall as it at most, and shrunk from below to
+/// what is left under its top while that leaves at least `SHRINK_TO` of it, else moved up so
+/// it does not cover the opener above it.
+pub(crate) fn clamped(rect: Rect, room: Rect) -> Rect {
+    let size = rect.size().min(room.size()).max(Vec2::ZERO);
+    let x = rect.min.x.min(room.max.x - size.x).max(room.min.x);
+    let below = room.max.y - rect.min.y.max(room.min.y);
+    let (y, height) = match below >= size.y.min(SHRINK_TO) {
+        true => (rect.min.y.max(room.min.y), size.y.min(below)),
+        false => ((room.max.y - size.y).max(room.min.y), size.y),
+    };
+    Rect::from_min_size(pos2(x, y), vec2(size.x, height))
+}
+
+/// Shows each of `windows` but the one `moving` where it is wanted, kept where the root keeps its
+/// windows (`set_window_room`). On the displays, within the work area of its opener
+/// (`frame-report.work-area`), as be-host's desktop keeps one clear of its bars: fitted to it
+/// where it is inset, its grip on it. In the host's window, one never moved wholly within it
+/// (`clamped`), and one the person moved with its grip on it. `areas` gives each window's
+/// displays with their work areas, in order (`areas_of`). Answers whether any moved.
 pub(crate) fn keep_in_work_areas(
     windows: &mut [Floating],
     moving: Option<ViewId>,
-    area: impl Fn(ViewRef) -> Option<Rect>,
+    areas: &[Vec<(Rect, Rect)>],
 ) -> bool {
-    let moving = moving.and_then(|view| windows.iter().position(|window| window.view == view));
-    be_sdk_window_stack::keep_in_work_areas(windows, moving, |window| {
-        let work = area(window.opener).unwrap_or(window.bounds);
-        vec![(window.bounds, window.bounds.intersect(work))]
-    })
+    let room = ROOM.with(std::cell::Cell::get);
+    let of: Vec<(ViewId, Vec<(Rect, Rect)>)> = windows
+        .iter()
+        .map(|window| window.view)
+        .zip(areas.iter().cloned())
+        .collect();
+    let moving_at = moving.and_then(|view| windows.iter().position(|window| window.view == view));
+    let mut kept = false;
+    if room == WindowRoom::HostWindow {
+        for (index, window) in windows.iter_mut().enumerate() {
+            if window.moved || window.pinned() || window.fullscreen() || Some(index) == moving_at {
+                continue;
+            }
+            let to = clamped(window.wanted, window.bounds);
+            if to != window.rect {
+                window.show_at(to);
+                kept = true;
+            }
+        }
+    }
+    // One clamped is on no display of the stack's, which leaves it alone.
+    let stacked = be_sdk_window_stack::keep_in_work_areas(windows, moving_at, |window| {
+        if room == WindowRoom::HostWindow && !window.moved {
+            return Vec::new();
+        }
+        of.iter()
+            .find(|(view, _)| *view == window.view)
+            .map_or_else(|| areas_of(window, None), |(_, areas)| areas.clone())
+    });
+    kept || stacked
+}
+
+impl Floating {
+    /// The view it opened from, whose work area it is kept within.
+    pub(crate) fn opener(&self) -> ViewRef {
+        self.opener
+    }
 }
 
 /// A window keeps a size it can be laid out at, where it is wanted too.

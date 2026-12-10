@@ -10,6 +10,7 @@ import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.view.KeyEvent;
 import android.view.View;
@@ -20,8 +21,6 @@ import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 
 public class BeuiActivity extends Activity {
@@ -35,8 +34,6 @@ public class BeuiActivity extends Activity {
     static final int LIFECYCLE_NETWORK_CHANGED = 2;
     private static final int PICK_FILE_REQUEST = 0x8E31;
     private static final int SAVE_FILE_REQUEST = 0x8E32;
-    private static final int MAX_FILE_BYTES = 128 * 1024 * 1024;
-    private static final int COPY_BUFFER_BYTES = 64 * 1024;
 
     private static final int EDGE_TO_EDGE = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -163,7 +160,7 @@ public class BeuiActivity extends Activity {
     }
 
     void pickFile(long id, String mimeTypes) {
-        if (picking != 0) BeuiView.nativeFilePicked(picking, null, null, null);
+        if (picking != 0) BeuiView.nativeFilePicked(picking, null, -1, null);
         picking = id;
         String[] types = mimeTypes.isEmpty() ? new String[0] : mimeTypes.split(",");
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -174,7 +171,7 @@ public class BeuiActivity extends Activity {
             startActivityForResult(intent, PICK_FILE_REQUEST);
         } catch (Exception error) {
             picking = 0;
-            BeuiView.nativeFilePicked(id, null, null, "No app is available to choose a file");
+            BeuiView.nativeFilePicked(id, null, -1, "No app is available to choose a file");
         }
     }
 
@@ -232,14 +229,18 @@ public class BeuiActivity extends Activity {
         if (id == 0) return;
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri == null) {
-            BeuiView.nativeFilePicked(id, null, null, null);
+            BeuiView.nativeFilePicked(id, null, -1, null);
             return;
         }
         new Thread(() -> {
             try {
-                BeuiView.nativeFilePicked(id, displayName(uri), read(uri), null);
+                // Handed over open, which the program reads a range at a time, so a large file is
+                // never held whole.
+                ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
+                if (file == null) throw new IllegalStateException("it could not be opened");
+                BeuiView.nativeFilePicked(id, displayName(uri), file.detachFd(), null);
             } catch (Throwable error) {
-                BeuiView.nativeFilePicked(id, null, null, "Could not read the chosen file: " + error);
+                BeuiView.nativeFilePicked(id, null, -1, "Could not read the chosen file: " + error);
             }
         }, "beui-file-picker").start();
     }
@@ -254,22 +255,6 @@ public class BeuiActivity extends Activity {
         } catch (Exception ignored) {}
         String path = uri.getLastPathSegment();
         return path == null ? "" : path.substring(path.lastIndexOf('/') + 1);
-    }
-
-    private byte[] read(Uri uri) throws Exception {
-        try (InputStream stream = getContentResolver().openInputStream(uri)) {
-            if (stream == null) throw new IllegalStateException("it could not be opened");
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] buffer = new byte[COPY_BUFFER_BYTES];
-            int read;
-            while ((read = stream.read(buffer)) != -1) {
-                if (bytes.size() + read > MAX_FILE_BYTES) {
-                    throw new IllegalStateException("it is larger than " + (MAX_FILE_BYTES / (1024 * 1024)) + " MB");
-                }
-                bytes.write(buffer, 0, read);
-            }
-            return bytes.toByteArray();
-        }
     }
 
     private static final class Back {

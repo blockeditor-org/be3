@@ -16,77 +16,6 @@ use super::{HostStateError, SavedAccount, ServerLocation, kept::parse_uuid};
 /// The file the accounts are kept in, in the device's data directory.
 pub const ACCOUNTS_FILE: &str = "accounts.sqlite3";
 
-/// What handing the accounts to the stack's directory did (`hand_over_accounts`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum HandOver {
-    /// The database at the old name moved into the stack's directory, holding every account.
-    Moved,
-    /// The stack's directory holds accounts already, which it keeps: a database at the old
-    /// name was left where it is, unopened.
-    Kept,
-    /// There was nothing at the old name to move.
-    Nothing,
-}
-
-/// Hands the device's accounts, kept in `data` (`ACCOUNTS_FILE`), to the stack's directory
-/// `stack`, which keeps them from then on (plans/host_as_platform_adapter.md, step 1, deletes
-/// it): the database's log is checkpointed into it and it leaves WAL mode, so the file alone
-/// holds every account, and then that one file is renamed into `stack`, on the same file
-/// system, and any log or shared memory left at the old name deleted. Run while the host holds the data
-/// directory's lock, before the stack's instance starts. A move a crash cut short is finished
-/// the same way (checkpointing again changes nothing), and stray logs at the old name with no
-/// database there are deleted. A `stack` that holds accounts already keeps them, and a database
-/// at the old name is not opened.
-pub fn hand_over_accounts(data: &Path, stack: &Path) -> Result<HandOver, HostStateError> {
-    let old = data.join(ACCOUNTS_FILE);
-    let new = stack.join(ACCOUNTS_FILE);
-    if new.exists() {
-        if !old.exists() {
-            remove_logs(&old)?;
-        }
-        return Ok(HandOver::Kept);
-    }
-    if !old.exists() {
-        remove_logs(&old)?;
-        return Ok(HandOver::Nothing);
-    }
-    {
-        let connection = Connection::open(&old)?;
-        connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        let mode: String =
-            connection.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))?;
-        if !mode.eq_ignore_ascii_case("delete") {
-            return Err(
-                format!("the accounts stayed in {mode} mode, so they were not moved").into(),
-            );
-        }
-    }
-    std::fs::create_dir_all(stack)
-        .and_then(|()| std::fs::rename(&old, &new))
-        .map_err(|error| {
-            format!("the accounts were not moved to the stack's directory: {error}")
-        })?;
-    remove_logs(&old)?;
-    Ok(HandOver::Moved)
-}
-
-/// Deletes the log and shared memory beside the database `path`, those there are.
-fn remove_logs(path: &Path) -> Result<(), HostStateError> {
-    for suffix in ["-wal", "-shm"] {
-        let mut name = path.as_os_str().to_owned();
-        name.push(suffix);
-        match std::fs::remove_file(&name) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(
-                    format!("{} was not deleted: {error}", Path::new(&name).display()).into(),
-                );
-            }
-            Ok(()) | Err(_) => {}
-        }
-    }
-    Ok(())
-}
-
 const SCHEMA: &str = "
     CREATE TABLE saved_accounts (
         server_key        TEXT NOT NULL,
@@ -121,6 +50,11 @@ const SCHEMA: &str = "
 ";
 
 const ACTIVE: [&str; 2] = ["active_server", "active_account"];
+/// Set while the active account is open and its run is mid-work (`mark_running`, `mark_clean`,
+/// be-host-core's `StackState::keep_clean_mark`): found at start, the last run ended mid-work
+/// (a panic, a kill, power lost), and the stack starts on the account list rather than open the
+/// account again.
+const UNCLEAN: &str = "active_unclean";
 
 fn organization_key(saved: &SavedAccount) -> String {
     format!("organization {} {}", saved.server.key(), saved.id)
@@ -335,15 +269,37 @@ impl AccountStore {
         self.write(AccountWrite::RemoveAccount(saved.clone()))
     }
 
+    /// Makes `saved` the active account, open and running (`mark_running`).
     pub fn set_active_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
         self.set_setting(ACTIVE[0], saved.server.key())?;
-        self.set_setting(ACTIVE[1], &saved.id.to_string())
+        self.set_setting(ACTIVE[1], &saved.id.to_string())?;
+        self.mark_running()
     }
 
     pub fn clear_active_account(&self) -> Result<(), HostStateError> {
         self.write(AccountWrite::RemoveSettings(
-            ACTIVE.iter().map(|key| (*key).to_owned()).collect(),
+            ACTIVE
+                .iter()
+                .chain([&UNCLEAN])
+                .map(|key| (*key).to_owned())
+                .collect(),
         ))
+    }
+
+    /// Records that the active account is open in a run that is mid-work.
+    pub fn mark_running(&self) -> Result<(), HostStateError> {
+        self.set_setting(UNCLEAN, "1")
+    }
+
+    /// Records that the run is settled with nothing unsaved, or ended so: the next start opens
+    /// the active account again, if it ends before it is marked running again.
+    pub fn mark_clean(&self) -> Result<(), HostStateError> {
+        self.write(AccountWrite::RemoveSettings(vec![UNCLEAN.to_owned()]))
+    }
+
+    /// Whether the last run with an active account open ended marked running.
+    pub fn ran_uncleanly(&self) -> bool {
+        self.setting(UNCLEAN).is_some()
     }
 
     pub fn active_account(&self) -> Result<Option<(String, Uuid)>, HostStateError> {

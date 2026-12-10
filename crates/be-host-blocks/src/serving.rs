@@ -61,10 +61,10 @@ pub struct EditorBlock {
     pub view_block: Option<Uuid>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum InstanceRole {
     Editor(Uuid, EditorBlock),
-    Creation(Uuid, &'static str),
+    Creation(Uuid, std::sync::Arc<str>),
     Artifact(Uuid, EditorBlock, Uuid),
     Picker(Uuid),
     Rename(Uuid, Uuid, bool),
@@ -77,10 +77,10 @@ pub enum InstanceRole {
 }
 
 impl InstanceRole {
-    pub fn block(self) -> Option<EditorBlock> {
+    pub fn block(&self) -> Option<EditorBlock> {
         match self {
             Self::Editor(_, block) | Self::Artifact(_, block, _) | Self::Host(_, block) => {
-                Some(block)
+                Some(*block)
             }
             Self::Creation(..) | Self::Picker(..) | Self::Rename(..) | Self::Export(..) => None,
         }
@@ -260,13 +260,31 @@ pub trait ServingHost {
         &self,
         instance: EditorInstanceId,
         filter: be_sdk_api::FileFilter,
-        deliver: Box<dyn FnOnce(be_sdk_api::FilePick)>,
+        deliver: Box<dyn FnOnce(be_sdk_api::StoredPick)>,
     );
     /// A saver for the editor `instance` that can be called later, from any thread (an export
     /// saves once it finishes).
     fn file_saver(&self, instance: EditorInstanceId) -> FileSaver;
     /// Opens a link in the person's browser, for the editor `instance`.
     fn open_link(&self, instance: EditorInstanceId, url: &str) -> Result<(), String>;
+    /// Turns this device's notifications on or off for the editor `instance` (`be3:account`'s
+    /// push switch), which only the platform does: answered once done, or why not.
+    fn set_push_device(
+        &self,
+        instance: EditorInstanceId,
+        on: bool,
+        deliver: Box<dyn FnOnce(Result<(), String>)>,
+    );
+    /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-stack's
+    /// `discovery::read_data`): its listing for no `path`, else the file `path` among its files,
+    /// or why not.
+    fn read_data(
+        &self,
+        app_id: &str,
+        instance: EditorInstanceId,
+        path: Option<String>,
+        deliver: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
+    );
     /// What the picker `instance` opens as picks from (`opening-kind.picker`).
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker;
     /// What the Export dialog `instance` runs, once asked (`opening-kind.export`).
@@ -362,7 +380,7 @@ impl Serving {
 
     /// What `instance` is opened as, while it is open.
     pub fn role(&self, instance: EditorInstanceId) -> Option<InstanceRole> {
-        self.blocks.get(&instance).map(|blocks| blocks.role)
+        self.blocks.get(&instance).map(|blocks| blocks.role.clone())
     }
 
     fn head_read(&mut self, read: HeadRead) {
@@ -546,7 +564,7 @@ impl InstanceBlocks {
     pub fn new(role: InstanceRole) -> Self {
         roles_changed();
         Self {
-            role,
+            role: role.clone(),
             state: InstanceState::default(),
             made: HashSet::default(),
             joined: false,
@@ -563,10 +581,10 @@ impl InstanceBlocks {
             searches_due: true,
             version_sent: None,
             stale: true,
-            content: match role {
+            content: match &role {
                 // A host component is attached to its block's replica as an editor is.
                 InstanceRole::Editor(_, block) | InstanceRole::Host(_, block) => {
-                    own_content_type(block).map(ContentLink::new)
+                    own_content_type(*block).map(ContentLink::new)
                 }
                 InstanceRole::Creation(..)
                 | InstanceRole::Artifact(..)

@@ -16,6 +16,10 @@ use be_wasm_sandbox_host::{Loader, Server};
 
 use crate::{Core, Inline, Password, Progress};
 
+/// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
+/// frame's bound does not depend on how fast the machine runs it.
+const SIM_ROUNDS: usize = 10_000;
+
 /// The root guest, run inline on the thread that holds it. Dropping it stops the root and every
 /// instance it spawned.
 pub struct Root {
@@ -27,6 +31,8 @@ pub struct Root {
     own: BTreeMap<u32, PresentedTexture>,
     /// How long the last frame waited on what the root waits on (`frame`).
     waited: Duration,
+    /// The rounds the instances it spawns step in, under `sim` (`paced`); none natively.
+    pacer: Option<Arc<dyn be_wasm_guest_host::thread::Pacer>>,
 }
 
 impl Inline for App {
@@ -94,24 +100,30 @@ impl Bell {
 
 impl Root {
     /// Starts `app`, the root guest, loaded on the calling thread, whose staged apps it spawns
-    /// by id are found by `apps` and draw on the host's device, its `display`. A root that draws
+    /// by id are found by `apps` and draw on the host's device, its `display`, which may be
+    /// connected only once the host's window exists: what they spawn meanwhile loads and links,
+    /// and waits for it once it reaches the gpu (`Display::pending`). A root that draws
     /// surfaces of its own is loaded on a host given that device too (`Host::with_display`).
     /// With no display, as under a host that draws nothing (`BEUI_RENDERER=none`), the apps it
     /// spawns are told they have no device, as the root is, and draw nothing: what they and the
-    /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`).
+    /// root paint is still asked of them (`ask_paintings`, `Embedded::paintings`). `clock` is
+    /// the one `app` was loaded on (`Host::with_clock`), which the instances it grants timers
+    /// share: its own sleeps and monotonic clock follow the host's frame clock as theirs do
+    /// (`hold_clock`, `pin_wall_clock`).
     pub fn start(
         mut app: App,
         apps: Loader,
-        display: Option<(wgpu::Device, wgpu::Queue)>,
+        display: Option<be_wasm_host::Display>,
+        clock: be_wasm_host::Clock,
     ) -> Result<Self, String> {
         let bell = Arc::new(Bell::default());
         let ringer = Arc::clone(&bell);
         app.on_wake(move || ringer.ring());
         let ringer = Arc::clone(&bell);
         let draws = display.is_some();
-        let sandbox = Server::new(Arc::new(move || ringer.ring()), apps);
+        let sandbox = Server::new(Arc::new(move || ringer.ring()), apps).with_clock(clock);
         let sandbox = match display {
-            Some((device, queue)) => sandbox.with_display(device, queue),
+            Some(display) => sandbox.with_display(display),
             None => sandbox,
         };
         app.start()?;
@@ -120,7 +132,27 @@ impl Root {
             bell,
             own: BTreeMap::new(),
             waited: Duration::ZERO,
+            pacer: None,
         })
+    }
+
+    /// Steps the root before its first frame, until it waits on what has not come: what it
+    /// does as it starts (it spawns the block stack's instance and the apps in use, which load
+    /// and link on their own threads) goes out while the host still opens its window, whose
+    /// device its `display` is connected to once it exists.
+    pub fn prepare(&mut self) -> Result<(), String> {
+        // Under `sim` the instances it spawns step in the rounds, as in a frame.
+        match self.pacer.clone() {
+            Some(pacer) => be_wasm_guest_host::thread::paced(pacer, || self.core.prepare()),
+            None => self.core.prepare(),
+        }
+    }
+
+    /// Runs the root without a UI (`host.background`): it starts the block stack's instance and
+    /// relays what the host asks of it, and makes no surface.
+    pub fn in_background(mut self) -> Self {
+        self.core.background = true;
+        self
     }
 
     /// Whether the root and its apps draw: whether it was started with a display
@@ -138,6 +170,16 @@ impl Root {
     /// `finish_steps` does. False, with the apps it waited on logged, when it gave up.
     pub fn finish_app_steps(&mut self, limit: Duration) -> bool {
         let deadline = be_wasm_guest_host::Deadline::at(Instant::now() + limit);
+        // A compile the root asked for runs on a thread of its own, and is answered as the
+        // root's frame polls: finished before it, so which frame spawns the app does not
+        // depend on how fast the compile ran.
+        if !self.core.sandbox.finish_compiles(limit) {
+            eprintln!(
+                "be-wasm-root-host: a stopped clock's frame went on after {} s with a compile the root asked for still under way",
+                limit.as_secs()
+            );
+            return false;
+        }
         loop {
             let rung = be_wasm_guest_host::bell::rung();
             let stepping = self.core.sandbox.unfinished_steps();
@@ -155,10 +197,53 @@ impl Root {
         }
     }
 
+    /// Holds the clock the root and the instances it granted timers sleep on at `at`, the host's
+    /// frame clock while it is stopped, or lets it follow the monotonic clock
+    /// (`Server::hold_clock`).
+    pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
+        self.core.sandbox.hold_clock(at);
+    }
+
+    /// Has the wall clock of the root and the instances it granted timers follow `wall`, the
+    /// host's while a test pins it (`Server::pin_wall_clock`).
+    pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
+        self.core.sandbox.pin_wall_clock(wall);
+    }
+
+    /// When each sleep of the root and the instances it granted timers falls due, soonest first:
+    /// they share one clock (`start`, `Server::pending_sleeps`).
+    pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
+        self.core.sandbox.pending_sleeps()
+    }
+
+    /// When the block stack's instance's soonest sleep falls due (`Server::pending_sleeps_of`):
+    /// its own next due work, which drive's `synced` moves a stopped clock to, not to an
+    /// editor's timer.
+    pub fn stack_due(&self) -> Option<std::time::Instant> {
+        self.core
+            .sandbox
+            .pending_sleeps_of(be_wasm_stack_api::STAGED_APP)
+            .first()
+            .copied()
+    }
+
     /// Lets the root grant the instances it spawns `capabilities` (the block stack's instance its
     /// directory, the network and the sandbox for its type modules): nothing unless set.
     pub fn with_capabilities(mut self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
         self.core.sandbox.set_capabilities(capabilities);
+        self
+    }
+
+    /// Runs the root under `sim` (guides/test_host.md, The root under rounds): the
+    /// instances it spawns step in `pacer`'s rounds, which its frames run between its own steps
+    /// rather than waiting on wall time; a frame's deadline passes once nothing is left to run,
+    /// whenever that is on the wall clock; and a frame nothing can answer fails, naming what the
+    /// root waits on, as does one that runs past `SIM_ROUNDS`. The root's own gpu is paced as its
+    /// instances' are (`be_wasm_host::App::pace`). Only tests ask for it.
+    pub fn paced(mut self, pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>) -> Self {
+        // The root was loaded before it was paced, outside the pacer's threads.
+        self.core.guest.pace();
+        self.pacer = Some(pacer);
         self
     }
 
@@ -176,6 +261,14 @@ impl Root {
         self
     }
 
+    /// What the root's `host.fallbacks` answers for characters no face it has draws: faces
+    /// from the system's fonts as be-sdk-api's `Fonts` in be-wasm-ops' encoding, as
+    /// `with_fonts`'; none unless set.
+    pub fn with_fallbacks(mut self, fallbacks: fn(&[char]) -> Option<Vec<u8>>) -> Self {
+        self.core.fallbacks = fallbacks;
+        self
+    }
+
     /// Whether the host delivers the paste shortcut as a paste itself, as input
     /// (`host.paste-shortcut`): false unless set, as a native window's platform asks for pastes.
     pub fn with_paste_shortcut(mut self, delivers: bool) -> Self {
@@ -183,10 +276,41 @@ impl Root {
         self
     }
 
+    /// Whether the host has the platform's share sheet (`host.share-sheet`), as its window's
+    /// runner finds before each frame: false until set, as a native window has none.
+    pub fn set_share_sheet(&mut self, sheet: bool) {
+        self.core.share_sheet = sheet;
+    }
+
+    /// What the block stack's instance starts with, on a host that grants it what it needs
+    /// (`host.stack-start`): none unless set, so the root reaches its host's stack.
+    pub fn with_stack_start(mut self, config: be_wasm_root_api::StartConfig) -> Self {
+        self.core.stack_start = Some(config);
+        self
+    }
+
+    /// The apps the root starts ahead of their first use (`host.warm-apps`): none unless set.
+    pub fn with_warm_apps(mut self, apps: Vec<be_wasm_root_api::WarmApp>) -> Self {
+        self.core.warm_apps = apps;
+        self
+    }
+
     /// Asks the root what its own surfaces painted, which it answers as it steps through the
     /// next frame (`take_paintings`). A root that stopped says why.
     pub fn ask_paintings(&mut self) -> Result<(), String> {
         self.core.ask_paintings()
+    }
+
+    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// once it differs from the generation `seen`, which it answers as it steps
+    /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
+    pub fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
+        self.core.ask_in_step(seen)
+    }
+
+    /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
+    pub fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
+        self.core.take_in_step()
     }
 
     /// What the root answered `ask_paintings` with, once it did: `be3:root`'s `paintings`,
@@ -208,6 +332,20 @@ impl Root {
             .unwrap_or_else(|held| held.into_inner()) = Some(Arc::new(wake));
     }
 
+    /// What the root asked of its players since the last call (`host.play-audio`,
+    /// `host.close-audio`), in order, for the host to do.
+    pub fn take_audio(&mut self) -> Vec<crate::AudioAsk> {
+        self.core.take_audio()
+    }
+
+    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
+    /// before. If the root waits on them, its bell rings, which wakes the host to step it.
+    pub fn show_audio(&mut self, players: Vec<be_wasm_root_api::PlayerStatus>) {
+        if self.core.show_audio(players) {
+            self.bell.ring();
+        }
+    }
+
     /// Hands the root the editors of the programs the host lists (`host.program-editors`):
     /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before. If the
     /// root waits on them, its bell rings, which wakes the host to step it.
@@ -217,17 +355,11 @@ impl Root {
         }
     }
 
-    /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
-    /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
-    /// staged, in place of the one handed before. If the root waits on it, its bell rings, which
-    /// wakes the host to step it.
-    pub fn show_block_types(
-        &mut self,
-        catalog: Vec<u8>,
-        debug_templates: Vec<u8>,
-        apps: Vec<be_wasm_root_api::FoundApp>,
-    ) {
-        if self.core.show_block_types(catalog, debug_templates, apps) {
+    /// Tells the root whether the host's system is short of memory (`host.memory-pressure`):
+    /// while it is, the root stops the apps it idles at once. If the root waits on it, its bell
+    /// rings, which wakes the host to step it.
+    pub fn set_memory_pressure(&mut self, pressed: bool) {
+        if self.core.set_memory_pressure(pressed) {
             self.bell.ring();
         }
     }
@@ -263,14 +395,27 @@ impl Root {
         }
     }
 
-    /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
-    /// it showed (its `generation` is ignored: the root counts the changes). If the root waits on
-    /// it and it changed, it is stepped for it.
-    pub fn show_saving(&mut self, shown: be_wasm_root_api::SavingState) {
-        let answered = self.core.show_saving(shown);
-        if answered {
+    /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
+    /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
+    /// on it, it is stepped for it.
+    pub fn ask_close(&mut self) {
+        if self.core.ask_close() {
             self.bell.ring();
         }
+    }
+
+    /// Shows the root the program windows the host shows (`host.windows`), each by its id with
+    /// what it says of itself, in place of those it showed: the root hears only a change.
+    pub fn show_windows(&mut self, windows: Vec<be_wasm_root_api::ProgramWindow>) {
+        if self.core.show_windows(windows) {
+            self.bell.ring();
+        }
+    }
+
+    /// The windows the root asked to close since the last call (`host.close-window`), which
+    /// the host asks their programs to close.
+    pub fn take_window_closes(&mut self) -> Vec<u64> {
+        self.core.take_window_closes()
     }
 
     /// Shows the root what the host and its block stack show the person (`host.core`), its
@@ -291,15 +436,8 @@ impl Root {
         }
     }
 
-    /// What the root asked of the block stack since the last call (`host.ask-core`), oldest
-    /// first, which the host does.
-    pub fn take_core_commands(&mut self) -> Vec<be_wasm_root_api::CoreCommand> {
-        self.core.take_core_commands()
-    }
-
     /// What the root asked of the host itself since the last call (`host.ask-host`), oldest
-    /// first, which the host does after what it asked of the block stack in the same frame
-    /// (`take_core_commands`), as `ask-host` says.
+    /// first, which the host does.
     pub fn take_host_commands(&mut self) -> Vec<be_wasm_root_api::HostCommand> {
         self.core.take_host_commands()
     }
@@ -309,19 +447,6 @@ impl Root {
     /// capability.
     pub fn take_pages(&mut self) -> Vec<(String, bool)> {
         self.core.take_pages()
-    }
-
-    /// Shows the root the layer blocks of each kind of settings the host applies itself
-    /// (`host.settings-blocks`), as the host names them. If the root waits on them and they
-    /// changed, it is stepped for them.
-    pub fn show_settings_blocks(
-        &mut self,
-        display: be_wasm_root_api::SettingsBlocks,
-        input: be_wasm_root_api::SettingsBlocks,
-    ) {
-        if self.core.show_settings_blocks(display, input) {
-            self.bell.ring();
-        }
     }
 
     /// The settings the root asked the host to apply since the last call
@@ -357,15 +482,96 @@ impl Root {
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
     /// `host.save-file`), oldest first, each with the app it is for, which the host answers
-    /// (`answer_file`).
+    /// (`answer_save`, `answer_pick`).
     pub fn take_file_asks(&mut self) -> Vec<crate::FileAsk> {
         self.core.take_file_asks()
     }
 
-    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` as the app
+    /// Answers the pick `id` with the file the host keeps for it (`crate::PickAnswer`). If the
+    /// root waits on it, it is stepped for it.
+    pub fn answer_pick(&mut self, id: u64, answer: crate::PickAnswer) {
+        if self.core.answer_pick(id, answer) {
+            self.bell.ring();
+        }
+    }
+
+    /// Answers the save dialog `id` with `answer`, its `FileSave` as the app
     /// protocol encodes it. If the root waits on it, it is stepped for it.
-    pub fn answer_file(&mut self, id: u64, answer: Vec<u8>) {
-        if self.core.answer_file(id, answer) {
+    pub fn answer_save(&mut self, id: u64, answer: Vec<u8>) {
+        if self.core.answer_save(id, answer) {
+            self.bell.ring();
+        }
+    }
+
+    /// The reads of an app's staged data the root asked for since the last call
+    /// (`host.read-data`), oldest first, which the host answers (`answer_data_read`).
+    pub fn take_data_reads(&mut self) -> Vec<crate::DataRead> {
+        self.core.take_data_reads()
+    }
+
+    /// Answers the read of staged data `id` with `read`. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_data_read(&mut self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.core.answer_data_read(id, read) {
+            self.bell.ring();
+        }
+    }
+
+    /// The reads of files dropped on the window the root asked for since the last call
+    /// (`host.read-dropped`), oldest first, which the host answers off its frame thread
+    /// (`answer_dropped_read`).
+    pub fn take_dropped_reads(&mut self) -> Vec<crate::DroppedRead> {
+        self.core.take_dropped_reads()
+    }
+
+    /// Answers the read of a dropped file `id` with `read`. If the root waits on it, it is
+    /// stepped for it.
+    pub fn answer_dropped_read(&mut self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.core.answer_dropped_read(id, read) {
+            self.bell.ring();
+        }
+    }
+
+    /// The files dropped on the window the root let go of since the last call
+    /// (`host.let-go-dropped`), which the host forgets.
+    pub fn take_dropped_let_go(&mut self) -> Vec<u64> {
+        self.core.take_dropped_let_go()
+    }
+
+    /// The switches of the device's notifications the root asked for since the last call
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
+    /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the
+    /// host's platform asks: answered by the id this answers with (`take_push_answers`). If the
+    /// root waits on it, it is stepped for it.
+    pub fn ask_push(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {
+        let (id, waited) = self.core.ask_push(ask);
+        if waited {
+            self.bell.ring();
+        }
+        id
+    }
+
+    /// How the root answered the host's push asks since the last call (`host.answer-push`), by
+    /// their ids, oldest first.
+    pub fn take_push_answers(&mut self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+        self.core.take_push_answers()
+    }
+
+    /// What the root told the host to do of its pushes since the last call (`host.sync-push`),
+    /// oldest first.
+    pub fn take_push_syncs(&mut self) -> Vec<be_wasm_root_api::PushSync> {
+        self.core.take_push_syncs()
+    }
+
+    /// (`answer_push_device`).
+    pub fn take_push_device_asks(&mut self) -> Vec<(u64, bool)> {
+        self.core.take_push_device_asks()
+    }
+
+    /// Answers the switch `id` with how the host did it. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_push_device(&mut self, id: u64, set: Result<(), String>) {
+        if self.core.answer_push_device(id, set) {
             self.bell.ring();
         }
     }
@@ -387,192 +593,62 @@ impl Root {
         waited
     }
 
-    /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
-    /// first, each by the id `answer_secret` answers it by.
-    pub fn take_secret_requests(&mut self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {
-        self.core.take_secret_requests()
-    }
-
-    /// Answers the request of `id` with the secret it made, handed over once, or with nothing
-    /// if making it failed; one the root no longer waits for drops the secret. If the root
-    /// waited for it, it is stepped for the answer. Answers whether it waited: a secret that
-    /// cannot be had again and that nobody waited for, the host undoes.
-    pub fn answer_secret(&mut self, id: u64, secret: Option<be_wasm_root_api::CoreSecret>) -> bool {
-        let waited = self.core.answer_secret(id, secret);
-        if waited {
+    /// Hands the root a link the host was opened at (`host.opened-links`), which it asks the
+    /// stack's instance it reaches to open.
+    pub fn open_link(&mut self, link: be_wasm_root_api::host::Password) {
+        if self.core.open_link(link) {
             self.bell.ring();
         }
-        waited
     }
 
-    /// The thumbnails the root asked to show since the last call (`host.thumbnail`,
-    /// `host.offer-thumbnail`), each answered by its id with `answer_thumbnail`.
+    /// The thumbnails the root asked to offer since the last call (`host.offer-thumbnail`), each
+    /// answered by its id with `answer_thumbnail`.
     pub fn take_thumbnail_asks(&mut self) -> Vec<crate::ThumbnailAsk> {
         self.core.take_thumbnail_asks()
     }
 
-    /// The pictures the root asked to keep as thumbnails since the last call
-    /// (`host.keep-thumbnail`, `host.keep-picture`), each answered by its id with `answer_keep`.
+    /// The pictures the root asked to keep since the last call (`host.keep-picture`), each
+    /// answered by its id with `answer_keep`.
     pub fn take_thumbnail_keeps(&mut self) -> Vec<crate::ThumbnailKeep> {
         self.core.take_thumbnail_keeps()
     }
 
-    /// Answers the root's `host.thumbnail` of `id`.
+    /// Answers the root's `host.offer-thumbnail` of `id`.
     pub fn answer_thumbnail(&mut self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) {
         if self.core.answer_thumbnail(id, answer) {
             self.bell.ring();
         }
     }
 
-    /// Answers the root's `host.keep-thumbnail` or `host.keep-picture` of `id` with the picture
-    /// read back and offered, or why not.
+    /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
+    /// why not.
     pub fn answer_keep(&mut self, id: u64, kept: Result<be_wasm_root_api::KeptPicture, String>) {
         if self.core.answer_keep(id, kept) {
             self.bell.ring();
         }
     }
 
-    /// The blocks the root asked the editor of since the last call (`host.editor-of`), each by
-    /// the id `answer_editor` answers it by.
-    pub fn take_editor_asks(&mut self) -> Vec<(u64, be_wasm_root_api::Shown)> {
-        self.core.take_editor_asks()
+    /// The pictures the root withdrew since the last call (`host.withdraw-picture`), by its
+    /// placer instance and the image, which the host withdraws (`withdraw`).
+    pub fn take_withdrawn_pictures(&mut self) -> Vec<(u64, u64)> {
+        self.core.take_withdrawn_pictures()
     }
 
-    /// Answers the root's `host.editor-of` of `id`. If the root waited for it, it is stepped for
-    /// the answer.
-    pub fn answer_editor(&mut self, id: u64, editor: Result<be_wasm_root_api::EditorApp, String>) {
-        if self.core.answer_editor(id, editor) {
-            self.bell.ring();
-        }
+    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
+    /// answered by its id with `answer_picture_offer`.
+    pub fn take_picture_offers(&mut self) -> Vec<crate::PictureOffer> {
+        self.core.take_picture_offers()
     }
 
-    /// The blocks the root asked the names of since the last call (`host.block-names`), each
-    /// by the id `answer_names` answers it by.
-    pub fn take_name_asks(&mut self) -> Vec<(u64, Vec<[u8; 16]>)> {
-        self.core.take_name_asks()
-    }
-
-    /// Answers the root's `host.block-names` of `id`.
-    pub fn answer_names(&mut self, id: u64, names: Vec<Option<String>>) {
-        if self.core.answer_names(id, names) {
-            self.bell.ring();
-        }
-    }
-
-    /// The finds taken that the root cancelled since the last call, which need no answer.
-    pub fn take_cancelled_finds(&mut self) -> Vec<u64> {
-        self.core.take_cancelled_finds()
-    }
-
-    /// What the root asked quick open to find since the last call (`host.find-blocks`), each by
-    /// the id `answer_block_find` answers it by.
-    pub fn take_block_finds(&mut self) -> Vec<(u64, String)> {
-        self.core.take_block_finds()
-    }
-
-    /// Answers the root's `host.find-blocks` of `id`. If the root waited for it, it is stepped
-    /// for the answer.
-    pub fn answer_block_find(&mut self, id: u64, blocks: Vec<be_wasm_root_api::OpenableBlock>) {
-        if self.core.answer_block_find(id, blocks) {
-            self.bell.ring();
-        }
-    }
-
-    /// The blocks the root asked to open since the last call (`host.open-block`), each with
-    /// the editor it asked as.
-    pub fn take_block_opens(
-        &mut self,
-    ) -> Vec<(
-        Option<be_wasm_root_api::OpenedIn>,
-        be_wasm_root_api::OpenableBlock,
-    )> {
-        self.core.take_block_opens()
-    }
-
-    /// The editors the root asked to open since the last call (`host.open-editor`), each
-    /// answered by its id (`answer_opening`).
-    pub fn take_openings(&mut self) -> Vec<crate::EditorOpening> {
-        self.core.take_openings()
-    }
-
-    /// Answers the root's `host.open-editor` of `id`. If the root waited for it, it is stepped
-    /// for the answer.
-    pub fn answer_opening(
+    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
+    pub fn answer_picture_offer(
         &mut self,
         id: u64,
-        opened: Result<be_wasm_root_api::OpenedEditor, String>,
+        offered: Option<be_wasm_root_api::PictureSize>,
     ) {
-        if self.core.answer_opening(id, opened) {
+        if self.core.answer_picture_offer(id, offered) {
             self.bell.ring();
         }
-    }
-
-    /// What the root forwarded of the apps it spawned since the last call (`host.forward`):
-    /// each app's frames, by its instance, in order.
-    pub fn take_forwarded(&mut self) -> Vec<(u64, Vec<Vec<u8>>)> {
-        self.core.take_forwarded()
-    }
-
-    /// Sends the app the root spawned as `instance` `frames` through the root
-    /// (`host.forwarded`). If the root waited for them, it is stepped for them.
-    pub fn relay(&mut self, instance: u64, frames: Vec<Vec<u8>>) {
-        if self.core.relay(instance, frames) {
-            self.bell.ring();
-        }
-    }
-
-    /// The children the root showed of the editors the host opened since the last call
-    /// (`host.show-children`), the latest of each editor's view.
-    pub fn take_shown_children(&mut self) -> Vec<crate::ShownChildren> {
-        self.core.take_shown_children()
-    }
-
-    /// What the root told the host's editors (`host.tell-editor`): by the root's instance and
-    /// the editor, each encoded, in order.
-    pub fn take_editor_events(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_editor_events()
-    }
-
-    /// The panels the root asked the host's editors to show (`host.show-panel`): by the root's
-    /// instance and the editor, each encoded, in order.
-    pub fn take_panel_shows(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_panel_shows()
-    }
-
-    /// The dock updates the root made for the host's editors since the last call
-    /// (`host.dock`): by the root's instance and the editor, each encoded, in order.
-    pub fn take_dock_updates(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_dock_updates()
-    }
-
-    /// What the dialogs the root opened told the shell since the last call
-    /// (`host.tell-shell`): by the root's instance and the editor, each encoded, in order.
-    pub fn take_shell_tells(&mut self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.core.take_shell_tells()
-    }
-
-    /// The editors the root closed since the last call (`host.close-editor`): by the root's
-    /// instance and the editor, in order.
-    pub fn take_closed_editors(&mut self) -> Vec<(u64, u64)> {
-        self.core.take_closed_editors()
-    }
-
-    /// The kept thumbnails the root let go of since the last call (`host.forget-thumbnail`).
-    pub fn take_forgotten_thumbnails(&mut self) -> Vec<(u64, u64)> {
-        self.core.take_forgotten_thumbnails()
-    }
-
-    /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the
-    /// last call (`host.assign-size`): by the root's instance and the editor, in order.
-    pub fn take_assigned_sizes(&mut self) -> Vec<(u64, u64, be_wasm_root_api::ViewSize)> {
-        self.core.take_assigned_sizes()
-    }
-
-    /// Stops the root's sandbox instance `instance` for `why`, as an app that broke what its
-    /// host asks of it: the root hears it stopped, and is stepped for that.
-    pub fn stop_instance(&mut self, instance: u64, why: &str) {
-        self.core.stop_instance(instance, why);
-        self.bell.ring();
     }
 
     /// The staged app the root's sandbox instance `instance` runs, while it runs.
@@ -589,6 +665,12 @@ impl Root {
     /// app: what `drive frames` counts for each.
     pub fn take_app_steps(&mut self) -> Vec<(String, u64, Duration)> {
         self.core.take_app_steps()
+    }
+
+    /// The awaited ops open between the root, its host and the instances it spawned
+    /// (`Core::awaited`).
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.core.awaited(held)
     }
 
     /// Why the apps the root spawned have something in flight, if they do
@@ -660,6 +742,12 @@ impl Root {
         self.core.take_copies()
     }
 
+    /// What the root shared since the last call (`host.share`), oldest first: each clip's items
+    /// as `take_copies`' are, for the platform's share sheet.
+    pub fn take_shares(&mut self) -> Vec<Vec<Vec<u8>>> {
+        self.core.take_shares()
+    }
+
     /// The pastes the root asked for since the last call (`host.paste`), oldest first: each its
     /// id and the formats it takes, preferred first. The host reads its clipboard for each and
     /// answers it (`answer_paste`), in a later frame if its platform is slow to.
@@ -707,21 +795,26 @@ impl Root {
     /// root itself as long as it takes, up to its patience past the deadline. A root that
     /// trapped, panicked or took longer says why, and draws nothing again.
     pub fn frame(&mut self, request: FrameRequest, deadline: Instant) -> Result<FrameDone, String> {
+        if let Some(pacer) = self.pacer.clone() {
+            return be_wasm_guest_host::thread::paced(Arc::clone(&pacer), || {
+                self.frame_in_rounds(&*pacer, request)
+            });
+        }
+        let clock_stopped = request.clock_stopped;
         self.core.begin(request, deadline)?;
+        // With the clock stopped, what the block stack's instance sent before this pass is taken
+        // in as it starts, and what it sends during the pass waits for the next
+        // (`Server::pass_starts`), as be-host served the root between passes: so an answer of
+        // the stack's never reaches an app part way through its frame, by how fast the stack ran.
+        let core = &mut self.core;
+        core.unstepped |= core
+            .sandbox
+            .pass_starts(clock_stopped, &mut core.connection);
         self.waited = Duration::ZERO;
         loop {
             let since = self.bell.rung();
             match self.core.advance(None) {
-                Progress::Drawn(drawn) => {
-                    self.presented();
-                    // What arrived after the frame last stepped the root (an app's frames
-                    // polled as it ended) waits for the next frame: the host is woken for it,
-                    // since the bell that rang for it may have rung while this frame was drawn.
-                    if self.core.owes_step() {
-                        self.bell.ring();
-                    }
-                    return drawn;
-                }
+                Progress::Drawn(drawn) => return self.drawn(drawn),
                 // Pending: wait until what the root waits on has something for it.
                 Progress::Pending { until } => {
                     let waiting = Instant::now();
@@ -732,6 +825,99 @@ impl Root {
                 Progress::Yielded => {}
             }
         }
+    }
+
+    /// A frame under `sim` (`paced`): the root steps until it waits on its instances, which then
+    /// step a round, and so on. A compile the root asked for runs on a thread of its own, outside
+    /// the rounds, so the frame waits for it before each time the root steps: the root takes in
+    /// its answer at the first step after it asked, however fast it compiled. Once a round runs nothing and none is left to run, the frame's
+    /// deadline passes, as nothing more could arrive before it, or sooner, once as many rounds
+    /// ran as a seed gave the frame (`Pacer::frame_rounds`); once that too leaves the root
+    /// waiting, nothing can answer it, and the frame fails naming what it waits on. A frame
+    /// drawn lets the pacer keep its holds within it (`Pacer::frame_done`) before it answers.
+    fn frame_in_rounds(
+        &mut self,
+        pacer: &dyn be_wasm_guest_host::thread::Pacer,
+        request: FrameRequest,
+    ) -> Result<FrameDone, String> {
+        // Its deadline passes once nothing is left to run, and its bound is a count of rounds:
+        // the wall clock never ends it, short of the root's own patience past a far deadline.
+        let far = Instant::now() + Duration::from_secs(24 * 60 * 60);
+        self.core.begin(request, far)?;
+        self.waited = Duration::ZERO;
+        // A seed may give it a deadline in rounds, past which what lands waits for the next
+        // frame, as a slow thread's answer does natively.
+        let deadline = pacer.frame_rounds();
+        let mut rounds = 0;
+        loop {
+            if !self
+                .core
+                .sandbox
+                .finish_compiles(be_wasm_guest_host::STEP_TIMEOUT)
+            {
+                return self
+                    .core
+                    .fail_frame("a compile the root asked for ran past its time".to_owned());
+            }
+            match self.core.advance(None) {
+                Progress::Drawn(drawn) => {
+                    let drawn = pacer.frame_done().and(drawn);
+                    return self.drawn(drawn);
+                }
+                Progress::Pending { .. } => {
+                    if deadline.is_some_and(|deadline| rounds >= deadline)
+                        && !self.core.deadline_passed()
+                    {
+                        self.core.pass_deadline();
+                        continue;
+                    }
+                    rounds += 1;
+                    if rounds > SIM_ROUNDS {
+                        return self.core.fail_frame(format!(
+                            "the root's frame ran {SIM_ROUNDS} rounds without an answer"
+                        ));
+                    }
+                    let ran = match pacer.step_round() {
+                        Ok(ran) => ran,
+                        Err(why) => return self.core.fail_frame(why),
+                    };
+                    if ran {
+                        continue;
+                    }
+                    if !self.core.deadline_passed() {
+                        self.core.pass_deadline();
+                        continue;
+                    }
+                    let waits = self.core.awaited(None);
+                    let unsettled = self.core.apps_unsettled();
+                    return self.core.fail_frame(format!(
+                        "nothing in the rounds can answer the root's frame: it waits on {waits:?}, its apps {unsettled:?}"
+                    ));
+                }
+                Progress::Yielded => {}
+            }
+        }
+    }
+
+    /// A frame drawn, natively or under `sim`. What arrived after the frame last stepped the
+    /// root (an app's frames polled as it ended, the answer to a page it opened as it drew)
+    /// waits for the next frame: the host is woken for it, since the bell that rang for it may
+    /// have rung while this frame was drawn.
+    fn drawn(&mut self, drawn: Result<FrameDone, String>) -> Result<FrameDone, String> {
+        self.presented();
+        if self.core.owes_step() {
+            self.bell.ring();
+        }
+        drawn
+    }
+
+    /// Whether an instance the root spawned owes it something after its frame: still stepping on
+    /// what the frame sent it, or with frames the root has yet to take in
+    /// (`Server::owes_guest`). With a stopped clock, be-host steps the root again in the same
+    /// host frame then (`RootShell::frame`), as for what it served the root itself, so the
+    /// block stack's instance's answer to an app reaches the app in the frame the app asked.
+    pub fn instances_owe(&mut self) -> bool {
+        self.core.sandbox.owes_guest()
     }
 
     /// How long the last frame (`frame`) waited on what the root waits on, its apps among them:
@@ -749,7 +935,7 @@ impl Root {
     }
 
     /// How many frames wait to go to the root. Read after the root's frame and again after the
-    /// host served it, it grew by what serving sent (answers, relayed frames), which be-host
+    /// host served it, it grew by what serving sent (answers), which be-host
     /// steps the root with again in the same host frame (`RootShell::frame`), so the answer to
     /// an app's call reaches the app in the frame it asked. What the root's frame itself left
     /// (the completion of a deadline the root dropped once its apps answered) is not counted.

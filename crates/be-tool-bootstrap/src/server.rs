@@ -46,11 +46,10 @@ pub fn configure(buck2: &Path) -> Result<()> {
         let _ = writeln!(config, "[be3]");
         let _ = writeln!(config, "rustc_threads = 2");
     } else {
-        let (engine, header, mut address, mut storage, mut tls);
+        let (engine, header, mut address, mut tls);
         if server == "custom" {
             engine = custom_address()?;
             address = engine.clone();
-            storage = engine.clone();
             header = String::new();
             tls = false;
         } else {
@@ -58,7 +57,6 @@ pub fn configure(buck2: &Path) -> Result<()> {
             // key buck2 sends no header, for a cloud session's proxy, which adds it.
             engine = server.clone();
             address = format!("{engine}:443");
-            storage = address.clone();
             header = bearer_header(&server);
             tls = true;
             if proxy() {
@@ -66,14 +64,14 @@ pub fn configure(buck2: &Path) -> Result<()> {
                 // that handles few requests a second (a cloud session's). BE3_NL_TUNNEL=0 sends each call as its own
                 // request instead.
                 let tunnel = std::env::var("BE3_NL_TUNNEL").as_deref() != Ok("0");
-                (address, storage) = relay::ensure(&engine, tunnel, &header)?;
+                address = relay::ensure(&engine, tunnel, &header)?;
                 tls = false;
             }
         }
         let _ = writeln!(config, "# The server: {engine}");
         let _ = writeln!(config, "[buck2_re_client]");
-        let _ = writeln!(config, "action_cache_address = {storage}");
-        let _ = writeln!(config, "cas_address = {storage}");
+        let _ = writeln!(config, "action_cache_address = {address}");
+        let _ = writeln!(config, "cas_address = {address}");
         let _ = writeln!(config, "engine_address = {address}");
         if !header.is_empty() {
             let _ = writeln!(config, "http_headers = {header}");
@@ -329,37 +327,34 @@ pub mod relay {
         Ok((relay, version))
     }
 
-    /// Starts, or finds running, two relays to `upstream`, one for buck2's executions and one for its storage, and
-    /// returns their local addresses. `tunnel` sends every call through the upstream's tunnel (re-relay's `-tunnel`).
-    /// The storage relay preloads the server's action results as it starts (re-relay's results.go), with `header`
+    /// Starts, or finds running, the relay to `upstream`, which carries all of buck2's calls (its executions and its
+    /// storage), and returns its local address. `tunnel` sends every call through the upstream's tunnel (re-relay's
+    /// `-tunnel`). The relay preloads the server's action results as it starts (re-relay's results.go), with `header`
     /// (`Authorization:Bearer TOKEN`, or empty where the proxy adds it), since buck2 sends its own only with its first
-    /// call.
-    pub fn ensure(upstream: &str, tunnel: bool, header: &str) -> Result<(String, String)> {
+    /// call. One relay carries both, so that an Execute the server refuses for a missing blob makes it forget the blob
+    /// in the cache it answers FindMissingBlobs from.
+    pub fn ensure(upstream: &str, tunnel: bool, header: &str) -> Result<String> {
         let (relay, version) = build()?;
         let path = repository().to_string_lossy().into_owned();
-        let port = 20000 + cksum(path.as_bytes()) % 2000 * 2;
-        let engine_address = format!("127.0.0.1:{port}");
-        let storage_address = format!("127.0.0.1:{}", port + 1);
+        let listen = format!("127.0.0.1:{}", 20000 + cksum(path.as_bytes()) % 2000 * 2);
         let log = repository().join(RELAY_LOG);
         let authorization = header.strip_prefix("Authorization:").unwrap_or_default();
-        for (listen, preload) in [(&engine_address, false), (&storage_address, true)] {
-            let started = Command::new(&relay)
-                .args(["ensure", "-listen", listen, "-upstream", upstream])
-                .arg(format!("-tunnel={tunnel}"))
-                .arg(format!("-preload={preload}"))
-                .env("BE3_RELAY_AUTHORIZATION", authorization)
-                .arg("-version")
-                .arg(format!("{version}-{upstream}-{tunnel}-{preload}"))
-                .arg("-log")
-                .arg(&log)
-                .status()
-                .is_ok_and(|status| status.success());
-            if !started {
-                return Err(format!(
-                    "could not start the relay to {upstream} on {listen}"
-                ));
-            }
+        let started = Command::new(&relay)
+            .args(["ensure", "-listen", &listen, "-upstream", upstream])
+            .arg(format!("-tunnel={tunnel}"))
+            .arg("-preload=true")
+            .env("BE3_RELAY_AUTHORIZATION", authorization)
+            .arg("-version")
+            .arg(format!("{version}-{upstream}-{tunnel}"))
+            .arg("-log")
+            .arg(&log)
+            .status()
+            .is_ok_and(|status| status.success());
+        if !started {
+            return Err(format!(
+                "could not start the relay to {upstream} on {listen}"
+            ));
         }
-        Ok((engine_address, storage_address))
+        Ok(listen)
     }
 }

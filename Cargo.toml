@@ -86,6 +86,7 @@ members = [
     "crates/beui-core-html",
     "crates/beui-devtools",
     "crates/beui-draw",
+    "crates/beui-root-painting",
     "crates/beui-runner",
     "crates/beui-demo",
     "crates/beui-dock",
@@ -132,7 +133,10 @@ members = [
     "crates/be-wasm-guest-abi",
     "crates/be-wasm-guest-echo",
     "crates/be-wasm-guest-webgpu",
+    "crates/be-wasm-guest-paced-gpu",
     "crates/be-wasm-guest-host",
+    "crates/be-sim",
+    "crates/be-sim-host",
     "crates/be-wasm-panic",
     "crates/be-sdk-api",
     "crates/be-sdk-app-host",
@@ -163,8 +167,6 @@ members = [
     "crates/be-app-example-beui-gallery",
     "crates/be-type-example-beui-gallery",
     "crates/be-app-example-block-debug",
-    "crates/be-app-browser-tab",
-    "crates/be-type-browser-tab",
     "crates/be-app-chat",
     "crates/be-type-chat",
     "crates/be-app-boat",
@@ -218,6 +220,7 @@ members = [
     "crates/be-type-bundle",
     "crates/be-tool-fix-rust-source",
     "crates/be-lib-geometry",
+    "crates/be-lib-motion",
     "crates/be-lib-input-router",
     "crates/be-lib-layers",
     "crates/be-lib-graphemes",
@@ -511,6 +514,15 @@ debug-assertions = false
 overflow-checks = false
 
 [profile.dev.package.be-block-store]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+# Every host test and editor test tidies each painting it makes before comparing it
+# (beui-paint-format's `tidy`), which looks over the primitives under and over each
+# one: unoptimised that was a quarter of the CPU of a host test that paints a
+# large window.
+[profile.dev.package.beui-paint-format]
 opt-level = 2
 debug-assertions = false
 overflow-checks = false

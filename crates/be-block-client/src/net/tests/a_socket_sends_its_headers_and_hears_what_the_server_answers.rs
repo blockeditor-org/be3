@@ -47,7 +47,7 @@ fn a_socket_sends_its_headers_and_hears_what_the_server_answers() {
     let url = format!("ws://127.0.0.1:{port}/api/be");
     crate::authorize(&url, Some("the host's".to_owned()));
     let (events, heard) = mpsc::channel();
-    let mut socket = Native.connect(
+    let mut socket = Native::default().connect(
         url,
         vec![
             Header {

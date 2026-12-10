@@ -80,15 +80,14 @@ function threadSpawn(startArgument) {
 
 export { threadSpawn as "thread-spawn" };
 
-// The host's worker (be-worker.js), which keeps the host's files and runs its
-// block stacks, started with the first work handed to it and kept for the
-// page's life: what a stack opened there, such as its sockets, belongs to that
-// worker's JavaScript. Each work is a named entry, the bytes it starts from,
-// copied out of the page's memory here, and a port the page and the entry talk
-// through after, whose other end this answers (be_host_stack::start_in_worker,
-// which calls this as the global beWorkerStart).
+// The host's worker (be-worker.js), which keeps the host's files, started with
+// the first work handed to it and kept for the page's life. Each work is a
+// named entry, the bytes it starts from, copied out of the page's memory here,
+// and a port the page and the entry talk through after, whose other end this
+// answers (be-host's host_worker::start, which calls this as the global
+// beWorkerStart).
 /** @type {Worker | null} */
-let stackWorker = null;
+let hostWorker = null;
 
 /** @type {{worker: Worker, channel: object} | null} */
 let hostFiles = null;
@@ -103,7 +102,7 @@ export function bindHostFiles(files) {
 
 // The page's ends of the ports it started work with, held weakly: a worker that fails (a trap)
 // drops none of its own ends, so each of these is told the worker went as an empty message
-// would tell it (be_host_stack::Port).
+// would tell it (be-host's host_worker::Port).
 const pagePorts = new Set();
 
 function workerFailed() {
@@ -113,20 +112,20 @@ function workerFailed() {
     pagePorts.clear();
 }
 
-function stackWorkerStart(entry, bytes) {
+function hostWorkerStart(entry, bytes) {
     const channel = new MessageChannel();
     if (context === null) {
-        console.error("the block stack was started before bindThreads was called");
+        console.error("the host's worker was started before bindThreads was called");
         return channel.port1;
     }
-    if (stackWorker === null) {
-        stackWorker = new Worker(new URL("./be-worker.js", import.meta.url), { type: "module" });
-        stackWorker.onerror = (event) => {
-            console.error("the block stack's worker failed", event.message ?? event);
+    if (hostWorker === null) {
+        hostWorker = new Worker(new URL("./be-worker.js", import.meta.url), { type: "module" });
+        hostWorker.onerror = (event) => {
+            console.error("the host's worker failed", event.message ?? event);
             workerFailed();
         };
         // Its file calls go to files.js, in the memory it makes, which it names once it has.
-        stackWorker.onmessage = (event) => {
+        hostWorker.onmessage = (event) => {
             if (event.data?.filesMemory) {
                 hostFiles?.worker.postMessage({ memory: event.data.filesMemory });
             }
@@ -135,13 +134,13 @@ function stackWorkerStart(entry, bytes) {
                 workerFailed();
             }
         };
-        stackWorker.postMessage({
+        hostWorker.postMessage({
             module: context.module,
             files: hostFiles?.channel ?? null,
             letters: lettersChannel(),
         });
     }
-    stackWorker.postMessage({ entry, port: channel.port2, bytes: bytes.slice() }, [channel.port2]);
+    hostWorker.postMessage({ entry, port: channel.port2, bytes: bytes.slice() }, [channel.port2]);
     for (const held of pagePorts) {
         if (!held.deref()) pagePorts.delete(held);
     }
@@ -149,7 +148,7 @@ function stackWorkerStart(entry, bytes) {
     return channel.port1;
 }
 
-globalThis.beWorkerStart = stackWorkerStart;
+globalThis.beWorkerStart = hostWorkerStart;
 
 // Letters (be-host-base's host::Across::send) a worker posts to a mailbox the
 // page made. The page shares no lock with a worker for them

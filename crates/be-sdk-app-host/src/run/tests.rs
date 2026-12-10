@@ -1,4 +1,4 @@
-use be_lib_geometry::{Rect, Vec2, pos2, vec2};
+use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
     AppIdentity, EditorInstanceId, FontFace, Hello, ScreenId, ScreenLayout, ScreenPlacement,
     SurfaceSupport, ViewId,
@@ -88,12 +88,15 @@ fn described() -> Views {
     let mut window = Node::new(Role::Window);
     window.set_children(vec![NodeId(2)]);
     graft
-        .update(TreeUpdate {
-            nodes: vec![(NodeId(1), window), (NodeId(2), button)],
-            tree: Some(Tree::new(NodeId(1))),
-            tree_id: TreeId::ROOT,
-            focus: NodeId(2),
-        })
+        .update(
+            TreeUpdate {
+                nodes: vec![(NodeId(1), window), (NodeId(2), button)],
+                tree: Some(Tree::new(NodeId(1))),
+                tree_id: TreeId::ROOT,
+                focus: NodeId(2),
+            },
+            &[],
+        )
         .expect("the update is a tree");
     Views {
         graft,
@@ -106,8 +109,7 @@ fn grafted_nodes(graft: &mut Graft) -> usize {
     let placing = Placing {
         title: Some("Demo"),
         area: Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0)),
-        origin: Vec2::ZERO,
-        scale: 1.0,
+        transform: be_sdk_api::accesskit::Affine::IDENTITY,
     };
     graft.grafted(placing, true, false).nodes.len()
 }

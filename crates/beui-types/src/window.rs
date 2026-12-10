@@ -1,7 +1,7 @@
 use be_lib_geometry::Vec2;
 pub use be_lib_ui_types::window::{
-    HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport,
-    WindowRequest, WindowRequests, WindowRole,
+    HostPlacement, ImeArea, TabEnd, WindowEdge, WindowId, WindowLevel, WindowPlacement,
+    WindowReport, WindowRequest, WindowRequests, WindowRole,
 };
 use beui_tree::reactive::Callback;
 

@@ -164,6 +164,12 @@ pub trait DesktopHost {
         None
     }
 
+    /// What each program window listed says of itself (`window_status`), each built once,
+    /// tracking what they are read from, so an effect over them runs again when they change.
+    fn window_statuses() -> Vec<(HostWindowId, WindowStatus)> {
+        Vec::new()
+    }
+
     /// What `window` shows, for a host that composites program windows itself rather than in
     /// their views (be-host's `RootShell`): none until it drew, and none on a platform whose
     /// windows are not textures.
@@ -171,15 +177,31 @@ pub trait DesktopHost {
         None
     }
 
-    /// The program windows a host that composites them itself shows this frame, each where it
-    /// is in the host window's points: each configured to its size, as a view laid out there
-    /// configures it, and every other one it showed before let go of, as a view's going does.
-    fn place_windows(_placed: &[(HostWindowId, Rect)]) {}
+    /// The program windows a host that composites them itself shows this frame, each with its
+    /// size in its logical pixels and the transform from them to the host window's points (its
+    /// layer's, which may zoom or turn it): each configured to its size, as a view laid out there
+    /// configures it, with its popups kept on the screen as it shows there, and every other one
+    /// it showed before let go of, as a view's going does.
+    fn place_windows(_placed: &[(HostWindowId, beui::Vec2, be_lib_layers::Affine)]) {}
 
     /// Hands `window`, which a host that composites windows itself shows (`place_windows`),
     /// what its router delivered to it, in the window's logical pixels, each with when it was
     /// sampled: the pointer, the keys and the keyboard's focus, as its view would catch them.
-    fn deliver(_window: HostWindowId, _input: Vec<(beui::Input, std::time::Instant)>) {}
+    /// `over` is another window the pointer is over while a press on this one holds it, the
+    /// positions in its pixels, which a drag the program began enters.
+    fn deliver(
+        _window: HostWindowId,
+        _input: Vec<(beui::Input, std::time::Instant)>,
+        _over: Option<HostWindowId>,
+    ) {
+    }
+
+    /// The cursor the program showing `window` asks for while the pointer is over it, which a
+    /// host that composites it itself (`place_windows`) shows there: a shape, and the image a
+    /// program drew for it, if it drew one.
+    fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
+        (beui::CursorIcon::Default, None)
+    }
 
     /// Why the desktop is not settled, if it is not (a program window shown has yet to draw
     /// what it was configured to), which a host waits out as it waits for its own UI.
@@ -232,6 +254,8 @@ pub struct PictureSurface {
     pub rect: Rect,
     pub uv: Rect,
     pub alpha: f32,
+    /// Whether it is one of the window's popups', which a host shows over every window.
+    pub popup: bool,
 }
 
 /// Where a picture came from, which hears that it was drawn.

@@ -18,18 +18,21 @@ fn an_empty_run_is_one_only_alone_in_its_text() {
     });
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[4, 5])),
-                (4, caret),
-                (2, run("")),
-                (3, run("ab")),
-                (5, input("Empty", &[6], 0)),
-                (6, run("")),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[4, 5])),
+                    (4, caret),
+                    (2, run("")),
+                    (3, run("ab")),
+                    (5, input("Empty", &[6], 0)),
+                    (6, run("")),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("inputs over runs are a tree");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);

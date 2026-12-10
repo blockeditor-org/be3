@@ -467,6 +467,28 @@ impl Drive<'_> {
         self.context.inner.drive.unhurried.set(!hurried);
     }
 
+    /// Holds the program's storage, or releases it (`drive store hold`, `store now`): a fault a
+    /// test injects, as a slow disk would hold what the program saves.
+    pub fn set_store_held(&self, held: bool) {
+        self.context.inner.drive.store_held.set(held);
+    }
+
+    /// Whether a driver holds the program's storage (`set_store_held`).
+    pub fn store_held(&self) -> bool {
+        self.context.inner.drive.store_held.get()
+    }
+
+    /// Holds what the program reads of the clipboard, or releases it (`drive pastes hold`,
+    /// `pastes now`): a fault a test injects, as a platform slow to read its clipboard would.
+    pub fn set_pastes_held(&self, held: bool) {
+        self.context.inner.drive.pastes_held.set(held);
+    }
+
+    /// Whether a driver holds what the program reads of the clipboard (`set_pastes_held`).
+    pub fn pastes_held(&self) -> bool {
+        self.context.inner.drive.pastes_held.get()
+    }
+
     /// Whether frames come as fast as they settle: automated and not asked otherwise.
     pub fn hurried(&self) -> bool {
         self.automated() && !self.context.inner.drive.unhurried.get()

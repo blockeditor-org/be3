@@ -1,5 +1,5 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{PushEndpoint, PushService, StartConfig};
+use be_wasm_stack_api::{PushEndpoint, PushService, ReceivedPush, StartConfig};
 
 use super::*;
 
@@ -16,8 +16,10 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let organization = uuid::Uuid::new_v4();
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
+        device_name: "Desktop".to_owned(),
         apps: Vec::new(),
         build: None,
         utc_offset: 0,
@@ -49,11 +51,25 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
         sender: uuid::Uuid::new_v4(),
         sealed: vec![1; 64],
     };
-    let opened = stack::open_push(&mut served.connection, push.encode());
+    let opened = stack::open_push(&mut served.connection, ReceivedPush::Opened(push.encode()));
     assert_eq!(
         served.answer(opened),
         None,
         "a sealed part it cannot open shows nothing"
+    );
+    // Where the instance decrypts pushes itself: the distributor's address is kept beside the
+    // keys it makes (`device_push::keep_address`) and its endpoint registered, which a local
+    // account refuses as the rest; and a body it cannot unseal shows nothing.
+    let kept = stack::set_push_address(
+        &mut served.connection,
+        Some("https://push.example.com/device".to_owned()),
+    );
+    assert_eq!(served.answer(kept), Err(refused()));
+    let opened = stack::open_push(&mut served.connection, ReceivedPush::Sealed(vec![3; 120]));
+    assert_eq!(
+        served.answer(opened),
+        None,
+        "a body it cannot unseal shows nothing"
     );
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);

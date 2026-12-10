@@ -6,13 +6,17 @@ use super::*;
 #[test]
 fn a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes() {
     let mut pump = Pump::granting(Capabilities {
-        type_modules: Some(Arc::new(|app: &str| match app {
-            be_wasm_guest_echo::APP_ID => Ok(Staged::new(
-                "echo-types.wasm".to_owned(),
-                Arc::new(|_| Ok(Stored::Bytes(ECHO.to_vec()))),
-            )),
-            _ => Err(format!("{app} has no type module")),
-        })),
+        type_modules: Some(Arc::new(
+            // The pure echo guest stands in for a type module: a pure guest staged beside its app.
+            [(
+                be_wasm_guest_echo::APP_ID.to_owned(),
+                Staged::new(
+                    "echo-types.wasm".to_owned(),
+                    Arc::new(|_| Ok(Stored::Bytes(ECHO.to_vec()))),
+                ),
+            )]
+            .into(),
+        )),
         ..Capabilities::default()
     });
     let (instance, hanging) = pump.run(async {

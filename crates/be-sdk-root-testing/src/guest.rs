@@ -24,7 +24,7 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, HostStatistics, LockState, Notice, frames, host::guest as host, input,
-    paintings,
+    paintings, stack_state,
 };
 use be_wasm_stack_api::{CoreCommand, NewAccount, OrganizationsListed, StartConfig};
 use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};
@@ -36,12 +36,13 @@ use crate::{
     APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_STATISTICS, ORIGIN, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR,
-    ROOT_LAYER, ROOT_SURFACE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE,
-    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_APP, STACK_ENTRY,
-    STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
-    STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
-    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    OPENS_STATISTICS, ORIGIN, PICKED, PICKS_FILE, PROGRAM_EDITOR, RASTER, RESIZED, RESIZES,
+    RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT,
+    SAVES_FILE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED,
+    SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
+    STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE,
+    STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER,
+    TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -159,7 +160,7 @@ impl Root {
                 .count();
             be_wasm_ops::guest::spawn(async move {
                 let page = format!("{CATALOG_TOLD}{generation} {programs}");
-                let _ = host::open_page(page, false).await;
+                let _ = say(page).await;
             });
         });
         Self {
@@ -195,29 +196,35 @@ impl Root {
         if self.stack.borrow().is_some() {
             return;
         }
-        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, STACK_ENTRY);
+        let stack = be_sdk_root::stack::Stack::spawn_staged();
         *self.stack.borrow_mut() = Some(stack.clone());
         self.reports_catalog.set(true);
         // The host's writes go to whichever instance the root reaches, for its life.
         be_sdk_root::stack::relay_lifecycle();
+        be_sdk_root::stack::relay_push();
+        be_sdk_root::stack::relay_push_sync();
         be_sdk_root::stack::relay_settings_writes(settings_refused);
         be_wasm_ops::guest::spawn(async move {
-            stack.start(stack_config()).await.expect("the stack starts");
+            stack
+                .start(stack_config().await)
+                .await
+                .expect("the stack starts");
             // The root reaches the stack through the instance from now on: the account it adds
             // is kept in the instance's directory, not its host's.
-            be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+            be_sdk_root::stack::reach_through(stack.clone());
             // The settings the host applies itself go between it and the instance.
             be_sdk_root::stack::relay_settings(&stack);
-            let added = be_sdk_root::stack::reach().ask_core(CoreCommand::AddAccount(
-                NewAccount::Local(STACK_ACCOUNT.to_owned()),
-            ));
+            let added = be_sdk_root::stack::reached(|stack| {
+                stack.ask_core(CoreCommand::AddAccount(NewAccount::Local(
+                    STACK_ACCOUNT.to_owned(),
+                )))
+            });
             added.await.expect("the stack takes the account");
-            // What the instance shows reaches the root (`Reach::core`): once it lists the
+            // What the instance shows reaches the root (`Stack::core`): once it lists the
             // account, the root says so through its host, which a test reads.
             let mut seen = 0;
             loop {
-                let view = be_sdk_root::stack::reach()
-                    .core(seen)
+                let view = be_sdk_root::stack::reached(|stack| stack.core(seen))
                     .await
                     .expect("the stack shows its view");
                 seen = view.generation;
@@ -225,14 +232,13 @@ impl Root {
                     break;
                 }
             }
-            let shown = host::open_page(format!("{CORE_SHOWS}{STACK_ACCOUNT}"), false);
+            let shown = say(format!("{CORE_SHOWS}{STACK_ACCOUNT}"));
             let _ = shown.await;
             // The account's organization, once listed, opens: the instance starts its block
             // stack itself, the account's secrets staying with it.
             let mut seen = 0;
             let organization = loop {
-                let view = be_sdk_root::stack::reach()
-                    .core(seen)
+                let view = be_sdk_root::stack::reached(|stack| stack.core(seen))
                     .await
                     .expect("the stack shows its view");
                 seen = view.generation;
@@ -242,15 +248,15 @@ impl Root {
                     break first.id;
                 }
             };
-            let opened =
-                be_sdk_root::stack::reach().ask_core(CoreCommand::OpenOrganization(organization));
+            let opened = be_sdk_root::stack::reached(|stack| {
+                stack.ask_core(CoreCommand::OpenOrganization(organization))
+            });
             opened.await.expect("the stack takes the command");
             // The instance makes the account's files, a device profile and a session for this
             // device, and shows the session once its stack lists the session's block.
             let mut seen = 0;
             let showing = loop {
-                let view = be_sdk_root::stack::reach()
-                    .core(seen)
+                let view = be_sdk_root::stack::reached(|stack| stack.core(seen))
                     .await
                     .expect("the stack shows its view");
                 seen = view.generation;
@@ -263,25 +269,25 @@ impl Root {
                     break showing;
                 }
             };
-            let _ = host::open_page(SESSION_SHOWN.to_owned(), false).await;
+            let _ = say(SESSION_SHOWN.to_owned()).await;
             // The instance names the session's block, as the graph holds it.
-            let names = be_sdk_root::stack::reach()
-                .block_names(vec![showing])
+            let names = be_sdk_root::stack::reached(|stack| stack.block_names(vec![showing]))
                 .await
                 .expect("the stack names blocks");
             if let [Some(name)] = names.as_slice() {
-                let _ = host::open_page(format!("{SESSION_NAMED}{name}"), false).await;
+                let _ = say(format!("{SESSION_NAMED}{name}")).await;
             }
 
             // A contact link on an account with no server is refused with a notice of the
-            // instance's, which reaches the root (`Reach::notices`); once dismissed, it goes.
+            // instance's, which reaches the root (`Stack::notices`); once dismissed, it goes.
             let link = Password::from("a contact link".to_owned());
-            let asked = be_sdk_root::stack::reach().ask_core(CoreCommand::OpenContactLink(link));
+            let asked = be_sdk_root::stack::reached(|stack| {
+                stack.ask_core(CoreCommand::OpenContactLink(link))
+            });
             asked.await.expect("the stack takes the command");
             let mut seen = 0;
             let notice = loop {
-                let notices = be_sdk_root::stack::reach()
-                    .notices(seen)
+                let notices = be_sdk_root::stack::reached(|stack| stack.notices(seen))
                     .await
                     .expect("the stack shows its notices");
                 seen = notices.generation;
@@ -289,12 +295,11 @@ impl Root {
                     break notice;
                 }
             };
-            let _ = host::open_page(NOTICE_SHOWN.to_owned(), false).await;
-            let dismissed = be_sdk_root::stack::reach().dismiss_notice(notice.id);
+            let _ = say(NOTICE_SHOWN.to_owned()).await;
+            let dismissed = be_sdk_root::stack::reached(|stack| stack.dismiss_notice(notice.id));
             dismissed.await.expect("the stack lets the notice go");
             loop {
-                let notices = be_sdk_root::stack::reach()
-                    .notices(seen)
+                let notices = be_sdk_root::stack::reached(|stack| stack.notices(seen))
                     .await
                     .expect("the stack shows its notices");
                 seen = notices.generation;
@@ -302,17 +307,17 @@ impl Root {
                     break;
                 }
             }
-            let _ = host::open_page(NOTICE_GONE.to_owned(), false).await;
+            let _ = say(NOTICE_GONE.to_owned()).await;
         });
     }
 
     /// Reaches the stack through an instance of `module` spawned in place of the one it
     /// reaches, which it lets go of, relaying the settings through the new one.
     fn respawn_stack(&self, module: &str) -> be_sdk_root::stack::Stack {
-        let stack = be_sdk_root::stack::Stack::spawn(STACK_APP, module);
+        let stack = be_sdk_root::stack::Stack::spawn(be_sdk_root::stack::STAGED_APP, module);
         let before = self.stack.borrow_mut().replace(stack.clone());
         *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
-        be_sdk_root::stack::reach_through(be_sdk_root::stack::Reach::Instance(stack.clone()));
+        be_sdk_root::stack::reach_through(stack.clone());
         be_sdk_root::stack::relay_settings(&stack);
         stack
     }
@@ -336,6 +341,7 @@ impl Root {
         let delivers = host::paste_shortcut().await.unwrap_or(false);
         beui.set_paste_shortcut(delivers);
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
+        beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
         let fonts: Fonts = be_wasm_ops::decode(&fonts).ok_or("the host's fonts cannot be read")?;
         *self.fonts.borrow_mut() = Some(Rc::new(fonts));
         let waker = self.waker.clone();
@@ -383,6 +389,14 @@ impl Root {
         *self.toasts.borrow_mut() = Some(toasts);
         be_wasm_ops::guest::spawn(self.clone().hear_notices());
         be_wasm_ops::guest::spawn(self.clone().hear_lock());
+        // Asked to close, it closes its host at once: it asks the person about nothing.
+        be_wasm_ops::guest::spawn(async {
+            let mut seen = 0;
+            while let Ok(asked) = host::close_asked(seen).await {
+                seen = asked;
+                let _ = host::ask_host(be_wasm_root_api::HostCommand::Close).await;
+            }
+        });
         Ok(())
     }
 
@@ -489,6 +503,65 @@ impl Root {
         app.clone()
     }
 
+    /// The instance the triangle runs in, once it was spawned, for which it asks its host's file
+    /// dialogs as an editor's are asked for.
+    fn app_instance(&self) -> Option<u64> {
+        self.app.borrow().as_ref().map(Embedded::instance)
+    }
+
+    /// Asks its host to pick a file for the triangle (`PICKS_FILE`) and says what was picked
+    /// (`PICKED`).
+    fn pick_file(&self) {
+        let instance = self.app_instance();
+        be_wasm_ops::guest::spawn(async move {
+            let said = match instance {
+                None => "no app to pick for".to_owned(),
+                Some(instance) => {
+                    let filter = be_sdk_api::ops::encode(&be_lib_ui_types::FileFilter::default());
+                    match host::pick_file(instance, filter).await {
+                        Ok(Ok(Some(file))) => {
+                            let _ = host::let_go_dropped(file.id).await;
+                            format!("{}:{}", file.name, file.size)
+                        }
+                        Ok(Ok(None)) => "none".to_owned(),
+                        Ok(Err(why)) => why,
+                        Err(_) => "no answer".to_owned(),
+                    }
+                }
+            };
+            let _ = say(format!("{PICKED}{said}")).await;
+        });
+    }
+
+    /// Asks its host where to save `SAVED_FILE` for the triangle (`SAVES_FILE`) and says how it
+    /// went (`SAVED`).
+    fn save_file(&self) {
+        let instance = self.app_instance();
+        be_wasm_ops::guest::spawn(async move {
+            let said = match instance {
+                None => "no app to save for".to_owned(),
+                Some(instance) => {
+                    let file = be_sdk_api::ops::encode(&be_lib_ui_types::SavedFile {
+                        name: SAVED_FILE.to_owned(),
+                        mime_type: "text/plain".to_owned(),
+                        data: SAVED_TEXT.as_bytes().to_vec(),
+                    });
+                    let answer = host::save_file(instance, file).await.ok();
+                    match answer
+                        .as_deref()
+                        .and_then(be_sdk_api::ops::decode::<be_lib_ui_types::FileSave>)
+                    {
+                        Some(be_lib_ui_types::FileSave::Saved) => "saved".to_owned(),
+                        Some(be_lib_ui_types::FileSave::Cancelled) => "cancelled".to_owned(),
+                        Some(be_lib_ui_types::FileSave::Failed(why)) => why,
+                        None => "no answer".to_owned(),
+                    }
+                }
+            };
+            let _ = say(format!("{SAVED}{said}")).await;
+        });
+    }
+
     /// Hands its beui documents what landed on their surfaces: its strip of text, its toasts
     /// and its dialog. What landed on its own layer, the compositor, opens the dialog (F2,
     /// which it intercepts) or closes it (Escape, which it intercepts while the dialog is open,
@@ -524,13 +597,29 @@ impl Root {
                         None
                     }
                     Some(key) if key == RESPAWNS_STACK => {
-                        let stack = self.respawn_stack(STACK_ENTRY);
+                        // Replaced on purpose, the live instance stops first, ending its run
+                        // cleanly, so the one spawned in its place opens the account it had open
+                        // (`StackState::open`).
+                        let before = self.stack.borrow().clone();
+                        let root = self.clone();
                         be_wasm_ops::guest::spawn(async move {
+                            if let Some(before) = before {
+                                before.stop().await.expect("the live instance stops");
+                            }
+                            let stack = root.respawn_stack(be_sdk_root::stack::STAGED_ENTRY);
                             stack
-                                .start(stack_config())
+                                .start(stack_config().await)
                                 .await
                                 .expect("the stack spawned again starts");
                         });
+                        None
+                    }
+                    Some(key) if key == PICKS_FILE => {
+                        self.pick_file();
+                        None
+                    }
+                    Some(key) if key == SAVES_FILE => {
+                        self.save_file();
                         None
                     }
                     Some(key) if key == LOCKS_SESSION => {
@@ -716,22 +805,83 @@ impl Root {
     }
 }
 
-/// What the stack the root starts starts with: no apps, and no dev workspace.
-fn stack_config() -> StartConfig {
-    StartConfig {
-        dev_workspace: false,
-        device: be_wasm_stack_api::DeviceClass::Desktop,
-        apps: Vec::new(),
-        build: None,
-        utc_offset: 0,
+/// What the stack the root starts starts with: what its host says (`host.stack-start`), as
+/// be-root starts it, else no apps and no dev workspace.
+async fn stack_config() -> StartConfig {
+    match host::stack_start().await {
+        Ok(Some(config)) => config,
+        _ => StartConfig {
+            dev_workspace: None,
+            device: be_wasm_stack_api::DeviceClass::Desktop,
+            desktop: false,
+            device_name: "Desktop".to_owned(),
+            apps: Vec::new(),
+            build: None,
+            utc_offset: 0,
+        },
     }
 }
 
 /// Says through its host why the host's writes to its settings were not written.
 fn settings_refused(why: String) {
     be_wasm_ops::guest::spawn(async move {
-        let _ = host::open_page(format!("{SETTINGS_REFUSED}{why}"), false).await;
+        let _ = say(format!("{SETTINGS_REFUSED}{why}")).await;
     });
+}
+
+thread_local! {
+    /// The markers it said through its host (`say`), in order, which its tree lists.
+    static SAID: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// How many of them its host was last shown in its tree, while the host asks for it.
+    static DESCRIBED: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Says `marker` through its host (`host.open-page`), which its tests read (`take_pages`), and
+/// lists it in its accessibility tree, which a host test waits on (drive's `wait`).
+fn say(marker: String) -> impl std::future::Future {
+    SAID.with_borrow_mut(|said| said.push(marker.clone()));
+    host::open_page(marker, false)
+}
+
+/// Its tree, a window listing each marker it said as a label, as `frame-done.accessibility`
+/// carries it: while `describe` asks for it, whole whenever it said another or the host just
+/// began asking, and otherwise none, as nothing changed.
+fn said_tree(describe: bool) -> Option<Vec<u8>> {
+    use be_sdk_api::accesskit::{Node, NodeId, Role, Tree, TreeId, TreeUpdate};
+    if !describe {
+        DESCRIBED.set(None);
+        return None;
+    }
+    let said = SAID.with_borrow(Clone::clone);
+    if DESCRIBED.get() == Some(said.len()) {
+        return None;
+    }
+    DESCRIBED.set(Some(said.len()));
+    let labels = (0..said.len()).map(|index| NodeId(2 + index as u64));
+    let mut window = Node::new(Role::Window);
+    window.set_children(labels.clone().collect::<Vec<_>>());
+    let mut nodes = vec![(NodeId(1), window)];
+    for (id, marker) in labels.zip(said) {
+        let mut label = Node::new(Role::Label);
+        label.set_label(marker);
+        nodes.push((id, label));
+    }
+    Some(described(TreeUpdate {
+        nodes,
+        tree: Some(Tree::new(NodeId(1))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(1),
+    }))
+}
+
+/// `tree` whole, encoded as `frame-done.accessibility` is.
+fn described(tree: be_sdk_api::accesskit::TreeUpdate) -> Vec<u8> {
+    be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(
+        be_sdk_api::Description {
+            tree: Some(tree),
+            kept: Vec::new(),
+        },
+    ))
 }
 
 /// A window whose node lists its one child twice, encoded as `frame-done.accessibility` is.
@@ -745,13 +895,14 @@ fn invalid_tree() -> Vec<u8> {
         tree_id: TreeId::ROOT,
         focus: NodeId(1),
     };
-    be_wasm_ops::encode(&tree)
+    described(tree)
 }
 
 /// The chords the root takes ahead of the focus, while the session is not locked: F2, which
 /// opens the dialog, F3, which opens and closes the statistics panel, F4, which locks the
 /// session, F6, which starts the block stack, F7, which describes an invalid tree, F8, which
-/// loses the stack, F9, which spawns it again, and Escape while the dialog is open but the focus
+/// loses the stack, F9, which spawns it again, F10 and F12, which ask for file dialogs, and
+/// Escape while the dialog is open but the focus
 /// is outside it. With the focus in the dialog, Escape is its document's, which closes it once
 /// nothing in it (a popup) took the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
@@ -764,6 +915,8 @@ fn chords(escape: bool) -> Vec<KeyChord> {
         KeyChord::new(DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
         KeyChord::new(LOSES_STACK, Modifiers::NONE),
         KeyChord::new(RESPAWNS_STACK, Modifiers::NONE),
+        KeyChord::new(PICKS_FILE, Modifiers::NONE),
+        KeyChord::new(SAVES_FILE, Modifiers::NONE),
     ];
     if escape {
         chords.push(KeyChord::new(Key::Escape, Modifiers::NONE));
@@ -771,12 +924,15 @@ fn chords(escape: bool) -> Vec<KeyChord> {
     chords
 }
 
-/// The dialog: a name, which it focuses, and Cancel and Rename, filling its surface. `done`
-/// hears how it closed: with the name, or none.
+/// The dialog: a name, which it focuses, and Cancel, Share where its host has a share sheet
+/// (which hands the name to it), and Rename, filling its surface. `done` hears how it closed:
+/// with the name, or none.
 #[component]
 fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
     let name = create_signal(String::new());
     let rename = move || done.call(Some(name.get()));
+    let sheet = use_share_sheet();
+    let share_name = move || share(beui::Clip::text(name.get_untracked()));
     // Escape closes it once nothing inside it, such as a popup, took the key first.
     on_key(
         KeyAt::Node(component_node()),
@@ -803,7 +959,11 @@ fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
             <DialogBody
                 title=DIALOG_TITLE
                 scrolls=false
-                actions={vec![DialogAction::cancel("Cancel"), DialogAction::primary("Rename", rename)]}
+                actions={vec![
+                    DialogAction::cancel("Cancel"),
+                    DialogAction::secondary("Share", share_name).shown(sheet),
+                    DialogAction::primary("Rename", rename),
+                ]}
                 on_dismiss={move || done.call(None)}
             >
                 <TextInput
@@ -1028,7 +1188,7 @@ impl frames::exports::Guest for Root {
             let dropped = root.let_go.borrow_mut().take_if(|before| before.dropped());
             if dropped.is_some() {
                 be_wasm_ops::guest::spawn(async {
-                    let _ = host::open_page(STACK_LET_GO.to_owned(), false).await;
+                    let _ = say(STACK_LET_GO.to_owned()).await;
                 });
             }
             if request.time == RESIZES {
@@ -1244,17 +1404,26 @@ impl frames::exports::Guest for Root {
             drop(embedding);
             let host_input = root.embedding.borrow_mut().take_host_input();
             FrameDone {
-                layers: drawn.layers,
+                layers: Some(drawn.layers),
                 next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
                 owes,
-                ime: ime.map(|area| area.encode()),
+                ime: match ime {
+                    Some(area) => be_wasm_root_api::ImeShown::At(area.encode()),
+                    None => be_wasm_root_api::ImeShown::Hidden,
+                },
                 pastes,
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
+                cursor_window: requests.cursor_window,
                 pointer_locked: requests.pointer_locked,
                 fullscreen: false,
-                accessibility: root.invalid_tree.take().then(invalid_tree),
+                accessibility: match root.invalid_tree.take() {
+                    true => Some(invalid_tree()),
+                    false => said_tree(request.describe),
+                },
                 host_input,
+                apps_in_use: None,
+                locked: root.lock.borrow().is_some(),
             }
         })
     }
@@ -1297,6 +1466,14 @@ impl input::exports::Guest for Root {
             self.heard(&told);
         }
         Box::pin(async {})
+    }
+}
+
+impl stack_state::exports::Guest for Root {
+    /// Which block stack the root reaches and what drive waits on of its instance
+    /// (`be_sdk_root::stack::in_step`).
+    fn in_step(&self, seen: u64) -> LocalFuture<be_wasm_root_api::StackInStep> {
+        be_sdk_root::stack::in_step(seen)
     }
 }
 

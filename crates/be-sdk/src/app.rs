@@ -126,6 +126,9 @@ pub struct ShownView {
     pub pixels: [u32; 2],
     pub age: u32,
     pub spec: FrameSpec,
+    /// Whether the host asks the view to describe itself: a number that changes whenever the
+    /// host holds none of its tree, so it describes the whole tree again rather than what
+    /// changed (its screen changed, or describing started again).
     pub describe: Option<u64>,
     pub seen: bool,
     pub windows: bool,

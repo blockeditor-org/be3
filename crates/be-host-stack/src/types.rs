@@ -186,6 +186,71 @@ fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
     parse_tag(&name, read)
 }
 
+/// What the block stack's instance is handed of the bundle beside the executable
+/// (`be3:stack`'s `start`): the build's metadata, and each app's manifest name and text with its
+/// type module's session tag, which a guest cannot read. Every manifest read goes, so the
+/// instance's discovery reports those it refuses; one whose tag cannot be read goes without it.
+#[cfg(all(not(test), not(target_arch = "wasm32")))]
+pub fn staged_for_instance() -> (Option<String>, Vec<be_wasm_stack_api::StagedApp>) {
+    let (build, manifests) = crate::discovery::bundle().into_parts();
+    let apps = manifests
+        .into_iter()
+        .map(|(name, manifest)| {
+            let tag = type_module(&manifest).map(|module| staged_tag(&module));
+            staged_app(name, manifest, tag)
+        })
+        .collect();
+    (build, apps)
+}
+
+/// What the block stack's instance is handed of the apps the page staged, as natively of the
+/// bundle beside the executable: those the page read as it started (`discovery::load`).
+#[cfg(all(not(test), target_arch = "wasm32", not(be_guest)))]
+pub async fn staged_for_instance() -> (Option<String>, Vec<be_wasm_stack_api::StagedApp>) {
+    let (build, manifests) = crate::discovery::fetched()
+        .map(crate::discovery::Read::into_parts)
+        .unwrap_or_default();
+    let mut apps = Vec::with_capacity(manifests.len());
+    for (name, manifest) in manifests {
+        let tag = match type_module(&manifest) {
+            Some(module) => Some(staged_tag(&module).await),
+            None => None,
+        };
+        apps.push(staged_app(name, manifest, tag));
+    }
+    (build, apps)
+}
+
+/// The type module the manifest `manifest` names, if it parses and names one.
+#[cfg(all(not(test), not(be_guest)))]
+fn type_module(manifest: &str) -> Option<String> {
+    be_sdk_manifest::manifest_from_json(manifest)
+        .ok()
+        .and_then(|parsed| parsed.type_module().map(str::to_owned))
+}
+
+/// The app `name` as the instance is handed it, with its type module's session tag where it has
+/// one and it was read.
+#[cfg(all(not(test), not(be_guest)))]
+fn staged_app(
+    name: String,
+    manifest: String,
+    tag: Option<Result<be_sdk_type_api::SessionTag, String>>,
+) -> be_wasm_stack_api::StagedApp {
+    let type_module_tag = tag.and_then(|tag| match tag {
+        Ok(tag) => Some(tag.0),
+        Err(error) => {
+            eprintln!("be-host-stack: {name}'s type module has no tag: {error}");
+            None
+        }
+    });
+    be_wasm_stack_api::StagedApp {
+        name,
+        manifest,
+        type_module_tag,
+    }
+}
+
 #[cfg(all(not(test), target_arch = "wasm32", not(be_guest)))]
 async fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
     let name = tag_name(module);

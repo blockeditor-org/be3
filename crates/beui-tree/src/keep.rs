@@ -199,6 +199,17 @@ impl Cache {
 #[derive(Clone)]
 struct KeepAliveCache(Rc<Cache>);
 
+/// The `KeepAlive` around where it is read (`keep_alive`), for a `Kept` built outside its
+/// subtree (`kept_within`): a place that shows what the `KeepAlive` keeps without lying inside
+/// it, as a dock's bar shown by the host the dock lends its bars to.
+#[derive(Clone)]
+pub struct KeepAliveHandle(Rc<Cache>);
+
+/// The `KeepAlive` around the current scope, if any.
+pub fn keep_alive() -> Option<KeepAliveHandle> {
+    use_context::<KeepAliveCache>().map(|KeepAliveCache(cache)| KeepAliveHandle(cache))
+}
+
 /// Keeps the subtrees the `Kept`s inside it build, by key, while nothing shows them: a
 /// subtree is built the first time a `Kept` with its key is, paused (nothing in it runs)
 /// while no `Kept` shows it, and resumed and shown again by the next `Kept` with that key,
@@ -272,8 +283,19 @@ pub fn kept<C: Clone + 'static>(
     content: Build<C>,
     lend: impl FnOnce(Prop<Option<C>>) -> C,
 ) -> C {
-    let KeepAliveCache(cache) =
-        use_context::<KeepAliveCache>().expect("a `Kept` is built inside a `KeepAlive`");
+    let within = keep_alive().expect("a `Kept` is built inside a `KeepAlive`");
+    kept_within(within, key, content, lend)
+}
+
+/// `kept`, of the `KeepAlive` `within` names rather than the one around it: the subtree it
+/// keeps by `key` shown here, though here lies outside that `KeepAlive`.
+pub fn kept_within<C: Clone + 'static>(
+    within: KeepAliveHandle,
+    key: AnyKey,
+    content: Build<C>,
+    lend: impl FnOnce(Prop<Option<C>>) -> C,
+) -> C {
+    let KeepAliveHandle(cache) = within;
     let me = cache.next.get();
     cache.next.set(me + 1);
     let around = kept_shown();

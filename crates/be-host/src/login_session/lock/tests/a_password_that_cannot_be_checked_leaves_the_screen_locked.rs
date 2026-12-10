@@ -12,11 +12,12 @@ fn a_password_that_cannot_be_checked_leaves_the_screen_locked() {
         seconds(2),
     );
     assert!(lock.locked(), "an error is never an unlock");
-    let state = lock.state(seconds(2));
-    assert!(!state.busy, "the field can be tried again");
     assert!(
-        state
-            .error
+        !lock.checking() && lock.retry_at(seconds(2)).is_none(),
+        "the field can be tried again"
+    );
+    assert!(
+        lock.refused()
             .is_some_and(|error| error.contains("PAM is not installed")),
         "the problem is shown"
     );

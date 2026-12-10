@@ -122,7 +122,7 @@ pub fn forget(id: u32) {
 
 #[wasm_bindgen]
 pub fn paint() -> bool {
-    with(
+    let painted = with(
         |shim| {
             for error in shim.gpu.take_logged() {
                 web_sys::console::warn_1(&format!("an app's uncaught gpu error: {error}").into());
@@ -139,7 +139,37 @@ pub fn paint() -> bool {
             !presented.is_empty()
         },
         false,
-    )
+    );
+    keep_polling();
+    painted
+}
+
+thread_local! {
+    /// Whether a poll of the device is scheduled (`keep_polling`).
+    static POLLING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Polls the device on a task of the worker's own while the app waits on a map or finished work
+/// (`Gpu::poll_pending`), which under WebGL settles only as it is polled: else an app that awaits
+/// its last frame's work before it answers a draw would wait until something else stepped it.
+/// A timer, because WebGL2 says nothing when work finishes (its fences are only ever queried),
+/// and only while something is pending: none runs once nothing is, and under WebGPU, whose
+/// browser settles them itself, a poll finds nothing to do.
+fn keep_polling() {
+    if POLLING.get() || !with(|shim| shim.gpu.poll_pending(), false) {
+        return;
+    }
+    POLLING.set(true);
+    let tick = Closure::once_into_js(|| {
+        POLLING.set(false);
+        keep_polling();
+    });
+    let global = js_sys::global();
+    if let Ok(set_timeout) = js_sys::Reflect::get(&global, &"setTimeout".into())
+        .and_then(|set_timeout| set_timeout.dyn_into::<js_sys::Function>())
+    {
+        let _ = set_timeout.call2(&global, &tick, &JsValue::from(1));
+    }
 }
 
 /// The surfaces the app let go of since the last call, for the page, which keeps a canvas of a

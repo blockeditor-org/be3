@@ -4,39 +4,53 @@ use super::*;
 
 #[test]
 fn a_placers_occluders_take_the_presses_over_its_children() {
-    // A live child at the placer's left, with its menu's occluder over the child's top.
-    let hole = rect((0.0, 0.0), (40.0, 80.0));
+    // A live child at the placer's left, with its menu's occluder over the child's top: the
+    // placer is hit beside the child and over the occluder.
+    let whole = rect((0.0, 0.0), (100.0, 80.0));
+    let first = rect((0.0, 0.0), (40.0, 80.0));
     let menu = rect((0.0, 0.0), (60.0, 20.0));
-    let Area::Region(rects) = placer_hit((100, 80), vec![(hole, vec![menu])]) else {
-        panic!("the placer is hit around its child and over its occluder");
+    let mut placer = Layer {
+        id: PLACER,
+        surface: Surface::Root(1),
+        size: (100, 80),
+        transform: Affine::IDENTITY,
+        clip: whole,
+        corner_radius: 0.0,
+        opacity: 1.0,
+        shown: true,
+        input: LayerInput::default(),
     };
-    let hits = |at: (f32, f32)| rects.iter().any(|rect| rect.contains(pos2(at.0, at.1)));
-    assert!(hits((10.0, 10.0)), "over the occluder");
-    assert!(hits((70.0, 40.0)), "beside the child");
-    assert!(!hits((10.0, 40.0)), "in the child, outside the occluder");
+    let hole_of = |rect: Rect, occluders: Vec<Rect>| {
+        let child = placed(rect, ChildMode::Live);
+        let mut cut = hole(&child, child.rect.size(), 1.0, whole);
+        cut.occluders = occluders;
+        cut
+    };
+    placer.input.holes = vec![hole_of(first, vec![menu])];
+    let hits = |placer: &Layer, at: (f32, f32)| placer.takes(pos2(at.0, at.1));
+    assert!(hits(&placer, (10.0, 10.0)), "over the occluder");
+    assert!(hits(&placer, (70.0, 40.0)), "beside the child");
+    assert!(
+        !hits(&placer, (10.0, 40.0)),
+        "in the child, outside the occluder"
+    );
 
     // Two children side by side, and an occluder over both placed after only the first: it
     // hides the first, so the placer takes the presses over it there, but not the second,
     // which keeps them, as be-host-runtime says each hole with its own occluders.
-    let first = rect((0.0, 0.0), (40.0, 80.0));
     let second = rect((50.0, 0.0), (90.0, 80.0));
     let band = rect((0.0, 0.0), (100.0, 20.0));
-    let Area::Region(rects) =
-        placer_hit((100, 80), vec![(first, vec![band]), (second, Vec::new())])
-    else {
-        panic!("the placer is hit around its children");
-    };
-    let hits = |at: (f32, f32)| rects.iter().any(|rect| rect.contains(pos2(at.0, at.1)));
+    placer.input.holes = vec![hole_of(first, vec![band]), hole_of(second, Vec::new())];
     assert!(
-        hits((10.0, 10.0)),
+        hits(&placer, (10.0, 10.0)),
         "over the first child, under the occluder hiding it"
     );
     assert!(
-        !hits((60.0, 10.0)),
+        !hits(&placer, (60.0, 10.0)),
         "over the second child, which it does not hide"
     );
     assert!(
-        !hits((10.0, 40.0)) && !hits((60.0, 40.0)),
+        !hits(&placer, (10.0, 40.0)) && !hits(&placer, (60.0, 40.0)),
         "below the band, in each child"
     );
 
@@ -64,4 +78,12 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     assert!(occluders_of(&placements, 1).is_empty());
     placements.occluders[0].after = 0;
     assert!(occluders_of(&placements, 0).is_empty());
+
+    // None hides a child placed above its placer, which shows over all the placer draws.
+    placements.occluders[0].after = 1;
+    placements.children[0].layer = ChildLayer::Above;
+    assert!(
+        occluders_of(&placements, 0).is_empty(),
+        "a child shown over the occluder keeps its presses"
+    );
 }

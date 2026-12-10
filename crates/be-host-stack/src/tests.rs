@@ -60,6 +60,7 @@ mod a_child_added_while_its_folder_is_renamed_stays_in_it;
 mod a_child_moved_into_a_block_is_added_to_its_content;
 mod a_child_reordered_in_a_folder_is_listed_in_its_new_place;
 mod a_collapsed_folder_inside_a_shown_one_knows_it_has_something_to_expand;
+mod a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhile;
 mod a_command_that_needs_a_running_stack_is_refused_at_once_without_one;
 mod a_commit_in_one_checkout_is_brought_into_another;
 mod a_compaction_let_go_leaves_nothing_once_the_idle_host_collects;
@@ -71,12 +72,12 @@ mod a_copy_put_in_a_childs_place_is_made_before_the_answer;
 mod a_copy_whose_source_is_gone_puts_the_source_back;
 mod a_counter_lives_in_the_new_stack_and_survives_a_reconnect;
 mod a_data_directory_another_process_holds_is_refused;
-#[cfg(not(target_os = "android"))]
 mod a_debug_print_shows_no_phrase_or_invite_link;
 mod a_defined_index_keeps_the_host_busy_until_its_root_is_read_again;
 mod a_deleted_block_remembers_where_it_was_until_it_is_restored;
 mod a_deleted_database_row_is_no_longer_found;
 mod a_device_hosts_only_once_its_component_claims_the_lease;
+mod a_device_keeps_its_distributors_address_and_unseals_pushes_to_its_keys;
 mod a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped;
 mod a_device_that_never_wrote_an_index_hears_what_another_device_indexes;
 mod a_discarded_block_opened_before_a_join_says_it_may_be_edited_is_read_only;
@@ -112,6 +113,7 @@ mod a_linked_block_moved_out_of_view_shows_as_no_access_not_where_it_was;
 mod a_listing_fails_unless_another_connection_replaced_the_one_it_was_asked_on;
 mod a_local_account_finds_the_text_it_wrote;
 mod a_local_accounts_stack_saves_with_no_server;
+mod a_long_text_is_found_by_every_part_after_an_edit_reads_one;
 mod a_member_is_admitted_hears_its_host_and_goes_when_revoked;
 mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
@@ -161,10 +163,10 @@ mod a_status_after_a_version_command_reads_nothing_the_command_read;
 mod a_stopped_clocks_frame_waits_for_no_command_held_for_the_server;
 mod a_sync_error_clears_once_nothing_waits_to_be_sent;
 mod a_take_returns_once_an_earlier_take_has_told_what_it_took;
-#[cfg(not(target_os = "android"))]
 mod a_terminal_host_answers_this_peer_through_the_blocks_session;
 mod a_terminal_host_takes_the_lease_of_a_session_this_peer_opened_first;
 mod a_terminal_hosts_be_is_the_deployments_or_one_built_here;
+mod a_text_rewritten_by_two_clients_in_turn_holds_the_second;
 mod a_third_partys_junk_answer_does_not_end_a_pairing;
 mod a_thumbnail_drawn_again_with_the_same_picture_seals_only_its_header;
 mod a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_reads_after_a_rotation;
@@ -242,6 +244,7 @@ mod the_mutes_offers_and_notices_are_read_through_their_numbered_reads;
 mod the_organizations_settings_are_held_but_never_listed_at_the_root;
 mod the_search_index_queue_forgets_what_can_no_longer_be_indexed;
 mod the_search_text_cap_cuts_on_a_character;
+mod the_stack_publishes_whether_the_device_shows_notifications_as_told;
 mod the_version_cache_keeps_only_the_trees_and_commits_used_last;
 mod two_accounts_become_contacts_by_a_link_and_share_a_block;
 mod two_devices_that_edit_one_note_offline_merge_once_both_reconnect;
@@ -253,6 +256,8 @@ mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod who_hosts_a_block_this_device_left_is_not_taken;
+#[cfg(not(target_os = "android"))]
+#[cfg(not(target_os = "android"))]
 
 struct Editor<C: LiveEdit> {
     block: Uuid,
@@ -886,7 +891,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_type_workspace::FolderContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Notes"),
-        Some(listing.encode()),
+        Some(listing.written()),
         false,
     );
     create(
@@ -894,7 +899,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(folder),
         be_block_content::BlockMetadata::named("Note"),
-        Some(be_type_text::TextBlock::of(text).encode()),
+        Some(be_type_text::TextBlock::of(text).written()),
         false,
     );
     create(
@@ -902,7 +907,7 @@ fn start_versioning(text: &str) -> Versioned {
         be_block_repository::RepositoryContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("History"),
-        Some(be_block_repository::RepositoryContent::default().encode()),
+        Some(be_block_repository::RepositoryContent::default().written()),
         false,
     );
     show_version(
@@ -1088,7 +1093,7 @@ fn written(block: Uuid, text: &str) {
         be_type_text::TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Root,
         be_block_content::BlockMetadata::named("Plan"),
-        Some(be_type_text::TextBlock::of(text).encode()),
+        Some(be_type_text::TextBlock::of(text).written()),
         false,
     );
     flush_and_send();
@@ -1475,7 +1480,7 @@ impl ChatRoom {
             be_type_chat::ChatContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Root,
             be_block_content::BlockMetadata::named("Lunch"),
-            Some(be_type_chat::ChatContent::default().encode()),
+            Some(be_type_chat::ChatContent::default().written()),
             false,
         );
         flush();
@@ -1539,7 +1544,7 @@ impl ChatRoom {
             be_type_chat::ChatContent::CONTENT_TYPE,
             be_block_graph::BlockParent::Root,
             be_block_content::BlockMetadata::named(name),
-            Some(be_type_chat::ChatContent::default().encode()),
+            Some(be_type_chat::ChatContent::default().written()),
             false,
         );
         flush();

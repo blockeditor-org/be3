@@ -1,11 +1,11 @@
-//! The host's end of an app a root guest embeds
-//! (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md): the
-//! editors the host opens in it and serves as it serves an app of its own, over frames the root
-//! forwards (`be3:root`'s `host.forward`) and relays back (`host.forwarded`) unread. The root
+//! The stack's instance's end of an app a root guest embeds
+//! (decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md): the
+//! editors the stack's instance opens in it and serves as it serves an app of its own, over frames the root
+//! forwards (`be3:stack`'s `forward`) and relays back (`stack.forwarded`) unread. The root
 //! runs the app itself (its hello, pacing, screens, input and presents); this end hears only what
 //! the app sends on the editors' ops and those under them, so it serves block calls, host
 //! services, the network, debug and the published interfaces with the app's manifest's rules,
-//! as `Runtime` does. Step 5 moves the block stack into the root and deletes this end.
+//! as `Runtime` does.
 
 use std::sync::Arc;
 
@@ -83,8 +83,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     ) -> Vec<Vec<u8>> {
         self.serving.connect(client_id, block_types);
         // The root opens an editor of a block to show it: its block's others see it from the
-        // first (`editor-event.presence`, told with its opening), as be-host's own UI makes an
-        // editor it shows visible.
+        // first (`editor-event.presence`, told with its opening).
         if matches!(role, InstanceRole::Editor(..)) {
             self.outside.want_presence(instance, true);
         }
@@ -160,19 +159,24 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// Tells the editor `instance` what its root saw that the app protocol says as an event,
     /// sent with the next `step`: the keyboard went into a child of it (`child-focused`), a
     /// child asked for its details (`child-details`), a pick from one of its menus a dock or a
-    /// placer showed (`menu-pick`), or a block dragged over one of its views (`drag`). Whether it
+    /// placer showed (`menu-pick`), a block dragged over one of its views (`drag`), or a
+    /// dismissal its placer asked of it shown as a dialog that answers one itself (`dismiss`,
+    /// Escape in a picker over the creation it shows). Whether it
     /// shows within an editor that presents (`presenting-changed`) is the host's to word: it
     /// becomes the editor's `presented`. Any other event is the host's to send, and is dropped.
     pub fn tell(&mut self, instance: EditorInstanceId, event: EditorEvent) {
         match event {
-            // That it shows within an editor that presents, which the root works out as be-host's
-            // own UI does: the host words `presenting-changed` from it with its own presenting.
+            // That it shows within an editor that presents, which the root works out: the host
+            // words `presenting-changed` from it with its own presenting.
             EditorEvent::PresentingChanged(presented) => {
                 self.serving.set_presented(instance, presented);
                 return;
             }
             EditorEvent::MenuPick(_) => self.serving.note_menu_pick(instance),
-            EditorEvent::ChildFocused(_) | EditorEvent::ChildDetails(_) | EditorEvent::Drag(_) => {}
+            EditorEvent::ChildFocused(_)
+            | EditorEvent::ChildDetails(_)
+            | EditorEvent::Drag(_)
+            | EditorEvent::Dismiss => {}
             _ => return,
         }
         self.wire.send(vec![Outbound::Event(instance, event)]);
@@ -180,7 +184,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Takes what the dialog `instance` (a picker, a rename form or an Export dialog) told the
     /// shell that its placer's status says, as its root relays it (`be3:root`'s
-    /// `host.tell-shell`): the block it picked, its answer, whether it takes Escape itself and
+    /// `stack.tell-shell`): the block it picked, its answer, whether it takes Escape itself and
     /// whether it shows as a card, and, for any editor, what it copied. The block ids they name
     /// cross out of a checkout's local ids first, as a `Tell` be-host hears from its own apps'
     /// does.
@@ -215,9 +219,8 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.wire.send(messages);
     }
 
-    /// Makes the editor `instance` the shell, the session's own editor, as be-host's own UI makes
-    /// its (`set_shell`): it alone hears what only the shell does, such as be3:desktop's
-    /// windows. The first stays the shell until it closes.
+    /// Makes the editor `instance` the shell, the session's own editor: it alone hears what only
+    /// the shell does, such as be3:desktop's windows. The first stays the shell until it closes.
     pub fn set_shell(&mut self, instance: EditorInstanceId) {
         if self.shell.is_some() {
             return;
@@ -254,7 +257,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
         true
     }
 
-    /// Shows `block`'s history at `commit` in its shell, as be-host's own shell shows it.
+    /// Shows `block`'s history at `commit` in its shell.
     /// Answers whether it has a shell.
     pub fn show_history(&mut self, block: Uuid, commit: Option<[u8; 32]>) -> bool {
         let Some(shell) = self.shell else {
@@ -266,8 +269,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Takes the focus the shell reports (`ShellMessage::Focused`: the tab shown, or a
     /// container revealed in its files) as the host's, which every editor's focused block
-    /// answers, as be-host's own UI takes it from its shell. What another editor reports is
-    /// not the host's.
+    /// answers. What another editor reports is not the host's.
     pub fn shell_focus(&self, instance: EditorInstanceId, messages: &[ShellMessage]) {
         if !self.is_shell(instance) {
             return;
@@ -301,6 +303,16 @@ impl<H: ServingHost + Default> Forwarded<H> {
 
     /// Asks the editor `instance` to show the host's panel `panel`, as be-host asks its shell
     /// (`show_panel`): it hears it with its shows.
+    /// Answers the editor `instance`'s `audio-status-watch` with how the sound it plays plays,
+    /// as its root's host said (`be3:root`'s `host.audio`), as be-host answers its own
+    /// editors' from its players.
+    pub fn audio_status(&mut self, instance: EditorInstanceId, status: be_sdk_api::AudioStatus) {
+        self.wire.send(vec![Outbound::Editor(
+            instance,
+            EditorCall::AudioStatus(status),
+        )]);
+    }
+
     pub fn show_panel(&mut self, instance: EditorInstanceId, panel: be_sdk_api::HostPanel) {
         self.serving.show_panel(instance, panel);
     }
@@ -374,7 +386,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     }
 
     /// Hands the editor `instance` the dock updates its root's docks made for it
-    /// (`be3:root`'s `host.dock`), which answer its `dock-watch` with the next `step`.
+    /// (`be3:stack`'s `dock`), which answer its `dock-watch` with the next `step`.
     pub fn dock(&mut self, instance: EditorInstanceId, updates: Vec<DockUpdate>) {
         self.wire.send(
             updates
@@ -406,10 +418,10 @@ impl<H: ServingHost + Default> Forwarded<H> {
     /// what the services it asked for answered, and what it watches. The frames that say it,
     /// for the root to relay.
     pub fn step(&mut self) -> Vec<Vec<u8>> {
-        // The focus the shell reported, which a root's editors hear as be-host's own do.
+        // The focus the shell reported, which a root's editors hear.
         self.serving.set_focus(self.outside.focus());
         // What the host publishes (be-host-base's watches: be3:desktop's windows, the desktop's
-        // bar), as be-host's own runtimes hear it (`Watches::published`), taken once it changed.
+        // bar; `Watches::published`), taken once it changed.
         let revision = be_host_base::watches::revision();
         if self.published != Some(revision) {
             self.published = Some(revision);
@@ -420,7 +432,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
         let mut messages = self
             .serving
             .pass(&self.outside, &mut NoScreens(&self.outside));
-        messages.extend(self.serving.drive_web_views());
         for message in &mut messages {
             self.serving.translate(message, false);
         }
@@ -558,16 +569,10 @@ impl ServedWatching {
 }
 
 impl<H: ServingHost + Default> Forwarded<H> {
-    /// Fails a web view an editor opens, as be-host does, and answers what an editor tells the
-    /// shell around it, and refuses what else it asks: the root's
+    /// Answers what an editor tells the shell around it, and refuses what else it asks: the root's
     /// views take none of it yet, so what is told is dropped. Where its children take the keyboard rides on their
     /// placements (`keyboard-ask`), which the root reads itself.
     fn shell(&mut self, call: ShellCall) {
-        // A web view fails as under be-host: its editor hears so (`drive_web_views`).
-        if matches!(call, ShellCall::WebViewNew { .. }) {
-            self.serving.web_view_new(call);
-            return;
-        }
         let ShellCall::Tell { reply, .. } = call else {
             let (op, outcome) = call.refuse(OpError::Unsupported);
             self.wire.answer(op, outcome);

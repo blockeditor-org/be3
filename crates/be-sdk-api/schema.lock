@@ -349,6 +349,12 @@ struct BlocksCreateBlockArgs
   5 content
   6 owner_only
 
+struct BlocksCreateBlockOfFileArgs
+  1 block
+  2 parent
+  3 name
+  4 stored
+
 struct BlocksOpenBlockArgs
   1 request
 
@@ -374,8 +380,9 @@ struct BlocksShowRequestsNextArgs
 struct BlocksWriteContentArgs
   1 block
   2 content_type
-  3 bytes
+  3 retired bytes
   4 replace
+  5 content
 
 struct CapturedChord
   1 held
@@ -397,7 +404,7 @@ enum ChannelEvent
 
 enum ChildContent
   1 Block
-  2 WebView
+  2 retired WebView
   3 Host
   4 Window
   5 Creation
@@ -569,6 +576,7 @@ struct DescribedAction
 
 struct Description
   1 tree
+  2 kept
 
 enum DialogAnswer
   1 Dismissed
@@ -1302,6 +1310,11 @@ struct JoinedMember
   1 member
   2 account
   3 level
+
+struct KeptNode
+  1 node
+  2 children
+  3 value
 
 struct KeyboardLayout
   1 name
@@ -2214,20 +2227,6 @@ struct ShellTellArgs
   1 instance
   2 messages
 
-struct ShellWebViewFocusHostArgs
-
-struct ShellWebViewLoadArgs
-  1 url
-
-struct ShellWebViewNewArgs
-  1 instance
-  2 id
-  3 url
-
-struct ShellWebViewNextEventsArgs
-
-struct ShellWebViewReloadArgs
-
 enum ShowRequest
   1 Block
   2 Panel
@@ -2393,6 +2392,11 @@ struct TreeUpdate
   3 tree_id
   4 focus
 
+struct ValueSplice
+  1 at
+  2 removed
+  3 inserted
+
 struct VersionBranch
   1 name
   2 head
@@ -2530,19 +2534,6 @@ struct ViewportMetrics
   4 pixel_height
   5 scale_factor
   6 raster
-
-enum WebViewEvent
-  1 Navigate
-  2 Finished
-  3 Push
-  4 Replace
-  5 Title
-  6 History
-  7 NewWindow
-  8 Address
-  9 Failed
-
-newtype WebViewId
 
 enum WheelTurn
   1 Up
@@ -2723,6 +2714,7 @@ interface blocks
   11 act
   12 create_block
   13 write_content
+  14 create_block_of_file
 
 interface contacts
   1 contacts_watch.new
@@ -2850,11 +2842,11 @@ interface screen_lock
 interface shell
   1 audio_status_watch.new
   2 audio_status_watch.next
-  3 web_view.new
-  4 web_view.load
-  5 web_view.reload
-  6 web_view.focus_host
-  7 web_view.next_events
+  3 retired web_view.new
+  4 retired web_view.load
+  5 retired web_view.reload
+  6 retired web_view.focus_host
+  7 retired web_view.next_events
   8 child_statuses_watch.new
   9 child_statuses_watch.next
   10 block_types_watch.new

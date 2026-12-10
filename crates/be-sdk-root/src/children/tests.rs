@@ -15,9 +15,11 @@ mod a_child_taking_its_placers_frame_is_asked_for_that_frame_with_its_place_as_c
 mod a_child_taking_the_frame_is_hit_but_where_its_placers_world_shows;
 mod a_child_that_opens_fails_or_is_refused_takes_no_frame;
 mod a_childs_dock_views_keep_their_screens_while_placed;
+mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
 mod a_joined_docks_body_is_its_owners_dock_view_framed_where_it_holds_the_content;
+mod a_keyboard_ask_ends_while_a_layer_of_its_editors_traps_the_keyboard;
 mod a_keyboard_ask_for_a_child_not_up_takes_the_keyboard_out_and_gives_it_once_up;
 mod a_keyboard_ask_for_a_host_panel_moves_the_keyboard_into_the_surface_drawing_it;
 mod a_keyboard_ask_for_a_host_panel_waits_in_its_placers_layer_until_it_is_drawn;
@@ -39,6 +41,7 @@ mod a_turned_child_is_drawn_turned_about_the_middle_of_its_place;
 mod a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it;
 mod a_view_holding_the_editors_content_is_the_one_whose_frame_a_child_takes;
 mod a_view_settled_with_nothing_filling_it_hands_the_keyboard_on_to_nothing_after;
+mod an_active_child_that_gave_its_frame_back_reads_inactive_to_its_placer;
 mod at_most_renders_at_once_thumbnails_are_drawn_at_a_time;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
@@ -129,7 +132,7 @@ fn keyboard(
     focused: Option<LayerId>,
     hidden: &[LayerId],
 ) -> Option<KeyboardMove> {
-    children.keyboard(focused, &|layer| !hidden.contains(&layer))
+    children.keyboard(&|_| false, focused, &|layer| !hidden.contains(&layer))
 }
 
 /// Editor 1's main view, 400 by 300 points at 2 pixels a point.

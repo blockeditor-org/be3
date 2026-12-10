@@ -16,8 +16,10 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
+        device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),
@@ -50,8 +52,8 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
         CoreCommand::StopHosting(block.into_bytes()),
     );
     served.answer(stop);
-    let asked = stack::core(&mut served.connection, 0);
-    assert_eq!(served.answer(asked).hosting, Vec::new());
+    let shown = served.core(&be_wasm_stack_api::CoreView::default());
+    assert_eq!(shown.hosting, Vec::new());
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
 }

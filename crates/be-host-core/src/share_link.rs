@@ -66,7 +66,8 @@ impl ShareLinks {
         self.error = None;
     }
 
-    #[cfg(target_arch = "wasm32")]
+    /// Holds the link the host was opened at (`StackState::open_address`) until the
+    /// organization open is ready (`poll`).
     pub fn open_from_address(&mut self, text: &str) {
         self.waiting = Some(text.to_owned());
     }
@@ -168,7 +169,6 @@ impl ShareLinks {
 }
 
 /// What a root is shown of it (`be3:stack`'s `core-view`).
-#[cfg(not(target_os = "android"))]
 impl ShareLinks {
     /// The share link opened as a root shows it, whether or not the host's own dialog is open:
     /// the block's name as its maker gave it, which the root shows as plain text alone.

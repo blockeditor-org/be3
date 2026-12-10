@@ -2,11 +2,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
-use wasm_bindgen_futures::JsFuture;
 use web_sys::HtmlInputElement;
 
 use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
-use beui_types::{FileFilter, FilePick, PickedFile};
+use beui_types::{DroppedFile, FileFilter, FilePick};
 
 pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {
     let done: Rc<dyn Fn(FilePick)> = Rc::new(move |pick| answer.clone().send(pick));
@@ -43,9 +42,7 @@ fn show(filter: &FileFilter, done: Rc<dyn Fn(FilePick)>) -> Result<(), String> {
             done(Ok(None));
             return;
         };
-        wasm_bindgen_futures::spawn_local(async move {
-            done(read(file).await);
-        });
+        done(Ok(Some(kept(file))));
     });
     let cancelled = slot.clone();
     let on_cancel = Closure::<dyn FnMut()>::new(move || {
@@ -73,13 +70,14 @@ fn accept(filter: &FileFilter) -> String {
     mime_types.chain(extensions).collect::<Vec<_>>().join(",")
 }
 
-async fn read(file: web_sys::File) -> FilePick {
-    let name = file.name();
-    let buffer = JsFuture::from(file.array_buffer())
-        .await
-        .map_err(|error| format!("Could not read {name}: {}", describe(&error)))?;
-    let data = js_sys::Uint8Array::new(&buffer).to_vec();
-    Ok(Some(PickedFile { name, data }))
+/// The file picked, kept as the browser's `File`, which is read a range at a time.
+fn kept(file: web_sys::File) -> DroppedFile {
+    DroppedFile {
+        name: file.name(),
+        path: None,
+        bytes: None,
+        kept: Some(crate::kept::keep(file)),
+    }
 }
 
 fn describe(error: &JsValue) -> String {

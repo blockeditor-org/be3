@@ -180,7 +180,7 @@ pub struct Config {
     pub memory_limit: usize,
     /// The device a staged app draws on: the host's, so what it presents never leaves the GPU.
     /// None gives it no display, so its gpu calls fail. A module from bytes never has one.
-    pub display: Option<(wgpu::Device, wgpu::Queue)>,
+    pub display: Option<crate::Display>,
     /// What it may do beside its frames (capabilities.rs): only a staged app may be granted any.
     pub grants: Grants,
 }
@@ -265,12 +265,16 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         }
         Source::Module { seed, .. } | Source::Pure { seed, .. } => Host::pure()?.with_seed(*seed),
         Source::App(_) => match config.display {
-            Some((device, queue)) => Host::new(device, queue)?,
+            Some(display) => Host::drawing(display)?,
             None => Host::on_demand(|| Err(NO_DISPLAY.to_owned()))?,
         },
     };
     let host = match &grants.files {
         Some(directory) => host.with_files(directory.clone()),
+        None => host,
+    };
+    let host = match &grants.timers {
+        Some(clock) => host.with_clock(clock.clone()),
         None => host,
     };
     let granted = Granted::default();
@@ -343,6 +347,15 @@ impl Instance {
         self.worker
             .unsettled()
             .or_else(|| self.interfaces().unsettled)
+    }
+
+    /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
+    pub fn awaited(&self) -> Vec<(be_wasm_ops::Side, String)> {
+        // One that stopped owes nothing more, as `unsettled` says.
+        if self.failure.is_some() {
+            return Vec::new();
+        }
+        self.worker.awaited()
     }
 
     /// Whether its steps have finished, having heard what its worker finished since: none is in

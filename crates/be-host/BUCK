@@ -3,6 +3,7 @@ load("@root//buck/cargo:defs.bzl", "app_packages", "cargo_binary", "cargo_packag
 load("@root//buck/program:defs.bzl", "bundle_hashes", "program")
 load("@root//buck/program:drive.bzl", "headless", "page_test", "web_host_test")
 load("@root//buck/wasm:defs.bzl", "wasi_program_module", "web_library")
+load(":test_environment.bzl", "HOST_TEST_ENVIRONMENT")
 
 cargo_package()
 
@@ -13,31 +14,18 @@ web_library(
     soname = "libbe_host.so",
 )
 
-# be-host links system libraries the worker's image does not have, such as
-# ALSA, so its tests load them from the
-# sysroot it was linked against. The app surface presenter's tests draw
-# through lavapipe, as the renderer's do, and the Wayland compositor's build a
-# keyboard from the test runtime's keymaps, as be-host-wayland's do. The tray's run a
-# private D-Bus bus with the test runtime's daemon.
-test_environment = {
-    "BE3_DBUS_DAEMON": "$(location //third-party/sysroot:amd64-test)/usr/bin/dbus-daemon",
-    "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu:$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
-    "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
-    "XKB_CONFIG_ROOT": "$(location //third-party/sysroot:amd64-test)/usr/share/X11/xkb",
-}
-
 cargo_test(
-    env = test_environment,
+    env = HOST_TEST_ENVIRONMENT,
     paints = True,
-    run_env = test_environment,
+    run_env = HOST_TEST_ENVIRONMENT,
 )
 
 cargo_binary()
 
-# The roots every host but Android's stages beside its apps: be-root, which
-# be-host runs natively unless `--own-ui` says otherwise, and the web page
-# runs with `?root=`.
-roots = ["crates/be-root"]
+# The roots every host stages beside its apps: be-root, which be-host runs
+# unless `--root=` (natively) or `?root=` (on the web page) names another; and
+# the block stack's instance be-root spawns.
+roots = ["crates/be-root", "crates/be-host-stack-instance"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run
 # //crates/be-host:native` runs it. buck/program says how it is laid out.
@@ -118,36 +106,45 @@ web_files = glob(["web/*.js"]) + ["//crates/be-tool-local:host-index"] + ["//buc
     for shim in ["wasi.js", "files.js", "threads.js", "thread.js", "dylink.js", "env.js", "app.js", "worker.js"]
 ]
 
-program(
-    name = "web",
-    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
-    bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
-    data = ["//{}:data".format(package) for package in app_packages() + roots],
-    files = web_files + [":app-hashes"],
-    index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
-    modules = ["//{}:module".format(package) for package in app_packages() + roots],
-    run_with = [
-        "sh",
-        "$(location :serve.sh)",
-        "$(location //buck/tools:caddy)",
-        "$(location :Caddyfile)",
-        "$(location //crates/be-server-bin:bin)",
-    ],
-    wasm_bindgen = "//buck/cargo:wasm-bindgen",
-    visibility = ["//crates/be-tool-local:"],
-)
+# The web bundle with every app and be-root (:web), and with the root built on be-sdk-root staged
+# beside them too, for the web host tests that run it (`?root=be3.root-testing`).
+[
+    program(
+        name = name,
+        app_types = ["//{}:types".format(package) for package in packages],
+        bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
+        data = ["//{}:data".format(package) for package in packages],
+        files = web_files + [":app-hashes"],
+        index = True,
+        manifests = ["//{}:manifest".format(package) for package in packages],
+        modules = ["//{}:module".format(package) for package in packages],
+        run_with = [
+            "sh",
+            "$(location :serve.sh)",
+            "$(location //buck/tools:caddy)",
+            "$(location :Caddyfile)",
+            "$(location //crates/be-server-bin:bin)",
+        ],
+        wasm_bindgen = "//buck/cargo:wasm-bindgen",
+        visibility = visibility,
+    )
+    for name, packages, visibility in [
+        ("web", app_packages() + roots, ["//crates/be-tool-local:"]),
+        ("web-root-testing", app_packages() + roots + ["crates/be-sdk-root-testing"], []),
+    ]
+]
 
-# What CI publishes: the bundle without the apps, which :apps builds once
-# for every platform, and with an index of none, since a bundle whose
-# apps.json cannot be fetched is an error where one with no apps is not.
+# What CI publishes: the bundle with be-root and the block stack's instance, which the page
+# runs, and without the editing apps, which :apps builds once for every platform, beside it.
 program(
     name = "web-dist",
+    app_types = ["//{}:types".format(package) for package in roots],
     bindgen = [":web-module", "//crates/be-wasm-gpu-shim:module"],
+    data = ["//{}:data".format(package) for package in roots],
     files = web_files,
     index = True,
-    manifests = [],
-    modules = [],
+    manifests = ["//{}:manifest".format(package) for package in roots],
+    modules = ["//{}:module".format(package) for package in roots],
     wasm_bindgen = "//buck/cargo:wasm-bindgen",
 )
 
@@ -186,11 +183,11 @@ export_file(
 # over one signed with another.
 program(
     name = "android-assets",
-    app_types = ["//{}:types".format(package) for package in app_packages()],
-    data = ["//{}:data".format(package) for package in app_packages()],
+    app_types = ["//{}:types".format(package) for package in app_packages() + roots],
+    data = ["//{}:data".format(package) for package in app_packages() + roots],
     index = True,
-    manifests = ["//{}:manifest".format(package) for package in app_packages()],
-    modules = ["//{}:module".format(package) for package in app_packages()],
+    manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
+    modules = ["//{}:module".format(package) for package in app_packages() + roots],
 )
 
 # The build helper finalizes :android-dist with CI's key; deploy finalizes :android-release
@@ -306,44 +303,15 @@ page_test(
     },
 )
 
-# The whole web page in Chromium: the :web bundle served by Caddy in front of be-server,
-# signed in as web-dev is (buck/program/web-host-test.mjs).
+# The root built on be-sdk-root spawns the block stack's instance on the page (`?root=be3.root-testing`):
+# its worker is granted the network, timers, its own directory and the sandbox, which spawns its
+# type modules from that worker, and the root adds a local account through it.
 web_host_test(
-    name = "web-host-test",
-    bundle = ":web",
+    name = "root-stack-web-host-test",
+    bundle = ":web-root-testing",
     caddyfile = ":Caddyfile",
     server = "//crates/be-server-bin:bin",
-    test = "web-test/a_child_placed_in_a_popover_shows_above_it.mjs",
-)
-
-# Two pages share a chat with no memory shared between a page and its host's worker, and the
-# page makes no file call (decisions/the_web_page_never_waits.md).
-web_host_test(
-    name = "own-memory-web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs",
-)
-
-# A tab shown again shows its views' last frames until their app draws them anew, as natively;
-# then the idle page runs no frames.
-web_host_test(
-    name = "shown-again-web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/a_tab_shown_again_shows_its_last_frame_before_its_app_answers.mjs",
-)
-
-# The first frame after the page grows shows the workspace's backdrop beyond its last frame,
-# which its app's worker has not yet drawn at the new size.
-web_host_test(
-    name = "grown-web-host-test",
-    bundle = ":web",
-    caddyfile = ":Caddyfile",
-    server = "//crates/be-server-bin:bin",
-    test = "web-test/a_grown_page_shows_the_workspaces_backdrop_beyond_its_last_frame.mjs",
+    test = "web-test/a_root_spawns_the_block_stack_and_adds_an_account_through_it.mjs",
 )
 
 # be-root in place of the host's own UI on the page (`?root=be3.root`): its canvas and its
@@ -411,10 +379,13 @@ web_host_test(
     test = "web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs",
 )
 
+# A push the server sends shows who wrote what where, once, and signing out forgets the browser's
+# endpoint, through the root and its block stack's instance (`root::push`).
 web_host_test(
-    name = "push-web-host-test",
+    name = "root-push-web-host-test",
     bundle = ":web",
     caddyfile = ":Caddyfile",
+    root = "be3.root",
     server = "//crates/be-server-bin:bin",
     test = "web-test/a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs",
 )

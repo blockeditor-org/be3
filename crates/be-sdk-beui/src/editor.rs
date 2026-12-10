@@ -251,6 +251,9 @@ pub(crate) fn run_async_memos() {
 pub(crate) struct Contents {
     live: Rc<ContentCache>,
     projections: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
+    /// Where its projections are made, on their first read: the editor and its preview share
+    /// them, and they outlive the view that first read each.
+    shared: SharedScope,
 }
 
 #[derive(Clone, Copy)]
@@ -363,6 +366,7 @@ impl OwnedEditor {
         });
         let state = OwnedStored::new(EditorState {
             _scope: owner.into_scope(),
+            shared: SharedScope::new(),
             core,
             _showing: [showing, syncing],
             shown,
@@ -412,6 +416,9 @@ impl std::ops::Deref for OwnedEditor {
 
 struct EditorState {
     _scope: Scope,
+    /// Where what its views read in common is made, on the first read (the settings it
+    /// watches), so it outlives the view that first read it.
+    shared: SharedScope,
     core: EditorCore,
     _showing: [Subscription; 2],
     shown: ShownSignals,
@@ -576,6 +583,12 @@ impl Editor {
         self.state().core.create_child(content)
     }
 
+    /// A child block of the type that takes `file`, a file the host stored for this editor
+    /// (one dropped on it), which the host's types decide.
+    pub fn create_child_of_file(&self, file: &be_sdk::StoredFile) -> Uuid {
+        self.state().core.create_child_of_file(file)
+    }
+
     /// The head stored for `block`, loading until the host answers.
     pub fn stored_head(&self, block: Uuid) -> Memo<Ready<crate::HeadRead>> {
         let host = self.host();
@@ -624,7 +637,7 @@ impl Editor {
         if let Some(source) = cached {
             return source;
         }
-        let owned = match block {
+        let owned = state.contents.shared.run(|| match block {
             // A reading editor's block is not its instance's own, so it is held as another's.
             Some(block) => OwnedContentProjection::unless_unviewable(
                 match state.reads_another.get() {
@@ -634,7 +647,7 @@ impl Editor {
                 state.core.host().graph().watch(BlockQuery::Block(block)),
             ),
             None => OwnedContentProjection::from(state.core.content::<C>(None)),
-        };
+        });
         let source = owned.handle();
         state
             .contents
@@ -1611,6 +1624,11 @@ impl Creation {
         Blocks::of(self.0.core.host())
     }
 
+    /// The host of the creation's editor, which picks its files (`FileChooser`).
+    pub fn host(&self) -> EditorHost {
+        self.0.core.host().clone()
+    }
+
     pub fn then<T: 'static>(
         &self,
         asked: impl std::future::Future<Output = Option<T>> + 'static,
@@ -1685,7 +1703,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         self.blocks().create_at(
             block,
             block_type,
-            Some(content),
+            Some(be_block_store::WrittenContent::whole(content)),
             parent,
             be_block_content::BlockMetadata::default(),
             owner_only,

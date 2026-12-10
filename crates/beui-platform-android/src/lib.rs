@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
 use accesskit_android::InjectingAdapter;
 use jni::errors::{Error as JniError, LogErrorAndDefault};
-use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::refs::Global;
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::vm::JavaVM;
@@ -39,7 +39,7 @@ use beui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
     Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
-use beui_types::{FilePick, PickedFile};
+use beui_types::{DroppedFile, FilePick};
 use beui_types::{Motion, PreferenceLayer, ThemeKind};
 use beui_types::{Vec2, pos2, vec2};
 use clipboard::Clipboard;
@@ -1423,7 +1423,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
     _: JClass<'local>,
     id: jlong,
     name: JString<'local>,
-    data: JByteArray<'local>,
+    file: jint,
     error: JString<'local>,
 ) {
     let pick = env
@@ -1431,15 +1431,21 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
             if !error.is_null() {
                 return Ok(Err(error.try_to_string(env)?));
             }
-            if data.is_null() {
+            if file < 0 {
                 return Ok(Ok(None));
             }
             let name = match name.is_null() {
                 true => String::new(),
                 false => name.try_to_string(env)?,
             };
-            let data = env.convert_byte_array(&data)?;
-            Ok(Ok(Some(PickedFile { name, data })))
+            // The descriptor the activity opened and handed over, read where it is a range at a
+            // time as a native path is, so a large file is never held whole.
+            Ok(Ok(Some(DroppedFile {
+                name,
+                path: Some(format!("/proc/self/fd/{file}").into()),
+                bytes: None,
+                kept: None,
+            })))
         })
         .into_outcome();
     let pick = match pick {

@@ -1,0 +1,33 @@
+[package]
+name = "be-sim-host"
+description = "The deterministic test host: a root, its instances and apps stepped in rounds on a virtual clock, with be-server in process"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-client = { path = "../be-block-client" }
+be-host-base = { path = "../be-host-base" }
+# be-host's root start (`be_host::start_root`), and its root path run in process on the seams
+# in tests (be_host::testing).
+be-host = { path = "../be-host" }
+be-host-server = { path = "../be-host-server" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-sim = { path = "../be-sim" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-root-host = { path = "../be-wasm-root-host" }
+uuid = { workspace = true, features = ["default", "v4"] }
+wgpu = { workspace = true, features = ["noop"] }
+
+[dev-dependencies]
+beui = { path = "../beui" }
+be-block-protocol = { path = "../be-block-protocol" }
+be-host-stack = { path = "../be-host-stack" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-sdk-root = { path = "../be-sdk-root" }
+be-sdk-root-testing = { path = "../be-sdk-root-testing" }
+
+[lints]
+workspace = true

@@ -124,8 +124,8 @@ pub mod relay_client {
                 .insert(GrpcMethod::new("be3.relay.v1.Relay", "GetActionResult"));
             self.inner.unary(req, path, codec).await
         }
-        /// The current results clients were given within the window, each with its Trees, oldest first, which is about
-        /// the order a build asks for them in. Their outputs count as used as they are sent.
+        /// The results clients were given within the window, each with its Trees, the one given most recently first, so
+        /// that a preload cut short by max_bytes keeps those. Their outputs count as used as they are sent.
         pub async fn preload(
             &mut self,
             request: impl tonic::IntoRequest<super::PreloadRequest>,
@@ -168,8 +168,8 @@ pub mod relay_server {
                 Item = std::result::Result<super::PreloadResponse, tonic::Status>,
             > + std::marker::Send
             + 'static;
-        /// The current results clients were given within the window, each with its Trees, oldest first, which is about
-        /// the order a build asks for them in. Their outputs count as used as they are sent.
+        /// The results clients were given within the window, each with its Trees, the one given most recently first, so
+        /// that a preload cut short by max_bytes keeps those. Their outputs count as used as they are sent.
         async fn preload(
             &self,
             request: tonic::Request<super::PreloadRequest>,

@@ -283,11 +283,20 @@ fn schedule() {
     let Some(window) = web_sys::window() else {
         return;
     };
+    // A hidden page is given no animation frames, so what wakes it (an answer its program
+    // waits on, a push its service worker asks about) runs on a task instead.
+    let hidden = window.document().is_some_and(|document| document.hidden());
     let requested = FRAME.with(|frame| {
-        frame.borrow().as_ref().is_some_and(|frame| {
-            window
+        frame.borrow().as_ref().is_some_and(|frame| match hidden {
+            true => window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    frame.as_ref().unchecked_ref(),
+                    0,
+                )
+                .is_ok(),
+            false => window
                 .request_animation_frame(frame.as_ref().unchecked_ref())
-                .is_ok()
+                .is_ok(),
         })
     });
     INPUT.with(|input| input.scheduled.set(requested));
@@ -631,10 +640,12 @@ fn close_requested(event: &web_sys::Event) {
     let Some(runner) = runner else {
         return;
     };
-    let Ok(mut runner) = runner.try_borrow_mut() else {
-        return;
-    };
-    if runner.runner.exited() || runner.runner.os_close() {
+    // Borrowed as the event fires (it fired inside a frame): the program cannot be asked, so
+    // the browser asks the person, as for a close the program would not allow.
+    let leaves = runner
+        .try_borrow_mut()
+        .is_ok_and(|mut runner| runner.runner.exited() || runner.runner.os_close());
+    if leaves {
         LEAVING.set(true);
         return;
     }
@@ -1066,24 +1077,15 @@ fn listen(
             let files: Vec<web_sys::File> = (0..files.length())
                 .filter_map(|index| files.get(index))
                 .collect();
-            // Read one after another and handed on together, so they land as one drop.
-            wasm_bindgen_futures::spawn_local(async move {
-                let mut dropped = Vec::new();
-                for file in files {
-                    let bytes = wasm_bindgen_futures::JsFuture::from(file.array_buffer())
-                        .await
-                        .ok()
-                        .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec());
-                    dropped.push(DroppedFile {
-                        name: file.name(),
-                        path: None,
-                        bytes: bytes.map(Arc::from),
-                    });
-                }
-                for file in dropped {
-                    push(FileDrag::Dropped(file));
-                }
-            });
+            // Kept as the browser's files, which are read a range at a time.
+            for file in files {
+                push(FileDrag::Dropped(DroppedFile {
+                    name: file.name(),
+                    path: None,
+                    bytes: None,
+                    kept: Some(crate::kept::keep(file)),
+                }));
+            }
         }
     })?;
 
@@ -1237,10 +1239,16 @@ fn listen(
     on(document_target, "visibilitychange", {
         let document = document.clone();
         move |_event: web_sys::Event| {
-            lifecycle(match document.hidden() {
+            let hidden = document.hidden();
+            lifecycle(match hidden {
                 true => Lifecycle::Background,
                 false => Lifecycle::Foreground,
             });
+            // An animation frame asked for as the page hid comes only once it shows again:
+            // what it was asked for runs on a task now (`schedule`).
+            if hidden && INPUT.with(|input| input.scheduled.replace(false)) {
+                schedule();
+            }
         }
     })?;
     on(window_target, "beforeunload", |event: web_sys::Event| {

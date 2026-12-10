@@ -1,8 +1,9 @@
 //! A push notification as this device shows it (guides/blocks/client.md). The web build's
 //! browser decrypts a push and hands the page a `PushMessage` (be-host's `web_push`); a device
 //! with no browser to do that (Android's UnifiedPush receiver) is handed the RFC 8291 body
-//! itself, decrypts it with the keys it keeps in the host state, and opens it here, whether the
-//! stack is running in this process or the app is closed.
+//! itself, which the stack's instance decrypts with the keys it keeps in its account store
+//! (`unseal`, `open-push`'s `ReceivedPush::Sealed`) and opens through its stack, or from the
+//! refs database where its stack does not run in the push's organization (`open_offline`).
 
 use uuid::Uuid;
 
@@ -58,24 +59,18 @@ pub fn named_by_stack(opened: be_block_client::OpenedNotification) -> Shown {
     Shown::opened(opened, sender, block)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub use receiving::*;
 
-#[cfg(not(target_arch = "wasm32"))]
 mod receiving {
     use std::path::Path;
-    use std::time::Duration;
 
     use be_block_client::{Credentials, OpenedNotification, Peer, PeerConfig};
-    use be_block_protocol::{PushEndpoint, PushMessage, PushService};
+    use be_block_protocol::PushService;
+    pub use be_block_protocol::{PushEndpoint, PushMessage};
     use be_host_base::host_state::{AccountStore, ServerLocation};
     use be_lib_web_push::DeviceKeys;
 
     use super::Shown;
-
-    /// How long a running stack may take to open a push before it is opened from the refs
-    /// database instead: well within the seconds a receiver is given.
-    const STACK_PATIENCE: Duration = Duration::from_secs(3);
 
     /// This device's push keys, made and kept the first time.
     pub fn keys(state: &AccountStore) -> Result<DeviceKeys, String> {
@@ -104,6 +99,35 @@ mod receiving {
         Ok(Some(endpoint(&keys(state)?, address)))
     }
 
+    /// What the server is to be told of this device's endpoint once the distributor gave it one
+    /// (`address`), or took it back (none): the endpoint with this device's keys to register, or
+    /// the address it registered before to forget, kept here either way.
+    pub fn keep_address(
+        state: &AccountStore,
+        address: Option<String>,
+    ) -> Result<Registration, String> {
+        match address {
+            Some(address) => {
+                // Made first: the endpoint is kept beside them.
+                keys(state)?;
+                state
+                    .set_push_endpoint(Some(&address))
+                    .map_err(|error| error.to_string())?;
+                Ok(registration(state)?.map_or(Registration::Nothing, Registration::Register))
+            }
+            None => Ok(turn_off(state)?.map_or(Registration::Nothing, Registration::Forget)),
+        }
+    }
+
+    /// What the server is told of this device's endpoint (`keep_address`).
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Registration {
+        Register(PushEndpoint),
+        /// The address registered before.
+        Forget(String),
+        Nothing,
+    }
+
     /// Turning pushes off here: forgets the endpoint, so no organization registers it again,
     /// and answers its address, for the server to forget where it can now.
     pub fn turn_off(state: &AccountStore) -> Result<Option<String>, String> {
@@ -125,14 +149,12 @@ mod receiving {
         }
     }
 
-    /// Turns the body of a push the distributor handed this device into the notification to
-    /// show, or `None` for a push to drop: one that does not decrypt to a `PushMessage` with
-    /// this device's keys, as a browser drops it, or one already shown, which the server can
-    /// send again within `MAX_NOTIFICATION_AGE_MILLISECONDS`. A push no saved account here can
-    /// open shows `Shown::generic`. `data_dir` holds the refs database
-    /// (`refs_in`). `now`, in Unix milliseconds, is for the store of pushes shown once
-    /// (`first_showing`) only: opening one reads the stack's own clock (`Peer::local_now`).
-    pub fn receive(state: &AccountStore, data_dir: &Path, body: &[u8], now: i64) -> Option<Shown> {
+    /// The message a push the distributor handed this device holds, decrypted with this
+    /// device's keys, or `None` for a push to drop: one that does not decrypt to a `PushMessage`,
+    /// as a browser drops it, or one already shown, which the server can send again within
+    /// `MAX_NOTIFICATION_AGE_MILLISECONDS`. `now`, in Unix milliseconds, is for the store of
+    /// pushes shown once (`first_showing`).
+    pub fn unseal(state: &AccountStore, body: &[u8], now: i64) -> Option<PushMessage> {
         let mut kept = state.push_keys().ok().flatten()?;
         let keys = DeviceKeys::from_bytes(&kept);
         be_lib_web_push::forget(&mut kept);
@@ -146,25 +168,7 @@ mod receiving {
         {
             return None;
         }
-        Some(
-            from_running_stack(&message)
-                .or_else(|| from_refs(state, data_dir, &message))
-                .unwrap_or_else(Shown::generic),
-        )
-    }
-
-    /// Opens the push through the stack when it runs in this process in the push's
-    /// organization, naming it from the stack's contacts and graph.
-    fn from_running_stack(message: &PushMessage) -> Option<Shown> {
-        if crate::running_organization()? != message.organization {
-            return None;
-        }
-        let (reply, answer) = std::sync::mpsc::channel();
-        crate::open_push(message.clone(), move |opened| {
-            let _ = reply.send(opened);
-        });
-        let opened = crate::wait_for_answer(&answer, STACK_PATIENCE)?.ok()?;
-        Some(super::named_by_stack(opened))
+        Some(message)
     }
 
     /// Opens the push with no stack and no network: a peer built from the refs database for
@@ -172,6 +176,13 @@ mod receiving {
     /// its own, since opening reads only the keys and summaries the refs database holds. The
     /// database is the one handle the process shares (`refs_in`), so a stack that starts
     /// meanwhile reads and writes through it too.
+    /// The notification for `message` opened with no stack (`from_refs`), or one naming
+    /// nothing where no account saved here can open it: what a push its stack could not open
+    /// shows.
+    pub fn open_offline(state: &AccountStore, data_dir: &Path, message: &PushMessage) -> Shown {
+        from_refs(state, data_dir, message).unwrap_or_else(Shown::generic)
+    }
+
     fn from_refs(state: &AccountStore, data_dir: &Path, message: &PushMessage) -> Option<Shown> {
         let refs = crate::refs_in(data_dir).ok()?;
         for account in state.accounts().ok()? {

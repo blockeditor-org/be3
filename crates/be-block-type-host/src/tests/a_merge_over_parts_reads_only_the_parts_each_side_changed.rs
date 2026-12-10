@@ -1,5 +1,5 @@
 use be_block_client::{Saved, Write};
-use be_sdk_type_api::WrittenPart;
+use be_block_store::WrittenPart;
 
 use super::*;
 

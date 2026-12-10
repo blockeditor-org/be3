@@ -14,18 +14,16 @@ mod bundle;
 mod web;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use bundle::open;
-#[cfg(not(target_arch = "wasm32"))]
 pub use bundle::use_assets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use bundle::{AssetsForTesting, assets_for_testing};
 #[cfg(not(target_arch = "wasm32"))]
 use bundle::{fetch, scan};
+#[cfg(not(target_arch = "wasm32"))]
+pub use bundle::{open, staged_module};
 #[cfg(be_guest)]
 pub use web::adopt;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub(crate) use web::adopt;
-#[cfg(target_arch = "wasm32")]
 pub(crate) use web::fetched;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub use web::load;
@@ -266,9 +264,9 @@ pub fn counts_unread(content_type: Uuid) -> bool {
 }
 
 /// What a start read to find its apps: the build's id, and each manifest the index names with
-/// what reading it gave, or why the index could not be read. On the web the page reads it once
-/// and hands it to its host's worker as a stack starts there (`web::fetched`), since the two
-/// share no memory.
+/// what reading it gave, or why the index could not be read. On the web the page reads it once,
+/// and hands it to the root's stack instance it starts (`types::staged_for_instance`), since the
+/// two share no memory.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Read {
     build_id: Option<String>,
@@ -289,6 +287,31 @@ impl Read {
                 .map(|(name, text)| (name, Ok(text)))
                 .collect()),
         }
+    }
+}
+
+/// What the bundle beside the executable stages, read afresh: the build's metadata and each
+/// app's manifest, as discovery finds them.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn bundle() -> Read {
+    bundle::read_bundle()
+}
+
+impl Read {
+    /// The build's metadata, and each manifest's name with its text, as a host hands them to a
+    /// stack it starts in a guest (`Read::new`). One that could not be read is left out, and
+    /// so is every one when the listing could not be.
+    pub fn into_parts(self) -> (Option<String>, Vec<(String, String)>) {
+        let manifests = self
+            .manifests
+            .map(|manifests| {
+                manifests
+                    .into_iter()
+                    .filter_map(|(name, text)| Some((name, text.ok()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        (self.build_id, manifests)
     }
 }
 
@@ -376,23 +399,43 @@ pub fn entry_point(app_id: &str, entry: &str) -> Option<String> {
         .then(|| entry.to_owned())
 }
 
+/// Where a worker module of the app `app_id` is staged (crates/be-tool-buck's stage).
+pub fn worker_path(app_id: &str, worker: &str) -> String {
+    format!("workers/{app_id}/{worker}")
+}
+
+/// Where the worker `module` of the staged app with the id `app_id` is staged, relative to the
+/// staged apps, if its manifest names it under `workers`: the one place that maps a worker's name
+/// to a file on every platform, so any other name, a path or another app's module, is refused.
+pub fn worker_file(app_id: &str, module: &str) -> Result<String, String> {
+    let manifest = manifests()
+        .into_iter()
+        .find(|manifest| manifest.identity.id == app_id)
+        .ok_or_else(|| format!("no staged app has the id {app_id}"))?;
+    if manifest.workers.iter().any(|worker| worker == module) {
+        return Ok(worker_path(app_id, module));
+    }
+    Err(format!("{app_id} stages no worker named {module:?}"))
+}
+
 const DATA: &str = "data";
 const DATA_INDEX: &str = "index.json";
 const DATA_FILES: &str = "files";
 
-pub fn data_listing(app_id: &str, deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
-    staged(app_id, DATA_INDEX, deliver);
-}
-
-pub fn data(
+/// Reads the staged data of `app_id`: its listing (`data/APP/index.json`) for no `path`, else
+/// the file `path` among its files, which must be a plain relative path.
+pub fn read_data(
     app_id: &str,
-    path: &str,
+    path: Option<&str>,
     deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) {
-    if !plain(path) {
-        return deliver(Err(format!("{path:?} is not a plain relative path")));
+    match path {
+        None => staged(app_id, DATA_INDEX, deliver),
+        Some(path) if !plain(path) => {
+            deliver(Err(format!("{path:?} is not a plain relative path")))
+        }
+        Some(path) => staged(app_id, &format!("{DATA_FILES}/{path}"), deliver),
     }
-    staged(app_id, &format!("{DATA_FILES}/{path}"), deliver);
 }
 
 fn staged(

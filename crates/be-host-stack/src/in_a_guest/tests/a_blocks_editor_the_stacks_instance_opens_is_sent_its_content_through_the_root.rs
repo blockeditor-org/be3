@@ -28,8 +28,10 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let block = uuid::Uuid::new_v4();
     let config = StartConfig {
-        dev_workspace: true,
+        dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
         device: be_wasm_stack_api::DeviceClass::Desktop,
+        desktop: false,
+        device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
             name: "counter/manifest.json".to_owned(),
             manifest: COUNTER_APP.to_owned(),

@@ -331,7 +331,7 @@ fn fetch(app: String, module: String) {
     }
     let fetched = STATE.with_borrow(|state| Arc::clone(&state.fetched));
     let path = module.clone();
-    discovery::data(&app.clone(), &path, move |read| {
+    discovery::read_data(&app.clone(), Some(&path), move |read| {
         if let Ok(mut slot) = fetched.lock() {
             *slot = Some((app, module, read));
         }

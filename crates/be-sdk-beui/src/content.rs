@@ -27,7 +27,10 @@ struct Projection<C: LiveEdit> {
     /// viewer cannot view (`unless_unviewable`).
     found: Option<BlockWatch>,
     live: LiveContent<C>,
-    payload: std::cell::RefCell<Option<(Scope, AsyncMemo<Payload>)>>,
+    /// Where what the projection builds once for every view that reads it (its `payload`)
+    /// lives, so it never waits on the view that asked first.
+    scope: SharedScope,
+    payload: std::cell::Cell<Option<AsyncMemo<Payload>>>,
 }
 
 pub struct ContentProjection<C: LiveEdit>(Stored<Projection<C>>);
@@ -99,7 +102,8 @@ impl<C: LiveEdit + Clone + Default + 'static> OwnedContentProjection<C> {
             arrived: OwnedSource::from(arrival(&live, found.as_ref())),
             found,
             live,
-            payload: std::cell::RefCell::new(None),
+            scope: SharedScope::new(),
+            payload: std::cell::Cell::new(None),
         });
         let held = state.handle();
         let settle = move || {
@@ -422,20 +426,20 @@ impl std::ops::Deref for Payload {
 impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>> {
     /// The payload, which a kind that loads only its header (`BlobKind::LOADS`) leaves in the
     /// store: read by range once the first snapshot arrives, and again with each new one (a
-    /// replacement), never on a header edit. The range is where the payload starts in the
+    /// replacement), never on a header edit; a read that failed is read again at the next
+    /// revision announced. The range is where the payload starts in the
     /// visible blob, as the replica reads its visible content, and the payload's length in the
     /// snapshot (`Blob::payload_range`): a header edited since the snapshot (the size and
     /// thumbhash an image records) moves where the payload starts but not how long it is.
     pub fn payload(&self) -> AsyncMemo<Payload> {
         let projection = self.inner();
-        if let Some((_, payload)) = projection.payload.borrow().as_ref() {
-            return *payload;
+        if let Some(payload) = projection.payload.get() {
+            return payload;
         }
         let announced = projection.announced.handle();
         let this = *self;
-        // Kept with the projection, which outlives the scope that first asked for it.
-        let scope = Scope::detached();
-        let payload = scope.run(|| {
+        // Kept with the projection, which outlives the view that first asked for it.
+        let payload = projection.scope.run(|| {
             let stored = create_memo(move || {
                 announced.track();
                 let live = this.live();
@@ -443,7 +447,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                     .ok()
                     .map(|length| (length, live.snapshots()))
             });
-            create_async_memo(move || {
+            let payload = create_async_memo(move || {
                 let stored = stored.get();
                 let live = this.live();
                 let read = stored.map(|(length, _)| {
@@ -466,9 +470,18 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                             .map_err(Pending::Failed),
                     }
                 }
-            })
+            });
+            // A read that failed (a part the replica could not read yet) is read again at the
+            // next revision announced, which may be what it waited for: nothing else would ask.
+            create_effect(move || {
+                announced.track();
+                if payload.with_untracked(|read| matches!(read, Err(Pending::Failed(_)))) {
+                    payload.refresh();
+                }
+            });
+            payload
         });
-        *projection.payload.borrow_mut() = Some((scope, payload));
+        projection.payload.set(Some(payload));
         payload
     }
 }

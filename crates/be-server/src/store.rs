@@ -63,13 +63,12 @@ use be_block_commit::CommitId;
 use be_block_graph::{Access, BlockGraph, BlockNode, BlockParent, GraphError, ObjectRefs};
 use be_block_protocol::{Agent, ErrorCode, Organization, OrganizationKind, OrganizationRole};
 use be_block_store::Hash;
-use rand::TryRngCore;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::{ServerError, schema};
+use crate::{ServerError, outside::Outside, schema};
 
 pub use be_block_protocol::MAX_OBJECT_BYTES;
 
@@ -133,6 +132,8 @@ pub struct Shared {
     /// a grant), deleted from the object store once a job ends outside any transaction and the
     /// database agrees nothing holds them (`remove_freed_later`).
     freed_later: std::sync::Mutex<Vec<be_block_store::Hash>>,
+    /// Its randomness and time of day, its jobs' current one (`outside::current`).
+    outside: Outside,
 }
 
 /// Agents one account may have created and not yet removed, not counting blocks' agents.
@@ -149,9 +150,14 @@ pub const MAX_BLOCK_AGENTS_PER_CREATOR: i64 = 64;
 pub const USAGE_CHANGES_QUEUED: usize = 256;
 
 impl ServerStore {
+    /// Its randomness and time of day (`outside`).
+    pub(crate) fn outside(&self) -> &Outside {
+        &self.0.outside
+    }
+
     /// Opens the server in `root` with the default limits and its objects in `root/objects`.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ServerError> {
-        Self::open_with(root, StorageLimits::DEFAULT, None)
+        Self::open_with(root, StorageLimits::DEFAULT, None, Outside::SYSTEM)
     }
 
     /// Opens the server in `root`, with its objects in `bucket` (behind a cache in
@@ -160,13 +166,16 @@ impl ServerStore {
         root: impl AsRef<Path>,
         limits: StorageLimits,
         bucket: Option<&crate::objects::BucketConfig>,
+        outside: Outside,
     ) -> Result<Self, ServerError> {
         let root: PathBuf = root.as_ref().to_path_buf();
         std::fs::create_dir_all(&root)?;
         let connection = be_block_sqlite_schema::open(root.join("metadata.sqlite"))?;
         schema::initialize(&connection)?;
         let object_refs = load_object_refs(&connection)?;
-        let server = crate::organization::ServerKey::load_or_create(&connection)?;
+        let server = crate::outside::scoped(&outside, || {
+            crate::organization::ServerKey::load_or_create(&connection)
+        })?;
         let objects = crate::objects::Objects::open(&root, bucket)?;
         let reader = Connection::open_with_flags(
             root.join("metadata.sqlite"),
@@ -188,6 +197,7 @@ impl ServerStore {
             limits,
             usage_changes: tokio::sync::broadcast::channel(USAGE_CHANGES_QUEUED).0,
             freed_later: std::sync::Mutex::new(Vec::new()),
+            outside,
         })))
     }
 
@@ -200,7 +210,7 @@ impl ServerStore {
     ) -> Result<(Profile, String), ServerError> {
         let email = normalize_email(email)?;
         let display_name = crate::limits::name("a display name", display_name)?.to_owned();
-        let account = Uuid::new_v4();
+        let account = self.outside().uuid();
         self.with_database(move |_, database| {
             let existing: Option<String> = database
                 .query_row(
@@ -1116,7 +1126,7 @@ impl ServerStore {
         mut room: usize,
     ) -> Result<Vec<Vec<u8>>, ServerError> {
         let store = self.objects.clone();
-        blocking(move || {
+        blocking(self.outside(), move || {
             let mut objects = Vec::new();
             for batch in hashes.chunks(crate::objects::PARALLEL_READS) {
                 for read in store.get_many(batch) {
@@ -1182,11 +1192,12 @@ tokio::task_local! {
 /// job runs at a time (a second waits for the first to give the database back); a job that
 /// panics fails, with the database given back.
 async fn in_batch<R: Send + 'static>(
+    store: &ServerStore,
     held: &Batch,
     job: impl FnOnce(&Connection) -> Result<R, ServerError> + Send + 'static,
 ) -> Result<R, ServerError> {
     let held = Arc::clone(held);
-    blocking(move || {
+    blocking(store.outside(), move || {
         let database = held.take();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(&database)));
         held.give(database);
@@ -1258,16 +1269,19 @@ impl Drop for Ending {
         tracing::warn!("a batch was let go of before it ended: rolling it back");
         // With no runtime (the server shutting down), SQLite rolls back as the connection
         // closes.
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        if tokio::runtime::Handle::try_current().is_err() {
             drop(Unbatching(&self.store));
             return;
-        };
+        }
         let store = self.store.clone();
-        runtime.spawn_blocking(move || {
-            if let Err(error) = Ending::end(&store, &held, false) {
+        let outside = store.outside().clone();
+        drop(spawn_blocking(&outside.clone(), move || {
+            if let Err(error) =
+                crate::outside::scoped(&outside, || Ending::end(&store, &held, false))
+            {
                 tracing::error!(%error, "rolling back a batch let go of failed");
             }
-        });
+        }));
     }
 }
 
@@ -1282,13 +1296,31 @@ fn outside_any_transaction(store: &ServerStore, database: &Connection) {
     store.forget_cached();
 }
 
-/// Runs file work on tokio's blocking pool.
+/// Runs file work (SQLite, objects on disk), with `outside` its current one, on tokio's
+/// blocking pool, or in place for a server a test runs in process (`Outside::in_place`), which
+/// a test polls on one thread (guides/test_host.md, The server inside): work on
+/// another would finish when that thread's timing says.
 pub(crate) async fn blocking<R: Send + 'static>(
+    outside: &Outside,
     work: impl FnOnce() -> Result<R, ServerError> + Send + 'static,
 ) -> Result<R, ServerError> {
-    tokio::task::spawn_blocking(work)
+    let scoped = outside.clone();
+    spawn_blocking(outside, move || crate::outside::scoped(&scoped, work))
         .await
         .map_err(|error| ServerError::Io(std::io::Error::other(error)))?
+}
+
+/// `tokio::task::spawn_blocking`, or `work` run in place for a server in process
+/// ([`blocking`]).
+pub(crate) fn spawn_blocking<R: Send + 'static>(
+    outside: &Outside,
+    work: impl FnOnce() -> R + Send + 'static,
+) -> impl Future<Output = Result<R, tokio::task::JoinError>> {
+    use futures_util::FutureExt;
+    match outside.in_place() {
+        true => std::future::ready(Ok(work())).left_future(),
+        false => tokio::task::spawn_blocking(work).right_future(),
+    }
 }
 
 /// Whether the server holds `hash`: `object_sizes` names every object from when its upload is
@@ -1360,10 +1392,10 @@ pub fn normalize_email(email: &str) -> Result<String, ServerError> {
 pub const APP_SESSION_IDLE: i64 = 90 * 86400;
 
 fn issue_token(database: &Connection, account: Uuid) -> Result<String, ServerError> {
-    let token = crate::new_secret();
+    let token = crate::outside::current().secret();
     database.execute(
         "INSERT INTO sessions (token_hash, account_id, kind, public_id, created, expires) VALUES (?1, ?2, 'app', ?3, ?4, ?5)",
-        params![hash_token(TokenKind::Session, &token), account.to_string(), Uuid::new_v4().to_string(), portal::now(), portal::now() + APP_SESSION_IDLE],
+        params![hash_token(TokenKind::Session, &token), account.to_string(), crate::outside::current().uuid().to_string(), portal::now(), portal::now() + APP_SESSION_IDLE],
     )?;
     Ok(token)
 }
@@ -1436,7 +1468,7 @@ fn personal_organization(database: &Connection) -> Result<Uuid, ServerError> {
     if let Some(id) = found {
         return parse_uuid(&id);
     }
-    let id = Uuid::new_v4();
+    let id = crate::outside::current().uuid();
     database.execute(
         "INSERT INTO organizations (id, name, owner_id, kind) VALUES (?1, 'Personal', NULL, 'personal')",
         [id.to_string()],
@@ -1562,10 +1594,10 @@ impl ServerStore {
     ) -> Result<R, ServerError> {
         let store = self.clone();
         if let Ok(held) = BATCH.try_with(Arc::clone) {
-            return in_batch(&held, move |database| job(&store, database)).await;
+            return in_batch(self, &held, move |database| job(&store, database)).await;
         }
         let database = Arc::clone(&self.database).lock_owned().await;
-        blocking(move || {
+        blocking(self.outside(), move || {
             outside_any_transaction(&store, &database);
             let done = job(&store, &database);
             store.remove_freed_later(&database);
@@ -1601,7 +1633,7 @@ impl ServerStore {
         ending.begun = true;
         let store = self.clone();
         let lent = Arc::clone(&held);
-        blocking(move || {
+        blocking(self.outside(), move || {
             let database = lent.take();
             outside_any_transaction(&store, &database);
             let begun = database.execute_batch("BEGIN IMMEDIATE");
@@ -1615,7 +1647,7 @@ impl ServerStore {
         let held = ending.held.take().expect("a batch ends once");
         let kept = result.is_ok();
         let store = self.clone();
-        blocking(move || Ending::end(&store, &held, kept))
+        blocking(self.outside(), move || Ending::end(&store, &held, kept))
             .await
             .map_err(E::from)?;
         result
@@ -1725,9 +1757,9 @@ impl ServerStore {
     ) -> Result<R, ServerError> {
         let store = self.clone();
         if let Ok(held) = BATCH.try_with(Arc::clone) {
-            return in_batch(&held, move |database| read(&store, database)).await;
+            return in_batch(self, &held, move |database| read(&store, database)).await;
         }
-        blocking(move || {
+        blocking(self.outside(), move || {
             let reader = store.reader.lock().expect("the reader is never poisoned");
             read(&store, &reader)
         })

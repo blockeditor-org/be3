@@ -26,8 +26,10 @@ mod blobs_go_in_and_out_by_batch_and_by_stream;
 mod blobs_used_inside_the_window_are_kept_until_nothing_older_is_left;
 mod dropping_a_current_version_makes_the_next_newest_current;
 mod execute_goes_to_the_scheduler_with_the_request_metadata;
-mod replaced_versions_go_first_then_unnamed_blobs_then_current_ones;
+mod large_blobs_are_kept_compressed_on_disk;
+mod replaced_versions_go_first_then_unnamed_blobs_then_current_ones_then_stable_ones;
 mod slots_ignore_the_hashes_in_output_paths;
+mod what_find_missing_blobs_says_is_held_can_be_read;
 
 /// A directory of its own, removed with it.
 struct TempDir(PathBuf);
@@ -84,6 +86,7 @@ fn open(dir: &Path, clock: &TestClock, max_bytes: u64, window: u64) -> Arc<Store
                 max_bytes,
                 keep_versions: 2,
                 window,
+                stable_paths: vec!["third-party/".to_owned()],
             },
             Box::new(clock.clone()),
         )

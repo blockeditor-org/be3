@@ -8,7 +8,6 @@
 
 use std::path::Path;
 
-use rand::TryRngCore;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{TokenKind, hash_token, portal::now};
@@ -57,9 +56,7 @@ pub fn create(
     expires_in_days: Option<u32>,
 ) -> Result<(String, InviteCode), ServerError> {
     let mut bytes = [0u8; INVITE_CODE_LENGTH];
-    rand::rngs::OsRng
-        .try_fill_bytes(&mut bytes)
-        .expect("the operating system has entropy");
+    crate::outside::current().fill(&mut bytes);
     let letters: Vec<char> = bytes
         .iter()
         .map(|byte| ALPHABET[usize::from(byte % 32)] as char)
@@ -71,7 +68,7 @@ pub fn create(
         .join("-");
     let created = now();
     let record = InviteCode {
-        id: uuid::Uuid::new_v4().simple().to_string()[..8].to_owned(),
+        id: crate::outside::current().uuid().simple().to_string()[..8].to_owned(),
         created,
         expires: expires_in_days.map(|days| created + i64::from(days) * 86400),
         uses: uses.map(i64::from),

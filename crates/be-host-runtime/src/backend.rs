@@ -10,26 +10,15 @@ use be_host_stack::discovery;
 use be_wasm_guest_host::Worker;
 pub(super) use be_wasm_guest_host::{Deadline, StepTime};
 
-#[cfg(not(target_arch = "wasm32"))]
 use super::wasm as platform;
-#[cfg(target_arch = "wasm32")]
-use super::web as platform;
 
 pub(super) const NOT_INSTALLED: &str = "The app host is not installed.";
 const NO_ENTRY_POINT: &str = "This app has no wasm entry point.";
 
 pub(super) type Frame = platform::Frame;
 
-pub(super) type Picture = platform::Picture;
-
-pub(super) fn release(picture: &Picture) {
-    platform::release(picture);
-}
-
 pub(super) trait ShownFrame {
     fn presents(&self) -> u64;
-
-    fn damage(&self) -> Option<&[ScreenDamage]>;
 
     fn set_damage(&mut self, damage: Option<Vec<ScreenDamage>>);
 
@@ -38,29 +27,9 @@ pub(super) trait ShownFrame {
     }
 }
 
-/// Where the worker `module` of the staged app with the id `app_id` is staged, relative to the
-/// staged apps, if its manifest names it under `workers`: the one place that maps a worker's name
-/// to a file on every platform, so any other name, a path or another app's module, is refused.
-pub(super) fn worker_file(app_id: &str, module: &str) -> Result<String, String> {
-    let manifest = discovery::manifests()
-        .into_iter()
-        .find(|manifest| manifest.identity.id == app_id)
-        .ok_or_else(|| format!("no staged app has the id {app_id}"))?;
-    if manifest.workers.iter().any(|worker| worker == module) {
-        return Ok(worker_path(app_id, module));
-    }
-    Err(format!("{app_id} stages no worker named {module:?}"))
-}
-
-/// Where a worker module of the app `app_id` is staged (crates/be-tool-buck's stage).
-pub(super) fn worker_path(app_id: &str, worker: &str) -> String {
-    format!("workers/{app_id}/{worker}")
-}
-
 pub(super) struct Backend {
     module: Option<String>,
     worker: Option<Worker<platform::Channel>>,
-    mailbox: Option<platform::Mailbox>,
     wire: Wire,
     started: Duration,
     error: Option<String>,
@@ -71,7 +40,6 @@ impl Backend {
         Self {
             module: discovery::entry_point(&app.identity.id, &app.entry_point),
             worker: None,
-            mailbox: None,
             wire: platform::wire(app),
             started: host::now(),
             error: None,
@@ -88,9 +56,8 @@ impl Backend {
             return;
         };
         match platform::spawn(app, module) {
-            Ok((channel, mailbox, waiting)) => {
+            Ok((channel, waiting)) => {
                 self.worker = Some(Worker::new(channel, waiting));
-                self.mailbox = Some(mailbox);
             }
             Err(error) => self.error = Some(error),
         }
@@ -237,61 +204,9 @@ impl Backend {
             .then(|| host::now().saturating_sub(self.started))
     }
 
-    pub(super) fn state(&self) -> &'static str {
-        match &self.worker {
-            Some(worker) if worker.ready() => "running",
-            Some(_) => "starting",
-            None => "stopped",
-        }
-    }
-
-    pub(super) fn uptime(&self) -> Option<Duration> {
-        self.worker
-            .is_some()
-            .then(|| host::now().saturating_sub(self.started))
-    }
-
     pub(super) fn shutdown(&mut self) {
         self.worker = None;
-        self.mailbox = None;
         self.wire.stop_sandbox();
-    }
-
-    pub(super) fn offer(&mut self, image: u64, picture: &Picture) {
-        if let (Some(worker), Some(mailbox)) = (&mut self.worker, &self.mailbox) {
-            platform::offer(mailbox, &mut worker.channel, image, picture);
-        }
-    }
-
-    pub(super) fn withdraw(&mut self, image: u64) {
-        if let (Some(worker), Some(mailbox)) = (&mut self.worker, &self.mailbox) {
-            platform::withdraw(mailbox, &mut worker.channel, image);
-        }
-    }
-
-    pub(super) fn export(&mut self, surfaces: Vec<u32>) {
-        if let Some(worker) = &mut self.worker {
-            platform::export(&mut worker.channel, surfaces);
-        }
-    }
-
-    pub(super) fn pictures(frame: &Frame, surfaces: &[u32]) -> Vec<(u32, Picture)> {
-        platform::pictures(frame, surfaces)
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    pub(super) fn place(
-        &mut self,
-        placements: Vec<super::web::CanvasPlacement<u32>>,
-        layers: Option<super::web::Overlay>,
-        retained: &[u32],
-    ) {
-        let Some(worker) = &mut self.worker else {
-            return;
-        };
-        if let Err(error) = worker.channel.place(placements, layers, retained) {
-            self.error.get_or_insert(error);
-        }
     }
 
     fn poll(&mut self) {
@@ -316,22 +231,8 @@ impl Backend {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests;
-
-pub(super) fn prepare(app: &AppManifest) {
-    if let Some(module) = discovery::entry_point(&app.identity.id, &app.entry_point) {
-        platform::prepare(app, module);
-    }
-}
-
-pub(super) fn hand_over_device() {
-    platform::hand_over_device();
-}
-
-pub(super) fn discard_prepared() {
-    platform::discard_prepared();
-}
 
 pub(super) struct Availability(pub(super) Result<(), String>);
 

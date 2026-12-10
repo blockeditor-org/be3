@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 use accesskit::{Action, Node, Role};
 
 use super::fling::Fling;
-use super::rubber_band::{MINIMUM_VELOCITY, Spring, bounce, rubber_band, spring_back};
 use super::watched::Watched;
 use crate::drag_board::drag_board;
 use crate::gestures::{self, AUTOSCROLL_DEAD_ZONE};
 use crate::wheel_latch::WheelLatch;
+use be_lib_motion::Spring;
+use be_lib_motion::rubber_band::{MINIMUM_VELOCITY, bounce, rubber_band, spring_back};
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::EdgeScroller;
 use beui_view::escape::beui_html::{

@@ -12,7 +12,6 @@ uuid = { workspace = true, features = ["default"] }
 be-type-audio = { path = "../be-type-audio" }
 be-type-example-beui-gallery = { path = "../be-type-example-beui-gallery" }
 be-type-boat = { path = "../be-type-boat" }
-be-type-browser-tab = { path = "../be-type-browser-tab" }
 be-type-chat = { path = "../be-type-chat" }
 be-type-checklist = { path = "../be-type-checklist" }
 be-type-example-counter = { path = "../be-type-example-counter" }

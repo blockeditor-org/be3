@@ -11,7 +11,7 @@ use std::{
     borrow::Cow,
     error::Error,
     fmt, io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     path::PathBuf,
     sync::{
         Arc,
@@ -26,9 +26,9 @@ use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
 };
+pub use listen::Listener;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    net::TcpListener,
     sync::{Notify, Semaphore, mpsc},
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
@@ -44,11 +44,13 @@ mod http;
 pub mod journal;
 pub mod keys;
 pub mod limits;
+pub mod listen;
 pub mod log;
 mod notifications;
 pub mod objects;
 pub mod oidc;
 mod organization;
+pub mod outside;
 mod passkeys;
 pub mod push;
 pub mod retention;
@@ -202,6 +204,9 @@ pub struct ServerConfig {
     /// For tests only: what a server that lies would change in the pages it answers (`Lies`).
     /// None for every real server.
     pub lies: Option<Lies>,
+    /// Where its randomness and time of day come from: the system's, or for a server a test
+    /// runs in process a seed's and tokio's clock (`Outside::seeded`).
+    pub outside: outside::Outside,
 }
 
 /// What a server that lies changes in the pages it answers one account, set by a test
@@ -288,6 +293,7 @@ impl ServerConfig {
         push: push::PushConfig::DEFAULT,
         providers: Cow::Borrowed(&[]),
         lies: None,
+        outside: outside::Outside::SYSTEM,
     };
 
     pub const OPEN: Self = Self {
@@ -378,23 +384,6 @@ impl Outbound {
     }
 }
 
-/// A new random secret: 256 bits from the operating system's generator. Every token, link,
-/// cookie and key the server makes comes from here; ids, and codes people type, which have
-/// their own alphabets, do not.
-pub(crate) fn new_secret_bytes() -> [u8; 32] {
-    use rand::TryRngCore;
-    let mut bytes = [0u8; 32];
-    rand::rngs::OsRng
-        .try_fill_bytes(&mut bytes)
-        .expect("the operating system has entropy");
-    bytes
-}
-
-/// [`new_secret_bytes`] in lowercase hex, for tokens, links and cookies.
-pub(crate) fn new_secret() -> String {
-    be_block_store::Hash::from_bytes(new_secret_bytes()).to_hex()
-}
-
 fn not_reading() -> ServerError {
     refused("the client is not reading what it is sent")
 }
@@ -469,7 +458,7 @@ const _: () = assert!(
 );
 
 pub async fn serve_with_config(
-    listener: TcpListener,
+    listener: impl Listener,
     data_dir: impl Into<PathBuf>,
     config: ServerConfig,
     shutdown: impl Future<Output = impl Sized>,
@@ -484,8 +473,10 @@ pub async fn serve_with_config(
     .await
 }
 
+/// Serves the connections `listener` accepts (a TCP listener, or streams in memory:
+/// `listen::memory`) until `shutdown`.
 pub async fn serve_with_mail(
-    listener: TcpListener,
+    mut listener: impl Listener,
     data_dir: impl Into<PathBuf>,
     config: ServerConfig,
     mail: Arc<dyn mail::Delivery>,
@@ -507,6 +498,7 @@ pub async fn serve_with_mail(
             listing_page_bytes: config.listing_page_bytes,
         },
         config.bucket.as_ref(),
+        config.outside.clone(),
     )?);
     let vapid = store
         .with_database(|_, database| push::Vapid::load_or_create(database))
@@ -540,6 +532,7 @@ pub async fn serve_with_mail(
         );
     }
     let hub = Arc::new(WatchHub::new());
+    let outside = store.outside().clone();
     let services = Services {
         discovery: Arc::default(),
         pusher: push::Pusher::new(vapid, subject, &config.push),
@@ -566,6 +559,7 @@ pub async fn serve_with_mail(
             objects::Objects::Local(_) => Some(s3::service(
                 &store.s3_endpoint(),
                 Arc::new(store.objects().clone()),
+                outside.clone(),
             )),
             objects::Objects::Bucket(_) => None,
         },
@@ -577,8 +571,11 @@ pub async fn serve_with_mail(
         hub,
         config,
         mail,
-        http: Arc::new(http::Sessions::default()),
-        browser_auth: Arc::new(browser_auth::Sessions::polled_every(interval)),
+        http: Arc::new(http::Sessions::new(outside.clone())),
+        browser_auth: Arc::new(browser_auth::Sessions::polled_every(
+            interval,
+            outside.clone(),
+        )),
         addresses: address::PerAddress::new(MAX_CONNECTIONS_PER_ADDRESS),
         unsigned: address::Unsigned::new(
             MAX_UNSIGNED_CONNECTIONS,
@@ -595,6 +592,7 @@ pub async fn serve_with_mail(
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
+            biased;
             _ = &mut shutdown => {
                 upkeep.abort();
                 services.http.close_all().await;
@@ -614,32 +612,32 @@ pub async fn serve_with_mail(
                         continue;
                     }
                 };
+                let address = peer.map_or(listen::IN_PROCESS, |peer| peer.ip());
                 let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
-                    tracing::warn!(%peer, "refusing a connection: the server is full");
+                    tracing::warn!(%address, "refusing a connection: the server is full");
                     continue;
                 };
                 // A proxy speaks for many clients, so its connections are counted by the
                 // address it forwards, once the request head is read.
                 let eviction = Arc::new(address::Eviction::default());
-                let (place, anonymous) = match services.config.trusted_proxies.contains(&peer.ip().to_canonical()) {
+                let (place, anonymous) = match services.config.trusted_proxies.contains(&address.to_canonical()) {
                     true => (None, None),
                     false => match (
-                        services.addresses.take(peer.ip()),
-                        services.unsigned.admit(peer.ip(), &eviction),
+                        services.addresses.take(address),
+                        services.unsigned.admit(address, &eviction),
                     ) {
                         (Some(place), Some(anonymous)) => (Some(place), Some(anonymous)),
                         _ => {
-                            tracing::debug!(%peer, "refusing a connection: its address holds too many");
+                            tracing::debug!(%address, "refusing a connection: its address holds too many");
                             continue;
                         }
                     },
                 };
-                let _ = stream.set_nodelay(true);
                 let (routes, services) = (routes.clone(), services.clone());
                 tokio::spawn(async move {
                     let admitted = http::Admitted { place, anonymous, eviction, slot };
-                    if let Err(error) = http::serve(stream, peer, admitted, routes, services).await {
-                        tracing::debug!(%peer, %error, "a connection ended with an error");
+                    if let Err(error) = http::serve(stream, address, admitted, routes, services).await {
+                        tracing::debug!(%address, %error, "a connection ended with an error");
                     }
                 });
             }
@@ -647,21 +645,11 @@ pub async fn serve_with_mail(
     }
 }
 
-/// The URL clients reach the server at: `ServerConfig::public_url`, or the address `listener`
-/// listens on, as loopback when it listens on every address.
-fn public_url(config: &ServerConfig, listener: &TcpListener) -> Result<url::Url, ServerError> {
+/// The URL clients reach the server at: `ServerConfig::public_url`, or the listener's own.
+fn public_url(config: &ServerConfig, listener: &impl Listener) -> Result<url::Url, ServerError> {
     let url = match &config.public_url {
         Some(url) => url.clone(),
-        None => {
-            let mut address = listener.local_addr()?;
-            if address.ip().is_unspecified() {
-                address.set_ip(match address {
-                    SocketAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
-                    SocketAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
-                });
-            }
-            format!("http://{address}/")
-        }
+        None => listener.url()?,
     };
     url::Url::parse(&url)
         .ok()
@@ -677,6 +665,7 @@ async fn upkeep(services: Services) {
     let mut session_changes = services.store.session_changes.subscribe();
     loop {
         tokio::select! {
+            biased;
             _ = sweeps.tick() => services.http.sweep().await,
             _ = upload_sweeps.tick() => {
                 if let Err(error) = services.store.collect_uploads().await {
@@ -894,6 +883,7 @@ where
 {
     let (mut sink, mut source) = socket.split();
     let (ours, greeting) = tokio::select! {
+        biased;
         greeted = greet(&mut sink, &mut source) => greeted?,
         () = anonymous.1.wait() => return Ok(()),
     };
@@ -993,7 +983,11 @@ where
                     return Err(not_reading());
                 }
                 let roomy = queued.roomy();
+                // In a fixed order, so what the client is sent follows only from what happened
+                // (guides/test_host.md, The server inside): a sign-out first,
+                // then what others did, then answers to what it asked, then a ping.
                 tokio::select! {
+                    biased;
                     _ = session_changes.changed() => {
                         if client.connection.signed_in().await.is_err() {
                             let _ = outgoing.send(Message::Close(None));
@@ -1016,11 +1010,6 @@ where
                             client.late(late).await;
                         }
                     }
-                    _ = pings.tick() => {
-                        if outgoing.send(Message::Ping(Vec::new())).is_err() {
-                            return Ok(());
-                        }
-                    }
                     arrived = arriving.recv(), if roomy => {
                         match arrived {
                             None => return Ok(()),
@@ -1033,6 +1022,11 @@ where
                         }
                     }
                     () = queued.room.notified() => {}
+                    _ = pings.tick() => {
+                        if outgoing.send(Message::Ping(Vec::new())).is_err() {
+                            return Ok(());
+                        }
+                    }
                 }
             }
         }
@@ -1040,6 +1034,7 @@ where
     let served = async {
         tokio::pin!(answering);
         let outcome = tokio::select! {
+            biased;
             outcome = &mut answering => outcome,
             outcome = reading => {
                 match tokio::time::timeout(DRAIN_TIMEOUT, answering).await {

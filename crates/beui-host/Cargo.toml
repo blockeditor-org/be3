@@ -40,6 +40,7 @@ web-sys = { workspace = true, optional = true, features = [
 ] }
 
 [dev-dependencies]
+be-lib-motion = { path = "../be-lib-motion" }
 beui-text-layout = { path = "../beui-text-layout" }
 beui-devtools = { path = "../beui-devtools" }
 accesskit.workspace = true

@@ -12,7 +12,7 @@ fn at_most_so_many_calls_of_the_root_wait_and_a_failed_one_answers_its_editor() 
     let heard: Rc<RefCell<Vec<String>>> = Rc::default();
     let hear = |editor: u64| {
         let heard = Rc::clone(&heard);
-        Box::new(move |picked: FilePick| heard.borrow_mut().push(format!("{editor} {picked:?}")))
+        Box::new(move |picked: StoredPick| heard.borrow_mut().push(format!("{editor} {picked:?}")))
     };
     for editor in 1..=3 {
         services.pick(

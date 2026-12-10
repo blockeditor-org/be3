@@ -1244,7 +1244,8 @@ pub struct NewIdentity {
 /// the contact may hand it over. A retirement says the account may administer the organization
 /// whose log it is in (`Retirement::administrator`) unless that log at that head is among
 /// `not_administered`, which a path proved, so a log whatever its label fails safe. None when a
-/// log's head is malformed.
+/// log's head is malformed, or a key the account sealed for itself does not open with `old`,
+/// which the server would refuse the move without.
 #[allow(clippy::too_many_arguments)]
 pub fn new_identity(
     account: Uuid,
@@ -1276,39 +1277,47 @@ pub fn new_identity(
         account: account.into_bytes(),
         public: fresh.public(),
     };
-    let sealed = held
-        .into_iter()
-        .filter_map(|key| {
-            if key.sender == account {
-                let plain = old
-                    .open_from(&me, account.into_bytes(), key.key.as_bytes(), &key.sealed)
-                    .ok()?;
-                return Some(SealedKey {
-                    sealed: fresh
-                        .seal_for(account.into_bytes(), &mine, key.key.as_bytes(), &plain)
-                        .ok()?,
-                    ..key
-                });
-            }
-            let sender = contacts.get(&key.sender)?;
-            let stale = behind(records[&key.sender].holds, old);
-            let (plain, _) = open_by_any(old, retired, stale, |secret| {
-                secret.open_from(
-                    sender,
-                    account.into_bytes(),
-                    key.key.as_bytes(),
-                    &key.sealed,
-                )
-            })
-            .ok()?;
-            Some(SealedKey {
+    // What the account sealed for itself must all open with `old` and be sealed again: the
+    // server refuses a move that leaves one out, so one that does not open refuses the move
+    // here, saying so, rather than being dropped. A contact's is sealed again as far as its
+    // records reach.
+    let mut sealed = Vec::new();
+    for key in held {
+        if key.sender == account {
+            let plain = old
+                .open_from(&me, account.into_bytes(), key.key.as_bytes(), &key.sealed)
+                .ok()?;
+            sealed.push(SealedKey {
                 sealed: fresh
-                    .seal_as_from(sender, account.into_bytes(), key.key.as_bytes(), &plain)
+                    .seal_for(account.into_bytes(), &mine, key.key.as_bytes(), &plain)
                     .ok()?,
                 ..key
-            })
-        })
-        .collect();
+            });
+            continue;
+        }
+        let Some(sender) = contacts.get(&key.sender) else {
+            continue;
+        };
+        let stale = behind(records[&key.sender].holds, old);
+        let Ok((plain, _)) = open_by_any(old, retired, stale, |secret| {
+            secret.open_from(
+                sender,
+                account.into_bytes(),
+                key.key.as_bytes(),
+                &key.sealed,
+            )
+        }) else {
+            continue;
+        };
+        if let Ok(resealed) =
+            fresh.seal_as_from(sender, account.into_bytes(), key.key.as_bytes(), &plain)
+        {
+            sealed.push(SealedKey {
+                sealed: resealed,
+                ..key
+            });
+        }
+    }
     // A contact whose verified key no change can be sealed to (a low-order point) is told none.
     let changes = contacts
         .iter()
@@ -1473,15 +1482,17 @@ pub(crate) async fn set_recovery_key_in(
             "be-block-client: a new phrase goes on without following the contacts' key changes: {error}"
         );
     }
-    let answer = crate::ask(
-        be_block_protocol::read::<be_block_protocol::RecoveryKey, _>(
-            connection,
-            None,
-            be_block_protocol::Query::RecoveryKey,
-        ),
-    )
-    .await?;
+    let read = || {
+        crate::ask(
+            be_block_protocol::read::<be_block_protocol::RecoveryKey, _>(
+                connection,
+                None,
+                be_block_protocol::Query::RecoveryKey,
+            ),
+        )
+    };
     let Some(old) = old else {
+        let answer = read().await?;
         if !(answer.sealed.is_empty() && answer.logs.is_empty()) {
             return Ok(Err(CannotReseal::NoOldPhrase));
         }
@@ -1511,6 +1522,23 @@ pub(crate) async fn set_recovery_key_in(
         },
         None => (HashMap::new(), Vec::new()),
     };
+    // The old secret, kept where only the new phrase reads it once the block's keys are sealed
+    // again: a contact's key change sealed to the old key before it follows this one opens.
+    // Written before the keys to seal again are read, since writing it makes the block, and a
+    // key of its, for an account that had none: one read before would leave that key out, and
+    // the server refuses a move that does not seal every key the old phrase did.
+    if let Some(block) = &block {
+        let (key, secret) = (retired_key(&old.public()), old.to_bytes().to_vec());
+        block
+            .update(move |_| {
+                answered(vec![be_block::AccountBlock::set_retired(
+                    key,
+                    Some(secret.clone()),
+                )])
+            })
+            .await?;
+    }
+    let answer = read().await?;
     let not_administered = not_administered(account, &answer)?;
     let be_block_protocol::RecoveryKey { sealed, logs, .. } = answer;
     let Some(resealed) = new_identity(
@@ -1525,19 +1553,6 @@ pub(crate) async fn set_recovery_key_in(
     ) else {
         return Ok(Err(CannotReseal::Unreadable));
     };
-    // The old secret, kept where only the new phrase reads it once the block's keys are sealed
-    // again: a contact's key change sealed to the old key before it follows this one opens.
-    if let Some(block) = &block {
-        let (key, secret) = (retired_key(&old.public()), old.to_bytes().to_vec());
-        block
-            .update(move |_| {
-                answered(vec![be_block::AccountBlock::set_retired(
-                    key,
-                    Some(secret.clone()),
-                )])
-            })
-            .await?;
-    }
     // What one write cannot carry goes ahead in parts, which the last write takes as one.
     let mut parts = recovery_parts(resealed.sealed, resealed.retirements, part_bytes);
     let (sealed, retirements) = parts.pop().unwrap_or_default();

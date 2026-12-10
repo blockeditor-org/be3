@@ -1683,6 +1683,18 @@ async fn puts_of(
     if failed_read(block) {
         return None;
     }
+    // A head the index already holds the block at, put in full, is not read again, only its
+    // log: a commit is queued once as its replica seals it and again as it settles here (a
+    // local account's), and an append or a redaction queues a block whose head stays.
+    let held_at_head = held.iter().any(|entry| {
+        entry.doc.key.is_empty()
+            && !entry.is_removed()
+            && !entry.partial
+            && entry.commit.id == *head.hash().as_bytes()
+    });
+    if held_at_head && !whole {
+        return log_puts(peer, shared, replicas, block, content_type, held).await;
+    }
     let Ok(commit) = peer.load_head(block, head).await else {
         return None;
     };

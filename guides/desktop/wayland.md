@@ -145,7 +145,8 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   sets `inhibits_shortcuts` and beui keeps window listeners from it (guides/beui_keyboard.md).
   Super+L always locks, and Super+Escape (`register_restore_shortcuts`) takes the shortcuts back and
   releases a held pointer until the window is pressed again.
-- **Window drags** (`wl_data_device.start_drag`) go to the window beui finds under the pointer.
+- **Window drags** (`wl_data_device.start_drag`) go to the window beui finds under the pointer;
+  under a root, to the one the root's router says the held pointer is over (`host-input.over`).
   Only a shown window takes a drop, and the drag icon is not drawn (BE3-296). Files dragged in from
   the platform (`drive grab FILE`, `drive drop`) become the compositor's own drag
   (`selection/files.rs`) offering `text/uri-list`.

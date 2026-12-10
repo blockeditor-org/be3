@@ -492,7 +492,7 @@ impl MapState {
                 base.longitude + step * index as f64,
                 base.latitude - step * index as f64,
             );
-            self.import(ImageFile::from_file(file.name, file.data), position);
+            self.import(ImageFile::from_stored(file.name, file.stored), position);
         }
     }
 

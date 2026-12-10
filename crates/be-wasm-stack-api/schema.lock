@@ -105,41 +105,16 @@ enum CoreCommand
   43 UseProfile
   44 NewProfile
   45 StopHosting
+  46 SwitchOrganization
+  47 ConfirmDiscard
+  48 CancelDiscard
+  49 OpenLink
 
 enum CoreSecret
   1 Link
   2 Agent
   3 Phrase
   4 Code
-
-struct CoreView
-  1 generation
-  2 accounts
-  3 signing_in
-  4 account_error
-  5 unsent
-  6 waits_for
-  7 organizations
-  8 reauthenticating
-  9 invitations
-  10 members
-  11 agents
-  12 contacts
-  13 share_links
-  14 leaving
-  15 recovery
-  16 unlock
-  17 pairing
-  18 organization
-  19 company
-  20 local
-  21 administrator
-  22 escrow_warning
-  23 default_server
-  24 choosing_session
-  25 sessions
-  26 showing
-  27 hosting
 
 enum CoreWait
   1 Account
@@ -151,6 +126,10 @@ struct DefaultServer
   1 name
   2 url
   3 gateway_required
+
+struct DevWorkspace
+  1 server
+  2 token
 
 enum DeviceClass
   1 Desktop
@@ -168,6 +147,12 @@ struct EditorApp
   7 pan
   8 hosts_windows
   9 extensions
+
+struct EditorAsks
+  1 generation
+  2 session_closes
+  3 editors
+  4 phone_layout
 
 struct FoundApp
   1 id
@@ -203,6 +188,15 @@ struct HostedBlock
   1 block
   2 name
   3 now
+
+struct InStep
+  1 generation
+  2 busy
+  3 unsynced
+  4 connected
+  5 running
+  6 on_server
+  7 unsaved
 
 struct Invitation
   1 organization
@@ -249,6 +243,14 @@ enum Lifecycle
   1 Background
   2 Foreground
   3 Hurried
+  4 Unhurried
+  5 Rest
+  6 PushDevice
+  7 SavesHeld
+
+struct Lifecycle#Rest
+  1 away
+  2 on_power
 
 enum MemberRole
   1 Administrator
@@ -326,14 +328,25 @@ enum PanMode
   2 None
   3 OneFinger
 
+struct PictureSize
+  1 width
+  2 height
+
 struct PreviewPicture
   1 surface
   2 image
+  3 offered
 
 struct ProfileRow
   1 id
   2 name
   3 current
+
+enum PushDeviceState
+  1 Unsupported
+  2 Off
+  3 On
+  4 Denied
 
 struct PushEndpoint
   1 service
@@ -350,6 +363,10 @@ struct Reauthenticating
   2 name
   3 busy
   4 error
+
+enum ReceivedPush
+  1 Opened
+  2 Sealed
 
 struct RecoveryArea
   1 words
@@ -368,6 +385,7 @@ enum Refusal
 struct RelayedFrames
   1 instance
   2 frames
+  3 broke
 
 struct RoleChange
   1 account
@@ -379,6 +397,7 @@ struct SavingState
   3 saves
   4 unsent
   5 sync
+  6 losing
 
 enum SecretCommand
   1 InviteMember
@@ -395,18 +414,33 @@ struct ServerAccount
 struct ServicesCopyArgs
   1 instance
   2 items
+  3 app
 
 struct ServicesOpenLinkArgs
   1 instance
   2 url
+  3 app
 
 struct ServicesPickFileArgs
   1 instance
   2 filter
+  3 app
+  4 block
+
+struct ServicesReadDataArgs
+  1 instance
+  2 app
+  3 path
 
 struct ServicesSaveFileArgs
   1 instance
   2 file
+  3 app
+
+struct ServicesSetPushDeviceArgs
+  1 instance
+  2 app
+  3 on
 
 struct SessionKind
   1 id
@@ -430,10 +464,6 @@ enum SetAside
   2 KeyOutdated
   3 Withheld
   4 Misplaced
-
-struct SettingsBlocks
-  1 every_device
-  2 this_device
 
 enum SettingsKind
   1 Display
@@ -506,6 +536,10 @@ enum ShownPreview
   2 View
   3 Label
 
+struct ShownWindow
+  1 id
+  2 state
+
 struct SigningIn
   1 browser
 
@@ -516,6 +550,11 @@ struct StackAssignSizeArgs
   1 instance
   2 editor
   3 size
+
+struct StackAudioStatusArgs
+  1 instance
+  2 editor
+  3 status
 
 struct StackBlockNamesArgs
   1 blocks
@@ -537,6 +576,9 @@ struct StackDockArgs
   1 instance
   2 editor
   3 updates
+
+struct StackEditorAsksArgs
+  1 seen
 
 struct StackEditorOfArgs
   1 shown
@@ -561,9 +603,8 @@ struct StackHeldSettingsArgs
   1 kind
   2 seen
 
-struct StackHoldSettingsArgs
-  1 kind
-  2 blocks
+struct StackInStepArgs
+  1 seen
 
 struct StackKeepThumbnailArgs
   1 block
@@ -598,7 +639,12 @@ struct StackOpenHeadlessArgs
   2 key
 
 struct StackOpenPushArgs
-  1 message
+  1 retired message
+  2 push
+
+struct StackOpenPushedArgs
+  1 organization
+  2 block
 
 struct StackPushKeyArgs
 
@@ -607,6 +653,9 @@ struct StackRegisterPushArgs
 
 struct StackSavingArgs
   1 seen
+
+struct StackSetPushAddressArgs
+  1 address
 
 struct StackShowChildrenArgs
   1 instance
@@ -625,6 +674,12 @@ struct StackStartArgs
   1 config
 
 struct StackStopArgs
+
+struct StackStoreDroppedArgs
+  1 block
+  2 writer
+  3 chunk
+  4 last
 
 struct StackTellEditorArgs
   1 instance
@@ -658,6 +713,8 @@ struct StartConfig
   4 utc_offset
   5 dev_workspace
   6 device
+  7 desktop
+  8 device_name
 
 struct StoredThumbnail
   1 picture
@@ -693,11 +750,35 @@ struct ViewSize
   1 width
   2 height
 
+struct WindowIcon
+  1 width
+  2 height
+  3 rgba
+
+struct WindowMenuAsk
+  1 asked
+  2 x
+  3 y
+
+struct WindowState
+  1 title
+  2 icon
+  3 group
+  4 raised
+  5 rung
+  6 minimized
+  7 fullscreen
+  8 notice
+  9 menu_asked
+  10 intrinsic
+
 interface services
   1 pick_file
   2 save_file
   3 open_link
   4 copy
+  5 read_data
+  6 set_push_device
 
 interface stack
   1 start
@@ -725,7 +806,7 @@ interface stack
   23 register_push
   24 unregister_push
   25 open_push
-  26 hold_settings
+  26 retired hold_settings
   27 held_settings
   28 write_settings
   29 block_names
@@ -743,3 +824,10 @@ interface stack
   41 retired published_watching
   42 retired service_requests
   43 retired answer_service
+  44 in_step
+  45 retired closing
+  46 editor_asks
+  47 set_push_address
+  48 open_pushed
+  49 store_dropped
+  50 audio_status

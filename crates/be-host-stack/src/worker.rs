@@ -69,7 +69,7 @@ fn jitter() -> f64 {
     (Uuid::new_v4().as_u128() as u64 >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// What a stack's worker starts from as data: on the web it travels as bytes (`web::spawn`).
+/// What a stack's worker starts from.
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct Start {
     pub(super) config: Config,
@@ -82,13 +82,9 @@ pub(super) struct Start {
     /// The account's layers of each reads kind as the stack started, then each change as a
     /// command (`unread::publish`).
     pub(super) reads: std::collections::BTreeMap<Uuid, Vec<Vec<u8>>>,
-    /// The app list the page read, so its host's worker does not read it again (`discovery`).
-    #[cfg(target_arch = "wasm32")]
-    pub(super) apps: Option<crate::discovery::Read>,
 }
 
-/// How a stack's worker and the page talk: on the web these stay in the shared heap for now,
-/// left for the worker by number (`web::Transports`).
+/// How a stack's worker and its reader talk.
 pub(super) struct Inbox {
     pub(super) commands: Commands,
     pub(super) nudged: super::nudge::Nudged,
@@ -108,8 +104,6 @@ type ExportReply = Reply<Result<(String, Vec<u8>), String>>;
 type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
-
-type ContentReply = Reply<Result<(Uuid, Vec<u8>), String>>;
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) enum Command {
@@ -131,6 +125,30 @@ pub(super) enum Command {
         block: Uuid,
         request: super::thumbnails::Asked,
         reply: Reply<super::thumbnails::Answered>,
+    },
+    /// The next chunk of a file dropped on an editor of `block`, which `writer` numbers,
+    /// written into a part of the block (`Replicas::write_dropped`): answered once sealed, the
+    /// last with the part.
+    StoreDropped {
+        block: Uuid,
+        writer: u64,
+        #[serde(with = "serde_bytes")]
+        chunk: Vec<u8>,
+        last: bool,
+        reply: Reply<Result<Option<be_block_store::PartRef>, String>>,
+    },
+    /// The bytes of `part`, a file stored for an editor (`StoreDropped`), read whole: a file
+    /// picked to import, which the import parses.
+    ReadStored {
+        part: be_block_store::PartRef,
+        reply: Reply<Result<Vec<u8>, String>>,
+    },
+    /// The type that takes a file named `name` stored for an editor as `part`, by its name and
+    /// first bytes, and the first content of a block of it (`Replicas::of_stored_file`).
+    OfStoredFile {
+        name: String,
+        part: be_block_store::PartRef,
+        reply: Reply<Result<(Uuid, be_block_store::WrittenContent), String>>,
     },
     Open {
         block: Uuid,
@@ -222,14 +240,12 @@ pub(super) enum Command {
     Seed {
         block: Uuid,
         content_type: Uuid,
-        #[serde(with = "serde_bytes")]
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
     },
     Replace {
         block: Uuid,
         content_type: Uuid,
-        #[serde(with = "serde_bytes")]
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
     },
     /// Answered with how many open blocks keep edits the device's journal does not hold yet,
     /// commands sent before it that still wait their turn, and imports unfinished, as of the
@@ -272,8 +288,7 @@ pub(super) enum Command {
         content_type: Uuid,
         parent: BlockParent,
         metadata: BlockMetadata,
-        #[serde(with = "serde_bytes")]
-        bytes: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         owner_only: bool,
     },
     SetParent {
@@ -345,12 +360,6 @@ pub(super) enum Command {
         reply: PlainReply,
     },
     Import(Vec<(be_block_client::transfer::SavedBlock, BlockParent)>),
-    ContentOfFile {
-        name: String,
-        #[serde(with = "serde_bytes")]
-        bytes: Vec<u8>,
-        reply: ContentReply,
-    },
     Version {
         block: Uuid,
         command: be_sdk_api::VersionCommand,
@@ -479,6 +488,9 @@ impl Command {
             Command::PreviewChild { .. } => "preview child",
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
+            Command::StoreDropped { .. } => "store dropped",
+            Command::OfStoredFile { .. } => "of stored file",
+            Command::ReadStored { .. } => "read stored",
             Command::Open { .. } => "open",
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
@@ -529,7 +541,6 @@ impl Command {
             Command::PlainFile { .. } => "plain file",
             Command::FileOfContent { .. } => "file of content",
             Command::Import(..) => "import",
-            Command::ContentOfFile { .. } => "content of file",
             Command::Version { .. } => "version",
             Command::WatchVersion(..) => "watch version",
             Command::UnwatchVersion(..) => "unwatch version",
@@ -602,6 +613,12 @@ impl Command {
         ) || self.served()
     }
 
+    /// Whether it changes nothing the person made, so it is no change still on its way
+    /// (`Status::unsaved`): the held clock, sent every frame while a stopped clock moves on.
+    pub(super) fn changes_nothing(&self) -> bool {
+        matches!(self, Command::HoldClock(_))
+    }
+
     fn is_quick(&self) -> bool {
         matches!(
             self,
@@ -637,6 +654,7 @@ impl Command {
             Command::PreviewChild { source, .. } => Some(*source),
             Command::Revision { block, .. }
             | Command::Thumbnail { block, .. }
+            | Command::StoreDropped { block, .. }
             | Command::Open { block, .. }
             | Command::Operate(block, ..)
             | Command::Seed { block, .. }
@@ -678,9 +696,10 @@ impl Command {
             | Command::HearHead { block, .. }
             | Command::HearHost { block, .. } => Some(*block),
             Command::Export { .. }
+            | Command::ReadStored { .. }
+            | Command::OfStoredFile { .. }
             | Command::Unsent { .. }
             | Command::Import(_)
-            | Command::ContentOfFile { .. }
             | Command::FileOfContent { .. }
             | Command::Flush(_)
             | Command::SealOwed
@@ -901,6 +920,10 @@ pub struct Shared {
     /// (`Replicas::not_yet`), as the last pass left them: what a test waits for.
     #[cfg(test)]
     pub(crate) not_yet: HashSet<Uuid>,
+    /// The blocks whose replica is open and has joined its session (`Replicas::joined_blocks`),
+    /// as the last pass left them: what a test waits for before it takes the connection away.
+    #[cfg(test)]
+    pub(crate) joined: HashSet<Uuid>,
     /// The moments on the stack's clock at which the page's waits on the worker's answers give
     /// up (`wait_for_answer`), while they wait: what a test moves a manual clock past
     /// (`tests::wait_out`).
@@ -973,6 +996,10 @@ pub struct Shared {
     #[cfg(test)]
     pub unlisted_logged: Vec<crate::graph::UnlistedHeld>,
     pub connection: Option<Arc<be_block_client::connection::Connection>>,
+    /// The worker's tasks spawned and not yet polled once (`Tasks::spawn`): until a task first
+    /// runs, the requests it makes are not yet the connection's to count
+    /// (`Connection::awaited_requests`).
+    pub starting: Arc<std::sync::atomic::AtomicUsize>,
     /// The workspace's peer, which knows what content this device holds.
     pub peer: Option<Arc<Peer<Store>>>,
     /// Whether `Seen::out_of_reach` was worked out offline, for every node: from then on only
@@ -1107,6 +1134,7 @@ impl Shared {
         if self.connected != connected {
             self.connected = connected;
             if connected {
+                self.signed_out = false;
                 self.counting.reconnected();
             }
             self.graph.revision += 1;
@@ -1292,6 +1320,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         .set_all(reads);
     let _worker = crate::seen::Worker::enter(&shared, &handover);
     let closing = Arc::clone(&shared);
+    // Not one of `Tasks`': it only waits for the stack to stop, and asks the server nothing.
     platform::spawn_local(async move {
         let _ = stopped.await;
         let connection = closing
@@ -1331,7 +1360,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         }
         forget_what_is_not_kept(&peer);
         resolve_through_graph(&peer, &shared);
-        let tasks = Tasks::new();
+        let tasks = Tasks::new(&shared);
         let served = Served::default();
         let mut session = Session {
             config: &config,
@@ -1462,7 +1491,10 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
                         nudged.mark_unchanged();
                         return Some((Arc::new(peer), Some(open)));
                     }
-                    Err(error) => fail(shared, error.to_string()),
+                    Err(error) => {
+                        note_signed_out(shared, &error);
+                        fail(shared, error.to_string());
+                    }
                 }
             }
             Err(error) => fail(shared, error),
@@ -1661,8 +1693,6 @@ impl Session<'_> {
         let mut keyed: HashMap<Uuid, Uuid> = HashMap::new();
         let mut stopping = false;
         loop {
-            // What the host runs ahead of every pass (on the web, keeping its files).
-            platform::first();
             // A crash ends the worker before its next pass, so nothing more is written.
             #[cfg(not(target_arch = "wasm32"))]
             if shared
@@ -1788,6 +1818,7 @@ impl Session<'_> {
                         Err(error) => {
                             peer.detach();
                             let failures = self.failures();
+                            note_signed_out(shared, &error);
                             fail(shared, error.to_string());
                             self.depart(failures + 1);
                         }
@@ -1796,6 +1827,7 @@ impl Session<'_> {
                 }
                 Woken::Reached(Err(error)) => {
                     let failures = self.failures();
+                    note_signed_out(shared, &error);
                     fail(shared, error.to_string());
                     self.depart(failures + 1);
                     false
@@ -1933,6 +1965,8 @@ impl Session<'_> {
                             |block| in_session(replicas, block),
                         );
                         crate::joining::heard(peer, shared, &self.tasks.0, event.as_ref());
+                        // What a push has read again is out of step where the read is defined
+                        // (`read_trees`, `reread_known_only`, `refresh`).
                         heard(peer, shared, &self.tasks.0, event).await;
                         if keyed {
                             self.unlock(peer, shared).await;
@@ -1993,9 +2027,14 @@ impl Session<'_> {
             #[cfg(test)]
             {
                 let not_yet = self.replicas.not_yet_blocks();
+                let joined = self.replicas.joined_blocks();
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if held.not_yet != not_yet {
                     held.not_yet = not_yet;
+                    held.progressed += 1;
+                }
+                if held.joined != joined {
+                    held.joined = joined;
                     held.progressed += 1;
                 }
             }
@@ -2059,7 +2098,7 @@ impl Session<'_> {
             spawn_listings(peer, shared, &self.tasks.0);
             let replicas = &*self.replicas;
             crate::joining::step(peer, shared, &self.tasks.0, |block| {
-                replicas.is_open(block) || replicas.is_leaving(block)
+                replicas.is_open(block) || replicas.is_opening(block) || replicas.is_leaving(block)
             });
             if !after_order.is_empty() && !order_pending(self.replicas) {
                 let mut ran = Ran {
@@ -2331,6 +2370,7 @@ impl Session<'_> {
                     self.replicas,
                     block,
                     *content_type,
+                    false,
                 )
                 .await;
             }
@@ -2359,6 +2399,7 @@ impl Session<'_> {
                 self.replicas,
                 block,
                 content_type,
+                false,
             )
             .await;
         }
@@ -2393,6 +2434,8 @@ impl Session<'_> {
         self.changed.notify_all();
         crate::changes::wake();
         self.drained_at = self.config.clock.now();
+        // What reads again is out of step where the read is defined (listings, trees, the
+        // outbox's drain); first reads are counted, connecting for the first time or again.
         self.tasks.0.sync(peer, shared);
         want_open(shared, &self.wanted.blocks());
         relist(shared);
@@ -2413,6 +2456,7 @@ impl Session<'_> {
                 self.replicas,
                 block,
                 content_type,
+                false,
             )
             .await;
         }
@@ -2420,16 +2464,17 @@ impl Session<'_> {
         self.replicas.follow_logs((peer, shared));
         // Redactions pushed while this device was away are told again, so search and open
         // replicas drop what they took (`Peer::catch_up_redactions`).
+        // Both keep this device in step with what it holds already: out of step, not busy.
         let caught_up = Arc::clone(peer);
-        self.tasks
-            .0
-            .spawn(async move { caught_up.catch_up_redactions().await });
+        self.tasks.0.spawn(be_block_client::out_of_step(async move {
+            caught_up.catch_up_redactions().await
+        }));
         // Heads of signed logs traded with the account's other devices through its block, so
         // one person's devices compare them as they reconnect (`Peer::trade_account_heads`).
         let trading = Arc::clone(peer);
-        self.tasks.0.spawn(async move {
+        self.tasks.0.spawn(be_block_client::out_of_step(async move {
             let _ = trading.trade_account_heads().await;
-        });
+        }));
         self.versions.reconnected();
         shared
             .lock()
@@ -2892,6 +2937,11 @@ impl Wanted {
     }
 }
 
+/// Opens `block`'s replica for what wants it, attaching its editors once it opens. `beside`, one
+/// that joins its session opens beside the worker's commands (`Replicas::open_beside`), so a join
+/// that never comes holds up no command behind it: for an editor's attach, which waits on the
+/// replica itself. Otherwise it has opened (or given up) as this returns, for a command
+/// that goes on to read or change the block.
 async fn open_wanted(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
@@ -2899,15 +2949,25 @@ async fn open_wanted(
     replicas: &mut Replicas,
     block: Uuid,
     content_type: Uuid,
+    beside: bool,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     let tested = cfg!(test) || crate::testing::in_process().is_some();
     #[cfg(target_arch = "wasm32")]
     let tested = cfg!(test);
     let reader = tested || wanted.readers.contains(&block);
-    let opened = replicas
-        .open((peer, shared), block, content_type, reader)
-        .await;
+    let opened = match beside {
+        true => {
+            replicas
+                .open_beside((peer, shared), block, content_type, reader)
+                .await
+        }
+        false => {
+            replicas
+                .open((peer, shared), block, content_type, reader)
+                .await
+        }
+    };
     let Some((_, editors)) = wanted.editing.get(&block) else {
         return;
     };
@@ -3025,6 +3085,29 @@ async fn yielded() {
     .await;
 }
 
+/// Whether the device's storage is held (`Lifecycle::SavesHeld`), as a slow disk holds it: the
+/// worker takes no command in meanwhile, so what is sent it waits, unsaved (`Status::unsaved`).
+fn saves_held() -> &'static tokio::sync::watch::Sender<bool> {
+    static HELD: std::sync::OnceLock<tokio::sync::watch::Sender<bool>> = std::sync::OnceLock::new();
+    HELD.get_or_init(|| tokio::sync::watch::Sender::new(false))
+}
+
+/// Holds the device's storage, or releases it (drive's `store hold`, `store now`).
+pub(crate) fn hold_saves(held: bool) {
+    saves_held().send_replace(held);
+}
+
+/// Whether the device's storage is held now.
+pub(crate) fn saves_are_held() -> bool {
+    *saves_held().borrow()
+}
+
+/// Waits until the device's storage is not held.
+async fn saves_released() {
+    let mut held = saves_held().subscribe();
+    let _ = held.wait_for(|held| !*held).await;
+}
+
 async fn wait(
     commands: &mut Commands,
     line: &mut Line,
@@ -3038,7 +3121,12 @@ async fn wait(
     let command = std::pin::pin!(async {
         match stopping {
             true => std::future::pending().await,
-            false => match commands.recv().await {
+            false => match async {
+                saves_released().await;
+                commands.recv().await
+            }
+            .await
+            {
                 Some(command) => Woken::Command(command),
                 None => Woken::Stopped,
             },
@@ -3241,12 +3329,13 @@ impl Ran<'_> {
             self.version(block, command).await;
             return true;
         }
+        let quiet = command.changes_nothing();
         let command = match self.peer.is_attached() {
             true => Some(command),
             false => refuse_offline(command, self.shared),
         };
         let Some(command) = command else {
-            self.done(false);
+            self.done_with(false, quiet);
             return false;
         };
         let sealed_owed = matches!(command, Command::SealOwed);
@@ -3308,10 +3397,10 @@ impl Ran<'_> {
                 crate::changes::wake();
                 false
             }
-            // Not a task of the worker's: its end changes nothing the worker keeps.
+            // Its end changes nothing else the worker keeps.
             Command::SetMute { block, mode, reply } => {
                 let (peer, shared) = (Arc::clone(self.peer), Arc::clone(self.shared));
-                platform::spawn_local(async move {
+                self.tasks.spawn(async move {
                     let set = peer.set_mute(block, mode).await;
                     if set.is_ok() {
                         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3334,7 +3423,7 @@ impl Ran<'_> {
             }
             Command::Push(command) => {
                 let peer = Arc::clone(self.peer);
-                platform::spawn_local(async move {
+                self.tasks.spawn(async move {
                     match command {
                         PushCommand::Key(reply) => {
                             reply.send(peer.push_key().await.map_err(|error| error.to_string()))
@@ -3372,7 +3461,7 @@ impl Ran<'_> {
                 .await
             }
         };
-        self.done(sealed_owed);
+        self.done_with(sealed_owed, quiet);
         applied
     }
 
@@ -3406,10 +3495,16 @@ impl Ran<'_> {
     }
 
     fn done(&self, sealed_owed: bool) {
+        self.done_with(sealed_owed, false);
+    }
+
+    /// `done`, for a command that changes nothing the person made if `quiet`.
+    fn done_with(&self, sealed_owed: bool, quiet: bool) {
         {
             let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.log_dropped();
             held.done += 1;
+            held.quiet_done += usize::from(quiet);
             let (unsealed, owing, undurable) = self.replicas.counts();
             held.unsealed_blocks = unsealed;
             held.owing = owing.len();
@@ -4333,9 +4428,10 @@ async fn apply(
                 .listing_revisions += 1;
             let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
             tasks.spawn(async move {
-                reply.send(super::revisions::Answered::Listed(
-                    super::revisions::list(&peer, block).await,
-                ));
+                // Counted as out of step (`listing_revisions`), not awaited.
+                let listed =
+                    be_block_client::out_of_step(super::revisions::list(&peer, block)).await;
+                reply.send(super::revisions::Answered::Listed(listed));
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -4356,6 +4452,39 @@ async fn apply(
         }
         // Reading needs only the peer, so it waits on the server beside the loop; writing
         // defines the block, which waits for its replica, in the loop.
+        Command::StoreDropped {
+            block,
+            writer,
+            chunk,
+            last,
+            reply,
+        } => {
+            replicas.write_dropped(
+                peer,
+                block,
+                writer,
+                be_block_type_host::DroppedChunk {
+                    bytes: chunk,
+                    last,
+                    answer: Box::new(move |written| {
+                        reply.send(written);
+                        crate::changes::wake();
+                    }),
+                },
+            );
+            false
+        }
+        Command::ReadStored { part, reply } => {
+            let read = peer.read_part(part, 0, part.length()).await;
+            reply.send(read.map_err(|error| error.to_string()));
+            crate::changes::wake();
+            false
+        }
+        Command::OfStoredFile { name, part, reply } => {
+            reply.send(replicas.of_stored_file(ctx, &name, part).await);
+            crate::changes::wake();
+            false
+        }
         Command::Thumbnail {
             block,
             request: request @ super::thumbnails::Asked::Read,
@@ -4393,7 +4522,7 @@ async fn apply(
             }
             wanted.open.insert(block, content_type);
             want_open(shared, &wanted.blocks());
-            open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+            open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             false
         }
         Command::Close(block) => {
@@ -4421,7 +4550,7 @@ async fn apply(
                 true => replicas.attach(block, editor, editable),
                 false => {
                     let content_type = wanted.content_type(block).unwrap_or(content_type);
-                    open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+                    open_wanted(peer, shared, wanted, replicas, block, content_type, true).await;
                 }
             }
             false
@@ -4500,7 +4629,7 @@ async fn apply(
             if !replicas.is_open(block) {
                 wanted.open.entry(block).or_insert(content_type);
                 want_open(shared, &wanted.blocks());
-                open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+                open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             }
             // The type's answer is awaited beside the loop, which goes on with other commands.
             let copy = match (&change, copying) {
@@ -4531,7 +4660,7 @@ async fn apply(
             if !replicas.is_open(block) {
                 wanted.open.entry(block).or_insert(content_type);
                 want_open(shared, &wanted.blocks());
-                open_wanted(peer, shared, wanted, replicas, block, content_type).await;
+                open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             }
             let change = Change::FromFile(be_sdk_type_api::FileChange { name, bytes });
             replicas.change_later(block, change);
@@ -4662,8 +4791,15 @@ async fn apply(
                     .map(|kind| kind.blank),
             };
             if let Some(bytes) = bytes
-                && let Err(error) =
-                    publish_bytes(peer, replicas, shared, to, content_type, bytes).await
+                && let Err(error) = publish_written(
+                    peer,
+                    replicas,
+                    shared,
+                    to,
+                    content_type,
+                    be_block_store::WrittenContent::whole(bytes),
+                )
+                .await
             {
                 record(shared, error);
             }
@@ -4674,7 +4810,7 @@ async fn apply(
         Command::Replace {
             block,
             content_type,
-            bytes,
+            content,
         } => {
             if replicas.not_yet(block) {
                 record(shared, ClientError::NotYet(block));
@@ -4684,13 +4820,20 @@ async fn apply(
                 .status(block)
                 .is_some_and(|status| status.unreadable.is_some());
             let outcome = match replicas.is_open(block) && !unreadable {
+                // An open replica's module takes the new content whole, which leaves out the
+                // bytes of a part reused by its ref.
+                true if content.reused().next().is_some() => Err(ClientError::Encoding(
+                    "an open block's content is replaced only whole".to_owned(),
+                )),
                 true => {
-                    replicas.change(ctx, block, Change::Replace(bytes)).await;
+                    replicas
+                        .change(ctx, block, Change::Replace(content.bytes))
+                        .await;
                     Ok(())
                 }
                 false => match ensure_type(peer, shared, block, content_type).await {
                     Ok(()) => {
-                        publish_bytes(peer, replicas, shared, block, content_type, bytes).await
+                        publish_written(peer, replicas, shared, block, content_type, content).await
                     }
                     Err(error) => Err(error),
                 },
@@ -4707,12 +4850,12 @@ async fn apply(
         Command::Seed {
             block,
             content_type,
-            bytes,
+            content,
         } => {
             if replicas.is_open(block) {
                 return false;
             }
-            if let Err(error) = seed(peer, replicas, shared, block, content_type, bytes).await {
+            if let Err(error) = seed(peer, replicas, shared, block, content_type, content).await {
                 record(shared, error);
             }
             remember_head(peer, shared, block);
@@ -4723,17 +4866,20 @@ async fn apply(
             content_type,
             parent,
             mut metadata,
-            bytes,
+            content,
             owner_only,
         } => {
             let kind = replicas.modules.kind(content_type).await;
-            let bytes = bytes.or_else(|| kind.as_ref().map(|kind| kind.blank.clone()));
+            let content = content.or_else(|| {
+                kind.as_ref()
+                    .map(|kind| be_block_store::WrittenContent::whole(kind.blank.clone()))
+            });
             if metadata.derived.is_empty()
                 && let Some(kind) = kind
             {
-                metadata.derived = match &bytes {
-                    Some(bytes) => replicas
-                        .describe(ctx, content_type, bytes)
+                metadata.derived = match &content {
+                    Some(content) => replicas
+                        .describe(ctx, content_type, &content.bytes)
                         .await
                         .map(|description| description.derived)
                         .unwrap_or_default(),
@@ -4748,8 +4894,8 @@ async fn apply(
                 record(shared, error);
                 return false;
             }
-            if let Some(bytes) = bytes
-                && let Err(error) = seed(peer, replicas, shared, block, content_type, bytes).await
+            if let Some(content) = content
+                && let Err(error) = seed(peer, replicas, shared, block, content_type, content).await
             {
                 record(shared, error);
             }
@@ -4829,11 +4975,6 @@ async fn apply(
             false
         }
         Command::Import(_) => false,
-        Command::ContentOfFile { name, bytes, reply } => {
-            reply.send(replicas.from_file(ctx, &name, bytes).await);
-            crate::changes::wake();
-            false
-        }
         Command::Flush(done) => {
             seal_now(peer, shared, replicas, tasks).await;
             flushes.push(done);
@@ -4939,7 +5080,7 @@ async fn seed(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    bytes: Vec<u8>,
+    content: be_block_store::WrittenContent,
 ) -> Result<(), ClientError> {
     if !be_block_type_host::is_known(content_type) {
         return Ok(());
@@ -4948,8 +5089,9 @@ async fn seed(
     if peer.newest_head(block).await?.is_some() {
         return Ok(());
     }
+    let (content, _resealed) = resealed(peer, block, content).await?;
     // Seeded only while nothing else wrote it: a write that lands first is kept.
-    if let Some(change) = described(peer, replicas, shared, content_type, bytes).await {
+    if let Some(change) = described(peer, replicas, shared, content_type, content).await {
         peer.write(
             block,
             Write::encoded(content_type, change.parts, None)
@@ -4960,36 +5102,74 @@ async fn seed(
     Ok(())
 }
 
-/// Writes `bytes` as the block's whole content, over whatever another write left
+/// Writes `content` as the block's whole content, over whatever another write left
 /// (`Peer::force_update`).
-async fn publish_bytes(
+async fn publish_written(
     peer: &Arc<Peer<Store>>,
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     content_type: Uuid,
-    bytes: Vec<u8>,
+    content: be_block_store::WrittenContent,
 ) -> Result<(), ClientError> {
-    if let Some(change) = described(peer, replicas, shared, content_type, bytes).await {
+    let (content, _resealed) = resealed(peer, block, content).await?;
+    if let Some(change) = described(peer, replicas, shared, content_type, content).await {
         peer.force_update(block, content_type, &change).await?;
     }
     Ok(())
 }
 
-/// `bytes` as a write carries them, with what the type says they reference and derive; none
-/// when no type module describes them.
+/// `content` with each part it reuses that another block's key sealed (a file dropped on an
+/// editor of the block's parent, `Replicas::write_dropped`) written again under `block`'s, a
+/// chunk a step (`platform::next_step`) as the drop itself was written: left to the write,
+/// one step would reseal the whole part (`Vault::write`). What it wrote stays pinned while the
+/// answer's second half is held, until the write names it.
+async fn resealed(
+    peer: &Arc<Peer<Store>>,
+    block: Uuid,
+    mut content: be_block_store::WrittenContent,
+) -> Result<(be_block_store::WrittenContent, Vec<be_block_store::Written>), ClientError> {
+    let mut held = Vec::new();
+    for part in &mut content.parts {
+        let be_block_store::WrittenPart::Reused(reused) = part else {
+            continue;
+        };
+        let Some((mut writer, chunks)) = peer.resealer(block, *reused).await? else {
+            continue;
+        };
+        let mut offset = 0;
+        for length in chunks {
+            let chunk = peer.read_part(*reused, offset, u64::from(length)).await?;
+            offset += u64::from(length);
+            writer.write(&chunk)?;
+            drop(chunk);
+            crate::platform::next_step().await;
+        }
+        let written = writer.finish()?;
+        *reused = written
+            .part()
+            .ok_or_else(|| ClientError::Encoding("a reused part holds no byte".to_owned()))?;
+        held.push(written);
+    }
+    Ok((content, held))
+}
+
+/// `content` as a write carries it, with what the type says it references and derives; none
+/// when no type module describes it. A part it reuses by its ref is written again under the
+/// block's key (`Vault::write_part`), and the type describes its bytes without that part's, as
+/// it loads content saved in parts (`Loads::FirstPart`).
 async fn described(
     peer: &Arc<Peer<Store>>,
     replicas: &mut Replicas,
     shared: &Arc<Mutex<Shared>>,
     content_type: Uuid,
-    bytes: Vec<u8>,
+    content: be_block_store::WrittenContent,
 ) -> Option<be_block_client::NewContent> {
     let description = replicas
-        .describe((peer, shared), content_type, &bytes)
+        .describe((peer, shared), content_type, &content.bytes)
         .await?;
     Some(be_block_client::NewContent {
-        parts: bytes.into(),
+        parts: content.part().into_owned(),
         references: description.references,
         derived: description.derived,
     })
@@ -5227,28 +5407,32 @@ async fn reread_known_only(
     shared: &Arc<Mutex<Shared>>,
     blocks: Vec<Uuid>,
 ) {
-    let found = match peer.read_summaries(&blocks).await {
-        Ok(found) => found,
-        Err(error) => return record(shared, error),
-    };
-    if let Err(error) = peer.learn(&found).await {
-        record(shared, error);
-    }
-    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    for block in blocks {
-        match found.iter().find(|summary| summary.id == block) {
-            Some(summary) => {
-                let summary = peer.summary_with_outbox(summary.clone());
-                held.graph.put(node_of(peer, &summary), summary.changed);
-            }
-            // Not one made or changed here that the server has yet to hear of.
-            None if held.graph.unsettled(block) => {}
-            None => {
-                held.graph.known_gone(block);
-                held.graph.forget(block);
+    // A read again of what this device knows of already: out of step, not busy.
+    be_block_client::out_of_step(async move {
+        let found = match peer.read_summaries(&blocks).await {
+            Ok(found) => found,
+            Err(error) => return record(shared, error),
+        };
+        if let Err(error) = peer.learn(&found).await {
+            record(shared, error);
+        }
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        for block in blocks {
+            match found.iter().find(|summary| summary.id == block) {
+                Some(summary) => {
+                    let summary = peer.summary_with_outbox(summary.clone());
+                    held.graph.put(node_of(peer, &summary), summary.changed);
+                }
+                // Not one made or changed here that the server has yet to hear of.
+                None if held.graph.unsettled(block) => {}
+                None => {
+                    held.graph.known_gone(block);
+                    held.graph.forget(block);
+                }
             }
         }
-    }
+    })
+    .await;
 }
 
 fn take_reads(shared: &Arc<Mutex<Shared>>) -> Vec<(Uuid, CommitId)> {
@@ -5335,78 +5519,82 @@ async fn read_trees(
     trees: Vec<(Uuid, u64)>,
     unfollowed: Vec<Uuid>,
 ) {
-    let asked_on = peer.connection();
-    let unfollows =
-        futures_util::future::join_all(unfollowed.into_iter().map(|entry| peer.unfollow(entry)));
-    let reads = futures_util::future::join_all(
-        trees
-            .iter()
-            .map(|(entry, cursor)| peer.changed_since(*entry, *cursor, true)),
-    );
-    let (_, answers) = futures_util::future::join(unfollows, reads).await;
-    for ((entry, _), answer) in trees.into_iter().zip(answers) {
-        let (summaries, removed, sequence) = match answer {
-            Ok(read) => read,
-            Err(error) => {
-                let unreachable = asked_again(
-                    &error,
-                    Arc::ptr_eq(&asked_on, &peer.connection()),
-                    peer.is_attached(),
-                );
+    // What changed since a cursor is read again by nature: out of step, not busy.
+    be_block_client::out_of_step(async move {
+        let asked_on = peer.connection();
+        let unfollows =
+            futures_util::future::join_all(unfollowed.into_iter().map(|entry| peer.unfollow(entry)));
+        let reads = futures_util::future::join_all(
+            trees
+                .iter()
+                .map(|(entry, cursor)| peer.changed_since(*entry, *cursor, true)),
+        );
+        let (_, answers) = futures_util::future::join(unfollows, reads).await;
+        for ((entry, _), answer) in trees.into_iter().zip(answers) {
+            let (summaries, removed, sequence) = match answer {
+                Ok(read) => read,
+                Err(error) => {
+                    let unreachable = asked_again(
+                        &error,
+                        Arc::ptr_eq(&asked_on, &peer.connection()),
+                        peer.is_attached(),
+                    );
+                    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    // As a listing's: asked again only when another connection replaced the one it
+                    // was asked on; a connection that went is followed again as the next one
+                    // relists everything (`Graph::relist_all`).
+                    match (unreachable, error.is_unreachable()) {
+                        (true, _) => held.graph.unfetch_follow(entry),
+                        (false, true) => held.graph.follow_stalled(entry),
+                        (false, false) => held.graph.follow_failed(entry),
+                    }
+                    drop(held);
+                    // A refusal is the tree's news, as a listing's is: the block is not there for
+                    // this account, or not yet (made here and still in the outbox). Only following
+                    // more trees than the server keeps for a connection is an error to show.
+                    if !matches!(error, ClientError::Refused(code, _) if code != be_block_protocol::ErrorCode::OverQuota)
+                    {
+                        record(shared, error);
+                    }
+                    continue;
+                }
+            };
+            let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
+            let nodes = summaries
+                .iter()
+                .filter(|summary| peer.refusal(summary.id).is_none())
+                .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
+                .collect();
+            let departed = {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                // As a listing's: asked again only when another connection replaced the one it
-                // was asked on; a connection that went is followed again as the next one
-                // relists everything (`Graph::relist_all`).
-                match (unreachable, error.is_unreachable()) {
-                    (true, _) => held.graph.unfetch_follow(entry),
-                    (false, true) => held.graph.follow_stalled(entry),
-                    (false, false) => held.graph.follow_failed(entry),
+                if opens_inside {
+                    held.graph.relist_open_settings();
                 }
-                drop(held);
-                // A refusal is the tree's news, as a listing's is: the block is not there for
-                // this account, or not yet (made here and still in the outbox). Only following
-                // more trees than the server keeps for a connection is an error to show.
-                if !matches!(error, ClientError::Refused(code, _) if code != be_block_protocol::ErrorCode::OverQuota)
-                {
-                    record(shared, error);
-                }
+                held.graph.followed(entry, nodes, &removed, sequence)
+            };
+            if departed.is_empty() {
                 continue;
             }
-        };
-        let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
-        let nodes = summaries
-            .iter()
-            .filter(|summary| peer.refusal(summary.id).is_none())
-            .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
-            .collect();
-        let departed = {
+            // Where they went, or that they are gone for this account.
+            let Ok(found) = peer.read_summaries(&departed).await else {
+                continue;
+            };
+            if let Err(error) = peer.learn(&found).await {
+                record(shared, error);
+            }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            if opens_inside {
-                held.graph.relist_open_settings();
-            }
-            held.graph.followed(entry, nodes, &removed, sequence)
-        };
-        if departed.is_empty() {
-            continue;
-        }
-        // Where they went, or that they are gone for this account.
-        let Ok(found) = peer.read_summaries(&departed).await else {
-            continue;
-        };
-        if let Err(error) = peer.learn(&found).await {
-            record(shared, error);
-        }
-        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        for block in departed {
-            match found.iter().find(|summary| summary.id == block) {
-                Some(summary) => {
-                    let summary = peer.summary_with_outbox(summary.clone());
-                    held.graph.put(node_of(peer, &summary), sequence);
+            for block in departed {
+                match found.iter().find(|summary| summary.id == block) {
+                    Some(summary) => {
+                        let summary = peer.summary_with_outbox(summary.clone());
+                        held.graph.put(node_of(peer, &summary), sequence);
+                    }
+                    None => held.graph.remove(block, sequence),
                 }
-                None => held.graph.remove(block, sequence),
             }
         }
-    }
+    })
+    .await;
 }
 
 /// Numbers the reads of one thing a task reads whole and stores (the account's mutes, the offers
@@ -5448,12 +5636,31 @@ pub(crate) struct Reads {
 #[derive(Clone)]
 pub(super) struct Tasks {
     finished: tokio::sync::mpsc::UnboundedSender<()>,
+    /// `Shared::starting`.
+    starting: Arc<std::sync::atomic::AtomicUsize>,
     contacts: Arc<tokio::sync::Mutex<()>>,
     outbox: std::rc::Rc<std::cell::RefCell<Outbox>>,
     /// Counts the drains of the outbox that ended, for what waits on one (`sent`).
     drained: std::rc::Rc<tokio::sync::watch::Sender<u64>>,
     /// Stops the task following the account's storage, while one does.
     storage: std::rc::Rc<std::cell::RefCell<Option<tokio::sync::oneshot::Sender<()>>>>,
+}
+
+/// A spawned task counted in `Shared::starting` until it first runs, or is dropped unrun (its
+/// session ended).
+struct Starting(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Starting {
+    fn begin(starting: &Arc<std::sync::atomic::AtomicUsize>) -> Self {
+        starting.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self(Arc::clone(starting))
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
 }
 
 pub(crate) const STORAGE_FAILED: &str =
@@ -5481,13 +5688,20 @@ struct Outbox {
 }
 
 impl Tasks {
-    fn new() -> (Self, UnboundedReceiver<()>) {
+    fn new(shared: &Arc<Mutex<Shared>>) -> (Self, UnboundedReceiver<()>) {
         let (finished, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let starting = Arc::clone(
+            &shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .starting,
+        );
         let contacts = Arc::new(tokio::sync::Mutex::new(()));
         let outbox = Default::default();
         (
             Self {
                 finished,
+                starting,
                 contacts,
                 outbox,
                 drained: std::rc::Rc::new(tokio::sync::watch::Sender::new(0)),
@@ -5687,10 +5901,19 @@ impl Tasks {
         });
     }
 
+    /// Runs `task` beside the worker's loop. It counts in `Shared::starting` until it first runs
+    /// or is dropped unrun.
     pub(super) fn spawn(&self, task: impl Future<Output = ()> + 'static) {
         let finished = self.finished.clone();
+        let mut starting = Some(Starting::begin(&self.starting));
+        let mut task = Box::pin(task);
         platform::spawn_local(async move {
-            task.await;
+            std::future::poll_fn(|context| {
+                let polled = task.as_mut().poll(context);
+                starting.take();
+                polled
+            })
+            .await;
             let _ = finished.send(());
         });
     }
@@ -5903,23 +6126,29 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     // laid over their answers, which may be from before it took it.
     let since = peer.sent_since();
     keep_listed(peer, shared, &wanted, since).await;
-    let answers = futures_util::future::join_all(wanted.iter().map(|listing| async move {
-        match listing.served() {
-            Some(served) => peer.listing(served).await,
-            // A block's own summary answers from the outbox and offline as `summary` does.
-            None => {
-                let Listing::Block(block) = *listing else {
-                    unreachable!("only a block's own summary is read apart")
-                };
-                peer.summary(block)
-                    .await
-                    .map(|summary| be_block_client::Listed {
-                        sequence: summary.changed,
-                        blocks: vec![summary],
-                    })
+    // Out of step rather than awaited: a listing the server never answered, of which this device
+    // kept nothing, keeps the host busy as the graph says (`Graph::loading`), from when it is
+    // wanted until its answer is laid in; one read again keeps showing what it held meanwhile
+    // (`Graph::refreshing`).
+    let answers = be_block_client::out_of_step(futures_util::future::join_all(wanted.iter().map(
+        |listing| async move {
+            match listing.served() {
+                Some(served) => peer.listing(served).await,
+                // A block's own summary answers from the outbox and offline as `summary` does.
+                None => {
+                    let Listing::Block(block) = *listing else {
+                        unreachable!("only a block's own summary is read apart")
+                    };
+                    peer.summary(block)
+                        .await
+                        .map(|summary| be_block_client::Listed {
+                            sequence: summary.changed,
+                            blocks: vec![summary],
+                        })
+                }
             }
-        }
-    }))
+        },
+    )))
     .await;
     for (listing, answer) in wanted.into_iter().zip(answers) {
         let (sequence, summaries) = match answer {
@@ -6115,25 +6344,29 @@ async fn settled(
 }
 
 pub(super) async fn refresh(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
-    match peer.summary(block).await {
-        Ok(summary) => {
-            if let Err(error) = peer.learn(std::slice::from_ref(&summary)).await {
-                record(shared, error);
+    // A summary read again keeps showing what it held meanwhile: out of step, not busy.
+    be_block_client::out_of_step(async move {
+        match peer.summary(block).await {
+            Ok(summary) => {
+                if let Err(error) = peer.learn(std::slice::from_ref(&summary)).await {
+                    record(shared, error);
+                }
+                let node = node_of(peer, &summary);
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .graph
+                    .put(node, summary.changed);
             }
-            let node = node_of(peer, &summary);
-            shared
+            Err(ClientError::Refused(..)) => shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .graph
-                .put(node, summary.changed);
+                .forget(block),
+            Err(error) => record(shared, error),
         }
-        Err(ClientError::Refused(..)) => shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .forget(block),
-        Err(error) => record(shared, error),
-    }
+    })
+    .await;
 }
 
 pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {
@@ -6195,6 +6428,24 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
         .sync_error = Some(error.to_string());
 }
 
+/// Notes that the server refused the account's token as the stack connected, if `error` says so:
+/// its sign-in ended (`Seen::signed_out`), which no try again mends.
+fn note_signed_out(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+    if matches!(
+        error,
+        ClientError::Refused(
+            be_block_protocol::ErrorCode::InvalidCredentials
+                | be_block_protocol::ErrorCode::NotAuthenticated,
+            _
+        )
+    ) {
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .signed_out = true;
+    }
+}
+
 fn fail(shared: &Arc<Mutex<Shared>>, error: String) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.set_connected(false);
@@ -6204,7 +6455,10 @@ fn fail(shared: &Arc<Mutex<Shared>>, error: String) {
 }
 
 /// Whether this device's replica of `block` is in its session: open, neither closing nor
-/// leaving it. A closing replica's join answers come from a session it is on its way out of.
+/// leaving it, or joining it beside the command loop. A closing replica's join answers come from
+/// a session it is on its way out of.
 fn in_session(replicas: &Replicas, block: Uuid) -> bool {
-    replicas.is_open(block) && !replicas.is_closing(block) && !replicas.is_leaving(block)
+    (replicas.is_open(block) || replicas.is_opening(block))
+        && !replicas.is_closing(block)
+        && !replicas.is_leaving(block)
 }

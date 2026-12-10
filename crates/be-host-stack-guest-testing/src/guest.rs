@@ -29,8 +29,8 @@ struct FakeCore {
 }
 
 impl be_host_stack::instance::Core for FakeCore {
-    fn view(&self) -> be_wasm_stack_api::CoreView {
-        be_wasm_stack_api::CoreView::default()
+    fn view(&mut self) -> Option<be_wasm_stack_api::CoreView> {
+        Some(be_wasm_stack_api::CoreView::default())
     }
 
     fn ask(&mut self, _: be_wasm_stack_api::CoreCommand) {
@@ -62,6 +62,10 @@ impl be_host_stack::instance::Core for FakeCore {
         None
     }
 
+    fn session_editor(&self, _: Uuid) -> Option<Uuid> {
+        None
+    }
+
     fn ask_to_leave(&mut self, _: Uuid) {}
 
     fn sign_in_pages(&mut self) -> Vec<String> {
@@ -72,9 +76,36 @@ impl be_host_stack::instance::Core for FakeCore {
         be_host_base::notices::dismiss(id);
     }
 
-    fn start(&mut self, _: bool, _: be_wasm_stack_api::DeviceClass) {}
+    fn start(&mut self, _: be_host_stack::instance::CoreStart) {}
+
+    fn settings_layers(
+        &self,
+        _: be_wasm_stack_api::SettingsKind,
+    ) -> Option<be_block_content::Layers> {
+        None
+    }
 
     fn stop(&mut self) {}
+
+    fn unseal_push(&mut self, _: &[u8], _: i64) -> Option<be_host_stack::device_push::PushMessage> {
+        None
+    }
+
+    fn open_offline(
+        &mut self,
+        _: &be_host_stack::device_push::PushMessage,
+    ) -> be_host_stack::device_push::Shown {
+        be_host_stack::device_push::Shown::generic()
+    }
+
+    fn keep_push_address(
+        &mut self,
+        _: Option<String>,
+    ) -> Result<be_host_stack::device_push::Registration, String> {
+        Ok(be_host_stack::device_push::Registration::Nothing)
+    }
+
+    fn note_push_address(&mut self, _: Option<String>) {}
 }
 
 thread_local! {
@@ -193,7 +224,7 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
             }
             // How often the stack heard each change of the app's (`be_host_stack::lifecycle`).
             ["lifecycle"] => {
-                let [background, foreground, hurried] = be_host_stack::lifecycle_heard();
+                let [background, foreground, hurried, _] = be_host_stack::lifecycle_heard();
                 Ok(Some(format!("heard {background} {foreground} {hurried}")))
             }
             ["read"] => {
@@ -224,6 +255,14 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                 });
                 Ok(None)
             }
+            // The organization the stack runs in, or none.
+            ["running"] => Ok(Some(format!(
+                "running {}",
+                be_host_stack::running_organization().map_or_else(
+                    || "none".to_owned(),
+                    |organization| organization.to_string()
+                )
+            ))),
             ["offset", seconds] => {
                 be_host_base::platform::set_utc_offset(
                     seconds.parse().map_err(|_| "not a number")?,

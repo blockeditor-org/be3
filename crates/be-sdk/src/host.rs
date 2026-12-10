@@ -21,10 +21,10 @@ use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragSta
 use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, AudioCommand, AudioSource, AudioStatus, BlockAgent,
     BlockCommand, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement,
-    ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FilePick, FileSave, FitArea,
+    ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, Failure, FileSave, FitArea,
     HostPanel, HostView, HostWindowId, LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView,
     PerformanceMeasurement, RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange,
-    ViewId, ViewPlacement, Watched, WebViewCommand, WebViewEvent, WebViewId,
+    ViewId, ViewPlacement, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -126,7 +126,7 @@ pub struct PeerPresence {
 #[derive(Clone, PartialEq)]
 pub struct FileDrop {
     pub position: Pos2,
-    pub files: Vec<PickedFile>,
+    pub files: Vec<StoredFile>,
     pub dropped: bool,
 }
 
@@ -290,10 +290,30 @@ pub struct Pasted {
     pub cut_from: Option<Uuid>,
 }
 
-#[derive(Clone, PartialEq)]
-pub struct PickedFile {
+/// A file dropped on the editor from outside its host's window or picked for it
+/// (`Host::pick_file`), which the host stored, `size` bytes, as a part of the block the editor
+/// edits: the editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
+/// where they are, resealed for the new block as it is written. The part stays held while the
+/// editor's block is open.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredFile {
     pub name: String,
-    pub data: Vec<u8>,
+    pub size: u64,
+    pub stored: be_block_store::PartRef,
+}
+
+impl StoredFile {
+    /// The file the host stored as the app protocol carries it, or none for one whose part does
+    /// not decode, which is no file the host stored.
+    pub(crate) fn of(file: be_sdk_api::StoredFile) -> Option<Self> {
+        Some(Self {
+            stored: be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(
+                &file.stored,
+            )?,
+            name: file.name,
+            size: file.size,
+        })
+    }
 }
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -391,7 +411,6 @@ impl Drop for PerformanceMeasurementGuard {
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 enum Identity {
     Block([u8; 16]),
-    WebView(WebViewId),
     Host(HostPanel),
     Window(HostWindowId),
     Creation([u8; 16], String),
@@ -406,7 +425,6 @@ impl Identity {
     fn of(content: &ChildContent) -> Self {
         match content {
             ChildContent::Block { block_id, .. } => Self::Block(*block_id),
-            ChildContent::WebView(web_view) => Self::WebView(*web_view),
             ChildContent::Host(panel) => Self::Host(*panel),
             ChildContent::Window(window) => Self::Window(*window),
             ChildContent::Creation { editor, template } => {
@@ -508,7 +526,6 @@ pub enum Pushed {
     Audio,
     Focus,
     Catalog,
-    WebView,
     Shows,
     Version,
     Members,
@@ -530,14 +547,13 @@ pub enum Pushed {
 }
 
 impl Pushed {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 18] = [
         Self::Peers,
         Self::Histories,
         Self::Artifacts,
         Self::Audio,
         Self::Focus,
         Self::Catalog,
-        Self::WebView,
         Self::Shows,
         Self::Version,
         Self::Members,
@@ -651,8 +667,6 @@ pub struct EditorHost {
     child_statuses: Rc<RefCell<HashMap<ChildId, ChildStatus>>>,
     plays_audio: Rc<Cell<bool>>,
     audio_status: Rc<RefCell<AudioStatus>>,
-    web_view_commands: Rc<RefCell<Vec<(WebViewId, WebViewCommand)>>>,
-    web_view_events: Rc<RefCell<Vec<(WebViewId, WebViewEvent)>>>,
     presenting: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
@@ -695,7 +709,7 @@ pub struct EditorHost {
 pub struct SeededContent {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub bytes: Vec<u8>,
+    pub content: be_block_store::WrittenContent,
     pub replace: bool,
 }
 
@@ -1829,10 +1843,15 @@ impl EditorHost {
         self.write_content(block, content, true);
     }
 
-    /// Replaces `block`'s content with `bytes`, encoded content of `content_type`, as
-    /// `replace_content` does with content it encodes.
-    pub fn replace_bytes(&self, block: Uuid, content_type: Uuid, bytes: Vec<u8>) {
-        self.seed_bytes(block, content_type, bytes, true);
+    /// Replaces `block`'s content with `content`, written content of `content_type`, as
+    /// `replace_content` does with content it writes.
+    pub fn replace_written(
+        &self,
+        block: Uuid,
+        content_type: Uuid,
+        content: be_block_store::WrittenContent,
+    ) {
+        self.seed_written(block, content_type, content, true);
     }
 
     fn write_content<C: be_block_content::BlockContent>(
@@ -1841,20 +1860,20 @@ impl EditorHost {
         content: &C,
         replace: bool,
     ) {
-        self.seed_bytes(block, C::CONTENT_TYPE, content.encode(), replace);
+        self.seed_written(block, C::CONTENT_TYPE, content.written(), replace);
     }
 
-    pub(crate) fn seed_bytes(
+    pub(crate) fn seed_written(
         &self,
         block: Uuid,
         content_type: Uuid,
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
         replace: bool,
     ) {
         self.seeded.borrow_mut().push(SeededContent {
             block,
             content_type,
-            bytes,
+            content,
             replace,
         });
         self.waker.wake();
@@ -2142,8 +2161,18 @@ impl EditorHost {
         Asked::of(self.ask(|| host_services::restore_revision(block.into_bytes(), commit)))
     }
 
-    pub fn pick_file(&self, filter: FileFilter) -> Asked<FilePick> {
-        Asked::of(self.ask(|| host_services::pick_file(filter)))
+    /// Asks the person for a file, which the host stores in this editor's block as a file
+    /// dropped on it is: answered with it stored, none for a pick the person cancelled, or why
+    /// it failed.
+    pub fn pick_file(&self, filter: FileFilter) -> Asked<Result<Option<StoredFile>, String>> {
+        Asked::of(self.ask(|| host_services::pick_file(filter))).map(|picked| {
+            picked.and_then(|picked| match picked {
+                Some(file) => StoredFile::of(file)
+                    .map(Some)
+                    .ok_or_else(|| "the host stored no part".to_owned()),
+                None => Ok(None),
+            })
+        })
     }
 
     pub fn save_file(&self, file: SavedFile) -> Asked<FileSave> {
@@ -2399,6 +2428,9 @@ impl EditorHost {
     pub fn set_audio(&self, status: AudioStatus) {
         *self.audio_status.borrow_mut() = status;
         self.push(Pushed::Audio);
+        // A status comes from a task watching the host's player, not from a call the host made
+        // to the editor, so nothing else tells the runtime this editor has a frame to draw.
+        self.waker.wake();
     }
 
     /// Sends `request` through the host, the app's only network on any platform, and answers
@@ -2440,52 +2472,6 @@ impl EditorHost {
     pub fn read_data(&self, path: impl Into<String>) -> Asked<Result<Vec<u8>, Failure>> {
         let path = path.into();
         Asked::of(self.ask(|| host_services::read_data(path)))
-    }
-
-    /// No host shows web views yet: be-host answers every open with a failure, which the
-    /// editor shows in the view's place.
-    pub fn open_web_view(&self, web_view: WebViewId, url: impl Into<String>) {
-        self.command_web_view(web_view, WebViewCommand::Open(url.into()));
-    }
-
-    pub fn load_web_view(&self, web_view: WebViewId, url: impl Into<String>) {
-        self.command_web_view(web_view, WebViewCommand::Load(url.into()));
-    }
-
-    pub fn reload_web_view(&self, web_view: WebViewId) {
-        self.command_web_view(web_view, WebViewCommand::Reload);
-    }
-
-    pub fn close_web_view(&self, web_view: WebViewId) {
-        self.command_web_view(web_view, WebViewCommand::Close);
-    }
-
-    pub fn focus_host(&self, web_view: WebViewId) {
-        self.command_web_view(web_view, WebViewCommand::FocusHost);
-    }
-
-    fn command_web_view(&self, web_view: WebViewId, command: WebViewCommand) {
-        self.web_view_commands
-            .borrow_mut()
-            .push((web_view, command));
-    }
-
-    pub fn take_web_view_events(&self, web_view: WebViewId) -> Vec<WebViewEvent> {
-        let mut events = self.web_view_events.borrow_mut();
-        let (taken, kept) = std::mem::take(&mut *events)
-            .into_iter()
-            .partition(|(id, _)| *id == web_view);
-        *events = kept;
-        taken.into_iter().map(|(_, event)| event).collect()
-    }
-
-    pub fn take_web_view_commands(&self) -> Vec<(WebViewId, WebViewCommand)> {
-        std::mem::take(&mut self.web_view_commands.borrow_mut())
-    }
-
-    pub fn push_web_view_event(&self, web_view: WebViewId, event: WebViewEvent) {
-        self.web_view_events.borrow_mut().push((web_view, event));
-        self.push(Pushed::WebView);
     }
 
     pub fn request_frame_in(&self, delay: Duration) {

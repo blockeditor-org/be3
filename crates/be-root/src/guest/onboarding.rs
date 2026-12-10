@@ -11,7 +11,8 @@ use beui::icons::{
 /// sessions, each splitting its own memo off the one view.
 #[component]
 pub(super) fn Onboarding(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
+    losing: Signal<u32>,
     want: Callback<Asking>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
@@ -54,7 +55,7 @@ pub(super) fn Onboarding(
                 </Show>
                 <Show value={failure}>
                     <ListItem grow=1.0>
-                        <FailureCard core={core} />
+                        <FailureCard core={core} losing={losing} />
                     </ListItem>
                 </Show>
             </List>
@@ -62,14 +63,13 @@ pub(super) fn Onboarding(
     }
 }
 
-/// The recovery phrase, while the person writes it down, as be-host's own asks it: its words,
-/// asked for as it shows and held only while it does, numbered in rows of four; a field for
-/// each word at the checked positions, typed back as one secret, the words in order and
-/// separated by spaces, and cleared; I saved them; and Cancel while replacing an old phrase, or
-/// Switch account.
+/// The recovery phrase, while the person writes it down: its words, asked for as it shows and held
+/// only while it does, numbered in rows of four; a field for each word at the checked positions,
+/// typed back as one secret, the words in order and separated by spaces, and cleared; I saved them;
+/// and Cancel (or Escape) while replacing an old phrase, or Switch account.
 #[component]
 pub(super) fn RecoveryCard(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
@@ -142,6 +142,23 @@ pub(super) fn RecoveryCard(
         }
         ask_core(CoreCommand::ConfirmRecovery(Password::from(words)));
     };
+    // Escape cancels replacing the phrase, as Cancel does; a first phrase has nothing to go
+    // back to.
+    on_key(
+        KeyAt::Node(component_node()),
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let cancels = replacing.get_untracked()
+                && event.press().is_some_and(|press| {
+                    press.pressed && !press.repeat && press.key == Key::Escape
+                });
+            if cancels {
+                ask_core(CoreCommand::CancelRecovery);
+            }
+            cancels
+        },
+    );
     view! {
         <be_root_accounts_ui::Column>
             <Text style=TextStyle::TITLE>{title}</Text>
@@ -201,12 +218,12 @@ pub(super) fn RecoveryCard(
     }
 }
 
-/// Unlocking the account's keys on this device, as be-host's own asks it: with its recovery
-/// phrase, handed over as a secret and cleared; or with another device, whose code, asked for,
-/// shows until it is withdrawn; or Switch account.
+/// Unlocking the account's keys on this device: with its recovery phrase, handed over as a secret
+/// and cleared; or with another device, whose code, asked for, shows until it is withdrawn; or
+/// Switch account.
 #[component]
 pub(super) fn UnlockCard(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
@@ -303,15 +320,15 @@ pub(super) fn UnlockCard(
 /// What the block stack's failure leaves the person to do: start it again, delete this
 /// device's copy of the blocks (asked first, saying what is lost), or quit.
 #[component]
-pub(super) fn FailureCard(core: Signal<HostView>) -> NodeId {
-    let failure = create_memo(move || core.with(|view| view.failure.clone()));
+pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId {
+    let failure = create_memo(move || core.with(|view| view.host.failure.clone()));
     let message = create_memo(move || {
         failure.with(|it| it.as_ref().map(|it| it.message.clone()).unwrap_or_default())
     });
     let asking = create_signal(false);
     let confirmation = create_memo(move || {
         let accounts = "This removes every saved account and its key on this device. You will need to sign in again, and unlock each account with its recovery phrase or another device.";
-        match failure.with(|it| it.as_ref().map_or(0, |it| it.unsaved)) {
+        match losing.get() {
             0 => accounts.to_owned(),
             1 => format!(
                 "{accounts} One block has changes that have not reached the server yet, and they will be lost."
@@ -378,7 +395,7 @@ pub(super) fn FailureCard(core: Signal<HostView>) -> NodeId {
 /// invitation opened, to join or put aside; creating one; opening an invitation's link, which
 /// the field hands over as a secret and clears; and switching account.
 #[component]
-pub(super) fn OrganizationsCard(core: Signal<HostView>, want: Callback<Asking>) -> NodeId {
+pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.organizations.clone()));
     let listed = create_memo(move || area.with(|area| area.listed.clone()));
     let rows = create_memo(move || match listed.get() {
@@ -687,7 +704,7 @@ fn CreateOrganization(busy: Memo<bool>) -> NodeId {
 /// open; a new one; this device's profiles, each to use, and a new one; and Close, back in the
 /// session open.
 #[component]
-pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
+pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
     let area = create_memo(move || core.with(|view| view.stack.sessions.clone()));
     let loading = create_memo(move || !area.with(|area| area.loaded));
     let title =
@@ -832,7 +849,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
                 <Button
                     label="Back to organizations"
                     variant=ButtonVariant::Ghost
-                    on_click={|| ask_host(HostCommand::SwitchOrganization)}
+                    on_click={|| ask_core(CoreCommand::SwitchOrganization)}
                 />
             </List>
         </be_root_accounts_ui::Column>
@@ -843,7 +860,7 @@ pub(super) fn SessionsCard(core: Signal<HostView>) -> NodeId {
 /// organization, removing it (asking first for one kept on this device alone, whose blocks go
 /// with it), or adding one, which `want` opens a dialog for.
 #[component]
-pub(super) fn AccountsCard(core: Signal<HostView>, want: Callback<Asking>) -> NodeId {
+pub(super) fn AccountsCard(core: Signal<RootView>, want: Callback<Asking>) -> NodeId {
     // A memo per area of the core's view: these change only when the accounts do.
     let shown = create_memo(move || core.with(|view| view.stack.accounts.clone()));
     let accounts = create_memo(move || {
@@ -911,12 +928,21 @@ pub(super) enum Keeping {
 /// not list when it opened (`known`) is added. Escape steps back to choosing where, or closes.
 #[component]
 pub(super) fn AddAccountDialog(
-    core: Signal<HostView>,
+    core: Signal<RootView>,
     known: Vec<String>,
     done: Callback<Closed>,
 ) -> NodeId {
     let signing = create_memo(move || core.with(|view| view.stack.signing_in.clone()));
     let error = create_memo(move || core.with(|view| view.stack.account_error.clone()));
+    // Where a local account lives: on the web, only in this browser's storage, which clearing
+    // the site's data or a private window loses with no phrase to recover it (guides/hosting.md,
+    // Local accounts and the default server).
+    let kept = create_memo(move || match core.with(|view| view.host.kept_in_browser) {
+        true => "Your data stays in this browser only. Clearing this site's data, or a private \
+                 window, deletes the account and everything in it. You only need a display name."
+            .to_owned(),
+        false => "Your data stays on this device. You only need a display name.".to_owned(),
+    });
     let added = create_memo(move || {
         core.with(|view| {
             view.stack
@@ -942,8 +968,7 @@ pub(super) fn AddAccountDialog(
             false => {}
         }
     });
-    // Where to keep it: the default server, this device, or another server, as be-host's own
-    // dialog offers them.
+    // Where to keep it: the default server, this device, or another server.
     let default = create_memo(move || core.with(|view| view.stack.default_server.clone()));
     let has_default = create_memo(move || default.with(Option::is_some));
     let default_name = create_memo(move || {
@@ -1131,9 +1156,7 @@ pub(super) fn AddAccountDialog(
                         <List spacing=Space::Xl>
                             <Show value={local}>
                                 <List spacing=Space::Xl>
-                                    <Text style=TextStyle::PARAGRAPH>
-                                        "Your data stays on this device. You only need a display name."
-                                    </Text>
+                                    <Text style=TextStyle::PARAGRAPH>{kept}</Text>
                                     <List spacing=Space::Sm>
                                         <Text style=TextStyle::CAPTION>"Display name"</Text>
                                         <TextInput

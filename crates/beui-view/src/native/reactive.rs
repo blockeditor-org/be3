@@ -53,6 +53,20 @@ pub(crate) fn use_document_keyboard() -> ReadSignal<bool> {
     with_document(|document| document.input().watch_keyboard())
 }
 
+pub(crate) fn use_window_keyboard(node: impl Fn() -> Option<NodeId> + 'static) -> Memo<bool> {
+    let keyboard = use_document_keyboard();
+    let window = with_document(|document| document.input().watch_keyboard_window());
+    create_memo(move || {
+        keyboard.track();
+        window.track();
+        try_with_document(|document| match node() {
+            Some(node) => document.window_has_keyboard(document.window_of(node)),
+            None => document.input().has_keyboard(),
+        })
+        .unwrap_or(false)
+    })
+}
+
 pub(crate) fn focus_ring(focused: Prop<bool>) -> Memo<bool> {
     let visible = with_document(|document| document.input().watch_focus_visible());
     let keyboard = with_document(|document| document.input().watch_keyboard());
@@ -246,8 +260,8 @@ pub(crate) fn bind_description(node: NodeId, description: Prop<String>) {
 }
 
 pub(crate) use crate::core::nodes::{
-    focus_ancestry, focused_node, opener_of, set_focus, stacked_at, tree_local, use_font_changes,
-    use_preference_layer, use_preferences, window_of,
+    focus_ancestry, focused_node, kept_focus_within, opener_of, set_focus, stacked_at, tree_local,
+    use_font_changes, use_preference_layer, use_preferences, window_of,
 };
 
 pub(crate) fn use_preference_layers() -> Memo<beui_types::PreferenceLayers> {

@@ -527,7 +527,10 @@ impl Root for Database {
     /// (`String`) cells, one per line, in the order of their field ids (the schema that orders
     /// and names the fields is another block). Other cells are not indexed. A tracker's issues
     /// are rows and answer the same way.
-    fn search_text_in(document: &Document<Self>) -> Vec<be_block_content::SearchDocument> {
+    fn search_text_in(
+        document: &Document<Self>,
+        _: &std::collections::HashSet<be_block_content::PartRef>,
+    ) -> Vec<be_block_content::SearchDocument> {
         let database = document.root();
         database
             .rows

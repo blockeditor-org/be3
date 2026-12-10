@@ -14,7 +14,7 @@ async fn from(
     request
         .headers_mut()
         .insert("x-forwarded-for", address.parse().unwrap());
-    Ok(connect_async(request).await?.0)
+    connect(request).await
 }
 
 /// Signs `socket` in with `token`, in its greeting.

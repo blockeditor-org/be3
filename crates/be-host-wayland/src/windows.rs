@@ -80,6 +80,9 @@ pub struct WindowSignals {
 #[derive(Clone, Default, PartialEq)]
 struct View {
     rect: Option<Rect>,
+    /// From its own logical pixels to the host window's points, where a host that composites
+    /// it itself shows it zoomed or turned (`place`); else it shows upright at `rect`.
+    to_host: Option<be_lib_layers::Affine>,
     catchers: Vec<NodeId>,
     popups: Vec<NodeId>,
     mounts: u32,
@@ -88,12 +91,41 @@ struct View {
     composited: bool,
 }
 
+/// Where a host that composites a window itself shows it (`Windows::place`): its size, in its
+/// own logical pixels, and the transform from them to the host window's points, which moves it
+/// and may zoom or turn it (a root's layer for it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub size: Vec2,
+    pub to_host: be_lib_layers::Affine,
+}
+
+impl Placed {
+    /// Shown upright and unscaled at `rect`.
+    pub fn upright(rect: Rect) -> Self {
+        Self {
+            size: rect.size(),
+            to_host: be_lib_layers::Affine::from_axes(
+                beui::vec2(1.0, 0.0),
+                beui::vec2(0.0, 1.0),
+                rect.min,
+            ),
+        }
+    }
+
+    /// Where its corner shows, at its size: the rect it is configured to and takes input in, in
+    /// its own pixels from that corner.
+    fn rect(&self) -> Rect {
+        Rect::from_min_size(self.to_host.apply(beui::Pos2::ZERO), self.size)
+    }
+}
+
 struct Inner {
     windows: RefCell<HashMap<WindowId, WindowSignals>>,
     scope: ScopeContext,
     views: RefCell<HashMap<WindowId, View>>,
     commands: RefCell<Vec<Command>>,
-    input: RefCell<Vec<(WindowId, ForwardedInput)>>,
+    input: RefCell<Vec<(WindowId, ForwardedInput, Option<WindowId>)>>,
     fullscreen_requests: RefCell<Vec<(WindowId, bool)>>,
     activate: Cell<Option<WindowId>>,
     focused: Cell<Option<WindowId>>,
@@ -405,12 +437,13 @@ impl Windows {
         self.signals(id)?.picture.borrow().clone()
     }
 
-    /// Shows `id` at `rect`, in the host window's points, as a host that composites it itself
-    /// places it, with no `WindowView`: configured to its size as a view laid out there would
-    /// be. `None` lets go of it, as a view's going does. A window is placed this way or by its
-    /// views, never both: the mount this places is its own.
-    pub fn place(&self, id: WindowId, rect: Option<Rect>) {
-        let placed = {
+    /// Shows `id` as `placed` says, as a host that composites it itself places it, with no
+    /// `WindowView`: configured to its size as a view laid out there would be, and its popups
+    /// kept on the screen as it shows there, zoomed or turned. `None` lets go of it, as a view's
+    /// going does. A window is placed this way or by its views, never both: the mount this
+    /// places is its own.
+    pub fn place(&self, id: WindowId, placed: Option<Placed>) {
+        let composited = {
             let inner = self.0.value();
             let views = inner.views.borrow();
             let view = views.get(&id);
@@ -420,14 +453,14 @@ impl Windows {
             );
             view.is_some_and(|view| view.composited)
         };
-        match (rect, placed) {
-            (Some(rect), placed) => {
-                if !placed {
+        match (placed, composited) {
+            (Some(at), composited) => {
+                if !composited {
                     self.mounted(id);
                     let inner = self.0.value();
                     inner.views.borrow_mut().entry(id).or_default().composited = true;
                 }
-                self.placed(id, rect);
+                self.placed_as(id, at.rect(), Some(at.to_host));
             }
             // Let go of, it lets go of the keyboard too, as a view going does
             // (`unmounted_focused`): the host's router tells a layer that went nothing. Placed
@@ -448,7 +481,9 @@ impl Windows {
     /// Hands `id`, placed by a host that composites it itself (`place`), what that host's
     /// router delivered to it, as its view's catcher hands it what it catches: a focus it got
     /// or lost, then the rest of the input.
-    pub fn deliver(&self, id: WindowId, mut input: ForwardedInput) {
+    /// `over` is another window it places the pointer is over while a press on `id` holds it,
+    /// the input's positions in its pixels: a drag the program began enters it.
+    pub fn deliver(&self, id: WindowId, mut input: ForwardedInput, over: Option<WindowId>) {
         input.events.retain(|event| match event {
             beui::Forwarded::Focus(focused) => {
                 self.focus(id, *focused);
@@ -457,7 +492,8 @@ impl Windows {
             _ => true,
         });
         if !input.events.is_empty() {
-            self.forward(id, input);
+            let inner = self.0.value();
+            inner.input.borrow_mut().push((id, input, over));
         }
     }
 
@@ -493,11 +529,16 @@ impl Windows {
     }
 
     pub(crate) fn placed(&self, id: WindowId, rect: Rect) {
+        self.placed_as(id, rect, None);
+    }
+
+    fn placed_as(&self, id: WindowId, rect: Rect, to_host: Option<be_lib_layers::Affine>) {
         let inner = self.0.value();
         let mut views = inner.views.borrow_mut();
         let view = views.entry(id).or_default();
-        let changed = view.rect != Some(rect);
+        let changed = view.rect != Some(rect) || view.to_host != to_host;
         view.rect = Some(rect);
+        view.to_host = to_host;
         drop(views);
         let mut placed = inner.placed.borrow_mut();
         if !placed.contains(&id) {
@@ -563,12 +604,31 @@ impl Windows {
         inner.views.borrow().get(&id).and_then(|view| view.rect)
     }
 
-    pub(crate) fn forward(&self, id: WindowId, input: ForwardedInput) {
+    /// From `id`'s own logical pixels to the host window's points, where it is placed: zoomed or
+    /// turned as its host shows it (`place`), else moved to its rect.
+    pub(crate) fn to_host(&self, id: WindowId) -> Option<be_lib_layers::Affine> {
         let inner = self.0.value();
-        inner.input.borrow_mut().push((id, input));
+        let views = inner.views.borrow();
+        let view = views.get(&id)?;
+        view.to_host.or_else(|| {
+            view.rect.map(|rect| {
+                be_lib_layers::Affine::from_axes(
+                    beui::vec2(1.0, 0.0),
+                    beui::vec2(0.0, 1.0),
+                    rect.min,
+                )
+            })
+        })
     }
 
-    pub(crate) fn take_input(&self) -> Vec<(WindowId, ForwardedInput)> {
+    pub(crate) fn forward(&self, id: WindowId, input: ForwardedInput) {
+        let inner = self.0.value();
+        inner.input.borrow_mut().push((id, input, None));
+    }
+
+    /// What was forwarded to each window, with the window a host that composites them itself
+    /// said the pointer is over (`deliver`).
+    pub(crate) fn take_input(&self) -> Vec<(WindowId, ForwardedInput, Option<WindowId>)> {
         let inner = self.0.value();
         std::mem::take(&mut *inner.input.borrow_mut())
     }

@@ -135,7 +135,8 @@ pub(crate) const PLANS: &[Plan] = &[
         programs: true,
     },
     // Every guest (guides/app_libraries.md): the apps, the libraries apps are linked against
-    // (wasm_library in buck/wasm/defs.bzl), the echo guest, pure and staged as an app, the guest that asks its spawner, and its
+    // (wasm_library in buck/wasm/defs.bzl), the echo guest, pure and staged as an app, the guests that drive the gpu
+    // (one through wasi:webgpu's bindings, one awaiting it across its steps), the guest that asks its spawner, and its
     // worker, the guests that test capabilities and the block stack's crates over them, the block stack's
     // instance, the apps' workers, beui's demo, the paint review, whose tests paint as an app's do,
     // the root guests linked as apps are, be-root and the testing root
@@ -157,6 +158,7 @@ pub(crate) const PLANS: &[Plan] = &[
             Named("be-host-stack-guest-testing"),
             Named("be-host-stack-instance"),
             Named("be-wasm-guest-webgpu"),
+            Named("be-wasm-guest-paced-gpu"),
             Named("be-sdk-worker-echo"),
             Prefix("be-worker-", &[]),
             Named("be-sdk"),

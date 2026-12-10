@@ -21,6 +21,8 @@ use std::rc::Rc;
 
 use accesskit::{Node, Role};
 
+use be_lib_motion::Spring;
+use be_lib_motion::rubber_band::Band;
 use beui_components_unstyled::Choice;
 use beui_components_unstyled::ChoiceItem;
 use beui_components_unstyled::ChoiceKind;
@@ -35,7 +37,6 @@ use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuStyle;
-use beui_components_unstyled::rubber_band::Band;
 use beui_components_unstyled::{
     Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
@@ -347,8 +348,12 @@ struct State {
     keyboard_after_move: StoredCell<Option<TabId>>,
     /// The floating windows the focus is in.
     focused_windows: Signal<Vec<SurfaceId>>,
-    keyboard: ReadSignal<bool>,
+    /// Whether the dock's window has the keyboard (`use_window_keyboard`): another window of its
+    /// document taking it (a dialog of the same app) leaves what the dock's tabs held.
+    keyboard: Memo<bool>,
     bar_panels: Stored<BarPanels>,
+    /// Its `KeepAlive`, which a bar's panel lent to a host is shown from (`lent_bar`).
+    keeping: Stored<RefCell<Option<KeepAliveHandle>>>,
     bodies: Stored<RefCell<HashMap<LeafId, (NodeRef, NodeRef)>>>,
     bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
     bar_placements: Signal<HashMap<String, WindowPlacement>>,
@@ -363,6 +368,9 @@ struct State {
     covered: Signal<bool>,
     reveal: reveal::BandReveal,
     bars_away: Memo<bool>,
+    /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
+    /// choices go, which forwards them while the host holds the bar.
+    bars_lent: Option<BarsLent>,
     bar_band: RenderFn<DockBarBandHandle, NodeId>,
     lifting: Lifting,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
@@ -1556,6 +1564,7 @@ pub(crate) struct DockConfig {
     pub(crate) area: Signal<Rect>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
+    pub(crate) bars_lent: Option<BarsLent>,
     pub(crate) bar_key: Func<TabId, Option<String>>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
 }
@@ -1620,6 +1629,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         reveal,
         area: dock_rect_held,
         bars_away,
+        bars_lent,
         bar_key,
         tab_key,
     } = config;
@@ -1659,6 +1669,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                 _ => None,
             })
     });
+    let dock_body = NodeRef::new();
     let dock = State {
         state,
         windows: store(RefCell::default()),
@@ -1715,8 +1726,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         content_keyboard: StoredCell::new(None),
         keyboard_after_move: StoredCell::new(None),
         focused_windows: create_signal(Vec::new()),
-        keyboard: use_document_keyboard(),
+        keyboard: use_window_keyboard(move || dock_body.try_get()),
         bar_panels: store(RefCell::default()),
+        keeping: store(RefCell::default()),
         bodies: store(RefCell::default()),
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
@@ -1729,6 +1741,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         covered,
         reveal,
         bars_away,
+        bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, carried_bar),
@@ -1741,7 +1754,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         icon_sidebar_width,
         rect: dock_rect,
         outer: outer.read_only(),
-        dock_body: NodeRef::new(),
+        dock_body,
         dock_pane: NodeRef::new(),
         opens: opens_windows(),
         home: use_window(),
@@ -1836,31 +1849,33 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     });
     let built = view! {
         <KeepAlive keep={held} awake={awake}>
-            <List @node_ref=&area spacing=0.0>
-                <ListItem grow=1.0>
-                    <DockBarred dock leaf={None} holder={BarHolder::Dock}>
-                        <Frame padding=inset>
-                            <List spacing=0.0>
-                                <Show
-                                    value={stacks}
-                                    fallback={move || view! {
+            <WithinKeepAlive dock>
+                <List @node_ref=&area spacing=0.0>
+                    <ListItem grow=1.0>
+                        <DockBarred dock leaf={None} holder={BarHolder::Dock}>
+                            <Frame padding=inset>
+                                <List spacing=0.0>
+                                    <Show
+                                        value={stacks}
+                                        fallback={move || view! {
+                                            <ListItem grow=1.0>
+                                                <DockTiles dock />
+                                            </ListItem>
+                                        }}
+                                    >
                                         <ListItem grow=1.0>
-                                            <DockTiles dock />
+                                            <DockStack dock />
                                         </ListItem>
-                                    }}
-                                >
-                                    <ListItem grow=1.0>
-                                        <DockStack dock />
-                                    </ListItem>
-                                </Show>
-                            </List>
-                        </Frame>
-                    </DockBarred>
-                </ListItem>
-                <DockFullscreenView dock={dock} />
-                <DockDialogs dock={dock} />
-                <DockSwitchView dock={dock} />
-            </List>
+                                    </Show>
+                                </List>
+                            </Frame>
+                        </DockBarred>
+                    </ListItem>
+                    <DockFullscreenView dock={dock} />
+                    <DockDialogs dock={dock} />
+                    <DockSwitchView dock={dock} />
+                </List>
+            </WithinKeepAlive>
         </KeepAlive>
     };
     let outer_measured = measure(built);
@@ -2849,6 +2864,34 @@ fn EmptyPane(dock: State, leaf: LeafId) -> NodeId {
     dock.empty.call(leaf)
 }
 
+/// The host a dock lends its bars to: its answers, and where a lent bar's requests go
+/// (`DockHostLayout::apply`, which forwards them while the host holds the bar).
+#[derive(Clone, Copy)]
+pub(crate) struct BarsLent {
+    pub(crate) hosted: Memo<Option<beui_dock::DockHosted>>,
+    pub(crate) request: Callback<DockRequest>,
+}
+
+/// Notes the dock's `KeepAlive`, which it is built inside, for the bars shown from outside it.
+#[component]
+fn WithinKeepAlive(dock: State, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    *dock.keeping.value().borrow_mut() = keep_alive();
+    content.call()
+}
+
+impl State {
+    /// `bar`'s panel, which the dock's `KeepAlive` keeps, shown where its host places the bars
+    /// the dock lends it (`DockHost`'s `bars`), from outside that `KeepAlive`: one panel,
+    /// whichever shows it. None before the dock is built.
+    pub(crate) fn lent_bar(&self, bar: TabId) -> Option<NodeId> {
+        let within = self.keeping.try_value()?.borrow().clone()?;
+        let dock = *self;
+        Some(view! {
+            <Kept key={Held::Bar(bar)} within={Some(within)}>|| { dock.build_bar_panel(bar) }</Kept>
+        })
+    }
+}
+
 /// What the dock's `KeepAlive` keeps while hidden: a tab's panel or a bar's.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Held {
@@ -3770,6 +3813,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         false => area.get().min + placed.get().min.to_vec2() + overshoot.get(),
     });
     let band = store(RefCell::new(Band::new(dock.curves.pull)));
+    // The band's times, on the frame clock from when the window was built.
+    let started = beui_view::reactive::now();
     let bounce = create_animation(
         move |frame| {
             let band = band.value();
@@ -3788,7 +3833,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             };
             let banding = motion().animates();
             let mut origin = window.min;
-            if !band.step(frame.now, &mut origin, limit, banding) {
+            let now = frame.now.saturating_duration_since(started);
+            if !band.step(now, &mut origin, limit, banding) {
                 return false;
             }
             if origin != window.min {
@@ -3992,7 +4038,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();
-                                                    band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now());
+                                                    band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now().saturating_duration_since(started));
                                                     overshoot.set(band.offset);
                                                     dock.drag_edit(move |state| {
                                                         state.set_window_rect(
@@ -4004,7 +4050,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
-                                                    band.value().borrow_mut().release(beui_view::reactive::now());
+                                                    band.value().borrow_mut().release(beui_view::reactive::now().saturating_duration_since(started));
                                                     bounce.start();
                                                 }));
             view! {

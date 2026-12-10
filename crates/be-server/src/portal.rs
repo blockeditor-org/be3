@@ -278,7 +278,7 @@ pub(crate) async fn handle(
         // The browser's attempt: the one it holds, or a new one it is given with the response.
         let attempt_for = |response: &mut Response| match attempt.is_empty() {
             true => {
-                let fresh = crate::new_secret();
+                let fresh = services.store.outside().secret();
                 response.attempt = Some(fresh.clone());
                 fresh
             }
@@ -536,7 +536,10 @@ pub(crate) async fn handle(
     if !code.is_empty() {
         match browser_auth::code_status(services, &code) {
             Ok((asking, age)) => {
-                let when = session_age(crate::store::portal::now() - age.as_secs() as i64);
+                let when = session_age(
+                    services,
+                    services.store.outside().system_seconds() - age.as_secs() as i64,
+                );
                 requester_elsewhere =
                     crate::address::address_key(asking) != crate::address::address_key(client);
                 requester = match requester_elsewhere {
@@ -678,7 +681,10 @@ pub(crate) async fn handle(
         csrf: services.browser_auth.form(token, client, ceremony),
         problem: (!error.is_empty()).then(|| Problem::from_message(&error)),
         mail_token: value("token").into(),
-        sessions: sessions.into_iter().map(session).collect(),
+        sessions: sessions
+            .into_iter()
+            .map(|held| session(services, held))
+            .collect(),
         identities: {
             // As `remove_identity` judges it.
             let issuers = issuers(config);
@@ -890,7 +896,7 @@ async fn provider_step(
             // Before the provider is called, so strangers can't make the server call it more.
             services.store.provider_room(address).await?;
             // A fresh attempt binds the provider's answer to this browser, and to this sign-in.
-            let attempt = crate::new_secret();
+            let attempt = services.store.outside().secret();
             response.attempt = Some(attempt.clone());
             let started = services
                 .discovery
@@ -1002,7 +1008,7 @@ async fn provider_step(
     Ok(String::new())
 }
 
-fn session(session: AccountSession) -> Session {
+fn session(services: &Services, session: AccountSession) -> Session {
     Session {
         id: session.id,
         kind: if session.kind == "browser" {
@@ -1010,7 +1016,7 @@ fn session(session: AccountSession) -> Session {
         } else {
             SessionKind::Host
         },
-        age: session_age(session.created),
+        age: session_age(services, session.created),
         current: session.current,
     }
 }
@@ -1038,8 +1044,8 @@ fn show(services: &Services, mut page: Page) -> Body {
     }
 }
 
-fn session_age(created: i64) -> String {
-    let seconds = (crate::store::portal::now() - created).max(0);
+fn session_age(services: &Services, created: i64) -> String {
+    let seconds = (services.store.outside().system_seconds() - created).max(0);
     for (unit, name) in [(86400, "day"), (3600, "hour"), (60, "minute")] {
         let count = seconds / unit;
         if count > 0 {

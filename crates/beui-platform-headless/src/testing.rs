@@ -278,7 +278,21 @@ pub struct Stepped<A: Program = Showing> {
     seen: Seen,
     wakes: Arc<Wakes>,
     recording: Recording,
+    /// Whether each frame moves the stopped clock on by `FRAME_INTERVAL`; else only drive moves
+    /// it (`clock_moved_by_drive_alone`).
+    frames_move_clock: bool,
+    /// Whether frames the program asks for between commands run before the next command, as a
+    /// window's event loop runs them (`frames_between_commands`), and the wake count the last
+    /// frame began at.
+    between_commands: bool,
+    framed_wakes: u64,
+    /// Run after each frame a command runs (`between_frames`).
+    between_frames: Option<Box<dyn FnMut()>>,
 }
+
+/// How many frames run between two commands at most (`frames_between_commands`): a program
+/// that animates asks for one every frame.
+const BETWEEN_COMMANDS: usize = 16;
 
 /// What the last frame painted said, kept from every frame however it was painted.
 #[derive(Default)]
@@ -423,7 +437,51 @@ impl<A: Program + 'static> Stepped<A> {
             seen: Seen::default(),
             wakes,
             recording: Recording::default(),
+            frames_move_clock: true,
+            between_commands: false,
+            framed_wakes: 0,
+            between_frames: None,
         }
+    }
+
+    /// Runs the frames the program wants, up to `most`, as a window's event loop runs one when
+    /// the program is woken or asks for one at once (drive's `step on` holds them): how many.
+    pub fn run_wanted_frames(&mut self, most: usize) -> usize {
+        for ran in 0..most {
+            if self.wakes.count() == self.framed_wakes && !self.seen.repaint {
+                return ran;
+            }
+            self.paint();
+        }
+        most
+    }
+
+    /// Runs `between` after each frame a command runs: what a test runs beside the program,
+    /// such as other programs it steps in turn with this one.
+    pub fn between_frames(&mut self, between: Box<dyn FnMut()>) {
+        self.between_frames = Some(between);
+    }
+
+    /// Runs the frames the program asks for between commands before the next one, as a
+    /// window's event loop runs a frame when the program is woken or asks for one at once: a
+    /// program in process then takes in, before a command, what a thread of its own told it
+    /// meanwhile, as one in a process of its own does. drive's `step on` still holds them.
+    pub fn frames_between_commands(&mut self) {
+        self.between_commands = true;
+    }
+
+    /// Has the stopped clock move only as drive moves it, as drive's `clock stop` says (its
+    /// `pause`, and `synced` to the soonest timer), rather than a frame interval each frame, and
+    /// the clock drive runs again move a frame's interval each frame, not with the system's:
+    /// what a program does then does not depend on how many frames a command took. Like
+    /// `clock stop`, it answers once the program settled.
+    pub fn clock_moved_by_drive_alone(&mut self) {
+        self.frames_move_clock = false;
+        // Run again (`drive clock run`), it moves a frame's interval each frame.
+        self.runner
+            .context()
+            .step_running_clock(Some(FRAME_INTERVAL));
+        self.drive(&["clock", "stop"]);
     }
 
     pub fn program(&self) -> &A {
@@ -579,7 +637,10 @@ impl<A: Program + 'static> Stepped<A> {
 
     fn paint(&mut self) {
         self.painted = true;
-        self.runner.context().advance_clock(FRAME_INTERVAL);
+        self.framed_wakes = self.wakes.count();
+        if self.frames_move_clock {
+            self.runner.context().advance_clock(FRAME_INTERVAL);
+        }
         let platform: &mut dyn PlatformServices = match &mut self.window {
             Window::Simulated(simulation) => simulation,
             Window::Other(platform) => &mut **platform,
@@ -629,6 +690,56 @@ impl<A: Program + 'static> Stepped<A> {
     }
 
     fn reply(&mut self, words: &[&str]) -> Reply {
+        self.request(words, ANSWER_FRAMES)
+            .unwrap_or_else(|error| panic!("{error}\n{}", gui::replay(&self.steps)))
+    }
+
+    /// Asks the program to close (`drive close`), as a person closing its window, and runs
+    /// frames until it exits, up to `frames`: an error if it refused or did not exit.
+    pub fn close(&mut self, frames: usize) -> Result<(), String> {
+        self.steps.push("drive close".to_owned());
+        let answered = ask(&self.inbox, vec!["close".to_owned()]);
+        let canceller = answered.canceller();
+        let mut answered = pin!(answered);
+        let mut waiting = TaskContext::from_waker(TaskWaker::noop());
+        for _ in 0..frames {
+            if self.closed {
+                return Ok(());
+            }
+            self.paint();
+            if let Poll::Ready(Reply::Error(error)) = answered.as_mut().poll(&mut waiting) {
+                return Err(error);
+            }
+        }
+        if self.closed {
+            return Ok(());
+        }
+        let why = format!(
+            "the program did not exit in {frames} frames after it was asked to close; it was busy: {}",
+            self.runner.program().busy().join("; ")
+        );
+        canceller.cancel(why.clone());
+        Err(why)
+    }
+
+    /// Runs frames until the program exits on its own, up to `frames`.
+    pub fn exits(&mut self, frames: usize) -> Result<(), String> {
+        for _ in 0..frames {
+            if self.closed {
+                return Ok(());
+            }
+            self.paint();
+        }
+        match self.closed {
+            true => Ok(()),
+            false => Err(format!("the program did not exit in {frames} frames")),
+        }
+    }
+
+    /// Runs one `drive` command and answers its reply, or, once `frames` frames ran with none,
+    /// why: what keeps the program busy. The command is given up then, as drive's own timeout
+    /// gives one up.
+    pub fn request(&mut self, words: &[&str], frames: usize) -> Result<Reply, String> {
         self.steps.push(
             std::iter::once("drive")
                 .chain(words.iter().copied())
@@ -639,19 +750,29 @@ impl<A: Program + 'static> Stepped<A> {
         if !self.painted {
             self.paint();
         }
+        if self.between_commands {
+            self.run_wanted_frames(BETWEEN_COMMANDS);
+        }
         let owned = words.iter().map(|word| (*word).to_owned()).collect();
-        let mut answered = pin!(ask(&self.inbox, owned));
+        let answered = ask(&self.inbox, owned);
+        let canceller = answered.canceller();
+        let mut answered = pin!(answered);
         let mut waiting = TaskContext::from_waker(TaskWaker::noop());
-        for _ in 0..ANSWER_FRAMES {
+        for _ in 0..frames {
             self.paint();
+            if let Some(between) = &mut self.between_frames {
+                between();
+            }
             if let Poll::Ready(reply) = answered.as_mut().poll(&mut waiting) {
-                return reply;
+                return Ok(reply);
             }
         }
-        panic!(
-            "the program never answered {words:?} in {ANSWER_FRAMES} frames\n{}",
-            gui::replay(&self.steps)
+        let why = format!(
+            "the program never answered {words:?} in {frames} frames; the program was still busy: {}",
+            self.runner.program().busy().join("; ")
         );
+        canceller.cancel(why.clone());
+        Err(why)
     }
 
     /// Whether a gesture waits for the program to settle, as `drive` does, or answers after

@@ -7,8 +7,8 @@ use be_sdk_api::{BlockCommand, EditorInstanceId, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, SeededContent};
 use be_sdk_type_guest::api::{
-    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, PublishOutcome,
-    Recipients, Resume, SessionState, SessionTag,
+    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, Publication,
+    PublishOutcome, Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
     ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor, wire},
     replicas::embed::{self as replicas, Replica},
@@ -150,6 +150,8 @@ struct Inner {
     held_appends: Vec<(Option<Uuid>, Uuid, Vec<u8>, be_sdk_type_guest::api::Along)>,
     /// Why the server refuses appends, while it does (`refuse_appends`).
     refuse_appends: Option<String>,
+    /// Why part reads fail, while they do (`refuse_reads`).
+    refuse_reads: Option<String>,
     /// The appends the server refused that the device keeps until let go: each block, entry
     /// id, bytes and why.
     not_appended: Vec<(Option<Uuid>, Uuid, Vec<u8>, String)>,
@@ -235,6 +237,7 @@ impl Default for Inner {
             hold_appends: false,
             held_appends: Vec::new(),
             refuse_appends: None,
+            refuse_reads: None,
             not_appended: Vec::new(),
             appends: 0,
             logged: Vec::new(),
@@ -323,7 +326,7 @@ impl Inner {
         &mut self,
         content_type: Uuid,
         bytes: Vec<u8>,
-        parts: &[be_sdk_type_guest::api::WrittenPart],
+        parts: &[be_block_store::WrittenPart],
     ) -> CommitId {
         if parts.is_empty() {
             return self.write(bytes);
@@ -333,7 +336,7 @@ impl Inner {
             .write(
                 SEALING,
                 content_type,
-                be_sdk_type_guest::api::written_parts(&bytes, parts),
+                be_block_store::written_parts(&bytes, parts),
             )
             .expect("a commit's parts are written");
         let whole = self.vault.read(&manifest).expect("a commit reads whole");
@@ -458,7 +461,13 @@ impl Inner {
                 };
                 let head = self.blocks.get(&block).and_then(|held| held.head);
                 if expected != head {
-                    return reply.send(&mut self.host, &Ok(PublishOutcome::Rejected(head)));
+                    return reply.send(
+                        &mut self.host,
+                        &Ok(Publication {
+                            outcome: PublishOutcome::Rejected(head),
+                            saved: Vec::new(),
+                        }),
+                    );
                 }
                 // Unchanged content keeps the head: its parts' bytes whole are the head's.
                 let unchanged = head.is_some_and(|head| {
@@ -469,10 +478,7 @@ impl Inner {
                             .write(
                                 SEALING,
                                 Uuid::nil(),
-                                be_sdk_type_guest::api::written_parts(
-                                    &content.bytes,
-                                    &content.parts,
-                                ),
+                                be_block_store::written_parts(&content.bytes, &content.parts),
                             )
                             .ok()
                             .and_then(|manifest| self.vault.read(&manifest).ok()),
@@ -497,7 +503,9 @@ impl Inner {
                     }
                     false => PublishOutcome::Published(head),
                 };
-                reply.send(&mut self.host, &Ok(outcome));
+                // Its commits are whole bytes, not parts: it says nothing of what it saved.
+                let saved = Vec::new();
+                reply.send(&mut self.host, &Ok(Publication { outcome, saved }));
             }
             Call::Stash { reply, content, .. } => {
                 let content_type = block
@@ -539,10 +547,13 @@ impl Inner {
             }
             call @ Call::ReadPart { .. } if self.hold_reads => self.held_reads.push((block, call)),
             Call::ReadPart { reply, part, range } => {
-                let result = self
-                    .vault
-                    .read_part(part, range.offset, range.length)
-                    .map_err(|error| error.to_string());
+                let result = match &self.refuse_reads {
+                    Some(why) => Err(why.clone()),
+                    None => self
+                        .vault
+                        .read_part(part, range.offset, range.length)
+                        .map_err(|error| error.to_string()),
+                };
                 reply.send(&mut self.host, &result);
             }
             Call::Append {
@@ -1095,7 +1106,7 @@ impl Inner {
         block: Uuid,
         content_type: Uuid,
         bytes: Vec<u8>,
-        parts: &[be_sdk_type_guest::api::WrittenPart],
+        parts: &[be_block_store::WrittenPart],
     ) {
         let same_type = self
             .blocks
@@ -1406,7 +1417,7 @@ impl ContentStore {
     ) {
         let key = self.key(block);
         self.know::<C>();
-        let (bytes, parts) = be_sdk_type_guest::api::written_shape(&content.parts())
+        let (bytes, parts) = be_block_store::written_shape(&content.parts())
             .unwrap_or_else(|| (content.encode(), Vec::new()));
         self.0
             .borrow_mut()
@@ -1427,6 +1438,12 @@ impl ContentStore {
         if !hold && !inner.offline {
             inner.release_appends();
         }
+    }
+
+    /// Has part reads fail, saying `why`, until called with none: what a read the store could
+    /// not answer for now (a part not reached yet) answers.
+    pub fn refuse_reads(&self, why: Option<&str>) {
+        self.0.borrow_mut().refuse_reads = why.map(str::to_owned);
     }
 
     /// Has the server refuse appends to signed logs, saying `why`, until called with none.
@@ -1902,16 +1919,22 @@ impl ContentStore {
         self.0.borrow().seeded.clone()
     }
 
-    fn seed(&self, block: Uuid, content_type: Uuid, bytes: Vec<u8>, replace: bool) {
+    fn seed(
+        &self,
+        block: Uuid,
+        content_type: Uuid,
+        content: be_block_store::WrittenContent,
+        replace: bool,
+    ) {
         let mut inner = self.0.borrow_mut();
         inner.seeded.push(SeededContent {
             block,
             content_type,
-            bytes: bytes.clone(),
+            content: content.clone(),
             replace,
         });
         if replace || !inner.blocks.contains_key(&block) {
-            inner.put(block, content_type, bytes);
+            inner.put_written(block, content_type, content.bytes, &content.parts);
         }
     }
 
@@ -1960,14 +1983,30 @@ impl ContentStore {
         }
     }
 
+    /// Stores `bytes` as a part, as the host stores a file dropped on an editor
+    /// (`stack.store-dropped`): the editor makes a block of it by that part.
+    pub fn store_dropped(&self, bytes: &[u8]) -> be_block_store::PartRef {
+        let inner = self.0.borrow();
+        let mut writer = inner
+            .vault
+            .part_writer(SEALING)
+            .expect("the store seals parts");
+        writer.write(bytes).expect("the dropped file is written");
+        writer
+            .finish()
+            .expect("the dropped file is sealed")
+            .part()
+            .expect("a dropped file holds a byte")
+    }
+
     pub(crate) fn seed_content(
         &self,
         block: Uuid,
         content_type: Uuid,
-        bytes: Vec<u8>,
+        content: be_block_store::WrittenContent,
         replace: bool,
     ) {
-        self.seed(block, content_type, bytes, replace);
+        self.seed(block, content_type, content, replace);
     }
 
     pub(crate) fn create_block(
@@ -1976,7 +2015,7 @@ impl ContentStore {
         content_type: [u8; 16],
         parent: be_sdk_api::BlockLocation,
         defined: be_sdk_api::MetadataEntries,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         owner_only: bool,
         author: Uuid,
     ) {
@@ -2010,7 +2049,7 @@ impl ContentStore {
             }
         }
         match content {
-            Some(bytes) => self.seed(id, block_type, bytes, false),
+            Some(content) => self.seed(id, block_type, content, false),
             None => {
                 let mut inner = self.0.borrow_mut();
                 if let Some(bytes) = inner.blanks.get(&block_type).cloned() {

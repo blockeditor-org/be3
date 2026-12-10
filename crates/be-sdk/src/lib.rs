@@ -81,9 +81,9 @@ pub use be_sdk_api::{
     TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar,
     TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle,
     TrayWatch, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
-    VersionOperation, VersionStatus, ViewChange, Watched, WebViewCommand, WebViewEvent, WebViewId,
-    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind,
-    WindowOrigin, WindowRequests, WindowsWatch,
+    VersionOperation, VersionStatus, ViewChange, Watched, WheelTurn, WifiLink, WifiNetwork,
+    WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind, WindowOrigin, WindowRequests,
+    WindowsWatch,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, Scrim, View,
@@ -108,8 +108,8 @@ pub use host::{
     Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, ClipRender, EditorHost,
     ExportDialogRequest, FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent,
     OpenRequest, Pasted, PeerMessage, PeerPresence, PerformanceMeasurementGuard,
-    PerformanceReporter, PickedFile, PickerRequest, Pushed, RenameRequest, RevisionPreview,
-    SavedFile, SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredHead, Waker,
+    PerformanceReporter, PickerRequest, Pushed, RenameRequest, RevisionPreview, SavedFile,
+    SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredFile, StoredHead, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget,

@@ -103,6 +103,9 @@ export default async function (test) {
         throw new Error(`One's tab showed ${marked} screen(s) before the switch and ${back} of them after it`);
     }
 
+    // The texts made above seal what they were given once they have been quiet a while (a type
+    // module's seal after a quiet spell), which is work left to do, not an idle page: wait for it.
+    await drive("synced");
     // A focused caret blinks for ten seconds after it last moved, asking for frames as it should
     // (CARET_BLINKS_FOR, 10.6 s, which a page cannot read); the spell starts after that. The
     // test waits it out rather than moving the keyboard off the text, so the idle spell is the

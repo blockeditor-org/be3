@@ -9,6 +9,7 @@ fn failures_that_differ_only_in_numbers_are_one_group() {
     let failure = |reason: &str, log: &str| Failure {
         reason: reason.to_owned(),
         log: PathBuf::from(log),
+        seeded: None,
     };
     let failures = [
         failure("timed out after 30 seconds", "1.log"),

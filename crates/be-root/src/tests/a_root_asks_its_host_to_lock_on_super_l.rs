@@ -1,5 +1,5 @@
 use be_lib_ui_types::{Key, Modifiers};
-use be_wasm_root_api::{HostView, LockState};
+use be_wasm_root_api::LockState;
 
 use super::*;
 
@@ -35,7 +35,6 @@ fn a_root_asks_its_host_to_lock_on_super_l() {
     let mut root = embedding();
     let mut time = 1;
     step(&mut root, time);
-    show_core(&mut root, HostView::default());
 
     // A host that cannot lock is not asked to.
     root.show_lock(lock(false, false));
@@ -45,8 +44,8 @@ fn a_root_asks_its_host_to_lock_on_super_l() {
         "Super+L asks nothing of a host that cannot lock"
     );
 
-    // One that can is asked to by Super+L, wherever the keyboard is, as be-host's own UI locks
-    // on it: be-root's menu has no Lock entry.
+    // One that can is asked to by Super+L, wherever the keyboard is: be-root's menu has no Lock
+    // entry.
     root.show_lock(lock(true, false));
     hand(&mut root, &mut time, Vec::new());
     assert!(

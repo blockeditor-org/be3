@@ -118,7 +118,10 @@ panels likewise), so the panel keeps its nodes, scroll, caret and state when hid
 floated, or switched between tiled and stacked. A panel no view shows is paused, not laid out and
 not read by a screen reader; it is dropped once its tab leaves the dock. The panel of a tab whose
 own dock joined this one is in `KeepAlive`'s `awake`, so it keeps running, and so is every bar's,
-whose content may answer keys while its band is hidden. A panel's `kept_shown()` is the dock's
+whose content may answer keys while its band is hidden. A bar the dock lends a host (`DockHost`'s
+`bars`, as an app's editor lends its bars to its root) is that same panel wherever it shows: the
+host's body for it is a `Kept` of the dock's `KeepAlive` (`State::lent_bar`, `Kept`'s `within`), and
+its control is `DockBarControl::joined`, hosted while the host holds it and local otherwise. A panel's `kept_shown()` is the dock's
 own, not its `Kept`'s: a pane showing another tab, or building its view again, does not make a
 dock joined from it let go. A view of a tab's content that takes the
 keyboard while no pane or fullscreen view shows its panel (an app putting it back on a popup's

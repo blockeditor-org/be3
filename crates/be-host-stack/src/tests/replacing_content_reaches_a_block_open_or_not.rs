@@ -10,8 +10,8 @@ fn holds(shared: &Shared, block: Uuid, name: &str) -> bool {
     })
 }
 
-fn image(name: &str) -> Vec<u8> {
-    ImageFile::from_file(name, name.as_bytes().to_vec()).encode()
+fn image(name: &str) -> be_block_store::WrittenContent {
+    ImageFile::from_file(name, name.as_bytes().to_vec()).written()
 }
 
 #[test]

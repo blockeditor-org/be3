@@ -5,6 +5,8 @@
 //!
 //! `BeuiRoot` is what every surface of one root shares: the device `be3:gpu` gives it, the
 //! fonts its host gave (`be3:root`'s `host.fonts`) and the frame clock its host hands each frame.
+//! A character none of those faces draws its documents ask the host for (`host.fallbacks`), and
+//! every document draws again with the faces the host answers.
 //! A host that does not draw (`be3:root`'s `host.draws`; be-host under `BEUI_RENDERER=none`)
 //! gives no device: its documents run with no renderer, so they paint (`BeuiSurface::painting`)
 //! but never draw or present, and the root spawns its apps not to draw either
@@ -41,14 +43,16 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
+use be_lib_ui_types::clipboard::ClipBody;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
-use beui_core::clipboard::{Clip, PasteAnswer};
+use beui_core::clipboard::{Clip, ClipData, PasteAnswer};
 use beui_core::context::{Context, RendererInfo};
 use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{Painting, Punches};
 use beui_core::program::{Program, SafeArea, Setup, Waker};
+use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
@@ -64,12 +68,19 @@ struct Shared {
     /// The device `be3:gpu` gave, none when the host has none.
     gpu: Option<Gpu>,
     fonts: FontLibrary,
+    /// The characters no face draws that the host is yet to be asked for (`host.fallbacks`).
+    missing: Rc<RefCell<Vec<char>>>,
+    /// Each surface's wake and the flag it sets, which faces the host adds wake: the surface
+    /// is gone once its flag is.
+    surfaces: RefCell<Vec<(std::sync::Weak<AtomicBool>, Arc<dyn Fn() + Send + Sync>)>>,
     /// The instant the frame clock's zero is at, so beui's clock reads the host's frame time.
     epoch: Instant,
     /// The frame clock's time and the wall clock at it, as the host handed them last.
     clock: Cell<(Duration, Duration)>,
     /// Whether the host delivers the paste shortcut as a paste itself (`host.paste-shortcut`).
     paste_shortcut: Cell<bool>,
+    /// Whether the host has the platform's share sheet (`host.share-sheet`).
+    share_sheet: Cell<bool>,
     /// The person's preferences as the host resolved them last (`frame-request.preferences`).
     preferences: Cell<Preferences>,
 }
@@ -86,13 +97,18 @@ impl BeuiRoot {
     ) -> Result<Self, String> {
         let fonts: Fonts = be_wasm_ops::decode(fonts).ok_or("the host's fonts cannot be read")?;
 
-        // TODO: a character none of these has is drawn as nothing: the host has no call yet that
-        // answers a fallback face for it from the system's fonts, as an app's
-        // `MissingCharacters` would be (plans/host_as_platform_adapter.md, step 21).
+        // A character none of these has is asked of the host after the frame that missed it
+        // (`ask_fallbacks`): the library asks for each once.
+        let missing = Rc::<RefCell<Vec<char>>>::default();
+        let missed = Rc::clone(&missing);
         let fonts = FontLibrary::new(FontSources::of_faces(fonts.faces.into_iter().map(|face| {
             let data = FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index);
             (face.role, data)
-        })));
+        })))
+        .with_fallback(move |character| {
+            missed.borrow_mut().push(character);
+            None
+        });
         // A host that does not draw has no device: asking it for one would stop the root.
         let gpu = match draws {
             true => {
@@ -115,9 +131,12 @@ impl BeuiRoot {
         Ok(Self(Rc::new(Shared {
             gpu,
             fonts,
+            missing,
+            surfaces: RefCell::default(),
             epoch: real.checked_sub(time).unwrap_or(real),
             clock: Cell::new((time, wall_clock)),
             paste_shortcut: Cell::new(false),
+            share_sheet: Cell::new(false),
             preferences: Cell::new(Preferences::default()),
         })))
     }
@@ -133,6 +152,12 @@ impl BeuiRoot {
     /// it. False until set.
     pub fn set_paste_shortcut(&self, delivers: bool) {
         self.0.paste_shortcut.set(delivers);
+    }
+
+    /// Whether the host has the platform's share sheet, as its `host.share-sheet` answers: then
+    /// a document shows its Share controls (beui's `use_share_sheet`). False until set.
+    pub fn set_share_sheet(&self, sheet: bool) {
+        self.0.share_sheet.set(sheet);
     }
 
     /// The host's clocks for the frame being drawn: the frame clock's `time` and the wall
@@ -151,6 +176,46 @@ impl BeuiRoot {
     /// The frame clock's time the host handed last.
     pub fn time(&self) -> Duration {
         self.0.clock.get().0
+    }
+
+    /// Asks the host for faces that draw the characters no face drew since it last asked
+    /// (`host.fallbacks`); the faces it answers are added, and every surface draws again with
+    /// them.
+    fn ask_fallbacks(&self) {
+        let missing = std::mem::take(&mut *self.0.missing.borrow_mut());
+        if missing.is_empty() {
+            return;
+        }
+        let asked = host::fallbacks(missing);
+        let root = Rc::downgrade(&self.0);
+        be_wasm_ops::guest::spawn(async move {
+            let Some(fonts) = asked
+                .await
+                .ok()
+                .flatten()
+                .and_then(|fonts| be_wasm_ops::decode::<Fonts>(&fonts))
+            else {
+                return;
+            };
+            let Some(root) = root.upgrade() else {
+                return;
+            };
+            root.fonts.add_fallback(
+                fonts
+                    .faces
+                    .into_iter()
+                    .map(|face| FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index))
+                    .collect(),
+            );
+            let mut surfaces = root.surfaces.borrow_mut();
+            surfaces.retain(|(woken, _)| woken.strong_count() > 0);
+            for (woken, wake) in surfaces.iter() {
+                if let Some(woken) = woken.upgrade() {
+                    woken.store(true, Ordering::Release);
+                    wake();
+                }
+            }
+        });
     }
 
     /// Pins beui's clocks for `context` to the host's.
@@ -193,6 +258,8 @@ pub struct BeuiSurface {
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
+    /// The end of its document Tab went past since the root last took it (`take_tabbed_past`).
+    tabbed_past: Option<TabEnd>,
 }
 
 thread_local! {
@@ -207,14 +274,50 @@ struct Drawn {
     failure: std::cell::RefCell<Option<String>>,
 }
 
+/// Hands `done` every representation of `clip`, in its order, once each is rendered: a lazy
+/// one too, as the stack's instance hands the root an editor's copy whole (be-host-blocks'
+/// `render_copy`). One that renders as nothing is left off.
+fn rendered_whole(clip: Clip, done: impl FnOnce(Vec<ClipItem>) + 'static) {
+    let count = clip.entries.len();
+    if count == 0 {
+        return done(Vec::new());
+    }
+    let rendered = Rc::new(RefCell::new((0..count).map(|_| None).collect::<Vec<_>>()));
+    let left = Rc::new(Cell::new(count));
+    let done = Rc::new(RefCell::new(Some(done)));
+    for (place, entry) in clip.entries.into_iter().enumerate() {
+        let rendered = Rc::clone(&rendered);
+        let left = Rc::clone(&left);
+        let done = Rc::clone(&done);
+        let format = entry.format;
+        let answer = move |body: Option<ClipBody>| {
+            rendered.borrow_mut()[place] = body.map(|body| ClipItem::of_body(format, body));
+            left.set(left.get() - 1);
+            if left.get() > 0 {
+                return;
+            }
+            if let Some(done) = done.borrow_mut().take() {
+                done(rendered.take().into_iter().flatten().collect());
+            }
+        };
+        match entry.data {
+            ClipData::Ready(body) => answer(Some(ClipBody::clone(&body))),
+            ClipData::Lazy(render) => render(Box::new(answer)),
+        }
+    }
+}
+
 /// The surface's window, whose platform is the root's host: a copy and a paste go to the host's
-/// clipboard through `be3:root` (`host.copy`, `host.paste`), and the host shows the platform's
+/// clipboard through `be3:root` (`host.copy`, `host.paste`), a share to its share sheet
+/// (`host.share`), and the host shows the platform's
 /// input method and keyboard where the root says the focused field is (`frame-done`'s `ime`,
 /// from `BeuiSurface::ime`). Choosing and saving files are the platform's own dialogs, which
 /// `be3:root` does not carry yet, so the default answers that they are unavailable.
 struct Window {
     /// Whether the host delivers the paste shortcut as a paste itself.
     paste_shortcut: bool,
+    /// Whether the host has the platform's share sheet.
+    share_sheet: bool,
 }
 
 impl PlatformServices for Window {
@@ -222,17 +325,44 @@ impl PlatformServices for Window {
         self.paste_shortcut
     }
 
-    /// Copies what the clip has rendered: the host never asks the root back for a lazy
-    /// representation, so one is left off.
+    /// Copies the clip whole (`rendered_whole`), since the host never asks the root back for a
+    /// representation. A copy made since one whose renders were still waiting takes its place.
     fn copy(&mut self, clip: Clip) {
-        let items: Vec<Vec<u8>> = clip.ready_items().iter().map(be_wasm_ops::encode).collect();
-        if items.is_empty() {
-            return;
+        thread_local! {
+            static COPIES: Cell<u64> = const { Cell::new(0) };
         }
-        be_wasm_ops::guest::spawn(async move {
-            // A host that cannot hear it has stopped, which the root hears from its frames.
-            let _ = host::copy(items).await;
+        let copy = COPIES.with(|copies| {
+            copies.set(copies.get() + 1);
+            copies.get()
         });
+        rendered_whole(clip, move |items| {
+            if items.is_empty() || COPIES.with(Cell::get) != copy {
+                return;
+            }
+            let items: Vec<Vec<u8>> = items.iter().map(be_wasm_ops::encode).collect();
+            be_wasm_ops::guest::spawn(async move {
+                // A host that cannot hear it has stopped, which the root hears from its frames.
+                let _ = host::copy(items).await;
+            });
+        });
+    }
+
+    /// Hands the clip whole (`rendered_whole`) to the host's share sheet (`host.share`).
+    fn share(&mut self, clip: Clip) {
+        rendered_whole(clip, |items| {
+            if items.is_empty() {
+                return;
+            }
+            let items: Vec<Vec<u8>> = items.iter().map(be_wasm_ops::encode).collect();
+            be_wasm_ops::guest::spawn(async move {
+                // A host that cannot hear it has stopped, which the root hears from its frames.
+                let _ = host::share(items).await;
+            });
+        });
+    }
+
+    fn has_share_sheet(&self) -> bool {
+        self.share_sheet
     }
 
     /// Asks the host for the first of `formats` its clipboard holds; the answer reaches the
@@ -306,6 +436,10 @@ impl BeuiSurface {
         let waking = Arc::clone(&woken);
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let waker = Arc::clone(&wake);
+        root.0
+            .surfaces
+            .borrow_mut()
+            .push((Arc::downgrade(&woken), Arc::clone(&wake)));
         let renderer: Box<dyn Renderer> = match &root.0.gpu {
             Some(gpu) => Box::new(OwnRenderer {
                 gpu: gpu.clone(),
@@ -343,6 +477,7 @@ impl BeuiSurface {
             describing: false,
             described: None,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
+            tabbed_past: None,
         })
     }
 
@@ -456,15 +591,20 @@ impl BeuiSurface {
             .system_preferences(self.root.0.preferences.get().into());
         let mut window = Window {
             paste_shortcut: self.root.0.paste_shortcut.get(),
+            share_sheet: self.root.0.share_sheet.get(),
         };
         let frame = self.runner.frame(&mut window, SafeArea::default());
         self.runner.present();
+        if let Some(past) = self.runner.window().requests.tabbed_past {
+            self.tabbed_past = Some(past);
+        }
         if self.describing {
             self.keep_description();
         }
         if let Some(failure) = self.runner.failure() {
             return Err(failure.to_owned());
         }
+        self.root.ask_fallbacks();
         let time = self.root.time();
         self.due = frame.and_then(|frame| frame.wait()).map(|wait| time + wait);
         match self.drawn.failure.borrow_mut().take() {
@@ -541,6 +681,40 @@ impl BeuiSurface {
     pub fn ime(&self, layer: &Layer) -> Option<ImeArea> {
         let area = self.runner.window().requests.ime.clone()?;
         Some(be_sdk_root::ime_in_window(area, self.raster, layer))
+    }
+
+    /// Makes Tab hand on at the ends of the document rather than wrap
+    /// (`Document::set_tab_hands_on`), for a surface shown beside the root's others and its
+    /// apps' that does not keep the keyboard while open, as a dialog does.
+    pub fn hand_tab_on(&mut self) {
+        self.showing().document.set_tab_hands_on(true);
+    }
+
+    /// The end of its document Tab went past in a frame since this was last asked, as that
+    /// frame's window requests said: the root moves the keyboard on (`Embedding::tab_on`).
+    pub fn take_tabbed_past(&mut self) -> Option<TabEnd> {
+        self.tabbed_past.take()
+    }
+
+    /// Focuses the document's first Tab stop, or its last from `TabEnd::Last`, as Tab or
+    /// Shift+Tab into it from the surface before or after it does. Whether it has a stop to
+    /// focus. Its next frame is due at once.
+    pub fn tab_into(&mut self, from: TabEnd) -> bool {
+        let showing = self.showing();
+        let focused = beui_core::current::enter(&mut showing.document, || {
+            beui_core::current::with_document(|document| document.tab_into(from))
+        });
+        self.due = Some(Duration::ZERO);
+        self.woken.store(true, Ordering::Release);
+        (self.wake)();
+        focused
+    }
+
+    fn showing(&mut self) -> &mut Showing {
+        let program: &mut dyn Any = self.runner.program_mut();
+        program
+            .downcast_mut::<Showing>()
+            .expect("a root's surface runs only the program that shows its document")
     }
 
     /// The clipboard formats the document's focus takes a paste in, preferred first, as its

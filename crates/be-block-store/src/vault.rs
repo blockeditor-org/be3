@@ -796,6 +796,19 @@ impl<S: ObjectStore> Vault<S> {
         }
     }
 
+    /// The lengths of `part`'s chunks in order, read from its nodes alone: the pieces to read
+    /// it in so each chunk is opened once.
+    pub fn chunk_lengths(&self, part: PartRef) -> Result<Vec<u32>, StoreError> {
+        let mut lengths = Vec::new();
+        self.walk(part, 0, &(0..u64::MAX), &mut |part, _| {
+            if let PartRef::Chunk(chunk) = part {
+                lengths.push(chunk.length);
+            }
+            Ok(true)
+        })?;
+        Ok(lengths)
+    }
+
     pub fn read(&self, manifest: &Manifest) -> Result<Vec<u8>, StoreError> {
         let data = self.read_range(manifest, 0, manifest.length())?;
         if data.len() as u64 != manifest.length() {

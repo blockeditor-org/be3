@@ -20,15 +20,20 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )
         .expect("the root draws");
-    let list = LayerList::decode(&done.layers).expect("the frame is a layer list");
+    let list = LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list");
     let own = &list.windows[0].layers[0];
     assert_eq!(own.id, EMBEDDING_ROOT_LAYER);
     assert_eq!(
@@ -54,10 +59,10 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )
@@ -83,10 +88,10 @@ fn a_root_draws_its_own_surface_on_the_hosts_device() {
             preferences: Default::default(),
             window: window(),
             describe: false,
-            phone: false,
             held: None,
             presents_late: false,
             clock_stopped: false,
+            host_popups: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

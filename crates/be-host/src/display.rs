@@ -9,11 +9,9 @@ use crate::local_settings::{Landing, LayerWrite, LocalSettings};
 use be_host_base::host_state::{HostStateError, HostStateStore};
 
 mod guard;
-pub(crate) mod shown;
 
-pub(crate) use guard::{ANSWER_WITHIN, Prompt, Screen};
 use guard::{Change, Guard, written};
-pub(crate) use shown::{apply as apply_shown, create_handle, made, owner, shown};
+pub(crate) use guard::{Prompt, Screen};
 
 #[cfg(target_os = "linux")]
 mod linux;

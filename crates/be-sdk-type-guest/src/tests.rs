@@ -16,6 +16,7 @@ use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::Opening;
 use be_sdk_type_api::Outlets;
+use be_sdk_type_api::Publication;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::Recipients;
 use be_sdk_type_api::Reply;
@@ -48,6 +49,7 @@ mod a_break_ends_a_burst_but_not_an_open_gesture;
 mod a_burst_of_view_state_writes_is_journaled_as_one_put_each;
 mod a_cancelled_drag_tells_peers_to_drop_it;
 mod a_conflicting_merge_keeps_the_unsealed_side_as_a_commit;
+mod a_document_hands_back_what_its_save_wrote;
 mod a_documents_parts_cross_the_type_protocol_in_their_shape;
 mod a_drag_begun_before_the_last_ones_commit_lands_leaves_that_commit_showing;
 mod a_drain_of_an_earlier_seal_leaves_an_edit_kept_after_it_sending;
@@ -270,7 +272,7 @@ impl crate::BlobFile for Bytes {
     const FILE_EXTENSIONS: &'static [&'static str] = &[];
     const MIME_TYPES: &'static [&'static str] = &[];
 
-    fn header(name: &str, _: &[u8]) -> String {
+    fn header(name: &str) -> String {
         name.to_owned()
     }
 
@@ -1573,12 +1575,24 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     self.rejections += 1;
                     let head = self.head;
                     return self.to(device, |host| {
-                        reply.send(host, &Ok(PublishOutcome::Rejected(head)))
+                        let outcome = PublishOutcome::Rejected(head);
+                        let saved = Vec::new();
+                        reply.send(host, &Ok(Publication { outcome, saved }))
                     });
                 }
                 self.largest_written = self.largest_written.max(content.bytes.len());
-                let parts = be_sdk_type_api::written_parts(&content.bytes, &content.parts);
+                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
+                // What the content was saved as, as the host reads it from the commit.
+                let saved = self
+                    .vault
+                    .outline(&manifest)
+                    .unwrap()
+                    .and_then(|outline| {
+                        be_block_store::written_parts(&content.bytes, &content.parts)
+                            .saved_as(&outline)
+                    })
+                    .unwrap_or_default();
                 // As the server takes a seal's base as it wins the head, and as the host trims
                 // with no new commit when there is nothing to commit.
                 let base = |commit| {
@@ -1607,7 +1621,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                             true => PublishOutcome::Kept(head),
                             false => PublishOutcome::Published(head),
                         };
-                        reply.send(host, &Ok(outcome))
+                        reply.send(host, &Ok(Publication { outcome, saved }))
                     });
                 }
                 let parents = expected
@@ -1633,7 +1647,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         true => PublishOutcome::Kept(head),
                         false => PublishOutcome::Published(head),
                     };
-                    reply.send(host, &Ok(outcome))
+                    reply.send(host, &Ok(Publication { outcome, saved }))
                 });
                 if !self.quiet {
                     self.moved(head, Some(device));
@@ -1645,7 +1659,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 parent,
                 content,
             } => {
-                let parts = be_sdk_type_api::written_parts(&content.bytes, &content.parts);
+                let parts = be_block_store::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 let commit = self.commit(manifest, parent.into_iter().collect());
                 self.to(device, |host| reply.send(host, &Ok(commit)));

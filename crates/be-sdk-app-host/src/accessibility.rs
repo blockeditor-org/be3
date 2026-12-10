@@ -2,12 +2,14 @@
 //! AccessKit tree in its own ids and coordinates (`FrameReport::description`); the host
 //! shows it as a pane under its own tree, in the host's ids and placed where the screen is
 //! drawn. `Graft` keeps one screen's tree and sends only what changed (`Graft::grafted`), and
-//! takes the host's ids back to the app's for the actions the host is asked for
-//! (`Graft::app_node`). It knows no GUI framework: the host puts the pane under its own tree.
+//! takes the actions the host is asked for back to the app's ids and coordinates
+//! (`Graft::app_request`). It knows no GUI framework: the host puts the pane under its own tree.
 
-use be_lib_geometry::{Rect, Vec2};
+use be_lib_geometry::Rect;
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::accesskit::{Action, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate};
+use be_sdk_api::accesskit::{
+    Action, ActionData, ActionRequest, Affine, Node, NodeId, Rect as AccessRect, Role, TreeUpdate,
+};
 
 /// A host id is `document << DOCUMENT_SHIFT | local`: each grafted screen numbers its nodes in a
 /// document of its own, which the host gives it (`Graft::new`) from the same space as its own
@@ -39,10 +41,9 @@ pub struct Placing<'a> {
     pub title: Option<&'a str>,
     /// The pane's bounds, where the screen shows (its rect clipped), in host coordinates.
     pub area: Rect,
-    /// Where the screen's origin is drawn, in host coordinates.
-    pub origin: Vec2,
-    /// How much larger the screen is drawn than its app lays it out (its zoom).
-    pub scale: f32,
+    /// From the screen's coordinates, as its app lays it out, to the host's: where its origin
+    /// is drawn, at its zoom and turned as it is drawn.
+    pub transform: Affine,
 }
 
 /// One screen's tree, grafted into the host's: what the app has described of it, and the host
@@ -62,7 +63,7 @@ pub struct Graft {
     restructured: bool,
     /// The tree's order and its runs, while its shape holds (`order`).
     order: Option<Order>,
-    placed: Option<(Option<String>, Rect, Vec2, f32)>,
+    placed: Option<(Option<String>, Rect, Affine)>,
 }
 
 /// The tree as sent, worked out once a shape (`Graft::order`): each node's index in preorder and
@@ -176,7 +177,33 @@ impl Graft {
     /// tree defines is left out, and so is a node the update defines that is neither in the tree
     /// nor anyone's child. beui sends both today, where it splits a document into one tree a view
     /// (plans/backlog.md, §51); once that is fixed they are refused like the rest.
-    pub fn update(&mut self, update: TreeUpdate) -> Result<(), InvalidTree> {
+    ///
+    /// The nodes in `kept` come without what the graft holds of them
+    /// (`Description::kept`): their children, or their value before the edits it lists. One
+    /// the update does not define or the graft does not hold, or an edit that does not fit
+    /// the value, is refused.
+    pub fn update(
+        &mut self,
+        mut update: TreeUpdate,
+        kept: &[be_sdk_api::accessibility::KeptNode],
+    ) -> Result<(), InvalidTree> {
+        if !kept.is_empty() {
+            let at: HashMap<NodeId, usize> = update
+                .nodes
+                .iter()
+                .enumerate()
+                .map(|(at, (id, _))| (*id, at))
+                .collect();
+            for kept in kept {
+                let id = NodeId(kept.node);
+                let (Some(at), Some(held)) = (at.get(&id), self.nodes.get(&id)) else {
+                    return Err(InvalidTree::KeptUnknown(id));
+                };
+                if !kept.restore(held, &mut update.nodes[*at].1) {
+                    return Err(InvalidTree::KeptUnknown(id));
+                }
+            }
+        }
         let root = self.check(&update)?;
         let ids: HashSet<NodeId> = update.nodes.iter().map(|(id, _)| *id).collect();
         if self.root != Some(root) {
@@ -512,10 +539,9 @@ impl Graft {
         let Placing {
             title,
             area,
-            origin,
-            scale,
+            transform,
         } = placing;
-        let placed = (title.map(str::to_owned), area, origin, scale);
+        let placed = (title.map(str::to_owned), area, transform);
         let moved = self.placed.as_ref() != Some(&placed);
         self.placed = Some(placed);
         let restructured = std::mem::take(&mut self.restructured);
@@ -554,7 +580,7 @@ impl Graft {
         }
         sent.sort_unstable_by_key(|id| id.0);
         for id in sent {
-            let node = self.translate(id, origin, scale);
+            let node = self.translate(id, transform);
             nodes.push((self.host(id), node));
         }
         let focus = self
@@ -592,7 +618,32 @@ impl Graft {
         }
     }
 
-    fn translate(&mut self, id: NodeId, origin: Vec2, scale: f32) -> Node {
+    /// An action the host was asked for on one of this graft's nodes, in the app's terms: its
+    /// target and the ends of a text selection in the app's ids, and a point to scroll to
+    /// (`ScrollToPoint`, in the host tree's coordinates) where the app's tree has it, undoing
+    /// where `grafted` last placed the screen. A scroll offset is in the target's own
+    /// coordinates, which grafting leaves as they are. None for one on a node it doesn't hold.
+    pub fn app_request(&self, mut request: ActionRequest) -> Option<ActionRequest> {
+        request.target_node = self.app_node(request.target_node)?;
+        request.data = match request.data {
+            Some(ActionData::SetTextSelection(mut selection)) => {
+                selection.anchor.node = self.app_node(selection.anchor.node)?;
+                selection.focus.node = self.app_node(selection.focus.node)?;
+                Some(ActionData::SetTextSelection(selection))
+            }
+            Some(ActionData::ScrollToPoint(point)) => {
+                let placed = self
+                    .placed
+                    .as_ref()
+                    .map_or(Affine::IDENTITY, |(_, _, transform)| *transform);
+                Some(ActionData::ScrollToPoint(placed.inverse() * point))
+            }
+            data => data,
+        };
+        Some(request)
+    }
+
+    fn translate(&mut self, id: NodeId, placed: Affine) -> Node {
         let mut node = self.nodes[&id].clone();
         let children: Vec<NodeId> = node
             .children()
@@ -715,11 +766,7 @@ impl Graft {
         node.clear_tree_id();
         if Some(id) == self.root {
             let local = node.transform().copied().unwrap_or(Affine::IDENTITY);
-            node.set_transform(
-                Affine::translate((origin.x.into(), origin.y.into()))
-                    * Affine::scale(scale.into())
-                    * local,
-            );
+            node.set_transform(placed * local);
             node.set_role(Role::GenericContainer);
             node.clear_label();
         }
@@ -766,6 +813,9 @@ pub enum InvalidTree {
     TooDeep { limit: usize },
     /// A node whose text AccessKit cannot read.
     Text { node: NodeId, problem: &'static str },
+    /// A node sent to keep what the graft holds of it that the update does not define, the
+    /// graft does not hold, or whose value edit does not fit.
+    KeptUnknown(NodeId),
 }
 
 impl std::fmt::Display for InvalidTree {
@@ -789,6 +839,11 @@ impl std::fmt::Display for InvalidTree {
             Self::Cycle(id) => write!(f, "node {} is its own ancestor", id.0),
             Self::Focus(id) => write!(f, "it focuses node {}, which is not in its tree", id.0),
             Self::Text { node, problem } => write!(f, "node {} {problem}", node.0),
+            Self::KeptUnknown(id) => write!(
+                f,
+                "it keeps what it described of node {}, which the host does not hold so",
+                id.0
+            ),
             Self::TooDeep { limit } => {
                 write!(f, "it nests nodes more than {limit} deep")
             }

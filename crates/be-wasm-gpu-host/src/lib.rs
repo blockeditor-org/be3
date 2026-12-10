@@ -30,11 +30,6 @@ const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMEN
     .union(wgpu::TextureUsages::COPY_SRC)
     .union(wgpu::TextureUsages::COPY_DST);
 
-static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
-/// Numbers every present of every surface, so a host tells whether it saw the one before.
-static PRESENTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
 /// A part of a canvas, in its pixels from its top left (be3:gpu's `canvas-rect`).
 pub use be_wasm_gpu_abi::host::CanvasRect;
 
@@ -121,6 +116,18 @@ pub struct Gpu {
     /// What each surface showed when the app last presented it: what its host draws, whatever
     /// the app configured since.
     last_presented: HashMap<u32, Presentation>,
+    /// The next generation a texture made here takes: this instance's own count, so what one
+    /// instance numbers during a step depends on nothing another does
+    /// (guides/test_host.md, Rounds). Its host tells textures apart within the
+    /// instance's surfaces alone.
+    next_generation: u64,
+    /// The next number a present of one of its surfaces takes, its own count likewise, so a host
+    /// tells whether it saw the present before.
+    next_present: u64,
+    /// Whether it runs under a pacer (a test's rounds, `paced`): every completion it was asked
+    /// for is waited for and delivered at the app's next poll, so which poll hears it depends on
+    /// nothing but the app's own steps.
+    paced: bool,
     /// Whether a canvas resized within its textures keeps them (`growing`).
     grows: bool,
     /// How many surface textures were made, for tests that count them.
@@ -246,6 +253,9 @@ impl Gpu {
             imports: Imports::default(),
             presented: Vec::new(),
             last_presented: HashMap::default(),
+            next_generation: 1,
+            next_present: 1,
+            paced: false,
             grows: false,
             textures_made: 0,
             released: Vec::new(),
@@ -279,6 +289,14 @@ impl Gpu {
         &self.device
     }
 
+    /// Polls the device without waiting for the maps and finished work the app waits on, as a
+    /// host with no thread to poll in the background (the web, whose WebGL settles them only as
+    /// it is polled) does between the app's steps, until none is pending: each settled wakes the
+    /// app. Answers whether any is still pending.
+    pub fn poll_pending(&self) -> bool {
+        self.settling.poll_pending(&self.device)
+    }
+
     pub fn queue(&self) -> &wgpu::Queue {
         &self.queue
     }
@@ -286,6 +304,20 @@ impl Gpu {
     pub fn attach_surface(&mut self, surface: u32, texture: wgpu::Texture) {
         let canvas = (texture.width(), texture.height());
         self.insert_surface(surface, vec![texture], Vec::new(), canvas);
+    }
+
+    /// Delivers every completion at the app's next poll, waiting for what has not finished by
+    /// then (guides/test_host.md, Rounds): for an app stepped in a test's rounds,
+    /// so a completion never lands in whichever step happens to poll first after it finished.
+    pub fn pace(&mut self) {
+        self.paced = true;
+    }
+
+    /// How many completions the app was promised and has yet to hear: maps, submitted work,
+    /// pipelines being made and compilations. Paced, none is left once the app polled.
+    #[cfg(test)]
+    pub(crate) fn outstanding(&self) -> usize {
+        self.web.outstanding()
     }
 
     /// Lets a canvas resized within its textures keep them, its textures made in steps larger
@@ -310,7 +342,8 @@ impl Gpu {
         let textures: Vec<(wgpu::Texture, u64)> = textures
             .into_iter()
             .map(|texture| {
-                let generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let generation = self.next_generation;
+                self.next_generation += 1;
                 (texture, generation)
             })
             .collect();
@@ -342,13 +375,15 @@ impl Gpu {
             return;
         }
         target.look = look;
+        let next_generation = &mut self.next_generation;
         target.shown = match look.plain() {
             true => Vec::new(),
             false => target
                 .textures
                 .iter()
                 .map(|(canvas, _)| {
-                    let generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let generation = *next_generation;
+                    *next_generation += 1;
                     self.looks.shown(&self.device, canvas, generation)
                 })
                 .collect(),

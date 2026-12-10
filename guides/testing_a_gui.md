@@ -115,8 +115,9 @@ says `impl Wraps for Fixture {}` to be one too.
   machine and fails under load. `settle_until(what, predicate)` paints until the predicate
   holds, waking on the editor's `Waker` or requested delay; work that lands without waking the
   editor stalls it until the deadline, as it would in be-host.
-- `settle()` paints until a frame stops asking for another at once. Call it before a snapshot
-  of something that animates in.
+- `settle()` paints until a frame stops asking for another at once and nothing woke the
+  program while it ran, so an async answer that lands as a frame ends is drawn. Call it before
+  a snapshot of something that animates in.
 - A `be_host_stack` reply (a served command's answer, a listing, members) reaches its callback
   only while the stack's updates are taken. A test that blocks on a channel the callback sends
   on (`recv()`) takes none, so it hangs: loop on
@@ -300,7 +301,7 @@ whole crate each time (a test that fails only beside others often fails only und
 
 An editor test fakes the host around one editor. What happens between editors (a child taking
 its parent's frame, a dialog over a child pane taking the press, a tab closing its editor) lives
-in be-host's compositor and app host, and is tested in crates/be-host-tests against be-host
+in the root and the app host, and is tested in crates/be-host-tests against be-host
 itself: headless, with the dev workspace open as `:dev` has it, in a data directory of its own,
 driven with `drive`'s commands (guides/running/drive.md), painting the whole window with every
 app in it. A test fails unless the host exits cleanly at `close()`.
@@ -324,21 +325,19 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   the apps have answered the one before (they work on threads of their own), so an animation
   that spans a pause ends under load as it does idle. A closing dialog or alert animates out,
   so `gone` after closing one needs a `pause` past its exit first. `HostTest`'s doc comments cover cropping, and
-  `Options` covers the desktop, space, the own UI and the GPU.
+  `Options` covers the desktop and the GPU.
 - To make an app slow to answer, `host.run(&["hold", APP_ID])` (such as `be3.text`) has be-host
   hear nothing the app sends, counting it settled, until `host.run(&["hold", "off"])` hands it
   all over in order: what the host does meanwhile (giving a view the keyboard before the app
   has caught up with it, say) happens as it does when an app falls behind
   (`a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up`).
-- Every host test runs be-root, as be-host does natively, unless it asks for be-host's own UI
-  (`Options::own_ui`, `HostTest::own_ui_device`), which a test whose root counterpart is still
-  to come does until `src/ui` goes (plans/host_as_platform_adapter.md, step 16). It paints
+- Every host test runs be-root, as be-host does natively. It paints
   without a GPU (`BEUI_RENDERER=none`): be-host tells the root it does not draw
   (`be3:root`'s `host.draws`), the root and its apps get no device and draw nothing, each app
   still presents what it painted, and each layer shows only its painting. That is all a
   snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
   pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
-  textures) asks for lavapipe with `Options::gpu`; space, `HostTest::signed_out()` and
+  textures) asks for lavapipe with `Options::gpu`; `HostTest::signed_out()` and
   `HostTest::root` always have it. `HostTest::signed_out()` starts it with no workspace, on its
   onboarding, and `HostTest::root(APP)` with another root guest (`--root=APP`), with no
   workspace. A snapshot
@@ -381,7 +380,9 @@ tests that stage the same apps, `GROUP` (8) at most to a group, are one action,
 `:test-shared-<apps>-<n>` (crates/be-host-tests/apps.bzl), which runs them one after another
 against one be-host. A start costs about the same whatever the test does next (V8 compiling the
 apps' and libraries' modules, reading and checking them), so a group pays it once; in December
-2026 that took the host tests from 1,485 CPU s to 1,003.
+2026 that took the host tests from 1,485 CPU s to 1,003. A test in process (below) runs its hosts
+in the group's own process, and `be_host::testing` keeps every module it compiled there too, and
+each pure guest's check: a group of seven text tests went from 61.6 CPU s to 42.4.
 
 - `BE3_DRIVE_SHARED=1` (the group's environment) makes `Driven` run each start of be-host as a
   session of a be-host it keeps between starts (crates/be-tool-drive/src/shared.rs), which
@@ -391,7 +392,7 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
   once (devices) gets a host each; a restart runs on the host the test ran on. A host whose
   session did not end cleanly is killed, never reused.
 - What be-host keeps per process outlives a session: keep per-host state in the host (its
-  `HostCore`) or on its thread, or let go of it as a session starts (`forget_last_session` in
+  platform, `host_platform::Platform`) or on its thread, or let go of it as a session starts (`forget_last_session` in
   sessions.rs, which clears the notices, the desktop flag and the cut blocks).
 - A test that passes alone but fails in its group depends on what a test before it left:
   run the group, `./scripts/test //crates/be-host-tests:test-shared-<apps>-<n>`, then narrow
@@ -399,13 +400,60 @@ apps' and libraries' modules, reading and checking them), so a group pays it onc
   libtest runs them in the order of their names.
 - A group fails as a whole and keeps none of its paintings, and a painting that changed reruns
   the whole group (`_again` in buck/dev/test.bzl), so groups stay small.
+- A test that stays costly however it is written is named in `THOROUGH` in
+  crates/be-host-tests/BUCK: it runs in a group of its own, `:test-thorough-<apps>-<n>`, a
+  thorough test (guides/buck2.md) that `./scripts/verify` leaves out. Such a group keeps no
+  accepted paintings, so a thorough host test paints nothing.
 
-### Devices of one account
+### The test host or be-host
 
-`HostTest::start` has each host embed a private server. A test of what happens between devices
-(sync, going offline, restarting) owns one instead: `server()`, the block-stack tests' `Server`
-(`be_host_server::testing`) on the test's clock, runs be-server in the test's process on a
-directory of its own, and hosts join it as devices, each through a fault relay of its own.
+A host test runs on the test host, be-host's root path in process (below), unless it is about
+what the test host leaves out (guides/test_host.md). Ask for a be-host
+process only for that:
+
+- `Options::gpu`: the window's pixels (`shot`), what a texture holds (a kept thumbnail's, a
+  program window's), or a lost device. A preview's texture paints without a GPU, as the same
+  shape, so a test of previews needs none.
+- `Options::desktop`: the desktop, its compositor and program windows (Wayland, X11).
+- `Options::space`: the VR simulator.
+- `Options::own_ui`: be-host's own UI, until plans/host_as_platform_adapter.md removes it.
+
+A root other than be-root (`HostTest::root(APP, Options::default())`) and a host with no
+account (`signed_out`) run on the test host too. A test that fails on the test host and passes
+on be-host has found a bug, in the program or the test host: fix it there rather than moving
+the test back.
+
+On the test host, guests step in rounds. Every instance with a step to run steps, on a thread
+of its own; what each sends meanwhile waits at the round's barrier and is delivered once all
+have returned, in a fixed order. The root steps between rounds, on the test's thread. The
+server runs in memory on a runtime the rounds poll, and the clock is virtual: only drive
+moves it (`pause`, `synced`, `clock run`). verify runs one canonical schedule, so a test does
+the same every run. `stress NAME --seeds N` explores others, each seed holding some calls back
+a round as a slow thread would (Debugging, below). To make a race a test of its own, hold what
+it needs held:
+
+- a call: drive's `hold GUEST METHOD CALL ROUNDS`, with `holds within-frame` first in a test
+  that counts frames;
+- an app: `hold APP`, which hears nothing it sends until `hold off`;
+- the device's storage or clipboard: `store hold` and `pastes hold`, until `store now` and
+  `pastes now` (guides/running/drive.md);
+- the network: the test server's `slow`, `stall`, `offline` and `unreachable`
+  (`HostTest::offline`, `unreachable`).
+
+### In process, and devices of one account
+
+A host test that asks for no GPU or desktop (`HostTest::start` with the
+default `Options`, and every device) runs be-host's root path in process
+(crates/be-host-tests/src/in_process.rs, guides/test_host.md): `be_host::testing`
+on be-sim-host's seams, each host on a thread of its own, its instances in be-sim's rounds, drive's
+commands reaching it without a socket, so it does the same every run. A command's timeout is a
+count of frames, and before each command a host runs the frames it was woken for, as an event
+loop does (`Stepped::frames_between_commands`); a running clock (`clock run`) moves a frame's
+interval each frame. A test of what happens between devices (sync, going offline, restarting)
+owns a server: `server()` makes one in memory, in a world of its own (shared rounds, the server
+on the runtime they poll), and its accounts' devices join that world. While a command runs on
+one device, each frame it runs is followed by a frame of every other device that wants one, as
+each would run on its own.
 
     let server = server();
     let dev = server.account("Dev");
@@ -419,34 +467,40 @@ directory of its own, and hosts join it as devices, each through a fault relay o
     phone.wait("TreeItem \"Text\"");
 
 - `Server::account(name)` registers an account; a second account is a second call.
-- `HostTest::device` starts be-host with `--dev-workspace=URL` and a token the server issued that
-  device (`BE_DEV_TOKEN`), in a data directory of its own; an account's first device sets its
-  key. `another_device` starts one more and pairs it, typing the code its unlock screen shows into
+- `HostTest::device` starts be-host with the dev workspace signed in with a token the server
+  issued that device, in a data directory of its own; an account's first device sets its key.
+  `another_device` starts one more and pairs it, typing the code its unlock screen shows into
   the first, as a person adding a device does.
-- Each device reaches the server through a relay of its own (be-block-fault-relay), which is its
+- Each device reaches the server through a link of its own (`Server::link`), which is its
   network: `offline` cuts its connections, refuses new ones and returns once the device says it
-  is not connected (`drive offline`); `online` gives it back and sends
-  `drive network`, so the device reconnects at once instead of when its wait for the next try runs
-  out. `Server::offline` cuts every device's relay at once, without waiting for any of them to
-  notice. `unreachable` takes the network away without a word, as a network that drops what
-  it is sent: connections stay open and carry nothing, and the device notices only when its ping
-  goes unanswered, so it shows what waits on a server that stopped answering. `online` ends it
-  too. Object bytes go to the server's own address,
-  not through the relay, but a device asks for their URLs over its connection, so an offline one
-  moves none.
+  is not connected (`drive offline`); `online` gives it back and sends `drive network`, so the
+  device reconnects at once instead of when its wait for the next try runs out.
+  `Server::offline` cuts every device's connections at once, without waiting for any of them to
+  notice. `unreachable` takes the network away without a word, as a network that drops what it
+  is sent: connections stay open and carry nothing, and the device notices only when its ping
+  goes unanswered, on its frame clock, which a stopped clock's `pause` moves past a wait on the
+  server (guides/running/drive.md, The clock). `online` ends it too. `Server::slow(by)` has the
+  links made after it hold each of the server's answers a round per 16 ms of `by`.
 - `restart` closes the host, failing unless it exits cleanly, and starts it on the same data. A
   device that was offline starts offline.
 - `synced` is `drive synced` (guides/running/drive.md, Waiting): connected, nothing waiting to be
   sent, and everything it missed asked for. What another device changes arrives by push after
   that, so wait for it to show. Never pause for sync.
 - Each device is a host: keep a test to two unless it needs more.
-- `Server::player(name)` is an account with no device: a raw be-block-client peer in the test's
-  process (crates/be-host-tests/src/player.rs), as a hosted block's own client would be. It
-  opens a share link a device's dialog showed (`open_share_link`, then joining that
-  organization, as a guest if need be), joins the block's session as a Join member (`join`),
-  waits for the server to name a new host (`host_other_than`), and handshakes with the host,
-  saying a first message on the channel it opens (`handshake`). It is how a test plays a hosted
-  block from outside, as in `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
+- `Player::sign_in(&server, name)` is an account with no device: a raw be-block-client peer in
+  the server's world, over a link of its own (crates/be-host-tests/src/player.rs), as a hosted
+  block's own client would be; while it waits it steps the world (each device's wanted frames,
+  then a round). It opens a share link a device's dialog showed (`open_share_link`, then joining
+  that organization, as a guest if need be), joins the block's session as a Join member
+  (`join`), waits for the server to name a new host (`host_other_than`), and handshakes with the
+  host, saying a first message on the channel it opens (`handshake`). It is how a test plays a
+  hosted block from outside, as in `players_carry_on_with_the_next_host_once_the_first_closes_the_world`.
+
+Since a test's devices run in one process, what is a whole be-host's (its notices, panics,
+wakers, the desktop it runs as, its cut) is kept by the be-host a thread works for
+(`be_host_base::shell::current()`), never in a plain process global. A thread a be-host spawns
+works for the process's own until it `enter`s its spawner's, so capture `current()` before
+spawning and enter it first thing on the thread, or what it reports lands in no device.
 
 Debugging:
 
@@ -469,11 +523,9 @@ Debugging:
   `APPS`, as verify does, which changes the timing, so try both (with several tests matched,
   N.log is N-I.log, I the test). `stress --group shared-APPS-N` (no NAME) runs a shared group
   whole instead, its tests one after another against one be-host, as verify runs it (Shared
-  starts). `--latency` delays each read of what
-  the server sends a device of a test's `Server` (`HostTest::device`, through its relay), as a
-  build server busy with other tests does: a flake that shows there with the CPU idle (the
-  run-test line says a few seconds of CPU in forty) is a slow server, not load, and shows here
-  at 50 to 100 ms where `--parallel` alone never shows it. `./scripts/test` caches a passing
+  starts). `--latency` holds each answer the
+  server sends a device of a test's `Server` (`HostTest::device`, through its link) as
+  `Server::slow` does. `./scripts/test` caches a passing
   run, so repeating it proves nothing. More at
   once slows every step down, but at 7 or more per core single steps pass 30 seconds with
   nothing wrong. Report a fix with its failure counts before and after, such as "3 of 200
@@ -481,6 +533,14 @@ Debugging:
   A run whose painting differs from the accepted one, as be-tool-paint-compare compares them
   for verify, fails with what changed, and keeps that variant in target/stress/NAME/N/changed/
   with a `.why` beside it (`rasterize`, then compare the pictures).
+- A race between apps: `stress NAME --seeds N` runs the host tests whose names contain NAME, or
+  else be-sim-host's own, once under each seed 1 to N (`BE_SIM_SEED`), each holding some calls
+  back a round as a slow thread would (guides/test_host.md, Seeds). A failing
+  seed prints the calls it held as `GUEST METHOD CALL ROUNDS`; drive's
+  `hold GUEST METHOD CALL ROUNDS` lines in the test hold them again on the canonical schedule,
+  which fails it again (the order within a round, which the seed also changed, is not kept). A
+  test that counts frames sends `holds within-frame` first, so a held call lands in the frame
+  that held it and the count holds under every seed.
 - A crate's own test under load (`stress` runs host tests only): build its harness,
   `./scripts/buck build -M all //crates/NAME:test-harness --show-full-output`, and run it as verify's
   part does, through `//crates/be-tool-run-test:bin` with `--one-test`, the sysroot's

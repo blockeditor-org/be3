@@ -17,15 +17,20 @@ fn a_surface_a_child_let_go_of_shows_only_while_the_list_names_it() {
                     preferences: Default::default(),
                     window: window(),
                     describe: false,
-                    phone: false,
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
+                    host_popups: Vec::new(),
                 },
                 Instant::now() + PATIENT,
             )
             .expect("the root draws");
-        let list = LayerList::decode(&done.layers).expect("the frame is a layer list");
+        let list = LayerList::decode(
+            done.layers
+                .as_deref()
+                .expect("the root host fills in the layers"),
+        )
+        .expect("the frame is a layer list");
         // As be-host keeps what the list names.
         let named: Vec<(u64, u32)> = list.windows[0]
             .layers

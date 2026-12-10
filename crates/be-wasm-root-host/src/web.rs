@@ -307,28 +307,31 @@ impl Root {
         }
     }
 
-    /// Shows on `canvas` what the app the root spawned as the instance `instance` presents to its
-    /// surface `surface`, as the layer list names it (`Surface::Screen` and
-    /// `Surface::Anchored`), under the canvas's `id`: the canvas moves to the app's worker, which
-    /// draws into it as it presents. With no canvas, the one handed under `id` before shows
-    /// `surface` instead, keeping what it shows until the app's worker draws that there. Says why
-    /// it cannot: an instance that stopped, or one of a pure root, whose apps draw nothing.
-    pub fn show_app_surface(
-        &self,
-        id: u32,
-        canvas: Option<&web_sys::OffscreenCanvas>,
-        instance: u64,
-        surface: u32,
-    ) -> Result<(), String> {
+    /// Shows on the page's canvas `id` what the app the root spawned as the instance `instance`
+    /// presents to its surface `surface`, as the layer list names it (`Surface::Screen` and
+    /// `Surface::Anchored`): the app's worker sends a picture of each present, and of the last
+    /// one now, which the page draws at its own present once the root heard of it
+    /// (`take_pictures`). Says why it cannot: an instance that stopped, or one of a pure root,
+    /// whose apps draw nothing.
+    pub fn show_app_surface(&self, id: u32, instance: u64, surface: u32) -> Result<(), String> {
         self.shared
             .core
             .borrow()
             .sandbox
-            .show(instance, id, canvas, surface)
+            .show(instance, id, surface)
+    }
+
+    /// The pictures of what the apps the root spawned presented to the surfaces the page shows
+    /// (`show_app_surface`), by instance, once the root was stepped with the frames that carry
+    /// each present, the latest of each surface: a frame the root answers after taking a present
+    /// in places it, so the page draws them as it shows that frame's layers, never a present
+    /// under a layout from before it or the reverse.
+    pub fn take_pictures(&self) -> Vec<(u64, be_wasm_sandbox_host::SurfaceBitmap)> {
+        std::mem::take(&mut self.shared.core.borrow_mut().pictures)
     }
 
     /// Whether the app the root spawned as the instance `instance` runs and still holds its
-    /// surface `surface`, which a canvas was handed for (`show_app_surface`): it has not let go
+    /// surface `surface`, which the page shows (`show_app_surface`): it has not let go
     /// of it since, as natively the sandbox keeps what it presented there until it does.
     pub fn holds_app_surface(&self, instance: u64, surface: u32) -> bool {
         self.shared.core.borrow().sandbox.holds(instance, surface)
@@ -375,6 +378,13 @@ impl Root {
         *self.shared.woken.borrow_mut() = Some(Rc::new(wake));
     }
 
+    /// Holds the clock the instances the root granted timers sleep on at `at`, the page's frame
+    /// clock while it is stopped, or lets it follow the monotonic clock; each worker follows it
+    /// as it hears of it (`Server::hold_clock`).
+    pub fn hold_clock(&self, at: Option<std::time::Instant>) {
+        self.shared.core.borrow_mut().sandbox.hold_clock(at);
+    }
+
     /// How long past a frame's deadline the root itself may take, `STEP_TIMEOUT` unless set.
     pub fn with_patience(self, patience: Duration) -> Self {
         self.shared.core.borrow_mut().patience = patience;
@@ -389,6 +399,24 @@ impl Root {
         self
     }
 
+    /// Lets the root grant the instances it spawns `capabilities`, as natively
+    /// (`native::Root::with_capabilities`).
+    pub fn with_capabilities(self, capabilities: be_wasm_sandbox_host::Capabilities) -> Self {
+        self.shared
+            .core
+            .borrow_mut()
+            .sandbox
+            .set_capabilities(capabilities);
+        self
+    }
+
+    /// What the block stack's instance starts with (`host.stack-start`), as natively
+    /// (`native::Root::with_stack_start`): none unless set, so the root reaches its host's stack.
+    pub fn with_stack_start(self, config: be_wasm_root_api::StartConfig) -> Self {
+        self.shared.core.borrow_mut().stack_start = Some(config);
+        self
+    }
+
     /// Whether the page delivers the paste shortcut as a paste itself, as input, from the
     /// browser's paste event (`host.paste-shortcut`), which a page does, so every page that
     /// runs a root sets it (be-wasm-root-web-testing's does): false unless set.
@@ -397,10 +425,28 @@ impl Root {
         self
     }
 
+    /// Whether the page has the browser's share sheet (`host.share-sheet`, `navigator.share`),
+    /// as its window's runner finds before each frame: false until set.
+    pub fn set_share_sheet(&self, sheet: bool) {
+        self.shared.core.borrow_mut().share_sheet = sheet;
+    }
+
     /// Asks the root what its own surfaces painted, which it answers as it steps through the
     /// next frame (`take_paintings`). A root that stopped says why.
     pub fn ask_paintings(&self) -> Result<(), String> {
         self.shared.core.borrow_mut().ask_paintings()
+    }
+
+    /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
+    /// once it differs from the generation `seen`, which it answers as it steps
+    /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
+    pub fn ask_in_step(&self, seen: u64) -> Result<(), String> {
+        self.shared.core.borrow_mut().ask_in_step(seen)
+    }
+
+    /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
+    pub fn take_in_step(&self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
+        self.shared.core.borrow_mut().take_in_step()
     }
 
     /// What the root answered `ask_paintings` with, once it did: be3:root's `paintings`.
@@ -408,30 +454,26 @@ impl Root {
         self.shared.core.borrow_mut().take_paintings()
     }
 
-    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
-    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before, stepped
-    /// for them at once if it waits on them.
-    pub fn show_program_editors(&self, editors: Vec<u8>) {
-        let answered = self.shared.core.borrow_mut().show_program_editors(editors);
+    /// What the root asked of its players since the last call (`host.play-audio`,
+    /// `host.close-audio`), in order, for the page to do.
+    pub fn take_audio(&self) -> Vec<crate::AudioAsk> {
+        self.shared.core.borrow_mut().take_audio()
+    }
+
+    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
+    /// before, stepped for them at once if it waits on them.
+    pub fn show_audio(&self, players: Vec<be_wasm_root_api::PlayerStatus>) {
+        let answered = self.shared.core.borrow_mut().show_audio(players);
         if answered {
             ring(self.shared.id);
         }
     }
 
-    /// Hands the root the host's catalog (`host.block-types`): `catalog`, be-sdk-api's `Catalog`,
-    /// and `debug_templates`, its debug templates, each encoded, and `apps`, the apps it found
-    /// staged, in place of the one handed before, stepped for it at once if it waits on it.
-    pub fn show_block_types(
-        &self,
-        catalog: Vec<u8>,
-        debug_templates: Vec<u8>,
-        apps: Vec<be_wasm_root_api::FoundApp>,
-    ) {
-        let answered =
-            self.shared
-                .core
-                .borrow_mut()
-                .show_block_types(catalog, debug_templates, apps);
+    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
+    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before, stepped
+    /// for them at once if it waits on them.
+    pub fn show_program_editors(&self, editors: Vec<u8>) {
+        let answered = self.shared.core.borrow_mut().show_program_editors(editors);
         if answered {
             ring(self.shared.id);
         }
@@ -473,12 +515,11 @@ impl Root {
         }
     }
 
-    /// Shows the root whether the person's changes are saved (`host.saving`), in place of what
-    /// it showed (its `generation` is ignored: the root counts the changes). If the root waits on
-    /// it and it changed, it is stepped for it.
-    pub fn show_saving(&self, shown: be_wasm_root_api::SavingState) {
-        let answered = self.shared.core.borrow_mut().show_saving(shown);
-        if answered {
+    /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
+    /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
+    /// on it, it is stepped for it.
+    pub fn ask_close(&self) {
+        if self.shared.core.borrow_mut().ask_close() {
             ring(self.shared.id);
         }
     }
@@ -506,15 +547,8 @@ impl Root {
         }
     }
 
-    /// What the root asked of the block stack since the last call (`host.ask-core`), oldest
-    /// first, which the host does.
-    pub fn take_core_commands(&self) -> Vec<be_wasm_root_api::CoreCommand> {
-        self.shared.core.borrow_mut().take_core_commands()
-    }
-
     /// What the root asked of the host itself since the last call (`host.ask-host`), oldest
-    /// first, which the host does after what it asked of the block stack in the same frame
-    /// (`take_core_commands`), as `ask-host` says.
+    /// first, which the host does.
     pub fn take_host_commands(&self) -> Vec<be_wasm_root_api::HostCommand> {
         self.shared.core.borrow_mut().take_host_commands()
     }
@@ -524,24 +558,6 @@ impl Root {
     /// capability.
     pub fn take_pages(&self) -> Vec<(String, bool)> {
         self.shared.core.borrow_mut().take_pages()
-    }
-
-    /// Shows the root the layer blocks of each kind of settings the host applies itself
-    /// (`host.settings-blocks`), as the host names them. If the root waits on them and they
-    /// changed, it is stepped for them.
-    pub fn show_settings_blocks(
-        &self,
-        display: be_wasm_root_api::SettingsBlocks,
-        input: be_wasm_root_api::SettingsBlocks,
-    ) {
-        let answered = self
-            .shared
-            .core
-            .borrow_mut()
-            .show_settings_blocks(display, input);
-        if answered {
-            ring(self.shared.id);
-        }
     }
 
     /// The settings the root asked the host to apply since the last call
@@ -578,15 +594,95 @@ impl Root {
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
     /// `host.save-file`), oldest first, each with the app it is for, which the host answers
-    /// (`answer_file`).
+    /// (`answer_save`, `answer_pick`).
     pub fn take_file_asks(&self) -> Vec<crate::FileAsk> {
         self.shared.core.borrow_mut().take_file_asks()
     }
 
-    /// Answers the file dialog `id` with `answer`, its `FilePick` or `FileSave` as the app
+    /// Answers the pick `id` with the file the host keeps for it (`crate::PickAnswer`). If the
+    /// root waits on it, it is stepped for it.
+    pub fn answer_pick(&self, id: u64, answer: crate::PickAnswer) {
+        if self.shared.core.borrow_mut().answer_pick(id, answer) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// Answers the save dialog `id` with `answer`, its `FileSave` as the app
     /// protocol encodes it. If the root waits on it, it is stepped for it.
-    pub fn answer_file(&self, id: u64, answer: Vec<u8>) {
-        if self.shared.core.borrow_mut().answer_file(id, answer) {
+    pub fn answer_save(&self, id: u64, answer: Vec<u8>) {
+        if self.shared.core.borrow_mut().answer_save(id, answer) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// The reads of an app's staged data the root asked for since the last call
+    /// (`host.read-data`), oldest first, which the host answers (`answer_data_read`).
+    pub fn take_data_reads(&self) -> Vec<crate::DataRead> {
+        self.shared.core.borrow_mut().take_data_reads()
+    }
+
+    /// Answers the read of staged data `id` with `read`. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_data_read(&self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.shared.core.borrow_mut().answer_data_read(id, read) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// The reads of files dropped on the window the root asked for since the last call
+    /// (`host.read-dropped`), oldest first, which the host answers (`answer_dropped_read`).
+    pub fn take_dropped_reads(&self) -> Vec<crate::DroppedRead> {
+        self.shared.core.borrow_mut().take_dropped_reads()
+    }
+
+    /// Answers the read of a dropped file `id` with `read`. If the root waits on it, it is
+    /// stepped for it.
+    pub fn answer_dropped_read(&self, id: u64, read: Result<Vec<u8>, String>) {
+        if self.shared.core.borrow_mut().answer_dropped_read(id, read) {
+            ring(self.shared.id);
+        }
+    }
+
+    /// The files dropped on the window the root let go of since the last call
+    /// (`host.let-go-dropped`), which the host forgets.
+    pub fn take_dropped_let_go(&self) -> Vec<u64> {
+        self.shared.core.borrow_mut().take_dropped_let_go()
+    }
+
+    /// The switches of the device's notifications the root asked for since the last call
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
+    /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the
+    /// host's platform asks: answered by the id this answers with (`take_push_answers`). If the
+    /// root waits on it, it is stepped for it.
+    pub fn ask_push(&self, ask: be_wasm_root_api::PushAskKind) -> u64 {
+        let (id, waited) = self.shared.core.borrow_mut().ask_push(ask);
+        if waited {
+            ring(self.shared.id);
+        }
+        id
+    }
+
+    /// How the root answered the host's push asks since the last call (`host.answer-push`), by
+    /// their ids, oldest first.
+    pub fn take_push_answers(&self) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
+        self.shared.core.borrow_mut().take_push_answers()
+    }
+
+    /// What the root told the host to do of its pushes since the last call (`host.sync-push`),
+    /// oldest first.
+    pub fn take_push_syncs(&self) -> Vec<be_wasm_root_api::PushSync> {
+        self.shared.core.borrow_mut().take_push_syncs()
+    }
+
+    /// (`answer_push_device`).
+    pub fn take_push_device_asks(&self) -> Vec<(u64, bool)> {
+        self.shared.core.borrow_mut().take_push_device_asks()
+    }
+
+    /// Answers the switch `id` with how the host did it. If the root waits on it, it is stepped
+    /// for it.
+    pub fn answer_push_device(&self, id: u64, set: Result<(), String>) {
+        if self.shared.core.borrow_mut().answer_push_device(id, set) {
             ring(self.shared.id);
         }
     }
@@ -599,185 +695,62 @@ impl Root {
         }
     }
 
-    /// What the root asked to make a secret since the last call (`host.make-secret`), oldest
-    /// first, each by the id `answer_secret` answers it by.
-    pub fn take_secret_requests(&self) -> Vec<(u64, be_wasm_root_api::SecretCommand)> {
-        self.shared.core.borrow_mut().take_secret_requests()
-    }
-
-    /// Answers the request of `id` with the secret it made, handed over once, or with nothing
-    /// if making it failed; one the root no longer waits for drops the secret. If the root
-    /// waited for it, it is stepped for the answer. Answers whether it waited: a secret that
-    /// cannot be had again and that nobody waited for, the host undoes.
-    pub fn answer_secret(&self, id: u64, secret: Option<be_wasm_root_api::CoreSecret>) -> bool {
-        let waited = self.shared.core.borrow_mut().answer_secret(id, secret);
-        if waited {
+    /// Hands the root a link the page was opened at (`host.opened-links`), which it asks the
+    /// stack's instance it reaches to open.
+    pub fn open_link(&self, link: be_wasm_root_api::host::Password) {
+        if self.shared.core.borrow_mut().open_link(link) {
             ring(self.shared.id);
         }
-        waited
     }
 
-    /// The thumbnails the root asked to show since the last call (`host.thumbnail`,
-    /// `host.offer-thumbnail`), each answered by its id with `answer_thumbnail`.
+    /// The thumbnails the root asked to offer since the last call (`host.offer-thumbnail`), each
+    /// answered by its id with `answer_thumbnail`.
     pub fn take_thumbnail_asks(&self) -> Vec<crate::ThumbnailAsk> {
         self.shared.core.borrow_mut().take_thumbnail_asks()
     }
 
-    /// The pictures the root asked to keep as thumbnails since the last call
-    /// (`host.keep-thumbnail`, `host.keep-picture`), each answered by its id with `answer_keep`.
+    /// The pictures the root asked to keep since the last call (`host.keep-picture`), each
+    /// answered by its id with `answer_keep`.
     pub fn take_thumbnail_keeps(&self) -> Vec<crate::ThumbnailKeep> {
         self.shared.core.borrow_mut().take_thumbnail_keeps()
     }
 
-    /// Answers the root's `host.thumbnail` of `id`.
+    /// Answers the root's `host.offer-thumbnail` of `id`.
     pub fn answer_thumbnail(&self, id: u64, answer: be_wasm_root_api::ThumbnailAnswer) {
         if self.shared.core.borrow_mut().answer_thumbnail(id, answer) {
             ring(self.shared.id);
         }
     }
 
-    /// Answers the root's `host.keep-thumbnail` or `host.keep-picture` of `id` with the picture
-    /// read back and offered, or why not.
+    /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
+    /// why not.
     pub fn answer_keep(&self, id: u64, kept: Result<be_wasm_root_api::KeptPicture, String>) {
         if self.shared.core.borrow_mut().answer_keep(id, kept) {
             ring(self.shared.id);
         }
     }
 
-    /// The blocks the root asked the editor of since the last call (`host.editor-of`), each by
-    /// the id `answer_editor` answers it by.
-    pub fn take_editor_asks(&self) -> Vec<(u64, be_wasm_root_api::Shown)> {
-        self.shared.core.borrow_mut().take_editor_asks()
+    /// The pictures the root withdrew since the last call (`host.withdraw-picture`).
+    pub fn take_withdrawn_pictures(&self) -> Vec<(u64, u64)> {
+        self.shared.core.borrow_mut().take_withdrawn_pictures()
     }
 
-    /// Answers the root's `host.editor-of` of `id`. If the root waited for it, it is stepped for
-    /// the answer.
-    pub fn answer_editor(&self, id: u64, editor: Result<be_wasm_root_api::EditorApp, String>) {
-        if self.shared.core.borrow_mut().answer_editor(id, editor) {
+    /// The pictures the root asked to offer since the last call (`host.offer-picture`), each
+    /// answered by its id with `answer_picture_offer`.
+    pub fn take_picture_offers(&self) -> Vec<crate::PictureOffer> {
+        self.shared.core.borrow_mut().take_picture_offers()
+    }
+
+    /// Answers the root's `host.offer-picture` of `id` with the picture's size, or none.
+    pub fn answer_picture_offer(&self, id: u64, offered: Option<be_wasm_root_api::PictureSize>) {
+        if self
+            .shared
+            .core
+            .borrow_mut()
+            .answer_picture_offer(id, offered)
+        {
             ring(self.shared.id);
         }
-    }
-
-    /// The blocks the root asked the names of since the last call (`host.block-names`), each
-    /// by the id `answer_names` answers it by.
-    pub fn take_name_asks(&self) -> Vec<(u64, Vec<[u8; 16]>)> {
-        self.shared.core.borrow_mut().take_name_asks()
-    }
-
-    /// Answers the root's `host.block-names` of `id`.
-    pub fn answer_names(&self, id: u64, names: Vec<Option<String>>) {
-        if self.shared.core.borrow_mut().answer_names(id, names) {
-            ring(self.shared.id);
-        }
-    }
-
-    /// The finds taken that the root cancelled since the last call, which need no answer.
-    pub fn take_cancelled_finds(&self) -> Vec<u64> {
-        self.shared.core.borrow_mut().take_cancelled_finds()
-    }
-
-    /// What the root asked quick open to find since the last call (`host.find-blocks`).
-    pub fn take_block_finds(&self) -> Vec<(u64, String)> {
-        self.shared.core.borrow_mut().take_block_finds()
-    }
-
-    /// Answers the root's `host.find-blocks` of `id`.
-    pub fn answer_block_find(&self, id: u64, blocks: Vec<be_wasm_root_api::OpenableBlock>) {
-        if self.shared.core.borrow_mut().answer_block_find(id, blocks) {
-            ring(self.shared.id);
-        }
-    }
-
-    /// The blocks the root asked to open since the last call (`host.open-block`).
-    pub fn take_block_opens(
-        &self,
-    ) -> Vec<(
-        Option<be_wasm_root_api::OpenedIn>,
-        be_wasm_root_api::OpenableBlock,
-    )> {
-        self.shared.core.borrow_mut().take_block_opens()
-    }
-
-    /// The editors the root asked to open since the last call (`host.open-editor`), each
-    /// answered by its id (`answer_opening`).
-    pub fn take_openings(&self) -> Vec<crate::EditorOpening> {
-        self.shared.core.borrow_mut().take_openings()
-    }
-
-    /// Answers the root's `host.open-editor` of `id`. If the root waited for it, it is stepped
-    /// for the answer.
-    pub fn answer_opening(&self, id: u64, opened: Result<be_wasm_root_api::OpenedEditor, String>) {
-        if self.shared.core.borrow_mut().answer_opening(id, opened) {
-            ring(self.shared.id);
-        }
-    }
-
-    /// What the root forwarded of the apps it spawned since the last call (`host.forward`):
-    /// each app's frames, by its instance, in order.
-    pub fn take_forwarded(&self) -> Vec<(u64, Vec<Vec<u8>>)> {
-        self.shared.core.borrow_mut().take_forwarded()
-    }
-
-    /// Sends the app the root spawned as `instance` `frames` through the root
-    /// (`host.forwarded`). If the root waited for them, it is stepped for them.
-    pub fn relay(&self, instance: u64, frames: Vec<Vec<u8>>) {
-        if self.shared.core.borrow_mut().relay(instance, frames) {
-            ring(self.shared.id);
-        }
-    }
-
-    /// The children the root showed of the editors the host opened since the last call
-    /// (`host.show-children`), the latest of each editor's view.
-    pub fn take_shown_children(&self) -> Vec<crate::ShownChildren> {
-        self.shared.core.borrow_mut().take_shown_children()
-    }
-
-    /// What the root told the host's editors (`host.tell-editor`): by the root's instance and
-    /// the editor, each encoded, in order.
-    pub fn take_editor_events(&self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.shared.core.borrow_mut().take_editor_events()
-    }
-
-    /// The panels the root asked the host's editors to show (`host.show-panel`): by the root's
-    /// instance and the editor, each encoded, in order.
-    pub fn take_panel_shows(&self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.shared.core.borrow_mut().take_panel_shows()
-    }
-
-    /// The dock updates the root made for the host's editors since the last call
-    /// (`host.dock`): by the root's instance and the editor, each encoded, in order.
-    pub fn take_dock_updates(&self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.shared.core.borrow_mut().take_dock_updates()
-    }
-
-    /// What the dialogs the root opened told the shell since the last call
-    /// (`host.tell-shell`): by the root's instance and the editor, each encoded, in order.
-    pub fn take_shell_tells(&self) -> Vec<(u64, u64, Vec<u8>)> {
-        self.shared.core.borrow_mut().take_shell_tells()
-    }
-
-    /// The editors the root closed since the last call (`host.close-editor`): by the root's
-    /// instance and the editor, in order.
-    pub fn take_closed_editors(&self) -> Vec<(u64, u64)> {
-        self.shared.core.borrow_mut().take_closed_editors()
-    }
-
-    /// The kept thumbnails the root let go of since the last call (`host.forget-thumbnail`).
-    pub fn take_forgotten_thumbnails(&self) -> Vec<(u64, u64)> {
-        self.shared.core.borrow_mut().take_forgotten_thumbnails()
-    }
-
-    /// The sizes the root assigned the host's editors it lays out at an intrinsic size since the
-    /// last call (`host.assign-size`): by the root's instance and the editor, in order.
-    pub fn take_assigned_sizes(&self) -> Vec<(u64, u64, be_wasm_root_api::ViewSize)> {
-        self.shared.core.borrow_mut().take_assigned_sizes()
-    }
-
-    /// Stops the root's sandbox instance `instance` for `why`, as an app that broke what its
-    /// host asks of it: the root hears it stopped, and is stepped for that.
-    pub fn stop_instance(&self, instance: u64, why: &str) {
-        self.shared.core.borrow_mut().stop_instance(instance, why);
-        ring(self.shared.id);
     }
 
     /// The staged app the root's sandbox instance `instance` runs, while it runs.
@@ -856,6 +829,12 @@ impl Root {
     /// richest first, each be-lib-ui-types' `ClipItem` in be-wasm-ops' encoding.
     pub fn take_copies(&self) -> Vec<Vec<Vec<u8>>> {
         self.shared.core.borrow_mut().take_copies()
+    }
+
+    /// What the root shared since the last call (`host.share`), oldest first: each clip's items
+    /// as `take_copies`' are, for the browser's share sheet.
+    pub fn take_shares(&self) -> Vec<Vec<Vec<u8>>> {
+        self.shared.core.borrow_mut().take_shares()
     }
 
     /// The pastes the root asked for since the last call (`host.paste`), oldest first: each its
@@ -941,6 +920,19 @@ impl Root {
     /// driver waiting on it hears of the change rather than asking again.
     pub fn apps_unsettled(&self) -> Option<&'static str> {
         self.shared.core.borrow().apps_unsettled()
+    }
+
+    /// The awaited ops open between the root, its host and the instances it spawned
+    /// (`Core::awaited`).
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.shared.core.borrow().awaited(held)
+    }
+
+    /// How many frames wait to go to the root. Read after the root's frame and again after the
+    /// host served it, it grew by what serving sent, which be-host steps the root with again in
+    /// the same host frame while the page's frame has time left (`RootShell::frame`).
+    pub fn host_sent(&self) -> usize {
+        self.shared.core.borrow().host_sent()
     }
 
     /// Whether a frame is being drawn: the root waits for its children, or for its deadline.

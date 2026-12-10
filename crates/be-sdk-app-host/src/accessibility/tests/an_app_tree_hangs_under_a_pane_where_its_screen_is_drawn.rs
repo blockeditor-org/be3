@@ -4,22 +4,24 @@ use super::*;
 fn an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn() {
     let mut graft = Graft::new(7);
     graft
-        .update(update(
-            vec![
-                (100, parent(Role::Window, &[101])),
-                (101, labelled(Role::CheckBox, "Buy milk")),
-            ],
-            Some(100),
-            101,
-        ))
+        .update(
+            update(
+                vec![
+                    (100, parent(Role::Window, &[101])),
+                    (101, labelled(Role::CheckBox, "Buy milk")),
+                ],
+                Some(100),
+                101,
+            ),
+            &[],
+        )
         .expect("the update is a tree");
     let area = Rect::from_min_size(pos2(100.0, 50.0), vec2(200.0, 100.0));
     let grafted = graft.grafted(
         Placing {
             title: Some("Checklist"),
             area,
-            origin: vec2(100.0, 50.0),
-            scale: 2.0,
+            transform: Affine::translate((100.0, 50.0)) * Affine::scale(2.0),
         },
         true,
         true,
@@ -67,8 +69,7 @@ fn an_app_tree_hangs_under_a_pane_where_its_screen_is_drawn() {
         Placing {
             title: Some("Checklist"),
             area,
-            origin: vec2(100.0, 50.0),
-            scale: 2.0,
+            transform: Affine::translate((100.0, 50.0)) * Affine::scale(2.0),
         },
         false,
         false,

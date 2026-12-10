@@ -263,32 +263,25 @@ anchored view's while it is open, and runs one with `app.run-action(screen, id)`
 the guest resolves through `Actions::request_in` and runs only if still
 enabled. `BeuiTest::described_actions` and `run_action` do what the host does.
 
-be-host draws the one palette (`be-host/src/compositor/palette.rs`, Ctrl+Shift+P
-in a window capture key listener that leaves the chord to a focused Wayland
-window and, pressed again, closes the palette; or `shell-message.open-palette` from an
-instance that shows a view and has the keyboard or whose frame menu was picked
-from in its last two layout commits, which reaches the palette through its own signal,
-`compositor::palette_asks`): the live actions of the instance whose view has
-the focus, then of the instance that
-placed it (`Catcher::placer`), out to the root, each under its block's name,
-every shown view's of an instance with the placing view's first. Ids repeat across instances (each
+The root draws the one palette (be-root's `guest/palette.rs`), over every app:
+Ctrl+Shift+P opens it and, pressed again, closes it, as does
+`shell-message.open-palette` from an editor. It lists the live actions of the
+editor whose view has the keyboard, then of each editor placing it, outward,
+each under its app's name, innermost first. Ids repeat across instances (each
 has its Undo; the innermost lists first), never within one. Choosing one gives
-the focus back to that view and runs it in the view it came from. The host's own
-live actions follow (switch account, lock, the theme, which cycles the
-display settings' theme through the system's, light and dark, written as the
-Settings app writes it and applied by `sync_ui_settings`). A containing app's
+the keyboard back to that view and runs it (`app.run-action`). The host's own
+live actions follow (switch account, and the theme, which cycles the display
+settings' theme through the system's, light and dark). It stays shut while the
+session is locked, a dialog is open or onboarding shows. A containing app's
 chords do not reach it while a child has the focus
 (plans/deferred/command_palette_shortcuts.md).
 
 `open-palette(instance, blocks)` is quick open: the workspace's Ctrl+P (while
-the workspace itself has the focus) asks for it, and the host lists blocks to
-open from a `BlockSource` (`palette.rs`): handed quick open's query and which
-opening this is (0 while the palette lists actions), it answers a memo of blocks already filtered and ordered, which the
-palette keeps (`PaletteItem::ranked`). The default, `found_blocks`, lists the
-graph's placed, viewable blocks of a type an editor shows, read each time quick
-open opens (open ones first) and matched fuzzily by name (`loaded_blocks`),
-then the search index's hits for the query, each with its snippet as detail
-(guides/blocks/host.md, "Search"). The workspace's other commands (Settings, Show files, New file) are its
+the workspace itself has the focus) asks for it, and the palette lists the
+blocks the stack's instance finds for what is typed (`stack.find-blocks`,
+be-host-blocks' `quick_open`: the graph's blocks an editor shows, open ones
+first, ranked fuzzily by name, then the search index's hits; guides/blocks/host.md,
+"Search"), and opens the one chosen as that editor asked to (`stack.open-block`). The workspace's other commands (Settings, Show files, New file) are its
 own actions, and the tab keys and Split right, Split down and Close tab are
 beui-dock-host's (guides/beui/docking.md).
 
@@ -310,6 +303,18 @@ is carried) grafts it whole when it comes back: be-sdk-root's
 `Embedding::describe` remembers which surfaces each window's tree held. A
 document is one fragment of the window's tree, published once a frame
 (`Context::accessibility().publish`).
+
+A description sends only what the host does not hold (be-sdk-api's `SentTree`,
+one per view, and one for be-root's window): a node unchanged since it was sent
+is left out, and a node that changed leaves out what stayed, listed in
+`description.kept` (`KeptNode`): its children when they are the same, and a long
+value (a text area's) as its edit (`ValueSplice`). `Graft::update` puts them
+back from the node it holds (`KeptNode::restore`), and refuses a kept node it
+does not hold. A view starts a new `SentTree` whenever its `describe` number
+changes, which be-sdk changes when the view's screen changes or describing
+starts again, since the host then holds none of its tree; be-sdk's
+`merge_tree` carries `kept` through the frames between two reports. be-root's
+`frame-done.accessibility` is such a description too.
 
 An app's tree cannot crash or hang its host. `Graft::update` checks each update
 against the tree it holds and refuses one AccessKit's consumer would panic on, as
@@ -358,5 +363,8 @@ leave it trapped.
 
 `editor.audio()` changes only when playback starts, pauses, seeks, ends or
 fails; the editor advances the position on its own clock. `be`, which has no
-audio output, answers a play with an error. The host decodes only by media type, so an editor loads its bytes again after its content
+audio output, answers a play with an error. Under the root, the root relays a
+play to its host (`be3:root`'s `host.play-audio`), which plays it, and hands
+the stack's instance how it plays (`host.audio`, `stack.audio-status`), which
+answers the editor's status watch. The host decodes only by media type, so an editor loads its bytes again after its content
 changes.

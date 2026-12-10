@@ -22,8 +22,6 @@ use be_sdk_api::HelloAccepted;
 use be_sdk_api::InputBatch;
 use be_sdk_api::Opening;
 use be_sdk_api::Preferences;
-use be_sdk_api::WebViewEvent;
-use be_sdk_api::WebViewId;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::app::embed as app;
 use be_sdk_api::app::embed::Editor;
@@ -80,7 +78,6 @@ pub struct Wire {
     audio: HashMap<EditorInstanceId, Watch<AudioStatus>>,
     published: HashMap<OpId, PublishedWatch>,
     extensions: Vec<String>,
-    web_views: HashMap<OpId, ShownWebView>,
     preferences: Watch<Preferences>,
     utc_offset: Watch<i32>,
     fonts: Watch<Fonts>,
@@ -106,13 +103,13 @@ pub struct Wire {
     /// Whether the host offers a published interface of an extension the app is granted
     /// (`offering`); none unless it says so.
     offered: fn(&str) -> bool,
-    /// What the wire leaves to the host that serves the root it runs in (`forward`).
+    /// What the wire leaves to the stack's instance that serves its editors (`forward`).
     forwarding: Forwarding,
 }
 
-/// The frames a root's wire leaves to its host: those of the editors its host opened over a
+/// The frames a root's wire leaves to the stack's instance: those of the editors it opened over a
 /// relayed wire (`Wire::relayed`), whose ops carry `RELAYED_BIT`, and of every op the app started
-/// under one of them (decisions/a_roots_embedded_editors_are_served_by_its_host_until_step_5.md).
+/// under one of them (decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md).
 #[derive(Default)]
 struct Forwarding {
     /// Whether the host relayed the app anything yet: until it has, the app has no editor of its
@@ -125,8 +122,6 @@ struct Forwarding {
 }
 
 type PublishedWatch = (EditorInstanceId, MethodId, Watch<Encoded>);
-
-type ShownWebView = (EditorInstanceId, WebViewId, Watch<Vec<WebViewEvent>>);
 
 enum Answering {
     Created(Ticket<Result<[u8; 16], Failure>, wire::Schema>),
@@ -174,7 +169,6 @@ impl Default for Wire {
             audio: HashMap::default(),
             published: HashMap::default(),
             extensions: Vec::new(),
-            web_views: HashMap::default(),
             preferences: Watch::default(),
             utc_offset: Watch::default(),
             fonts: Watch::default(),
@@ -376,19 +370,6 @@ impl Wire {
                     .entry(instance)
                     .or_default()
                     .change(connection, |_| status);
-            }
-            EditorCall::WebViewEvent { web_view, event } => {
-                if let Some((_, _, watch)) = self
-                    .web_views
-                    .values_mut()
-                    .find(|(shown, id, _)| (*shown, *id) == (instance, web_view))
-                {
-                    watch.change(connection, |held| {
-                        let mut events = held.unwrap_or_default();
-                        WebViewEvent::queue(&mut events, event);
-                        events
-                    });
-                }
             }
             EditorCall::ChildStatuses(statuses) => {
                 self.child_statuses
@@ -631,28 +612,6 @@ impl Wire {
             ShellCall::AudioStatusWatchNext { this, reply } => {
                 match self.audio.values_mut().find(|watch| watch.is(this.op())) {
                     Some(watch) => watch.next(connection, reply),
-                    None => reply.fail(connection, OpError::Canceled),
-                }
-            }
-            ShellCall::WebViewNew {
-                resource,
-                instance,
-                id,
-                url,
-            } => {
-                let mut watch = Watch::default();
-                watch.opened(resource.op());
-                self.web_views.insert(resource.op(), (instance, id, watch));
-                heard.push(Heard::Shell(ShellCall::WebViewNew {
-                    resource,
-                    instance,
-                    id,
-                    url,
-                }));
-            }
-            ShellCall::WebViewNextEvents { this, reply } => {
-                match self.web_views.get_mut(&this.op()) {
-                    Some((_, _, watch)) => watch.next(connection, reply),
                     None => reply.fail(connection, OpError::Canceled),
                 }
             }
@@ -1060,14 +1019,12 @@ impl Wire {
                 let watched = self.child_statuses.values().any(|watch| watch.is(op))
                     || self.docks.values().any(|watch| watch.is(op))
                     || self.audio.values().any(|watch| watch.is(op))
-                    || self.web_views.contains_key(&op)
                     || self.published.contains_key(&op)
                     || self.block_types.is(op)
                     || self.debug_templates.is(op);
                 self.child_statuses.retain(|_, watch| !watch.is(op));
                 self.docks.retain(|_, watch| !watch.is(op));
                 self.audio.retain(|_, watch| !watch.is(op));
-                self.web_views.remove(&op);
                 if let Some((instance, open, _)) = self.published.remove(&op)
                     && !self
                         .published

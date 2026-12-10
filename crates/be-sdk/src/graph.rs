@@ -279,9 +279,18 @@ pub enum GraphCommand {
         block_type: Uuid,
         parent: BlockParent,
         defined: Entries,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         /// Readable by this account alone (`KindVisibility::Owner`).
         owner_only: bool,
+    },
+    /// A block of the type that takes a file the host stored for the editor (`StoredFile`),
+    /// which the host's types decide (`blocks.create-block-of-file`).
+    CreateOfFile {
+        id: Uuid,
+        parent: BlockParent,
+        name: String,
+        /// The file's part, as the app protocol names it (be-sdk-api's `StoredFile.stored`).
+        stored: Vec<u8>,
     },
     SetParent {
         id: Uuid,
@@ -500,7 +509,7 @@ impl BlockGraph {
     ) -> Uuid {
         self.create_with(
             C::CONTENT_TYPE,
-            Some(content.encode()),
+            Some(content.written()),
             parent,
             BlockMetadata::default(),
         )
@@ -514,7 +523,7 @@ impl BlockGraph {
     ) -> Uuid {
         self.create_with(
             C::CONTENT_TYPE,
-            Some(content.encode()),
+            Some(content.written()),
             parent,
             BlockMetadata::named(name),
         )
@@ -523,7 +532,7 @@ impl BlockGraph {
     pub fn create_with(
         &self,
         block_type: Uuid,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
     ) -> Uuid {
@@ -537,7 +546,7 @@ impl BlockGraph {
         &self,
         id: Uuid,
         block_type: Uuid,
-        content: Option<Vec<u8>>,
+        content: Option<be_block_store::WrittenContent>,
         parent: BlockParent,
         metadata: BlockMetadata,
         owner_only: bool,
@@ -549,6 +558,22 @@ impl BlockGraph {
             defined: metadata.defined,
             content,
             owner_only,
+        });
+        self.waker.wake();
+        id
+    }
+
+    /// Makes a block under `parent` of the type that takes `file`, a file the host stored for
+    /// the editor (one dropped on it), named after it and reusing its part: the host's types
+    /// say which type takes it, by its name and first bytes, so the block is known by its type
+    /// only once the host lists it.
+    pub fn create_of_file(&self, file: &crate::StoredFile, parent: BlockParent) -> Uuid {
+        let id = Uuid::now_v7();
+        self.graph.push(GraphCommand::CreateOfFile {
+            id,
+            parent,
+            name: file.name.clone(),
+            stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(&file.stored),
         });
         self.waker.wake();
         id

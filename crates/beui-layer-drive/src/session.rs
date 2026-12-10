@@ -19,7 +19,6 @@ use beui_types::ActionGroup;
 use beui_types::ClipItem;
 use beui_types::FileSave;
 use beui_types::Keyboard;
-use beui_types::PickedFile;
 use beui_types::WindowId;
 use beui_types::clip::Clip;
 use beui_types::clipboard::formats;
@@ -39,6 +38,8 @@ const CLOSED: &str = "The window closed.\n";
 const CHANGES: usize = 60;
 const NOTHING_OUTSIDE: &str = "this program has nothing outside its window to keep in step with";
 const NOTHING_RUNNING: &str = "this program lists nothing it runs";
+const NOTHING_KEPT: &str = "this program opens the pages it is asked to, and keeps none to list";
+const NO_MEMORY: &str = "this program reads no memory of its own";
 const FRAME: Duration = Duration::from_micros(16_667);
 
 /// The frames a long pause is divided into, before the last few of a frame interval each.
@@ -57,6 +58,12 @@ pub const USAGE: &str = "Session:
   hold NAME / hold off      hold back everything the program's own program NAME sends it (a be-host
                             app, by its id) as though it were slow to answer, counting it settled,
                             until hold off hands it all over in order
+  hold APP METHOD CALL ROUNDS  under a test's rounds (be-host in process), hold back the CALLth call
+                            of METHOD (package/interface#method) the app APP starts: it reaches what
+                            it called ROUNDS rounds late, and what APP sends after it waits behind it
+  holds within-frame / holds across-frames  under a test's rounds, have what is held back land
+                            within the frame that held it, and no frame end early, for a test that
+                            counts frames; or let a seed's frame deadlines leave it for a later frame
   step on / step off        with the clock stopped, run no frame between commands, so each command
                             runs only its own frames; or run the frames the program asks for
   frames                    how many frames ran since the last frames, and the longest one's wall time:
@@ -65,6 +72,9 @@ pub const USAGE: &str = "Session:
                             with frames.tsv saying when, whether it animated, whether input was
                             held and where the pen touched; `drive epaper DIR` says what an
                             e-paper panel would flash
+  lose-gpu                  destroy the device the window draws with, as a lost GPU is, and settle
+                            once the program goes on on the device the renderer opens in its place
+                            (Program::renderer_replaced); the wgpu renderer only
   close                     ask the window to close, as its close button does; a program that stays
                             open, to ask about unsaved changes, answers with what changed
   synced                    wait until the program has settled and says it waits on nothing outside
@@ -83,7 +93,8 @@ Reading the program:
                             without scrolling
   comps [--internals]       component tree, optionally including component internals
   hit TARGET                what a press at TARGET would reach: the Interactives along its path,
-                            the components that made them and what each handles
+                            the components that made them and what each handles; under a root,
+                            the topmost of the root's layers there and its placers
   actions [all]             the actions the command palette would list (all: every one)
   act ID [PANE]             run the action ID as the command palette would, in PANE's app when given
   a11y TARGET               the node a screen reader would act on, and the actions it offers
@@ -106,6 +117,10 @@ Reading the program:
                             with its outline cut while its box shows
   running                   what the program runs, one per line: be-host's editors its root
                             opened, each as its app and block
+  opened                    the pages the program was asked to open in a browser, one per
+                            line, which a test's in-process be-host keeps rather than opens
+  memory                    the memory the program holds, NAME BYTES per line: be-host's resident
+                            memory, then each wasm guest's linear memory
 The platform's side:
   shot FILE.png [TARGET]    a screenshot of what the platform shows, of TARGET only when given
   resize WIDTHxHEIGHT[@SCALE]   resize the headless window, and its scale when given
@@ -114,9 +129,10 @@ The platform's side:
   network                   the platform says the network changed, as when it comes back, so a
                             program waiting to reconnect tries at once
   clipboard [TEXT]          read the clipboard, or put TEXT on it
-  upload FILE [TARGET]      answer the file dialog with FILE, clicking TARGET first to open it
-  save FILE [TARGET]        answer the save dialog by writing what it saves to FILE, clicking
-                            TARGET first to open it
+  upload FILE [TARGET]      answer the file dialog with FILE once one opens, clicking TARGET
+                            first to open it
+  save FILE [TARGET]        answer the save dialog by writing what it saves to FILE once one
+                            opens, clicking TARGET first to open it
   dismiss                   cancel the oldest open file or save dialog
   grab FILE...              drag FILEs in from outside, over where the pointer is; move carries them
   drop [TARGET]             drop the grabbed files; ungrab takes them away again
@@ -190,10 +206,11 @@ enum Kind {
 
 fn kind(command: &str) -> Option<Kind> {
     Some(match command {
-        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "hold" | "step"
-        | "frames" | "record" | "close" | "synced" | "offline" | "network" => Kind::Session,
+        "help" | "settle" | "pause" | "clock" | "hurry" | "present" | "store" | "pastes"
+        | "hold" | "holds" | "step" | "frames" | "record" | "close" | "synced" | "offline"
+        | "network" | "lose-gpu" => Kind::Session,
         "tree" | "ids" | "find" | "comps" | "hit" | "actions" | "act" | "a11y" | "wait" | "env"
-        | "windows" | "paint" | "overflows" | "running" => Kind::Reading,
+        | "windows" | "paint" | "overflows" | "running" | "opened" | "memory" => Kind::Reading,
         // Old names, here only so the parser refuses them with a pointer to the new forms.
         "gone" | "reveal" | "shown" => Kind::Reading,
         "shot" | "resize" | "focus" | "blur" | "clipboard" | "upload" | "save" | "dismiss"
@@ -317,6 +334,14 @@ impl Layer for Drive {
 
     fn captured(&mut self, capture: Option<Capture>) {
         self.session.borrow_mut().captured(capture);
+    }
+
+    fn take_device_loss(&mut self) -> bool {
+        self.bottom() && self.session.borrow_mut().take_device_loss()
+    }
+
+    fn device_lost(&mut self, lost: bool) {
+        self.session.borrow_mut().device_lost(lost);
     }
 
     fn pick_file(
@@ -472,6 +497,8 @@ enum Phase {
         crop: Option<Rect>,
         drawn: bool,
     },
+    /// `lose-gpu`, until the runner asked the renderer to lose its device (`take_device_loss`).
+    LosingDevice,
     Painting {
         asked: bool,
         ready: bool,
@@ -535,6 +562,11 @@ struct Session {
     /// work on threads of their own) before the next, and what a pause runs does not depend on
     /// how fast they are.
     quiet: bool,
+    /// Whether all the program is busy with waits outside it (`Program::waits_on_outside`), a
+    /// server's answer, which a stopped clock's pause moves past as it would a quiet program:
+    /// its arrival comes when it comes, and the clock may be what ends it (a connection
+    /// declared lost).
+    outside: bool,
     /// While `synced` waits on a stopped clock: when the program's own timers for keeping in
     /// step next come due on it (`Program::in_step_due`), which the clock is moved to once the
     /// program is quiet.
@@ -582,6 +614,7 @@ impl Session {
             grabbed: Vec::new(),
             clock_stopped: false,
             quiet: true,
+            outside: false,
             in_step_due: None,
             unhurried: false,
             presents_late: false,
@@ -667,7 +700,7 @@ impl Session {
             ..
         }) = &self.active
             && self.clock_stopped
-            && self.quiet
+            && (self.quiet || self.outside)
         {
             let step = pause_step(until.saturating_duration_since(context.now()));
             context.advance_clock(step);
@@ -844,7 +877,9 @@ impl Session {
         };
         match &active.phase {
             Phase::Input { steps, .. } if !steps.is_empty() => Some(Duration::ZERO),
-            Phase::Pausing { .. } if stopped && self.quiet => Some(Duration::ZERO),
+            Phase::Pausing { .. } if stopped && (self.quiet || self.outside) => {
+                Some(Duration::ZERO)
+            }
             Phase::Pausing { .. } if stopped => None,
             Phase::Pausing { until } => Some(until.saturating_duration_since(now)),
             Phase::Syncing
@@ -885,6 +920,8 @@ impl Session {
             self.other_frames.entry(name).or_default().merge(times);
         }
         let mut busy = frame_busy(run, self.clock_stopped);
+        // Only the program's own reasons may wait outside it: a frame drive is owed never does.
+        self.outside = busy.is_empty() && frame.program.waits_on_outside();
         busy.extend(frame.program.busy());
         let out_of_step = match &self.active {
             Some(Active {
@@ -1064,15 +1101,25 @@ impl Session {
         if let Phase::Uploading { file, before } = &mut active.phase {
             let picked = (!self.picks.is_empty()).then(|| self.picks.remove(0));
             match picked {
-                Some((_, _, answer)) => match std::fs::read(&*file) {
-                    Ok(data) => {
+                // Answered with the file where it is, as a native dialog answers.
+                Some((_, _, answer)) => match std::fs::metadata(&*file) {
+                    Ok(metadata) if metadata.is_file() => {
                         let name = file
                             .file_name()
                             .map(|name| name.to_string_lossy().into_owned())
                             .unwrap_or_default();
-                        answer.send(Ok(Some(PickedFile { name, data })));
+                        answer.send(Ok(Some(DroppedFile {
+                            name,
+                            path: Some(file.clone()),
+                            bytes: None,
+                            kept: None,
+                        })));
                         active.phase = settling(before);
                         return;
+                    }
+                    Ok(_) => {
+                        answer.send(Ok(None));
+                        failed = Some(format!("{} is not a file", file.display()));
                     }
                     Err(error) => {
                         answer.send(Ok(None));
@@ -1080,9 +1127,7 @@ impl Session {
                     }
                 },
                 None if quiet => {
-                    failed = Some(
-                        "no file dialog opened; give upload a TARGET that opens one".to_owned(),
-                    );
+                    failed = Some("no file dialog opened".to_owned());
                 }
                 None => {}
             }
@@ -1103,8 +1148,7 @@ impl Session {
                     }
                 },
                 None if quiet => {
-                    failed =
-                        Some("no save dialog opened; give save a TARGET that opens one".to_owned());
+                    failed = Some("no save dialog opened".to_owned());
                 }
                 None => {}
             }
@@ -1145,7 +1189,7 @@ impl Session {
                     Some(Reply::Text(String::new()))
                 }
                 Phase::Pausing { until }
-                    if view.now >= *until && (quiet || !self.clock_stopped) =>
+                    if view.now >= *until && (quiet || self.outside || !self.clock_stopped) =>
                 {
                     Some(Reply::Text(String::new()))
                 }
@@ -1280,6 +1324,34 @@ impl Session {
             },
             Err(error) => Reply::Error(error),
         });
+    }
+
+    /// Whether a `lose-gpu` waits for the renderer to lose its device, which it then does.
+    fn take_device_loss(&mut self) -> bool {
+        matches!(
+            self.active,
+            Some(Active {
+                phase: Phase::LosingDevice,
+                ..
+            })
+        )
+    }
+
+    /// The renderer lost its device as `lose-gpu` asked, or had none: once lost, the frame that
+    /// follows opens a new one, and the command settles after it.
+    fn device_lost(&mut self, lost: bool) {
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        if !matches!(active.phase, Phase::LosingDevice) {
+            return;
+        }
+        match lost {
+            true => active.phase = Phase::Settling { before: None },
+            false => self.finish(Reply::Error(
+                "this renderer has no device to lose; run the program headless with the wgpu renderer".to_owned(),
+            )),
+        }
     }
 
     fn captured(&mut self, capture: Option<Capture>) {
@@ -1435,6 +1507,7 @@ impl Session {
                     before: Some(view.rendered()),
                 })),
             },
+            "lose-gpu" => Ok(Started::Phase(Phase::LosingDevice)),
             "synced" => match frame.program.out_of_step() {
                 Some(_) => Ok(Started::Phase(Phase::Syncing)),
                 None => Err(NOTHING_OUTSIDE.to_owned()),
@@ -1458,6 +1531,33 @@ impl Session {
                 frame.context.drive().set_hurried(!self.unhurried);
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
+            "store" => {
+                let held = match argument(0)? {
+                    "hold" => true,
+                    "now" => false,
+                    other => return Err(format!("store takes hold or now, not {other}")),
+                };
+                frame.context.drive().set_store_held(held);
+                match held {
+                    // What it holds never settles: it returns at once, the next frame telling
+                    // the program.
+                    true => Ok(Started::Done(Reply::Text(String::new()))),
+                    false => Ok(Started::Phase(Phase::Settling { before: None })),
+                }
+            }
+            "pastes" => {
+                let held = match argument(0)? {
+                    "hold" => true,
+                    "now" => false,
+                    other => return Err(format!("pastes takes hold or now, not {other}")),
+                };
+                frame.context.drive().set_pastes_held(held);
+                // A read held waits for no frame: it returns at once.
+                match held {
+                    true => Ok(Started::Done(Reply::Text(String::new()))),
+                    false => Ok(Started::Phase(Phase::Settling { before: None })),
+                }
+            }
             "present" => {
                 self.presents_late = match argument(0)? {
                     "late" => true,
@@ -1465,6 +1565,23 @@ impl Session {
                     other => return Err(format!("present takes late or now, not {other}")),
                 };
                 frame.context.drive().set_presents_late(self.presents_late);
+                Ok(Started::Phase(Phase::Settling { before: None }))
+            }
+            "holds" => {
+                let within = match argument(0)? {
+                    "within-frame" => true,
+                    "across-frames" => false,
+                    other => {
+                        return Err(format!(
+                            "holds takes within-frame or across-frames, not {other}"
+                        ));
+                    }
+                };
+                frame.program.hold_within_frame(within)?;
+                Ok(Started::Phase(Phase::Settling { before: None }))
+            }
+            "hold" if arguments.len() == 4 => {
+                frame.program.hold_call(&arguments.join(" "))?;
                 Ok(Started::Phase(Phase::Settling { before: None }))
             }
             "hold" => {
@@ -1639,10 +1756,11 @@ impl Session {
                 Ok(Started::Phase(Phase::Components))
             }
             "hit" => {
-                frame
-                    .context
-                    .drive()
-                    .request_hit(program_point(argument(0)?)?);
+                let at = program_point(argument(0)?)?;
+                if let Some(hit) = frame.program.hit(at) {
+                    return Ok(Started::Done(Reply::Text(hit)));
+                }
+                frame.context.drive().request_hit(at);
                 Ok(Started::Phase(Phase::Hitting))
             }
             "state" => Ok(Started::Done(Reply::Text(self.state(tap, view)))),
@@ -1651,6 +1769,18 @@ impl Session {
                     running.into_iter().map(|line| line + "\n").collect(),
                 ))),
                 None => Err(NOTHING_RUNNING.to_owned()),
+            },
+            "opened" => match frame.program.opened() {
+                Some(pages) => Ok(Started::Done(Reply::Text(
+                    pages.into_iter().map(|page| page + "\n").collect(),
+                ))),
+                None => Err(NOTHING_KEPT.to_owned()),
+            },
+            "memory" => match frame.program.memory() {
+                Some(memory) => Ok(Started::Done(Reply::Text(
+                    memory.into_iter().map(|line| line + "\n").collect(),
+                ))),
+                None => Err(NO_MEMORY.to_owned()),
             },
             "env" => Ok(Started::Done(Reply::Text(
                 frame
@@ -1724,9 +1854,8 @@ impl Session {
                             then: Some(Box::new(Phase::Uploading { file, before })),
                         }))
                     }
-                    None if self.picks.is_empty() => Err(
-                        "no file dialog is open; give upload a TARGET that opens one".to_owned(),
-                    ),
+                    // A dialog an earlier input asked for may open later still: answered once
+                    // it does, or failing once the program goes quiet without one.
                     None => Ok(Started::Phase(Phase::Uploading { file, before })),
                 }
             }
@@ -1745,9 +1874,6 @@ impl Session {
                             before: before.clone(),
                             then: Some(Box::new(Phase::Saving { file, before })),
                         }))
-                    }
-                    None if self.saves.is_empty() => {
-                        Err("no save dialog is open; give save a TARGET that opens one".to_owned())
                     }
                     None => Ok(Started::Phase(Phase::Saving { file, before })),
                 }
@@ -1783,6 +1909,7 @@ impl Session {
                                 .unwrap_or_default(),
                             path: Some(path),
                             bytes: None,
+                            kept: None,
                         }
                     })
                     .collect();

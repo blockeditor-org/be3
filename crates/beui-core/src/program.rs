@@ -80,6 +80,14 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
+    /// Whether everything `busy` names waits on something outside the process (a server's
+    /// answer), or on what waits on that: nothing in the process has work to do for it, so only
+    /// that answer, or the clock reaching a timer such as a connection being declared lost, ends
+    /// it. A stopped clock's `pause` moves on past it rather than waiting.
+    fn waits_on_outside(&self) -> bool {
+        false
+    }
+
     /// What the program still waits on outside its window before it is in step with it, one
     /// reason each: `None` for a program with nothing outside to keep in step with (be-host
     /// names its server). drive's `synced` waits until it gives none.
@@ -111,9 +119,48 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
+    /// Holds back one call of its apps' under a test's rounds (`drive hold APP METHOD CALL
+    /// ROUNDS`, the words of `hold`): the CALLth call of METHOD the app APP starts reaches what
+    /// it called ROUNDS rounds late. A program that steps nothing in rounds refuses it.
+    fn hold_call(&mut self, hold: &str) -> Result<(), String> {
+        Err(format!(
+            "hold {hold}: the program steps nothing in rounds, so it holds no calls"
+        ))
+    }
+
+    /// Whether what it holds back under a test's rounds lands within the frame that held it
+    /// (`drive holds within-frame`, `across-frames`), for a test that counts frames. A program
+    /// that steps nothing in rounds refuses it.
+    fn hold_within_frame(&mut self, within: bool) -> Result<(), String> {
+        let _ = within;
+        Err("holds: the program steps nothing in rounds, so it holds no calls".to_owned())
+    }
+
     /// What the program runs, one line each, that drive's `running` lists: `None` for a
     /// program with nothing of its own to list (be-host names each editor its root opened).
     fn running(&self) -> Option<Vec<String>> {
+        None
+    }
+
+    /// The pages the program was asked to open in the person's browser, in order, that drive's
+    /// `opened` lists: `None` for a program that opens them (a test's in-process be-host keeps
+    /// them instead).
+    fn opened(&self) -> Option<Vec<String>> {
+        None
+    }
+
+    /// The memory the program holds, one line each as `NAME BYTES`, that drive's `memory`
+    /// lists: `None` for a program that reads none (be-host: its process's resident memory,
+    /// then each wasm guest's linear memory).
+    fn memory(&self) -> Option<Vec<String>> {
+        None
+    }
+
+    /// What is under `at`, in the main window's points, of what the program composites itself
+    /// rather than drawing in its document (be-host under a root: the topmost of the root's
+    /// layers there and its placers), as drive's `hit` says it: `None` leaves `hit` to the
+    /// document.
+    fn hit(&self, _at: beui_types::Pos2) -> Option<String> {
         None
     }
 

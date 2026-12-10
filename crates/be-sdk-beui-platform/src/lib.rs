@@ -91,6 +91,7 @@ impl Platform for AppPlatform {
                 actions: Vec::new(),
                 actions_version: 0,
                 sent_actions: HashMap::default(),
+                sent_nodes: HashMap::default(),
                 focused: HashSet::default(),
                 focus_told: HashMap::default(),
                 waker: woken,
@@ -191,6 +192,13 @@ struct ModuleRunner {
     actions_version: u64,
     /// What each view last sent of them, at which change.
     sent_actions: HashMap<ViewRef, (SentActions, Vec<DescribedAction>)>,
+    /// Each described view's accessibility nodes as its host holds them: a description sends
+    /// only the nodes that changed since (`changed_nodes`), as the host grafts each update onto
+    /// what it holds (`be_sdk_app_host::accessibility::Graft`).
+    /// Each described view's accessibility tree as its host holds it, so a description sends
+    /// what changed (`SentTree`), with the `describe` number it was sent under: a new one means
+    /// the host holds none.
+    sent_nodes: HashMap<ViewRef, (u64, be_sdk_api::SentTree)>,
     focused: HashSet<ViewRef>,
     /// The window each view in `focused` was told to the document as focused in: a view given
     /// the keyboard before the app matched it a window is told once it is (`tell_focus`).
@@ -707,20 +715,36 @@ impl ModuleRunner {
         state.scaled(ratio.recip()).requests
     }
 
-    fn describe(&self, id: ViewRef, region: &ShownView, ratio: f32) -> Description {
+    fn describe(&mut self, id: ViewRef, region: &ShownView, ratio: f32) -> Description {
         let window = self.windows.get(&id).copied();
         let output = self.runner.output();
         let tree = window.zip(output).map(|(window, output)| {
             let tree = output.window_accessibility_tree(window, "", region.rect.size() * ratio);
             placed(tree, ratio)
         });
-        Description { tree }
+        match tree {
+            Some(tree) => self.changed_nodes(id, region.describe.unwrap_or_default(), tree),
+            None => Description::default(),
+        }
+    }
+
+    /// `tree`, an update of the view's accessibility tree, less what the host holds of it
+    /// (`SentTree::describe`), starting over when `describe` says the host holds none.
+    fn changed_nodes(&mut self, id: ViewRef, describe: u64, tree: TreeUpdate) -> Description {
+        let held = self.sent_nodes.entry(id).or_default();
+        if held.0 != describe {
+            *held = (describe, be_sdk_api::SentTree::default());
+        }
+        held.1.describe(tree)
     }
 
     fn follow_actions(&mut self, regions: &[ShownView]) {
         // A view the host stops showing forgets its actions, so it sends them again when it
         // is shown again.
         self.sent_actions
+            .retain(|view, _| regions.iter().any(|region| region.id() == *view));
+        // And its accessibility tree, which it sends whole again.
+        self.sent_nodes
             .retain(|view, _| regions.iter().any(|region| region.id() == *view));
         let context = self.runner.context();
         let version = context.actions().version();
@@ -842,7 +866,14 @@ impl ModuleRunner {
                 .collect(),
             work_area: report.work_area.map(to_region),
             window: self.requests(id, keyboard, ratio),
-            description: region.describe.map(|_| self.describe(id, region, ratio)),
+            description: match region.describe {
+                Some(_) => Some(self.describe(id, region, ratio)),
+                // Described again later, it sends its whole tree.
+                None => {
+                    self.sent_nodes.remove(&id);
+                    None
+                }
+            },
             actions: self.changed_actions(id),
             anchored,
             fitted,
@@ -888,14 +919,21 @@ impl ModuleRunner {
             })
         {
             let layer = &shown.escaped.layer;
-            description = Some(Description {
-                tree: output.escaped_accessibility_tree(
-                    layer.id,
-                    layer.rect.size(),
-                    layer.rect.min,
-                    space.to_host,
-                ),
+            let tree = output.escaped_accessibility_tree(
+                layer.id,
+                layer.rect.size(),
+                layer.rect.min,
+                space.to_host,
+            );
+            description = Some(match tree {
+                Some(tree) => {
+                    self.changed_nodes(region.id(), region.describe.unwrap_or_default(), tree)
+                }
+                None => Description::default(),
             });
+        }
+        if !describe {
+            self.sent_nodes.remove(&region.id());
         }
         match self.anchored_shown(region.id()) {
             Some(shown) => escaped::framed(shown, description),

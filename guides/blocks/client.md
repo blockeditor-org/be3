@@ -62,6 +62,16 @@ rather than `Locked`, which means the keys answered and none opens
 (guides/blocks/keys.md). The worker alternates reading frames and writing commands and keeps
 reading while a write is under way, so neither side's flood starves the other.
 
+**Requests awaited.** `Connection::awaited_requests` names each request started through it
+(as `Caller`) that has had no answer handed on, until the connection closes, as it does once it
+decides the server is gone: be-host-stack reports them as busy reasons, so a driver's `settle`
+waits for the server's answers but never on a link gone silent past that
+(guides/running/drive.md, busy). Requests started while a `be_block_client::out_of_step` future
+is polled are not counted: keeping in step (`Peer::drain`, and in be-host-stack reading listings,
+revisions, trees and summaries again) is what `synced` waits for. A read is wrapped where it is
+defined, by what it is, never by where it was spawned from. The `events` stream, pings and session sends go on the `net::Peer`
+below and are not counted either.
+
 Every deadline reads a `be_block_client::Clock` passed to
 `Connection::connect`: `Clock::real()` except in tests, which pass
 `Clock::manual()` and `advance` it. `Connection::due()` is the clock time the
@@ -653,6 +663,19 @@ refusing one sealed about another organization, block or sender, or older than
 name its sender and block from the refs database alone, for a device that opens
 a push with the app closed (`be_host_stack::device_push`).
 
+Under a root the host's platform reaches the stack's instance for its pushes
+through the root (be-sdk-root's `relay_push`): it asks (`host.push-asks`) the
+server's key, to register or forget a browser's subscription, to keep a
+distributor's address (Android; the instance makes this device's keys, keeps
+them in its own directory and registers the endpoint), and to open a push
+received, opened by the browser (`ReceivedPush::Opened`) or sealed to the
+instance's keys (`Sealed`), and to open a pressed notification's block
+(`open-pushed`: its organization opened first, the block shown once the stack
+lists it, within `PRESSED_PATIENCE`), each answered as the instance answers
+(`host.answer-push`). The root tells the host when to register again (the
+instance connected) or drop its subscription (no account left,
+`host.sync-push`, `relay_push_sync`).
+
 ## Saving and the outbox
 
 A save is a `be_block_client::Write` in two steps: `Peer::seal` writes the
@@ -734,6 +757,10 @@ sends it. `Peer::write` does both.
   re-reading the summary) moves its entries to `Peer::unsent`;
   `restore_unsent` brings them back, `discard_unsent` deletes them, and
   `UnsentBlock::offerable` says the summary allows editing again.
+  `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
+  search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
+  `unsent` lists a row for each block a person knows, with those folded into
+  their parent's, and its Restore and Discard act on the whole row.
   `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
   changed, a commit set aside onto a block already there or its kept edits
   changing included: the host reads the list again on it, not on the count of

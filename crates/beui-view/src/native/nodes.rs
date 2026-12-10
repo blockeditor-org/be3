@@ -186,6 +186,10 @@ pub(crate) fn focused_node() -> Option<NodeId> {
     with_document(|document| document.focused_node())
 }
 
+pub(crate) fn kept_focus_within(root: NodeId) -> Option<NodeId> {
+    with_document(|document| document.kept_focus_within(root))
+}
+
 pub(crate) fn set_focus(node: Option<NodeId>) {
     with_document(|document| document.update_focus(node));
 }

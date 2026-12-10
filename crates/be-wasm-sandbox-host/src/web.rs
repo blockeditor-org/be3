@@ -11,13 +11,15 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
-    convert::Infallible,
     rc::{Rc, Weak},
     sync::{Arc, atomic::AtomicBool},
 };
 
 use be_wasm_dylink::DefinedMemory;
-use be_wasm_guest_host::{Wake, Worker, web::WebGuest};
+use be_wasm_guest_host::{
+    Presented, Wake, Worker,
+    web::{Pictures, WebGuest},
+};
 use js_sys::{Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -199,38 +201,122 @@ pub struct Config {
     pub grants: Grants,
 }
 
-/// Why an instance on the web may not be granted the sandbox yet: plans/host_as_platform_adapter.md
-/// grants it type modules in step 5.
-pub const NO_GRANTS_YET: &str =
-    "instances on the web may be granted only the network, timers and files yet";
-
 /// What an instance may do beside its frames (be_wasm_host::capabilities natively), answered in
 /// its worker by the capabilities shim (be-wasm-capabilities-shim), and files by a files.js
-/// worker of its own: all but the sandbox so far. An instance asking for it does not start.
+/// worker of its own: everything but a platform extension, which the web host offers none of
+/// yet.
 #[derive(Default)]
 pub struct Grants {
     pub net: Option<()>,
-    pub timers: bool,
+    pub timers: Option<Clock>,
     pub files: Option<std::path::PathBuf>,
-    pub interfaces: Vec<()>,
+    /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`).
+    pub type_modules: Option<crate::TypeModules>,
 }
 
 impl Grants {
     fn is_empty(&self) -> bool {
-        self.net.is_none() && !self.timers && self.files.is_none() && self.interfaces.is_empty()
+        self.net.is_none()
+            && self.timers.is_none()
+            && self.files.is_none()
+            && self.type_modules.is_none()
     }
+}
+
+/// The sandbox an instance is granted, as its worker is handed it: each type module's app and the
+/// URL it is staged at, made absolute here on the page, since the worker runs from a blob.
+fn sandbox_value(type_modules: &crate::TypeModules) -> wasm_bindgen::JsValue {
+    let pairs = js_sys::Array::new();
+    for (app, staged) in type_modules.iter() {
+        let pair = js_sys::Array::new();
+        pair.push(&app.into());
+        pair.push(&be_wasm_guest_host::web::absolute(&staged.url).into());
+        pairs.push(&pair);
+    }
+    pairs.into()
+}
+
+/// The sandbox an instance's worker was handed (`sandbox_value`), as the interface its
+/// capabilities serve there (`type_module_sandbox`), as natively they serve it on its thread.
+pub fn granted_sandbox(
+    value: &wasm_bindgen::JsValue,
+) -> Result<be_wasm_capabilities_host::MakeInterface, String> {
+    let pairs: &js_sys::Array = value
+        .dyn_ref()
+        .ok_or("the sandbox granted is not a list of type modules")?;
+    let mut type_modules = std::collections::BTreeMap::new();
+    for pair in pairs.iter() {
+        let pair: js_sys::Array = pair
+            .dyn_into()
+            .map_err(|_| "a type module granted is not an app and a URL")?;
+        let (Some(app), Some(url)) = (pair.get(0).as_string(), pair.get(1).as_string()) else {
+            return Err("a type module granted is not an app and a URL".to_owned());
+        };
+        type_modules.insert(app, Staged::new(url));
+    }
+    Ok(crate::type_module_sandbox(Arc::new(type_modules)))
+}
+
+/// The page's frame clock as the instances granted timers follow it, best-effort: where the page
+/// holds it, in milliseconds on the clock the workers read as their monotonic one (be-host's
+/// `wasi.js`: the page's time origin plus `performance.now()`), which each worker hears of as it
+/// starts and as it changes (`Instance::hold_clock`).
+#[derive(Clone, Default)]
+pub struct Clock {
+    held: Option<f64>,
+}
+
+impl Clock {
+    /// Holds it at `at`, or lets it follow the monotonic clock: whether that changed it.
+    pub(crate) fn hold(&mut self, at: Option<std::time::Instant>) -> bool {
+        let held = at.map(milliseconds);
+        let changed = held != self.held;
+        self.held = held;
+        changed
+    }
+}
+
+/// `at` in milliseconds on the clock the workers read as their monotonic one.
+fn milliseconds(at: std::time::Instant) -> f64 {
+    let now = Reflect::get(&js_sys::global(), &"performance".into())
+        .ok()
+        .and_then(|performance| {
+            let origin = Reflect::get(&performance, &"timeOrigin".into())
+                .ok()?
+                .as_f64()?;
+            let now = Reflect::get(&performance, &"now".into())
+                .ok()?
+                .dyn_into::<js_sys::Function>()
+                .ok()?
+                .call0(&performance)
+                .ok()?
+                .as_f64()?;
+            Some(origin + now)
+        })
+        .unwrap_or(0.0);
+    let since = std::time::Instant::now().saturating_duration_since(at);
+    let ahead = at.saturating_duration_since(std::time::Instant::now());
+    now - since.as_secs_f64() * 1000.0 + ahead.as_secs_f64() * 1000.0
 }
 
 /// What an instance runs: a module compiled from bytes, its randomness drawn from `seed`, which
 /// its spawner chooses, or a staged app's module.
 pub enum Source {
-    Module { module: Module, seed: [u8; 32] },
+    Module {
+        module: Module,
+        seed: [u8; 32],
+    },
     App(Staged),
+    /// A pure guest staged at a URL, with its randomness from `seed`: a type module.
+    Pure {
+        staged: Staged,
+        seed: [u8; 32],
+    },
 }
 
 /// A staged app's module: the URL it is staged at, relative to the page, such as
 /// `workers/be3.map/tiles.wasm`. Its libraries lie at the bundle's root.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Staged {
     url: String,
 }
@@ -246,13 +332,62 @@ impl Staged {
 const EXTENSION: &str = "./worker.js";
 const DISPLAY_EXTENSION: &str = "./app.js";
 
+/// What an instance presented to one of the surfaces its page shows (`Instance::show`): the
+/// picture its worker took of the present, which the page draws into the surface's canvas at its
+/// own present. Closed when dropped, once a later present of the surface replaced it or the
+/// page drew it (which leaves it empty).
+pub struct SurfaceBitmap {
+    pub surface: u32,
+    pub bitmap: web_sys::ImageBitmap,
+}
+
+impl Presented for SurfaceBitmap {
+    fn surface(&self) -> u32 {
+        self.surface
+    }
+}
+
+impl Pictures for SurfaceBitmap {
+    /// A worker with no display (be-host's worker.js, a pure guest) reports no pictures.
+    fn read(report: &wasm_bindgen::JsValue) -> Vec<Self> {
+        let Ok(pictures) =
+            be_wasm_guest_host::web::get(report, "pictures").dyn_into::<js_sys::Array>()
+        else {
+            return Vec::new();
+        };
+        pictures
+            .iter()
+            .filter_map(|picture| {
+                Some(Self {
+                    surface: be_wasm_guest_host::web::get(&picture, "surface").as_f64()? as u32,
+                    bitmap: be_wasm_guest_host::web::get(&picture, "bitmap")
+                        .dyn_into()
+                        .ok()?,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Drop for SurfaceBitmap {
+    fn drop(&mut self) {
+        self.bitmap.close();
+    }
+}
+
 /// An instance in a web worker of its own. Dropping it terminates the worker.
 pub struct Instance {
-    worker: Worker<WebGuest<Infallible>>,
+    worker: Worker<WebGuest<SurfaceBitmap>>,
     /// Why it stopped, once it did.
     failure: Option<String>,
-    /// The surfaces a canvas was handed for (`show`) that the instance has not let go of since.
+    /// The surfaces the page shows that the instance has not let go of since (`show`).
     held: RefCell<HashSet<u32>>,
+    /// The surface each of the page's canvases shows, by its id (`show`), whose presents the
+    /// worker sends pictures of.
+    shown: RefCell<HashMap<u32, u32>>,
+    /// The pictures of the presents that came with the frames taken since the last
+    /// `take_pictures`, the latest of each surface.
+    pictures: Vec<SurfaceBitmap>,
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -261,22 +396,21 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         net,
         timers,
         files,
-        interfaces,
+        type_modules,
     } = &config.grants;
-    if !interfaces.is_empty() {
-        return Err(NO_GRANTS_YET.to_owned());
-    }
     // As natively, a module from bytes is granted nothing.
     let granted = (!config.grants.is_empty()).then_some(be_wasm_guest_host::web::Grants {
         net: net.is_some(),
-        timers: *timers,
+        timers: timers.is_some(),
+        held_clock: timers.as_ref().and_then(|clock| clock.held),
         files: files
             .as_ref()
             .map(|directory| directory.to_string_lossy().into_owned()),
+        sandbox: type_modules.as_ref().map(sandbox_value),
     });
-    if granted.is_some() && matches!(source, Source::Module { .. }) {
+    if granted.is_some() && !matches!(source, Source::App(_)) {
         return Err(format!(
-            "{} is a module from bytes, which is granted nothing",
+            "{} is a pure guest, which is granted nothing",
             config.name
         ));
     }
@@ -296,6 +430,9 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                     Arc::clone(&waiting),
                 )
             }),
+        Source::Pure { staged, seed } => {
+            WebGuest::start_pure(&staged.url, seed, wake, Arc::clone(&waiting))
+        }
         Source::App(staged) => {
             let extension = match config.display {
                 true => DISPLAY_EXTENSION,
@@ -309,34 +446,43 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         worker: Worker::new(guest, waiting),
         failure: None,
         held: RefCell::default(),
+        shown: RefCell::default(),
+        pictures: Vec::new(),
     })
 }
 
 impl Instance {
-    /// Shows on `canvas` what the instance presents to its surface `surface`, under the canvas's
-    /// `id` in its worker, which the canvas moves to (app.js's `show`); with no canvas, on the
-    /// one it was handed under `id` before, which shows what it did until `surface` is drawn.
-    pub fn show(
-        &self,
-        id: u32,
-        canvas: Option<&web_sys::OffscreenCanvas>,
-        surface: u32,
-    ) -> Result<(), String> {
-        let message = be_wasm_guest_host::web::message("show");
-        be_wasm_guest_host::web::set(&message, "id", &id.into());
-        be_wasm_guest_host::web::set(&message, "surface", &surface.into());
-        if let Some(canvas) = canvas {
-            be_wasm_guest_host::web::set(&message, "canvas", canvas);
-        }
-        let posted = self
-            .worker
-            .channel()
-            .post(&message, canvas.map(|canvas| canvas.as_ref()));
-        if !posted {
-            return Err("a canvas could not be handed to the instance's worker".to_owned());
+    /// Shows on the page's canvas `id` what the instance presents to its surface `surface`: its
+    /// worker sends a picture of each present of it, and of the last one now, with the frames
+    /// that carry the present (`take_pictures`).
+    pub fn show(&self, id: u32, surface: u32) -> Result<(), String> {
+        self.shown.borrow_mut().insert(id, surface);
+        if !self.export() {
+            return Err("the instance's worker could not be told what to show".to_owned());
         }
         self.held.borrow_mut().insert(surface);
         Ok(())
+    }
+
+    /// Tells the worker which surfaces the page's canvases show, whose presents it sends
+    /// pictures of.
+    fn export(&self) -> bool {
+        let surfaces = js_sys::Array::new();
+        let mut shown: Vec<u32> = self.shown.borrow().values().copied().collect();
+        shown.sort_unstable();
+        shown.dedup();
+        for surface in shown {
+            surfaces.push(&surface.into());
+        }
+        let message = be_wasm_guest_host::web::message("export");
+        be_wasm_guest_host::web::set(&message, "surfaces", &surfaces);
+        self.worker.channel().post(&message, None)
+    }
+
+    /// The pictures of the presents that came with the frames `receive` took since the last
+    /// call, the latest of each surface.
+    pub fn take_pictures(&mut self) -> Vec<SurfaceBitmap> {
+        std::mem::take(&mut self.pictures)
     }
 
     /// Whether the instance still holds `surface`, which a canvas was handed for (`show`): it
@@ -348,11 +494,20 @@ impl Instance {
         self.failure.is_none() && self.held.borrow().contains(&surface)
     }
 
+    /// Tells its worker where the page holds the clock it sleeps on now (`Clock`), which only a
+    /// worker granted timers follows.
+    pub fn hold_clock(&self, clock: &Clock) {
+        let message = be_wasm_guest_host::web::message("clock");
+        let held = clock.held.map_or(wasm_bindgen::JsValue::NULL, Into::into);
+        be_wasm_guest_host::web::set(&message, "held", &held);
+        self.worker.channel().post(&message, None);
+    }
+
     /// Stops showing anything on the canvas `id` (`show`).
     pub fn forget(&self, id: u32) {
-        let message = be_wasm_guest_host::web::message("forget");
-        be_wasm_guest_host::web::set(&message, "id", &id.into());
-        self.worker.channel().post(&message, None);
+        if self.shown.borrow_mut().remove(&id).is_some() {
+            self.export();
+        }
     }
 
     /// How many steps it finished since last asked, and the longest one's wall time, as
@@ -384,6 +539,15 @@ impl Instance {
         self.worker.unsettled()
     }
 
+    /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
+    pub fn awaited(&self) -> Vec<(be_wasm_ops::Side, String)> {
+        // One that stopped owes nothing more, as `unsettled` says.
+        if self.failure.is_some() {
+            return Vec::new();
+        }
+        self.worker.awaited()
+    }
+
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.
     pub fn send(&mut self, frames: Vec<Vec<u8>>) -> Result<(), String> {
         if let Some(failure) = &self.failure {
@@ -405,6 +569,13 @@ impl Instance {
         }
         drop(held);
         let received = self.worker.take_received();
+        // A present's picture came with the frames that carry it, which are taken now.
+        if let Some((pictures, _)) = self.worker.take_presented() {
+            for picture in pictures {
+                self.pictures.retain(|held| held.surface != picture.surface);
+                self.pictures.push(picture);
+            }
+        }
         match &self.failure {
             Some(failure) if received.is_empty() => Err(failure.clone()),
             _ => Ok(received),

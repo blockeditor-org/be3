@@ -1,0 +1,177 @@
+//! be-host's root path in process under `sim`, for tests (guides/test_host.md,
+//! The test host): `RootShell` stepped by beui's `Stepped` on the test's thread, which drive's
+//! commands reach through beui-layer-drive as they reach a window, with the seams a test builds
+//! (be-sim-host): the rounds its instances step in, the network to a server in process, and a
+//! fresh data directory, on a virtual clock. Each is a be-host of its own
+//! (`be_host_base::shell`), apart from every other in the process, a thread each: several run at
+//! once, each on its own thread.
+
+use std::{
+    cell::{Cell, RefCell},
+    ops::{Deref, DerefMut},
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
+
+pub use beui_host::native::testing::Stepped;
+
+pub use crate::root::RootShell;
+
+/// What a test runs be-host's root path with.
+pub struct Seams {
+    /// The staged app the root is, as `--root=APP` names it.
+    pub app: String,
+    /// be-host's data directory, which it makes if it is not there.
+    pub data_dir: PathBuf,
+    /// The network the root grants its instances.
+    pub net: be_block_client::net::Native,
+    /// The rounds the root's instances step in.
+    pub pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
+    /// Moves what the rounds poll (a test's server) on to each frame's time since the host's
+    /// first frame.
+    pub advance: Box<dyn FnMut(Duration)>,
+    /// What the wall clock reads, since the epoch, as the virtual clock starts.
+    pub wall: Duration,
+    /// The window's size in points, a pixel to a point.
+    pub window: beui::Vec2,
+    /// The screen's size in points, which a window that goes fullscreen takes; none for a
+    /// screen the size of the window.
+    pub screen: Option<beui::Vec2>,
+    /// The dev workspace the block stack's instance the root spawns opens: an account on the
+    /// test's server, signed in with its token. None opens none.
+    pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+}
+
+/// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).
+pub struct InProcess {
+    // The host goes first, then what is kept of it as its be-host (`Gone`).
+    stepped: Stepped<RootShell>,
+    /// Why its root stopped, once it did: what be-host's process says as it exits.
+    stopped: Rc<RefCell<Option<String>>>,
+    _gone: Gone,
+}
+
+impl InProcess {
+    /// Why its root stopped, once it did, as be-host's process says as it exits.
+    pub fn why_stopped(&self) -> Option<String> {
+        self.stopped.borrow().clone()
+    }
+}
+
+/// Lets go of what the process keeps of a be-host in process once it went: its wakers and the
+/// saves it asked for (`be_host_base::host::forget`), what its thread published
+/// (`be_host_base::watches::forget`), and its thread, which works for the process's own be-host
+/// again.
+struct Gone(u64);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        be_host_base::host::forget(self.0);
+        be_host_base::platform::forget_opened_pages(self.0);
+        be_host_base::watches::forget();
+        be_host_base::shell::enter(be_host_base::shell::PROCESS);
+        RUNNING.with(|running| running.set(false));
+    }
+}
+
+thread_local! {
+    /// Whether a be-host in process runs on this thread: one at a time.
+    static RUNNING: Cell<bool> = const { Cell::new(false) };
+}
+
+impl Deref for InProcess {
+    type Target = Stepped<RootShell>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.stepped
+    }
+}
+
+impl DerefMut for InProcess {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.stepped
+    }
+}
+
+/// Starts be-host on `seams` with the root it names, as a be-host of its own on this thread, which
+/// runs no other meanwhile, stepped a frame at a time, its clock
+/// stopped and moved only by drive (`pause`, `synced`): the clock the root and its instances
+/// read starts where the monotonic clock WASI reads them counts from
+/// (`be_wasm_host::Clock::origin`), so what they read is the virtual clock's time, and the wall
+/// clock is pinned to `seams.wall` there.
+pub fn root(seams: Seams) -> Result<InProcess, String> {
+    start(seams, None)
+}
+
+/// Starts be-host's root path on `seams` as `root` does, the root run without a UI
+/// (`host.background`: Android's push receiver) and handed `asks`, whose answers its frames bring
+/// (`RootShell::take_push_answers`).
+pub fn background(
+    seams: Seams,
+    asks: Vec<be_wasm_root_api::PushAskKind>,
+) -> Result<InProcess, String> {
+    start(seams, Some(asks))
+}
+
+/// Has the be-host this thread runs take its system to be short of memory, or not, whatever it
+/// is, as its memory sampler reads it (`host.memory-pressure`); None reads the system again.
+/// Only Linux reads it, so elsewhere nothing changes.
+pub fn press_memory(pressed: Option<bool>) {
+    #[cfg(target_os = "linux")]
+    crate::memory::press_for_test(pressed);
+    #[cfg(not(target_os = "linux"))]
+    let _ = pressed;
+}
+
+fn start(
+    seams: Seams,
+    background: Option<Vec<be_wasm_root_api::PushAskKind>>,
+) -> Result<InProcess, String> {
+    if RUNNING.with(|running| running.replace(true)) {
+        return Err(
+            "a be-host already runs in process on this thread: run another on its own".into(),
+        );
+    }
+    // A test process starts the same apps host after host: each compiles once.
+    be_wasm_host::keep_compiled();
+    // Its memory is never short unless the test says (`press_memory`): the machine's would
+    // stop idle apps by how busy it is.
+    press_memory(Some(false));
+    let shell = be_host_base::shell::fresh();
+    be_host_base::shell::enter(shell);
+    let gone = Gone(shell);
+    // The pages it is asked to open are kept for drive's `opened`, not opened in a browser.
+    be_host_base::platform::keep_opened_pages();
+    // As be-host's `main` does: watches and other standing ops never hold up settle.
+    be_host_base::ops::install_op_kinds();
+    let core =
+        crate::host_platform::Platform::open(seams.data_dir).map_err(|why| why.to_string())?;
+    let stopped: Rc<RefCell<Option<String>>> = Rc::default();
+    let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
+    shell.dev_workspace = seams.dev_workspace;
+    if let Some(asks) = background {
+        shell.background = true;
+        for ask in asks {
+            shell.ask_push(ask);
+        }
+    }
+    shell.simulated(crate::root::Sim {
+        net: seams.net,
+        pacer: seams.pacer,
+        advance: seams.advance,
+    });
+    let origin = be_wasm_host::Clock::origin();
+    beui::reactive::pin_wall_clock(Some((origin, seams.wall)));
+    // As be-host's window does, before the window's setup (`root::run`).
+    shell.start_before_window();
+    let mut stepped = crate::root::headless(shell, seams.window, seams.screen, Some(origin));
+    stepped.clock_moved_by_drive_alone();
+    stepped.frames_between_commands();
+    Ok(InProcess {
+        stepped,
+        stopped,
+        _gone: gone,
+    })
+}

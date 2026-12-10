@@ -1,6 +1,5 @@
 use be_lib_stable_hash::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use be_sdk_api::{
     ContactsWatch, EditorInstanceId, PickableWindowsWatch, ScreenInputWatch, Watched as _,
@@ -19,12 +18,27 @@ const WINDOWS_DESKTOP: [&str; 3] = ["windows", "programs", "power"];
 
 const PROGRAM_WINDOWS: [&str; 2] = ["windows", "programs"];
 
-static DESKTOP: AtomicBool = AtomicBool::new(false);
+/// The be-hosts that run as a desktop (`be_host_base::shell`), each as it said last.
+static DESKTOP: Mutex<std::collections::BTreeSet<u64>> =
+    Mutex::new(std::collections::BTreeSet::new());
 
-/// Whether the host runs as a desktop, which it says as it starts: each host started in the
-/// same process (be-host's sessions) says it again.
+/// Whether the be-host this thread works for runs as a desktop, which it says as it starts:
+/// each host started in the same process (be-host's sessions) says it again.
 pub fn run_as_desktop(desktop: bool) {
-    DESKTOP.store(desktop, Ordering::Relaxed);
+    let shell = be_host_base::shell::current();
+    let mut desktops = DESKTOP.lock().unwrap_or_else(PoisonError::into_inner);
+    match desktop {
+        true => desktops.insert(shell),
+        false => desktops.remove(&shell),
+    };
+}
+
+/// Whether the be-host this thread works for runs as a desktop.
+fn desktop() -> bool {
+    DESKTOP
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&be_host_base::shell::current())
 }
 
 /// Whether this host offers a be3:desktop interface (`Wire::offering`): which it offers depends
@@ -33,11 +47,7 @@ pub fn offered(interface: &str) -> bool {
     if extension_of(interface) != Some("be3:desktop") {
         return false;
     }
-    offers(
-        interface,
-        Platform::current(),
-        DESKTOP.load(Ordering::Relaxed),
-    )
+    offers(interface, Platform::current(), desktop())
 }
 
 /// Whether an editor of `app` may make the published call `started` on this host, the session's

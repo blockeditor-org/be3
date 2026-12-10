@@ -336,7 +336,8 @@ Traps when changing it:
   invalid pipeline rather than an error.
 - Device loss is per app: `Device::destroy` drops only the app's view of the
   host's shared device until it requests a device again. Natively be-host
-  restarts every app on a replaced device (`replace_gpu`).
+  restarts every app on a replaced device: its own (`replace_gpu`), and the
+  root, which spawns its instances again, on the new one.
 - Timestamps are converted to nanoseconds and coarsened to 100 µs on the host
   (`queries.rs`), as Chrome does.
 - Render bundles are recorded by the host and replayed at `finish`

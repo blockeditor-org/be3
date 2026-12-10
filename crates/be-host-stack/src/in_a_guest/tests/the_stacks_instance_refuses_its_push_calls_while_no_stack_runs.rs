@@ -1,5 +1,5 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{PushEndpoint, PushService};
+use be_wasm_stack_api::{PushEndpoint, PushService, ReceivedPush};
 
 use super::*;
 
@@ -39,9 +39,12 @@ fn the_stacks_instance_refuses_its_push_calls_while_no_stack_runs() {
         sender: uuid::Uuid::new_v4(),
         sealed: vec![1; 64],
     };
-    let opened = stack::open_push(&mut served.connection, push.encode());
+    let opened = stack::open_push(&mut served.connection, ReceivedPush::Opened(push.encode()));
     assert_eq!(served.answer(opened), None, "no stack runs to open it");
-    let opened = stack::open_push(&mut served.connection, b"not a push".to_vec());
+    let opened = stack::open_push(
+        &mut served.connection,
+        ReceivedPush::Opened(b"not a push".to_vec()),
+    );
     assert_eq!(served.answer(opened), None, "a push too short to decode");
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);

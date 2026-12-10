@@ -40,7 +40,9 @@ style is its own field, so concurrent restyles of different fields merge.
   append without rewriting them (`world_points` reads either).
 - Editors, frames and raster layers are never rotated (`normalized_entity`).
 - A block added or dropped gets a card about the point it went to, a placeholder
-  (`add_direct_editors`, one for each block of a paste or file drop) that
+  (`add_direct_editors`, one for each block of a paste or file drop; a dropped
+  file's block is of the type the host's types say takes it,
+  `Editor::create_child_of_file`, known by its type once the host lists it) that
   `autosize_direct_editors` fits once to its child's intrinsic size, scaled down
   to fit 640x480 (`fit_to_child`). The host tells no size until the child's
   editor has drawn a frame (then 420x240 if it told none), so the fit lands on

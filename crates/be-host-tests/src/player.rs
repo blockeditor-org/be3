@@ -1,74 +1,88 @@
+use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use be_block_client::{Credentials, Event, Peer, PeerConfig};
-use be_block_fault_relay::Relay;
 use be_block_keys::{InviteCode, RecoveryPhrase, noise::Channel};
 use be_block_protocol::SessionHost;
 use be_block_store::MemoryStore;
 use uuid::Uuid;
 
 use crate::Server;
+use crate::in_process::World;
 
-/// How long a [`Player`] waits for the server or a host before it fails the test.
-const PATIENCE: Duration = Duration::from_secs(60);
+/// How many times a [`Player`] steps its world waiting for the server or a host before it fails
+/// the test: each a frame of every device that wants one, or a round.
+const PATIENCE: usize = 7200;
 
 /// A player that is no device: an account of a test [`Server`] reaching it as a raw
 /// be-block-client peer, with no be-host, as a game's own client would. It opens a Join link
 /// and speaks to whoever hosts the block on its host channel (guides/blocks/hosted.md,
-/// "Hosting"), so a test can watch members carry on across hosts.
+/// "Hosting"), so a test can watch members carry on across hosts. It runs in the server's world
+/// (`in_process`), over a network of its own, and steps the world while it waits.
 pub struct Player {
     name: String,
-    // Dropped first: the peer's tasks run on the runtime.
     peer: Arc<Peer<MemoryStore>>,
     events: tokio::sync::broadcast::Receiver<Event>,
     organization: Option<Uuid>,
     url: String,
     token: String,
     phrase: RecoveryPhrase,
-    _relay: Arc<Relay>,
-    runtime: tokio::runtime::Runtime,
+    dial: be_block_client::Dial,
+    world: Rc<World>,
 }
 
 impl Player {
     /// Makes an account named `name` on `server` and signs a player of it in.
     pub fn sign_in(server: &Server, name: &str) -> Self {
+        let world = World::of(server).unwrap_or_else(|| {
+            panic!("{name}'s server was not made in process: make it with server()")
+        });
         let account = server.account(name);
         let token = server.token(account.id);
-        let relay = server.relay();
-        let url = be_block_client::socket_url(&format!("http://{}", relay.address()));
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("test-player")
-            .enable_all()
-            .build()
-            .expect("the player's runtime starts");
+        let link = server.link();
+        let dial: be_block_client::Dial = Arc::new(move || link.connect());
+        let url = be_block_client::socket_url(&server.url());
         let phrase = RecoveryPhrase::generate();
-        let peer = runtime.block_on(async {
-            let (connection, _) = be_block_client::Connection::connect(
-                &url,
-                &be_block_client::Clock::real(),
-                &Credentials::Token(token.clone()),
+        let peer = {
+            let (url, token, phrase, dial, named) = (
+                url.clone(),
+                token.clone(),
+                phrase.clone(),
+                Arc::clone(&dial),
+                name.to_owned(),
+            );
+            world.block_on(
+                async move {
+                    let (connection, _) = be_block_client::Connection::connect_dialed(
+                        &url,
+                        &be_block_client::Clock::real(),
+                        &Credentials::Token(token.clone()),
+                        &dial,
+                    )
+                    .await
+                    .unwrap_or_else(|error| panic!("{named} could not connect: {error:?}"));
+                    let personal =
+                        be_block_protocol::read::<Vec<be_block_protocol::Organization>, _>(
+                            &connection,
+                            None,
+                            be_block_protocol::Query::Organizations,
+                        )
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .and_then(|organizations| {
+                            organizations.into_iter().find(|organization| {
+                                organization.kind == be_block_protocol::OrganizationKind::Personal
+                            })
+                        })
+                        .unwrap_or_else(|| panic!("{named} has no personal organization"))
+                        .id;
+                    connect(named, url, token, phrase, dial, personal).await
+                },
+                PATIENCE,
             )
-            .await
-            .unwrap_or_else(|error| panic!("{name} could not connect: {error:?}"));
-            let personal = be_block_protocol::read::<Vec<be_block_protocol::Organization>, _>(
-                &connection,
-                None,
-                be_block_protocol::Query::Organizations,
-            )
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .and_then(|organizations| {
-                organizations.into_iter().find(|organization| {
-                    organization.kind == be_block_protocol::OrganizationKind::Personal
-                })
-            })
-            .unwrap_or_else(|| panic!("{name} has no personal organization"))
-            .id;
-            connect(name, &url, &token, &phrase, personal).await
-        });
+        }
+        .unwrap_or_else(|error| panic!("{name} did not sign in: {error}"));
         let events = peer.connection().subscribe();
         Player {
             name: name.to_owned(),
@@ -78,9 +92,35 @@ impl Player {
             url,
             token,
             phrase,
-            _relay: relay,
-            runtime,
+            dial,
+            world,
         }
+    }
+
+    /// Runs `future` in its world to its end.
+    fn run<T: Send + 'static>(
+        &self,
+        what: &str,
+        future: impl std::future::Future<Output = T> + Send + 'static,
+    ) -> T {
+        self.world
+            .block_on(future, PATIENCE)
+            .unwrap_or_else(|error| panic!("{} waited too long to {what}: {error}", self.name))
+    }
+
+    /// A peer of its account in `organization`, as it signed in.
+    fn peer_in(&self, organization: Uuid) -> Arc<Peer<MemoryStore>> {
+        self.run(
+            "open the organization",
+            connect(
+                self.name.clone(),
+                self.url.clone(),
+                self.token.clone(),
+                self.phrase.clone(),
+                Arc::clone(&self.dial),
+                organization,
+            ),
+        )
     }
 }
 
@@ -96,23 +136,19 @@ impl Player {
             .unwrap_or_else(|error| panic!("{link} is no share link: {error:?}"));
         let peer = Arc::clone(&self.peer);
         let (link, _) = self
-            .runtime
-            .block_on(be_block_client::share_links::open_share_link(
-                &peer.connection(),
-                peer.keys().identity(),
-                peer.account(),
-                &code,
-                None,
-            ))
+            .run("open the link", async move {
+                be_block_client::share_links::open_share_link(
+                    &peer.connection(),
+                    peer.keys().identity(),
+                    peer.account(),
+                    &code,
+                    None,
+                )
+                .await
+            })
             .unwrap_or_else(|error| panic!("{} could not open the link: {error:?}", self.name));
         self.organization = Some(link.organization);
-        self.peer = self.runtime.block_on(connect(
-            &self.name,
-            &self.url,
-            &self.token,
-            &self.phrase,
-            link.organization,
-        ));
+        self.peer = self.peer_in(link.organization);
         self.events = self.peer.connection().subscribe();
         link.block
     }
@@ -124,19 +160,15 @@ impl Player {
             .unwrap_or_else(|| panic!("{} opened no link", self.name));
         let connection = self.peer.connection();
         let joined = self
-            .runtime
-            .block_on(async {
-                tokio::time::timeout(
-                    PATIENCE,
-                    connection.join(
+            .run("join", async move {
+                connection
+                    .join(
                         organization,
                         block,
                         be_block_store::Hash::from_bytes([0; 32]),
-                    ),
-                )
-                .await
+                    )
+                    .await
             })
-            .unwrap_or_else(|_| panic!("{} waited too long to join", self.name))
             .unwrap_or_else(|error| panic!("{} could not join: {error:?}", self.name));
         joined.host
     }
@@ -162,13 +194,17 @@ impl Player {
     /// opens, which has the host admit this player (guides/blocks/hosted.md, "Hosting").
     pub fn handshake(&mut self, block: Uuid, host: SessionHost, said: &[u8]) -> Channel {
         let peer = Arc::clone(&self.peer);
+        let account = host.account;
         let (joining, first) = self
-            .runtime
-            .block_on(peer.join_host(block, host.account))
+            .run("check the host", async move {
+                peer.join_host(block, account).await
+            })
             .unwrap_or_else(|error| panic!("{} could not check the host: {error:?}", self.name));
-        self.runtime
-            .block_on(peer.connection().send_host(block, None, first))
-            .unwrap_or_else(|error| panic!("{} could not reach the host: {error:?}", self.name));
+        let connection = self.peer.connection();
+        self.run("reach the host", async move {
+            connection.send_host(block, None, first).await
+        })
+        .unwrap_or_else(|error| panic!("{} could not reach the host: {error:?}", self.name));
         let answer = loop {
             if let Event::Hosted {
                 block: of,
@@ -185,41 +221,48 @@ impl Player {
         let mut channel = joining
             .finish(&answer)
             .unwrap_or_else(|error| panic!("{}'s handshake failed: {error:?}", self.name));
-        self.runtime
-            .block_on(peer.connection().send_host(block, None, channel.seal(said)))
-            .unwrap_or_else(|error| panic!("{} could not speak: {error:?}", self.name));
+        let connection = self.peer.connection();
+        let sealed = channel.seal(said);
+        self.run("speak", async move {
+            connection.send_host(block, None, sealed).await
+        })
+        .unwrap_or_else(|error| panic!("{} could not speak: {error:?}", self.name));
         channel
     }
 
     fn next(&mut self, what: &str) -> Event {
-        let events = &mut self.events;
-        match self
-            .runtime
-            .block_on(async { tokio::time::timeout(PATIENCE, events.recv()).await })
-        {
-            Ok(Ok(event)) => event,
-            // Events dropped unseen may have held what it waits for: no test should pass or
-            // fail on a guess about them.
-            Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped))) => {
-                panic!("{} missed {skipped} events waiting for {what}", self.name)
+        for _ in 0..PATIENCE {
+            match self.events.try_recv() {
+                Ok(event) => return event,
+                Err(tokio::sync::broadcast::error::TryRecvError::Empty) => {}
+                // Events dropped unseen may have held what it waits for: no test should pass or
+                // fail on a guess about them.
+                Err(tokio::sync::broadcast::error::TryRecvError::Lagged(skipped)) => {
+                    panic!("{} missed {skipped} events waiting for {what}", self.name)
+                }
+                Err(error) => panic!("{}'s events ended waiting for {what}: {error}", self.name),
             }
-            Ok(Err(error)) => panic!("{}'s events ended waiting for {what}: {error}", self.name),
-            Err(_) => panic!("{} waited too long for {what}", self.name),
+            self.world
+                .step()
+                .unwrap_or_else(|error| panic!("{} could not wait for {what}: {error}", self.name));
         }
+        panic!("{} waited too long for {what}", self.name)
     }
 }
 
-/// A peer of the account `token` signs in, in `organization`.
+/// A peer of the account `token` signs in, in `organization`, over connections `dial` makes.
 async fn connect(
-    name: &str,
-    url: &str,
-    token: &str,
-    phrase: &RecoveryPhrase,
+    name: String,
+    url: String,
+    token: String,
+    phrase: RecoveryPhrase,
+    dial: be_block_client::Dial,
     organization: Uuid,
 ) -> Arc<Peer<MemoryStore>> {
     let peer = Peer::connect(
-        PeerConfig::new(url, phrase.secret(), Credentials::Token(token.to_owned()))
-            .organization(Some(organization)),
+        PeerConfig::new(url, phrase.secret(), Credentials::Token(token))
+            .organization(Some(organization))
+            .dialing(dial),
         MemoryStore::new(),
     )
     .await

@@ -7,13 +7,17 @@ use super::*;
 /// The time, in microseconds, the frame `done`'s timed marker says the child last heard input
 /// at.
 fn timed(done: &FrameDone) -> Option<f32> {
-    LayerList::decode(&done.layers)
-        .expect("the frame is a layer list")
-        .windows
-        .into_iter()
-        .flat_map(|window| window.layers)
-        .find(|layer| layer.id == TIMED_LAYER)
-        .map(|layer| layer.transform.origin().x)
+    LayerList::decode(
+        done.layers
+            .as_deref()
+            .expect("the root host fills in the layers"),
+    )
+    .expect("the frame is a layer list")
+    .windows
+    .into_iter()
+    .flat_map(|window| window.layers)
+    .find(|layer| layer.id == TIMED_LAYER)
+    .map(|layer| layer.transform.origin().x)
 }
 
 #[test]
@@ -28,10 +32,10 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             Instant::now() + PATIENT,
         )

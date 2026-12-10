@@ -1,0 +1,39 @@
+load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+load("@root//buck/program:defs.bzl", "program")
+load("//crates/be-host:test_environment.bzl", "HOST_TEST_ENVIRONMENT")
+
+cargo_package()
+
+cargo_library()
+
+# The apps its tests stage, as be-host stages them (be-lib-build-id's BE_BUNDLE): be-root, the root
+# built on be-sdk-root, the triangle it embeds, the block stack's instance it spawns, and the apps
+# whose block types the stack's organization holds, with every library they link.
+APPS = [
+    "//crates/be-app-example-triangle",
+    "//crates/be-app-file-tree",
+    "//crates/be-app-workspace",
+    "//crates/be-host-stack-instance",
+    "//crates/be-root",
+    "//crates/be-sdk-root-testing",
+]
+
+program(
+    name = "bundle",
+    app_types = [app + ":types" for app in APPS],
+    data = [app + ":data" for app in APPS],
+    files = ["build-info.json"],
+    index = True,
+    libraries = "include",
+    manifests = [app + ":manifest" for app in APPS],
+    modules = [app + ":module" for app in APPS],
+)
+
+# Its tests link be-host's library, to run its root path in process.
+cargo_test(
+    env = HOST_TEST_ENVIRONMENT,
+    run_env = HOST_TEST_ENVIRONMENT
+    | {
+        "BE_BUNDLE": "$(location :bundle)",
+    },
+)

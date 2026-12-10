@@ -17,8 +17,16 @@
 //! It adds to the module what be-wasm-ops-bindgen generates for an import, in its shapes:
 //! `guest`, a wasm guest's calls (`guest::f(..) -> Pending<T>`, and a struct per resource);
 //! `embed`, what its host takes them as (`embed::Call`, with `accept`, `accepts`, `refuse` and
-//! `op`, and a handle per resource); `METHODS`, each method's id and name; and `__args`, each
-//! method's id and its arguments as a `Schema` struct. Arguments and answers travel in
+//! `op`, and a handle per resource); `METHODS`, each method's id, name and the kind of op it
+//! starts (`be_wasm_ops::Method`); and `__args`, each method's id and its arguments as a
+//! `Schema` struct.
+//!
+//! A method marked `#[standing]` starts ops that never hold up settle
+//! (`be_wasm_ops::OpKind::Standing`): a watch answering once something changes, a socket's next
+//! message. Every other method's are awaited, but for a resource's constructor, whose op is open
+//! for as long as the resource lives, and a `*Watch` resource's `next`, which are standing by
+//! what they are. A host relaying frames finds each op's kind in `METHODS`
+//! (`be_wasm_ops::open`). Arguments and answers travel in
 //! be-wasm-schema's format (`be_wasm_ops::wire::Schema`).
 //!
 //! `#[interface(package = "...", export)]` marks one a guest exports, as a world exports it:
@@ -154,6 +162,8 @@ struct Method {
     case: Ident,
     /// Its id (`interface_ids`).
     id: std::cell::Cell<u32>,
+    /// Marked `#[standing]`.
+    standing: bool,
 }
 
 fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
@@ -214,6 +224,13 @@ fn methods_of(
             ));
         }
         let constructor = has_attribute(&function.attrs, "constructor");
+        let standing = has_attribute(&function.attrs, "standing");
+        if standing && constructor {
+            return Err(syn::Error::new_spanned(
+                signature,
+                "a constructor's op is standing already: it is open for as long as the resource lives",
+            ));
+        }
         let mut params = Vec::new();
         let mut takes_self = false;
         for input in &signature.inputs {
@@ -323,6 +340,7 @@ fn methods_of(
                 None => format_ident!("{}", ident.to_string().to_upper_camel_case()),
             },
             id: std::cell::Cell::new(0),
+            standing,
             ident,
             resource: resource.cloned(),
             answer,
@@ -507,7 +525,25 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     };
     let named = methods.iter().map(|method| {
         let (constant, full) = (&method.constant, &method.full);
-        quote!((__args::#constant, #full))
+        // A `*Watch` resource's `next` answers once what it watches changes, whatever its
+        // constructor takes.
+        let watch_next = method.ident == "next"
+            && method
+                .resource
+                .as_ref()
+                .is_some_and(|resource| resource.to_string().ends_with("Watch"));
+        let standing = method.standing || matches!(method.answer, Answer::Made) || watch_next;
+        let op = match standing {
+            true => quote!(Standing),
+            false => quote!(Awaited),
+        };
+        quote! {
+            ::be_wasm_ops::Method {
+                id: __args::#constant,
+                name: #full,
+                op: ::be_wasm_ops::OpKind::#op,
+            }
+        }
     });
     let (attributes, visibility) = (&module.attrs, &module.vis);
     Ok(quote! {
@@ -528,14 +564,14 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             /// arguments whose one method, `next`, answers its value once it changed.
             pub const WATCHES: &[::be_wasm_ops::Watching] = &[#(#watches),*];
 
-            /// Each method's id and name.
-            pub const METHODS: &[(::be_wasm_ops::MethodId, &str)] = &[#(#named),*];
+            /// Each method's id, name and the kind of op it starts.
+            pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
             pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
                 METHODS
                     .iter()
-                    .find(|(id, _)| *id == method)
-                    .map(|(_, name)| *name)
+                    .find(|named| named.id == method)
+                    .map(|named| named.name)
             }
         }
     })

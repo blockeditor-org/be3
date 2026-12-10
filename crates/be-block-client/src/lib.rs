@@ -20,7 +20,7 @@ pub mod transfer;
 mod transport;
 
 pub use clock::Clock;
-pub use connection::{Answer, Connection, Credentials, Event, ask};
+pub use connection::{Answer, Connection, Credentials, Event, ask, out_of_step};
 pub use contacts::Contact;
 pub use keys::{EscrowWarning, KeyBook};
 pub use peer::account_block::AccountRecords;
@@ -37,6 +37,8 @@ pub use refs::{
     LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside, UnsentBlock,
 };
 pub use share_links::ScopeOffer;
+#[cfg(not(target_arch = "wasm32"))]
+pub use transport::native::Dial;
 #[cfg(not(target_arch = "wasm32"))]
 pub use transport::tls_config;
 

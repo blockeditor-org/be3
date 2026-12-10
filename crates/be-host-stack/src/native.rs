@@ -46,9 +46,12 @@ pub(super) fn spawn(
     changed: Arc<Condvar>,
 ) -> Running {
     let previous = std::mem::take(&mut *stopping());
+    // What the worker reports (its notices) is its be-host's (`be_host_base::shell`).
+    let shell = be_host_base::shell::current();
     let worker = thread::Builder::new()
         .name("be-host-be".into())
         .spawn(move || {
+            be_host_base::shell::enter(shell);
             for worker in previous {
                 let _ = worker.join();
             }
@@ -79,8 +82,19 @@ pub(super) fn spawn_local(task: impl Future<Output = ()> + 'static) {
     tokio::task::spawn_local(task);
 }
 
-/// Nothing runs first natively: the host keeps its files itself.
-pub(super) fn first() {}
+/// Lets the executor run its other tasks before going on: what a guest does a step at a time
+/// (`guest::next_step`) needs no more on its own thread.
+pub(super) async fn next_step() {
+    let mut yielded = false;
+    std::future::poll_fn(|context| match std::mem::replace(&mut yielded, true) {
+        true => std::task::Poll::Ready(()),
+        false => {
+            context.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+}
 
 pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
     crate::wait_for_answer(&sealed, FLUSH_TIMEOUT)

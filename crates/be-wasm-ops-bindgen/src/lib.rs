@@ -31,6 +31,7 @@ struct Options {
     deps: Vec<String>,
     local: BTreeSet<String>,
     secret: BTreeSet<String>,
+    standing: BTreeSet<String>,
     network: bool,
     schema: bool,
     root: Option<syn::Path>,
@@ -81,7 +82,7 @@ impl Parse for Options {
                     }
                 }
                 "copy" | "default" | "inline" | "lenient" | "ordered" | "deps" | "own_debug"
-                | "local" | "secret" => {
+                | "local" | "secret" | "standing" => {
                     let names;
                     bracketed!(names in content);
                     let names: Punctuated<LitStr, Token![,]> =
@@ -97,6 +98,7 @@ impl Parse for Options {
                         "own_debug" => options.own_debug = set(),
                         "local" => options.local = set(),
                         "secret" => options.secret = set(),
+                        "standing" => options.standing = set(),
                         _ => options.default = set(),
                     }
                 }
@@ -146,6 +148,10 @@ mod tests;
 ///   checks of each type named, so a `with` type standing for one implements it too). No other
 ///   call pays for it. A type holding one
 ///   is neither copied nor compared: it derives `Debug` alone.
+/// - `standing`: functions whose ops never hold up settle (`be_wasm_ops::OpKind::Standing`),
+///   each named `interface#function` as WIT keys it (`sandbox#[method]instance.next`). A
+///   resource's constructor and a `*-watch`'s `next` are standing without being listed; every
+///   other function's ops are awaited. `METHODS` gives each function's kind.
 /// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
 ///   only these may have plain `func`s.
 /// - `network: true`: a client and server over a socket instead of a guest and host.
@@ -222,6 +228,14 @@ fn camel(name: &str) -> Ident {
 
 fn shouty(name: &str) -> Ident {
     Ident::new(&name.to_shouty_snake_case(), Span::call_site())
+}
+
+/// How the `standing` option names a function, from its full name
+/// (`be3:sandbox/sandbox@0.1.0#[method]instance.next`): `sandbox#[method]instance.next`.
+fn standing_name(full: &str) -> String {
+    let (id, key) = full.split_once('#').unwrap_or((full, ""));
+    let interface = id.split(['/', '@']).nth(1).unwrap_or_default();
+    format!("{interface}#{key}")
 }
 
 fn fnv(name: &str) -> u32 {
@@ -350,6 +364,17 @@ impl Generator {
         for interface in imports.iter().chain(&exports) {
             generator.register(*interface)?;
         }
+        for standing in &generator.options.standing {
+            if !generator
+                .methods
+                .values()
+                .any(|full| standing_name(full) == *standing)
+            {
+                return Err(format!(
+                    "`standing` names {standing}, which is no function of the world"
+                ));
+            }
+        }
         let generator = generator;
         let mut types = Modules::default();
         let mut defined = BTreeSet::new();
@@ -391,10 +416,7 @@ impl Generator {
             let methods = generator.methods(*interface)?;
             args.extend(generator.args(&module, &methods));
             watches.extend(generator.watches(&methods));
-            named.extend(methods.iter().map(|method| {
-                let (constant, name) = (&method.constant, &method.name);
-                quote!((crate::__args::#constant, #name))
-            }));
+            named.extend(generator.named(&methods));
             let guest = generator.guest_import(&module, &methods)?;
             let embed = generator.embed_import(&module, &methods);
             let nest = generator.nest(*interface);
@@ -493,13 +515,13 @@ impl Generator {
             pub mod embed {
                 pub const WATCHES: &[::be_wasm_ops::Watching] = &[#(#watches),*];
 
-                pub const METHODS: &[(::be_wasm_ops::MethodId, &str)] = &[#(#named),*];
+                pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
                 pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
                     METHODS
                         .iter()
-                        .find(|(id, _)| *id == method)
-                        .map(|(_, name)| *name)
+                        .find(|named| named.id == method)
+                        .map(|named| named.name)
                 }
 
                 #embed_imports
@@ -542,10 +564,7 @@ impl Generator {
             let module = self.module_name(*interface);
             let methods = self.methods(*interface)?;
             args.extend(self.args(&module, &methods));
-            named.extend(methods.iter().map(|method| {
-                let (constant, name) = (&method.constant, &method.name);
-                quote!((crate::__args::#constant, #name))
-            }));
+            named.extend(self.named(&methods));
             let nest = self.nest(*interface);
             embed.push(nest.clone(), &module, self.embed_import(&module, &methods));
             client.push(nest, &module, self.client(&methods)?);
@@ -562,7 +581,7 @@ impl Generator {
 
             pub mod embed {
                 /// Every function and resource method the world serves, with its name.
-                pub const METHODS: &[(::be_wasm_ops::MethodId, &str)] = &[#(#named),*];
+                pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
                 #embed
 
@@ -1458,6 +1477,38 @@ impl Generator {
             }
         }
         watched
+    }
+
+    /// `METHODS`' entry of each of `methods`, with the kind of op it starts.
+    fn named(&self, methods: &[Method<'_>]) -> Vec<TokenStream> {
+        methods
+            .iter()
+            .map(|method| {
+                let (constant, name) = (&method.constant, &method.name);
+                // A `*-watch` resource's `next` answers once what it watches changes.
+                let watch_next = method.function.item_name() == "next"
+                    && method.function.kind.resource().is_some_and(|resource| {
+                        self.resolve.types[resource]
+                            .name
+                            .as_deref()
+                            .is_some_and(|name| name.ends_with("-watch"))
+                    });
+                let standing = matches!(method.function.kind, FunctionKind::Constructor(_))
+                    || watch_next
+                    || self.options.standing.contains(&standing_name(name));
+                let op = match standing {
+                    true => quote!(Standing),
+                    false => quote!(Awaited),
+                };
+                quote! {
+                    ::be_wasm_ops::Method {
+                        id: crate::__args::#constant,
+                        name: #name,
+                        op: ::be_wasm_ops::OpKind::#op,
+                    }
+                }
+            })
+            .collect()
     }
 
     fn watches(&self, methods: &[Method<'_>]) -> Vec<TokenStream> {

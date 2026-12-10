@@ -47,8 +47,10 @@ export default async function (test) {
 
     // Idle on an empty workspace, the page asks the browser for no animation frames and its
     // runner runs none but the few the drive commands that measure it take, where a page drawing
-    // every frame would run hundreds.
+    // every frame would run hundreds. Idle means in step too: the block stack's instance, which
+    // the page steps, has done what signing in started (`synced`).
     await drive("settle");
+    await drive("synced");
     await page.evaluate(`(() => {
         window.animationFrames = 0;
         const request = window.requestAnimationFrame.bind(window);

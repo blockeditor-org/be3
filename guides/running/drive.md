@@ -25,9 +25,11 @@ export (guides/running/web.md).
 
 A command goes where it can only mean one thing:
 
-- the session's own: `settle`, `synced`, `offline`, `pause`, `clock`, `hurry`, `frames`, `close`, and
+- the session's own: `settle`, `synced`, `offline`, `pause`, `clock`, `hurry`, `frames`, `close`,
   `network`, which tells the program its network changed (`Lifecycle::NetworkChanged`), as a
-  platform does when it comes back;
+  platform does when it comes back, and `lose-gpu`, which destroys the device the wgpu renderer
+  draws with, as a lost GPU is, and settles once the program goes on on the one opened in its
+  place;
 - reading the program: `tree`, `ids`, `find`, `paint`, `overflows`, `windows`, `actions`, ...;
 - the platform's side, below every layer: `shot`, the file and save dialogs drive stands in
   for, the clipboard, resizing the headless window, focus, files dragged in;
@@ -101,7 +103,7 @@ after its app, holding the nodes its editor describes, so apps read like the hos
 controls. An app's anchored view (a menu or popover past its frame) is an untitled container
 beside its `Pane`, as is a dock bar of an app's tools.
 
-Under a root, which be-host runs natively unless `--own-ui` says otherwise, the tree past
+Under a root, which be-host always runs, the tree past
 be-host's window node is the root's (`frame-done.accessibility`):
 an untitled container for each layer it draws, in z-order, holding what its own surface
 describes or what the app on that screen does, so test ids and labels read as they do in be-host.
@@ -114,7 +116,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   `find TARGET shown` says where the part of it that shows is. `reveal`, `shown` and `not` are
   words of their own: quote a target that contains them.
 - `hit TARGET` says what a press there would reach, innermost first, and what it would dismiss:
-  use it when a press goes to the wrong place. It sees the host's document only.
+  use it when a press goes to the wrong place. It sees the host's document only; be-host under a
+  root answers instead with the topmost of the root's layers under the point and its placers
+  (`Program::hit`), not weighing the claims, cameras and captures the root's router also does.
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
@@ -133,11 +137,18 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `shot FILE.png [TARGET]` is a PNG of what the platform shows (under space, the 3D view).
 - `paint FILE.paint [TARGET] [in WINDOW]` is a paint snapshot (guides/testing_a_gui.md, 4) with
   every app's painting where the host composites it, which compares exactly where a PNG would
-  not; `paint FILE.png` draws it flat. What an app draws through its own `Drawing` or a web view
+  not; `paint FILE.png` draws it flat. What an app draws through its own `Drawing`
   is a placeholder; a Wayland window paints what its program drew.
 - `overflows` lists what the window shows out of bounds, host and apps included.
 - `running` lists what the program runs (`Program::running`): under be-host's root, each editor
-  the root opened, as its app and block, which a test reads to see an editor closed.
+  the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
+  which a test reads to see an editor closed or which editors share an app.
+- `opened` lists the pages the program was asked to open in a browser (a browser sign-in's, an
+  app's link), which a test's in-process be-host keeps rather than opens
+  (`be_host_base::platform::keep_opened_pages`).
+- `memory` lists the memory the program holds (`Program::memory`), `NAME BYTES` a line: be-host's
+  resident memory (`resident`), then each wasm guest's linear memory by its name, which a test
+  reads to bound what something costs (a large dropped file) and to see who holds it.
 
 ## Targets
 
@@ -202,6 +213,13 @@ stopped and `step on`, a test steps frame by frame with commands (The clock, bel
 (`--timeout=SECONDS`) and names what kept the program busy.
 
 A program has settled once a frame asks for no other and `Program::busy` gives no reason.
+Under the root (be-host's default), what runs as wasm reports itself: be-host is busy while an
+instance or app has a step to run or running, while an op between two of them, or between one
+and the host, is awaited and unanswered (named by who it is between and its method,
+`package/interface#method`; a standing op, a watch or a stream that answers when something
+changes, never counts: `#[standing]`, guides/test_host.md, Settled, from the
+executor), and while a sleep of an instance the root granted timers is due on the frame clock.
+What be-host does natively says its own reasons, as below.
 be-host is busy while an app starts, owes a frame or has unanswered input, while an editor on
 screen waits for content (its own block's, or a block it watches beside it, such as the text
 app's view state: one that is offline and not cached keeps `settle` waiting), while an account
@@ -212,10 +230,24 @@ block) is busy too, but reading one again after the server answered it (once thi
 creation or move reaches the server, on a new connection, or for a change the server pushed)
 keeps showing what it held, so, like sending the outbox and asking the server for a block's
 revisions, it counts as unsynced instead (below), and a connection that silently stops answering
-does not hold up `settle` with it. A command that needs the server still runs in the
+does not hold up `settle` with it. Every other request the block client sends the server
+keeps the host busy, named, until it is answered or the connection is declared lost (its ping
+unanswered, about 25 s after a silent drop; under the root, on the frame clock the stack's instance
+keeps time by, which a stopped clock's `pause` moves past it, below), as does a task of the block store's yet to start
+and send its own; requests started inside `be_block_client::out_of_step` (what keeps the device
+in step with what it holds already: sending the outbox, reading listings, revisions and trees
+again, a summary read again, catching up redactions and log heads) count as unsynced instead. A command that needs the server still runs in the
 block store's loop, so the commands queued behind it keep the host busy until it is answered or
 the connection is declared lost; the busy reason names the step the loop is in. It is never
 busy on its error screen.
+
+Under a root, the block store's reasons for `busy`, `synced` and `offline`, with its transfers
+under way, are those of the block stack the root reaches. be-host watches which one that is
+(`be3:root`'s `stack-state.in-step`, answered as it changes): while the root reaches the stack's
+instance, be-host waits on what the instance said last (`be3:stack`'s `in-step`), beside its own
+reasons. Until the root first answers, be-host is
+busy saying so. A hurried stretch reaches the instance as `Lifecycle::Hurried` and `Unhurried`,
+and while it lasts the instance seals what its blocks owe as each of its steps ends.
 
 `drive synced` waits for more: settled, and `Program::out_of_step` gives no reason. be-host gives
 one while its block store is not connected, has edits waiting to be sent, reads a listing again, or
@@ -247,35 +279,43 @@ frame at a time, so an animation can be captured at any point the same way every
 program that animates forever still settles. A pause runs its frames at once, costing only
 the frames, not the time it names. With the clock stopped, it runs each frame only once the program has nothing to wait
 for, such as an app's answer to the one before, so what apps report across threads of their own
-does not depend on how fast they are. `drive clock run` restarts it.
+does not depend on how fast they are. A wait on something outside the process is not waited for
+(`Program::waits_on_outside`): under the root, once all the block stack's instance is busy with
+waits behind a request the server has yet to answer (`in-step.on-server`) and nothing else but
+the ops awaited between the root's guests is busy, the pause moves the clock on, as a server's
+answer comes when it comes. So a pause can pass a connection's ping timeout and see it declared
+lost; a test that means to wait for the server's answer says so (`synced`, `wait TEXT`) rather
+than pausing. `drive clock run` restarts it.
 
 With the clock stopped, be-host starts each frame only once, within `STOPPED_CLOCK_FRAME_BUDGET`
 (10 s), the block store has run every command sent to it that it does not hold for the server,
 its type modules have settled, and every app is idle, steps it woke itself for included
 (guides/apps/runtime.md, Settling); under a root, also before each of the root's passes, once
 every app the root spawned finished its steps (be-wasm-root-host's `Root::finish_app_steps`),
-so an app's answer to a key lands in the same frame however loaded the machine is. Frames the
+so an app's answer to a key lands in the same frame however loaded the machine is. The block
+stack's instance serves the root as be-host served it, between passes: what it sends during a
+pass waits in the root's sandbox until the next pass starts (be-wasm-sandbox-host's
+`Server::pass_starts`), and the host decides whether to pass the root again only once the
+stack finished its steps, so a stack's answer never reaches an app part way through its frame. Frames the
 program asks for still run between commands, so which command's frame takes in what a thread
 did meanwhile depends on how soon that command came. `drive step on` stops that: with the clock stopped, no frame runs between commands (the
 drive layer holds them, `Layer::holds_frames`), and a command that does not settle
 (`--no-settle`, `state`) runs one frame. What comes from outside the process (the server's
 answers, another device, a program in the desktop's compositor) still lands when it lands.
-Measured by recording each frame of opening a document on a phone under `present late`
-(`stress --apart`, 6 at a time on 4 cores): without `step on`, about 1 run in 5 recorded
-different frames (13 in 50 without the waits above, 9 in 50 with them); with it, all 200 runs
-did the same, 50 of them without the waits
-(`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`, then on
-be-host's own UI). Under a root, which also takes in what its apps send unasked only as its
-next frame starts while the clock is stopped (guides/apps/runtime.md), the same recording varied
-in 7 of 30 runs before that and in none of 50 after. Leave it off
+Measured by recording each frame of opening a document on a phone under `present late` with
+`step on` (`on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on`):
+the recording varied in 7 of 30 runs before the root took in what its apps send unasked only as
+its next frame starts while the clock is stopped (guides/apps/runtime.md), and in none of 50
+after. Leave it off
 where another device in the test needs this one between commands: a held device serves no
 hosted block, so a wait on the other device's side times out. `drive step off` lets frames run
 again. With the clock stopped:
 
 - a menu or sheet that closes stays in the tree until its animation ends, so `wait not` after
   closing it needs a `pause` first;
-- anything else timed (an app's frame timeout, a type module grouping edits into an undo step)
-  waits for `pause` too.
+- anything else timed (an app's frame timeout, a type module grouping edits into an undo step,
+  the sleeps of the instances the root granted timers, such as the block stack's) waits for
+  `pause` too.
 
 `drive present late` has be-host take in what each app presents only at the next frame's
 poll, rather than as it settles the frame the app laid out in: a frame is then drawn between
@@ -284,12 +324,33 @@ stopped clock never lets happen (guides/apps/runtime.md, Layout and present comm
 takes in its own apps' presents the same way (`frame-request.presents-late`). Busy names
 the app whose present is held. `drive present now` takes them in as they come again.
 
+`drive store hold` holds the device's storage, as a slow disk would (`Lifecycle::SavesHeld`,
+through the root to the stack's instance): the block store takes no command in, so what the
+person changes waits unsaved, and the root shows the slow save's toast once it waits long enough.
+Everything the block store is busy with then counts as waiting outside the program, as a silent
+server's request does, so a stopped clock's `pause` moves past it; `settle` would wait for good,
+so use `--no-settle` until `drive store now` releases it, which settles.
+
+`drive pastes hold` holds what the program reads of the clipboard, as a platform slow to read
+it would: a paste asked for waits unread until `drive pastes now` asks the platform, which
+settles. Between the two a test moves the keyboard elsewhere, to see where a late paste lands.
+
 `drive hold APP` has be-host hold back what the app `APP` (its id, such as `be3.text`) sends,
 as though it were slow to answer: its layouts, presents and calls wait, its last frame stays
 shown, and it counts as settled. Its hello, its stopping and a crash are still heard at once.
 A name that is not a running app's id is an error that lists the ids it could be, so `hold` can't hold an app before it starts. The host goes
 on without it, sending it input and views. `drive hold off` hands over what it held, in order (guides/apps/runtime.md).
 The root holds back an app of its own the same way (`frame-request.held`).
+`drive hold APP METHOD CALL ROUNDS` holds back one call instead, under a test's rounds (be-host's
+root path in process, `be_host::testing`): the CALLth call of METHOD (`package/interface#method`)
+the app APP starts reaches what it called ROUNDS rounds late, and what APP sends after it waits
+behind it (be-sim's `Hold`). A program that steps nothing in rounds refuses it.
+Under a seed a frame may also have a deadline in rounds, past which what is held lands in a later
+frame, as a slow thread's answer does natively. `drive holds within-frame` keeps what is held
+within the frame that held it instead (no frame has a deadline in rounds, and what a frame held is
+released once no app is ready to step, or as the frame ends), for a test that counts frames, whose
+frames and root passes then count the same under every seed (be-sim-host's `Setup::within_frame`);
+`drive holds across-frames` turns it off.
 
 A driven program takes shortcuts a person never sees so that it settles sooner: be-host seals
 edits at once instead of after the usual pause (`Drive::hurried`). `drive hurry off` turns
@@ -311,8 +372,9 @@ them off, to time what a person waits for:
 With other layers in the stack, drive has a tap under each. Input still reaches the program by
 default; `--into=LAYER` sends it into that layer from below, as the platform's input would
 come: `drive --into=space click '"Save"'` clicks through space's projection wherever the panel
-is. Under `--into`, `X,Y` is that place's own pixels. `BEUI_LAYERS=space` on `:dev` runs
-`drive,space,drive` (guides/beui/space.md).
+is. Under `--into`, `X,Y` is that place's own pixels. `BEUI_LAYERS=space` on beui-demo's `:dev` runs
+`drive,space,drive` (guides/beui/space.md); be-host offers no Space until its root does
+(plans/host_as_platform_adapter.md, step 30).
 
 - `drive shot` takes the 3D view; `drive paint` still paints the program's own window flat.
 - Space's steering takes keys and motion from below: `drive --into=space keydown ctrl shift w`

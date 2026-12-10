@@ -131,7 +131,7 @@ examples.
    enums.
    Depends on: plans/a_smaller_app_protocol.md and plans/a_shared_layout_tree.md, which shrink
    these enums first and rewrite be-sdk-api as this does (never in parallel with them); and
-   plans/host_as_platform_adapter.md's steps 4 to 6 (the switch, natively and on the web), 8
+   plans/host_as_platform_adapter.md's steps 5 and 6 (the switch on the web), 8
    (`Reach::Host` removed) and 16 (be-host's own UI deleted), so fewer hosts match them.
 7. **The rest.** bincode (tabletop) and the remaining postcard, ops frames among them, with
    decisions/app_libraries_are_coarse.md rewritten (be-wasm-schema in place of postcard and
@@ -141,8 +141,8 @@ examples.
    which of these matter. The host never decodes in place from memory a guest can write while
    it reads. The write through the guest's `cabi_realloc` is
    plans/a_component_model_boundary.md step 1's: build it once, there.
-   Depends on: plans/host_as_platform_adapter.md, steps 4 to 6 (the block stack an instance the
-   root spawns, natively and on the web), which redraw the hops ops take; plans/a_component_model_boundary.md, step 1.
+   Depends on: plans/host_as_platform_adapter.md, steps 5 and 6 (the block stack an instance the
+   root spawns on the web), which redraw the hops ops take; plans/a_component_model_boundary.md, step 1.
 9. **Secrets zeroed everywhere they travel.** Not zeroed yet: the bytes a caller encoded its
    arguments into before handing them over; a frame once sent, and the buffers of transports
    that are not into a guest's memory (a socket's, the sandbox's); the keys of a map, which

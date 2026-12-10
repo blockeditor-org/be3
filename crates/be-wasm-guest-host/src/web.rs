@@ -21,10 +21,16 @@ pub struct Grants {
     pub net: bool,
     /// Sleeping on the clock WASI reads to it as its monotonic one.
     pub timers: bool,
+    /// Where the page holds that clock as it starts, in milliseconds, while its frame clock is
+    /// stopped: the worker then reads it there until told otherwise (a `clock` message).
+    pub held_clock: Option<f64>,
     /// The directory of the origin private file system its WASI reaches as `/data`, which a
     /// files.js worker of its own answers (be-host's `web/files.js`), started beside its worker
     /// and staged beside the extension that links it.
     pub files: Option<String>,
+    /// The sandbox, as be-wasm-sandbox-host hands it on (its `web::granted_sandbox`), which the
+    /// shim serves with the rest.
+    pub sandbox: Option<JsValue>,
 }
 
 pub trait Pictures: Presented + Sized + 'static {
@@ -78,6 +84,12 @@ impl<P: Pictures> WebGuest<P> {
             let granted = js_sys::Object::new();
             set(&granted, "net", &grants.net.into());
             set(&granted, "timers", &grants.timers.into());
+            if let Some(held) = grants.held_clock {
+                set(&granted, "heldClock", &held.into());
+            }
+            if let Some(sandbox) = &grants.sandbox {
+                set(&granted, "sandbox", sandbox);
+            }
             if let Some(directory) = &grants.files {
                 let (worker, port) = start_files(extension, directory)?;
                 set(&granted, "files", &port);
@@ -343,7 +355,8 @@ fn spawn() -> Result<web_sys::Worker, String> {
     worker
 }
 
-fn absolute(url: &str) -> String {
+/// `url` made absolute against the page's base, or a worker's location.
+pub fn absolute(url: &str) -> String {
     let base = match web_sys::window() {
         Some(window) => window
             .document()

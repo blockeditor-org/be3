@@ -32,7 +32,6 @@ fn revision_history_editors_cannot_mutate_any_block() {
         panic!("preview opens");
     };
     let mut instances = placed_on(preview, CounterContent::CONTENT_TYPE);
-    let (_mailbox, heard) = hearing();
     let before = be_host_stack::content(block).unwrap().bytes().to_vec();
     for target in [block, preview] {
         assert!(!to_replica(
@@ -51,7 +50,7 @@ fn revision_history_editors_cannot_mutate_any_block() {
                 reply: reply(next_op()),
                 block: target.into_bytes(),
                 content_type: CounterContent::CONTENT_TYPE.into_bytes(),
-                bytes: CounterContent::default().encode(),
+                content: CounterContent::default().written(),
                 replace: true,
             }
         ));
@@ -65,14 +64,6 @@ fn revision_history_editors_cannot_mutate_any_block() {
                 }
             ));
         }
-        host::deliver();
-        assert!(
-            !heard.borrow().iter().any(|event| matches!(
-                event,
-                InstanceEvent::Action(crate::EditorAction::Command { .. })
-            )),
-            "a preview's acts never reach the host"
-        );
         instances.take_answers();
         instances.serve(crate::wire::Service {
             instance: INSTANCE,

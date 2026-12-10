@@ -162,15 +162,25 @@ pub struct Created {
     pub block_type: Uuid,
     pub parent: BlockLocation,
     pub defined: MetadataEntries,
-    pub content: Option<Vec<u8>>,
+    pub content: Option<be_sdk_api::WrittenContent>,
     pub owner_only: bool,
+}
+
+/// A block an editor makes of a file the host stored for it (`blocks.create-block-of-file`),
+/// whose type the host's types decide.
+pub struct CreatedOfFile {
+    pub block: Uuid,
+    pub parent: BlockLocation,
+    pub name: String,
+    /// The file's part, as be-sdk-api's `StoredFile.stored` names it.
+    pub stored: Vec<u8>,
 }
 
 /// Content an editor writes to a block (`blocks.write-content`).
 pub struct Written {
     pub block: Uuid,
     pub content_type: Uuid,
-    pub bytes: Vec<u8>,
+    pub content: be_sdk_api::WrittenContent,
     pub replace: bool,
 }
 
@@ -209,6 +219,12 @@ pub trait BlockStore {
         &mut self,
         instance: EditorInstanceId,
         created: Created,
+    ) -> Result<bool, OpError>;
+
+    fn create_block_of_file(
+        &mut self,
+        instance: EditorInstanceId,
+        created: CreatedOfFile,
     ) -> Result<bool, OpError>;
 
     fn write_content(
@@ -319,7 +335,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             reply,
             block,
             content_type,
-            bytes,
+            content,
             replace,
         } => done(
             reply,
@@ -328,7 +344,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                 Written {
                     block: Uuid::from_bytes(block),
                     content_type: Uuid::from_bytes(content_type),
-                    bytes,
+                    content,
                     replace,
                 },
             ),
@@ -352,6 +368,24 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                     defined,
                     content,
                     owner_only,
+                },
+            ),
+        ),
+        Call::CreateBlockOfFile {
+            reply,
+            block,
+            parent,
+            name,
+            stored,
+        } => done(
+            reply,
+            store.create_block_of_file(
+                instance,
+                CreatedOfFile {
+                    block: Uuid::from_bytes(block),
+                    parent,
+                    name,
+                    stored,
                 },
             ),
         ),

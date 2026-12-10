@@ -2,7 +2,7 @@
 //! per guest that is granted it, answering its calls from `be_wasm_host::sandbox` natively and
 //! from `web` in the browser, where each instance is a web worker of its own
 //! (plans/host_as_platform_adapter.md, The sandbox API). Staged apps come from a loader the host
-//! plugs in (be-host-runtime's `staged_app`), since finding them is the host's and lies above
+//! plugs in (be-host's `staged_app`), since finding them is the host's and lies above
 //! be-wasm. be-host-runtime serves one to every app (`Server::for_app`), which may spawn only its
 //! own app's modules, its workers (guides/adding_an_app.md, Workers), and modules it compiled from
 //! bytes; be-wasm-root-host serves the root guest one (`Server::new`,
@@ -29,7 +29,14 @@ use web as sandbox;
 #[cfg(target_arch = "wasm32")]
 use web::{Compiling, Instance, Module, ModuleId, Source};
 #[cfg(target_arch = "wasm32")]
-pub use web::{NO_GRANTS_YET, Staged};
+pub use web::{Staged, SurfaceBitmap, granted_sandbox};
+
+/// The host's frame clock, which the sleeps of the instances granted timers fire on and their
+/// monotonic clock reads (`Server::hold_clock`).
+#[cfg(not(target_arch = "wasm32"))]
+use be_wasm_host::Clock;
+#[cfg(target_arch = "wasm32")]
+use web::Clock;
 
 /// Answers a value once it is known: a reply held until then.
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
@@ -69,8 +76,8 @@ pub struct Capabilities {
     /// Where the directories granted as files are kept, one per name: under the host's data
     /// directory, or on the web a directory of the origin private file system.
     pub files: Option<std::path::PathBuf>,
-    /// Finds a staged app's type module by the app's id, which the root guest may spawn, and
-    /// grant an instance the sandbox to spawn (the block stack, `grant.sandbox`).
+    /// The staged apps' type modules by the app's id, which the root guest may spawn, and grant
+    /// an instance the sandbox to spawn (the block stack, `grant.sandbox`).
     pub type_modules: Option<TypeModules>,
     /// Makes the interface of the platform's extension an app is granted
     /// (`grant.extension`), checking its manifest names it and the host offers something of it.
@@ -80,16 +87,18 @@ pub struct Capabilities {
 
 /// Makes the interface of the extension `extension` for the instance `instance` (its handle, as
 /// the root names it) of the staged app `app`, or says why it may not have it: its manifest does
-/// not name it, or the host offers nothing of it.
+/// not name it. None where the host offers nothing of it, which the instance is then granted
+/// nothing of.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Platform = Arc<
-    dyn Fn(&str, &str, u64) -> Result<be_wasm_host::capabilities::MakeInterface, String>
+    dyn Fn(&str, &str, u64) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String>
         + Send
         + Sync,
 >;
 
-/// Finds a staged app's type module by the app's id, or says why there is none.
-pub type TypeModules = Arc<dyn Fn(&str) -> Result<Staged, String> + Send + Sync>;
+/// The staged apps' type modules, by the app's id: on the web also handed to the worker of an
+/// instance granted the sandbox, which serves it there (`web::Grants::type_modules`).
+pub type TypeModules = Arc<BTreeMap<String, Staged>>;
 
 /// Why an instance granted the sandbox spawns anything but type modules and compiles nothing:
 /// the block stack starts its types and no more, until a plan gives it a reason.
@@ -107,18 +116,27 @@ pub struct Server {
     modules: HashMap<ModuleId, Module>,
     compiling: Vec<(Compiling, Answer<Result<ModuleId, String>>)>,
     instances: BTreeMap<OpId, Served>,
-    /// The device the staged apps it spawns draw on: the host's, given only to the root guest.
+    /// The device the staged apps it spawns draw on: the host's, given only to the root guest,
+    /// which may spawn them before the host's window has it (`Display::pending`).
     #[cfg(not(target_arch = "wasm32"))]
-    display: Option<(wgpu::Device, wgpu::Queue)>,
+    display: Option<be_wasm_host::Display>,
     /// Whether the staged apps it spawns draw, each on a device of its worker's own into the
     /// canvases the page hands it (`show`): the root guest's alone.
     #[cfg(target_arch = "wasm32")]
     display: bool,
     /// What the guest may grant the instances it spawns: nothing unless the host says.
     capabilities: Capabilities,
+    /// The clock the instances it grants timers sleep on (`hold_clock`).
+    clock: Clock,
     /// Whether it serves an instance the root granted the sandbox, which spawns only type
     /// modules (`for_type_modules`).
     type_modules_only: bool,
+    /// The staged apps whose instances serve the guest rather than draw for it, whose frames
+    /// it hands the guest only as a pass of the guest's starts while `holding`
+    /// (`serve_between_passes`).
+    between_passes: Vec<String>,
+    /// Whether what those instances send waits for the guest's next pass (`pass_starts`).
+    holding: bool,
 }
 
 struct Served {
@@ -171,8 +189,39 @@ impl Server {
             #[cfg(target_arch = "wasm32")]
             display: false,
             capabilities: Capabilities::default(),
+            clock: Clock::default(),
             type_modules_only: false,
+            between_passes: Vec::new(),
+            holding: false,
         }
+    }
+
+    /// Has the instances it grants timers sleep on and read `clock`, which its spawner shares
+    /// (the root guest's own, `be_wasm_root_host::Root::start`), rather than one of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// Hands the guest what the staged app `app`'s instances send only as a pass of the guest's
+    /// starts, while the host asks it to hold them (`pass_starts`): for an instance that serves
+    /// the guest as its host would (the block stack's), whose answers its host would serve
+    /// between the guest's passes, rather than one that draws for it, whose frames the guest
+    /// waits for within a pass.
+    pub fn serve_between_passes(&mut self, app: &str) {
+        self.between_passes.push(app.to_owned());
+    }
+
+    /// A pass of the guest's starts: what the instances `serve_between_passes` names sent before
+    /// it is answered now, and, while `hold`, what they send from now on waits for the next
+    /// pass, so which pass takes it in does not depend on how fast their threads ran. Whether it
+    /// answered anything, which the guest takes in only once stepped.
+    pub fn pass_starts(&mut self, hold: bool, connection: &mut Connection) -> bool {
+        self.holding = false;
+        let answered = self.poll(connection);
+        self.holding = hold;
+        answered
     }
 
     /// Serves an instance the root granted the sandbox: it spawns only the type modules
@@ -194,12 +243,50 @@ impl Server {
         self.capabilities = capabilities;
     }
 
+    /// Holds the clock the instances it grants timers sleep on and read as their monotonic one at
+    /// `at`, the host's frame clock while it is stopped (drive's `clock stop`), so their sleeps
+    /// fire only as the host moves it; `None`, while the host's clock runs, lets it follow the
+    /// monotonic clock. On the web each instance's worker follows it as it hears of it.
+    pub fn hold_clock(&mut self, at: Option<std::time::Instant>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.clock.hold(at);
+        #[cfg(target_arch = "wasm32")]
+        if self.clock.hold(at) {
+            for served in self.instances.values() {
+                if let Ok(instance) = &served.instance {
+                    instance.hold_clock(&self.clock);
+                }
+            }
+        }
+    }
+
+    /// Has the wall clock of the instances it grants timers follow `wall`, the host's wall
+    /// clock while a test pins it, else the system's (`be_wasm_host::Clock::pin_wall`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pin_wall_clock(&mut self, wall: Option<std::time::Duration>) {
+        self.clock.pin_wall(wall);
+    }
+
+    /// When each sleep of the instances it granted timers falls due on its clock, soonest first:
+    /// while the host holds it, those only the host moving it fires.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pending_sleeps(&self) -> Vec<std::time::Instant> {
+        self.clock.pending()
+    }
+
+    /// When each sleep of the instances of the staged app `app` falls due, soonest first, as
+    /// `pending_sleeps`: what that app has next to do on the clock.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn pending_sleeps_of(&self, app: &str) -> Vec<std::time::Instant> {
+        self.clock.pending_of(app)
+    }
+
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
     /// children: what they present stays on it, and the guest names it only by the instance and
     /// the surface (`surface`). Workers an app spawns never get one.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn with_display(mut self, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        self.display = Some((device, queue));
+    pub fn with_display(mut self, display: be_wasm_host::Display) -> Self {
+        self.display = Some(display);
         self
     }
 
@@ -213,23 +300,36 @@ impl Server {
         self
     }
 
-    /// Shows on `canvas` what the instance the guest spawned with the op `instance` presents to
-    /// its surface `surface`, under the canvas's `id` in its worker, as it draws: the canvas
-    /// moves to the worker; with no canvas, on the one it handed under `id` before. An instance
-    /// that is not a staged app with a display shows nothing.
+    /// Shows on the page's canvas `id` what the instance the guest spawned with the op
+    /// `instance` presents to its surface `surface`: its worker sends a picture of each present
+    /// with the frames that carry it (`take_pictures`). An instance that is not a staged app
+    /// with a display shows nothing.
     #[cfg(target_arch = "wasm32")]
-    pub fn show(
-        &self,
-        instance: OpId,
-        id: u32,
-        canvas: Option<&web_sys::OffscreenCanvas>,
-        surface: u32,
-    ) -> Result<(), String> {
+    pub fn show(&self, instance: OpId, id: u32, surface: u32) -> Result<(), String> {
         match self.instances.get(&instance).map(|served| &served.instance) {
-            Some(Ok(instance)) => instance.show(id, canvas, surface),
+            Some(Ok(instance)) => instance.show(id, surface),
             Some(Err(failure)) => Err(failure.clone()),
             None => Err("no instance has that op".to_owned()),
         }
+    }
+
+    /// The pictures of what the instances presented to the surfaces the page shows (`show`),
+    /// with the op of the instance of each, that came with the frames taken since the last
+    /// call: what the guest has been sent of their presents.
+    #[cfg(target_arch = "wasm32")]
+    pub fn take_pictures(&mut self) -> Vec<(OpId, SurfaceBitmap)> {
+        let mut pictures = Vec::new();
+        for (op, served) in &mut self.instances {
+            if let Ok(instance) = &mut served.instance {
+                pictures.extend(
+                    instance
+                        .take_pictures()
+                        .into_iter()
+                        .map(|picture| (*op, picture)),
+                );
+            }
+        }
+        pictures
     }
 
     /// Stops showing anything on the canvas `id` of the instance with the op `instance`.
@@ -275,7 +375,7 @@ impl Server {
         to: OpId,
         image: u64,
     ) -> Option<[u32; 2]> {
-        let (device, queue) = self.display.as_ref()?;
+        let (device, queue) = &self.display.as_ref()?.device()?;
         let shown = self.surface(from, surface)?;
         let target = self.instances.get(&to)?.instance.as_ref().ok()?;
         // What the surface painted, at its texture's top left: the texture may be larger.
@@ -291,7 +391,11 @@ impl Server {
     /// `MAX_PICTURE_SIDE` pixels along a side.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
-        let Some((device, queue)) = self.display.as_ref() else {
+        let Some((device, queue)) = self
+            .display
+            .as_ref()
+            .and_then(be_wasm_host::Display::device)
+        else {
             return false;
         };
         let Some(Ok(target)) = self.instances.get(&to).map(|served| &served.instance) else {
@@ -349,7 +453,7 @@ impl Server {
         width: u32,
         height: u32,
     ) -> Option<(Vec<u8>, u32, u32)> {
-        let (device, queue) = self.display.as_ref()?;
+        let (device, queue) = &self.display.as_ref()?.device()?;
         let shown = &self.surface(from, surface)?.texture;
         let swapped = match shown.format() {
             wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => false,
@@ -527,7 +631,6 @@ impl Server {
 
     /// A staged app's type module, if this guest may spawn one: the root and an instance it
     /// granted the sandbox, never an app.
-    #[cfg(not(target_arch = "wasm32"))]
     fn type_module(&self, app: &str, seed: [u8; 32]) -> Result<Source, String> {
         if self.app.is_some() {
             return Err(format!(
@@ -539,12 +642,11 @@ impl Server {
             .type_modules
             .as_ref()
             .ok_or_else(|| "this host lets its guest spawn no type module".to_owned())?;
-        type_modules(app).map(|staged| Source::Pure { staged, seed })
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    fn type_module(&self, _: &str, _: [u8; 32]) -> Result<Source, String> {
-        Err(web::NO_GRANTS_YET.to_owned())
+        let staged = type_modules
+            .get(app)
+            .cloned()
+            .ok_or_else(|| format!("{app} stages no type module"))?;
+        Ok(Source::Pure { staged, seed })
     }
 
     /// What `asked` grants an instance, if this guest may grant it: an app and an instance granted
@@ -570,34 +672,58 @@ impl Server {
         for grant in asked {
             match grant {
                 api::Grant::Net => grants.net = Some(self.net()?),
-                api::Grant::Timers => grants.timers = true,
+                // Natively a staged app's sleeps are counted as its own (`pending_sleeps_of`).
+                #[cfg(not(target_arch = "wasm32"))]
+                api::Grant::Timers => {
+                    grants.timers = Some(match app {
+                        Some(app) => self.clock.owned_by(app),
+                        None => self.clock.clone(),
+                    });
+                }
+                #[cfg(target_arch = "wasm32")]
+                api::Grant::Timers => grants.timers = Some(self.clock.clone()),
+                #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Sandbox => grants.interfaces.push(self.sandbox_grant()?),
+                // Served in the instance's worker, which is handed the type modules
+                // (decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
+                #[cfg(target_arch = "wasm32")]
+                api::Grant::Sandbox => grants.type_modules = Some(self.sandbox_grant()?),
                 api::Grant::Files(name) => grants.files = Some(self.files(&name)?),
                 api::Grant::Extension(extension) => {
                     let app = app.ok_or("only a staged app's module is granted an extension")?;
-                    grants
-                        .interfaces
-                        .push(self.extension(app, &extension.name, instance)?);
+                    // One its host offers nothing of is granted as nothing: the app runs without
+                    // it, its calls of it refused as not offered.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(interface) = self.extension(app, &extension.name, instance)? {
+                        grants.interfaces.push(interface);
+                    }
+                    // The web host offers no platform extension yet.
+                    #[cfg(target_arch = "wasm32")]
+                    let _ = (app, extension, instance);
                 }
             }
         }
         Ok(grants)
     }
 
-    /// The sandbox, spawning type modules only, as an interface granted an instance.
+    /// The sandbox, spawning type modules only, as an interface granted an instance: natively
+    /// served at its own end on its thread, on the web in its worker, which is handed the type
+    /// modules it may spawn.
     #[cfg(not(target_arch = "wasm32"))]
-    fn sandbox_grant(&self) -> Result<be_wasm_host::capabilities::MakeInterface, String> {
-        let type_modules = self
-            .capabilities
-            .type_modules
-            .clone()
-            .ok_or_else(|| "this host lets its guest grant no sandbox".to_owned())?;
-        Ok(type_module_sandbox(type_modules))
+    fn sandbox_grant(&self) -> Result<be_wasm_capabilities_host::MakeInterface, String> {
+        self.type_modules().map(type_module_sandbox)
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn sandbox_grant(&self) -> Result<(), String> {
-        Err(web::NO_GRANTS_YET.to_owned())
+    fn sandbox_grant(&self) -> Result<TypeModules, String> {
+        self.type_modules()
+    }
+
+    fn type_modules(&self) -> Result<TypeModules, String> {
+        self.capabilities
+            .type_modules
+            .clone()
+            .ok_or_else(|| "this host lets its guest grant no sandbox".to_owned())
     }
 
     /// The interface of the platform's extension `name` for an instance of `app`, as the host
@@ -608,18 +734,13 @@ impl Server {
         app: &str,
         name: &str,
         instance: OpId,
-    ) -> Result<be_wasm_host::capabilities::MakeInterface, String> {
+    ) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String> {
         let platform = self
             .capabilities
             .platform
             .as_ref()
             .ok_or_else(|| "this host lets its guest grant no extension".to_owned())?;
         platform(app, name, instance)
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    fn extension(&self, _: &str, _: &str, _: OpId) -> Result<(), String> {
-        Err(web::NO_GRANTS_YET.to_owned())
     }
 
     /// Whether `op` is one of its: an instance it made, or a call it holds to answer.
@@ -823,16 +944,6 @@ impl Server {
         }
     }
 
-    /// Stops the instance the guest spawned with the op `instance` for `why`, as one that broke
-    /// what its host asks of it: what it sent and had not been taken is dropped, and the guest
-    /// hears it stopped from its `next` (`poll`).
-    pub fn fail(&mut self, instance: OpId, why: &str) {
-        if let Some(served) = self.instances.get_mut(&instance) {
-            served.instance = Err(why.to_owned());
-            served.received.clear();
-        }
-    }
-
     /// An op the guest canceled: an instance it dropped stops, and a `next` it no longer waits for
     /// is answered as canceled. Answers whether the op was the sandbox's.
     pub fn canceled(&mut self, op: OpId, connection: &mut Connection) -> bool {
@@ -889,6 +1000,16 @@ impl Server {
         self.unsettled().is_none()
     }
 
+    /// Waits up to `timeout` for every compile under way to finish, which it answers once
+    /// polled: a compile runs on a thread of its own, outside a test's rounds, so a host that
+    /// steps its guests in rounds waits for it rather than racing it. False if one did not.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn finish_compiles(&self, timeout: std::time::Duration) -> bool {
+        self.compiling
+            .iter()
+            .all(|(compile, _)| compile.wait(timeout).is_some())
+    }
+
     /// Why it is not settled (`settled`), if it is not.
     pub fn unsettled(&self) -> Option<&'static str> {
         if !self.compiling.is_empty() {
@@ -900,6 +1021,34 @@ impl Server {
             }
             served.instance.as_ref().ok().and_then(Instance::unsettled)
         })
+    }
+
+    /// The awaited ops open between the guest and the instances it serves (`Instance::awaited`),
+    /// each saying who waits on whom, by its instance's staged app's id, and its method: work one
+    /// owes the other. The instances of `held`, a staged app a driver holds back, count as
+    /// settled (`drive hold`), so theirs are left out.
+    pub fn awaited(&self, held: Option<&str>) -> Vec<String> {
+        self.instances
+            .values()
+            .filter(|served| held.is_none() || served.app.as_deref() != held)
+            .flat_map(|served| {
+                let name = served.app.as_deref().unwrap_or("a module from bytes");
+                served
+                    .instance
+                    .as_ref()
+                    .map(Instance::awaited)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(move |(by, method)| match by {
+                        be_wasm_ops::Side::Guest => {
+                            format!("{name} awaits its spawner's answer to {method}")
+                        }
+                        be_wasm_ops::Side::Host => {
+                            format!("the spawner awaits {name}'s answer to {method}")
+                        }
+                    })
+            })
+            .collect()
     }
 
     /// The instances it serves whose steps have not finished (`Instance::steps_finished`), named
@@ -921,6 +1070,26 @@ impl Server {
                 })
             })
             .collect()
+    }
+
+    /// Whether an instance it serves is still stepping or sent the guest frames it has yet to
+    /// take in: what a host that steps the guest again in the same frame waits for, so an
+    /// instance's answer to what the guest sent it reaches the guest in that frame. Natively
+    /// only, as `unfinished_steps`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn owes_guest(&mut self) -> bool {
+        for served in self.instances.values_mut() {
+            if let Ok(instance) = &mut served.instance {
+                match instance.receive() {
+                    Ok(frames) => served.received.extend(frames),
+                    Err(failure) => served.instance = Err(failure),
+                }
+            }
+        }
+        self.instances
+            .values()
+            .any(|served| !served.received.is_empty())
+            || !self.unfinished_steps().is_empty()
     }
 
     /// Answers whatever finished since: compiles, and the frames instances sent or why they
@@ -958,8 +1127,13 @@ impl Server {
                 connection.complete(op, outcome);
                 answered = true;
             }
+            let held = self.holding
+                && served
+                    .app
+                    .as_ref()
+                    .is_some_and(|app| self.between_passes.contains(app));
             let answer = match &served.instance {
-                _ if served.next.is_none() => continue,
+                _ if served.next.is_none() || held => continue,
                 _ if !served.received.is_empty() => Ok(std::mem::take(&mut served.received)),
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
@@ -985,26 +1159,22 @@ impl Server {
 }
 
 /// The sandbox an instance is granted (`grant.sandbox`), spawning the type modules
-/// `type_modules` finds and nothing else, answered at the instance's own end as be-wasm-host's
-/// capabilities are.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn type_module_sandbox(type_modules: TypeModules) -> be_wasm_host::capabilities::MakeInterface {
+/// `type_modules` holds and nothing else, answered at the instance's own end as its capabilities
+/// are: on its thread natively, in its worker on the web (be-wasm-capabilities-shim).
+pub fn type_module_sandbox(type_modules: TypeModules) -> be_wasm_capabilities_host::MakeInterface {
     Arc::new(move |wake| {
         Box::new(Granted {
             server: Server::for_type_modules(wake, Arc::clone(&type_modules)),
-        }) as Box<dyn be_wasm_host::capabilities::Interface>
+        }) as Box<dyn be_wasm_capabilities_host::Interface>
     })
 }
 
-/// The sandbox served an instance at its own end (`grant.sandbox`), as be-wasm-host's
-/// capabilities are.
-#[cfg(not(target_arch = "wasm32"))]
+/// The sandbox served an instance at its own end (`grant.sandbox`), as its capabilities are.
 struct Granted {
     server: Server,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-impl be_wasm_host::capabilities::Interface for Granted {
+impl be_wasm_capabilities_host::Interface for Granted {
     fn accepts(&self, started: &be_wasm_ops::Started) -> bool {
         Call::accepts(started)
     }

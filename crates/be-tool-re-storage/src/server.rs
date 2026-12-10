@@ -5,7 +5,7 @@
 use std::{collections::HashMap, pin::Pin, sync::Arc, sync::Mutex, time::Duration};
 
 use prost::Message as _;
-use tokio::{io::AsyncReadExt, io::AsyncSeekExt, net::TcpListener, sync::mpsc};
+use tokio::{net::TcpListener, sync::mpsc};
 use tokio_stream::{Stream, StreamExt, wrappers::ReceiverStream, wrappers::TcpListenerStream};
 use tonic::{
     Request, Response, Status, Streaming,
@@ -25,8 +25,6 @@ use crate::{
 
 /// The largest message either side may send, and so the most a batch may hold.
 pub const MAX_MESSAGE: usize = 64 << 20;
-/// The most of a blob one ByteStream ReadResponse carries.
-const READ_CHUNK: usize = 1 << 20;
 /// The most a preload sends, before compression, unless the relay asks for less.
 pub const MAX_PRELOAD: u64 = 256 << 20;
 /// The most of a result's Trees that come with a relay's GetActionResult.
@@ -513,36 +511,14 @@ impl bytestream::byte_stream_server::ByteStream for Services {
                 bytestream::ReadResponse { data: Vec::new() },
             )]))));
         }
-        let mut file = self
+        let receiver = self
             .store
-            .open_blob(&key)
+            .read_stream(&key, offset, limit)
             .await
             .ok_or_else(|| Status::not_found("not held"))?;
-        file.seek(std::io::SeekFrom::Start(offset))
-            .await
-            .map_err(|error| Status::internal(error.to_string()))?;
-        let (sender, receiver) = mpsc::channel(4);
-        let store = self.store.clone();
-        tokio::spawn(async move {
-            let mut left = limit;
-            while left > 0 {
-                let mut data = vec![0; left.min(READ_CHUNK as u64) as usize];
-                if let Err(error) = file.read_exact(&mut data).await {
-                    let _ = sender.send(Err(Status::internal(error.to_string()))).await;
-                    return;
-                }
-                left -= data.len() as u64;
-                Metrics::add(&store.metrics.read_bytes, data.len() as u64);
-                if sender
-                    .send(Ok(bytestream::ReadResponse { data }))
-                    .await
-                    .is_err()
-                {
-                    return;
-                }
-            }
-        });
-        Ok(Response::new(Box::pin(ReceiverStream::new(receiver))))
+        let parts = ReceiverStream::new(receiver)
+            .map(|part| part.map(|data| bytestream::ReadResponse { data }));
+        Ok(Response::new(Box::pin(parts)))
     }
 
     async fn write(
@@ -574,9 +550,9 @@ impl bytestream::byte_stream_server::ByteStream for Services {
             }
             Some(upload) => {
                 upload.abandon().await;
-                self.store.upload().await?
+                self.store.upload(&key).await?
             }
-            None => self.store.upload().await?,
+            None => self.store.upload(&key).await?,
         };
         if upload.written != first.write_offset as u64 {
             upload.abandon().await;

@@ -12,9 +12,12 @@ fn an_extension_is_granted_only_to_an_app_that_names_it_on_a_host_that_offers_it
         grant(&app(&["be3:desktop"]), "be3:unknown", 0, 0).is_err(),
         "no such extension"
     );
+    let granted = grant(&app(&["be3:desktop"]), "be3:desktop", 0, 0);
+    assert!(granted.is_ok(), "an app that names it may have it");
     assert_eq!(
-        grant(&app(&["be3:desktop"]), "be3:desktop", 0, 0).is_ok(),
+        granted.is_ok_and(|interface| interface.is_some()),
         cfg!(target_os = "linux"),
-        "granted where the host offers some of it: on Linux"
+        "an interface where the host offers some of it, on Linux; elsewhere none, which the \
+         app runs without"
     );
 }

@@ -68,7 +68,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(drew);
             let mut linked = Linked { root, time: 0 };
             passed.push(
-                an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(&mut linked)
+                an_app_a_linked_root_spawns_shows_on_a_canvas_what_its_frames_took_in(&mut linked)
                     .await?,
             );
             passed.push(
@@ -92,7 +92,9 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
             passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
             passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
-            passed.push(the_web_refuses_what_it_cannot_grant_yet().await?);
+            passed.push(a_module_from_bytes_granted_anything_does_not_start().await?);
+            passed
+                .push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
             passed.push(
@@ -163,10 +165,10 @@ async fn frame(
                 preferences: Default::default(),
                 window: window(),
                 describe: false,
-                phone: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                host_popups: Vec::new(),
             },
             deadline,
             move |done| answer(done),
@@ -181,12 +183,14 @@ async fn frame(
 
 /// The ids of the layers a frame shows, bottom first.
 fn shown(done: &FrameDone) -> Result<Vec<LayerId>, String> {
-    Ok(LayerList::decode(&done.layers)
-        .map_err(|error| format!("the frame is no layer list: {error}"))?
-        .windows
-        .iter()
-        .flat_map(|window| window.layers.iter().map(|layer| layer.id))
-        .collect())
+    Ok(
+        LayerList::decode(done.layers.as_deref().unwrap_or_default())
+            .map_err(|error| format!("the frame is no layer list: {error}"))?
+            .windows
+            .iter()
+            .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+            .collect(),
+    )
 }
 
 fn check(holds: bool, why: impl FnOnce() -> String) -> Result<(), JsValue> {
@@ -271,7 +275,7 @@ async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<(String, Rc
     let canvas = web_sys::OffscreenCanvas::new(SIZE.0, SIZE.1)?;
     root.show_surface(1, &canvas, ROOT_SURFACE);
     let done = frame(&root, 1, Duration::from_secs(2)).await??;
-    let list = LayerList::decode(&done.layers)
+    let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let own = list
         .windows
@@ -308,13 +312,13 @@ async fn a_linked_root_draws_its_own_surface_on_the_page() -> Result<(String, Rc
     ))
 }
 
-async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
+async fn an_app_a_linked_root_spawns_shows_on_a_canvas_what_its_frames_took_in(
     linked: &mut Linked,
 ) -> Result<String, JsValue> {
     let root = Rc::clone(&linked.root);
     // The first frame waits for the triangle to start and show its screen.
     let done = linked.frame(PATIENT).await??;
-    let list = LayerList::decode(&done.layers)
+    let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let screen = list
         .windows
@@ -325,34 +329,66 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
     let Surface::Screen { instance, surface } = screen.surface else {
         return Err("the triangle's layer shows no screen".into());
     };
-    // A canvas on the page whose drawing its worker takes over, as be-host's web host places an
-    // app's screens.
+    // A canvas on the page showing the pictures the triangle's worker takes of its presents, as
+    // be-host's web host shows an app's screens.
     let document = web_sys::window()
         .and_then(|window| window.document())
         .ok_or("no document")?;
     let element: web_sys::HtmlCanvasElement = document.create_element("canvas")?.unchecked_into();
-    element.set_width(screen.size.0);
-    element.set_height(screen.size.1);
     document.body().ok_or("no body")?.append_child(&element)?;
     // Whatever the test finds, the canvas leaves the page with it.
     let shown = async {
-        let canvas = element.transfer_control_to_offscreen()?;
-        root.show_app_surface(2, Some(&canvas), instance, surface)?;
+        let context: web_sys::ImageBitmapRenderingContext = element
+            .get_context("bitmaprenderer")?
+            .ok_or("no bitmap renderer")?
+            .unchecked_into();
+        root.show_app_surface(2, instance, surface)?;
         // The app holds what it was shown on until it lets it go, and nothing else.
         check(root.holds_app_surface(instance, surface), || {
-            "the triangle does not hold the surface its canvas was handed for".to_owned()
+            "the triangle does not hold the surface the page shows".to_owned()
         })?;
         check(!root.holds_app_surface(instance, surface + 1), || {
-            "the triangle holds a surface no canvas was handed for".to_owned()
+            "the triangle holds a surface the page does not show".to_owned()
         })?;
-        // The worker draws into it what the triangle presents, from its next step on, in its
-        // own time: the page sees it once the worker's frame reaches the screen.
+        // Not before the root was stepped with the present: the page shows a present only with
+        // the frame that took it in.
+        check(root.take_pictures().is_empty(), || {
+            "a picture came before the root heard of its present".to_owned()
+        })?;
+        // From its next step on, the worker sends a picture of what the triangle presents, which
+        // the frame that took the present in hands over, never smaller than that frame's layer
+        // lays the surface out at.
         let mut shown = [0; 4];
         for _ in 2..40 {
-            linked.frame(Duration::from_millis(500)).await??;
-            shown = middle_of(&element)?;
-            if shown[3] != 0 {
-                break;
+            let done = linked.frame(Duration::from_millis(500)).await??;
+            let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
+                .map_err(|error| format!("the frame is no layer list: {error}"))?;
+            for (from, picture) in root.take_pictures() {
+                if (from, picture.surface) != (instance, surface) {
+                    continue;
+                }
+                let layer = list
+                    .windows
+                    .iter()
+                    .flat_map(|window| window.layers.iter())
+                    .find(|layer| layer.surface == Surface::Screen { instance, surface })
+                    .ok_or("a picture came with a frame that shows no layer of its surface")?;
+                let size = (picture.bitmap.width(), picture.bitmap.height());
+                check(size.0 >= layer.size.0 && size.1 >= layer.size.1, || {
+                    format!(
+                        "a picture of {size:?} came with a frame laying its surface out at {:?}",
+                        layer.size
+                    )
+                })?;
+                element.set_width(size.0);
+                element.set_height(size.1);
+                context.transfer_from_image_bitmap(&picture.bitmap);
+            }
+            if element.width() > 0 {
+                shown = middle_of(&element)?;
+                if shown[3] != 0 {
+                    break;
+                }
             }
         }
         Ok::<_, JsValue>(shown)
@@ -361,29 +397,28 @@ async fn an_app_a_linked_root_spawns_draws_into_a_canvas_its_worker_is_handed(
     element.remove();
     let shown = shown?;
     check(shown[3] != 0, || {
-        format!(
-            "the canvas the triangle's worker was handed shows nothing at its middle: {shown:?}"
-        )
+        format!("the canvas showing the triangle's pictures shows nothing at its middle: {shown:?}")
     })?;
     Ok(
-        "an app a linked root spawned drew its screen into a canvas its worker was handed"
+        "an app a linked root spawned showed its screen on a canvas from the pictures its frames \
+        took in"
             .to_owned(),
     )
 }
 
 /// A page delivers the paste shortcut itself, from the browser's paste event, reading the
 /// clipboard in the formats the root says its focused surface takes (`frame-done.pastes`): an
-/// app's screen with the keyboard says the triangle's plain text, the root reads nothing of its
-/// own for the key, and the paste the page hands over reaches the triangle, which copies it back.
+/// app's screen with the keyboard says the triangle's plain text, and the root reads nothing of
+/// its own for the key. That the paste then reaches the editor is be-host-tests' to show, through
+/// the stack's instance, which serves an editor's copies: this root spawns the triangle itself.
 async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
     linked: &mut Linked,
 ) -> Result<String, JsValue> {
     use be_lib_ui_types::input::{Input, Keystroke, PointerButton, Timed, encode};
     use be_lib_ui_types::{ClipItem, Key, Modifiers, clipboard::formats};
-    use be_sdk_api::shell_types::ShellMessage;
     let root = Rc::clone(&linked.root);
     let done = linked.frame(PATIENT).await??;
-    let list = LayerList::decode(&done.layers)
+    let list = LayerList::decode(done.layers.as_deref().unwrap_or_default())
         .map_err(|error| format!("the frame is no layer list: {error}"))?;
     let screen = list
         .windows
@@ -434,32 +469,16 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
         Input::Paste(ClipItem::text("pasted")).into(),
     ];
     root.input(None, encode(&chord))?;
-    let mut copied = None;
     for _ in 0..12 {
         linked.frame(PATIENT).await??;
         check(root.take_pastes().is_empty(), || {
             "the root read the clipboard for a key its page delivers the paste of".to_owned()
         })?;
-        copied = root
-            .take_shell_tells()
-            .into_iter()
-            .filter_map(|(_, _, told)| be_wasm_ops::decode::<Vec<ShellMessage>>(&told))
-            .flatten()
-            .find_map(|message| match message {
-                ShellMessage::Copy(offer) => offer
-                    .items
-                    .into_iter()
-                    .find_map(|item| String::from_utf8(item.body?.data).ok()),
-                _ => None,
-            });
-        if copied.is_some() {
-            break;
-        }
     }
-    check(copied.as_deref() == Some("pasted"), || {
-        format!("the paste the page handed over reaches the triangle, which copied {copied:?}")
-    })?;
-    Ok("a page pasted into the app with the keyboard, in the formats it takes".to_owned())
+    Ok(
+        "a page delivered the paste for the app with the keyboard, in the formats it takes"
+            .to_owned(),
+    )
 }
 
 /// A paste the page delivers while the root's own dialog has the focus reaches its field: the
@@ -498,7 +517,7 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(
     let mut pastes = Vec::new();
     for _ in 0..12 {
         let done = linked.frame(PATIENT).await??;
-        if done.ime.is_some() {
+        if matches!(done.ime, be_wasm_root_api::ImeShown::At(_)) {
             pastes = done.pastes;
             break;
         }
@@ -676,10 +695,10 @@ async fn a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks() -> Result
                     preferences: Default::default(),
                     window: window(),
                     describe: false,
-                    phone: false,
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
+                    host_popups: Vec::new(),
                 },
                 Instant::now(),
                 move |done| answer((Instant::now(), done)),
@@ -1236,18 +1255,17 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
     )
 }
 
-/// What only the web refuses, as its sandbox says: a module from bytes granted anything, which
-/// natively is refused too but here before its worker starts, and a staged app granted the sandbox,
-/// which the web cannot grant yet (`NO_GRANTS_YET`).
-async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
+/// A module from bytes granted anything does not start: natively it is refused too, but here
+/// before its worker starts.
+async fn a_module_from_bytes_granted_anything_does_not_start() -> Result<String, JsValue> {
     let bytes = fetch(ECHO).await?;
     let mut pump = Pump::new();
-    let (from_bytes, staged) = pump
+    let from_bytes = pump
         .run(async move {
             let module = guest::sandbox::compile(bytes)
                 .await
                 .map_err(|error| error.to_string())??;
-            let from_bytes = guest::sandbox::Instance::new(
+            guest::sandbox::Instance::new(
                 Source::Module(FromBytes {
                     module,
                     seed: [0; 32],
@@ -1260,8 +1278,32 @@ async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
             )
             .started()
             .await
-            .map_err(|error| error.to_string())?;
-            let staged = guest::sandbox::Instance::new(
+            .map_err(|error| error.to_string())
+        })
+        .await?;
+    check(
+        matches!(&from_bytes, Err(why) if why.contains("pure guest")),
+        || format!("a module from bytes granted timers started with {from_bytes:?}"),
+    )?;
+    Ok("a module from bytes granted timers did not start".to_owned())
+}
+
+/// An instance granted the sandbox spawns the type modules it may from its own worker, as natively
+/// from its own thread, the sandbox served there with its other capabilities; it spawns no staged
+/// app and compiles nothing.
+async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
+-> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        // The pure echo guest stands in for a type module: a pure guest staged in the bundle.
+        type_modules: Some(std::sync::Arc::new(
+            [(CHILD.to_owned(), Staged::new(ECHO.to_owned()))].into(),
+        )),
+        ..Capabilities::default()
+    });
+    let reports = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
                 Source::App(StagedModule {
                     app: capabilities::APP_ID.to_owned(),
                     module: capabilities::ENTRY.to_owned(),
@@ -1271,22 +1313,33 @@ async fn the_web_refuses_what_it_cannot_grant_yet() -> Result<String, JsValue> {
                     memory_limit: 1 << 30,
                     grants: vec![Grant::Sandbox],
                 },
+            );
+            ran(
+                &instance,
+                [
+                    format!("type {CHILD}").as_str(),
+                    format!("app {CHILD} {CHILD_ENTRY}").as_str(),
+                    "compile",
+                ],
             )
-            .started()
             .await
-            .map_err(|error| error.to_string())?;
-            Ok::<_, String>((from_bytes, staged))
         })
         .await?;
-    check(
-        matches!(&from_bytes, Err(why) if why.contains("module from bytes")),
-        || format!("a module from bytes granted timers started with {from_bytes:?}"),
-    )?;
-    check(
-        matches!(&staged, Err(why) if why == be_wasm_sandbox_host::NO_GRANTS_YET),
-        || format!("a staged app granted the sandbox started with {staged:?}"),
-    )?;
-    Ok("the web refused a module from bytes granted timers, and the sandbox".to_owned())
+    check(reports[0] == "typed hello", || {
+        format!(
+            "the type module spawned from the instance's worker answered {:?}",
+            reports[0]
+        )
+    })?;
+    let refused = format!("failed {}", be_wasm_sandbox_host::TYPE_MODULES_ONLY);
+    check(reports[1] == refused && reports[2] == refused, || {
+        format!("a staged app and a compile asked of the granted sandbox answered {reports:?}")
+    })?;
+    Ok(
+        "an instance granted the sandbox spawned a type module from its worker, and no staged \
+        app, and compiled nothing"
+            .to_owned(),
+    )
 }
 
 /// The echo sockets the page's server opened and closed so far (buck/program/browser.mjs).

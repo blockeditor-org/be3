@@ -18,7 +18,7 @@ fn a_window_a_host_composites_itself_hears_its_input_and_lets_go_of_the_keyboard
     let _pointer = harness.client.pointer();
     let (_window, id) = harness.open();
     let place = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(300.0, 200.0));
-    windows.place(id, Some(place));
+    windows.place(id, Some(Placed::upright(place)));
     harness.settle();
 
     // A press in it, which gave it the keyboard, then a key.
@@ -50,7 +50,7 @@ fn a_window_a_host_composites_itself_hears_its_input_and_lets_go_of_the_keyboard
         beui::WindowId::MAIN,
         place.size(),
     );
-    windows.deliver(id, pressed);
+    windows.deliver(id, pressed, None);
     harness.settle();
     assert!(
         harness.client.received.keyboard_entered,

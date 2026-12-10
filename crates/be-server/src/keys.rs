@@ -50,14 +50,6 @@ fn refused(message: impl Into<String>) -> ServerError {
     ServerError::Refused(ErrorCode::InvalidRequest, message.into())
 }
 
-fn now_milliseconds() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
-}
-
 pub(crate) fn key_row(
     connection: &Connection,
     organization: Uuid,
@@ -380,7 +372,7 @@ pub(crate) fn store_keys(
         }
     }
     let server = crate::organization::server_account(connection)?;
-    let created = now_milliseconds();
+    let created = crate::outside::current().system_milliseconds();
     let mut stored = Stored {
         any: !fresh.is_empty(),
         opened: fresh.values().map(|row| row.block).collect(),
@@ -1383,7 +1375,7 @@ impl ServerStore {
                     organization.to_string(),
                     escrow.id.to_string(),
                     i64::try_from(escrow.epoch).map_err(|_| refused("that epoch is too large"))?,
-                    now_milliseconds(),
+                    crate::outside::current().system_milliseconds(),
                     escrow.public.to_vec(),
                     escrow.signature,
                     escrow.maker.to_string(),

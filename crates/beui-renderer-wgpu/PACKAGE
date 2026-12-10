@@ -39,6 +39,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -62,6 +63,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",
@@ -91,6 +93,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -114,6 +117,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",
@@ -143,6 +147,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -166,6 +171,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",
@@ -196,6 +202,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -220,6 +227,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",
@@ -250,6 +258,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -274,6 +283,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",
@@ -346,6 +356,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -369,6 +380,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",
@@ -398,6 +410,7 @@ write_package_value("be3.cargo", {
                 "render-bench": {
                     "deps": [
                         "//crates/be-lib-layers:be-lib-layers",
+                        "//crates/be-lib-motion:be-lib-motion",
                         "//crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//crates/be-tool-bench:be-tool-bench",
                         "//crates/beui-components-unstyled:beui-components-unstyled",
@@ -421,6 +434,7 @@ write_package_value("be3.cargo", {
             },
             "features": [],
             "test_deps": [
+                "//crates/be-lib-motion:be-lib-motion",
                 "//crates/be-tool-bench:be-tool-bench",
                 "//crates/beui-components-unstyled:beui-components-unstyled",
                 "//crates/beui-devtools:beui-devtools",

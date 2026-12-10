@@ -13,7 +13,9 @@ fn a_new_view_starts_as_a_spreadsheet() {
         .take_graph_commands()
         .into_iter()
         .filter_map(|command| match command {
-            GraphCommand::Create { id, content, .. } => Some((id, content)),
+            GraphCommand::Create { id, content, .. } => {
+                Some((id, content.map(|content| content.bytes)))
+            }
             _ => None,
         })
         .collect();

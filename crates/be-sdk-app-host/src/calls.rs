@@ -17,8 +17,6 @@ use be_sdk_api::Preferences;
 use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenLayout;
 use be_sdk_api::ScreenRequest;
-use be_sdk_api::WebViewEvent;
-use be_sdk_api::WebViewId;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::clipboard::ClipBody;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
@@ -75,10 +73,6 @@ pub enum EditorCall {
         value: std::sync::Arc<Vec<u8>>,
     },
     AudioStatus(AudioStatus),
-    WebViewEvent {
-        web_view: WebViewId,
-        event: WebViewEvent,
-    },
     CommitCreation,
     RegenerateArtifact(Vec<u8>),
     RenderClip {
@@ -178,16 +172,11 @@ pub fn instance_of(call: &ShellCall) -> Option<EditorInstanceId> {
     match call {
         ShellCall::Tell { instance, .. }
         | ShellCall::ChildStatusesWatchNew { instance, .. }
-        | ShellCall::AudioStatusWatchNew { instance, .. }
-        | ShellCall::WebViewNew { instance, .. } => Some(*instance),
+        | ShellCall::AudioStatusWatchNew { instance, .. } => Some(*instance),
         ShellCall::ChildStatusesWatchNext { .. }
         | ShellCall::BlockTypesWatchNew { .. }
         | ShellCall::BlockTypesWatchNext { .. }
-        | ShellCall::AudioStatusWatchNext { .. }
-        | ShellCall::WebViewLoad { .. }
-        | ShellCall::WebViewReload { .. }
-        | ShellCall::WebViewFocusHost { .. }
-        | ShellCall::WebViewNextEvents { .. } => None,
+        | ShellCall::AudioStatusWatchNext { .. } => None,
     }
 }
 
@@ -273,8 +262,8 @@ impl BlockIds for ShellCall {
     }
 }
 
-/// What the editor `instance` told the shell, as its root relays it (`be3:root`'s
-/// `host.tell-shell`): the block ids it names cross as a `Tell`'s do.
+/// What the editor `instance` told the shell, as its root relays it (`be3:stack`'s
+/// `tell-shell`): the block ids it names cross as a `Tell`'s do.
 impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let (instance, messages) = self;

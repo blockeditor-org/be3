@@ -1,6 +1,5 @@
 //! The chords the session's editor intercepts (`window-requests.intercepted-keys`), which it
-//! takes ahead of the focus while the focus is on one of its children's views, as be-host's own
-//! UI hands them to the session's view (be-host's `compositor::intercept`): the workspace's
+//! takes ahead of the focus while the focus is on one of its children's views: the workspace's
 //! Ctrl+Tab from a text open in one of its tabs. The router hands them to the root's own layer
 //! with the root's own chords (`Windows::intercept`), and the root's layer hands them on: to the
 //! session's screen as intercepted keys (`input.intercepted-key`), with the modifiers held until
@@ -55,8 +54,7 @@ pub(crate) enum Handed {
 
 impl Embedding {
     /// Has `screen` of the app embedded as the handle `.0` (the session's editor's) take the
-    /// chords it intercepts ahead of the focus, as be-host's own UI has the session's view take
-    /// them; none for none.
+    /// chords it intercepts ahead of the focus; none for none.
     pub fn intercept_for(&mut self, screen: Option<(u64, ScreenId)>) {
         if self.intercepting.screen == screen {
             return;
@@ -273,6 +271,7 @@ impl Intercepting {
                     input: Input::Modifiers(still),
                     time,
                     modifiers: now,
+                    over: None,
                 });
             }
         }

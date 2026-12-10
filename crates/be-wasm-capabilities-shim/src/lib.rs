@@ -6,7 +6,8 @@
 //! (`answers`) when it asks (the `step` it was started with), reporting that step as one its own
 //! host ran. The answering is be-wasm-capabilities-host's `Serving`, native `Capable`'s; this
 //! adds only the browser's network (`net`) and its timer, `setTimeout` on the clock WASI reads to
-//! the guest as its monotonic one.
+//! the guest as its monotonic one, which follows the page's frame clock while the page holds it
+//! (`hold_clock`).
 
 mod net;
 
@@ -31,16 +32,24 @@ thread_local! {
     static SLEEPS: RefCell<Sleeps> = RefCell::default();
 }
 
-/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and asks
+/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and the
+/// sandbox if its spawner granted it (`sandbox`, as be-wasm-sandbox-host hands it on, else null),
+/// which runs the instance's children from this worker as natively from its thread; and asks
 /// `step` (called with nothing, later, from the browser's own task) for a step of the guest
 /// whenever answers wait for it.
 #[wasm_bindgen]
-pub fn start(net: bool, timers: bool, step: Function) {
+pub fn start(net: bool, timers: bool, sandbox: JsValue, step: Function) -> Result<(), JsError> {
+    let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
+        true => Vec::new(),
+        false => vec![
+            be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?,
+        ],
+    };
     STEP.set(Some(step));
     let serving = Serving::new(Grants {
         net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
-        interfaces: Vec::new(),
+        interfaces,
     });
     serving.set_step(Arc::new(|| {
         STEP.with_borrow(|step| {
@@ -51,6 +60,7 @@ pub fn start(net: bool, timers: bool, step: Function) {
         });
     }));
     SERVING.set(Some(serving));
+    Ok(())
 }
 
 /// How much of a frame's start `claims` needs.
@@ -139,11 +149,35 @@ pub(crate) fn scope() -> web_sys::WorkerGlobalScope {
     js_sys::global().unchecked_into()
 }
 
-/// The monotonic clock WASI reads to the guest, in milliseconds.
+/// Where the page holds the clock, in milliseconds, while its frame clock is stopped
+/// (`guest.js`'s `holdClock`).
+fn held() -> Option<f64> {
+    js_sys::Reflect::get(&js_sys::global(), &"be3HeldClock".into())
+        .ok()
+        .and_then(|held| held.as_f64())
+}
+
+/// The monotonic clock WASI reads to the guest, in milliseconds: where the page holds it, or
+/// the page's time origin plus `performance.now()`. Best-effort, unlike wasi.js's it may read
+/// behind where it was held once let go.
 fn monotonic() -> f64 {
-    scope().performance().map_or(0.0, |performance| {
-        performance.time_origin() + performance.now()
+    held().unwrap_or_else(|| {
+        scope().performance().map_or(0.0, |performance| {
+            performance.time_origin() + performance.now()
+        })
     })
+}
+
+/// The page held its clock somewhere else, or let it go (`guest.js`'s `holdClock`): each sleep
+/// is timed again, so one it reached fires and the rest wait for it.
+#[wasm_bindgen]
+pub fn hold_clock() {
+    SLEEPS.with_borrow_mut(|sleeps| {
+        for sleep in sleeps.held.values_mut() {
+            scope().clear_timeout_with_handle(sleep.timeout);
+            sleep.timeout = timeout(&sleep.called, sleep.at);
+        }
+    });
 }
 
 impl Timers for Timeouts {
@@ -186,8 +220,12 @@ impl Timers for Timeouts {
 }
 
 /// Has the browser call `called` once `monotonic` reaches `at`, or as near it as one timeout
-/// reaches (`i32::MAX` milliseconds), after which `fired` waits again.
+/// reaches (`i32::MAX` milliseconds), after which `fired` waits again. A clock the page holds
+/// short of `at` arms nothing: `hold_clock` times it again as the page moves it.
 fn timeout(called: &Closure<dyn FnMut()>, at: f64) -> i32 {
+    if held().is_some_and(|held| held < at) {
+        return -1;
+    }
     let delay = (at - monotonic()).max(0.0).ceil();
     scope()
         .set_timeout_with_callback_and_timeout_and_arguments_0(

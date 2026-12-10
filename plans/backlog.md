@@ -122,21 +122,16 @@ Done when: `Graft::update` refuses a child never defined and a node neither in t
 child as it refuses the rest (`InvalidTree`), the repair and its words in editor.md go, and every
 host test passes with the graft that strict.
 
-## 52. Reloading a stopped app under the root
+## 52. Restarting an app in place
 
-An app that stops once it ran ends the root's session, and the root starts it again from the
-session notice's Reload (`session.crashed.reload`, be-root's guest/session.rs), which lets go of
-the instance and spawns the block's editor anew; no test presses it. be-host-runtime's in-place
-restart (`Runtime::restart`, which calls be-sdk-app-host's `Run::restart`) is left with one
-caller, `replace_gpu`. Under be-host's old UI, an in-place restart of the triangle after it
-stopped left its editor marked as waiting ("the app be3.triangle has an editor waiting for a
-block's content") though the triangle reads no content; nothing shows whether `Run::restart`
-still does.
-1. Done when: a host test (crates/be-host-tests) stops the session's app, starts it again from the
-   root (Reload on its notice, or keeping the session in the picker), and sees it describe itself
-   again and settle.
-2. Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
-   editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
+be-host-runtime's in-place restart (`Runtime::restart`, which calls be-sdk-app-host's
+`Run::restart`) is left with one caller, `replace_gpu`. Under be-host's old UI, an in-place
+restart of the triangle after it stopped left its editor marked as waiting ("the app be3.triangle
+has an editor waiting for a block's content") though the triangle reads no content; nothing shows
+whether `Run::restart` still does. (Under the root, a stopped session's app starts again in a new
+instance from the session picker: `the_workspace_killed_starts_again_from_the_session_picker_and_settles`.)
+- Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
+  editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
 
 ## 53. Whole-state edits splice each changed region
 
@@ -193,9 +188,6 @@ test that two changes far apart leave the text between them untouched.
   directory with default permissions. Done when: the directory is made 0700.
 - **The CDN's error paths.** `./scripts/deps check` and `mirror` have no tests of a failed
   upload, a 404, or another error. Done when: those paths tested against a fake storage zone.
-- **be-host's Android library.** A builder saw `//crates/be-host`'s `android_arm64` cdylib fail
-  to find `be_wasm_root_api`; verify does not build it. Done when: `./scripts/buck build
-  //crates/be-host:android` builds, and if it does not, fixed.
 
 ## 59. Audits
 
@@ -210,18 +202,265 @@ test that two changes far apart leave the text between them untouched.
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.
-plans/a_deterministic_test_host.md step 10 runs both on its test host, in rounds the same every run.
 
-- **`a_keystroke_into_a_text_settles_in_five_frames_or_fewer`** (crates/be-host-tests). Under
-  load a keystroke sometimes takes 6 or 7 frames to settle where the limit is 5 (verify saw
-  [4, 6, 4] in December 2026; under `stress` at 4 at a time, 2 to 10 runs in 100). The test's
-  own comment records the second wave that lands late (the text editor's next message to its
-  replica, the title's rename, then workspace-ui and file-tree drawing again) and the fixes
-  already ruled out. Done when: whatever that wave waits on is waited on by `step on`, and the
-  test passes 200 stressed runs.
-- **`be_root_in_place_of_the_hosts_ui_creates_an_agent_in_a_personal_organization`**
-  (crates/be-host-tests, in `:test-shared-base-2`). It failed two verifies in a row in December
-  2026 with "the painting is not settled" at its second `paint 'Dialog "Agents"'`, after `wait not
-  #editor.loading`, and then passed alone and in its group. Done when: what was still arriving is
-  found and waited on, and the test passes 100 runs of
-  `stress --group shared-base-2`.
+- **`an_instance_that_stops_keeps_no_opening_waiting`** (crates/be-host-runtime). It hung a
+  verify in December 2026 for the whole 300 s with 0.1 s of CPU, so something waited on a wake
+  that never came, and passed on the next verify. Done when: the wake it waits on is found, and
+  the test passes 200 runs.
+- **`a_deleted_database_row_is_no_longer_found`** (crates/be-host-stack). It failed a verify in
+  December 2026, the stack making no progress for 60 s toward finding "roof" with nothing owed
+  or loading, and passed in 0.3 s alone. Done when: what it waits on is found, and the test passes
+  200 runs.
+- **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (crates/be-host-stack).
+  It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
+  the test passes 200 runs.
+- **`an_edit_made_offline_is_lacking_until_the_drain_publishes_it`** (crates/be-host-stack). It
+  failed a verify in December 2026 at line 43, `count_of(block)` being `Some(2)` where `Some(5)` was
+  expected right after the editor's mirror stopped lacking: it seems to read the server's count
+  before the server applied what the drain sent. Done when: it waits on the server having
+  applied the drain, and passes 200 runs.
+- **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
+  (crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
+  painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
+  painting, and apart again on the second run. Done when: what places it a pixel differently
+  is found and the paintings hold over 100 runs.
+- **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (crates/be-host-stack). It
+  failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
+  found, and it passes 200 runs.
+- **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
+  (crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
+  made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
+  Done when: what it waits on is found, and the test passes 200 runs.
+- **`a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once`**
+  (crates/be-host-tests). It failed a verify in December 2026 with "the program stayed open when
+  asked to close", be-host's log ending at "closing asks the root, which counts what is
+  unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
+  when: what the close waits on is found, and the test passes 100 stressed runs.
+- **`:root-shown-again-web-host-test`'s `drive synced`** (crates/be-host web-test). In December
+  2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
+  edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
+  nothing in the outbox and no error. A console trace in the path hides it (0 in 13 runs with
+  every step between the page and its workers traced, 0 in 10 with the instance's submits, their
+  answers and the sequenced entries it heard traced, every online submit answered `Held` and the
+  answer reaching the module), so it is a race in timing; the suspect is the replica's own entry
+  arriving while it joins or reopens (parked while `joining`, or answered for an epoch it no
+  longer has). Done when: an in-memory trace of the replica's last events, dumped only by drive's
+  busy reason once `synced` waits past its usual time, names what it waited on, and the test
+  passes 30 fresh runs (`./scripts/test` serves a passing run from the cache, so each needs a new
+  input).
+
+- **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (crates/be-tool-cli,
+  `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
+  host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
+  Done when: what the viewer misses is found, and the test passes 200 runs.
+- **`root-push-web-host-test`** (crates/be-host,
+  `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
+  of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
+  page's setup (`ready`), while Dev's page was open, before any press. Done when: why the
+  browser's page crashes is found (memory under two pages, or the page itself), and the test
+  passes 20 fresh runs.
+- **Pressing without settling first under the root on the page**
+  (`a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). With
+  `press` only waiting for its target before the click, 2 of 4 fresh runs failed in December
+  2026: once the click on `ListBoxOption "Chat"` after `#picker.more` closed the picker without
+  the name dialog, and once Dev's page, opened again after `close()`, showed "Choose an account
+  to continue." in place of the workspace. The script settles before each press again. Done when:
+  what a settle waited for that `busy` does not count is found (the picker placing its options,
+  what the stack keeps of the session it opened before the page closes), and the script presses
+  without settling over 20 fresh runs.
+## 61. Ops, awaited and standing
+
+Left from awaited and standing ops (guides/test_host.md, Settled, from the executor;
+be-wasm-interface, be-wasm-ops-bindgen):
+- A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
+  as awaited. Done when: `watched()` in both refuses such a resource with a compile error.
+- be-wasm-ops-bindgen's `standing: [...]` accepts a constructor or a watch's `next`, which
+  `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
+  its package, so two packages' same-named interfaces both match. Done when: both refused or
+  keyed by package, as the macro does.
+- The test that every relayed method is in the shared table (be-host-base's list) finds bindgen
+  worlds by a hard-coded list of package prefixes (`be3:sandbox/`, `be3:capabilities/net#`,
+  `be3:capabilities/timers#`), so a new bindgen world relayed on a channel would default to
+  awaited unnoticed, and a standing method of it would hold be-host busy as "method 0x…". Done
+  when: the test lists every bindgen world whose WIT is not `local` from the worlds themselves.
+
+## 62. The frame clock under granted instances
+
+Left from plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
+- A guest's `thread::sleep` (`poll_oneoff` in be-wasm-host's `wasi.rs`) waits on real time while
+  its clock reads the held one. Done when: an absolute monotonic wait under a held clock returns
+  once the clock is held past it, with a test.
+- `Clock::now` locks a mutex on every WASI clock read, against the firing thread. Done when:
+  measured, and atomics used if a guest reading the clock in a loop shows it.
+- `Server::for_type_modules` builds a `Clock` it never uses, and be-wasm-sandbox-host's web
+  `milliseconds()` reads the clock twice. Done when: the clock is the root's server's alone, and
+  the web reads one instant.
+
+## 63. Children under the root
+
+Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
+- A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
+  change only at its next press, release or wheel, in be-lib-input-router as in be-host's
+  `Replay`. Done when: decided, and held pointer moves restate too if so.
+- drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
+  weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
+- With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
+  paints the image dialog at the picker card's earlier height after the card grows, though its
+  tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
+  resize, and the test runs under the root (plans/host_as_platform_adapter.md step 14).
+
+## 64. The stack's state across the root
+
+Left from the native switch to the stack's instance (plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
+
+## 65. The server requests the block client awaits
+
+Left from the requests the block client awaits (guides/test_host.md, Settled, from the
+executor; be-block-client, be-host-stack):
+- A connection is declared lost on real time (`ANSWER_WAIT` + `PONG_WAIT`, about 25 s), so
+  `a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost` waits
+  that long each run. Done when: the client's clock in be-host follows the frame clock, and the
+  test moves it past the wait with drive.
+- `Connection::join` asks for a session on the `net::Peer` below the counting `Caller`, so
+  `settle` does not wait for a hosted block's join. Done when: it is counted, or
+  guides/blocks/client.md says why not.
+- Reads after some pushes are still counted though they read whole things again (`MailboxChanged`
+  to `account_notices` and `contacts`, `MutesChanged` to `mutes`, `Roots` to `owner_offers`,
+  `KeysChanged` to `relearn_locked`): harmless while the server answers, but each holds `settle`
+  until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
+- `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
+  awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
+
+## 66. Closing through the root
+
+Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
+stack's `editor-asks`):
+
+## 67. Rounds
+
+Left from rounds and the root under them (guides/test_host.md, Rounds; be-sim,
+be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
+- The root's host calls outside `frame` (`Root::input` and the rest) are not run under `paced`, so
+  an instance the root spawns from one of them runs unpaced. Done when: every call into the root
+  under `sim` is paced, with a test.
+- A paced GPU's poll breaks out, with a log line, after a waiting pass that changed nothing, and
+  the completion then lands whenever it finishes. No test reaches that path. Done when: a test
+  reaches it, and under `sim` it fails the step rather than logging.
+- be-sim-host's trace test asserts the stack's instance stepped, not the triangle the root embeds.
+  Done when: it asserts both.
+- be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
+  to the storage format. Done when: it reads the account through the stack, as the root does.
+
+## 68. The server in process
+
+Left from the server in process (guides/test_host.md, The server inside; be-server's
+`listen` and `outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
+- The connection loop's `select!` is `biased;`, so pushes always beat a client's arriving frames:
+  a client flooding requests waits behind every push. Done when: the two alternate by a counter,
+  still in a fixed order, with a test.
+- hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
+  runs. Done when: it is off, or stamped from the server's `Outside`.
+- `std::time::Instant::now` reads ignore the virtual clock: `sessions.rs`' host-message bucket
+  (several devices in one process need it), `http.rs`' idle times, `store/codes.rs`,
+  `store/login_links.rs`, `store/passkeys.rs` and `oidc.rs`. Done when: each reads
+  `tokio::time::Instant`.
+- `outside::current()` falls back to the system's outside a store job, silently, so async code
+  calling a function that reads it draws from the system even on a seeded server. Done when: a
+  `debug_assert` catches a read outside a job on a seeded server.
+- `testing::Server::block_on` under `Transport::Memory` uses `Handle::block_on`, which drives no
+  task: a call can hang if a server task holds the database's lock when the polls stopped.
+  Done when: it runs through the polled runtime (`Polled::run`), or the case is shown impossible.
+- `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
+  moment, and a timer that falls due during the final park waits for the next settle. Done when:
+  it steps from timer to timer, with a test.
+
+## 69. The root's editors, served from be-host-blocks
+
+Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host-blocks' `dialogs`,
+`artifacts`, `child_status`; be-host's `editors.rs`):
+- `EditorRegistry::accepting`, `exporting` and `artifact_editor` are one-line wrappers of
+  be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
+- `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
+  one into the other. Done when: one type.
+
+## 70. Android under the root
+
+Left from plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
+`android_activity.rs`, `MainActivity.java`):
+- `MainActivity` holds the splash screen until the root's first frame shows a layer, with no
+  ceiling: a root that loads but never shows one keeps it up for good. Done when: the hold ends
+  after a bound too, or a test shows the root always shows a layer or stops.
+- `on_activity` reads ndk_context's activity without beui-platform-android's `ACTIVITY` lock (as
+  `android_push` did before it). Done when: the platform hands out a cloned `Global` of the
+  activity under that lock, and `on_activity` takes it.
+- If the activity is recreated before the root's first frame, `rootShown()` invalidates whichever
+  activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
+  for an unrelated redraw. Done when: the release reaches the current activity.
+
+## 73. A replica cut off before its late join shows nothing it keeps as sending
+
+A replica that opened on what this device held because its join was still out past
+`EARLY_OPEN` (be-block-type-host's `join_later`) and whose connection then goes, before the join
+answers, keeps what an editor appends but never tells the editor it is kept: the editor shows no
+message as sending until it reconnects. Seen in
+`a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat` under load,
+which now waits for the join first (`Shared::joined`). Done when: a be-host-stack test that cuts
+the connection while a late join is out sees an append reported as kept at once.
+
+## 74. A device whose clock runs ahead of its server opens no workspace, and says nothing
+
+A device in process whose wall clock read eight months past its server's opened no workspace:
+be-root showed only its menu button, with nothing busy, out of step or shown as an error (found
+moving the host tests in process, when be-sim-host's
+server started at 2025-06 and the device at 2026-03). Done when: what refuses it is found, and a
+device whose clock is far off its server's either opens its workspace or says why it cannot.
+
+## 75. A checkout's copy names the block it was copied from
+
+A checkout's copy reuses the original's manifest, whose nodes name blocks by their local ids, and
+`Peer::references_of` adds those to the commit's own references through the graph's resolver
+(`resolve_through_graph`), which maps one to its copy only once the graph holds the copy
+(`Graph::to_real`): read before then, the copy lists the original beside its copy. Any content
+saved in nodes that reference blocks (a model document a replica published) meets it; content a
+block is made of is written whole, unless it reuses a part, so a block just made does not.
+be-host-stack's `a_second_checkout_copies_the_tree_under_the_same_local_ids` failed twice in
+December 2026 while blocks were made in parts. Done when: a copy's references never name the
+original, and that test passes 200 runs with the folder made in parts.
+
+## 76. A device's first settings profile loses its name once another session is made
+
+A device's first profile is made named for its class ("Desktop", `RootSettings::ensure_profile`),
+and the session picker lists it so, but after a second profile and then a new session it lists it
+as "Profile", the fallback `RootSettings::named` gives a block whose metadata has no name: what
+the profile block's node holds as metadata changes under it, while the session made the same way
+keeps its name (found porting be-root's sessions test,
+be-host-tests' `opens_sessions_of_every_type_and_uses_a_profile`).
+Done when: what drops the name is found, and that test asserts the first profile keeps its name
+after a new session.
+
+## 77. A large blob's payload costs more than its reader's one copy
+
+What is left of a 32 MiB file dropped on a canvas (be-host-tests'
+`a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones`):
+- The image editor holds the payload twice: the bytes `LiveContent::read_range` read, and the
+  copy `ContentProjection::payload` makes of them (`Payload(bytes.into())`), beside what it
+  decodes. A `Payload` that keeps the read's buffer, or a decoder fed a piece at a time, holds
+  one.
+- `read_range` grows its buffer by doubling, since a range may run to the end (`u64::MAX`); a
+  reader that knows the length (the payload's) could reserve it.
+- A replica's read of a part it reuses passes the bytes through the type module
+  (`Effect::ReadPart`, and `RangeRead::fill` clones each piece): bounded by a piece now, but the
+  stack could answer an editor's range of a stored part itself, never handing it to the module.
+- A step of the stack's reads or seals at most a chunk, which be-block-store's `ChunkerConfig`
+  caps at 4 MiB: data with few boundaries (zeros) always reaches it, about 450 ms a step in a
+  debug build. A smaller maximum, or sealing a chunk across steps, would shorten it.
+Done when: each is done or set aside in decisions/, and the test's memory bound is tightened to
+match.
+
+## 80. A picked file is read whole into host memory
+
+A file a person picks for an app (`host.pick-file`) streams into its editor's block a chunk a
+step, as a dropped one does, but the platform's picker reads all of it into memory first
+(beui's `PickedFile` holds bytes), where a native drop hands over its path. Done when: a native
+pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
+drop keep the browser's `File` rather than its bytes.

@@ -14,8 +14,8 @@ use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_wasm_password::Password;
 pub(crate) use environment::export as export_environment;
 pub(crate) use install::{apply_elevated as apply_install_changes, install, uninstall};
+pub(crate) use lock::Trigger;
 use lock::{Authenticate, Lock, Verdict};
-pub(crate) use lock::{LockState, Trigger};
 pub(crate) use log::{start_log, state_directory};
 use logind::Logind;
 pub(crate) use logind::LogindEvent;
@@ -102,10 +102,6 @@ impl ScreenLock {
     /// Whether the lock screen has been drawn the frames a suspend waits for.
     pub(crate) fn shown(&self) -> bool {
         self.locked() && self.drawn >= SHOWN_FRAMES
-    }
-
-    pub(crate) fn state(&self) -> LockState {
-        self.lock.state(be_host_base::host::now())
     }
 
     pub(crate) fn user(&self) -> &str {

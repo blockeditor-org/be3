@@ -433,11 +433,30 @@ export function environ_get() {
     return SUCCESS;
 }
 
+// The furthest the monotonic clock read, which it never reads behind, and how
+// far ahead of the page's clock it runs once a held clock is let go: as far as
+// it was held ahead, so it runs on from there rather than standing still.
+let monotonicRead = 0;
+let monotonicOffset = 0;
+let wasHeld = false;
+
 export function clock_time_get(clockId, precision, resultPointer) {
     // Clock ids: 0 realtime, 1 monotonic. Both are reported in nanoseconds.
     // The monotonic clock counts from the page's time origin in every worker
     // too, so an Instant one context makes means the same time in another.
-    const milliseconds = clockId === 0 ? Date.now() : performance.timeOrigin + performance.now();
+    // In the worker of an instance granted timers it is where the page holds
+    // its frame clock while it is stopped (be-wasm-guest-host's guest.js).
+    const held = globalThis.be3HeldClock;
+    let milliseconds = Date.now();
+    if (clockId !== 0) {
+        const real = performance.timeOrigin + performance.now();
+        if (wasHeld && held == null) {
+            monotonicOffset = Math.max(monotonicOffset, monotonicRead - real);
+        }
+        wasHeld = held != null;
+        monotonicRead = Math.max(monotonicRead, held ?? real + monotonicOffset);
+        milliseconds = monotonicRead;
+    }
     view().setBigUint64(resultPointer, BigInt(Math.round(milliseconds * 1e6)), true);
     return SUCCESS;
 }

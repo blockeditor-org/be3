@@ -122,8 +122,7 @@ impl Invitations {
     }
 }
 
-/// What a root guest is handed (`be3:root`'s `make-secret`; root/block_stack.rs).
-#[cfg(not(target_os = "android"))]
+/// What a root guest is handed (`be3:root`'s `make-secret`; be-host's root/own_stack/block_stack.rs, and the stack's instance).
 impl Invitations {
     /// The link of the invitation `id` again, while it is one of the person's own and still
     /// open.
@@ -150,13 +149,11 @@ impl Invitations {
 
 /// Whether an invitation has a link the person can be handed again (`link_of`): one of their
 /// own, still open. A view asks this, never for the link itself.
-#[cfg(not(target_os = "android"))]
 fn has_link(invite: &Invite) -> bool {
     open_link(invite).is_some()
 }
 
 /// An invitation's link, for one of the person's own still open.
-#[cfg(not(target_os = "android"))]
 fn open_link(invite: &Invite) -> Option<String> {
     matches!(
         invite.state,
@@ -167,7 +164,6 @@ fn open_link(invite: &Invite) -> Option<String> {
 }
 
 /// What a root is shown of it (`be3:stack`'s `core-view`).
-#[cfg(not(target_os = "android"))]
 impl Invitations {
     /// The organization's self as a root shows them: listed once `show` asked and the
     /// server answered.

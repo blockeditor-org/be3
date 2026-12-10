@@ -53,7 +53,22 @@ pub mod types {
         pub data: Vec<u8>,
     }
 
-    pub type FilePick = Result<Option<PickedFile>, String>;
+    /// A file the host stored for an editor, `size` bytes, as a part of the block the editor
+    /// edits (`stored`, be-block-store's `PartRef` in be-wasm-ops' encoding): dropped on it from
+    /// outside its host's window (`clipboard::StoredFiles`), or picked for it (`StoredPick`).
+    /// The editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
+    /// where they are.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct StoredFile {
+        pub name: String,
+        pub size: u64,
+        pub stored: Vec<u8>,
+    }
+
+    /// A file picked for an editor (`host-services.pick-file`), stored in its block: none for a
+    /// pick the person cancelled, or why it failed.
+    pub type StoredPick = Result<Option<StoredFile>, String>;
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
@@ -440,6 +455,22 @@ pub mod types {
         /// Otherwise a frame hears each pointer's moves coalesced into its
         /// latest (`ui_types::input::enqueue`).
         pub every_sample: bool,
+        /// The end of the document Tab went past this frame, in a document that
+        /// hands Tab on at its ends rather than wrapping (beui's
+        /// `Document::set_tab_hands_on`): its host moves the keyboard on.
+        pub tabbed_past: Option<TabEnd>,
+    }
+
+    /// An end of a document's Tab order.
+    #[derive(
+        Clone, Copy, Debug, PartialEq, Eq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen, closed)]
+    pub enum TabEnd {
+        /// Its first stop: Shift+Tab goes past it.
+        First,
+        /// Its last stop: Tab goes past it.
+        Last,
     }
 
     /// Where a window opens: at the pointer, with its top-left corner at `at`
@@ -646,7 +677,10 @@ pub use be_lib_ui_preferences::{
     PreferenceLayer, Preferences, Rotation, ThemeKind,
 };
 pub use clipboard::ClipItem;
-pub use files::{FileFilter, FilePick, FileSave, PickedFile, SavedFile};
+pub use files::{
+    DroppedFile, FileFilter, FilePick, FileSave, KeptFile, PickedFile, SavedFile, StoredFile,
+    StoredPick,
+};
 pub use input::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Key, KeyChord, KeyPress, Keyboard,
     Keystroke, Modifiers, Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,

@@ -7,16 +7,19 @@ fn noted() -> (Graft, Consumer) {
     note.set_children(vec![NodeId(4)]);
     let mut graft = Graft::new(6);
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[2])),
-                (2, note),
-                (4, parent(Role::Paragraph, &[3])),
-                (3, run("ab")),
-            ],
-            Some(1),
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[2])),
+                    (2, note),
+                    (4, parent(Role::Paragraph, &[3])),
+                    (3, run("ab")),
+                ],
+                Some(1),
+                1,
+            ),
+            &[],
+        )
         .expect("a text input over a run is a tree");
     let mut consumer = Consumer::new();
     let tree = consumer.take(&mut graft);
@@ -36,7 +39,7 @@ fn a_selection_that_no_longer_ends_in_its_runs_is_left_out() {
     // AccessKit panics reading a selection whose ends are not runs under its node.
     let (mut graft, mut consumer) = noted();
     graft
-        .update(update(vec![(3, Node::new(Role::Button))], None, 1))
+        .update(update(vec![(3, Node::new(Role::Button))], None, 1), &[])
         .expect("a run that becomes a button is a tree");
     let tree = consumer.take(&mut graft);
     assert!(
@@ -46,15 +49,18 @@ fn a_selection_that_no_longer_ends_in_its_runs_is_left_out() {
 
     let (mut graft, mut consumer) = noted();
     graft
-        .update(update(
-            vec![
-                (1, parent(Role::Window, &[2, 5])),
-                (4, parent(Role::Paragraph, &[])),
-                (5, parent(Role::Group, &[3])),
-            ],
-            None,
-            1,
-        ))
+        .update(
+            update(
+                vec![
+                    (1, parent(Role::Window, &[2, 5])),
+                    (4, parent(Role::Paragraph, &[])),
+                    (5, parent(Role::Group, &[3])),
+                ],
+                None,
+                1,
+            ),
+            &[],
+        )
         .expect("a run moved out of the input is a tree");
     let tree = consumer.take(&mut graft);
     let note = labelled_in(tree, "Note");

@@ -51,6 +51,12 @@ impl<T> Part<T> {
     pub fn new(value: T) -> Self {
         Self(Arc::new(value))
     }
+
+    /// Whether `other` is this very part, not one written since: a caller holding the one it
+    /// read knows it unchanged without comparing what it holds.
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl<T: Default> Default for Part<T> {
@@ -296,6 +302,9 @@ pub struct Seen, delta SeenDelta {
     /// change them (`BlockInfo::out_of_reach`); empty while connected.
     pub out_of_reach: imbl::OrdSet<Uuid>,
     pub reached: bool,
+    /// The server refused the account's token as the stack connected: its sign-in ended, which
+    /// its host asks to sign in again for. Until it connects again.
+    pub signed_out: bool,
     /// A local account's stack, which has no server (`Config::is_local`): what it makes is saved
     /// as it is made, and nothing waits to reach a server.
     pub local: bool,
@@ -341,6 +350,8 @@ pub struct Seen, delta SeenDelta {
     /// How many commands the worker has finished: those the page sent and it has not finished
     /// are pending (`Shared::pending`).
     pub done: usize,
+    /// How many of them change nothing the person made (`Command::changes_nothing`).
+    pub quiet_done: usize,
     /// Why the block type modules have yet to settle (`Modules::unsettled`): empty once they
     /// have.
     pub typing: Vec<String>,
@@ -1083,8 +1094,8 @@ pub(crate) struct Handover {
     /// Shared with what wakes such a thread as a manual clock moves on (`PutWaker`).
     #[cfg(not(target_arch = "wasm32"))]
     put: Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>,
-    /// How many updates were put, and who awaits the next (`handed_past`): what takes the
-    /// updates while no frame does (`taking_updates`).
+    /// How many updates were put, and who awaits the next (`handed_past`): in a guest, the task
+    /// that takes the updates, since no frame does.
     handed: std::sync::atomic::AtomicU64,
     woken: futures_util::task::AtomicWaker,
     /// The stack stopped (`close`).
@@ -1099,20 +1110,6 @@ pub(crate) struct Handover {
     /// worker did without hearing of it. Only threads that may wait take it, never the page: on
     /// the web only the worker's handover holds anything here.
     told: std::sync::Mutex<Told>,
-    /// On the web, where the page and the worker each hold a handover of their own and the
-    /// updates travel between them by message (`web.rs`): in the worker's, that the page is to
-    /// be woken though no update went (`wake_page`); in the page's, how many updates and bytes
-    /// it took in all, which it tells the worker (`poll_took`) so the worker's `held` counts
-    /// what the page has not taken.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    wake: std::sync::atomic::AtomicBool,
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    taken: (AtomicUsize, AtomicUsize),
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    took: futures_util::task::AtomicWaker,
-    /// In the page's: the worker's end of the port went while the stack ran (`worker_gone`).
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    gone: std::sync::atomic::AtomicBool,
 }
 
 /// Wakes a thread waiting on a handover (`Handover::wait_past`) as a manual clock moves on.
@@ -1185,11 +1182,6 @@ impl Handover {
         // In a guest the host is the reader on the worker's own thread, woken as natively.
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         be_host_base::host::wake();
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        {
-            self.wake.store(true, Ordering::Release);
-            self.signal();
-        }
     }
 
     pub(crate) fn frames_take_now(&self) {
@@ -1207,7 +1199,7 @@ impl Handover {
     }
 
     /// Ready once more than `handed` updates were put, or the handover closed. It holds one
-    /// waker, so one task awaits it at a time (`taking_updates`' pump).
+    /// waker, so one task awaits it at a time (a guest's, in `start`).
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) async fn handed_past(&self, handed: u64) {
         let past = || self.handed() > handed || self.closed.load(Ordering::Acquire);
@@ -1268,6 +1260,19 @@ impl Handover {
                     if passed.as_mut().poll(&mut context).is_ready() {
                         return false;
                     }
+                    // A test whose driven clock no one moves on gives up after a real
+                    // `WAIT_LIMIT`, for its caller to say what it waited on.
+                    #[cfg(test)]
+                    {
+                        let (held, waited) = put
+                            .wait_timeout(held, crate::WAIT_LIMIT)
+                            .unwrap_or_else(PoisonError::into_inner);
+                        if waited.timed_out() {
+                            return false;
+                        }
+                        held
+                    }
+                    #[cfg(not(test))]
                     put.wait(held).unwrap_or_else(PoisonError::into_inner)
                 }
             };
@@ -1338,14 +1343,6 @@ impl Handover {
         self.held.store(0, Ordering::Release);
         self.held_bytes.store(0, Ordering::Release);
         let taken: Vec<Vec<u8>> = self.links().into_iter().map(|(bytes, _)| bytes).collect();
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        if !taken.is_empty() {
-            self.taken.0.fetch_add(taken.len(), Ordering::AcqRel);
-            self.taken
-                .1
-                .fetch_add(taken.iter().map(Vec::len).sum(), Ordering::AcqRel);
-            self.took.wake();
-        }
         taken
     }
 
@@ -1365,73 +1362,10 @@ impl Handover {
         taken
     }
 
-    /// In the worker, the updates to send the page, oldest first, each with whether it goes in
-    /// place of those before (`put_in_place`). They stay counted in `held` until the page says
-    /// it took them (`acknowledge`).
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn drain(&self) -> Vec<(Vec<u8>, bool)> {
-        self.links()
-    }
-
-    /// In the worker: the page took `updates` more updates of `bytes` in all. An ack names no
-    /// update, so one for updates posted before a whole `Seen` went in their place (`replace`,
-    /// which counts `held` from one again) takes off what the newer ones hold: `held` floors at
-    /// nought and undercounts by up to `HELD_UPDATES` until the next replace. That only lets the
-    /// page hold that many more before the worker gathers them, so it stays bounded.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn acknowledge(&self, updates: usize, bytes: usize) {
-        let less = |count: &AtomicUsize, by: usize| {
-            let _ = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |held| {
-                Some(held.saturating_sub(by))
-            });
-        };
-        less(&self.held, updates);
-        less(&self.held_bytes, bytes);
-    }
-
-    /// On the page: the worker's end of the stack's port went while the stack ran.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn worker_gone(&self) {
-        self.gone.store(true, Ordering::Release);
-    }
-
-    /// On the page: whether the worker went (`worker_gone`).
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn gone(&self) -> bool {
-        self.gone.load(Ordering::Acquire)
-    }
-
-    /// In the worker: whether the page is to be woken (`wake_page`), once.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn take_wake(&self) -> bool {
-        self.wake.swap(false, Ordering::AcqRel)
-    }
-
     /// Whether the handover is closed (`close`).
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     pub(crate) fn closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
-    }
-
-    /// On the page: ready with how many more updates, and bytes of them, the page took since
-    /// `told`, which it moves on.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn poll_took(
-        &self,
-        context: &mut std::task::Context<'_>,
-        told: &mut (usize, usize),
-    ) -> std::task::Poll<(usize, usize)> {
-        self.took.register(context.waker());
-        let now = (
-            self.taken.0.load(Ordering::Acquire),
-            self.taken.1.load(Ordering::Acquire),
-        );
-        if now == *told {
-            return std::task::Poll::Pending;
-        }
-        let more = (now.0 - told.0, now.1 - told.1);
-        *told = now;
-        std::task::Poll::Ready(more)
     }
 }
 
@@ -1611,15 +1545,36 @@ pub(crate) mod scope {
             }) {
                 return self.task.as_mut().poll(context);
             }
-            let swap = || {
-                HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *cell.borrow_mut()))
-            };
+            let _entered = Entered::enter(cell);
+            self.task.as_mut().poll(context)
+        }
+    }
+
+    /// The scope `cell` holds, swapped into `HERE` and marked `POLLED` until dropped, which puts
+    /// back what was there before, a panic unwinding through the poll too.
+    struct Entered {
+        cell: Rc<RefCell<Option<Here>>>,
+        outer: Option<Rc<RefCell<Option<Here>>>>,
+    }
+
+    impl Entered {
+        fn enter(cell: Rc<RefCell<Option<Here>>>) -> Self {
             let outer = POLLED.with_borrow_mut(|polled| polled.replace(Rc::clone(&cell)));
-            swap();
-            let polled = self.task.as_mut().poll(context);
-            swap();
+            let entered = Self { cell, outer };
+            entered.swap();
+            entered
+        }
+
+        fn swap(&self) {
+            HERE.with(|here| std::mem::swap(&mut *here.borrow_mut(), &mut *self.cell.borrow_mut()));
+        }
+    }
+
+    impl Drop for Entered {
+        fn drop(&mut self) {
+            self.swap();
+            let outer = self.outer.take();
             POLLED.with_borrow_mut(|polled| *polled = outer);
-            polled
         }
     }
 
@@ -1736,6 +1691,8 @@ fn schedule() {
             .is_some_and(|here| !std::mem::replace(&mut here.scheduled, true))
     });
     if spawn {
+        // Not through the worker's `Tasks` (`Shared::starting`): it publishes, asking the
+        // server nothing.
         crate::platform::spawn_local(async {
             HERE.with(|here| {
                 if let Some(here) = here.borrow_mut().as_mut() {

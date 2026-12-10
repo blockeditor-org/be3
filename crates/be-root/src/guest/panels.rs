@@ -2,7 +2,7 @@
 //! tabs and a menu button's popover): be-host draws its own, and the root draws them itself, as
 //! surfaces of its own the size of each place. Its
 //! menu opens every one of them the way be-host's does, asking the session's editor to show it
-//! (`host.show-panel`).
+//! (`stack.show-panel`).
 
 use be_lib_layers::Layer;
 use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
@@ -70,6 +70,18 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
             (None, false) => "starting".to_owned(),
         };
         running.push((RunningApp { id, state }, 1));
+    }
+    // The block stack's instance the root reaches, which it spawns again in place of one that
+    // stops (`run_stack`).
+    if let Some(stack) = be_sdk_root::stack::reach() {
+        let state = stack.failure().unwrap_or_else(|| "running".to_owned());
+        running.push((
+            RunningApp {
+                id: be_sdk_root::stack::STAGED_APP.to_owned(),
+                state,
+            },
+            1,
+        ));
     }
     AppsListed {
         running: running
@@ -180,9 +192,10 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
 pub(super) struct MenuParts {
     /// The surface drawing it, by which its signals are found again.
     surface: u32,
-    core: HostView,
+    core: RootView,
     saving: SavingState,
     wanted: Rc<RefCell<Option<Asking>>>,
+    close_wanted: Rc<Cell<bool>>,
     panel_asked: Rc<Cell<Option<HostPanel>>>,
     menu_shows: MenuShows,
     waker: Waker,
@@ -197,6 +210,7 @@ impl MenuParts {
             core,
             saving,
             wanted,
+            close_wanted,
             panel_asked,
             menu_shows,
             waker,
@@ -206,6 +220,11 @@ impl MenuParts {
             *wanted.borrow_mut() = Some(asking);
             wakes.wake();
         });
+        let closes = waker.clone();
+        let close = Callback::new(move |()| {
+            close_wanted.set(true);
+            closes.wake();
+        });
         let panel = Callback::new(move |shown: HostPanel| {
             panel_asked.set(Some(shown));
             waker.wake();
@@ -214,7 +233,14 @@ impl MenuParts {
         let saving = create_signal(saving);
         menu_shows.borrow_mut().push((surface, core, saving));
         view! {
-            <HostMenu core={core} saving={saving} want={want} panel={panel} shape={shape} />
+            <HostMenu
+                core={core}
+                saving={saving}
+                want={want}
+                close={close}
+                panel={panel}
+                shape={shape}
+            />
         }
     }
 }
@@ -228,6 +254,7 @@ impl Root {
             core: self.core.borrow().clone(),
             saving: self.saving_now.borrow().clone(),
             wanted: Rc::clone(&self.wanted),
+            close_wanted: Rc::clone(&self.close_wanted),
             panel_asked: Rc::clone(&self.panel_asked),
             menu_shows: Rc::clone(&self.menu_shows),
             waker: self.waker.clone(),
@@ -236,7 +263,7 @@ impl Root {
 
     /// Shows `core` and `saving`, the host's views as they changed, in every menu drawn: its
     /// own and each menu panel.
-    pub(super) fn menus_show(&self, core: Option<&HostView>, saving: Option<&SavingState>) {
+    pub(super) fn menus_show(&self, core: Option<&RootView>, saving: Option<&SavingState>) {
         let shows = self.menu_shows.borrow().clone();
         for (surface, shown_core, shown_saving) in shows {
             let set = || {
@@ -444,7 +471,7 @@ impl Root {
                 false => MenuShape::Rows { wants, done },
             }
         };
-        let surface = BeuiSurface::new(
+        let mut surface = BeuiSurface::new(
             &beui,
             OwnSurface::new(id, pixels),
             place.raster,
@@ -465,7 +492,7 @@ impl Root {
                         </Root>
                     }
                 }
-                // A sheet's scrim shows its placer beneath it, as be-host's own does.
+                // A sheet's scrim shows its placer beneath it.
                 HostPanel::Menu if sheet => view! {
                     <Root clear_color=ColorRole::None>{menu.view(shape())}</Root>
                 },
@@ -495,6 +522,8 @@ impl Root {
             },
         )
         .ok()?;
+        // Shown in its place among the session's views, Tab walks on out of it.
+        surface.hand_tab_on();
         if panel == HostPanel::Performance {
             self.watch_statistics();
         }
@@ -539,13 +568,14 @@ impl Root {
     }
 
     /// Asks the session's editor to show the host's panel `panel`, as be-host asks its shell
-    /// (`host.show-panel`): it places it, and the root draws it there.
+    /// (`stack.show-panel`): it places it, and the root draws it there.
     pub(super) fn show_panel(&self, panel: HostPanel) {
         let Some((instance, editor)) = self.session_editor() else {
             return;
         };
-        let shown =
-            be_sdk_root::stack::reach().show_panel(instance, editor, be_wasm_ops::encode(&panel));
+        let shown = be_sdk_root::stack::reached(|stack| {
+            stack.show_panel(instance, editor, be_wasm_ops::encode(&panel))
+        });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
             let _ = shown.await;
@@ -587,7 +617,7 @@ impl Root {
 
 /// The signals of each menu drawn, by the surface drawing it (`MENU_SURFACE` for the root's
 /// own): what `Root::menus_show` sets as the host's views change.
-pub(super) type MenuShows = Rc<RefCell<Vec<(u32, Signal<HostView>, Signal<SavingState>)>>>;
+pub(super) type MenuShows = Rc<RefCell<Vec<(u32, Signal<RootView>, Signal<SavingState>)>>>;
 
 /// Hands each change of the host's statistics to every performance panel in `panels` while
 /// `watchers` counts any, then says it stopped (`fed`). It holds only what it hands them to.

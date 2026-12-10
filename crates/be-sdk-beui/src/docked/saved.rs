@@ -1,5 +1,5 @@
 use be_lib_stable_hash::HashMap;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use be_block::DisplaySettings;
@@ -55,9 +55,11 @@ pub(super) fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     );
 }
 
-pub(super) fn keeper(host: EditorHost, editor: Editor, claimed: Rc<Cell<bool>>) -> DockKeeper {
+pub(super) fn keeper(host: EditorHost, editor: Editor, claimed: Signal<bool>) -> DockKeeper {
     DockKeeper::new(move |kept: DockKept| {
-        claimed.set(true);
+        if !claimed.get_untracked() {
+            claimed.set(true);
+        }
         let standalone = Rc::new(Standalone {
             kept,
             saving: Saving::default(),

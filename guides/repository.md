@@ -27,15 +27,20 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   `be-host-stack`, `be-host-core` (the person's accounts, organizations, keys and what they
   share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
-  installed programs and icons) only beui's types; `be-host-runtime` runs apps, and
-  `be-host-audio` plays their sound, which be-host hands the runtime so that `be` links no audio library;
+  installed programs and icons) only beui's types; `be-host-runtime` runs apps for `be`'s host
+  components, headless, and `be-host-audio` is the one place sound is played: the players of
+  the apps be-host's root embeds, and the silent player of an app `be` runs;
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
   harness and host tests.
-- `be-root-*`: the root be-host runs in place of its own UI (`be-root`), a guest on the apps'
-  platform (guides/apps/runtime.md), and what it shares with be-host's own UI
+- `be-root-*`: the root be-host runs (`be-root`), a guest on the apps'
+  platform (guides/apps/runtime.md), and its parts
   (`be-root-accounts-ui`, the account picker).
 - `be-block-*`: the block stack (guides/the_new_block_stack.md). `be-server-*`: the server and
   its account portal. `be-wasm-*`: running wasm guests.
+- `be-sim`: the deterministic test host's scheduler, which steps guests in rounds
+  (guides/test_host.md), and `be-sim-host`, the test host, which runs a root on
+  be-host's runtime and its test server under them; only tests use them. They may use be-host's
+  crates, which may not use them, so nothing a host ships links tokio's `test-util`.
 - `be-lib-*`: libraries that know nothing of blocks, apps or beui. `be-lib-stable-hash` is the
   hash map to use where iteration order reaches output: be-tool-fix-rust-source
   (`hash_order.rs`) reports randomly seeded ones in the crates it lists. `be-lib-sha256` is

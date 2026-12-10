@@ -32,8 +32,13 @@ fn the_focus_moved_to_a_layer_and_back_tells_each_layer() {
     assert_eq!(windows.focused(None).map(|layer| layer.id), Some(DIALOG));
     assert_eq!(
         told(windows.focus(None, had)),
-        vec![(DIALOG, Input::Focus(false)), (SCREEN, Input::Focus(true))],
-        "closing, it gives the focus back to the screen that had it"
+        vec![
+            (DIALOG, Input::Focus(false)),
+            (SCREEN, Input::Focus(true)),
+            (SCREEN, Input::Modifiers(Modifiers::default())),
+        ],
+        "closing, it gives the focus back to the screen that had it, which forgot the modifiers \
+         it heard as it lost it"
     );
     assert!(
         windows.focus(None, had).is_empty(),

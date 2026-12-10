@@ -42,7 +42,7 @@ fn a_thumbnail_is_left_out_of_search() {
         TextContent::CONTENT_TYPE,
         be_block_graph::BlockParent::Block(workspace),
         be_block_content::BlockMetadata::named("Packing list"),
-        Some(TextBlock::of("").encode()),
+        Some(TextBlock::of("").written()),
         false,
     );
     assert!(made(change_child(

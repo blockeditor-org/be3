@@ -1,10 +1,9 @@
 //! The session's view: the editor of the block the
 //! session shows (core-view's `showing`), which the root's host opens and serves
-//! (`Embedded::spawn_block`), filling the window under the root's own UI. While its app loads,
-//! or once it stopped or could not start, a notice shows over it in be-host's own words
-//! (its `app_view`'s `Notices`); Reload starts an app that stopped again. An app that stopped
-//! once it ran asks for the session picker, as be-host does when its shell stops, and says so
-//! in a toast unless it was killed.
+//! (`Embedded::spawn_block`), filling the window under the root's own surfaces. While its app
+//! loads, or once it stopped or could not start, a notice shows over it (`Failure`); Reload
+//! starts an app that stopped again. An app that stopped once it ran asks for the session
+//! picker, and says so in a toast unless it was killed.
 
 use std::{cell::Cell, future::Future, pin::Pin, rc::Rc, task::Poll, time::Duration};
 
@@ -29,9 +28,21 @@ use be_wasm_root_api::ShownBlock;
 use super::{CoreCommand, Root, Window, ask_core, host, waits_for};
 use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 
-/// The screen the root asks of the editor of the block its session shows: the window, under
-/// everything else it shows.
-pub(super) const SESSION_SCREEN: ScreenId = ScreenId(1);
+/// The screen the root asks of the editor `editor` of the block its session shows: the window,
+/// under everything else it shows. Its app may run the session's children too (be-sdk-root's
+/// pool), whose screens are numbered by their editors as this is.
+pub(super) fn session_screen(editor: EditorInstanceId) -> ScreenId {
+    be_sdk_root::main_screen(editor)
+}
+
+/// Tells the host the instance the session's editor runs in, or that none does: it alone holds
+/// the shell's published watches and calls, and the desktop's programs own their windows' input
+/// only while it shows (`host.set-shell`).
+fn name_shell(shell: Option<u64>) {
+    be_wasm_ops::guest::spawn(async move {
+        let _ = host::set_shell(shell).await;
+    });
+}
 
 /// The surface the session's editor's app, and those of the children it places, draw to: drawn
 /// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
@@ -69,6 +80,15 @@ impl Session {
         self.children
             .editors_around(instance, editor, &outermost, Some(self.block))
     }
+
+    /// The block the editor `editor` edits: the session's own, or one its children show, any
+    /// number of levels deep.
+    pub(super) fn block_of(&self, editor: EditorInstanceId) -> Option<[u8; 16]> {
+        match &self.state {
+            Showing::Running(hosted) if hosted.editor == editor => Some(self.block),
+            _ => self.children.block_of(editor),
+        }
+    }
 }
 
 pub(super) enum Showing {
@@ -78,7 +98,7 @@ pub(super) enum Showing {
     Failed(Failure),
 }
 
-/// Why the session's editor shows nothing, as be-host's own UI says it.
+/// Why the session's editor shows nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Failure {
     pub(super) title: String,
@@ -129,8 +149,9 @@ impl Root {
             {
                 let mut embedding = self.embedding.borrow_mut();
                 children.release(&mut embedding);
-                embedding.remove(hosted.app.instance());
+                be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                 self.let_go_panels();
+                name_shell(None);
             }
             if let Some(block) = showing {
                 let round = self.session_rounds.get() + 1;
@@ -155,10 +176,9 @@ impl Root {
             let mut embedding = self.embedding.borrow_mut();
             match hosted.app.failure() {
                 Some(why) => {
-                    // An app that stopped once it ran ends the session, as be-host's own shell
-                    // does: it says so unless it was killed, and asks which session to show,
-                    // where keeping this one starts its app again.
-                    // A kill is heard once: the app is let go of with it.
+                    // An app that stopped once it ran ends the session: it says so unless it was
+                    // killed, and asks which session to show, where keeping this one starts its app
+                    // again. A kill is heard once: the app is let go of with it.
                     let killed = {
                         let mut killed = self.killed.borrow_mut();
                         let was = killed.contains(&hosted.app.instance());
@@ -180,8 +200,9 @@ impl Root {
                         reload: hosted.app.started(),
                     };
                     children.release(&mut embedding);
-                    embedding.remove(hosted.app.instance());
+                    be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                     self.let_go_panels();
+                    name_shell(None);
                     *state = Showing::Failed(failure);
                 }
                 None => {
@@ -192,16 +213,34 @@ impl Root {
                     )];
                     // An editor that presents is asked for its main view at the window's metrics.
                     be_sdk_root::set_window(screens[0].metrics);
+                    // The windows its apps open are kept on the displays of a desktop the session
+                    // shows (its editor hosts windows), else in the host's window.
+                    be_sdk_root::set_window_room(match hosted.hosts_windows {
+                        true => be_sdk_root::WindowRoom::Displays,
+                        false => be_sdk_root::WindowRoom::HostWindow,
+                    });
                     children.withdraw_chrome(&hosted.app, &mut screens);
-                    hosted.app.show(screens);
+                    hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();
-                    children.settle(&hosted.app, &[*block], &mut embedding, &spawning, time);
+                    children.settle(
+                        &hosted.app,
+                        hosted.editor,
+                        &[*block],
+                        &mut embedding,
+                        &spawning,
+                        time,
+                    );
                     children.tell_focus(&hosted.app, hosted.editor);
                 }
             }
         }
         let notice = session.as_ref().and_then(|session| session.state.notice());
         drop(session);
+        // Once a frame, after the session's children were told: the previews' pictures, which
+        // go once nothing names them, as those of a session that ended.
+        let waker = self.waker.clone();
+        let wake: Rc<dyn Fn()> = Rc::new(move || waker.wake());
+        be_sdk_root::settle_pictures(&wake);
         if let (Some(surface), Some(shown)) = (
             &mut *self.session_notice.borrow_mut(),
             self.session_notice_shown.get(),
@@ -211,9 +250,42 @@ impl Root {
         }
     }
 
+    /// Lets go of the session and of every app the root runs, whose editors the block stack's
+    /// instance that stopped served: none can go on without it. Called once the root reaches
+    /// the instance spawned in its place, through which the session opens anew
+    /// (`settle_session`).
+    pub(super) fn let_go_of_stacks_apps(&self) {
+        let mut embedding = self.embedding.borrow_mut();
+        if let Some(Session {
+            state: Showing::Running(hosted),
+            mut children,
+            ..
+        }) = self.session.borrow_mut().take()
+        {
+            children.release(&mut embedding);
+            be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
+        }
+        self.let_go_panels();
+        name_shell(None);
+        be_sdk_root::let_go_of_apps(&mut embedding);
+        drop(embedding);
+        self.waker.wake();
+    }
+
     /// Stops the app the Running Apps panel names, `app`, as be-host's panel stops one of its
     /// own: crashed, which says it stopped, or killed, which does not.
     pub(super) fn stop_app(&self, app: &str, crash: bool) {
+        // The block stack's instance, which `run_stack` says stopped, and spawns again.
+        if app == be_sdk_root::stack::STAGED_APP {
+            if let Some(stack) = be_sdk_root::stack::reach() {
+                stack.crash(match crash {
+                    true => "It was crashed from be-host's Running Apps panel.".to_owned(),
+                    false => "It was killed.".to_owned(),
+                });
+            }
+            self.waker.wake();
+            return;
+        }
         // The kills of apps let go of since say nothing any more.
         self.killed.borrow_mut().retain(|instance| {
             self.embedding
@@ -285,6 +357,30 @@ impl Root {
         }
     }
 
+    /// Starts the apps its host says were in use last time (`host.warm-apps`) ahead of their
+    /// first use, as be-host warmed them: each links on its own thread while the window opens
+    /// and the workspace loads, and idles in the pool until an editor of it opens
+    /// (`be_sdk_root::warm_app`). They are told the host's fonts, which it asks for first.
+    pub(super) async fn warm_apps(self) {
+        let Ok(apps) = host::warm_apps().await else {
+            return;
+        };
+        if apps.is_empty() || self.load_fonts().await.is_err() {
+            return;
+        }
+        let spawning = self.spawning();
+        let mut embedding = self.embedding.borrow_mut();
+        for app in apps {
+            be_sdk_root::warm_app(
+                app.app,
+                app.module,
+                app.extensions,
+                &spawning,
+                &mut embedding,
+            );
+        }
+    }
+
     /// Spawns the app that edits `block` and has the host open its editor in it, for the
     /// session shown as `round` at the frame clock's `time`.
     async fn load_session(self, block: [u8; 16], round: u64, time: Duration) {
@@ -310,13 +406,10 @@ impl Root {
             return;
         };
         // The session's editor's instance alone holds the shell's published watches and calls.
-        let shell = spawned.as_ref().ok().map(|hosted| hosted.app.instance());
-        be_wasm_ops::guest::spawn(async move {
-            let _ = host::set_shell(shell).await;
-        });
+        name_shell(spawned.as_ref().ok().map(|hosted| hosted.app.instance()));
         session.state = match spawned {
             Ok(hosted) => {
-                self.embedding.borrow_mut().embed(hosted.app.clone());
+                be_sdk_root::embed_pooled(&hosted.app, &mut self.embedding.borrow_mut());
                 Showing::Running(hosted)
             }
             Err(SpawnFailure { name, why }) => Showing::Failed(Failure {
@@ -341,14 +434,17 @@ impl Root {
             Some(Session {
                 state: Showing::Running(hosted),
                 ..
-            }) => hosted.app.backdrop(SESSION_SCREEN).map(|color| {
-                beui::color::Color32::from_rgba_unmultiplied(
-                    color.red,
-                    color.green,
-                    color.blue,
-                    color.alpha,
-                )
-            }),
+            }) => hosted
+                .app
+                .backdrop(session_screen(hosted.editor))
+                .map(|color| {
+                    beui::color::Color32::from_rgba_unmultiplied(
+                        color.red,
+                        color.green,
+                        color.blue,
+                        color.alpha,
+                    )
+                }),
             _ => None,
         };
         let color = backdrop.unwrap_or_else(super::root_color);
@@ -369,7 +465,7 @@ impl Root {
                 state: Showing::Running(hosted),
                 children,
                 ..
-            }) => (hosted.app.clone(), children.frame(time)),
+            }) => (hosted.app.clone(), children.frame(time, &hosted.app)),
             _ => return Vec::new(),
         };
         let deadline = std::pin::pin!(host::deadline());
@@ -393,29 +489,53 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted.app.layer(SESSION_SCREEN, pos2(0.0, 0.0)) else {
+        let Some(layer) = hosted
+            .app
+            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
+        else {
             return Vec::new();
         };
         // The host panels its children place, which the root draws itself.
         children.show_panels(&self.settle_panels(children.panels()));
+        let session_layer = layer.id;
         let mut layers = Vec::new();
+        // What escapes where it is placed (program windows' popups, presentations), drawn
+        // over every window.
+        let mut escaping = be_sdk_root::Escaping::default();
         children.layers(
             &screen(hosted.editor, self.window.get(), hosted.hosts_windows),
             layer,
             &mut layers,
+            &mut escaping,
         );
+        // Its overlays as the children it placed left its layer, cut where they show.
+        let overlays = layers
+            .iter()
+            .find(|layer| layer.id == session_layer)
+            .map(|layer| {
+                hosted
+                    .app
+                    .overlay_layers(session_screen(hosted.editor), layer)
+            })
+            .unwrap_or_default();
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
-            children.layers(&request, layer, &mut layers);
+            children.layers(&request, layer, &mut layers, &mut escaping);
         }
+        // And those its children's editors opened, over them.
+        children.window_layers(&mut layers, &mut escaping);
+        // Its overlays (the desktop's bars), over them, as be-host draws a view's overlays over
+        // the windows it opens: a window carried over a bar passes under it.
+        layers.extend(overlays);
         // The views the session's editor and its children anchored outside their groups, over
         // everything they place (`anchored-placement`).
-        children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers);
-        // The editors that present fill the window in its place
-        // (`be_sdk_root::presented_layers`), as be-host's own UI shows a presentation: what they
-        // cover is left out of the frame, so a presentation draws none of the workspace under it.
-        match be_sdk_root::presented_layers() {
+        children.anchored_layers(&hosted.app, Some(hosted.editor), &mut layers, &mut escaping);
+        // The popups of program windows, over every window.
+        layers.extend(escaping.popups);
+        // The editors that present fill the window in its place: what they cover is left out of
+        // the frame, so a presentation draws none of the workspace under it.
+        match escaping.presented {
             presented if presented.is_empty() => layers,
             presented => presented,
         }
@@ -463,7 +583,10 @@ impl Root {
         else {
             return Vec::new();
         };
-        let Some(layer) = hosted.app.layer(SESSION_SCREEN, pos2(0.0, 0.0)) else {
+        let Some(layer) = hosted
+            .app
+            .layer(session_screen(hosted.editor), pos2(0.0, 0.0))
+        else {
             return Vec::new();
         };
         let anchored = anchored(hosted, children)
@@ -474,9 +597,21 @@ impl Root {
             .window_layers()
             .into_iter()
             .map(|(request, layer)| (hosted.app.clone(), request.screen, layer.id));
-        std::iter::once((hosted.app.clone(), SESSION_SCREEN, layer.id))
+        let overlays = hosted
+            .app
+            .overlay_layers(session_screen(hosted.editor), &layer)
+            .into_iter()
+            .map(|overlay| {
+                (
+                    hosted.app.clone(),
+                    session_screen(hosted.editor),
+                    overlay.id,
+                )
+            });
+        std::iter::once((hosted.app.clone(), session_screen(hosted.editor), layer.id))
             .chain(windows)
             .chain(children.screens())
+            .chain(overlays)
             .chain(anchored)
             .collect()
     }
@@ -494,6 +629,24 @@ impl Root {
         }
     }
 
+    /// Lets go of the place showing the editor `editor` of the app it runs as `instance`, as the
+    /// stack asked (`be_sdk_root::stack::relay_editor_asks`): among the children the session's
+    /// editor places, any number of levels deep.
+    pub(super) fn let_go_of_editor(&self, instance: u64, editor: u64) {
+        let mut embedding = self.embedding.borrow_mut();
+        let let_go = self.with_children(|children| {
+            children.let_go_of(instance, EditorInstanceId(editor), &mut embedding)
+        });
+        drop(embedding);
+        match let_go {
+            Some(true) => self.waker.wake(),
+            _ => eprintln!(
+                "be-root: no place the session shows holds editor {editor} of instance {instance}, \
+                 which its stack closed"
+            ),
+        }
+    }
+
     /// Does `act` with the children the session's editor places, while it runs.
     fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {
@@ -502,6 +655,18 @@ impl Root {
                 children,
                 ..
             }) => Some(act(children)),
+            _ => None,
+        }
+    }
+
+    /// Does `act` with the session's editor and the children it places, while it runs.
+    fn with_session<R>(&self, act: impl FnOnce(&Hosted, &mut Children) -> R) -> Option<R> {
+        match &mut *self.session.borrow_mut() {
+            Some(Session {
+                state: Showing::Running(hosted),
+                children,
+                ..
+            }) => Some(act(hosted, children)),
             _ => None,
         }
     }
@@ -522,7 +687,13 @@ impl Root {
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
         let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
         let moved = self
-            .with_children(|children| children.keyboard(focused, &|layer| drawn.contains(&layer)))
+            .with_session(|hosted, children| {
+                children.keyboard(
+                    &|editor| hosted.app.traps_keyboard(editor),
+                    focused,
+                    &|layer| drawn.contains(&layer),
+                )
+            })
             .flatten();
         match moved {
             Some(KeyboardMove::Into(layer)) if Some(layer) != focused => {
@@ -535,8 +706,13 @@ impl Root {
 
     /// Tells the editors placing the child the keyboard went into, each time it goes into one,
     /// pressed or moved there: each hears which of its children holds it (`child-focused`), from
-    /// the innermost out. The keyboard going anywhere else, the root's own surfaces included,
-    /// is followed too, so going back into the child is heard again.
+    /// the innermost out. A placer is told again only once something was pressed or the
+    /// keyboard went into another of its children, or left them (the root's own surfaces
+    /// included) and came back: the keyboard moving within a child it was told of (from a picker
+    /// the child's editor placed back to the editor) tells it nothing. So a tell follows from
+    /// a press or a move of the keyboard between children, never from layers coming and going,
+    /// and what an app does in answer to a press (opening a tab) comes after the tell the press
+    /// made, whenever each reaches the app.
     pub(super) fn follow_focus(&self) {
         let now = self.embedding.borrow().focused(None).map(|layer| layer.id);
         if self.followed_focus.replace(now) == now {
@@ -548,18 +724,23 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
-        if into.is_empty() {
-            return;
-        }
+        let told = self.focused_children.replace(into.clone());
+        let mut telling = false;
         for (instance, editor, child) in into {
+            if told.contains(&(instance, editor, child)) {
+                continue;
+            }
             be_sdk_root::tell_editor(
                 instance,
                 editor,
                 &be_sdk_api::app::EditorEvent::ChildFocused(child),
             );
+            telling = true;
         }
         // Its host takes what it was told with the next frame.
-        self.waker.wake();
+        if telling {
+            self.waker.wake();
+        }
     }
 
     /// The session's notice over its editor, while it shows one: taking every press, for its
@@ -585,7 +766,7 @@ impl Root {
 fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequest {
     let (pixel_width, pixel_height) = window.whole();
     ScreenRequest {
-        screen: SESSION_SCREEN,
+        screen: session_screen(editor),
         instance: editor,
         view: ViewId::MAIN,
         placement: ViewPlacement::Parent(ParentView::Main),
@@ -616,7 +797,10 @@ fn screen(editor: EditorInstanceId, window: Window, windows: bool) -> ScreenRequ
             ),
         }),
         fit: false,
-        origin: None,
+        // A session that hosts windows is told where its view is among them, as be-host tells
+        // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
+        // what a window drags out of it to where it lands (a tab docked on the desktop).
+        origin: windows.then_some(ViewPos2::ZERO),
         view_frame: None,
     }
 }

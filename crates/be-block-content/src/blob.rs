@@ -68,6 +68,17 @@ impl<K: BlobKind> Blob<K> {
         }
     }
 
+    /// A blob whose payload is the part `payload`, already in the store and not loaded: a file
+    /// its host streamed there (a dropped file), which content made of it reuses as it is
+    /// (`Part::Reused`) rather than carrying its bytes.
+    pub fn stored(header: K::Header, payload: PartRef) -> Self {
+        Self {
+            saved: Some(payload),
+            unloaded: true,
+            ..Self::new(header, Vec::new())
+        }
+    }
+
     pub const fn header(&self) -> &K::Header {
         &self.header
     }
