@@ -376,9 +376,6 @@ stack's `editor-asks`):
   borrowed as it fires. Done when: it prevents the unload then.
 - No host test closes through drive with a root running and something unsaved. Done when: one
   answers the root's discard question and sees be-host exit.
-- `Root::stop_instance` is only used by a test: the host opens no editor in the root's apps since
-  the stack's instance does (`relay_broken` went with `host.forwarded`). Done when: it and its
-  test are gone, or something of the host's stops an instance again.
 
 ## 67. Rounds
 
