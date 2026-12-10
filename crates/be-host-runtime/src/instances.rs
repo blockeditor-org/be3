@@ -424,7 +424,7 @@ impl Instances {
                 let revision = self
                     .serving
                     .role(*instance)
-                    .and_then(InstanceRole::block)
+                    .and_then(|role| role.block())
                     .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
                 let children = entry
                     .screens

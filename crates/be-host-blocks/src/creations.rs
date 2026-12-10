@@ -13,12 +13,12 @@ use crate::serving::ServingHost;
 
 /// A template of an app's editor: the editor, the template's id, whether its options show as a
 /// dialog its placer accepts, and its name.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct CreationTarget {
     pub editor: Uuid,
-    pub template: &'static str,
+    pub template: Arc<str>,
     pub dialog: bool,
-    pub name: &'static str,
+    pub name: Arc<str>,
 }
 
 /// The templates the editors of a set of apps offer, each with its app.
@@ -38,9 +38,9 @@ impl Templates {
                         Arc::clone(app),
                         CreationTarget {
                             editor: Uuid::from_bytes(editor.id),
-                            template: Box::leak(template.id.clone().into_boxed_str()),
+                            template: Arc::from(template.id.as_str()),
                             dialog: template.dialog,
-                            name: Box::leak(template.name.clone().into_boxed_str()),
+                            name: Arc::from(template.name.as_str()),
                         },
                     ));
                 }
@@ -57,8 +57,8 @@ impl Templates {
     pub fn find(&self, editor: Uuid, template: &str) -> Option<(Arc<AppManifest>, CreationTarget)> {
         self.0
             .iter()
-            .find(|(_, target)| target.editor == editor && target.template == template)
-            .map(|(app, target)| (Arc::clone(app), *target))
+            .find(|(_, target)| target.editor == editor && &*target.template == template)
+            .map(|(app, target)| (Arc::clone(app), target.clone()))
     }
 }
 
@@ -145,7 +145,7 @@ impl Creation {
             committed,
             progress,
         } = self;
-        step_creation(target.name, commit, progress, || {
+        step_creation(&target.name, commit, progress, || {
             let ready = match target.dialog {
                 true => {
                     forwarded.dialog_status(editor).answer
@@ -184,7 +184,7 @@ pub fn creation_status(
         .and_then(|creation| creation.progress.clone())
         .or_else(|| match (error, target) {
             (Some(error), Some(target)) => Some(CreationProgress::Failed(creation_failed(
-                target.name,
+                &target.name,
                 error,
             ))),
             _ => None,
