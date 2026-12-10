@@ -432,8 +432,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
   be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
 - `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
   one into the other. Done when: one type.
-- be-host's creation commit keeps the first `CommitChild` of a batch rather than the last. Done
-  when: the last, as the instance does, or one shared rule.
 - be-root's `run_stack` respawns an instance that ran 30 s or more; nothing can stop the instance
   from a host test. Done when: a be-sdk-root-testing key makes the instance trap, and a host
   test sees one respawn.
