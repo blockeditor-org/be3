@@ -1810,8 +1810,8 @@ impl beui::native::Program for RootShell {
 
     /// The root asks the person about the changes not saved yet to the stack it reaches, and closes
     /// the host once they answer (`host.close-asked`, `host-command.close`); with no root running,
-    /// the platform decides (`Platform::close_requested`). The login session's power is asked first
-    /// on every close, whose log out closes the session's programs. It closes at once when the
+    /// the platform decides (`Platform::close_requested`). The login session's power is asked next
+    /// on every close, whose log out closes the session's programs (`closing::close_answer`). It closes at once when the
     /// stack's instance last said nothing is unsaved (`unsaved_here`), which is how the web, whose
     /// tab close must answer at once, answers.
     fn close_requested(&mut self) -> bool {
