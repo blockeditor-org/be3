@@ -69,7 +69,7 @@ fn jitter() -> f64 {
     (Uuid::new_v4().as_u128() as u64 >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// What a stack's worker starts from as data: on the web it travels as bytes (`web::spawn`).
+/// What a stack's worker starts from.
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct Start {
     pub(super) config: Config,
@@ -82,13 +82,9 @@ pub(super) struct Start {
     /// The account's layers of each reads kind as the stack started, then each change as a
     /// command (`unread::publish`).
     pub(super) reads: std::collections::BTreeMap<Uuid, Vec<Vec<u8>>>,
-    /// The app list the page read, so its host's worker does not read it again (`discovery`).
-    #[cfg(target_arch = "wasm32")]
-    pub(super) apps: Option<crate::discovery::Read>,
 }
 
-/// How a stack's worker and the page talk: on the web these stay in the shared heap for now,
-/// left for the worker by number (`web::Transports`).
+/// How a stack's worker and its reader talk.
 pub(super) struct Inbox {
     pub(super) commands: Commands,
     pub(super) nudged: super::nudge::Nudged,
@@ -1697,8 +1693,6 @@ impl Session<'_> {
         let mut keyed: HashMap<Uuid, Uuid> = HashMap::new();
         let mut stopping = false;
         loop {
-            // What the host runs ahead of every pass (on the web, keeping its files).
-            platform::first();
             // A crash ends the worker before its next pass, so nothing more is written.
             #[cfg(not(target_arch = "wasm32"))]
             if shared

@@ -1,5 +1,5 @@
-// The host's worker, which keeps the host's files (crates/be-host/src/host_files.rs) and runs
-// its block stacks (crates/be-host-stack/src/web.rs).
+// The host's worker, which keeps the host's files (crates/be-host/src/host_files.rs, started
+// through crates/be-host/src/host_worker.rs).
 //
 // Unlike a thread (thread.js), this worker has the module's JavaScript glue
 // beside it and a memory of its own: it instantiates the module through the
@@ -17,8 +17,8 @@ import * as wasi from "./wasi.js";
 import * as environment from "./env.js";
 import * as threads from "./threads.js";
 
-// Larger than wasm-bindgen's default of 1 MiB: the stack runs SQLite and
-// deep futures, as on a native thread.
+// Larger than wasm-bindgen's default of 1 MiB: the host's files are SQLite,
+// run as on a native thread.
 const STACK_SIZE = 8 << 20;
 
 async function glue() {

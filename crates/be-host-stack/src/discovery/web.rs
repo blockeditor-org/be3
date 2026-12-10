@@ -2,7 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use super::{Apps, Read};
 
-/// What `load` read, kept for the host's worker (`fetched`).
+/// What `load` read, kept for the stack instance the page starts (`fetched`).
 static READ: Mutex<Option<Read>> = Mutex::new(None);
 
 /// Reads the app list and installs the apps it names in this memory. A guest is handed it
@@ -18,7 +18,8 @@ pub fn adopt(read: Read) {
     *READ.lock().unwrap_or_else(PoisonError::into_inner) = Some(read);
 }
 
-/// What `load` or `adopt` read in this memory, for a stack the page starts in its host's worker.
+/// What `load` or `adopt` read in this memory, for the stack instance the page starts.
+#[cfg(not(be_guest))]
 pub(crate) fn fetched() -> Option<Read> {
     READ.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }

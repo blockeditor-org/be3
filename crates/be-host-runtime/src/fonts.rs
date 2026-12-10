@@ -33,13 +33,6 @@ impl Fallbacks {
 
 /// A face from the system's fonts for each of `missing` none of `sent` draws, each added to
 /// `sent` as it is read (`beui_font_skrifa::system::fallback_fonts`).
-#[cfg(not(target_arch = "wasm32"))]
 fn faces(missing: &[char], sent: &mut Vec<(PathBuf, u32)>) -> Option<Fonts> {
     beui_font_skrifa::system::fallback_fonts(missing, sent)
-}
-
-/// The web has no system fonts to fall back on.
-#[cfg(target_arch = "wasm32")]
-fn faces(_missing: &[char], _sent: &mut Vec<(PathBuf, u32)>) -> Option<Fonts> {
-    None
 }

@@ -12,7 +12,6 @@ use be_host_base::host::{self, Frame};
 /// Starts a host frame: what the block stack's worker handed over since the last one, then the
 /// frame's clock and the letters waiting for it.
 fn begin_host_frame(frame: Frame) {
-    #[cfg(not(target_arch = "wasm32"))]
     if frame.clock_stopped {
         be_host_stack::finish_commands(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
     }

@@ -6,8 +6,8 @@ use std::{
 };
 
 use be_sdk_api::{
-    ChildPreview, EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit, ScreenId,
-    ScreenLayout, ScreenPlacement, SurfaceFormat, SurfaceSpec, ViewId, WindowRequest,
+    EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit, ScreenId, ScreenLayout,
+    SurfaceFormat, SurfaceSpec, ViewId, WindowRequest,
 };
 use be_sdk_app_host::{
     holds::{Held, Laid},
@@ -27,7 +27,6 @@ use super::{
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
     instances::Instances,
-    previews,
     session::{Session, SessionFailure, SessionState},
 };
 
@@ -264,43 +263,15 @@ impl From<Heard> for Answer {
     }
 }
 
-/// Whether a present's pixels show only once the host draws a frame (natively, where it holds the
-/// app's textures), so a kept or closing frame waits for that frame (`Shown`). On the web the app's
-/// worker shows each present on its canvases as it makes it, and the page keeps a hidden view's
-/// canvas (`web::canvases`).
-const DRAWS_PRESENTS: bool = cfg!(not(target_arch = "wasm32"));
-
-/// Readies `messages` for `app`'s wire: offers the previews they carry, holds what waits for a
-/// report, and translates their ids and pastes.
-fn ready(
-    app: &str,
-    instances: &mut Instances,
-    backend: &mut Backend,
-    messages: Vec<Outbound>,
-) -> Vec<Outbound> {
-    offer_previews(app, backend, &messages);
+/// Readies `messages` for the app's wire: holds what waits for a report, and translates their
+/// ids and pastes.
+fn ready(instances: &mut Instances, messages: Vec<Outbound>) -> Vec<Outbound> {
     let mut messages = instances.hold_unreported(messages);
     for message in &mut messages {
         instances.translate_pastes(message);
         instances.translate(message, false);
     }
     instances.gate(messages)
-}
-
-fn offer_previews(app: &str, backend: &mut Backend, messages: &[Outbound]) {
-    for message in messages {
-        let Outbound::Editor(_, EditorCall::ChildStatuses(statuses)) = message else {
-            continue;
-        };
-        for status in statuses {
-            let ChildPreview::Image(image) = status.preview else {
-                continue;
-            };
-            if let Some(picture) = previews::offer(app, image.image) {
-                backend.offer(image.image, &picture);
-            }
-        }
-    }
 }
 
 impl Runtime {
@@ -315,7 +286,9 @@ impl Runtime {
         Self {
             app: app.clone(),
             backend,
-            run: Run::new(session(), DRAWS_PRESENTS, host::preferences()),
+            // A present's pixels show only once the host draws a frame, so a kept or closing
+            // frame waits for that frame (`Shown`).
+            run: Run::new(session(), true, host::preferences()),
             taking_in: false,
             held_frame: None,
             late: Vec::new(),
@@ -343,7 +316,6 @@ impl Runtime {
         }
         self.backend.shutdown();
         self.instances.forget_fetches(None);
-        previews::forget(&self.app.identity.id);
     }
 
     fn restart(&mut self) {
@@ -533,7 +505,6 @@ impl Runtime {
         self.late.clear();
         let _ = be_wasm_panic::contain(|| self.backend.shutdown());
         self.instances.forget_fetches(None);
-        previews::forget(&self.app.identity.id);
         host::request_repaint();
     }
 
@@ -624,9 +595,6 @@ impl Runtime {
                 );
             }
         }
-        for image in previews::take_withdrawn(&self.app.identity.id) {
-            self.backend.withdraw(image);
-        }
         self.show_presented(|runtime| runtime.backend.received_frame());
     }
 
@@ -685,7 +653,6 @@ impl Runtime {
     }
 
     fn show_frame(&mut self, mut frame: Frame) {
-        self.export_previews(&frame);
         if frame.composited() {
             let (damage, _) = self.run.presents.damage_through(frame.presents());
             frame.set_damage(damage);
@@ -775,38 +742,6 @@ impl Runtime {
         );
     }
 
-    fn export_previews(&mut self, frame: &Frame) -> bool {
-        let shown: Vec<ScreenPlacement> = self
-            .run
-            .layout()
-            .screens
-            .iter()
-            .filter(|placement| placement.view == ViewId::PREVIEW)
-            .copied()
-            .collect();
-        if shown.is_empty() {
-            return false;
-        }
-        let surfaces: Vec<u32> = shown.iter().map(|placement| placement.surface).collect();
-        let painted = Backend::pictures(frame, &surfaces)
-            .into_iter()
-            .filter_map(|(surface, picture)| {
-                let placement = shown
-                    .iter()
-                    .find(|placement| placement.surface == surface)?;
-                Some(previews::Painted {
-                    instance: placement.instance,
-                    screen: placement.screen,
-                    picture,
-                    size: [placement.width, placement.height],
-                })
-            })
-            .collect::<Vec<_>>();
-        let exported = !painted.is_empty();
-        previews::exported(&self.app.identity.id, painted);
-        exported
-    }
-
     /// Takes the app's screens. An anchored view they leave out stays, showing its last frame,
     /// until the frame that closed it is drawn (`Shown::place`): what the view showed may have moved
     /// into another of the app's surfaces (a dragged dock bar settling back into its band), which
@@ -830,19 +765,6 @@ impl Runtime {
     }
 
     fn laid_out(&mut self, layout: ScreenLayout) {
-        let shown: Vec<ScreenPlacement> = layout
-            .screens
-            .iter()
-            .filter(|placement| placement.view == ViewId::PREVIEW)
-            .copied()
-            .collect();
-        previews::keep(&self.app.identity.id, |instance, screen| {
-            shown
-                .iter()
-                .any(|placement| placement.instance == instance && placement.screen == screen)
-        });
-        self.backend
-            .export(shown.iter().map(|placement| placement.surface).collect());
         self.instances.keep_anchored(&layout);
         let instances = &self.instances;
         self.run.lay_out(layout, |placement| {
@@ -1086,9 +1008,7 @@ impl Runtime {
             return;
         }
         let messages = ready(
-            &self.app.identity.id,
             &mut self.instances,
-            &mut self.backend,
             messages.into_iter().map(Into::into).collect(),
         );
         let sending = self.run.queue(messages);
@@ -1099,9 +1019,7 @@ impl Runtime {
     /// (`Run::send_for_frame`).
     fn send_for_frame<T: Into<Outbound>>(&mut self, messages: Vec<T>) {
         let Self {
-            app,
             instances,
-            backend,
             run,
             error,
             ..
@@ -1110,7 +1028,7 @@ impl Runtime {
         let sending = run.send_for_frame(messages, |messages| {
             error
                 .is_none()
-                .then(|| ready(&app.identity.id, instances, backend, messages))
+                .then(|| ready(instances, messages))
         });
         self.backend_send(sending);
     }
@@ -1153,7 +1071,6 @@ thread_local! {
 
 /// Whether the runtime was installed headless (`install_headless`), where it runs only host
 /// components, so only the apps that have one are ever staged to run.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn headless() -> bool {
     HEADLESS.with(std::cell::Cell::get)
 }

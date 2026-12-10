@@ -4,15 +4,11 @@ Nothing in be-host spins on a lock. A worker may wait for real (`Atomics.wait`),
 traps `memory.atomic.wait` on a page's thread, so be-host's page never waits at all: it is
 built so that nothing it needs is ever held by another thread.
 
-The page shares its memory with no thread. The host's worker (`web/be-worker.js`, which runs
-the block stacks and keeps the host's files) is an instance of the module with a memory of its
-own. The page starts each stack there from a name and bytes (`be_host_stack::start_in_worker`),
-and the two talk over a `MessagePort` only: commands, nudges and how much the page took one way;
-the `Seen`'s updates, with the change notices, the replies' answers and the worker's notices,
-the other; each wakes the other (guides/blocks/host.md, "What the page reads"). The page keeps its own copy of the
-`Seen`; the worker keeps its own `Shared` and offline choices, and installs the app list the
-page read and sent with the stack's start (`discovery::adopt`). A worker's letter to a page
-mailbox travels as a copy of its bytes (`Post::across`).
+The page shares its memory with no thread. The host's worker (`web/be-worker.js`, which keeps
+the host's files) is an instance of the module with a memory of its own. The page starts work
+there from a name and bytes (be-host's `host_worker::start`), and the two talk over a
+`MessagePort` only. The page runs no block stack: the root's stack instance, a guest of its own,
+does. A worker's letter to a page mailbox travels as a copy of its bytes (`Post::across`).
 
 The page binds no files channel, so a file call on it fails loudly (`web/wasi.js`,
 `refuseFiles`), and it starts no thread, which would share its memory (`web/threads.js`,

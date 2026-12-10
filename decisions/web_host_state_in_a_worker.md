@@ -1,7 +1,7 @@
 # The web's host state is kept by a worker; the page holds the one copy it reads
 
-On the web, a worker of the host's own (`web/be-worker.js`, the worker that runs the block
-stacks) opens the host's files from start-up, before and beside any stack: `host.sqlite3`
+On the web, a worker of the host's own (`web/be-worker.js`, started through be-host's
+`host_worker`) opens the host's files from start-up, before and beside any stack: `host.sqlite3`
 (settings, input and display settings), `accounts.sqlite3` (saved accounts, identities, the
 device's id) and the refs database's
 cache of the organizations each account last listed, which the Accounts and Organizations
@@ -31,10 +31,8 @@ and reads them at once.
 ## Consequences
 
 - A change to the host state reaches its file a moment after the page makes it: the page's
-  copy changes at once, and the worker keeps the change when it next yields or finishes a
-  pass, whichever comes first (`be_host_stack::run_first` keeps what was sent at the start of
-  each pass), so it waits at most for the synchronous stretch it arrived in. A change made in
-  the moment before the page unloads, within that stretch, is lost; a native host writes in
+  copy changes at once, and the worker keeps the change as the port delivers it. A change
+  still on its way as the page unloads is lost; a native host writes in
   place and loses none. The changes are sign-ins, account switches and settings, which the
   person makes and sees, and can make again.
 - A change the worker cannot keep (out of space, a failed write), from the first one on, is

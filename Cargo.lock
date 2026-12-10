@@ -1871,13 +1871,10 @@ dependencies = [
  "be-wasm-schema",
  "beui-documents",
  "beui-font-skrifa",
- "js-sys",
  "pollster",
  "serde",
  "serde_json",
  "uuid",
- "wasm-bindgen",
- "web-sys",
  "wgpu",
 ]
 
@@ -1970,7 +1967,6 @@ dependencies = [
  "be-wasm-stack-api",
  "futures-util",
  "imbl",
- "js-sys",
  "postcard",
  "serde",
  "serde_bytes",
@@ -1979,9 +1975,7 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
- "wasm-bindgen",
  "wasm-bindgen-futures",
- "web-sys",
  "zeroize",
 ]
 
