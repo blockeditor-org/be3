@@ -122,7 +122,10 @@ impl Timers {
 
 impl Clock {
     fn lock(&self) -> MutexGuard<'_, Timers> {
-        self.shared.timers.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shared
+            .timers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Holds it at `at`, the host's frame clock while it is stopped, firing the sleeps that

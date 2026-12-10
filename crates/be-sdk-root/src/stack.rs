@@ -547,9 +547,8 @@ impl Told {
             Lifecycle::Hurried => self.hurried = true,
             Lifecycle::Unhurried => self.hurried = false,
             Lifecycle::Rest { .. } | Lifecycle::PushDevice(_) | Lifecycle::SavesHeld(_) => {
-                self.device.retain(|told| {
-                    std::mem::discriminant(told) != std::mem::discriminant(&change)
-                });
+                self.device
+                    .retain(|told| std::mem::discriminant(told) != std::mem::discriminant(&change));
                 self.device.push(change);
             }
             Lifecycle::Background | Lifecycle::Foreground => {}
