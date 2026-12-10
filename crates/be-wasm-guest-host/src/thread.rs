@@ -52,7 +52,7 @@ pub trait Pacer: Send + Sync {
     /// Runs a round on the calling thread, for a spawner that steps between rounds rather than
     /// beside them (be-wasm-root-host's root, a block stack's type modules): whether it ran a
     /// step or still has one to run, or why it could not (a step ran past its time).
-    fn round(&self) -> Result<bool, String>;
+    fn step_round(&self) -> Result<bool, String>;
 
     /// Holds back `hold`'s call, once a step of its guest started it, as a slow guest would:
     /// what that step produced reaches its spawner `hold.rounds` rounds late (drive's
@@ -142,7 +142,7 @@ pub fn method_name(method: be_wasm_ops::MethodId) -> String {
 }
 
 /// The pacer the guests spawned on this thread step under (`paced`), if any: a spawner that
-/// waits on its guests runs rounds with it instead (`Pacer::round`).
+/// waits on its guests runs rounds with it instead (`Pacer::step_round`).
 pub fn pacer() -> Option<Arc<dyn Pacer>> {
     PACER.with(|pacer| pacer.borrow().clone())
 }

@@ -4,6 +4,43 @@ use be_sim::{Rounds, Run};
 
 use super::*;
 
+/// An in-memory peer that echoes, as a network for guests in rounds (guides/test_host.md,
+/// Rounds): a socket opens at once and hears back each message it sends, and a fetch is
+/// answered with its own headers and body, status 200, each in the step that asked, on the
+/// guest's own thread, so which round a guest hears it in depends only on its steps.
+struct Echo;
+
+impl Net for Echo {
+    fn connect(
+        &self,
+        _url: String,
+        _headers: Vec<Header>,
+        mut events: SocketEvents,
+    ) -> Box<dyn Socket> {
+        events(SocketEvent::Opened(Ok(())));
+        Box::new(Echoed { events })
+    }
+
+    fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
+        done(Ok(Response {
+            status: 200,
+            headers: request.headers,
+            body: request.body,
+        }));
+    }
+}
+
+struct Echoed {
+    events: SocketEvents,
+}
+
+impl Socket for Echoed {
+    fn send(&mut self, message: Vec<u8>, done: Box<dyn FnOnce(Result<(), String>) + Send>) {
+        done(Ok(()));
+        (self.events)(SocketEvent::Message(message));
+    }
+}
+
 /// What a granted instance reports, in rounds, as it echoes through an in-memory peer and sleeps
 /// on a held clock its host then moves past the sleep; and the rounds' whole trace.
 fn reports_in_rounds(
@@ -17,7 +54,7 @@ fn reports_in_rounds(
     let rounds = Rounds::new(run);
     be_wasm_guest_host::thread::paced(Arc::new(rounds.clone()), || {
         let mut pump = Pump::granting(Capabilities {
-            net: Some(Arc::new(be_sim::net::Echo)),
+            net: Some(Arc::new(Echo)),
             ..Capabilities::default()
         })
         .paced(Arc::new(rounds.clone()));

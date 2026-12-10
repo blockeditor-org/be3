@@ -709,7 +709,7 @@ impl Modules {
         async move {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(pacer) = pacer
-                && pacer.round().unwrap_or_else(|why| panic!("{why}"))
+                && pacer.step_round().unwrap_or_else(|why| panic!("{why}"))
             {
                 return;
             }
