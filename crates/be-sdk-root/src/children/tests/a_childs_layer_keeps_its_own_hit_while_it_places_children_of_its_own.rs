@@ -52,7 +52,11 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
             .expect("the panel shows");
         match mode {
             ChildMode::Passive => {
-                assert_eq!(panel.input.hit, Area::Nowhere, "a passive child is hit nowhere");
+                assert_eq!(
+                    panel.input.hit,
+                    Area::Nowhere,
+                    "a passive child is hit nowhere"
+                );
                 assert!(placer.input.holes.is_empty(), "and makes no hole");
             }
             _ => {
