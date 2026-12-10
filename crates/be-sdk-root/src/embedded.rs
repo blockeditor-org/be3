@@ -527,10 +527,16 @@ impl Embedded {
         self.show_editor(editor, Vec::new());
         {
             // One that presented presents no more, which no host is told: it is gone, and what
-            // it says from now on is not heard.
+            // it says from now on is not heard (`hear_tell`), so what it said before is
+            // forgotten with it.
             let mut state = self.state.borrow_mut();
             state.presenting.close(editor);
             state.views.remove(&editor);
+            state.dismissing.remove(&editor);
+            state.intrinsics.remove(&editor);
+            state.accepting.remove(&editor);
+            state.focus_reports.remove(&editor);
+            state.menu_picked.remove(&editor);
         }
         crate::audio::close(self.instance, editor);
         if self.state.borrow().failure.is_some() {

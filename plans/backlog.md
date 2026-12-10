@@ -317,8 +317,6 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
   (`provide_kept_shown` only advises). Done when: fixed, the guard deleted, and a test of two
   joined `Docking`s where the outer closes one `DockedTabs`' windows finds the inner bar built
   once and measured throughout.
-- `Embedded::dismissing` loses an editor only on `HandlesDismiss(false)`. Done when: pruned as the
-  editor closes, as the other per-editor maps are.
 - A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
   change only at its next press, release or wheel, in be-lib-input-router as in be-host's
   `Replay`. Done when: decided, and held pointer moves restate too if so.
