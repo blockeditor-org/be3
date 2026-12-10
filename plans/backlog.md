@@ -299,12 +299,6 @@ Left from plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
 ## 63. Children under the root
 
 Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- `Child::shows_frame` reads the `up` cached at the last settle, which `reconcile` now carries
-  over; `layer` is still reset there until `tell_all`. Done when: `shows_frame` reads the child's
-  hosted app directly and `layer` carries over too, or a test shows why not.
-- No test at `Children::layers`' level holds that a passive child above its placer is hit nowhere
-  and an active one keeps its occluders' cut-outs, which `layers` silently undid before. Done when:
-  such a test.
 - The inner canvas's tool bar is built twice across a joined dock's hand-over
   (`a_canvas_in_a_canvas_*`), and both builds write one `size`: the first (`build_bar_panel` for
   the outer dock's foreign bar, kept in beui-dock-host's `KeepAlive` as `Held::Bar`) loses its
