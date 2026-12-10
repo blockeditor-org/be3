@@ -458,8 +458,7 @@ fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Sur
     };
     let window = layer.transform.apply(*at);
     let under = layers
-        .placed_at(window)
-        .into_iter()
+        .placers(layers.topmost(window)?)
         .find(|under| under.surface == layer.surface || mine(under.surface))?;
     if under.surface == layer.surface {
         return None;

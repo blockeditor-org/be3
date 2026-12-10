@@ -345,30 +345,41 @@ pub struct WindowLayers {
 }
 
 impl WindowLayers {
-    /// The layer a pointer at `at`, in the window's points, lands on, then each layer that
-    /// placed it, innermost first: the topmost shown layer that takes `at`, or the placer of a
-    /// layer over it that captures presses (`HitTest::hit`). A placer met twice ends the walk.
-    pub fn placed_at(&self, at: Pos2) -> Vec<&Layer> {
-        let mut hit = None;
+    /// The layer a pointer at `at`, in the window's points, lands on: the topmost shown layer
+    /// that takes `at`, or the placer of a layer over it that captures presses
+    /// (`HitTest::hit`).
+    pub fn topmost(&self, at: Pos2) -> Option<LayerId> {
         for layer in self.layers.iter().rev().filter(|layer| layer.shown) {
             if layer.takes(at) {
-                hit = Some(layer.id);
-                break;
+                return Some(layer.id);
             }
             if layer.input.captures {
-                hit = layer.input.placer;
-                break;
+                return layer.input.placer;
             }
         }
-        let mut placed: Vec<&Layer> = Vec::new();
-        while let Some(layer) = hit.and_then(|id| self.layer(id)) {
-            if placed.iter().any(|held| held.id == layer.id) {
-                break;
+        None
+    }
+
+    /// `id`'s layer, then each layer that placed it, innermost first. A placer met twice ends
+    /// the walk.
+    pub fn placers(&self, id: LayerId) -> impl Iterator<Item = &Layer> {
+        let mut next = self.layer(id);
+        let mut walked = 0;
+        std::iter::from_fn(move || {
+            let layer = next?;
+            // Met before: the chain from `id` holds it within the steps walked.
+            let mut seen = self.layer(id);
+            for _ in 0..walked {
+                if seen.is_some_and(|seen| seen.id == layer.id) {
+                    next = None;
+                    return None;
+                }
+                seen = seen.and_then(|seen| self.layer(seen.input.placer?));
             }
-            placed.push(layer);
-            hit = layer.input.placer;
-        }
-        placed
+            walked += 1;
+            next = layer.input.placer.and_then(|placer| self.layer(placer));
+            Some(layer)
+        })
     }
 
     pub fn layer(&self, id: LayerId) -> Option<&Layer> {
@@ -452,7 +463,7 @@ impl HitTest for WindowLayers {
     type Target = LayerId;
 
     fn hit(&self, at: Pos2) -> Option<LayerId> {
-        self.placed_at(at).first().map(|layer| layer.id)
+        self.topmost(at)
     }
 
     fn local(&self, target: LayerId, at: Pos2) -> Option<Pos2> {
