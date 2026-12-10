@@ -60,9 +60,9 @@ pub async fn serve(
         partial: Arc::new(Mutex::new(HashMap::new())),
     };
     tonic::transport::Server::builder()
-        // A relay carries a whole build's calls on one connection, through its tunnel (scripts/internal/re-relay):
-        // hyper's default of 200 at once queued a cache-warm build's thousands of lookups behind each other, at a
-        // round trip each.
+        // A relay carries a whole build's calls on one connection, through its tunnel
+        // (crates/be-tool-bootstrap/src/relay): hyper's default of 200 at once queued a cache-warm build's thousands of
+        // lookups behind each other, at a round trip each.
         .max_concurrent_streams(4096)
         .initial_stream_window_size(8 << 20)
         .initial_connection_window_size(16 << 20)

@@ -113,17 +113,18 @@ rebuilds nothing else:
   (guides/build_server.md). `.buckconfig.local` is only ever a person's
   (guides/running/local_buck2.md).
 - **An HTTPS proxy relay.** buck2's remote execution client never reads `HTTPS_PROXY`, so when it
-  is set `./scripts/buck` builds `scripts/internal/re-relay` with Go (1.24+) and runs one relay, on a
+  is set `./scripts/buck` runs one relay, `bootstrap re-relay serve` (crates/be-tool-bootstrap/src/relay.rs) from a
+  copy of the bootstrap under `target/tools/re-relay-*/` that outlives the command, on a
   port picked from the checkout's path, which carries every call, executions and storage alike,
   through nl.be3.pfg.pw's tunnel (guides/build_server.md); errors go to `target/re-relay.log`. The
   relay remembers which blobs the server said it holds and answers `FindMissingBlobs` about them
   itself, and holds back a caller asking about a blob another is uploading, so a slow link carries
-  each blob once (`cas.go`). It forgets a blob when the server says it is missing (an `Execute`
+  each blob once (`relay/cas.rs`). It forgets a blob when the server says it is missing (an `Execute`
   refused FAILED_PRECONDITION, a read NOT_FOUND), which is why one relay carries both: the
   `Execute` that finds an input missing has to reach the cache that answers `FindMissingBlobs`.
   buck2's daemon keeps its own record for `cas_ttl_secs`, which only `./scripts/buck kill` clears.
   The relay also preloads the server's recent action results and answers cache lookups itself
-  (`results.go`, guides/build_server.md).
+  (`relay/results.rs`, guides/build_server.md).
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with

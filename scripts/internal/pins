@@ -1,49 +1,17 @@
-# The releases the scripts download, each checked against its SHA-256 by the
-# triple it runs on. Lines are name='value', which crates/be-tool-bootstrap and
-# scripts/internal/bootstrap.sh both read; an empty hash is a platform with no
-# release.
-
-# buck2. A buck2 binary carries the prelude it was built with, so this version
-# pins the build rules too, and moving it is a change to verify with a build.
-# The tag is a dated release; "latest" is repointed on every push upstream.
-# Each is also mirrored at https://lfs.pfg.pw/by-name/be3/<version>/<release>.
-buck2_version='2026-09-15'
-buck2_sha256_x86_64_unknown_linux_gnu='1268fce33fb61273091dd5dd8c60b65de1521a3caa36b88983813e882b7ffd89'
-buck2_sha256_aarch64_unknown_linux_gnu='e35027a8e3f702fd9f080074ac64ebc80e2a0fe8d669d46d85afc31b0ec4a463'
-buck2_sha256_x86_64_apple_darwin='af1e51f198ecccfc41b9d960a2c79bb16f01e238f7169a86989caed9440fba0d'
-buck2_sha256_aarch64_apple_darwin='aacdf7cabe34b9b5dc74866b8dcf7410cdbae3ad2dccef45b7ee9851cb781528'
-buck2_sha256_x86_64_pc_windows_msvc='1f0619b285ee3cbdc562a38b70f2636f73e8233b2f5156aef93e9e8a00079e2c'
-buck2_sha256_aarch64_pc_windows_msvc='58edb0718e3b89a3f875129cc72640f2f4cb80487ec42057eb88447519dff0cf'
-
-# cargo, rust-toolchain.toml's release, which the bootstrap's lock step brings
-# Cargo.lock up to date with (crates/be-tool-bootstrap/src/lock.rs): Rust's own
-# https://static.rust-lang.org/dist/cargo-<version>-<triple>.tar.gz, by its
-# SHA-256, as https://static.rust-lang.org/dist/channel-rust-<version>.toml
-# lists it, and its size in bytes.
-cargo_version='1.98.0'
-cargo_sha256_x86_64_unknown_linux_gnu='18bf1598891b30dd5eb52a337d08a92b4456255ddbe4c1ab996ffb578077031c'
-cargo_sha256_aarch64_unknown_linux_gnu='e271c3c5d50336259a166e68b60ba792a64278ab117686183be3e51a0958d34b'
-cargo_sha256_x86_64_apple_darwin='7fdd094e131f98864fea06c6e0059fcecaba7b0010d07b90023f42215b6f33e8'
-cargo_sha256_aarch64_apple_darwin='ae556d0783f4ab2a6fccd4674158df08cf36526b73de03b7fde0e10b2bfc3d2e'
-cargo_sha256_x86_64_pc_windows_msvc='c50b54520d2748c60cabbc50c3f45fadb522453f048f77ad6d5f4f1b7e3f300b'
-cargo_sha256_aarch64_pc_windows_msvc='91145f927130f6a2c0eaf555725c3a83afe56a1fded4a0450d680b27323a633f'
-cargo_size_x86_64_unknown_linux_gnu='15858529'
-cargo_size_aarch64_unknown_linux_gnu='15833225'
-cargo_size_x86_64_apple_darwin='13345290'
-cargo_size_aarch64_apple_darwin='12993393'
-cargo_size_x86_64_pc_windows_msvc='14552810'
-cargo_size_aarch64_pc_windows_msvc='16125527'
-
-# crates/be-tool-bootstrap, which every script runs: the SHA-256 of each platform's
-# binary, which is also its name at https://be3-ci.b-cdn.net/bootstrap/<sha256>.
-# CI uploads and pins a new release when the binaries built from the checkout
-# are not these (guides/bootstrap.md).
-bootstrap_sha256_x86_64_unknown_linux_gnu='4fd7575e2e1787f3298a2c8ee13b68e374ff1d0d712f525fddeb6305e647235e'
-bootstrap_sha256_aarch64_unknown_linux_gnu='0218eeca537f24cc99016faeec336d21a4647cacc060e1c23321e67d4e1abc04'
-bootstrap_sha256_x86_64_apple_darwin='1dafee3101d7f790fc598410c1f9754f8f06759cfa76a105b2a63b3703e89e5a'
-bootstrap_sha256_aarch64_apple_darwin='da76e825f31010dd6f3e7d243e059d6facd633718ce7e81bbb5c74c7de650892'
-bootstrap_sha256_x86_64_pc_windows_msvc='8f41a10692a7e83dfa24375bda28002423c8486a10476473f53a0643cb18ad92'
-bootstrap_sha256_aarch64_pc_windows_msvc='d764a6a738fb4ce4e5b22716de9c8d9268100f375d3bad2aa1371b8277d371b8'
+# The release of crates/be-tool-bootstrap, which every script runs: the SHA-256
+# of each platform's binary, which is also its name at
+# https://be3-ci.b-cdn.net/bootstrap/<sha256>; an empty hash is a platform with
+# no release. Lines are name='value', which scripts/internal/bootstrap.sh and
+# crates/be-tool-verify read. CI uploads and pins a new release when the
+# binaries built from the checkout are not these (guides/bootstrap.md). Every
+# other tool, buck2 and cargo among them, is pinned in
+# third-party/dependencies.json (guides/dependencies.md).
+bootstrap_sha256_x86_64_unknown_linux_gnu='b92f289a62274ea1cec6b5f55231e6931e0f9d1bac744deaa423aa0288d1492c'
+bootstrap_sha256_aarch64_unknown_linux_gnu='4a74e949289119d0b83030a3e5d120b61a78d8278db1611435d59fbce86df34b'
+bootstrap_sha256_x86_64_apple_darwin='b7e3a1532784588a1b21a4bdd9eaa7a7b666fac178a7b8c34f90caee1a7fa684'
+bootstrap_sha256_aarch64_apple_darwin='4bc30392c8d089c1b4dd075f30d87052ece83dc32ad9b44b53ef475a3f8d0372'
+bootstrap_sha256_x86_64_pc_windows_msvc='1a1b641931d913f02a5935b5d14d15d3260d63d0af131549c7b28c9fa4b55093'
+bootstrap_sha256_aarch64_pc_windows_msvc='2654cd645ac4d887d81fc552e34d3336deab0bff7c1a4829ce57f273d791c7c9'
 
 # bootstrap_from='cargo', added by hand to a change that needs the checkout's
 # own bootstrap, has every script build crates/be-tool-bootstrap with cargo and

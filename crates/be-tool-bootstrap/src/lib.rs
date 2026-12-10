@@ -13,6 +13,7 @@ mod download;
 mod lock;
 mod platform;
 mod quiet;
+pub mod relay;
 mod server;
 mod setup;
 mod source;
@@ -27,7 +28,7 @@ pub use test::crate_of_function;
 
 pub type Result<T> = std::result::Result<T, String>;
 
-const USAGE: &str = "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|be|deploy|setup|switch|install-buck2 ...";
+const USAGE: &str = "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|be|deploy|setup|switch|install-buck2|re-relay ...";
 
 pub fn run() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
@@ -52,6 +53,7 @@ pub fn run() -> ExitCode {
         "setup" => setup::main(rest),
         "switch" => switch::main(rest),
         "install-buck2" => buck2::install_command(rest),
+        "re-relay" => relay::main(rest),
         _ => Err(USAGE.to_owned()),
     };
     match result {

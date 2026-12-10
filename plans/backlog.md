@@ -171,12 +171,6 @@ test that two changes far apart leave the text between them untouched.
 
 ## 58. Dependencies and tools
 
-- **The bootstrap pin's leftovers.** `scripts/internal/pins` still holds `buck2_version`,
-  `cargo_version` and the cargo sizes, and mentions the lfs.pfg.pw mirror, though
-  crates/be-tool-bootstrap now reads buck2 and cargo from third-party/dependencies.json
-  (`deps::version`, `deps::locked`) and scripts/internal/bootstrap.sh reads only the bootstrap's
-  own lines and `bootstrap_from`. Done when: those lines and their comments go, once the pinned
-  bootstrap release is one that does not read them.
 - **The direct-download lint is easy to miss.** `direct_downloads` (crates/be-tool-bootstrap,
   `deps.rs`) scans only `BUCK` and `*.bzl` under buck/, crates/ and third-party/, and only a
   call on one line. Done when: it scans every BUCK and `.bzl` outside `buck-out` and `.git`, and

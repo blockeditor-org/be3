@@ -3,8 +3,7 @@
 # re-storage (crates/be-tool-re-storage) is the cache and the front end, which passes executions on to Buildbarn
 # (buildbarn.nix): bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside
 # the image buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
-# (Caddyfile) is the only way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow
-# proxy; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
+# (Caddyfile) is the only way in from outside; `re-storage tunnel` carries the calls of clients behind a slow proxy; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
 # server's own disk: the cache, the dashboard's history and Caddy's tokens.
 { modulesPath, pkgs, ... }:
 let
@@ -25,15 +24,6 @@ let
   bbData = "/var/lib/buildbarn";
   # Where re-storage's binary is copied to; its data is in /var/lib/re-storage.
   reStorage = "/srv/re-storage";
-
-  # The tunnel's server end, from the same source clients run (guides/build_server.md, Behind a proxy).
-  re-relay = pkgs.buildGoModule {
-    pname = "re-relay";
-    version = "0";
-    src = ../../scripts/internal/re-relay;
-    vendorHash = null;
-    env.CGO_ENABLED = 0;
-  };
 
   common = import ../common.nix;
   # The dashboard token's page, which goes on to the dashboard.
@@ -247,14 +237,17 @@ in
     ];
   };
 
+  # The server end of the relay's tunnel (guides/build_server.md, Behind a proxy), the same binary as re-storage.
   systemd.services.nl-tunnel = {
-    description = "re-relay's tunnel-server: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
+    description = "re-storage tunnel: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
     after = [ "network-online.target" "re-storage.service" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     startLimitIntervalSec = 0;
+    unitConfig.ConditionPathExists = "${reStorage}/re-storage";
+    environment.NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
     serviceConfig = {
-      ExecStart = "${re-relay}/bin/re-relay tunnel-server -listen 127.0.0.1:50070 -upstream 127.0.0.1:50052";
+      ExecStart = "${reStorage}/re-storage tunnel --listen 127.0.0.1:50070 --upstream ${buildbarn.storage}";
       DynamicUser = true;
       Restart = "always";
       RestartSec = 3;

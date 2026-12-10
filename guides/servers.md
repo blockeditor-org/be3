@@ -33,9 +33,8 @@ generation in GRUB. `nix flake update --flake ./servers` moves nixpkgs forward.
 
 A change is checked short of deploying by evaluating it, such as
 `nix eval .#nixosConfigurations.build.config.system.build.toplevel.drvPath` in `servers/`, and comparing what it
-names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate a
-copy of the repository as `path:COPY?dir=servers#...` instead; a plain `path:` of servers/ alone leaves out the
-re-relay source the build server takes from scripts/.
+names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate
+`path:./servers#...` instead.
 
 be-server itself is not part of the configuration: `./scripts/deploy` copies the binary and its `build-info.json` to
 `/srv/be-server` and restarts the unit, which runs it through `programs.nix-ld` (buck2 builds it for any Linux).

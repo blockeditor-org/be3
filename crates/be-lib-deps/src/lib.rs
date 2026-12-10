@@ -235,7 +235,7 @@ fn curl(key: &str, arguments: &[&str]) -> Result<std::process::Output, String> {
 }
 
 fn upload_one(key: &str, file: &Local) -> Result<(), String> {
-    let actual = sha256_file(&file.path)?;
+    let actual = sha256_file(file.path)?;
     if actual != file.sha256 {
         return Err(format!(
             "{} hashes to {actual}, not the {} it is pinned as; not uploading it",

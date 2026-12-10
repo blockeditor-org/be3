@@ -2909,6 +2909,7 @@ version = "0.1.0"
 name = "be-tool-bootstrap"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "be-lib-build-record",
  "be-lib-crate-pins",
  "be-lib-deps",
@@ -2916,8 +2917,19 @@ dependencies = [
  "be-lib-paint-accept",
  "be-lib-prompt",
  "be-lib-sha256",
+ "bytes",
  "flate2",
+ "getrandom 0.3.4",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rustls",
  "serde_json",
+ "tokio",
+ "tokio-rustls",
+ "webpki-roots 0.26.11",
  "zstd",
 ]
 
@@ -3143,7 +3155,15 @@ dependencies = [
 name = "be-tool-re-storage"
 version = "0.1.0"
 dependencies = [
+ "be-tool-bootstrap",
+ "bytes",
+ "getrandom 0.3.4",
  "hex",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "prost",
  "prost-types",
  "rusqlite",
