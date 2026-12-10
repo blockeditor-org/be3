@@ -44,35 +44,172 @@ pub fn ci(arguments: Vec<String>) -> Result<ExitCode> {
     run(checked)
 }
 
+/// ./scripts/verify's rounds, each one buck2 command and crates/be-tool-verify reading what it
+/// built (guides/buck2.md, What verify builds):
+///
+/// 1. With the lint part, the fixes alone, applied, so the rest checks the tree as they leave it.
+/// 2. The main run, on the fixed tree, which accepts the paintings that changed; a fix left
+///    there is an error.
+/// 3. Only once it accepted a painting, the same run again with those paintings' tests run once
+///    more (`be3.again`): what the main run built comes from the cache, and a painting that
+///    would change again is an error, its test nondeterministic.
 fn run(arguments: Vec<String>) -> Result<ExitCode> {
-    match prepare(arguments, &[], None)? {
-        Ok((command, _)) => buck::exec(command),
+    if parts(&arguments).contains(&"lint") {
+        match prepare(&arguments, Some(Round::Fix), &[], None)? {
+            Ok((command, _)) => {
+                if !finished(command)? {
+                    return Ok(ExitCode::FAILURE);
+                }
+            }
+            Err(code) => return Ok(code),
+        }
+    }
+    let accepted = repository().join("target").join("verify-accepted.txt");
+    let _ = std::fs::remove_file(&accepted);
+    match prepare(&arguments, Some(Round::Main), &[], None)? {
+        Ok((mut command, _)) => {
+            command.arg("--accepted").arg(&accepted);
+            if !finished(command)? {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Err(code) => return Ok(code),
+    }
+    let again: Vec<String> = std::fs::read_to_string(&accepted)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    if again.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!();
+    println!(
+        "Running the same once more, with the tests of the {} paintings it accepted run again, to check they paint the same:",
+        again.len()
+    );
+    let again = Round::Again(again);
+    match prepare(&arguments, Some(again), &[], None)? {
+        Ok((command, _)) => Ok(match finished(command)? {
+            true => ExitCode::SUCCESS,
+            false => ExitCode::FAILURE,
+        }),
         Err(code) => Ok(code),
     }
 }
 
-/// Runs verify's buck2 command, and gives the crates/be-tool-verify command that reads what it
-/// built with the manifest it printed, or what to exit with when be-tool-verify did not build.
-/// `config` is more `-c` settings for the command, and `deploy` a deploy target it builds too
-/// (./scripts/deploy).
+/// One of ./scripts/verify's rounds (`run`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Round {
+    /// The fixes alone (the lint part), applied.
+    Fix,
+    /// The parts asked for, on the fixed tree.
+    Main,
+    /// The parts asked for that test, with these accepted paintings' tests run once more.
+    Again(Vec<String>),
+}
+
+impl Round {
+    /// What crates/be-tool-verify's --round calls it.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Fix => "fix",
+            Self::Main => "main",
+            Self::Again(_) => "again",
+        }
+    }
+
+    /// What its manifest, log and event log are named with, under target/.
+    fn suffix(&self) -> &'static str {
+        match self {
+            Self::Fix => "-fix",
+            Self::Main => "",
+            Self::Again(_) => "-again",
+        }
+    }
+}
+
+/// The parts verify's arguments ask for (buck/dev/verify.bxl's --part): lint, tests and app-tests
+/// when they name none.
+fn parts(arguments: &[String]) -> Vec<&'static str> {
+    let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
+    let (mut lint, mut tests, mut app_tests) = (has("--lint"), has("--tests"), has("--app-tests"));
+    let thorough = has("--thorough");
+    if !lint && !tests && !app_tests && !thorough {
+        (lint, tests, app_tests) = (true, true, true);
+    }
+    [
+        (lint, "lint"),
+        (tests, "tests"),
+        (app_tests, "app-tests"),
+        (thorough, "thorough"),
+        (has("--previews"), "previews"),
+        (has("--bootstrap"), "bootstrap"),
+    ]
+    .into_iter()
+    .filter_map(|(asked, part)| asked.then_some(part))
+    .collect()
+}
+
+/// Runs a round's crates/be-tool-verify to the end: whether it passed.
+fn finished(mut command: Command) -> Result<bool> {
+    let status = command.status().map_err(|error| {
+        format!(
+            "could not run {}: {error}",
+            command.get_program().to_string_lossy()
+        )
+    })?;
+    Ok(status.success())
+}
+
+/// Runs one of verify's buck2 commands, `round` (none for a run that is the only one, as
+/// ./scripts/deploy's), and gives the crates/be-tool-verify command that reads what it built with
+/// the manifest it printed, or what to exit with when be-tool-verify did not build. `config` is
+/// more `-c` settings for the command, and `deploy` a deploy target it builds too.
 pub(crate) fn prepare(
-    arguments: Vec<String>,
+    arguments: &[String],
+    round: Option<Round>,
     config: &[String],
     deploy: Option<&str>,
 ) -> Result<std::result::Result<(Command, String), ExitCode>> {
     let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
-    let (mut lint, mut tests, mut app_tests) = (has("--lint"), has("--tests"), has("--app-tests"));
     let verbose = has("--verbose") || in_ci();
-    let mut passed: Vec<String> = arguments
+    let asked = parts(arguments);
+    // The fix round builds the fixes alone; the again round what tests, which reran.
+    let parts: Vec<&str> = match &round {
+        Some(Round::Fix) => vec!["lint"],
+        Some(Round::Again(_)) => asked
+            .iter()
+            .copied()
+            .filter(|part| ["tests", "app-tests", "thorough"].contains(part))
+            .collect(),
+        Some(Round::Main) | None => asked.clone(),
+    };
+    let mut passed: Vec<String> = parts
         .iter()
-        .filter(|argument| *argument != "--verbose")
-        .cloned()
+        .filter(|part| ["lint", "tests", "app-tests", "thorough"].contains(part))
+        .map(|part| format!("--{part}"))
         .collect();
-    let thorough = has("--thorough");
-    if !lint && !tests && !app_tests && !thorough {
-        (lint, tests, app_tests) = (true, true, true);
-        passed.extend(["--lint".to_owned(), "--app-tests".to_owned()]);
+    if has("--check") {
+        passed.push("--check".to_owned());
     }
+    if round.as_ref().is_none_or(|round| *round == Round::Main) {
+        // What the previews and the bootstrap part pass on, which only the main run builds.
+        let mut rest = arguments.iter();
+        while let Some(argument) = rest.next() {
+            let values = match argument.as_str() {
+                "--bootstrap" => 1,
+                "--previews" => 2,
+                _ => continue,
+            };
+            passed.push(argument.clone());
+            passed.extend(rest.by_ref().take(values).cloned());
+        }
+    }
+    if let Some(round) = &round {
+        passed.extend(["--round".to_owned(), round.name().to_owned()]);
+    }
+    let suffix = round.as_ref().map_or("", Round::suffix);
     if verbose {
         // unsafe(env)
         unsafe { std::env::set_var("BE3_VERBOSE", "1") };
@@ -85,33 +222,25 @@ pub(crate) fn prepare(
     let buck2 = buck::prepare()?;
     buck::write_build_id()?;
     let target = repository().join("target");
-    let manifest = target.join("verify-manifest.txt");
-    let log = target.join("verify.log");
-    let events = target.join("verify-events.json-lines");
+    let manifest = target.join(format!("verify{suffix}-manifest.txt"));
+    let log = target.join(format!("verify{suffix}.log"));
+    let events = target.join(format!("verify{suffix}-events.json-lines"));
     let _ = std::fs::remove_file(&events);
     passed.extend([
         "--event-log".to_owned(),
         events.to_string_lossy().into_owned(),
     ]);
     let host = target_platform().unwrap_or("linux_x86_64");
-    let mut parts = Vec::new();
-    for (flag, part) in [
-        (lint, "lint"),
-        (tests, "tests"),
-        (app_tests, "app-tests"),
-        (thorough, "thorough"),
-        (has("--previews"), "previews"),
-        (has("--bootstrap"), "bootstrap"),
-    ] {
-        if flag {
-            parts.push(part);
-        }
-    }
-    let base = arguments
-        .iter()
-        .position(|argument| argument == "--previews")
-        .and_then(|at| arguments.get(at + 1));
-    let again = base.map(|base| changed_paintings(base)).unwrap_or_default();
+    let again = match &round {
+        Some(Round::Again(accepted)) => accepted.clone(),
+        Some(Round::Fix) => Vec::new(),
+        Some(Round::Main) | None => arguments
+            .iter()
+            .position(|argument| argument == "--previews")
+            .and_then(|at| arguments.get(at + 1))
+            .map(|base| changed_paintings(base))
+            .unwrap_or_default(),
+    };
     let mut bxl = bxl_arguments(host, &parts, &events, &again);
     for setting in config.iter().rev() {
         bxl.splice(1..1, ["-c".to_owned(), setting.clone()]);

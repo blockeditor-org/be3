@@ -319,6 +319,26 @@ impl Root {
         }
     }
 
+    /// Starts the apps its host says were in use last time (`host.warm-apps`) ahead of their
+    /// first use, as be-host warmed them: each links on its own thread while the workspace
+    /// loads, and idles in the pool until an editor of it opens (`be_sdk_root::warm_app`).
+    pub(super) async fn warm_apps(self) {
+        let Ok(apps) = host::warm_apps().await else {
+            return;
+        };
+        let spawning = self.spawning();
+        let mut embedding = self.embedding.borrow_mut();
+        for app in apps {
+            be_sdk_root::warm_app(
+                app.app,
+                app.module,
+                app.extensions,
+                &spawning,
+                &mut embedding,
+            );
+        }
+    }
+
     /// Spawns the app that edits `block` and has the host open its editor in it, for the
     /// session shown as `round` at the frame clock's `time`.
     async fn load_session(self, block: [u8; 16], round: u64, time: Duration) {

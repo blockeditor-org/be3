@@ -24,3 +24,7 @@ still stands.
 December 2026: the warming was be-host's own UI's (`HostCore::warm_apps`) and went with it;
 plans/host_as_platform_adapter.md, step 25, has the root, or the host for it, warm the apps in
 use, and the host start the root before its window.
+
+December 2026: the root warms the apps in use again: be-host hands it those it reported in use
+last time (`host.warm-apps`), and it starts them once it reaches the block stack
+(guides/performance.md, "Starting be-host"). Starting the root before its window is still to do.

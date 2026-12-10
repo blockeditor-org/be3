@@ -55,7 +55,7 @@
     ],
     "license": "MIT OR Apache-2.0",
     "url": "https://github.com/facebook/buck2/releases/download/{version}/{file}",
-    "version": "2026-09-15"
+    "version": "2026-12-01"
   },
   "caddy": {
     "about": "Caddy, which //crates/be-host:web runs on this machine (buck/tools).",

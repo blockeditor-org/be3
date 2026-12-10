@@ -264,6 +264,12 @@ impl Root {
         self
     }
 
+    /// The apps the root starts ahead of their first use (`host.warm-apps`): none unless set.
+    pub fn with_warm_apps(mut self, apps: Vec<be_wasm_root_api::WarmApp>) -> Self {
+        self.core.warm_apps = apps;
+        self
+    }
+
     /// Asks the root what its own surfaces painted, which it answers as it steps through the
     /// next frame (`take_paintings`). A root that stopped says why.
     pub fn ask_paintings(&mut self) -> Result<(), String> {

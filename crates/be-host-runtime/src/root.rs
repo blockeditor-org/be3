@@ -58,6 +58,8 @@ pub struct RootStart {
     pub platform: Option<be_wasm_root_host::Platform>,
     /// How the block stack's instance it spawns starts, if the host says.
     pub stack_start: Option<be_wasm_root_api::StartConfig>,
+    /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
+    pub warm_apps: Vec<be_wasm_root_api::WarmApp>,
 }
 
 /// Starts the staged app `app`, which says it is a root, on the calling thread: loaded as an app
@@ -84,10 +86,12 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
     if let Some(stack_start) = start.stack_start {
         root = root.with_stack_start(stack_start);
     }
-    Ok(root.with_capabilities(be_wasm_root_host::Capabilities {
-        net: Some(start.net),
-        files: Some(start.granted),
-        type_modules: Some(crate::staged_type_modules()),
-        platform: start.platform,
-    }))
+    Ok(root
+        .with_warm_apps(start.warm_apps)
+        .with_capabilities(be_wasm_root_host::Capabilities {
+            net: Some(start.net),
+            files: Some(start.granted),
+            type_modules: Some(crate::staged_type_modules()),
+            platform: start.platform,
+        }))
 }

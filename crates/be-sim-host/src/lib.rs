@@ -264,6 +264,7 @@ impl SimHost {
                 net: Arc::new(seams.net.clone()),
                 platform: setup.platform,
                 stack_start: setup.stack_start,
+                warm_apps: Vec::new(),
             },
         )?
         .paced(seams.pacer());

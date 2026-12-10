@@ -276,12 +276,7 @@ pub fn scrolled(delta: ScrollDelta, scale: f32) -> Vec2 {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct DroppedFile {
-    pub name: String,
-    pub path: Option<std::path::PathBuf>,
-    pub bytes: Option<std::sync::Arc<[u8]>>,
-}
+pub use be_lib_ui_types::files::DroppedFile;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum FileDrag {

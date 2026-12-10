@@ -94,6 +94,8 @@ struct Root {
     /// they changed (`frame-done.layers`, `frame-done.ime`).
     sent_layers: Rc<RefCell<Option<Vec<u8>>>>,
     sent_ime: Rc<RefCell<Option<be_wasm_root_api::ImeShown>>>,
+    /// The apps in use it last told its host of (`FrameDone::apps_in_use`).
+    sent_apps_in_use: Rc<RefCell<Vec<String>>>,
     embedding: Rc<RefCell<Embedding>>,
     /// The fonts its host gave, which it tells the app it spawns, had on its first frame.
     fonts: Rc<RefCell<Option<Rc<Fonts>>>>,
@@ -447,6 +449,7 @@ impl Root {
             sent_tree: Rc::default(),
             sent_layers: Rc::default(),
             sent_ime: Rc::default(),
+            sent_apps_in_use: Rc::default(),
             embedding: Rc::new(RefCell::new(Embedding::new(ROOT_LAYER))),
             fonts: Rc::default(),
             beui: Rc::default(),
@@ -775,9 +778,14 @@ impl Root {
                 return;
             }
             self.reach_instance(stack.clone());
-            // The links the host was opened at go to the stack it reaches once it reaches one.
+            // The links the host was opened at go to the stack it reaches once it reaches one,
+            // and the apps in use last time start then: what an app sends its host before
+            // the root reaches the stack would be lost. A background root shows no editor.
             if !std::mem::replace(&mut hearing_links, true) {
                 be_wasm_ops::guest::spawn(hear_opened_links());
+                if self.background.get() != Some(true) {
+                    be_wasm_ops::guest::spawn(self.clone().warm_apps());
+                }
             }
             // On a fresh frame's clock, as are the stop's, since the root may draw nothing
             // for a long while between.
@@ -2120,6 +2128,7 @@ fn background_frame() -> FrameDone {
         pointer_locked: false,
         fullscreen: false,
         host_input: Vec::new(),
+        apps_in_use: None,
         locked: false,
     }
 }
@@ -2501,6 +2510,12 @@ impl frames::exports::Guest for Root {
                 true => be_wasm_root_api::ImeShown::Unchanged,
                 false => ime,
             };
+            // The apps in use only when they changed, and never none: its host warms the last
+            // ones next time, which a session closing as it stops would forget otherwise.
+            let in_use = be_sdk_root::apps_in_use();
+            let apps_in_use = (!in_use.is_empty() && *root.sent_apps_in_use.borrow() != in_use)
+                .then(|| root.sent_apps_in_use.replace(in_use.clone()))
+                .map(|_| in_use);
             FrameDone {
                 accessibility,
                 layers,
@@ -2517,6 +2532,7 @@ impl frames::exports::Guest for Root {
                     .iter()
                     .any(be_sdk_root::Embedded::is_presenting),
                 host_input: embedding.take_host_input(),
+                apps_in_use,
                 locked: root.lock.borrow().is_some(),
             }
         })

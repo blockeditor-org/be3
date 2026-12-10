@@ -11,7 +11,17 @@ mod binds;
 mod failures;
 mod links;
 
-const USAGE: &str = "usage: verify verify MANIFEST [--build-failed] [--check] [--lint] [--tests] [--app-tests] [--previews BASE OUT] [--bootstrap DIR] [--event-log PATH]";
+const USAGE: &str = "usage: verify verify MANIFEST [--build-failed] [--check] [--lint] [--tests] [--app-tests] [--previews BASE OUT] [--bootstrap DIR] [--event-log PATH] [--round fix|main|again] [--accepted PATH]";
+
+/// Which of ./scripts/verify's rounds a run reads (be-tool-bootstrap's verify.rs): the fixes
+/// alone, applied; the main run on the fixed tree, where a fix left is an error; or the same run
+/// again on the paintings the main run accepted, where a painting that would change is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Round {
+    Fix,
+    Main,
+    Again,
+}
 
 struct Options {
     manifest: PathBuf,
@@ -24,6 +34,11 @@ struct Options {
     previews: Option<(String, PathBuf)>,
     bootstrap: Option<PathBuf>,
     event_log: Option<PathBuf>,
+    /// The round this is, or none for a run that is the only one (./scripts/deploy's).
+    round: Option<Round>,
+    /// Where to list the paintings it accepted, a path a line, which decides whether the
+    /// bootstrap runs the round again.
+    accepted: Option<PathBuf>,
 }
 
 struct Run {
@@ -75,6 +90,10 @@ fn main(arguments: Vec<String>) -> ExitCode {
     };
     run.verify();
     run.record();
+    // The fix round says only what it fixed: the main run after it says what passed.
+    if run.options.round == Some(Round::Fix) && !run.failed {
+        return ExitCode::SUCCESS;
+    }
     println!();
     if run.failed {
         if run.options.build_failed {
@@ -113,6 +132,8 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
         previews: None,
         bootstrap: None,
         event_log: None,
+        round: None,
+        accepted: None,
     };
     while let Some(argument) = arguments.next() {
         let mut value = || arguments.next().ok_or(format!("{argument} needs a value"));
@@ -125,6 +146,15 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
             "--thorough" => options.thorough = true,
             "--bootstrap" => options.bootstrap = Some(value()?.into()),
             "--event-log" => options.event_log = Some(value()?.into()),
+            "--accepted" => options.accepted = Some(value()?.into()),
+            "--round" => {
+                options.round = Some(match value()?.as_str() {
+                    "fix" => Round::Fix,
+                    "main" => Round::Main,
+                    "again" => Round::Again,
+                    round => return Err(format!("--round is fix, main or again, not {round}")),
+                });
+            }
             "--previews" => {
                 let base = value()?;
                 options.previews = Some((base, value()?.into()));
@@ -371,6 +401,11 @@ impl Run {
         ]
         .into_iter()
         .filter_map(|(asked, part)| asked.then_some(part))
+        .chain(match options.round {
+            Some(Round::Fix) => Some("fix round"),
+            Some(Round::Again) => Some("again round"),
+            Some(Round::Main) | None => None,
+        })
         .collect();
         let context = be_lib_build_record::Context::here("verify", parts.join(","), !self.failed);
         be_lib_build_record::report(Path::new("."), events, &context);
@@ -465,7 +500,16 @@ impl Run {
             self.failed = true;
         }
         if !changed.is_empty() || !deleted.is_empty() {
-            if self.options.check {
+            if matches!(self.options.round, Some(Round::Main | Round::Again)) {
+                println!(
+                    "The fix round applied every fix, yet these are left to fix, so they were left as they are: a fix that changes its own output again is not idempotent, or what it reads changed between the rounds:"
+                );
+                let paths: BTreeSet<&str> = changed.iter().map(|(_, path)| path.as_str()).collect();
+                for path in paths.into_iter().chain(deleted.iter().map(String::as_str)) {
+                    println!("  {path}");
+                }
+                self.failed = true;
+            } else if self.options.check {
                 println!(
                     "The autofixes would change these files; run ./scripts/verify without --check:"
                 );
@@ -501,7 +545,10 @@ impl Run {
                     "Until the next ./scripts/verify, the files as they were before these fixes are under {}",
                     one_pattern(&originals)
                 );
-                if !added.is_empty() || !deleted.is_empty() {
+                // The fix round's fixes are checked by the main run after it.
+                if (!added.is_empty() || !deleted.is_empty())
+                    && self.options.round != Some(Round::Fix)
+                {
                     println!(
                         "These fixes moved code between files, and the build and the tests ran on the files as they were before, so they are unchecked; run ./scripts/verify again to check them."
                     );
@@ -563,22 +610,48 @@ impl Run {
             }
             self.failed = true;
         }
+        let again = self.options.round == Some(Round::Again);
         if !changed.is_empty() {
-            if self.options.check {
+            if again {
+                println!(
+                    "These paintings changed again, painted by the same tests on the same code once their first paintings were accepted, so those tests are nondeterministic (guides/testing_a_gui.md, 6, Writing a test that does not flake); they were left as the first run painted them:"
+                );
+            } else if self.options.check {
                 println!(
                     "These paintings changed; run ./scripts/verify without --check to accept them, then review them on the pull request:"
                 );
             } else {
                 println!("Accepting the paintings that changed:");
             }
+            let mut accepted = Vec::new();
             for painting in &changed {
                 println!("  {}: {}", slashed(&painting.to), painting.why);
-                if !self.options.check && painting.write().is_err() {
-                    println!("  {} could not be written", slashed(&painting.to));
+                if self.options.check || again {
+                    continue;
+                }
+                match painting.write() {
+                    Ok(_) => accepted.push(slashed(&painting.to)),
+                    Err(_) => {
+                        println!("  {} could not be written", slashed(&painting.to));
+                        self.failed = true;
+                    }
+                }
+            }
+            self.failed |= self.options.check || again;
+            if let Some(list) = &self.options.accepted {
+                let listed: String = accepted.iter().map(|path| format!("{path}\n")).collect();
+                if let Err(error) = fs::write(list, listed) {
+                    println!(
+                        "Could not list the accepted paintings in {}: {error}",
+                        list.display()
+                    );
                     self.failed = true;
                 }
             }
-            self.failed |= self.options.check;
+        }
+        // The again round checks what the main run accepted, and leaves the rest to it.
+        if again {
+            return;
         }
         // Only a run of every test that paints can tell which paintings none of them compared:
         // the app tests' part, with the thorough tests' accepted paintings named as kept when
@@ -679,6 +752,9 @@ impl Run {
         println!(
             "These tests painted differently, or failed, when run once more, so these paintings are flaky; fix what the test reads that varies (guides/testing_a_gui.md, 6, Writing a test that does not flake):"
         );
+        // The again round runs only to check the paintings the main run accepted: one that
+        // varies is nondeterministic, which fails it.
+        self.failed |= self.options.round == Some(Round::Again);
         for line in found {
             println!("{line}");
         }

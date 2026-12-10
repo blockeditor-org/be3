@@ -39,7 +39,7 @@ use beui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
     Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
-use beui_types::{FilePick, PickedFile};
+use beui_types::{DroppedFile, FilePick};
 use beui_types::{Motion, PreferenceLayer, ThemeKind};
 use beui_types::{Vec2, pos2, vec2};
 use clipboard::Clipboard;
@@ -1438,8 +1438,12 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
                 true => String::new(),
                 false => name.try_to_string(env)?,
             };
-            let data = env.convert_byte_array(&data)?;
-            Ok(Ok(Some(PickedFile { name, data })))
+            let bytes = env.convert_byte_array(&data)?;
+            Ok(Ok(Some(DroppedFile {
+                name,
+                path: None,
+                bytes: Some(bytes.into()),
+            })))
         })
         .into_outcome();
     let pick = match pick {

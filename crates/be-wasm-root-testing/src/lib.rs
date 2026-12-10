@@ -336,6 +336,7 @@ impl Frames {
             fullscreen: false,
             accessibility: None,
             host_input: Vec::new(),
+            apps_in_use: None,
             locked: false,
         }
     }

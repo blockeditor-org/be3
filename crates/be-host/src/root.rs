@@ -589,18 +589,21 @@ impl RootShell {
         for (id, answer) in self.file_dialogs.answered(self.roots_started) {
             match answer {
                 file_dialogs::Answered::Save(saved) => root.answer_save(id, saved),
-                // The file picked is kept as a dropped one is, which the root reads by range.
+                // The file picked is kept as a dropped one is, where it is, which the root reads
+                // by range.
                 file_dialogs::Answered::Pick(picked) => {
-                    let picked = picked.map(|picked| {
-                        picked.map(|picked| {
-                            let size = picked.data.len() as u64;
-                            let file = beui::DroppedFile {
-                                name: picked.name,
-                                path: None,
-                                bytes: Some(picked.data.into()),
-                            };
-                            keep_file(&mut self.dropped, &mut self.last_dropped, file, size)
-                        })
+                    let picked = picked.and_then(|picked| {
+                        picked
+                            .map(|file| match dropped_size(&file) {
+                                Some(size) => Ok(keep_file(
+                                    &mut self.dropped,
+                                    &mut self.last_dropped,
+                                    file,
+                                    size,
+                                )),
+                                None => Err(format!("{} could not be read", file.name)),
+                            })
+                            .transpose()
                     });
                     root.answer_pick(id, picked);
                 }
@@ -725,6 +728,7 @@ impl RootShell {
             self.roots_started + 1,
             self.core.data_dir.join(GRANTED_FILES),
             self.stack_start(),
+            self.warm_apps(),
             self.sim.as_ref(),
             self.background,
         ) {
@@ -820,6 +824,29 @@ impl RootShell {
             build,
             utc_offset: self.utc_offset(),
         })
+    }
+
+    /// The apps the root starts ahead of their first use (`host.warm-apps`): those it said were
+    /// in use when it last ran (`frame-done.apps-in-use`), which a restored workspace most
+    /// likely opens again, that are still staged.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn warm_apps(&self) -> Vec<be_wasm_root_api::WarmApp> {
+        let Ok(apps) = self.core.host_state.warm_apps() else {
+            return Vec::new();
+        };
+        let manifests = be_host_stack::discovery::manifests();
+        apps.iter()
+            .filter_map(|app| {
+                manifests
+                    .iter()
+                    .find(|manifest| manifest.identity.id == *app)
+            })
+            .map(|manifest| be_wasm_root_api::WarmApp {
+                app: manifest.identity.id.clone(),
+                module: manifest.entry_point.clone(),
+                extensions: manifest.extensions.clone(),
+            })
+            .collect()
     }
 
     /// The time zone's offset from UTC in seconds, which the root and the stack's instance are
@@ -1227,6 +1254,11 @@ impl RootShell {
                 return None;
             }
             None => {}
+        }
+        if let Some(apps) = &done.apps_in_use
+            && let Err(why) = self.core.host_state.set_warm_apps(apps)
+        {
+            eprintln!("be-host: the apps in use were not saved: {why:?}");
         }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;

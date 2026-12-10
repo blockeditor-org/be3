@@ -6,7 +6,7 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::HtmlInputElement;
 
 use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
-use beui_types::{FileFilter, FilePick, PickedFile};
+use beui_types::{DroppedFile, FileFilter, FilePick};
 
 pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {
     let done: Rc<dyn Fn(FilePick)> = Rc::new(move |pick| answer.clone().send(pick));
@@ -78,8 +78,12 @@ async fn read(file: web_sys::File) -> FilePick {
     let buffer = JsFuture::from(file.array_buffer())
         .await
         .map_err(|error| format!("Could not read {name}: {}", describe(&error)))?;
-    let data = js_sys::Uint8Array::new(&buffer).to_vec();
-    Ok(Some(PickedFile { name, data }))
+    let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+    Ok(Some(DroppedFile {
+        name,
+        path: None,
+        bytes: Some(bytes.into()),
+    }))
 }
 
 fn describe(error: &JsValue) -> String {
