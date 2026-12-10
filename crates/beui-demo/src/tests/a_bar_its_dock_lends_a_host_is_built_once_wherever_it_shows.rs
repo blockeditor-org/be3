@@ -83,7 +83,10 @@ fn a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows() {
         test.frame(Vec::new());
     }
     assert_eq!(BUILT.with(Cell::get), 1, "the dock builds its bar");
-    assert!(test.document().find_test_id("tools").is_some(), "and shows it");
+    assert!(
+        test.document().find_test_id("tools").is_some(),
+        "and shows it"
+    );
 
     let bar = lender
         .declared
@@ -102,7 +105,11 @@ fn a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows() {
         covers: Vec::new(),
     }));
     test.frame(Vec::new());
-    let bodies = lender.bodies.borrow().clone().expect("the dock places its bars");
+    let bodies = lender
+        .bodies
+        .borrow()
+        .clone()
+        .expect("the dock places its bars");
     let placed = beui::native::with_reactive_scope(&mut test.document_mut(), || {
         let placed = Scope::detached();
         placed.run(|| bodies.body.call(bar));

@@ -131,8 +131,11 @@ impl State {
                 .filter(|_| !state.with_untracked(|state| state.is_dock_bar(bar)));
             let placement = create_memo(move || {
                 let hosted = lent.and_then(|lent| {
-                    lent.hosted
-                        .with(|hosted| hosted.as_ref().map(|hosted| hosted.state.bar_placement(bar)))
+                    lent.hosted.with(|hosted| {
+                        hosted
+                            .as_ref()
+                            .map(|hosted| hosted.state.bar_placement(bar))
+                    })
                 });
                 hosted.unwrap_or_else(|| state.with(|state| state.bar_placement(bar)))
             });

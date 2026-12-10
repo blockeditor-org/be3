@@ -1850,31 +1850,31 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     let built = view! {
         <KeepAlive keep={held} awake={awake}>
             <WithinKeepAlive dock>
-            <List @node_ref=&area spacing=0.0>
-                <ListItem grow=1.0>
-                    <DockBarred dock leaf={None} holder={BarHolder::Dock}>
-                        <Frame padding=inset>
-                            <List spacing=0.0>
-                                <Show
-                                    value={stacks}
-                                    fallback={move || view! {
+                <List @node_ref=&area spacing=0.0>
+                    <ListItem grow=1.0>
+                        <DockBarred dock leaf={None} holder={BarHolder::Dock}>
+                            <Frame padding=inset>
+                                <List spacing=0.0>
+                                    <Show
+                                        value={stacks}
+                                        fallback={move || view! {
+                                            <ListItem grow=1.0>
+                                                <DockTiles dock />
+                                            </ListItem>
+                                        }}
+                                    >
                                         <ListItem grow=1.0>
-                                            <DockTiles dock />
+                                            <DockStack dock />
                                         </ListItem>
-                                    }}
-                                >
-                                    <ListItem grow=1.0>
-                                        <DockStack dock />
-                                    </ListItem>
-                                </Show>
-                            </List>
-                        </Frame>
-                    </DockBarred>
-                </ListItem>
-                <DockFullscreenView dock={dock} />
-                <DockDialogs dock={dock} />
-                <DockSwitchView dock={dock} />
-            </List>
+                                    </Show>
+                                </List>
+                            </Frame>
+                        </DockBarred>
+                    </ListItem>
+                    <DockFullscreenView dock={dock} />
+                    <DockDialogs dock={dock} />
+                    <DockSwitchView dock={dock} />
+                </List>
             </WithinKeepAlive>
         </KeepAlive>
     };
