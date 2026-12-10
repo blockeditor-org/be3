@@ -591,35 +591,39 @@ impl Serving {
                         Ok(None) => return answering.imported(Ok(None)),
                         Err(error) => return answering.imported(Err(error)),
                     };
-                    // Stored for the editor as any file picked is, read back whole to parse.
+                    // Stored for the editor as any file picked is: a block file is read back
+                    // whole to parse, any other made a block of the type that takes it.
+                    if be_block_content::plain::extension(&file.name)
+                        != be_block_client::transfer::EXTENSION
+                    {
+                        let block = Uuid::now_v7();
+                        return be_host_stack::import_stored(
+                            block,
+                            file.name,
+                            &file.stored,
+                            parent,
+                            created_by.as_deref(),
+                            move |made| {
+                                if !answering.withdrawn() {
+                                    answering.imported(imported(
+                                        made.map(|block_type| (block, block_type)),
+                                    ));
+                                }
+                            },
+                        );
+                    }
                     be_host_stack::read_stored(&file.stored, move |read| {
                         let data = match read {
                             Ok(data) => data,
                             Err(error) => return answering.imported(Err(error)),
                         };
-                        if answering.withdrawn() {
-                            return;
-                        }
-                        if be_block_content::plain::extension(&file.name)
-                            == be_block_client::transfer::EXTENSION
-                        {
-                            return answering.imported(imported(be_host_stack::import(
+                        if !answering.withdrawn() {
+                            answering.imported(imported(be_host_stack::import(
                                 &data,
                                 parent,
                                 created_by.as_deref(),
                             )));
                         }
-                        be_host_stack::import_file(
-                            file.name,
-                            data,
-                            parent,
-                            created_by.as_deref(),
-                            move |file| {
-                                if !answering.withdrawn() {
-                                    answering.imported(imported(file));
-                                }
-                            },
-                        );
                     });
                 };
                 host.pick_file(instance, be_sdk_api::FileFilter::default(), Box::new(pick));

@@ -161,7 +161,7 @@ impl<T: Send + serde::Serialize + serde::de::DeserializeOwned + 'static> Post<T>
 /// bytes, and the mailbox decodes it as it delivers it. On the web this is the only way a
 /// worker's letter reaches the page, and since only the page makes mailboxes there, an `Across`
 /// is its mailbox's number alone: it travels to a worker as bytes too (its serde form), in
-/// what the worker starts from (`be_host_stack::start_in_worker`).
+/// what the worker starts from (be-host's `host_worker::start`).
 pub struct Across<T> {
     mailbox: u64,
     /// Natively, the thread whose letters the mailbox is among.
@@ -328,12 +328,7 @@ pub fn deliver() {
 
 #[derive(Default)]
 pub struct Output {
-    pub copied: Option<CopiedClip>,
     pub file_picks: Vec<(FileFilter, PickSlot)>,
-    /// The editors that asked for a paste in this frame, in order.
-    pub pastes: Vec<PasteAsk>,
-    /// Whether an instance the runtime serves now grabs the pointer, once that changes.
-    pub grab: Option<bool>,
     pub repaint: bool,
     pub repaint_after: Option<Duration>,
     pub animating: bool,
@@ -521,42 +516,8 @@ pub fn preferences() -> be_sdk_api::Preferences {
     with(|host| host.preferences)
 }
 
-pub fn set_grab(grab: bool) {
-    with(|host| host.output.grab = Some(grab));
-}
-
-/// What an app instance copied (`shell-message.copy`): items without data are
-/// rendered by the instance on request (`render-clip` with `serial`).
-#[derive(Clone, Debug)]
-pub struct CopiedClip {
-    pub app_id: String,
-    pub instance: be_sdk_api::EditorInstanceId,
-    pub serial: u64,
-    pub items: Vec<be_sdk_api::OfferedClipItem>,
-}
-
-pub fn copy(clip: CopiedClip) {
-    with(|host| host.output.copied = Some(clip));
-}
-
 pub type PickSlot = Option<Box<dyn FnOnce(FilePick)>>;
 pub type SaveSlot = Box<dyn FnOnce(FileSave) + Send>;
-
-/// An editor's ask for what the person pastes (`shell-message.paste`), read for its view with
-/// the keyboard and handed to it only while that view still has it.
-pub struct PasteAsk {
-    pub app_id: String,
-    pub instance: be_sdk_api::EditorInstanceId,
-}
-
-pub fn request_paste(app_id: &str, instance: be_sdk_api::EditorInstanceId) {
-    with(|host| {
-        host.output.pastes.push(PasteAsk {
-            app_id: app_id.to_owned(),
-            instance,
-        })
-    });
-}
 
 pub fn pick_file(filter: FileFilter, deliver: impl FnOnce(FilePick) + 'static) {
     with(|host| {

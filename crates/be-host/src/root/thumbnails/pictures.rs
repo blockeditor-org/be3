@@ -5,7 +5,7 @@ use std::io::Cursor;
 
 /// `rgba`, `width` by `height` pixels in rows of RGBA, as PNG. None for pixels that do not
 /// make a picture of that size.
-pub fn png_of(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+pub(super) fn png_of(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let picture = image::RgbaImage::from_raw(width, height, rgba.to_vec())?;
     let mut png = Vec::new();
     picture
@@ -21,7 +21,7 @@ const _: () = assert!(be_block::THUMBNAIL_PIXELS == be_wasm_sandbox_host::MAX_PI
 /// are no PNG, or a picture more than `THUMBNAIL_PIXELS` along a side: a thumbnail is anyone's
 /// who may edit its block to write, so its size is read from its header before anything is
 /// decoded or allocated for it.
-pub fn pixels_of(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+pub(super) fn pixels_of(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let side = be_block::THUMBNAIL_PIXELS;
     let mut reader = image::ImageReader::with_format(Cursor::new(png), image::ImageFormat::Png);
     let mut limits = image::Limits::default();

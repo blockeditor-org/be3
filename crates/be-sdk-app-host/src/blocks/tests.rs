@@ -50,6 +50,15 @@ impl BlockStore for Recorded {
         Ok(true)
     }
 
+    fn create_block_of_file(
+        &mut self,
+        _: EditorInstanceId,
+        _: CreatedOfFile,
+    ) -> Result<bool, OpError> {
+        self.heard.push("create of file".into());
+        Ok(true)
+    }
+
     fn write_content(&mut self, _: EditorInstanceId, _: Written) -> Result<bool, OpError> {
         self.heard.push("write".into());
         Ok(true)

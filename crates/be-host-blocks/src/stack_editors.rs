@@ -709,11 +709,11 @@ impl be_host_stack::instance::Editors for StackEditors {
                 &catalog,
             ),
             Opening::Creation(target) => {
+                let role = InstanceRole::Creation(target.editor, Arc::clone(&target.template));
                 self.creations.insert(
                     (instance, opened.0),
                     crate::creations::Creation::new(target),
                 );
-                let role = InstanceRole::Creation(target.editor, target.template);
                 forwarded.open(opened, role, client, &catalog)
             }
             Opening::Dialog(dialog) => {

@@ -27,8 +27,9 @@ library is `//crates/NAME:NAME`, abbreviated `//crates/NAME`, with its other tar
   `be-host-stack`, `be-host-core` (the person's accounts, organizations, keys and what they
   share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
-  installed programs and icons) only beui's types; `be-host-runtime` runs apps, and
-  `be-host-audio` plays their sound, which be-host hands the runtime so that `be` links no audio library;
+  installed programs and icons) only beui's types; `be-host-runtime` runs apps for `be`'s host
+  components, headless, and `be-host-audio` is the one place sound is played: the players of
+  the apps be-host's root embeds, and the silent player of an app `be` runs;
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
   harness and host tests.
 - `be-root-*`: the root be-host runs (`be-root`), a guest on the apps'

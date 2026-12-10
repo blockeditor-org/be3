@@ -1,9 +1,11 @@
 use std::{
     future::Future,
     pin::pin,
+    sync::Arc,
     task::{Context, Poll, Waker},
 };
 
+use be_sdk_manifest::AppManifest;
 use be_wasm_host::Stored;
 
 use super::Apps;
@@ -105,4 +107,45 @@ pub fn open(path: &str) -> Result<Stored, String> {
         #[cfg(not(target_os = "android"))]
         None => Stored::file(be_lib_build_id::bundle_file(path)?),
     }
+}
+
+/// The staged module `module`, which tells be-wasm-host what the staged apps import before its
+/// first read, on the thread that loads it, so the libraries they link are trimmed to that and
+/// compiled once for all of them (be_wasm_host::keep_exports). Only the apps `runs` says run are
+/// read, once for the process, by the first module staged: `be`, which runs only host components,
+/// reads only the apps that have one, since a deployed `be` would download each module it read.
+pub fn staged_module(
+    module: String,
+    runs: fn(&AppManifest) -> bool,
+) -> be_wasm_host::sandbox::Staged {
+    be_wasm_host::sandbox::Staged::new(
+        module,
+        Arc::new(move |name| {
+            keep_staged_exports(runs);
+            open(name)
+        }),
+    )
+}
+
+fn keep_staged_exports(runs: fn(&AppManifest) -> bool) {
+    static KEPT: std::sync::Once = std::sync::Once::new();
+    KEPT.call_once(|| {
+        let mut names = be_lib_stable_hash::HashSet::default();
+        for manifest in super::manifests() {
+            if !runs(&manifest) {
+                continue;
+            }
+            let workers = manifest
+                .workers
+                .iter()
+                .map(|worker| super::worker_path(&manifest.identity.id, worker));
+            for module in std::iter::once(manifest.entry_point.clone()).chain(workers) {
+                match open(&module).and_then(be_wasm_host::imported_names) {
+                    Ok(imported) => names.extend(imported),
+                    Err(error) => eprintln!("{module}: {error}"),
+                }
+            }
+        }
+        be_wasm_host::keep_exports(names);
+    });
 }

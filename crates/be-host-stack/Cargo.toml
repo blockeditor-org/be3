@@ -51,10 +51,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 
 # The browser's program (wasm32-wasip1-threads, whose target has atomics).
 [target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
-js-sys.workspace = true
-wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["MessageChannel", "MessageEvent", "MessagePort"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }

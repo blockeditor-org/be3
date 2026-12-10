@@ -59,7 +59,6 @@ fn presented(serial: u64, sequence: u64) -> Heard {
 }
 fn frame(presents: u64) -> Frame {
     Frame {
-        textures: Vec::new(),
         presents,
         damage: None,
     }

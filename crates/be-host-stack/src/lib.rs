@@ -1,3 +1,8 @@
+// The page (be-host's web build) runs no stack: it links this crate for `discovery`, `types` and
+// `device_class`, and for the API be-host-blocks and be-host-core call, which answers as with no
+// stack running. So there the worker and everything only a running stack reaches go unused.
+#![cfg_attr(all(target_arch = "wasm32", not(be_guest)), allow(dead_code))]
+
 use std::sync::{
     Arc, OnceLock, PoisonError,
     atomic::{AtomicUsize, Ordering},
@@ -47,6 +52,7 @@ mod guest;
 pub mod instance;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+/// The page's (be-host's web build), which runs no stack (`web.rs`).
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 mod web;
 
@@ -56,8 +62,6 @@ use guest as platform;
 use native as platform;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 use web as platform;
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub use web::{Port, STACK_ENTRY, run_first, run_stack, start_in_worker};
 
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
@@ -128,8 +132,7 @@ fn lock_data_dir(_: &std::path::Path) -> Result<Option<std::fs::File>, String> {
     Ok(None)
 }
 
-/// What a stack starts from. On the web it travels to the host's worker as bytes
-/// (`web::spawn`), which carry no manual clock: only native tests hold one.
+/// What a stack starts from.
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Config {
     /// A local account's, which has no server (guides/blocks/client.md, Saving and the outbox): its stack runs on a
@@ -403,19 +406,17 @@ struct Stack {
     searches: std::collections::HashMap<Owner, Vec<SearchAsk>>,
     /// The block whose host channel each Join editor joins (`want_channel`).
     channels: std::collections::HashMap<Owner, Uuid>,
-    /// Natively, the worker's own state, for a test to wait on and reach into, and for `stop` to
-    /// close its connection: the page locks it for nothing else. On the web it is the worker's
-    /// alone.
-    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
+    /// The worker's own state, for a test to wait on and reach into, and for `stop` to close its
+    /// connection: the reader locks it for nothing else.
     #[cfg_attr(be_guest, allow(dead_code))]
     shared: Arc<Mutex<Shared>>,
-    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     #[cfg_attr(be_guest, allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
     /// Natively, the stack's clock (`Config::clock`), which a wait on the worker's answer
     /// measures its patience on (`wait_for_answer`).
     #[cfg(not(target_arch = "wasm32"))]
     clock: be_block_client::Clock,
+    #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     running: platform::Running,
 }
 
@@ -462,11 +463,6 @@ impl Stack {
         self.edits
             .retain(|(number, _)| *number > self.base.edits_applied);
         let mut view = self.base.clone();
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        if self.handover.gone() && view.error.is_none() {
-            view.error =
-                Some("be-host's worker stopped. Reload the page to start it again.".to_owned());
-        }
         // The page heard of these edits as it made them: laying them over a newer `Seen` tells
         // it nothing again.
         changes::quietly(|| {
@@ -557,6 +553,7 @@ impl Drop for Stack {
     fn drop(&mut self) {
         self.commands = None;
         self.nudges = None;
+        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         self.running.stop();
     }
 }
@@ -590,10 +587,9 @@ pub fn take_updates_in_frame() {
 }
 
 /// Applies what the worker handed over since the last take: what the page reads changes only
-/// here, so every read between two takes reads one snapshot. be-host takes as each frame starts
-/// (`take_updates_in_frame`), and on the web the page also takes between frames while a reply is
-/// awaited outside one (`taking_updates`); then the watchers hear what changed and the replies' callbacks
-/// run with their answers, which is when what they read has what the worker did before
+/// here, so every read between two takes reads one snapshot. A host takes as each frame starts
+/// (`take_updates_in_frame`), a guest as each update is handed over; then the watchers hear what
+/// changed and the replies' callbacks run with their answers, which is when what they read has what the worker did before
 /// answering. Answers that land after the stack stopped are lost with it: a callback for a
 /// command sent just before a stop or a restart may not run.
 ///
@@ -814,56 +810,14 @@ impl Drop for AnswerWait {
     }
 }
 
-/// Awaits `answer`, which a reply's callback gives, while the worker's updates are taken as
-/// they land: the callback runs only as they are taken (`take_updates`), and a page that runs no
-/// frames (a hidden tab, which the browser gives no animation frames) takes none otherwise. What
-/// answers the browser outside a frame, such as a push the service worker asks the page to
-/// open, awaits its reply through this; the page never waits. However many await at once, one
-/// task on the page takes the updates for them all (`pump`), the one that awaits the handover.
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub async fn taking_updates<F: std::future::Future>(answer: F) -> F::Output {
-    struct Awaiting;
-    impl Drop for Awaiting {
-        fn drop(&mut self) {
-            AWAITING.set(AWAITING.get() - 1);
-        }
-    }
-    AWAITING.set(AWAITING.get() + 1);
-    let _awaiting = Awaiting;
-    if !PUMPING.replace(true) {
-        platform::spawn_local(pump());
-    }
-    answer.await
-}
-
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-thread_local! {
-    /// How many `taking_updates` await their answer.
-    static AWAITING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// Whether the task that takes updates for them runs (`pump`).
-    static PUMPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Takes the worker's updates as each lands, while any `taking_updates` awaits its answer.
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-async fn pump() {
-    while AWAITING.get() > 0 {
-        let Some(handover) = with_stack(|stack| Arc::clone(&stack.handover)) else {
-            break;
-        };
-        let handed = handover.handed();
-        take_updates();
-        // A stack that stops closes its handover, which ends this wait too.
-        handover.handed_past(handed).await;
-    }
-    PUMPING.set(false);
-}
-
 fn stack() -> &'static Mutex<Option<Stack>> {
     static STACK: OnceLock<Mutex<Option<Stack>>> = OnceLock::new();
     STACK.get_or_init(|| Mutex::new(None))
 }
 
+/// Starts a stack in this process: natively, or in a guest (the root's stack instance). The page
+/// runs none.
+#[cfg(any(not(target_arch = "wasm32"), be_guest))]
 pub fn start(config: Config) {
     stop();
     // What was simulated was of the blocks of the stack before.
@@ -903,8 +857,6 @@ pub fn start(config: Config) {
         held_clock: held_clock(),
         offline_choices: offline_choice::current(),
         reads: unread::current(),
-        #[cfg(target_arch = "wasm32")]
-        apps: discovery::fetched(),
     };
     let inbox = worker::Inbox {
         commands: receiver,
@@ -912,8 +864,8 @@ pub fn start(config: Config) {
         handover: Arc::clone(&handover),
         stopped,
     };
-    // Natively the worker is a thread of this process, which a test reaches into; on the web it
-    // keeps its own `Shared`, and these are the page's ends of the channels to it (`web::spawn`).
+    // Natively the worker is a thread of this process, which a test reaches into; in a guest a
+    // task on the guest's executor.
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     let (running, shared, changed) = {
         let shared = Arc::new(Mutex::new(Shared {
@@ -925,8 +877,6 @@ pub fn start(config: Config) {
         let running = platform::spawn(start, inbox, Arc::clone(&shared), Arc::clone(&changed));
         (running, shared, changed)
     };
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    let running = platform::spawn(start, inbox);
     // In a guest the reader and the worker share one thread: a task takes each update as the
     // worker hands it over, as a native test's thread does, since no frame takes them.
     #[cfg(be_guest)]
@@ -969,9 +919,7 @@ pub fn start(config: Config) {
         storage_watched: false,
         searches: std::collections::HashMap::new(),
         channels: std::collections::HashMap::new(),
-        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         shared,
-        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         changed,
         #[cfg(not(target_arch = "wasm32"))]
         clock,
@@ -1074,7 +1022,7 @@ pub fn crash() {
     stop_now();
 }
 
-#[cfg(not(be_guest))]
+#[cfg(not(target_arch = "wasm32"))]
 pub fn stop_and_wait() {
     stop();
     platform::wait_for_stopped();
@@ -2124,19 +2072,12 @@ pub fn busy(hurried: bool) -> Vec<String> {
     let Some((mut reasons, shared)) = with_stack(|stack| {
         let view = stack.view();
         let reasons = view.busy_with(hurried, stack.pending(), view.search_busy.as_deref());
-        // On the web the worker's `Shared` is its own.
-        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-        let shared = Some(Arc::clone(&stack.shared));
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        let shared: Option<Arc<Mutex<Shared>>> = None;
-        (reasons, shared)
+        (reasons, Arc::clone(&stack.shared))
     }) else {
         return Vec::new();
     };
     // The worker's `Shared` is locked apart from the stack, as everything else locks it.
-    if let Some(shared) = shared {
-        reasons.extend(awaited_requests(&shared));
-    }
+    reasons.extend(awaited_requests(&shared));
     reasons
 }
 
@@ -2173,17 +2114,13 @@ pub fn busy_on_server(hurried: bool) -> bool {
             || (hurried && view.owing > 0)
             || view.search_busy.is_some()
             || !view.asking.is_empty();
-        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
-        let shared = Some(Arc::clone(&stack.shared));
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        let shared: Option<Arc<Mutex<Shared>>> = None;
-        (own, shared)
+        (own, Arc::clone(&stack.shared))
     }) else {
         return false;
     };
-    let Some(shared) = shared.filter(|_| !own) else {
+    if own {
         return false;
-    };
+    }
     let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.starting.load(Ordering::Acquire) == 0
         && held
@@ -3613,41 +3550,44 @@ pub fn import(
     Ok(top)
 }
 
-/// Makes a block of the type that claims a file, under `parent`; `created_by` is the app that
-/// asked (`CREATED_BY`).
-pub fn import_file(
+/// Makes `block`, under `parent`, of the type that takes a file named `name` the host stored
+/// for an editor (`StoreDropped`: one dropped on it or picked for it; `stored` is its part as
+/// be-sdk-api's `StoredFile` names it), named after the file. Its content reuses the part where
+/// its type keeps a file's bytes in the store, so a large file is never read whole here.
+/// `created_by` is the app that asked (`CREATED_BY`); `reply` hears the block's type, or why
+/// none was made.
+pub fn import_stored(
+    block: Uuid,
     name: String,
-    bytes: Vec<u8>,
+    stored: &[u8],
     parent: be_block_graph::BlockParent,
     created_by: Option<&str>,
-    reply: impl FnOnce(Result<(Uuid, Uuid), String>) + Send + 'static,
+    reply: impl FnOnce(Result<Uuid, String>) + Send + 'static,
 ) {
     if account().is_none() {
-        reply(Err("Sign in to import files.".to_owned()));
-        return;
+        return reply(Err("Sign in to import files.".to_owned()));
     }
+    let Some(part) = be_sdk_api::ops::wire::decode::<be_sdk_api::ops::wire::Schema, _>(stored)
+    else {
+        return reply(Err("the stored file names no part".to_owned()));
+    };
     let mut metadata = be_block_content::BlockMetadata::named(&name);
     metadata.put(
         &be_block_content::CREATED_BY,
         created_by.map(str::to_owned).as_ref(),
     );
-    send(Command::ContentOfFile {
+    send(Command::OfStoredFile {
         name,
-        bytes,
-        reply: replies::expect(move |content: Result<(Uuid, Vec<u8>), String>| {
-            reply(content.map(|(content_type, content)| {
-                let block = Uuid::now_v7();
-                create(
-                    block,
-                    content_type,
-                    parent,
-                    metadata,
-                    Some(be_block_store::WrittenContent::whole(content)),
-                    false,
-                );
-                (block, content_type)
-            }));
-        }),
+        part,
+        reply: replies::expect_or(
+            move |made: Result<(Uuid, be_block_store::WrittenContent), String>| {
+                reply(made.map(|(content_type, content)| {
+                    create(block, content_type, parent, metadata, Some(content), false);
+                    content_type
+                }));
+            },
+            || Err(replies::NO_STACK.to_owned()),
+        ),
     });
 }
 

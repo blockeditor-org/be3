@@ -71,6 +71,18 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
         };
         running.push((RunningApp { id, state }, 1));
     }
+    // The block stack's instance the root reaches, which it spawns again in place of one that
+    // stops (`run_stack`).
+    if let Some(stack) = be_sdk_root::stack::reach() {
+        let state = stack.failure().unwrap_or_else(|| "running".to_owned());
+        running.push((
+            RunningApp {
+                id: be_sdk_root::stack::STAGED_APP.to_owned(),
+                state,
+            },
+            1,
+        ));
+    }
     AppsListed {
         running: running
             .into_iter()

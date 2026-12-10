@@ -1919,6 +1919,14 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Draws { reply } => {
                 reply.send(&mut self.connection, &self.draws);
             }
+            host::embed::Call::PassesPictures { reply } => {
+                // Natively the host copies a picture between instances on its device; the
+                // page's workers each draw on one of their own.
+                reply.send(
+                    &mut self.connection,
+                    &(cfg!(not(target_arch = "wasm32")) && self.draws),
+                );
+            }
             host::embed::Call::Background { reply } => {
                 reply.send(&mut self.connection, &self.background);
             }

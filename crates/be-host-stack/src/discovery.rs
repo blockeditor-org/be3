@@ -14,18 +14,16 @@ mod bundle;
 mod web;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use bundle::open;
-#[cfg(not(target_arch = "wasm32"))]
 pub use bundle::use_assets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use bundle::{AssetsForTesting, assets_for_testing};
 #[cfg(not(target_arch = "wasm32"))]
 use bundle::{fetch, scan};
+#[cfg(not(target_arch = "wasm32"))]
+pub use bundle::{open, staged_module};
 #[cfg(be_guest)]
 pub use web::adopt;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub(crate) use web::adopt;
-#[cfg(target_arch = "wasm32")]
 pub(crate) use web::fetched;
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
 pub use web::load;
@@ -266,9 +264,9 @@ pub fn counts_unread(content_type: Uuid) -> bool {
 }
 
 /// What a start read to find its apps: the build's id, and each manifest the index names with
-/// what reading it gave, or why the index could not be read. On the web the page reads it once
-/// and hands it to its host's worker as a stack starts there (`web::fetched`), since the two
-/// share no memory.
+/// what reading it gave, or why the index could not be read. On the web the page reads it once,
+/// and hands it to the root's stack instance it starts (`types::staged_for_instance`), since the
+/// two share no memory.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Read {
     build_id: Option<String>,
@@ -399,6 +397,25 @@ pub fn entry_point(app_id: &str, entry: &str) -> Option<String> {
         .iter()
         .any(|manifest| manifest.identity.id == app_id)
         .then(|| entry.to_owned())
+}
+
+/// Where a worker module of the app `app_id` is staged (crates/be-tool-buck's stage).
+pub fn worker_path(app_id: &str, worker: &str) -> String {
+    format!("workers/{app_id}/{worker}")
+}
+
+/// Where the worker `module` of the staged app with the id `app_id` is staged, relative to the
+/// staged apps, if its manifest names it under `workers`: the one place that maps a worker's name
+/// to a file on every platform, so any other name, a path or another app's module, is refused.
+pub fn worker_file(app_id: &str, module: &str) -> Result<String, String> {
+    let manifest = manifests()
+        .into_iter()
+        .find(|manifest| manifest.identity.id == app_id)
+        .ok_or_else(|| format!("no staged app has the id {app_id}"))?;
+    if manifest.workers.iter().any(|worker| worker == module) {
+        return Ok(worker_path(app_id, module));
+    }
+    Err(format!("{app_id} stages no worker named {module:?}"))
 }
 
 const DATA: &str = "data";

@@ -1,10 +1,10 @@
 //! The sound of the apps the root embeds (`be3:root`'s `host.play-audio`): the root relays what
-//! an editor tells its shell to play, and the host plays it as it plays its own apps' sound
-//! (be-host-runtime's `open_audio`), telling the root how each player plays (`host.audio`).
+//! an editor tells its shell to play, and the host plays it on the device's output
+//! (`be_host_audio::open`), telling the root how each player plays (`host.audio`).
 
 use std::collections::BTreeMap;
 
-use be_host_runtime::AudioPlayer;
+use be_host_audio::AudioPlayer;
 use be_sdk_api::AudioCommand;
 use be_wasm_root_api::PlayerStatus;
 use be_wasm_root_host::{AudioAsk, Root};
@@ -28,9 +28,10 @@ impl Players {
                     };
                     // A change of its status, from its own thread, wakes the host for a frame
                     // that shows it the root.
-                    let player = self.players.entry(player).or_insert_with(|| {
-                        be_host_runtime::open_audio(Box::new(be_host_base::host::wake))
-                    });
+                    let player = self
+                        .players
+                        .entry(player)
+                        .or_insert_with(|| be_host_audio::open(Box::new(be_host_base::host::wake)));
                     match command {
                         AudioCommand::Load(source) => player.load(source),
                         AudioCommand::Toggle => player.toggle(),

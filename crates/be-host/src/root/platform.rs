@@ -9,8 +9,8 @@
 
 use std::time::Duration;
 
+use super::nanos;
 use be_host_base::notices;
-use be_host_runtime::nanos;
 use be_lib_ui_types::ClipItem;
 use be_wasm_root_api::{
     AboutHost, CoreFailure, DisplayQuestion, HostView, Notice, SettingsKind, StatisticRow,

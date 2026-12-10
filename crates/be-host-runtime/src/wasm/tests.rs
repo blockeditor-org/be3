@@ -20,7 +20,7 @@ use be_sdk_api::ops::Side;
 use be_wasm_host::{App, Host};
 
 mod a_standalone_triangle_paints_what_the_triangle_linked_against_its_library_paints;
-mod the_sandbox_finds_only_the_modules_an_app_stages;
+mod the_sandbox_an_app_is_served_finds_only_its_workers;
 
 const SURFACE: u32 = 1;
 const WIDTH: u32 = 320;

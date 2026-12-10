@@ -245,6 +245,11 @@ struct ReplicasMergePartsArgs
   4 theirs
   5 organization
 
+struct ReplicasOfStoredFileArgs
+  1 content_type
+  2 name
+  3 part
+
 struct ReplicasPlacesArgs
   1 content_type
   2 reads
@@ -461,3 +466,4 @@ interface replicas
   27 unread
   28 claims
   29 apply
+  30 of_stored_file

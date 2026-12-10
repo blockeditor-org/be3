@@ -61,10 +61,10 @@ pub struct EditorBlock {
     pub view_block: Option<Uuid>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum InstanceRole {
     Editor(Uuid, EditorBlock),
-    Creation(Uuid, &'static str),
+    Creation(Uuid, std::sync::Arc<str>),
     Artifact(Uuid, EditorBlock, Uuid),
     Picker(Uuid),
     Rename(Uuid, Uuid, bool),
@@ -77,10 +77,10 @@ pub enum InstanceRole {
 }
 
 impl InstanceRole {
-    pub fn block(self) -> Option<EditorBlock> {
+    pub fn block(&self) -> Option<EditorBlock> {
         match self {
             Self::Editor(_, block) | Self::Artifact(_, block, _) | Self::Host(_, block) => {
-                Some(block)
+                Some(*block)
             }
             Self::Creation(..) | Self::Picker(..) | Self::Rename(..) | Self::Export(..) => None,
         }
@@ -380,7 +380,7 @@ impl Serving {
 
     /// What `instance` is opened as, while it is open.
     pub fn role(&self, instance: EditorInstanceId) -> Option<InstanceRole> {
-        self.blocks.get(&instance).map(|blocks| blocks.role)
+        self.blocks.get(&instance).map(|blocks| blocks.role.clone())
     }
 
     fn head_read(&mut self, read: HeadRead) {
@@ -564,7 +564,7 @@ impl InstanceBlocks {
     pub fn new(role: InstanceRole) -> Self {
         roles_changed();
         Self {
-            role,
+            role: role.clone(),
             state: InstanceState::default(),
             made: HashSet::default(),
             joined: false,
@@ -581,10 +581,10 @@ impl InstanceBlocks {
             searches_due: true,
             version_sent: None,
             stale: true,
-            content: match role {
+            content: match &role {
                 // A host component is attached to its block's replica as an editor is.
                 InstanceRole::Editor(_, block) | InstanceRole::Host(_, block) => {
-                    own_content_type(block).map(ContentLink::new)
+                    own_content_type(*block).map(ContentLink::new)
                 }
                 InstanceRole::Creation(..)
                 | InstanceRole::Artifact(..)

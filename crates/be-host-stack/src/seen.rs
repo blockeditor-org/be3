@@ -1094,8 +1094,8 @@ pub(crate) struct Handover {
     /// Shared with what wakes such a thread as a manual clock moves on (`PutWaker`).
     #[cfg(not(target_arch = "wasm32"))]
     put: Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>,
-    /// How many updates were put, and who awaits the next (`handed_past`): what takes the
-    /// updates while no frame does (`taking_updates`).
+    /// How many updates were put, and who awaits the next (`handed_past`): in a guest, the task
+    /// that takes the updates, since no frame does.
     handed: std::sync::atomic::AtomicU64,
     woken: futures_util::task::AtomicWaker,
     /// The stack stopped (`close`).
@@ -1110,20 +1110,6 @@ pub(crate) struct Handover {
     /// worker did without hearing of it. Only threads that may wait take it, never the page: on
     /// the web only the worker's handover holds anything here.
     told: std::sync::Mutex<Told>,
-    /// On the web, where the page and the worker each hold a handover of their own and the
-    /// updates travel between them by message (`web.rs`): in the worker's, that the page is to
-    /// be woken though no update went (`wake_page`); in the page's, how many updates and bytes
-    /// it took in all, which it tells the worker (`poll_took`) so the worker's `held` counts
-    /// what the page has not taken.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    wake: std::sync::atomic::AtomicBool,
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    taken: (AtomicUsize, AtomicUsize),
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    took: futures_util::task::AtomicWaker,
-    /// In the page's: the worker's end of the port went while the stack ran (`worker_gone`).
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    gone: std::sync::atomic::AtomicBool,
 }
 
 /// Wakes a thread waiting on a handover (`Handover::wait_past`) as a manual clock moves on.
@@ -1196,11 +1182,6 @@ impl Handover {
         // In a guest the host is the reader on the worker's own thread, woken as natively.
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
         be_host_base::host::wake();
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        {
-            self.wake.store(true, Ordering::Release);
-            self.signal();
-        }
     }
 
     pub(crate) fn frames_take_now(&self) {
@@ -1218,7 +1199,7 @@ impl Handover {
     }
 
     /// Ready once more than `handed` updates were put, or the handover closed. It holds one
-    /// waker, so one task awaits it at a time (`taking_updates`' pump).
+    /// waker, so one task awaits it at a time (a guest's, in `start`).
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) async fn handed_past(&self, handed: u64) {
         let past = || self.handed() > handed || self.closed.load(Ordering::Acquire);
@@ -1362,14 +1343,6 @@ impl Handover {
         self.held.store(0, Ordering::Release);
         self.held_bytes.store(0, Ordering::Release);
         let taken: Vec<Vec<u8>> = self.links().into_iter().map(|(bytes, _)| bytes).collect();
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        if !taken.is_empty() {
-            self.taken.0.fetch_add(taken.len(), Ordering::AcqRel);
-            self.taken
-                .1
-                .fetch_add(taken.iter().map(Vec::len).sum(), Ordering::AcqRel);
-            self.took.wake();
-        }
         taken
     }
 
@@ -1389,73 +1362,10 @@ impl Handover {
         taken
     }
 
-    /// In the worker, the updates to send the page, oldest first, each with whether it goes in
-    /// place of those before (`put_in_place`). They stay counted in `held` until the page says
-    /// it took them (`acknowledge`).
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn drain(&self) -> Vec<(Vec<u8>, bool)> {
-        self.links()
-    }
-
-    /// In the worker: the page took `updates` more updates of `bytes` in all. An ack names no
-    /// update, so one for updates posted before a whole `Seen` went in their place (`replace`,
-    /// which counts `held` from one again) takes off what the newer ones hold: `held` floors at
-    /// nought and undercounts by up to `HELD_UPDATES` until the next replace. That only lets the
-    /// page hold that many more before the worker gathers them, so it stays bounded.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn acknowledge(&self, updates: usize, bytes: usize) {
-        let less = |count: &AtomicUsize, by: usize| {
-            let _ = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |held| {
-                Some(held.saturating_sub(by))
-            });
-        };
-        less(&self.held, updates);
-        less(&self.held_bytes, bytes);
-    }
-
-    /// On the page: the worker's end of the stack's port went while the stack ran.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn worker_gone(&self) {
-        self.gone.store(true, Ordering::Release);
-    }
-
-    /// On the page: whether the worker went (`worker_gone`).
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn gone(&self) -> bool {
-        self.gone.load(Ordering::Acquire)
-    }
-
-    /// In the worker: whether the page is to be woken (`wake_page`), once.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn take_wake(&self) -> bool {
-        self.wake.swap(false, Ordering::AcqRel)
-    }
-
     /// Whether the handover is closed (`close`).
     #[cfg(any(target_arch = "wasm32", test))]
     pub(crate) fn closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
-    }
-
-    /// On the page: ready with how many more updates, and bytes of them, the page took since
-    /// `told`, which it moves on.
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    pub(crate) fn poll_took(
-        &self,
-        context: &mut std::task::Context<'_>,
-        told: &mut (usize, usize),
-    ) -> std::task::Poll<(usize, usize)> {
-        self.took.register(context.waker());
-        let now = (
-            self.taken.0.load(Ordering::Acquire),
-            self.taken.1.load(Ordering::Acquire),
-        );
-        if now == *told {
-            return std::task::Poll::Pending;
-        }
-        let more = (now.0 - told.0, now.1 - told.1);
-        *told = now;
-        std::task::Poll::Ready(more)
     }
 }
 

@@ -1,14 +1,13 @@
 use be_lib_stable_hash::HashMap;
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use be_sdk_api::{
-    ChildPreview, EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit, ScreenId,
-    ScreenLayout, ScreenPlacement, SurfaceFormat, SurfaceSpec, ViewId, WindowRequest,
+    EditorInstanceId, LayoutCommit, OpeningKind, PresentCommit, ScreenId, ScreenLayout,
+    SurfaceFormat, SurfaceSpec, ViewId, WindowRequest,
 };
 use be_sdk_app_host::{
     holds::{Held, Laid},
@@ -28,7 +27,6 @@ use super::{
     backend::{Availability, Backend, Deadline, Frame, ShownFrame},
     calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound},
     instances::Instances,
-    presenter, previews,
     session::{Session, SessionFailure, SessionState},
 };
 
@@ -38,15 +36,6 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 thread_local! {
     static HOST: RefCell<Host> = RefCell::new(Host::new());
-    static STEPS: RefCell<BTreeMap<String, beui::native::FrameTimes>> = const { RefCell::new(BTreeMap::new()) };
-}
-
-pub fn take_steps() -> Vec<(String, beui::native::FrameTimes)> {
-    STEPS.with(|steps| {
-        std::mem::take(&mut *steps.borrow_mut())
-            .into_iter()
-            .collect()
-    })
 }
 
 struct Host {
@@ -57,7 +46,6 @@ struct Host {
     runtimes: HashMap<String, Runtime>,
     warming: Option<Vec<AppManifest>>,
     focus: Focus,
-    grabbed: bool,
 }
 
 impl Host {
@@ -70,7 +58,6 @@ impl Host {
             runtimes: HashMap::default(),
             warming: Some(Vec::new()),
             focus: Focus::default(),
-            grabbed: false,
         }
     }
 
@@ -137,7 +124,6 @@ impl Host {
             return;
         };
         runtime.stop();
-        presenter::release(runtime.surface);
         host::request_repaint();
     }
 }
@@ -277,43 +263,15 @@ impl From<Heard> for Answer {
     }
 }
 
-/// Whether a present's pixels show only once the host draws a frame (natively, where it holds the
-/// app's textures), so a kept or closing frame waits for that frame (`Shown`). On the web the app's
-/// worker shows each present on its canvases as it makes it, and the page keeps a hidden view's
-/// canvas (`web::canvases`).
-const DRAWS_PRESENTS: bool = cfg!(not(target_arch = "wasm32"));
-
-/// Readies `messages` for `app`'s wire: offers the previews they carry, holds what waits for a
-/// report, and translates their ids and pastes.
-fn ready(
-    app: &str,
-    instances: &mut Instances,
-    backend: &mut Backend,
-    messages: Vec<Outbound>,
-) -> Vec<Outbound> {
-    offer_previews(app, backend, &messages);
+/// Readies `messages` for the app's wire: holds what waits for a report, and translates their
+/// ids and pastes.
+fn ready(instances: &mut Instances, messages: Vec<Outbound>) -> Vec<Outbound> {
     let mut messages = instances.hold_unreported(messages);
     for message in &mut messages {
         instances.translate_pastes(message);
         instances.translate(message, false);
     }
     instances.gate(messages)
-}
-
-fn offer_previews(app: &str, backend: &mut Backend, messages: &[Outbound]) {
-    for message in messages {
-        let Outbound::Editor(_, EditorCall::ChildStatuses(statuses)) = message else {
-            continue;
-        };
-        for status in statuses {
-            let ChildPreview::Image(image) = status.preview else {
-                continue;
-            };
-            if let Some(picture) = previews::offer(app, image.image) {
-                backend.offer(image.image, &picture);
-            }
-        }
-    }
 }
 
 impl Runtime {
@@ -328,7 +286,9 @@ impl Runtime {
         Self {
             app: app.clone(),
             backend,
-            run: Run::new(session(), DRAWS_PRESENTS, host::preferences()),
+            // A present's pixels show only once the host draws a frame, so a kept or closing
+            // frame waits for that frame (`Shown`).
+            run: Run::new(session(), true, host::preferences()),
             taking_in: false,
             held_frame: None,
             late: Vec::new(),
@@ -356,13 +316,11 @@ impl Runtime {
         }
         self.backend.shutdown();
         self.instances.forget_fetches(None);
-        previews::forget(&self.app.identity.id);
     }
 
     fn restart(&mut self) {
         let app = self.app.clone();
         self.stop();
-        presenter::release(self.surface);
         self.held_frame = None;
         self.late.clear();
         self.error = None;
@@ -460,15 +418,6 @@ impl Runtime {
         true
     }
 
-    fn start(&mut self, pass: u64) -> bool {
-        self.detect_error();
-        if self.error.is_some() || !(self.instances.has_mounted() || self.pass + 1 >= pass) {
-            return false;
-        }
-        self.pump();
-        true
-    }
-
     fn outstanding(&self) -> bool {
         self.error.is_none()
             && (!self.backend.settled()
@@ -482,106 +431,6 @@ impl Runtime {
 
     pub(super) fn name(&self) -> &str {
         &self.app.identity.name
-    }
-
-    /// An app a driven host holds back counts as settled: the test holds it on purpose.
-    fn busy(&mut self) -> Vec<String> {
-        if self.error.is_some() || host::holds(&self.app.identity.id) {
-            return Vec::new();
-        }
-        let starting = matches!(
-            self.run.session.state(),
-            SessionState::Idle | SessionState::Starting
-        );
-        // An app with nothing mounted is settled, unless it is starting for a view the host
-        // asked of it (a new block's tab, say): that view mounts once the app has started, which
-        // a stopped clock must not be taken for having settled before.
-        if !self.instances.has_mounted() {
-            return match starting && self.instances.has_views() {
-                true => vec!["is starting for a view the host asked of it".to_owned()],
-                false => Vec::new(),
-            };
-        }
-        let mut reasons: Vec<String> = [
-            (starting, "is starting"),
-            (self.drawing(), "is drawing a frame"),
-            (
-                self.shows_undrawn_size(),
-                "shows a view at a size it has yet to draw",
-            ),
-            (!self.backend.settled(), "has input or a step in flight"),
-            (
-                !self.run.holds.is_empty(),
-                "has answers it sent mid-frame for the next frame to take in",
-            ),
-            (
-                !self.late.is_empty(),
-                "has a present held for the next frame to take in",
-            ),
-            (
-                self.instances.awaiting_content(),
-                "has an editor waiting for a block's content",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(busy, reason)| busy.then_some(reason.to_owned()))
-        .collect();
-        // What either side asked of the other and has had no answer to, a paint drive asked for
-        // among them (`app.paintings`).
-        reasons.extend(
-            self.backend
-                .awaited()
-                .into_iter()
-                .map(|(by, method)| match by {
-                    be_sdk_api::ops::Side::Guest => format!("awaits the host's answer to {method}"),
-                    be_sdk_api::ops::Side::Host => format!("owes the host its answer to {method}"),
-                }),
-        );
-        reasons
-    }
-
-    fn shows_undrawn_size(&self) -> bool {
-        self.run
-            .layout()
-            .screens
-            .iter()
-            .filter(|placement| placement.view != ViewId::PREVIEW)
-            .filter(|placement| self.instances.view_request_of(placement.screen).is_some())
-            .any(|placement| {
-                self.requested_size(placement.screen)
-                    .is_some_and(|requested| {
-                        requested.0 > 0
-                            && requested.1 > 0
-                            && self
-                                .drawn
-                                .get(&placement.screen)
-                                .is_some_and(|drawn| *drawn != requested)
-                    })
-            })
-    }
-
-    fn requested_size(&self, screen: ScreenId) -> Option<(u32, u32)> {
-        let request = self.instances.request_of(screen)?;
-        if request.fit {
-            return self
-                .run
-                .layout()
-                .placement(screen)
-                .map(|placement| (placement.width, placement.height));
-        }
-        let metrics = &request.metrics;
-        Some(match self.run.layout().placement(screen) {
-            Some(placement) => super::input::requested_at(metrics, super::input::finer(placement)),
-            None => (metrics.pixel_width, metrics.pixel_height),
-        })
-    }
-
-    fn drawing(&mut self) -> bool {
-        if self.error.is_some() || !self.instances.has_mounted() {
-            return false;
-        }
-        let drawing = self.run.session.granted_surface().is_some();
-        drawing && self.run.pacing.drawing()
     }
 
     fn request_frame(&mut self) {
@@ -656,7 +505,6 @@ impl Runtime {
         self.late.clear();
         let _ = be_wasm_panic::contain(|| self.backend.shutdown());
         self.instances.forget_fetches(None);
-        previews::forget(&self.app.identity.id);
         host::request_repaint();
     }
 
@@ -731,17 +579,8 @@ impl Runtime {
             }
         }
         self.take_in(forwarded, host::presents_late() && !self.taking_in);
-        let (count, longest) = self.backend.stepped();
+        let (count, _) = self.backend.stepped();
         self.steps += count;
-        if count > 0 {
-            STEPS.with(|steps| {
-                steps
-                    .borrow_mut()
-                    .entry(self.app.identity.id.clone())
-                    .or_default()
-                    .merge(beui::native::FrameTimes { count, longest });
-            });
-        }
         if let Some(took) = self.backend.took() {
             let id = &self.app.identity.id;
             for (name, duration) in [
@@ -755,9 +594,6 @@ impl Runtime {
                     duration,
                 );
             }
-        }
-        for image in previews::take_withdrawn(&self.app.identity.id) {
-            self.backend.withdraw(image);
         }
         self.show_presented(|runtime| runtime.backend.received_frame());
     }
@@ -817,7 +653,6 @@ impl Runtime {
     }
 
     fn show_frame(&mut self, mut frame: Frame) {
-        self.export_previews(&frame);
         if frame.composited() {
             let (damage, _) = self.run.presents.damage_through(frame.presents());
             frame.set_damage(damage);
@@ -907,38 +742,6 @@ impl Runtime {
         );
     }
 
-    fn export_previews(&mut self, frame: &Frame) -> bool {
-        let shown: Vec<ScreenPlacement> = self
-            .run
-            .layout()
-            .screens
-            .iter()
-            .filter(|placement| placement.view == ViewId::PREVIEW)
-            .copied()
-            .collect();
-        if shown.is_empty() {
-            return false;
-        }
-        let surfaces: Vec<u32> = shown.iter().map(|placement| placement.surface).collect();
-        let painted = Backend::pictures(frame, &surfaces)
-            .into_iter()
-            .filter_map(|(surface, picture)| {
-                let placement = shown
-                    .iter()
-                    .find(|placement| placement.surface == surface)?;
-                Some(previews::Painted {
-                    instance: placement.instance,
-                    screen: placement.screen,
-                    picture,
-                    size: [placement.width, placement.height],
-                })
-            })
-            .collect::<Vec<_>>();
-        let exported = !painted.is_empty();
-        previews::exported(&self.app.identity.id, painted);
-        exported
-    }
-
     /// Takes the app's screens. An anchored view they leave out stays, showing its last frame,
     /// until the frame that closed it is drawn (`Shown::place`): what the view showed may have moved
     /// into another of the app's surfaces (a dragged dock bar settling back into its band), which
@@ -962,19 +765,6 @@ impl Runtime {
     }
 
     fn laid_out(&mut self, layout: ScreenLayout) {
-        let shown: Vec<ScreenPlacement> = layout
-            .screens
-            .iter()
-            .filter(|placement| placement.view == ViewId::PREVIEW)
-            .copied()
-            .collect();
-        previews::keep(&self.app.identity.id, |instance, screen| {
-            shown
-                .iter()
-                .any(|placement| placement.instance == instance && placement.screen == screen)
-        });
-        self.backend
-            .export(shown.iter().map(|placement| placement.surface).collect());
         self.instances.keep_anchored(&layout);
         let instances = &self.instances;
         self.run.lay_out(layout, |placement| {
@@ -994,7 +784,6 @@ impl Runtime {
             .release_kept(self.run.presents.shown(), |screen| {
                 instances.view_request_of(screen).is_some()
             });
-        presenter::keep(self.surface, &self.run.retained_surfaces());
     }
 
     fn held_screens(&self) -> be_lib_stable_hash::HashSet<ScreenId> {
@@ -1013,11 +802,9 @@ impl Runtime {
         let screens = self.laid_screens(&laid);
         let mut changed = self.instances.set_view_sizes(laid.sizes);
         changed |= self.instances.set_windows(laid.windows);
-        let asking = laid.children.clone();
         for placements in laid.children {
             changed |= self.instances.set_children(placements);
         }
-        self.instances.hear_keyboard_asks(&asking);
         self.instances.laid(laid.serial, &screens);
         changed |= self.report_docked();
         changed |= super::docks::heard(&self.app.identity.id, laid.docks);
@@ -1221,9 +1008,7 @@ impl Runtime {
             return;
         }
         let messages = ready(
-            &self.app.identity.id,
             &mut self.instances,
-            &mut self.backend,
             messages.into_iter().map(Into::into).collect(),
         );
         let sending = self.run.queue(messages);
@@ -1234,18 +1019,14 @@ impl Runtime {
     /// (`Run::send_for_frame`).
     fn send_for_frame<T: Into<Outbound>>(&mut self, messages: Vec<T>) {
         let Self {
-            app,
             instances,
-            backend,
             run,
             error,
             ..
         } = self;
         let messages = messages.into_iter().map(Into::into).collect();
         let sending = run.send_for_frame(messages, |messages| {
-            error
-                .is_none()
-                .then(|| ready(&app.identity.id, instances, backend, messages))
+            error.is_none().then(|| ready(instances, messages))
         });
         self.backend_send(sending);
     }
@@ -1272,11 +1053,6 @@ impl Runtime {
     }
 }
 
-pub fn install(setup: &beui::native::Setup, audio: super::AudioOutput) {
-    super::audio::set_output(audio);
-    install_with(presenter::install(setup));
-}
-
 /// Installs the runtime with no beui setup: no presenter and no gpu, so an app that asks for
 /// the device is told there is none (guides/apps/runtime.md, "Headless"; `Headless`), and no
 /// audio output, so an app that plays is told there is none.
@@ -1293,43 +1069,16 @@ thread_local! {
 
 /// Whether the runtime was installed headless (`install_headless`), where it runs only host
 /// components, so only the apps that have one are ever staged to run.
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn headless() -> bool {
     HEADLESS.with(std::cell::Cell::get)
 }
 
 fn install_with(availability: Availability) {
-    super::backend::hand_over_device();
     HOST.with(|host| {
         let mut host = host.borrow_mut();
         host.availability = availability;
         for app in host.warming.take().unwrap_or_default() {
             let _ = host.runtime(&app);
-        }
-    });
-    super::backend::discard_prepared();
-}
-
-pub fn exiting() {
-    let runtimes = HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        host.availability = Availability::missing();
-        host.warming = None;
-        std::mem::take(&mut host.runtimes)
-    });
-    super::backend::discard_prepared();
-    for (_, mut runtime) in runtimes {
-        runtime.instances.close_all();
-        runtime.stop();
-    }
-    presenter::stop();
-}
-
-pub fn replace_gpu(setup: &beui::native::Setup) {
-    install_with(presenter::install(setup));
-    HOST.with(|host| {
-        for runtime in host.borrow_mut().runtimes.values_mut() {
-            runtime.restart();
         }
     });
 }
@@ -1431,14 +1180,6 @@ pub fn poll() {
                 runtime.taking_in = false;
             });
         }
-        let grabbed = host
-            .runtimes
-            .values()
-            .any(|runtime| runtime.instances.grabbing());
-        if host.grabbed != grabbed {
-            host.grabbed = grabbed;
-            be_host_base::host::set_grab(grabbed);
-        }
         if let Some(wake) = host.stop_idle(host::now()) {
             host::request_repaint_after(wake);
         }
@@ -1485,43 +1226,6 @@ pub fn begin_frame(
         let since = |at: Instant| at.saturating_duration_since(origin);
         host.clock
             .begin_frame(next_present.map(since), refresh, prepared.map(since));
-    });
-}
-
-pub fn busy() -> Vec<String> {
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let mut reasons: Vec<String> = host
-            .runtimes
-            .iter_mut()
-            .flat_map(|(id, runtime)| {
-                runtime
-                    .contain(Runtime::busy)
-                    .into_iter()
-                    .map(move |reason| format!("the app {id} {reason}"))
-            })
-            .collect();
-        reasons.sort();
-        reasons
-    })
-}
-
-pub fn start_frames(laying_out: bool) {
-    let pass = host::pass();
-    HOST.with(|host| {
-        let mut host = host.borrow_mut();
-        let started: Vec<String> = host
-            .runtimes
-            .iter_mut()
-            .filter_map(|(id, runtime)| {
-                runtime
-                    .contain(|runtime| runtime.start(pass))
-                    .then(|| id.clone())
-            })
-            .collect();
-        if !laying_out {
-            request_frames(&mut host.runtimes, &started);
-        }
     });
 }
 
@@ -1606,59 +1310,12 @@ pub fn close(app_id: &str, instance: EditorInstanceId) {
     });
 }
 
-/// Asks an instance to render a representation of its copy `serial`; an
-/// `InstanceEvent::Rendered` with the request it answers answers it. `None` when
-/// the instance is gone.
-pub fn render_clip(
-    app_id: &str,
-    instance: EditorInstanceId,
-    serial: u64,
-    format: String,
-) -> Option<u64> {
-    with(app_id, |runtime| {
-        let (messages, request) = runtime.instances.render_clip(instance, serial, format);
-        runtime.send(messages);
-        request
-    })
-    .flatten()
-}
-
-/// The ids of the running apps, sorted: `running` without a status built for each.
-pub fn app_ids() -> Vec<String> {
-    HOST.with(|host| {
-        let mut ids: Vec<_> = host.borrow().runtimes.keys().cloned().collect();
-        ids.sort();
-        ids
-    })
-}
-
 fn session() -> Session {
     let surface = SurfaceSpec {
         format: SurfaceFormat::Rgba8Unorm,
-        render: presenter::rendered(),
+        render: false,
     };
     Session::new(HOST_NAME, Some(surface))
-}
-
-/// For a paste the editor `instance` asked for: its view with the keyboard and the formats it
-/// takes a paste in (`Instances::paste_formats`); none without the keyboard.
-pub fn paste_formats(app_id: &str, instance: EditorInstanceId) -> Option<(ScreenId, Vec<String>)> {
-    with(app_id, |runtime| runtime.instances.paste_formats(instance)).flatten()
-}
-
-/// Hands the editor `instance`'s view `screen` what a paste read for it brought, while that view
-/// still has the keyboard (`Instances::paste_into`).
-pub fn paste_into(
-    app_id: &str,
-    instance: EditorInstanceId,
-    screen: ScreenId,
-    item: be_sdk_api::ClipItem,
-) {
-    with(app_id, |runtime| {
-        let messages = runtime.instances.paste_into(instance, screen, item);
-        runtime.send_for_frame(messages);
-    });
-    host::request_repaint();
 }
 
 pub(super) fn with<R>(app_id: &str, act: impl FnOnce(&mut Runtime) -> R) -> Option<R> {

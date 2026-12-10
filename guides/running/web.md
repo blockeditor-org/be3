@@ -97,8 +97,8 @@ its own, and draws its own surfaces on the page's gpu shim, one linked root a pa
 (be-wasm-root-host's web `Root`). Each layer of its frame shows in a canvas of its own in
 `#layers` above the host's canvas (`data-kind="root"` for its own, `"screen"` for an app's,
 which shows the pictures that app's worker sends of its presents, drawn as the frame that took
-each present in shows its layers, guides/apps/runtime.md), placed by its layer's CSS (be-host-runtime's `canvas_style`), in
-be-host-runtime's `Canvases` (`root/page.rs`): a canvas whose layer leaves the list stays hidden
+each present in shows its layers, guides/apps/runtime.md), placed by its layer's CSS (`root/canvases.rs`'s `canvas_style`), in
+`Canvases` (`root/canvases.rs`, which `root/page.rs` drives): a canvas whose layer leaves the list stays hidden
 while its app holds the surface, until its worker reports letting it go (app.js's `released`),
 or while the list names it in a layer it does not show (the last frame the root keeps of a
 hidden view, guides/apps/runtime.md, Layout and present commits). The host's canvas shows only
@@ -145,26 +145,22 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
 - SQLite's WASI build locks with a `NAME.lock` directory, which a reload mid-transaction leaves
   behind, so `be_block_sqlite_schema::open` uses the `unix-none` VFS on WASI; the `block-files`
   Web Lock keeps one tab as owner (a second tab waits for it).
-- The block stack (`be_host_stack::start`) runs in its own worker, `web/be-worker.js`: the
-  module instantiated again on a memory of the worker's own, which shares nothing with the
-  page's, with its own sockets and timers. A first instance makes that memory and stays idle as
-  its main thread; a second on it runs the work on an 8 MiB stack, since wasm-bindgen's main
-  thread gets the linker's 1 MiB and the stack runs SQLite and deep futures. Each stack it
-  starts waits for the previous one's end (a oneshot, `web.rs`), never polls for it, and takes
-  the app list the page read (`discovery::load`) with its start rather than reading it again
-  (`discovery::adopt`).
-  The same worker keeps the host's own files from start-up (be-host's `host_files`):
-  `host.sqlite3`, `accounts.sqlite3` and the organizations each account last listed. The page starts each work
-  there by a name, the bytes it starts from and a `MessagePort` (`be_host_stack::start_in_worker`,
-  `Port`; be-host's `be_worker_run` names every entry), never a closure: what is data travels
-  encoded (a stack's `Config`, `host_files`' data directory and its report's `Across`, which is
-  its mailbox's number), and everything after goes over the port as bytes (guides/blocks/host.md,
-  "What the page reads"). A port dropped tells the other end (an empty message), so an entry the
-  worker does not know drops its port and the page hears it stopped; a worker that fails (a
-  trap) drops nothing, so `web/threads.js` tells the page's ends itself on the worker's `error`,
-  and the page shows the stack's error (`Handover::gone`). be-host's `beui_start` waits for
-  what the host's files hold while the page's start-up look (`#status`) stays up, then hides
-  it and shows the first screen; the page reads its copy and sends the worker each change
+- The page runs no block stack: the root's stack instance does, as a guest of its own. The
+  host's own files (`host.sqlite3`, `accounts.sqlite3` and the organizations each account last
+  listed) are kept from start-up by the host's worker, `web/be-worker.js` (be-host's
+  `host_files`, started through `host_worker`): the module instantiated again on a memory of the
+  worker's own, which shares nothing with the page's. A first instance makes that memory and
+  stays idle as its main thread; a second on it runs the work on an 8 MiB stack, since
+  wasm-bindgen's main thread gets the linker's 1 MiB and the host's files are SQLite. The page
+  starts each work there by a name, the bytes it starts from and a `MessagePort`
+  (`host_worker::start`, `Port`; be-host's `be_worker_run` names every entry), never a closure:
+  what is data travels encoded (`host_files`' data directory and its report's `Across`, which is
+  its mailbox's number), and everything after goes over the port as bytes. A port dropped tells
+  the other end (an empty message), so an entry the worker does not know drops its port and the
+  page hears it stopped; a worker that fails (a trap) drops nothing, so `web/threads.js` tells
+  the page's ends itself on the worker's `error`. be-host's `beui_start` waits for what the
+  host's files hold while the page's start-up look (`#status`) stays up, then hides it and shows
+  the first screen; the page reads its copy and sends the worker each change
   (decisions/web_host_state_in_a_worker.md).
 - Nothing may spin or poll while it waits; a worker waits with `Atomics.wait` (std's locks and
   `Condvar`, `web/wasi.js`'s file calls), woken by the side that
@@ -185,15 +181,9 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   them to `be_letter_arrived`, which puts the letter on the page's own list and wakes the
   host; the mailbox decodes it as it delivers it. One thread's letters arrive in the order it posted
   them. Only the page makes mailboxes on the web.
-- A server connection's `Peer` locks a `std::sync::Mutex`, so connections never cross between
-  the page and the worker (`be_host_stack::link` keeps them per thread on wasm).
-- An unload cannot wait for the worker, so durability does not depend on it: a replica submits
-  each edit as it is made, and the server's journal holds it from then on (guides/blocks/client.md, "The journal"), `beforeunload` asks while anything is unsaved
-  (`be_host_stack::status().unsaved`), and the worker seals while the browser asks.
-  A change to the host's own state (a sign-in, a setting) is kept when the host's worker next
-  yields or finishes a pass, whichever comes first (`be_host_stack::run_first`), so it waits
-  at most for the synchronous stretch it arrived in; one made in that stretch before an unload
-  is lost (decisions/web_host_state_in_a_worker.md).
+- A change to the host's own state (a sign-in, a setting) is kept when the host's worker next
+  takes it, as the port delivers it; one still on its way as the page unloads is lost
+  (decisions/web_host_state_in_a_worker.md).
 - Every context counts the monotonic clock from `performance.timeOrigin`, so an `Instant` means
   the same time in the page and the worker.
 - `web/sw.js`, the service worker, keeps what the page fetched (network first, except `/api` and

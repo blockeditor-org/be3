@@ -6,10 +6,10 @@ use std::sync::{
 use super::*;
 
 #[test]
-fn a_runtime_with_no_audio_output_says_so_when_asked_to_play() {
+fn a_silent_player_says_so_when_asked_to_play() {
     let changes = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&changes);
-    let mut player = open(Box::new(move || {
+    let mut player = silent(Box::new(move || {
         counted.fetch_add(1, Ordering::Relaxed);
     }));
 

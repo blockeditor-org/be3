@@ -3,6 +3,8 @@
 //! previews' pictures read back from their surfaces for the root to keep, and the pictures the
 //! root passes between its apps.
 
+mod pictures;
+
 use be_wasm_root_api::ThumbnailRead;
 use be_wasm_root_host::Root;
 
@@ -40,9 +42,9 @@ pub(super) fn serve_thumbnails(root: &mut Root) {
             }
             ThumbnailRead::Kept(kept) => kept,
         };
-        let offered = be_host_runtime::thumbnail_pictures::pixels_of(&kept.picture).filter(
-            |(rgba, width, height)| offer(root, ask.placer, ask.image, rgba, *width, *height),
-        );
+        let offered = pictures::pixels_of(&kept.picture).filter(|(rgba, width, height)| {
+            offer(root, ask.placer, ask.image, rgba, *width, *height)
+        });
         let answer = match offered {
             Some((_, width, height)) => ThumbnailAnswer::Kept(KeptThumbnail {
                 width,
@@ -68,8 +70,7 @@ pub(super) fn serve_thumbnails(root: &mut Root) {
         };
         // Encoded first: a picture offered and then not kept would be offered for nothing, and
         // the root, told it was not kept, would never let go of it.
-        let Some(picture) = be_host_runtime::thumbnail_pictures::png_of(&rgba, width, height)
-        else {
+        let Some(picture) = pictures::png_of(&rgba, width, height) else {
             root.answer_keep(
                 keep.id,
                 Err("the preview's picture could not be encoded".to_owned()),

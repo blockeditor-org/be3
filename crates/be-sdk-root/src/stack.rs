@@ -226,6 +226,13 @@ impl Stack {
         self.0.failure.borrow().clone()
     }
 
+    /// Stops it for `why`, as one that trapped stops: every call of it waiting fails, and what
+    /// waits on it ends (`WeakStack::unless_gone`), so the root lets go of it, which drops it, and
+    /// may spawn another in its place. The Running Apps panel's Kill and Crash ask for it.
+    pub fn crash(&self, why: String) {
+        self.fail(why);
+    }
+
     /// It, held without keeping it alive.
     pub fn downgrade(&self) -> WeakStack {
         WeakStack(Rc::downgrade(&self.0))

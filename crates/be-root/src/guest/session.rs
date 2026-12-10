@@ -236,6 +236,11 @@ impl Root {
         }
         let notice = session.as_ref().and_then(|session| session.state.notice());
         drop(session);
+        // Once a frame, after the session's children were told: the previews' pictures, which
+        // go once nothing names them, as those of a session that ended.
+        let waker = self.waker.clone();
+        let wake: Rc<dyn Fn()> = Rc::new(move || waker.wake());
+        be_sdk_root::settle_pictures(&wake);
         if let (Some(surface), Some(shown)) = (
             &mut *self.session_notice.borrow_mut(),
             self.session_notice_shown.get(),
@@ -245,9 +250,42 @@ impl Root {
         }
     }
 
+    /// Lets go of the session and of every app the root runs, whose editors the block stack's
+    /// instance that stopped served: none can go on without it. Called once the root reaches
+    /// the instance spawned in its place, through which the session opens anew
+    /// (`settle_session`).
+    pub(super) fn let_go_of_stacks_apps(&self) {
+        let mut embedding = self.embedding.borrow_mut();
+        if let Some(Session {
+            state: Showing::Running(hosted),
+            mut children,
+            ..
+        }) = self.session.borrow_mut().take()
+        {
+            children.release(&mut embedding);
+            be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
+        }
+        self.let_go_panels();
+        name_shell(None);
+        be_sdk_root::let_go_of_apps(&mut embedding);
+        drop(embedding);
+        self.waker.wake();
+    }
+
     /// Stops the app the Running Apps panel names, `app`, as be-host's panel stops one of its
     /// own: crashed, which says it stopped, or killed, which does not.
     pub(super) fn stop_app(&self, app: &str, crash: bool) {
+        // The block stack's instance, which `run_stack` says stopped, and spawns again.
+        if app == be_sdk_root::stack::STAGED_APP {
+            if let Some(stack) = be_sdk_root::stack::reach() {
+                stack.crash(match crash {
+                    true => "It was crashed from be-host's Running Apps panel.".to_owned(),
+                    false => "It was killed.".to_owned(),
+                });
+            }
+            self.waker.wake();
+            return;
+        }
         // The kills of apps let go of since say nothing any more.
         self.killed.borrow_mut().retain(|instance| {
             self.embedding

@@ -19,8 +19,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -35,7 +35,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -48,8 +47,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -64,7 +63,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -77,8 +75,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -93,7 +91,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -106,8 +103,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -122,7 +119,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -135,8 +131,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -151,7 +147,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -164,8 +159,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -180,7 +175,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
@@ -193,8 +187,8 @@ write_package_value("be3.cargo", {
             "deps": [
                 "//crates/be-block-client:be-block-client",
                 "//crates/be-host-base:be-host-base",
-                "//crates/be-host-runtime:be-host-runtime",
                 "//crates/be-host-server:be-host-server",
+                "//crates/be-host:be-host",
                 "//crates/be-lib-ui-types:be-lib-ui-types",
                 "//crates/be-sim:be-sim",
                 "//crates/be-wasm-guest-host:be-wasm-guest-host",
@@ -209,7 +203,6 @@ write_package_value("be3.cargo", {
             "test_deps": [
                 "//crates/be-block-protocol:be-block-protocol",
                 "//crates/be-host-stack:be-host-stack",
-                "//crates/be-host:be-host",
                 "//crates/be-sdk-root-testing:be-sdk-root-testing",
                 "//crates/be-sdk-root:be-sdk-root",
                 "//crates/be-wasm-capabilities-api:be-wasm-capabilities-api",

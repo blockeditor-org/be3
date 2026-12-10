@@ -362,7 +362,7 @@ impl OwnedEditor {
             }
         });
         let state = OwnedStored::new(EditorState {
-            _scope: owner.into_scope(),
+            scope: owner.into_scope(),
             core,
             _showing: [showing, syncing],
             shown,
@@ -411,7 +411,9 @@ impl std::ops::Deref for OwnedEditor {
 }
 
 struct EditorState {
-    _scope: Scope,
+    /// The editor's own scope, under no view: what it builds once for every view that reads it
+    /// (its content projections) lives here, so it never pauses with the view that asked first.
+    scope: Scope,
     core: EditorCore,
     _showing: [Subscription; 2],
     shown: ShownSignals,
@@ -576,6 +578,12 @@ impl Editor {
         self.state().core.create_child(content)
     }
 
+    /// A child block of the type that takes `file`, a file the host stored for this editor
+    /// (one dropped on it), which the host's types decide.
+    pub fn create_child_of_file(&self, file: &be_sdk::StoredFile) -> Uuid {
+        self.state().core.create_child_of_file(file)
+    }
+
     /// The head stored for `block`, loading until the host answers.
     pub fn stored_head(&self, block: Uuid) -> Memo<Ready<crate::HeadRead>> {
         let host = self.host();
@@ -624,7 +632,7 @@ impl Editor {
         if let Some(source) = cached {
             return source;
         }
-        let owned = match block {
+        let owned = state.scope.run(|| match block {
             // A reading editor's block is not its instance's own, so it is held as another's.
             Some(block) => OwnedContentProjection::unless_unviewable(
                 match state.reads_another.get() {
@@ -634,7 +642,7 @@ impl Editor {
                 state.core.host().graph().watch(BlockQuery::Block(block)),
             ),
             None => OwnedContentProjection::from(state.core.content::<C>(None)),
-        };
+        });
         let source = owned.handle();
         state
             .contents

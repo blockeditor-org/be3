@@ -2,7 +2,7 @@
 //! per guest that is granted it, answering its calls from `be_wasm_host::sandbox` natively and
 //! from `web` in the browser, where each instance is a web worker of its own
 //! (plans/host_as_platform_adapter.md, The sandbox API). Staged apps come from a loader the host
-//! plugs in (be-host-runtime's `staged_app`), since finding them is the host's and lies above
+//! plugs in (be-host's `staged_app`), since finding them is the host's and lies above
 //! be-wasm. be-host-runtime serves one to every app (`Server::for_app`), which may spawn only its
 //! own app's modules, its workers (guides/adding_an_app.md, Workers), and modules it compiled from
 //! bytes; be-wasm-root-host serves the root guest one (`Server::new`,

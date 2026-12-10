@@ -422,21 +422,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
   be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
 - `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
   one into the other. Done when: one type.
-- be-root's `run_stack` respawns an instance that ran 30 s or more; nothing can stop the instance
-  from a host test. Done when: a be-sdk-root-testing key makes the instance trap, and a host
-  test sees one respawn.
-- `creations::Templates::of` leaks each template's id and name (`Box::leak`) every time the apps
-  staged change, since `InstanceRole::Creation` names its template by `&'static str`. Have the
-  role take an `Arc<str>` and drop the leak.
-- `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
-  trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
-  it, or it settles once per root frame.
-- When a session ends or fails, its offered pictures and kept pixels linger until the next
-  settle. Done when: they go with it.
-- A stale `offer-picture` answer can mark an image named again as offered. Done when: each offer
-  carries a generation the answer must match.
-- The web answers every `offer-picture` with none, a round trip per present. Done when: the root
-  knows whether its host passes pictures and asks only where it does.
 
 ## 70. Android under the root
 
@@ -519,10 +504,3 @@ step, as a dropped one does, but the platform's picker reads all of it into memo
 (beui's `PickedFile` holds bytes), where a native drop hands over its path. Done when: a native
 pick hands the host a path it reads a chunk at a time, as a drop does, and the web's pick and
 drop keep the browser's `File` rather than its bytes.
-
-## 82. A file dropped on a canvas always becomes an image block
-
-The infinite canvas makes an image block of every file dropped on it, whatever its type, so a
-dropped WAV becomes an image block no app can show (found adding sound under the root). Done
-when: a drop makes a block of the type that takes the file (an Audio block for a WAV), and a
-canvas test drops a non-image file.

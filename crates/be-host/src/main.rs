@@ -9,6 +9,8 @@ mod display;
 mod frame;
 mod host_files;
 mod host_platform;
+#[cfg(target_arch = "wasm32")]
+mod host_worker;
 mod input;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod instance;
@@ -24,6 +26,12 @@ mod sessions;
 pub mod testing;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
+
+/// What starts a root and steps it, which the deterministic test host (be-sim-host) starts its
+/// root with too.
+pub use root::nanos;
+#[cfg(not(target_arch = "wasm32"))]
+pub use root::start::{RootStart, start_root};
 
 use std::{error::Error, path::PathBuf};
 
@@ -205,8 +213,8 @@ fn hand_over(
 }
 
 /// In the host's worker (`web/be-worker.js`): runs the work the page started there under the
-/// name `entry`, from the port and bytes it sent (`be_host_stack::start_in_worker`).
-/// Every entry is named here.
+/// name `entry`, from the port and bytes it sent (`host_worker::start`). Every entry is named
+/// here.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn be_worker_run(
@@ -215,9 +223,8 @@ pub fn be_worker_run(
     bytes: Vec<u8>,
 ) -> web_sys::js_sys::Promise {
     be_wasm_threads::initialize_worker();
-    let port = be_host_stack::Port::new(port);
+    let port = host_worker::Port::new(port);
     let work: std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> = match entry.as_str() {
-        be_host_stack::STACK_ENTRY => Box::pin(be_host_stack::run_stack(port, bytes)),
         host_files::ENTRY => Box::pin(host_files::keep(port, bytes)),
         _ => {
             // Dropped, so what waits on it on the page hears the worker stopped.

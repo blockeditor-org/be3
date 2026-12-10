@@ -72,8 +72,8 @@ the last seal replayed. `Replicas::forwarded` counts each attached editor's
 operations per block, kept across reopens until it detaches and less any a
 replica that ended never took; attaching an editor again tells the replica that
 count less those about to be given again, and its snapshot waits for `resent`,
-after them (guides/type_modules.md, Editors are endpoints). `native.rs` and `web.rs` run the loop
-over a `FileStore` (on the web in the origin private file system).
+after them (guides/type_modules.md, Editors are endpoints). `native.rs` and `guest.rs` run the loop
+over a `FileStore` (in a guest, the directory its spawner granted it).
 
 Nothing in the worker runs on a timer: it waits on commands and the
 connection's broadcast, with one deadline for the autosave a dirty session is
@@ -126,12 +126,10 @@ moved head) its host's reads don't show until the next frame's take: frames and 
 only from the next frame. Answers that land after the stack stopped are lost with it. A test that runs
 no frames has a thread take each update as it lands under `testing` (`start`), until a frame takes them;
 that thread tells the watchers only after it applied the update, so a test that runs passes
-takes the updates as each starts (be-host-runtime's `next_screens` does under `cfg(test)`). What answers
-outside a frame awaits its reply taking updates as they land (`taking_updates`): a hidden
-tab runs no frames, and a push the service worker asks the page to open must still be
-answered (`web_push.rs`). What must block on the worker natively (a flush as the window
-closes, a push opened by the running stack) takes updates as it waits (`wait_for_answer`);
-the web's page never blocks. `wait_until`, and a
+takes the updates as each starts (be-host-runtime's `next_screens` does under `cfg(test)`). In a
+guest (the root's stack instance) a task takes each update as it is handed over, since no frame
+does. What must block on the worker natively (a flush as a host closes) takes updates as it
+waits (`wait_for_answer`). `wait_until`, and a
 test's change to `Shared`, publish and take too.
 
 What the host changes itself is an `Edit` (`create`, `define`, `set_parent`, `want`, an
@@ -161,14 +159,10 @@ worker's modules know from `Seen::kinds` (`be_host_stack::is_known`, `kind_of`),
 be-block-type-host's registry, which only the worker reads; what the worker shows through
 be-host-base's notices goes in an update too (`seen::notice`), as answers do.
 
-On the web the page and the worker each hold their own ends of these channels and their own
-`Handover`, and a `MessagePort` joins them (`web.rs`): the page posts its commands, nudges and
-how much it took (`ToWorker`), and the worker posts each update, marked when it goes in place
-of those before (`ToPage`, which the page's handover takes in with `seen::put_in_place`), and
-a wake asked for with none (`Handover::wake_page`). The worker counts `held` as what it posted
-that the page has not said it took (`Handover::acknowledge`). The page dropping its port ends
-the stack, as dropping its ends of the channels does natively. Natively they are one process's
-channels and one `Handover`.
+The reader and the worker share one process's channels and one `Handover`: natively the worker
+is a thread, in a guest a task on its executor. The web's page runs no stack: be-host-stack
+builds there only for what needs none (`discovery`, `types`, `device_class`; its `web.rs`
+platform starts nothing).
 
 Tests wait on the stack with `be_host_stack::wait_until(what, read)`, which
 fails at the caller, naming `what` ("opened the note"), after `WAIT_LIMIT`
@@ -1047,9 +1041,14 @@ guides/type_modules.md, "Signed logs"), which verifies against the original
 block wherever the file is imported; an import keeps them as the new block's
 read-only history (guides/blocks/client.md, "Imports").
 
-`import-blocks(parent)` takes any file: non-`.block` files go to
-`be_host_stack::import_file`, which picks a type the way `be sync` does
-(guides/sync.md); a `.block` file is `be_host_stack::import`ed with fresh ids
+`import-blocks(parent)` takes any file, stored for the editor as a dropped one
+is. A non-`.block` file goes to `be_host_stack::import_stored`, as one an editor
+makes a block of (`blocks.create-block-of-file`, a file dropped on a canvas)
+does: the type that claims its name and first bytes, the way `be sync` picks
+one (guides/sync.md), makes its content (`Replicas::of_stored_file`), reusing
+the stored part where it keeps a file's bytes in the store (a blob's
+`FileForm::of_stored_file`) and of the whole file otherwise (`from_file`). A
+`.block` file is read back whole and `be_host_stack::import`ed with fresh ids
 swapped into content and references. The tree is in the mirror at once and
 uploads in a task beside the loop (`worker/uploads.rs`): `Peer::queue_import`
 mints keys and writes commits into the outbox (so an offline or interrupted

@@ -10,21 +10,12 @@ use be_host_stack::discovery;
 use be_wasm_guest_host::Worker;
 pub(super) use be_wasm_guest_host::{Deadline, StepTime};
 
-#[cfg(not(target_arch = "wasm32"))]
 use super::wasm as platform;
-#[cfg(target_arch = "wasm32")]
-use super::web as platform;
 
 pub(super) const NOT_INSTALLED: &str = "The app host is not installed.";
 const NO_ENTRY_POINT: &str = "This app has no wasm entry point.";
 
 pub(super) type Frame = platform::Frame;
-
-pub(super) type Picture = platform::Picture;
-
-pub(super) fn release(picture: &Picture) {
-    platform::release(picture);
-}
 
 pub(super) trait ShownFrame {
     fn presents(&self) -> u64;
@@ -36,29 +27,9 @@ pub(super) trait ShownFrame {
     }
 }
 
-/// Where the worker `module` of the staged app with the id `app_id` is staged, relative to the
-/// staged apps, if its manifest names it under `workers`: the one place that maps a worker's name
-/// to a file on every platform, so any other name, a path or another app's module, is refused.
-pub(super) fn worker_file(app_id: &str, module: &str) -> Result<String, String> {
-    let manifest = discovery::manifests()
-        .into_iter()
-        .find(|manifest| manifest.identity.id == app_id)
-        .ok_or_else(|| format!("no staged app has the id {app_id}"))?;
-    if manifest.workers.iter().any(|worker| worker == module) {
-        return Ok(worker_path(app_id, module));
-    }
-    Err(format!("{app_id} stages no worker named {module:?}"))
-}
-
-/// Where a worker module of the app `app_id` is staged (crates/be-tool-buck's stage).
-pub(super) fn worker_path(app_id: &str, worker: &str) -> String {
-    format!("workers/{app_id}/{worker}")
-}
-
 pub(super) struct Backend {
     module: Option<String>,
     worker: Option<Worker<platform::Channel>>,
-    mailbox: Option<platform::Mailbox>,
     wire: Wire,
     started: Duration,
     error: Option<String>,
@@ -69,7 +40,6 @@ impl Backend {
         Self {
             module: discovery::entry_point(&app.identity.id, &app.entry_point),
             worker: None,
-            mailbox: None,
             wire: platform::wire(app),
             started: host::now(),
             error: None,
@@ -86,9 +56,8 @@ impl Backend {
             return;
         };
         match platform::spawn(app, module) {
-            Ok((channel, mailbox, waiting)) => {
+            Ok((channel, waiting)) => {
                 self.worker = Some(Worker::new(channel, waiting));
-                self.mailbox = Some(mailbox);
             }
             Err(error) => self.error = Some(error),
         }
@@ -213,14 +182,6 @@ impl Backend {
         self.worker.as_ref().is_none_or(Worker::settled)
     }
 
-    /// The awaited ops open between the host and the app, by method (`Worker::awaited`).
-    pub(super) fn awaited(&self) -> Vec<(be_sdk_api::ops::Side, String)> {
-        self.worker
-            .as_ref()
-            .map(Worker::awaited)
-            .unwrap_or_default()
-    }
-
     pub(super) fn took(&mut self) -> Option<StepTime> {
         self.worker.as_mut()?.take_took()
     }
@@ -245,30 +206,7 @@ impl Backend {
 
     pub(super) fn shutdown(&mut self) {
         self.worker = None;
-        self.mailbox = None;
         self.wire.stop_sandbox();
-    }
-
-    pub(super) fn offer(&mut self, image: u64, picture: &Picture) {
-        if let (Some(worker), Some(mailbox)) = (&mut self.worker, &self.mailbox) {
-            platform::offer(mailbox, &mut worker.channel, image, picture);
-        }
-    }
-
-    pub(super) fn withdraw(&mut self, image: u64) {
-        if let (Some(worker), Some(mailbox)) = (&mut self.worker, &self.mailbox) {
-            platform::withdraw(mailbox, &mut worker.channel, image);
-        }
-    }
-
-    pub(super) fn export(&mut self, surfaces: Vec<u32>) {
-        if let Some(worker) = &mut self.worker {
-            platform::export(&mut worker.channel, surfaces);
-        }
-    }
-
-    pub(super) fn pictures(frame: &Frame, surfaces: &[u32]) -> Vec<(u32, Picture)> {
-        platform::pictures(frame, surfaces)
     }
 
     fn poll(&mut self) {
@@ -293,16 +231,8 @@ impl Backend {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests;
-
-pub(super) fn hand_over_device() {
-    platform::hand_over_device();
-}
-
-pub(super) fn discard_prepared() {
-    platform::discard_prepared();
-}
 
 pub(super) struct Availability(pub(super) Result<(), String>);
 

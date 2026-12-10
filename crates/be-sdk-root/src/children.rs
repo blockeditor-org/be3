@@ -936,6 +936,17 @@ pub fn apps_in_use() -> Vec<String> {
     })
 }
 
+/// Lets go of every app the pool runs, which stops each once nothing else holds it: the block
+/// stack's instance that served their editors stopped, so none can go on.
+pub fn let_go_of_apps(embedding: &mut Embedding) {
+    let apps = POOL.with_borrow_mut(|pool| std::mem::take(&mut pool.apps));
+    for pooled in apps.into_values() {
+        if pooled.embedded {
+            embedding.remove(pooled.app.instance());
+        }
+    }
+}
+
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
 /// its own: answers when on the frame clock the next is due to, which the root wakes for.
 pub fn stop_idle_apps(embedding: &mut Embedding) -> Option<Duration> {
@@ -1528,7 +1539,6 @@ impl Children {
         self.tell_presented(parent, false);
         self.hear_told(parent, &mut docks);
         self.tell_all();
-        pictures::settle(&spawning.wake);
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
         let _ = sweep_apps(embedding);
@@ -4194,6 +4204,8 @@ impl Future for All {
 
 mod pictures;
 mod thumbnails;
+
+pub use pictures::{set_passes_pictures, settle_pictures};
 mod windows;
 
 #[cfg(test)]

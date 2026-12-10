@@ -349,6 +349,12 @@ struct BlocksCreateBlockArgs
   5 content
   6 owner_only
 
+struct BlocksCreateBlockOfFileArgs
+  1 block
+  2 parent
+  3 name
+  4 stored
+
 struct BlocksOpenBlockArgs
   1 request
 
@@ -2708,6 +2714,7 @@ interface blocks
   11 act
   12 create_block
   13 write_content
+  14 create_block_of_file
 
 interface contacts
   1 contacts_watch.new
