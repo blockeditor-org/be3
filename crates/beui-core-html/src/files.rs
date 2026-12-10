@@ -77,6 +77,7 @@ mod web {
                         name,
                         path: None,
                         bytes: Some(js_sys::Uint8Array::new(&result).to_vec().into()),
+                        kept: None,
                     })),
                     Err(_) => Err("the file could not be read".to_owned()),
                 };
