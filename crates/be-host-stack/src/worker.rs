@@ -109,7 +109,6 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
-
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) enum Command {
     Unsent {

@@ -573,9 +573,7 @@ impl BlockGraph {
             id,
             parent,
             name: file.name.clone(),
-            stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(
-                &file.stored,
-            ),
+            stored: be_sdk_api::ops::wire::encode::<be_sdk_api::ops::wire::Schema, _>(&file.stored),
         });
         self.waker.wake();
         id
