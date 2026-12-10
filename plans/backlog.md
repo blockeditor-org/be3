@@ -122,21 +122,16 @@ Done when: `Graft::update` refuses a child never defined and a node neither in t
 child as it refuses the rest (`InvalidTree`), the repair and its words in editor.md go, and every
 host test passes with the graft that strict.
 
-## 52. Reloading a stopped app under the root
+## 52. Restarting an app in place
 
-An app that stops once it ran ends the root's session, and the root starts it again from the
-session notice's Reload (`session.crashed.reload`, be-root's guest/session.rs), which lets go of
-the instance and spawns the block's editor anew; no test presses it. be-host-runtime's in-place
-restart (`Runtime::restart`, which calls be-sdk-app-host's `Run::restart`) is left with one
-caller, `replace_gpu`. Under be-host's old UI, an in-place restart of the triangle after it
-stopped left its editor marked as waiting ("the app be3.triangle has an editor waiting for a
-block's content") though the triangle reads no content; nothing shows whether `Run::restart`
-still does.
-1. Done when: a host test (crates/be-host-tests) stops the session's app, starts it again from the
-   root (Reload on its notice, or keeping the session in the picker), and sees it describe itself
-   again and settle.
-2. Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
-   editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
+be-host-runtime's in-place restart (`Runtime::restart`, which calls be-sdk-app-host's
+`Run::restart`) is left with one caller, `replace_gpu`. Under be-host's old UI, an in-place
+restart of the triangle after it stopped left its editor marked as waiting ("the app be3.triangle
+has an editor waiting for a block's content") though the triangle reads no content; nothing shows
+whether `Run::restart` still does. (Under the root, a stopped session's app starts again in a new
+instance from the session picker: `the_workspace_killed_starts_again_from_the_session_picker_and_settles`.)
+- Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
+  editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
 
 ## 53. Whole-state edits splice each changed region
 
