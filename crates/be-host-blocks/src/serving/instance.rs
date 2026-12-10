@@ -14,7 +14,7 @@ use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use super::{EditorView, Focus, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost};
+use super::{EditorView, Focus, InstanceBlocks, ServedEvent, Serving, ServingHost};
 
 /// How many of the app's layout commits a frame menu pick lets it open the host's palette
 /// for: the pick runs in the app's next frame, which asks in that frame's answers.
@@ -218,7 +218,7 @@ impl Serving {
         let role = self.role(instance);
         let queued = self.blocks.get_mut(&instance).is_some_and(|entry| {
             let preview = role
-                .and_then(InstanceRole::block)
+                .and_then(|role| role.block())
                 .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
             !preview && entry.state.published.call(started, shell)
         });

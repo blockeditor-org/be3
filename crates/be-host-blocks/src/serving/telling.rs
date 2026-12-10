@@ -58,7 +58,7 @@ impl Serving {
             blocks.state.opened = true;
             let account_id = account.into_bytes();
             let organization_id = organization.into_bytes();
-            let (editor, kind) = match blocks.role {
+            let (editor, kind) = match blocks.role.clone() {
                 InstanceRole::Editor(editor, block) if blocks.joined => {
                     blocks.state.reported_editable = Some(false);
                     (
@@ -111,7 +111,7 @@ impl Serving {
                 InstanceRole::Creation(editor, template) => (
                     editor,
                     OpeningKind::Creation(OpenCreation {
-                        template: template.to_owned(),
+                        template: template.to_string(),
                     }),
                 ),
                 InstanceRole::Artifact(editor, block, source) => (

@@ -435,9 +435,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
 - be-root's `run_stack` respawns an instance that ran 30 s or more; nothing can stop the instance
   from a host test. Done when: a be-sdk-root-testing key makes the instance trap, and a host
   test sees one respawn.
-- `creations::Templates::of` leaks each template's id and name (`Box::leak`) every time the apps
-  staged change, since `InstanceRole::Creation` names its template by `&'static str`. Have the
-  role take an `Arc<str>` and drop the leak.
 - `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
   trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
   it, or it settles once per root frame.
