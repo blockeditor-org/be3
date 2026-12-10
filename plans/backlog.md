@@ -367,8 +367,6 @@ executor; be-block-client, be-host-stack):
 
 Left from closing under the root (plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
 stack's `editor-asks`):
-- In a login session with programs open, a close logs out without asking about unsaved changes
-  (power's `exit()` skips the question), where one with no programs asks. Done when: both ask.
 - beui-platform-web's `beforeunload` (`web.rs`) lets the page unload unasked when the runner is
   borrowed as it fires. Done when: it prevents the unload then.
 
