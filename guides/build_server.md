@@ -78,7 +78,7 @@ guides/servers.md), deployed like any other server; Buildbarn's configurations a
   only the relay makes (`crates/be-tool-re-storage/proto/relay.proto`, the relay's `results.go`): `Preload` streams
   every result a client was given within the window, each with its Trees and small stdout and stderr, the most
   recently given first, up to 256 MB before gzip (17,000 results, 15 MB gzipped, in 3 s for one branch's builds;
-  42,000 and 217 MB before gzip with agents on several), which the storage relay asks for as it starts (`-preload`, with the token
+  42,000 and 217 MB before gzip with agents on several), which the relay asks for as it starts (`-preload`, with the token
   the bootstrap passes it) or else at buck2's first lookup, and again after 20 minutes; and `Relay/GetActionResult`
   answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for 20
   minutes (`resultsFor`), so that with buck2's hour after it a result's outputs stay inside the window; re-storage
@@ -204,10 +204,10 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   relay's log: when a run exits 3 and the log gained a `forgot` line during it, it runs `buck2 kill` and tries again,
   and the new daemon asks the relay, which has forgotten, and uploads. With no proxy there is no relay to log it:
   `./scripts/buck kill` and run the command again. If it keeps failing, in order:
-  kill this checkout's relays (each checkout, a worktree included, runs its own pair,
-  `target/tools/re-relay-*/re-relay serve` under that checkout, and they outlive `./scripts/buck kill`;
-  `pgrep -a re-relay` lists them; kill this checkout's two by PID, and the next `./scripts/buck` starts them again;
-  a removed agent worktree leaves its own pair running, under a path that no longer exists: kill those too);
+  kill this checkout's relay (each checkout, a worktree included, runs its own,
+  `target/tools/re-relay-*/re-relay serve` under that checkout, and it outlives `./scripts/buck kill`;
+  `pgrep -a re-relay` lists them; kill this checkout's by PID, and the next `./scripts/buck` starts it again;
+  a removed agent worktree leaves its own running, under a path that no longer exists: kill those too);
   then `./scripts/buck kill`, kill the relays and `rm -rf ~/.buck/buckd buck-out` together before running it.
 - **`could not run ...: No such file`** after a full disk forced clearing part of `buck-out`:
   the daemon still believes the outputs it deleted exist. `./scripts/buck kill`, then remove all of
