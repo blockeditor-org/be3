@@ -635,6 +635,5 @@ impl Gate for Place {
     }
 }
 
-
 #[cfg(test)]
 mod tests;
