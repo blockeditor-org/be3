@@ -16,7 +16,7 @@ buck = none
 
 # The prelude comes out of the buck2 binary rather than out of a submodule, so
 # there is no second thing to check out and no prelude version to keep in step
-# with the binary: the release scripts/internal/pins names pins both.
+# with the binary: the release third-party/dependencies.json names pins both.
 [external_cells]
 prelude = bundled
 
@@ -78,8 +78,8 @@ restarter = true
 # cache), and assumes the outputs of a result it was given are there. The server
 # keeps whatever it said it holds for half as long again (re-storage's
 # --window-minutes, servers/build/default.nix), and the relay answers from what
-# it holds for part of the rest (scripts/internal/re-relay), so both must move
-# with this. The default, 3 hours, is more than the server's disk holds at
+# it holds for part of the rest (crates/be-tool-bootstrap/src/relay), so both
+# must move with this. The default, 3 hours, is more than the server's disk holds at
 # agents' rate of writing.
 #
 # The most data buck2 puts in one message: a batch of blobs, or one segment of a

@@ -20,6 +20,19 @@ be-lib-sha256 = { path = "../be-lib-sha256" }
 flate2 = { workspace = true, features = ["rust_backend"] }
 serde_json.workspace = true
 zstd.workspace = true
+# re-relay (src/relay.rs): gRPC from buck2 over cleartext HTTP/2, and HTTPS through the proxy to the build server.
+base64.workspace = true
+bytes.workspace = true
+getrandom.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http1", "http2", "server"] }
+hyper-util = { workspace = true, features = ["http1", "http2", "server", "server-auto", "tokio"] }
+rustls = { workspace = true, features = ["logging", "ring", "std", "tls12"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { workspace = true, features = ["logging", "ring", "tls12"] }
+webpki-roots.workspace = true
 
 [lints]
 workspace = true

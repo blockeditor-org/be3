@@ -1,5 +1,5 @@
-// What only scripts/internal/re-relay calls, beside the remote execution API: answers that save it round trips over
-// a slow link (guides/build_server.md, Behind a proxy). buck2 never calls these; a server without them answers
+// What only the bootstrap's relay (crates/be-tool-bootstrap/src/relay) calls, beside the remote execution API: answers
+// that save it round trips over a slow link (guides/build_server.md, Behind a proxy). buck2 never calls these; a server without them answers
 // UNIMPLEMENTED, and the relay makes the standard calls instead.
 syntax = "proto3";
 

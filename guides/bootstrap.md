@@ -4,7 +4,8 @@ Every script in `scripts/` is a few lines of `sh` that runs `crates/be-tool-boot
 `./scripts/buck`, `test`, `verify`, `ci`, `be`, `deploy`, `setup` and
 `switch` are `bootstrap buck ...`, `bootstrap test ...` and so on. It is
 everything that has to happen before buck2 can build: installing buck2,
-picking the build server (guides/build_server.md), the build id,
+picking the build server and, behind an HTTPS proxy, running the relay that
+carries buck2's calls to it (guides/build_server.md), the build id,
 retries, cutting buck2's output down, finding a test's crate, and keeping
 Cargo.lock and third-party/rust/downloads.bzl in step with the manifests (the
 lock step, below). Nothing can

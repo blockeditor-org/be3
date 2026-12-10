@@ -3,6 +3,7 @@ use std::{env, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 use be_tool_re_storage::{
     metrics, server,
     store::{Config, Store, SystemClock},
+    tunnel::Tunnel,
 };
 use tokio::net::TcpListener;
 
@@ -11,6 +12,7 @@ Usage:
   re-storage --dir DIR [--listen ADDR] [--scheduler URL] [--metrics ADDR]
              [--max-gb N] [--keep-versions N] [--window-minutes N]
              [--stable-path PATH]...
+  re-storage tunnel [--listen ADDR] [--upstream ADDR]
 
   --dir DIR           Where the blobs, the action results and the index are kept
   --listen ADDR       The remote execution API's address (default: 127.0.0.1:50052)
@@ -32,6 +34,10 @@ Usage:
 
 The build server's storage (guides/build_server.md): the CAS, the action cache,
 ByteStream and Capabilities, evicting replaced outputs first.
+`re-storage tunnel` is the server end of re-relay's tunnel (src/tunnel.rs), behind
+Caddy: --listen is where Caddy sends it (default: 127.0.0.1:50070), and --upstream
+the remote execution API it joins each session to (default: 127.0.0.1:50052).
+
 RUST_LOG sets what is logged (default: info).";
 
 struct Options {
@@ -89,6 +95,51 @@ fn parse() -> Result<Options, String> {
     })
 }
 
+/// `re-storage tunnel`'s addresses: where it listens and the remote execution API it joins sessions to.
+fn parse_tunnel(arguments: impl Iterator<Item = String>) -> Result<(String, String), String> {
+    let mut listen = "127.0.0.1:50070".to_owned();
+    let mut upstream = "127.0.0.1:50052".to_owned();
+    let mut arguments = arguments;
+    while let Some(argument) = arguments.next() {
+        let mut value = || arguments.next().ok_or(format!("{argument} needs a value"));
+        match argument.as_str() {
+            "--listen" => listen = value()?,
+            "--upstream" => upstream = value()?,
+            "--help" | "-h" => return Err(String::new()),
+            _ => return Err(format!("unknown argument {argument}")),
+        }
+    }
+    Ok((listen, upstream))
+}
+
+async fn tunnel(arguments: impl Iterator<Item = String>) -> ExitCode {
+    let (listen, upstream) = match parse_tunnel(arguments) {
+        Ok(addresses) => addresses,
+        Err(error) => {
+            if !error.is_empty() {
+                eprintln!("{error}\n");
+            }
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let listener = match TcpListener::bind(&listen).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("could not listen: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    tracing::info!("tunnelling {listen} to {upstream}");
+    let tunnel = Tunnel::new(&upstream, Duration::from_secs(240));
+    tokio::select! {
+        () = tunnel.serve(listener) => {}
+        _ = tokio::signal::ctrl_c() => {}
+        _ = terminated() => {}
+    }
+    ExitCode::SUCCESS
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     tracing_subscriber::fmt()
@@ -96,6 +147,9 @@ async fn main() -> ExitCode {
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
+    if env::args().nth(1).as_deref() == Some("tunnel") {
+        return tunnel(env::args().skip(2)).await;
+    }
     let options = match parse() {
         Ok(options) => options,
         Err(error) => {
