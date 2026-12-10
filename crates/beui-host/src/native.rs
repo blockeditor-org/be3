@@ -13,7 +13,7 @@ pub use beui_platform_headless::Headless;
 pub use beui_platform_headless::Simulation;
 pub mod testing;
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
-pub use beui_platform_web::accessibility_tree;
+pub use beui_platform_web::{accessibility_tree, let_go_kept, read_kept};
 #[cfg(not(target_arch = "wasm32"))]
 pub use beui_renderer_wgpu::present::read_texture;
 pub use beui_renderer_wgpu::present::{

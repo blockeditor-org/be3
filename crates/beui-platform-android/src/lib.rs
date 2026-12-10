@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
 use accesskit_android::InjectingAdapter;
 use jni::errors::{Error as JniError, LogErrorAndDefault};
-use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::refs::Global;
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::vm::JavaVM;
@@ -1423,7 +1423,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
     _: JClass<'local>,
     id: jlong,
     name: JString<'local>,
-    data: JByteArray<'local>,
+    file: jint,
     error: JString<'local>,
 ) {
     let pick = env
@@ -1431,18 +1431,20 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
             if !error.is_null() {
                 return Ok(Err(error.try_to_string(env)?));
             }
-            if data.is_null() {
+            if file < 0 {
                 return Ok(Ok(None));
             }
             let name = match name.is_null() {
                 true => String::new(),
                 false => name.try_to_string(env)?,
             };
-            let bytes = env.convert_byte_array(&data)?;
+            // The descriptor the activity opened and handed over, read where it is a range at a
+            // time as a native path is, so a large file is never held whole.
             Ok(Ok(Some(DroppedFile {
                 name,
-                path: None,
-                bytes: Some(bytes.into()),
+                path: Some(format!("/proc/self/fd/{file}").into()),
+                bytes: None,
+                kept: None,
             })))
         })
         .into_outcome();

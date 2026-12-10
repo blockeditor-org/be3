@@ -51,6 +51,7 @@ fn a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it() 
         name: "photo.png".into(),
         path: Some(file),
         bytes: None,
+        kept: None,
     };
     assert_eq!(chosen.get_untracked(), [Ok(photo)]);
 

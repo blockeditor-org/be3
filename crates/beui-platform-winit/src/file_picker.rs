@@ -27,6 +27,7 @@ fn pick(filter: &FileFilter) -> FilePick {
         name,
         path: Some(path),
         bytes: None,
+        kept: None,
     }))
 }
 

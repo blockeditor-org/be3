@@ -912,6 +912,7 @@ impl ApplicationHandler for Runner {
                         name,
                         path: Some(path),
                         bytes: None,
+                        kept: None,
                     }));
                 }
             }
