@@ -324,9 +324,6 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
 ## 64. The stack's state across the root
 
 Left from the native switch to the stack's instance (plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
-- `in_step_due` moves a stopped clock to the earliest of every granted sleep
-  (`Root::pending_sleeps`), editors' timers included, not only the stack's in-step work. Done when:
-  the stack's instance names its own next due work, and `synced` steps only to that.
 
 ## 65. The server requests the block client awaits
 
