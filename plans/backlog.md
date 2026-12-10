@@ -432,15 +432,6 @@ Left from the native switch's pieces (plans/host_as_platform_adapter.md; be-host
   be-host-blocks. Done when: callers call be-host-blocks, or they go with be-host's own UI.
 - `be_host_runtime::PickerRequest` has `be_sdk_api::OpenPicker`'s fields, and `open_editor` copies
   one into the other. Done when: one type.
-- `children::pictures`' `PICTURES` is one thread-local settled per `Children::settle`, so two
-  trees settled in one frame would withdraw each other's pictures. Done when: `Embedding` owns
-  it, or it settles once per root frame.
-- When a session ends or fails, its offered pictures and kept pixels linger until the next
-  settle. Done when: they go with it.
-- A stale `offer-picture` answer can mark an image named again as offered. Done when: each offer
-  carries a generation the answer must match.
-- The web answers every `offer-picture` with none, a round trip per present. Done when: the root
-  knows whether its host passes pictures and asks only where it does.
 
 ## 70. Android under the root
 
