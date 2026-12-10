@@ -1777,13 +1777,12 @@ impl beui::native::Program for RootShell {
     /// it, innermost first: where each shows in the window and its surface. It reads the layers
     /// alone, not the claims, cameras and captures the root's router also weighs.
     fn hit(&self, at: beui::Pos2) -> Option<String> {
-        let placed = self.layers.placed_at(at);
-        if placed.is_empty() {
+        let Some(hit) = self.layers.topmost(at) else {
             return Some("no layer of the root's is there\n".to_owned());
-        }
+        };
         Some(
-            placed
-                .iter()
+            self.layers
+                .placers(hit)
                 .map(|shown| {
                     let bounds = shown.transform.bounds(shown.clip);
                     format!(

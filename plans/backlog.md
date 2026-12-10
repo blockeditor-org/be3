@@ -319,9 +319,6 @@ Left from plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.r
   once and measured throughout.
 - `Embedded::dismissing` loses an editor only on `HandlesDismiss(false)`. Done when: pruned as the
   editor closes, as the other per-editor maps are.
-- be-lib-layers' `WindowLayers::placed_at` builds a `Vec` of every placer on each pointer move,
-  where `hit` takes only the first. Done when: an allocation-free `topmost(at)` for `hit` and a
-  `placers(id)` iterator for drive's `hit` and `over`.
 - A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
   change only at its next press, release or wheel, in be-lib-input-router as in be-host's
   `Replay`. Done when: decided, and held pointer moves restate too if so.
