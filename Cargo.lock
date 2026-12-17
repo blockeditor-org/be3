@@ -1068,22 +1068,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-app-logic-grid"
-version = "0.1.0"
-dependencies = [
- "be-sdk-beui",
- "be-sdk-test",
- "be-type-logic-grid",
- "beui",
- "bytemuck",
- "logicgame",
- "serde",
- "serde_json",
- "uuid",
- "wgpu",
-]
-
-[[package]]
 name = "be-app-map"
 version = "0.1.0"
 dependencies = [
@@ -3242,7 +3226,6 @@ dependencies = [
  "be-type-example-triangle",
  "be-type-image",
  "be-type-infinite-canvas",
- "be-type-logic-grid",
  "be-type-map",
  "be-type-pdf",
  "be-type-presentation",
@@ -3384,19 +3367,6 @@ dependencies = [
  "be-sdk-type-guest",
  "be-type-database",
  "pollster",
- "serde",
- "uuid",
-]
-
-[[package]]
-name = "be-type-logic-grid"
-version = "0.1.0"
-dependencies = [
- "be-block-commit",
- "be-block-content",
- "be-block-model",
- "be-sdk-type-guest",
- "logicgame",
  "serde",
  "uuid",
 ]
@@ -8053,17 +8023,6 @@ name = "log"
 version = "0.4.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "113b30b4cd05f7c06868fdb2854f66a7b9fece9a48425351cd532e810d74024f"
-
-[[package]]
-name = "logicgame"
-version = "0.1.0"
-dependencies = [
- "rand 0.9.4",
- "rand_chacha 0.9.0",
- "serde",
- "serde_json",
- "uuid",
-]
 
 [[package]]
 name = "logos"
