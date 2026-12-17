@@ -59,7 +59,7 @@ above scale one, shared by the root's camera and be-sdk-test's). It returns a
 `editor.zoom-fit`. `editor.fit(world, room, max_scale)`
 (`crates/be-sdk/src/editor_state/fitting.rs`) is a one-off move instead; an
 editor whose fit is its own hands it to `editor.fit_with(..)` (the canvas's fit
-all, the logic grid's return to the origin).
+all).
 
 The host's camera stops following the fit once moved by anything - a wheel, a
 pinch, a pan-drag, or the editor's own `pan`, `zoom` and `fit` - until

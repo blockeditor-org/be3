@@ -94,7 +94,7 @@ tab `DockingLayout::show` brings forward, a pane or tab a test finds by its id.
 A body that fills the panel itself (a list with its own scroll) takes `bare`;
 a size is given only to differ. The canvas splits its stage with Inspector
 above Layers; the deterministic game puts a History pane beside its board and
-its seat picker in a `DockBar`. Audio, image, PDF, map, logic grid, database
+its seat picker in a `DockBar`. Audio, image, PDF, map, database
 and game module are further examples. When the editor's dock joins the
 workspace's ([children.md](children.md#docks-across-apps)) these panes become
 the root's.
@@ -176,7 +176,7 @@ Every export of a block goes through the exporters its editor declares
 `ArtifactSettings` among its views), and `BeuiRoot::exporters` returns its
 code: an `ExporterOf<C, S>`, where `C` is the block type it makes (an image
 block's `ImageContent` for the canvas's PNG, the workspace's plain file,
-`FileContent`, for its SVG, compiled logic for logic-grid) and `S` its
+`FileContent`, for its SVG) and `S` its
 settings, kept as JSON. `ExporterOf::new(name, prepare)` runs `prepare` once
 on the source, given an editor reading it as an editor reads its own block,
 in a scope that lasts as long as the export and has no document (whatever
@@ -200,8 +200,7 @@ made content's own file form (`file-of-content`, what `read-plain-file`
 reads for a block holding it) and save or copy that. **Add to workspace**
 makes the block in Unfiled as an artifact of the source
 (`be_block_content::Artifact`: the source, the exporter, its settings and a
-fingerprint of what it made) and opens it; `ExporterOf::add_to_workspace`
-does the same from code (logic-grid's Compile). The files pane's Export as
+fingerprint of what it made) and opens it. The files pane's Export as
 lists the type's exporters beside its own file and the block file
 (`block_menu::ExportAs`), from the catalog, so it needs no editor open.
 

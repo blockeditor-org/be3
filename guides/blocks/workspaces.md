@@ -65,8 +65,7 @@ A picker places a new block where it is asked. A block made without a place
 the person chose goes to Unfiled: a pick with no place (whether it makes the
 block, imports a file or copies a template: `Pick::import_parent` falls back
 to `created_parent`), an editor with no block of its own, "New file here"
-beside a block nothing holds, a new database view beside one in no folder, a
-compiled logic grid. `be` imports and `be sync` always name their place. So
+beside a block nothing holds, a new database view beside one in no folder. `be` imports and `be sync` always name their place. So
 My files holds only what the person put there. Apps name it
 `block-location::unfiled` and list it with `block-query::unfiled`; the host
 resolves it to the account's own and reads a block in it back as `unfiled`, so

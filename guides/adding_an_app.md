@@ -60,8 +60,8 @@ learns about the type except through the manifest.
   `./scripts/buckify`.
 
 Every crate named `be-app-*` is staged as an app; nothing in be-host changes.
-One app may hold several editors (`crates/be-app-logic-grid` has a grid, a
-hotbar and more), each its own `BeuiRoot`, sharing one module and one runtime;
+One app may hold several editors (`crates/be-app-database` has a database, a
+schema and a view), each its own `BeuiRoot`, sharing one module and one runtime;
 two may edit the same type.
 
 ## 3. Write the editor

@@ -21,8 +21,8 @@ is everything around them.
 radius, border, translate, rotate, opacity):
 - 437 `<Frame`s, 1097 `<List`s, 760 `spacing=`, 128 `Size::Custom` and 221 private token consts;
 - each app picks its own page padding, from `Space::Md` to `Xl3`;
-- labelled fields are rebuilt at least four times (database `Labelled`, logic-grid `Field`,
-  file-tree `Field`, settings `Field`);
+- labelled fields are rebuilt at least three times (database `Labelled`, file-tree `Field`,
+  settings `Field`);
 - be-app-settings rebuilds `SettingsSection` and `SettingsRow` itself;
 - grouped lists are hand-built 16 times as a bordered `Frame` around `ActionRow`s;
 - empty and loading states are ad hoc;

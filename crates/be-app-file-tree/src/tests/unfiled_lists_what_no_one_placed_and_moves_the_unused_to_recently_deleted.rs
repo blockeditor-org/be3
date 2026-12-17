@@ -21,7 +21,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
     my_files(&mut fixture, vec![dev_vms.clone()]);
     fixture.settle();
     let shell = unfiled(0x20, "Shell", Some("boat.dev"));
-    let grid = unfiled(0x30, "Compiled grid", Some("be3.logic-grid"));
+    let image = unfiled(0x30, "Exported canvas", Some("be3.image"));
     let note = unfiled(0x40, "Note", None);
     assert!(
         fixture.test.shown("file-tree.unfiled.row"),
@@ -31,7 +31,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
     fixture.settle();
     fixture.host.set_blocks(
         BlockQuery::Unfiled,
-        vec![shell.clone(), grid.clone(), note.clone()],
+        vec![shell.clone(), image.clone(), note.clone()],
     );
     fixture.settle();
     fixture
@@ -39,7 +39,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
         .set_blocks(BlockQuery::Backrefs(shell.id), vec![dev_vms.clone()]);
     fixture
         .host
-        .set_blocks(BlockQuery::Backrefs(grid.id), Vec::new());
+        .set_blocks(BlockQuery::Backrefs(image.id), Vec::new());
     fixture
         .host
         .set_blocks(BlockQuery::Backrefs(note.id), Vec::new());
@@ -48,8 +48,8 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
     let top =
         |fixture: &Fixture, id: Uuid| fixture.test.rect_of(&format!("file-tree.{id}.row")).top();
     assert!(
-        top(&fixture, note.id) < top(&fixture, grid.id)
-            && top(&fixture, grid.id) < top(&fixture, shell.id),
+        top(&fixture, note.id) < top(&fixture, image.id)
+            && top(&fixture, image.id) < top(&fixture, shell.id),
         "newest first"
     );
     assert!(
@@ -66,7 +66,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
     assert!(says_within(
         &document,
         root,
-        "be3.logic-grid · not used anywhere"
+        "be3.image · not used anywhere"
     ));
     assert!(says_within(&document, root, "Not used anywhere"));
     drop(document);
@@ -109,7 +109,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
     deleted.sort();
     assert_eq!(
         deleted,
-        vec![grid.id, note.id],
+        vec![image.id, note.id],
         "only what nothing uses goes, and the rest stays"
     );
 }

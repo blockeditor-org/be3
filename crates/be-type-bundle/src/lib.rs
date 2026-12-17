@@ -33,10 +33,6 @@ pub fn sources() -> Vec<Source> {
             "be3.infinite-canvas",
             be_type_infinite_canvas::registrations(),
         ),
-        in_process::<be_type_logic_grid::BlockTypes>(
-            "be3.logic-grid",
-            be_type_logic_grid::registrations(),
-        ),
         in_process::<be_type_map::BlockTypes>("be3.map", be_type_map::registrations()),
         in_process::<be_type_example_pan_zoom::BlockTypes>(
             "be3.pan_zoom",
@@ -93,7 +89,6 @@ pub fn knows(content_type: Uuid) -> bool {
         be_type_deterministic_game::block_types(),
         be_type_image::block_types(),
         be_type_infinite_canvas::block_types(),
-        be_type_logic_grid::block_types(),
         be_type_map::block_types(),
         be_type_example_pan_zoom::block_types(),
         be_type_pdf::block_types(),

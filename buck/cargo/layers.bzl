@@ -22,7 +22,6 @@ FAMILIES = [
     "be-worker",
     "beui",
     "cvl2",
-    "logicgame",
     "tabletop",
 ]
 
@@ -32,7 +31,7 @@ FAMILIES = [
 # on them.
 LAYERS = {
     # Not be-app: each app is a module of its own.
-    "be-app": ["be-sdk", "be-type", "be-worker", "be-block", "beui", "be-lib", "be-wasm", "logicgame", "tabletop"],
+    "be-app": ["be-sdk", "be-type", "be-worker", "be-block", "beui", "be-lib", "be-wasm", "tabletop"],
     # be-sdk-type-*: the type-module protocol the block stack runs types through.
     "be-block": ["be-block", "be-lib", "be-wasm", "be-sdk-type"],
     "be-host": [
@@ -45,7 +44,6 @@ LAYERS = {
         "beui",
         "be-lib",
         "be-wasm",
-        "logicgame",
         "tabletop",
     ],
     "be-lib": ["be-lib", "be-wasm"],
@@ -58,14 +56,13 @@ LAYERS = {
     # be-sim-host runs a root on be-host's runtime and test server under it, its network
     # be-block-client's dialing the server in process.
     "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
-    "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "logicgame", "tabletop"],
+    "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "tabletop"],
     # The guest ABI and running wasm guests: the base, under be-lib.
     "be-wasm": ["be-wasm"],
     # An app's workers compute with no gpu and no host services, so they need no more.
     "be-worker": ["be-worker", "be-sdk-worker", "be-lib", "be-wasm"],
     "beui": ["beui", "be-lib", "be-wasm"],
     "cvl2": [],
-    "logicgame": ["be-lib"],
     # A game is a pure guest, answered the WASI every pure guest is (be-wasm-pure-wasi).
     "tabletop": ["tabletop", "be-lib", "be-wasm"],
 }

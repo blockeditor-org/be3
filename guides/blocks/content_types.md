@@ -175,9 +175,7 @@ How the model works:
 
 Examples worth reading for identity: video (attached clips are objects in the
 clip's list, so cycles are refused by the model; `VideoProject::edit_for`
-turns commands into edits), the logic grid (wires stored as unit segments so a
-cut, extension and branch made at once all survive) and the canvas
-(guides/canvas.md). The checklist (`crates/be-type-checklist`) is the type to
+turns commands into edits) and the canvas (guides/canvas.md). The checklist (`crates/be-type-checklist`) is the type to
 copy.
 
 ## Sequences

@@ -19,7 +19,6 @@ be-type-database = { path = "../be-type-database" }
 be-type-deterministic-game = { path = "../be-type-deterministic-game" }
 be-type-image = { path = "../be-type-image" }
 be-type-infinite-canvas = { path = "../be-type-infinite-canvas" }
-be-type-logic-grid = { path = "../be-type-logic-grid" }
 be-type-map = { path = "../be-type-map" }
 be-type-example-pan-zoom = { path = "../be-type-example-pan-zoom" }
 be-type-pdf = { path = "../be-type-pdf" }

@@ -133,29 +133,6 @@ where
         self
     }
 
-    /// Makes `made`, which this exporter made from `source` with `settings`, a block in the
-    /// account's Unfiled: an artifact of `source` it makes again whenever `source` changes,
-    /// as the Export dialog's "Add to workspace" does. Its id.
-    pub fn add_to_workspace(&self, source: Editor, settings: &S, made: Made<C>) -> Uuid {
-        let source_type = source
-            .blocks()
-            .info(source.block_id())
-            .map_or(Uuid::nil(), |info| info.block_type);
-        add_artifact(
-            &source.host(),
-            source.block_id(),
-            source_type,
-            self.name,
-            encode(settings),
-            MadeBytes {
-                block_type: C::CONTENT_TYPE,
-                content: made.content.encode(),
-                name: made.name,
-                renames: made.renames,
-            },
-        )
-    }
-
     /// Makes what it makes from `source` with `settings` once, calling `done` when it is made
     /// (or could not be). The scope returned runs it: keep it until `done` is called.
     pub fn once(

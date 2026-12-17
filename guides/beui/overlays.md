@@ -364,7 +364,7 @@ palette is a blocking window at the top centre. Which anchor to pass:
   (database's Filter button). From a menu row, a `MenuItem` is no node: fill a
   `NodeRef` with `focused_node()` in the row's `on_click` (file-tree's
   Inspect). From a point on a canvas: `Control` of an empty `Frame` in a
-  `CanvasItem` there (logic-grid's storage).
+  `CanvasItem` there.
 - From an action run by the tab's menu, the palette or a shortcut:
   `Rect(use_frame_anchor().get())`, so it points at its tab (canvas Export).
   `use_frame_anchor` is where the window's frame shows to the user;

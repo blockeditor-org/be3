@@ -67,8 +67,7 @@ renaming the crate into the family it belongs to, not by adding an exception.
 
 These depend on beui and the app system and live here so a change to either updates them in the
 same pull request. They are not part of the core and are named without `be-`: `tabletop-*`
-(guides/adding_a_game.md) and the deterministic-game app, `logicgame` and the logic-grid app,
-and the scene-3d app.
+(guides/adding_a_game.md) and the deterministic-game app, and the scene-3d app.
 
 ## Unrelated
 
