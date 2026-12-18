@@ -2026,7 +2026,6 @@ dependencies = [
  "be-lib-build-id",
  "be-lib-stable-hash",
  "be-sdk-manifest",
- "be-sdk-type-api",
  "be-wasm-host",
  "be-wasm-root-api",
  "futures-util",

@@ -106,7 +106,8 @@ impl Guest for Crashing {
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 fn staged(name: &str, module: &str) -> Source {
     let entry = module.to_owned();
-    be_block_type_host::modules::wasm(name, be_host_staged::staged_tag(module), move |host| {
+    let tag = be_host_staged::staged_tag(module).map(be_sdk_type_api::SessionTag);
+    be_block_type_host::modules::wasm(name, tag, move |host| {
         host.load_from(&entry, be_host_staged::discovery::open)
     })
 }

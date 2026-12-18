@@ -13,7 +13,6 @@ be-host-base = { path = "../be-host-base" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
-be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 futures-util = { workspace = true, features = ["default"] }
 serde = { workspace = true, features = ["derive"] }

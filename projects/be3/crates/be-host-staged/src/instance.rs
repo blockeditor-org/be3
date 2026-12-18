@@ -1,7 +1,8 @@
 //! What the block stack's instance is handed of the staged apps as it starts, and the session tag
 //! of a staged type module, which a guest cannot read.
 
-/// The session tag staged beside `module` (be-tool-package's stage writes NAME.sha256).
+/// The session tag staged beside `module` (be-tool-package's stage writes NAME.sha256): the
+/// hash be3:type-host's `SessionTag` carries.
 #[cfg(not(be_guest))]
 fn tag_name(module: &str) -> String {
     format!("{}.sha256", module.strip_suffix(".wasm").unwrap_or(module))
@@ -11,7 +12,7 @@ fn tag_name(module: &str) -> String {
 fn parse_tag(
     name: &str,
     read: Result<Vec<u8>, String>,
-) -> Result<be_sdk_type_api::SessionTag, String> {
+) -> Result<[u8; 32], String> {
     let hex = String::from_utf8(read?).map_err(|error| error.to_string())?;
     let hex = hex.trim().as_bytes();
     let mut tag = [0; 32];
@@ -22,11 +23,11 @@ fn parse_tag(
         let pair = std::str::from_utf8(pair).map_err(|_| format!("{name} holds no hash"))?;
         *byte = u8::from_str_radix(pair, 16).map_err(|_| format!("{name} holds no hash"))?;
     }
-    Ok(be_sdk_type_api::SessionTag(tag))
+    Ok(tag)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
+pub fn staged_tag(module: &str) -> Result<[u8; 32], String> {
     let name = tag_name(module);
     let read = crate::discovery::open(&name).and_then(be_wasm_host::Stored::into_bytes);
     parse_tag(&name, read)
@@ -81,10 +82,10 @@ fn type_module(manifest: &str) -> Option<String> {
 fn staged_app(
     name: String,
     manifest: String,
-    tag: Option<Result<be_sdk_type_api::SessionTag, String>>,
+    tag: Option<Result<[u8; 32], String>>,
 ) -> be_wasm_root_api::StagedApp {
     let type_module_tag = tag.and_then(|tag| match tag {
-        Ok(tag) => Some(tag.0),
+        Ok(tag) => Some(tag),
         Err(error) => {
             eprintln!("be-host-staged: {name}'s type module has no tag: {error}");
             None
@@ -98,7 +99,7 @@ fn staged_app(
 }
 
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub async fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
+pub async fn staged_tag(module: &str) -> Result<[u8; 32], String> {
     let name = tag_name(module);
     let read = be_host_base::platform::http::get(name.clone(), Vec::new()).await;
     parse_tag(&name, read)
