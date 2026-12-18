@@ -201,7 +201,16 @@ pub(crate) async fn serve(
         let link = Arc::clone(&link);
         hyper::service::service_fn(move |request| {
             let (link, routes, services) = (Arc::clone(&link), routes.clone(), services.clone());
-            async move { Ok::<_, Infallible>(front(request, link, &routes, &services).await) }
+            async move {
+                let mut response = front(request, link, &routes, &services).await;
+                // Stamped from the server's outside, not by hyper from the system's clock, so a
+                // server in process answers the same every run.
+                let date = http_date(services.store.outside().system_seconds());
+                if let Ok(date) = header::HeaderValue::from_str(&date) {
+                    response.headers_mut().insert(header::DATE, date);
+                }
+                Ok::<_, Infallible>(response)
+            }
         })
     };
     // hyper's head timeout covers every head, the first and those after one is answered; the
@@ -241,11 +250,41 @@ where
         .max_header_size(MAX_HEAD_BYTES)
         .max_headers(MAX_HEADERS)
         .title_case_headers(true)
+        // Each response is stamped with the server's own time of day (`http_date`).
+        .auto_date_header(false)
         .serve_connection(
             TokioIo::new(stalled::WriteDeadline::new(io, IDLE_TIMEOUT)),
             service,
         )
         .with_upgrades()
+}
+
+/// `seconds` since the epoch as an HTTP date (RFC 9110's IMF-fixdate), such as
+/// `Sun, 06 Nov 1994 08:49:37 GMT`.
+fn http_date(seconds: i64) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (days, second) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // The civil date of a count of days since 1970-01-01 (Howard Hinnant's `civil_from_days`).
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let of_era = shifted.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 { month_index + 3 } else { month_index - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{}, {day:02} {} {year:04} {:02}:{:02}:{:02} GMT",
+        DAYS[usize::try_from(days.rem_euclid(7)).unwrap_or(0)],
+        MONTHS[usize::try_from(month - 1).unwrap_or(0)],
+        second / 3600,
+        second / 60 % 60,
+        second % 60,
+    )
 }
 
 /// Counts a request against its client's places, as the accept loop counts a connection, and
@@ -1041,3 +1080,6 @@ fn framed(frames: &[Vec<u8>]) -> Vec<u8> {
     }
     body
 }
+
+#[cfg(test)]
+mod tests;
