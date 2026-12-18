@@ -263,6 +263,11 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         async move {
             let mut bytes = piece.await?;
             let mut asked = first;
+            if asked < length && bytes.len() as u64 == asked {
+                // The rest is reserved at once: a buffer grown by doubling would hold up to twice
+                // the payload as it grew.
+                bytes.reserve_exact(usize::try_from(length - asked).unwrap_or(0));
+            }
             while asked < length && bytes.len() as u64 == asked {
                 let next = (length - asked).min(READ_PIECE);
                 let piece = live.read_piece(offset + asked, next).await?;

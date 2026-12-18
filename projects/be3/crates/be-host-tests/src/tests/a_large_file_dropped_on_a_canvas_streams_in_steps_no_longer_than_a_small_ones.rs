@@ -25,8 +25,10 @@ const ROOT: &str = "wasm";
 const STACK: &str = "be3.stack";
 
 /// How many times the large file's size the host's resident memory may grow by as it lands:
-/// the image editor holds the bytes it decodes, and what carried them there a copy or two.
-const MEMORY_FACTOR: u64 = 6;
+/// the image editor holds its payload once, in the buffer its read reserved, beside what it
+/// decodes (about 27 MiB for the large file, where a payload copied again and a buffer grown by
+/// doubling took 81).
+const MEMORY_FACTOR: u64 = 2;
 
 #[test]
 fn a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones() {

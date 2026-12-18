@@ -404,10 +404,11 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
     }
 }
 
-/// A blob's payload as `ContentProjection::payload` reads it. Two are equal only when they
-/// are the same read, so a signal holding one never compares megabytes.
+/// A blob's payload as `ContentProjection::payload` reads it, in the buffer the read filled:
+/// held once, never copied again. Two are equal only when they are the same read, so a signal
+/// holding one never compares megabytes.
 #[derive(Clone)]
-pub struct Payload(Rc<[u8]>);
+pub struct Payload(Rc<Vec<u8>>);
 
 impl PartialEq for Payload {
     fn eq(&self, other: &Self) -> bool {
@@ -454,7 +455,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                     let (start, length, held) = live.visible(|blob| {
                         let (start, length) = blob.payload_range(length);
                         let whole = blob.data().len() as u64 == length;
-                        (start, length, whole.then(|| Payload(blob.data().into())))
+                        (start, length, whole.then(|| Payload(Rc::new(blob.data().to_vec()))))
                     });
                     match held {
                         Some(held) => Ok(held),
@@ -466,7 +467,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                         Ok(held) => Ok(held),
                         Err(reading) => reading
                             .await
-                            .map(|bytes| Payload(bytes.into()))
+                            .map(|bytes| Payload(Rc::new(bytes)))
                             .map_err(Pending::Failed),
                     }
                 }
