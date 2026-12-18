@@ -60,8 +60,8 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   and the headless tests (`Any`) host several. Several OS windows are set aside
   (projects/be3/plans/deferred/desktop_multiple_windows.md); the contract still names a window on every event
   and request, so they need no change to it.
-- **Layers.** Space, XR and drive are `beui_runner::Layer`s between the platform and the program,
-  and XR's `Incoming::Controller` is a runner type.
+- **Layers.** Space, XR and drive are `beui_runner::Layer`s between the platform and the program.
+  XR's controllers are the contract's (`be_lib_window_system::controller`, `Event::Controller`).
 - **Small leaks.**
   - `RunOptions` carries saved preferences, the accessibility dump and Vulkan device
     extensions.
@@ -100,16 +100,17 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   interface the host serves the root guest, so that native platforms, the host serving guests,
   and Space serving the compositor (projects/be3/plans/space_in_a_guest.md) provide one interface.
 - **Virtual platforms.** XR implements the contract on top of another platform and a renderer,
-  and drive is an event source; neither is a layer inside beui's runner. Space becomes one
-  under projects/be3/plans/space_in_a_guest.md, which moves it; until then it stays a runner layer.
+  once Space, which it composites, leaves the runner under projects/be3/plans/space_in_a_guest.md; until
+  then both stay runner layers. drive stays a runner layer: what it reads is beui's own
+  (projects/be3/decisions/drive_stays_a_layer_in_beuis_runner.md).
 
 ## Done means
 
 - No platform crate (winit, web, Android, and the dummy platform split from headless) depends on
   beui-core, beui-runner or beui-types. Every data type above lives in `be-lib-window-system`,
   and beui-core uses it from there.
-- XR and drive are not runner layers. Space is the one layer left in beui's runner, for
-  projects/be3/plans/space_in_a_guest.md to move.
+- XR is not a runner layer. Space is the one platform-facing layer left in beui's runner, for
+  projects/be3/plans/space_in_a_guest.md to move; drive stays one by design.
 - A conformance suite checks that every platform answers the contract alike (step 11).
 - An example in the API crate opens a window and prints every event with winit, and builds for
   the web and Android. It draws nothing with beui.
@@ -123,10 +124,11 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 6. **be-host's root takes events as an `App`.** be-host's `--root` path receives the platform's
    events as an `App` rather than through beui's `Program::input` hook. `Launch` is deleted.
-8. **XR and drive off the runner's layers.** XR's controllers (`beui_runner::Controller`) join
-   the input vocabulary, XR becomes a virtual platform over another, and drive an event source.
-   The space layer stays as it is. Behaviour is tested with the Space simulator and drive on
-   Linux; XR on a headset is not tested. Depends on: step 6.
+8. **XR off the runner's layers.** XR (`XrSpace`, the Space layer and a headset) becomes a
+   virtual platform over another as Space leaves the runner, its controllers feeding Space's guest
+   (`Event::Controller`, already in the contract). Behaviour is tested with the Space simulator on
+   Linux; XR on a headset is not tested.
+   Depends on: projects/be3/plans/space_in_a_guest.md step 3.
 9. **Small leaks.** `RunOptions` stops carrying saved preferences, the accessibility dump and
    Vulkan device extensions (they go to what needs them), and Android's activity
    (`com.be3.beui.BeuiActivity`) is named for the window system, not beui. `BEUI_PLATFORM` and

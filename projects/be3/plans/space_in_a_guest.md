@@ -106,14 +106,15 @@ tested headless through the simulator and a fake XR session on Linux.
    components on Space's own offscreen windows, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
    painted shapes and own `Context` go. Done when: paintings of the chrome under two themes, from
    the simulator. Depends on: step 1.
-3. **Controllers in the shared vocabulary.** Controller poses and buttons join
-   `be-lib-ui-types`' input, and the host's OpenXR part (beui-layer-xr's frame loop, poses,
+3. **Controllers in the shared vocabulary.** Controller poses and buttons, which are
+   `be-lib-window-system`'s `controller` and `Event::Controller` already, reach the guest, and the
+   host's OpenXR part (beui-layer-xr's frame loop, poses,
    swapchains and composition layers, without its `Layer`) feeds them to the Space guest and
    submits the layers it describes, compositing a composition layer's panel straight into its
    swapchain image. Done when: a test with a fake XR session drives a controller press onto a panel.
-   Depends on: step 1, and projects/be3/plans/beui_platforms_stand_alone.md, step 8 (XR's controllers
-   join the input vocabulary), which this may do. Crates: be-lib-ui-types, beui-layer-xr (or its
-   successor in the host), the Space guest.
+   Depends on: step 1. projects/be3/plans/beui_platforms_stand_alone.md step 8 (XR off the runner's layers)
+   follows this. Crates: be-lib-window-system, beui-layer-xr (or its successor in the host), the
+   Space guest.
 4. **Late latching.** The host's pose buffers, the held submit, laser beams drawn from the
    latched pose and the compute pass that meets them with panels. Done when: a test with a fake XR
    session moves a pose between Space's frame and the submit and shows the beam drawn at the
