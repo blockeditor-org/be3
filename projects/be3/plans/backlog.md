@@ -265,15 +265,6 @@ be-wasm-interface, be-wasm-ops-bindgen):
   awaited unnoticed, and a standing method of it would hold be-host busy as "method 0x…". Done
   when: the test lists every bindgen world whose WIT is not `local` from the worlds themselves.
 
-## 62. The frame clock under granted instances
-
-Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
-- `Clock::now` locks a mutex on every WASI clock read, against the firing thread. Done when:
-  measured, and atomics used if a guest reading the clock in a loop shows it.
-- `Server::for_type_modules` builds a `Clock` it never uses, and be-wasm-sandbox-host's web
-  `milliseconds()` reads the clock twice. Done when: the clock is the root's server's alone, and
-  the web reads one instant.
-
 ## 63. Children under the root
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):

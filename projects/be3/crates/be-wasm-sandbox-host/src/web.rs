@@ -294,8 +294,9 @@ fn milliseconds(at: std::time::Instant) -> f64 {
             Some(origin + now)
         })
         .unwrap_or(0.0);
-    let since = std::time::Instant::now().saturating_duration_since(at);
-    let ahead = at.saturating_duration_since(std::time::Instant::now());
+    let instant = std::time::Instant::now();
+    let since = instant.saturating_duration_since(at);
+    let ahead = at.saturating_duration_since(instant);
     now - since.as_secs_f64() * 1000.0 + ahead.as_secs_f64() * 1000.0
 }
 
