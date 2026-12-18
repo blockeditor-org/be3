@@ -115,6 +115,10 @@ enum HostCommand
   15 Exit
   16 Close
   17 OpenInspector
+  18 KeepStorage
+
+struct HostCommand#KeepStorage
+  1 tell
 
 struct HostCopyArgs
   1 items
@@ -269,6 +273,7 @@ struct HostView
   9 about
   10 can_close
   11 kept_in_browser
+  12 opens_pages_only_in_a_press
 
 struct HostWarmAppsArgs
 

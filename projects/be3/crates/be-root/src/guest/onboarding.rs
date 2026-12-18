@@ -1017,6 +1017,10 @@ pub(super) fn AddAccountDialog(
         match selection.get_untracked() {
             Some(Keeping::Device) => {
                 let name = name.get_untracked().trim().to_owned();
+                // Within the press that makes it, so a browser that asks the person can.
+                if core.with_untracked(|view| view.host.kept_in_browser) {
+                    ask_host(HostCommand::KeepStorage { tell: true });
+                }
                 ask_core(CoreCommand::AddAccount(NewAccount::Local(name)));
             }
             Some(keeping) => {
