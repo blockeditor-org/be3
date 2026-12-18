@@ -165,7 +165,7 @@ impl ServerStore {
     /// notice in its hold is refused.
     pub async fn delete_message(&self, account: Uuid, id: u64) -> Result<bool, ServerError> {
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let found: Option<(String, i64)> = transaction
                 .query_row(
                     "SELECT kind, created FROM mailbox WHERE id = ?1 AND account_id = ?2",

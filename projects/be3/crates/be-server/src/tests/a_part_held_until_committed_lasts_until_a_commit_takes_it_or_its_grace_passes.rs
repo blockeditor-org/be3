@@ -190,7 +190,7 @@ async fn a_part_held_until_committed_lasts_until_a_commit_takes_it_or_its_grace_
 
     let rebase = |parts: Vec<Hash>| {
         impatient.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             crate::journal::rebase(
                 &transaction,
                 organization,

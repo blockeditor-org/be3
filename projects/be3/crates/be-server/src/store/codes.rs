@@ -372,7 +372,7 @@ impl ServerStore {
         let public = public_attempt(request.attempt);
         let known_email = self.remembered.known(&email, request.address);
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let now = now();
             transaction.execute("DELETE FROM sign_in_codes WHERE created <= ?1", [now - CODE_WINDOW])?;
             let count = |query: &str, value: &str| -> Result<i64, ServerError> {
@@ -504,7 +504,7 @@ impl ServerStore {
         let browser = hash_token(TokenKind::Session, browser);
         let entered_code = self
             .with_database(move |store, database| {
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 let now = now();
                 #[allow(clippy::type_complexity)]
                 let row: Option<(String, String, String, String, String, String, String, i64, String, String)> = transaction
@@ -699,7 +699,7 @@ impl ServerStore {
         self.require_fresh(browser).await?;
         let id = id.to_owned();
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let identity: Option<Identity> = transaction
                 .query_row(
                     "SELECT id, kind, subject, email, created FROM identities WHERE id = ?1 AND account_id = ?2",

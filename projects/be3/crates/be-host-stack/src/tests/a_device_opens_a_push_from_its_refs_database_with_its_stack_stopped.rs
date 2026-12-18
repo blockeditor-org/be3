@@ -1,4 +1,4 @@
-use be_host_base::host_state::{AccountStore, SavedAccount, ServerLocation};
+use crate::accounts::{AccountStore, SavedAccount, ServerLocation};
 
 use super::*;
 use crate::device_push::{self, Shown};
@@ -43,7 +43,7 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
 
     // The phone's host state: its account, as signing in saves it, and the keys its endpoint
     // was registered with.
-    let state = AccountStore::open(phone_dir.join(be_host_base::host_state::ACCOUNTS_FILE))
+    let state = AccountStore::open(phone_dir.join(crate::accounts::ACCOUNTS_FILE))
         .expect("the state opens");
     let saved = SavedAccount {
         server: ServerLocation::Remote(harness.url.clone()),
@@ -118,7 +118,7 @@ fn a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped() {
     assert_eq!(receive(&state, &phone_dir, &garbled, now), None);
     let stranger_dir = harness.directory.join("stranger");
     std::fs::create_dir_all(&stranger_dir).expect("the stranger's directory is made");
-    let stranger = AccountStore::open(stranger_dir.join(be_host_base::host_state::ACCOUNTS_FILE))
+    let stranger = AccountStore::open(stranger_dir.join(crate::accounts::ACCOUNTS_FILE))
         .expect("the state opens");
     let theirs = device_push::keys(&stranger).expect("the stranger makes its push keys");
     let elsewhere = be_lib_web_push::encrypt(&theirs.public(), &theirs.auth(), &plain, 0)

@@ -1074,7 +1074,7 @@ impl ServerStore {
     ) -> Result<Option<BTreeSet<Uuid>>, ServerError> {
         self.with_graph(identity.organization, move |_, graph, database| {
             let seen = visibility(identity);
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let stored = store_keys(
                 graph,
                 &transaction,
@@ -1256,7 +1256,7 @@ impl ServerStore {
                     covered.insert(block);
                 }
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             store_keys(
                 graph,
                 &transaction,
@@ -1366,7 +1366,7 @@ impl ServerStore {
                     "an escrow key is signed by the administrator making it, as the organization's log names them",
                 ));
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             transaction.execute(
                 "INSERT INTO keys
                     (organization_id, id, block_id, kind, epoch, created, public, maker, signature, head)
@@ -1599,7 +1599,7 @@ impl ServerStore {
         let by = encode_wrapped_by(WrappedBy::Account(account));
         self.with_database(move |_, database| {
             refuse_agent(database, account)?;
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let who = account.to_string();
             let (public, signing) = (part.public.to_vec(), part.signing.to_vec());
             for table in ["recovery_sealed_parts", "recovery_retirement_parts"] {
@@ -1720,7 +1720,7 @@ impl ServerStore {
             // The rows sealed to the account are read in the transaction that changes them, so
             // a row revoked since the device read them (an unshare, a pruned viewer, a removed
             // member) stays gone.
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let held: Vec<(Uuid, Uuid, Uuid)> = {
                 let mut statement = transaction.prepare(
                     "SELECT organization_id, key_id, sender FROM wrapped_keys
@@ -1821,7 +1821,7 @@ impl ServerStore {
     ) -> Result<(), ServerError> {
         let by = encode_wrapped_by(WrappedBy::Account(account));
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             for key in &keys {
                 // Sealed again as from its sender, a contact's stays the contact's
                 // (`RecoverySecret::seal_as_from`); as from the account, it is its own.

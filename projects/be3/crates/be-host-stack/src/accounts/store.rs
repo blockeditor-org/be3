@@ -11,7 +11,61 @@ use be_block_protocol::Organization;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use super::{HostStateError, SavedAccount, ServerLocation, kept::parse_uuid};
+use be_host_base::host_state::{HostStateError, open_or_clear, parse_uuid, settings};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub enum ServerLocation {
+    Local,
+    Remote(String),
+}
+
+impl ServerLocation {
+    /// The server's address: none for a local account, which has no server
+    /// (projects/be3/guides/hosting.md, Local accounts and the default server).
+    pub fn url(&self) -> String {
+        match self {
+            Self::Local => String::new(),
+            Self::Remote(url) => url.clone(),
+        }
+    }
+
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Local => "local",
+            Self::Remote(url) => url,
+        }
+    }
+}
+
+#[derive(Clone, Deserialize, PartialEq, Eq, Serialize)]
+pub struct SavedAccount {
+    pub server: ServerLocation,
+    pub id: Uuid,
+    pub email: String,
+    pub name: String,
+
+    pub token: String,
+    pub last_organization_id: Option<Uuid>,
+    #[serde(default)]
+    pub authorization: Option<String>,
+}
+
+/// Leaves out the token and authorization, so no log ever holds them.
+impl std::fmt::Debug for SavedAccount {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SavedAccount")
+            .field("server", &self.server)
+            .field("id", &self.id)
+            .field("email", &self.email)
+            .field("name", &self.name)
+            .field("token", &"..")
+            .field("last_organization_id", &self.last_organization_id)
+            .field("authorization", &self.authorization.as_ref().map(|_| ".."))
+            .finish()
+    }
+}
 
 /// The file the accounts are kept in, in the device's data directory.
 pub const ACCOUNTS_FILE: &str = "accounts.sqlite3";
@@ -426,7 +480,7 @@ pub struct AccountKeeper {
 
 impl AccountKeeper {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, HostStateError> {
-        let connection = super::kept::open_or_clear(
+        let connection = open_or_clear(
             path.as_ref(),
             SCHEMA,
             "This device's saved sign-ins came from an incompatible build of be-host, so they were cleared",
@@ -436,7 +490,7 @@ impl AccountKeeper {
 
     fn in_memory() -> Self {
         let connection = Connection::open_in_memory().expect("in-memory sqlite always opens");
-        be_block_sqlite_schema::ensure(&connection, SCHEMA)
+        be_lib_sqlite_schema::ensure(&connection, SCHEMA)
             .ok()
             .expect("in-memory sqlite always initializes");
         Self { connection }
@@ -446,7 +500,7 @@ impl AccountKeeper {
     pub fn read(&self) -> Result<AccountsHeld, HostStateError> {
         Ok(AccountsHeld {
             accounts: self.accounts()?,
-            settings: super::kept::settings(&self.connection, "account_settings")?,
+            settings: settings(&self.connection, "account_settings")?,
             identities: self.identities()?,
         })
     }
@@ -662,3 +716,6 @@ impl AccountKeeper {
         Ok(added == 1)
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

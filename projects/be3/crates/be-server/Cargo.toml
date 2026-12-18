@@ -38,7 +38,7 @@ s3s-fs.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
-be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
+be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 tokio = { workspace = true, features = [
     "io-util",
     "macros",

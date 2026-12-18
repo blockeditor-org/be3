@@ -183,7 +183,7 @@ pub fn submit(
     submission: Submission,
     received: i64,
 ) -> Result<Submitted, ServerError> {
-    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
     let (org, id) = (organization.to_string(), block.to_string());
     let held: Option<i64> = transaction
         .query_row(

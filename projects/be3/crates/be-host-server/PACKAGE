@@ -19,7 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",
@@ -36,7 +36,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",
@@ -53,7 +53,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",
@@ -70,7 +70,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",
@@ -87,7 +87,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",
@@ -104,7 +104,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",
@@ -121,7 +121,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-server:be-server",
                 "//third-party/rust:tokio-1.52.3",
                 "//third-party/rust:uuid-1.29.1",

@@ -16,8 +16,8 @@ them as WASI instead).
 
 Only the block stack's instance takes the files grant (be-sdk-root's `stack.rs`, `STACK_FILES`),
 and it stays the only one: its refs database (be-block-client's `refs/sqlite.rs`,
-`be-refs.sqlite3`), its accounts (`accounts.sqlite3`, opened by be-host-base's
-`host_state/accounts.rs`) and its object store (be-block-store's `FileStore`). No app is granted
+`be-refs.sqlite3`), its accounts (`accounts.sqlite3`, opened by be-host-stack's
+`accounts/store.rs`) and its object store (be-block-store's `FileStore`). No app is granted
 files.
 
 ## What blocks it

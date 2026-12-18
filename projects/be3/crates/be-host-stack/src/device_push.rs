@@ -67,7 +67,7 @@ mod receiving {
     use be_block_client::{Credentials, OpenedNotification, Peer, PeerConfig};
     use be_block_protocol::PushService;
     pub use be_block_protocol::{PushEndpoint, PushMessage};
-    use be_host_base::host_state::{AccountStore, ServerLocation};
+    use crate::accounts::{AccountStore, ServerLocation};
     use be_lib_web_push::DeviceKeys;
 
     use super::Shown;

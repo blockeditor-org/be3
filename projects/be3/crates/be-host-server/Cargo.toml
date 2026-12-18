@@ -7,7 +7,7 @@ license.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-block-commit = { path = "../be-block-commit" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
-be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
+be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 be-server = { path = "../be-server" }
 uuid = { workspace = true, features = ["default", "v4"] }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync"] }

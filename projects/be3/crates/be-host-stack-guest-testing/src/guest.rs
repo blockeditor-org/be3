@@ -1,7 +1,8 @@
 use std::str::FromStr;
 
 use be_block_content::{BlockContent, LiveEdit};
-use be_host_base::host_state::{AccountStore, HostStateStore};
+use be_host_base::host_state::HostStateStore;
+use be_host_stack::accounts::AccountStore;
 use be_type_example_counter::{Counter, CounterContent};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::Executor;

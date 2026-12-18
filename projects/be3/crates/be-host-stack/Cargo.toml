@@ -29,6 +29,8 @@ be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-lib-search = { path = "../be-lib-search" }
+be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
+rusqlite = { workspace = true, features = ["bundled"] }
 futures-util = { workspace = true, features = ["default", "io"] }
 be-sdk-type-host = { path = "../be-sdk-type-host" }
 serde_bytes.workspace = true
@@ -58,7 +60,6 @@ be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 be-host-server = { path = "../be-host-server" }
 be-lib-test-pause = { path = "../be-lib-test-pause" }
 be-server = { path = "../be-server" }
-be-block-sqlite-schema = { path = "../be-block-sqlite-schema" }
 be-sdk = { path = "../be-sdk" }
 be-type-chat = { path = "../be-type-chat" }
 be-type-checklist = { path = "../be-type-checklist" }

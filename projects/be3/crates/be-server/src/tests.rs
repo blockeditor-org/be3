@@ -297,7 +297,7 @@ const BUILD: &str = "a test build";
 /// Opens the server's metadata database in `directory` beside a running server, with the busy
 /// timeout every server connection has, so it waits on the server's writes rather than failing.
 fn metadata_database(directory: &std::path::Path) -> rusqlite::Connection {
-    be_block_sqlite_schema::open(directory.join("metadata.sqlite")).unwrap()
+    be_lib_sqlite_schema::open(directory.join("metadata.sqlite")).unwrap()
 }
 
 struct Harness {
