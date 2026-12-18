@@ -3,6 +3,7 @@
 //! and undone like any other.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::ops::Range;
 
 use crate::grid::{Cells, Paint};
 use crate::latest::Stamped;
@@ -17,10 +18,9 @@ impl<R: Model> Document<R> {
     /// `new`'s order, and every other field set, added to, put, stamped, painted or spliced to
     /// what `new` holds. Applied to this document they give `new`; applied to one edited since
     /// (another device's edits rebased under them), they carry over what differs between the
-    /// two, as the edit a person would have made by hand. A text, rich text or series is one
-    /// replacement from where the two first differ to where they last differ, so all between
-    /// counts as changed: an edit made since that deletes within that span refuses the whole
-    /// edit (projects/be3/plans/backlog.md, §53). A list keeps the longest run of
+    /// two, as the edit a person would have made by hand. A text, rich text or series is spliced
+    /// once for each region where the two differ, so what lies between the regions is left as
+    /// it is: an edit made since within it stands. A list keeps the longest run of
     /// items already in `new`'s order where they are and moves only the rest. A rich text's
     /// marks are matched by what they format (their visible range, key and value), once its text
     /// is spliced: only `new`'s positions count, never ids or positions `new` minted itself (a
@@ -301,18 +301,18 @@ fn field_changes(
             out.push(grid_change(object, field, held, wanted));
         }
         (Value::Text(held), Value::Text(wanted)) => {
-            if let Some(op) = splice(held, &wanted.visible(), char_boundary) {
+            for op in splices(held, &wanted.visible(), char_boundary) {
                 out.push(Change::Text { object, field, op });
             }
         }
         (Value::Series(held), Value::Series(wanted)) => {
-            if let Some(op) = splice(held, &wanted.visible(), |_, _| true) {
+            for op in splices(held, &wanted.visible(), |_, _| true) {
                 out.push(Change::Series { object, field, op });
             }
         }
         // Its marks follow once its text is spliced (`mark_changes`).
         (Value::Rich(held), Value::Rich(wanted)) => {
-            if let Some(op) = splice(&held.text, &wanted.text.visible(), char_boundary) {
+            for op in splices(&held.text, &wanted.text.visible(), char_boundary) {
                 out.push(Change::Text { object, field, op });
             }
         }
@@ -320,41 +320,64 @@ fn field_changes(
     }
 }
 
-/// The one splice that makes `held` show `wanted`: what lies between what both start and end
-/// with, replaced, its ends where `boundary` says both may be cut (a text's, between
-/// characters).
-fn splice<T: Clone + PartialEq>(
+/// Regions that differ with fewer than this many items alike between them are spliced as one:
+/// a word changed in a few places is one replacement, not one per letter.
+const NEAR: usize = 8;
+
+/// The splices that make `held` show `wanted`, one for each region where the two differ (the
+/// regions a diff of the two gives, those `NEAR` each other joined), each region's ends where
+/// `boundary` says both may be cut (a text's, between characters). Made from the last region
+/// to the first, each against `held` as the splices before it left it, so applied in order
+/// they leave what lies between the regions untouched.
+fn splices<T: Clone + Eq + std::hash::Hash + Ord>(
     held: &Sequence<T>,
     wanted: &[T],
     boundary: fn(&[T], usize) -> bool,
-) -> Option<be_lib_sequence::SeqOp<T>> {
+) -> Vec<be_lib_sequence::SeqOp<T>> {
     let shown = held.visible();
-    if shown.as_ref() == wanted {
-        return None;
+    let mut regions: Vec<(Range<usize>, Range<usize>)> = Vec::new();
+    for (mut old, mut new) in be_block_commit::merge::changed_regions(&shown, wanted) {
+        // What lies before a region is alike in both, so both its starts move back together.
+        while old.start > 0
+            && new.start > 0
+            && !(boundary(&shown, old.start) && boundary(wanted, new.start))
+        {
+            old.start -= 1;
+            new.start -= 1;
+        }
+        match regions.last_mut() {
+            Some(last) if old.start < last.0.end + NEAR => {
+                last.0.end = last.0.end.max(old.end);
+                last.1.end = last.1.end.max(new.end);
+            }
+            _ => regions.push((old, new)),
+        }
+        let Some((old, new)) = regions.last_mut() else {
+            continue;
+        };
+        while old.end < shown.len()
+            && new.end < wanted.len()
+            && !(boundary(&shown, old.end) && boundary(wanted, new.end))
+        {
+            old.end += 1;
+            new.end += 1;
+        }
     }
-    let mut start = shown
-        .iter()
-        .zip(wanted)
-        .take_while(|(held, wanted)| held == wanted)
-        .count();
-    while start > 0 && !(boundary(&shown, start) && boundary(wanted, start)) {
-        start -= 1;
+    let mut work: Option<Sequence<T>> = None;
+    let mut ops = Vec::new();
+    let count = regions.len();
+    for (at, (old, new)) in regions.into_iter().rev().enumerate() {
+        let sequence = work.as_ref().unwrap_or(held);
+        let Some(op) = sequence.replace(local_client(), old, wanted[new].to_vec()) else {
+            continue;
+        };
+        // The next splice is made against this one applied, its ids after this one's.
+        if at + 1 < count {
+            work.get_or_insert_with(|| held.clone()).apply(&op);
+        }
+        ops.push(op);
     }
-    let mut end = shown[start..]
-        .iter()
-        .rev()
-        .zip(wanted[start..].iter().rev())
-        .take_while(|(held, wanted)| held == wanted)
-        .count();
-    while end > 0 && !(boundary(&shown, shown.len() - end) && boundary(wanted, wanted.len() - end))
-    {
-        end -= 1;
-    }
-    held.replace(
-        local_client(),
-        start..shown.len() - end,
-        wanted[start..wanted.len() - end].to_vec(),
-    )
+    ops
 }
 
 /// Whether `at` falls between two characters of the UTF-8 `bytes` (or at either end).
