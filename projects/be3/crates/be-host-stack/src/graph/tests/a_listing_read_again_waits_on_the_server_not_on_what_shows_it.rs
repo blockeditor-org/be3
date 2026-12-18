@@ -10,9 +10,10 @@ fn reasons(graph: &Graph) -> (Vec<String>, Vec<String>) {
     (seen.busy_with(false, 0, None), seen.unsynced())
 }
 
-/// A listing's first read is what shows it waits for (`loading`, busy); reading it again after
-/// the server answered keeps showing what it held, so it waits on the server alone
-/// (`refreshing`, unsynced), however the read again came about.
+/// A listing's first read is what shows it waits for: busy (`loading`) while wanted, and once
+/// taken, through its request, which the connection counts as awaited, not through the graph.
+/// Reading it again after the server answered keeps showing what it held, so it waits on the
+/// server alone (`refreshing`, unsynced), however the read again came about.
 #[test]
 fn a_listing_read_again_waits_on_the_server_not_on_what_shows_it() {
     let block = Uuid::from_u128(1);
@@ -26,7 +27,11 @@ fn a_listing_read_again_waits_on_the_server_not_on_what_shows_it() {
     assert!(unsynced.is_empty(), "{unsynced:?}");
 
     assert_eq!(graph.take_wanted(), vec![listing]);
-    assert!(graph.loading(), "under way, still unanswered");
+    assert!(
+        !graph.loading(),
+        "under way: its request, awaited on the connection, is what keeps the host busy"
+    );
+    assert!(!graph.refreshing(), "never answered, so not read again");
     graph.listed(listing, Vec::new(), 1);
     assert!(!graph.loading());
     assert!(!graph.refreshing());
