@@ -316,7 +316,6 @@ pub mod types {
     /// with the timers that may bring them in, on the replica's clock.
     #[derive(
         Clone,
-        Copy,
         Debug,
         Eq,
         Hash,
@@ -347,6 +346,9 @@ pub mod types {
         /// which goes again once the replica has taken the local edits through
         /// this number.
         pub resubmits_through: Option<u64>,
+        /// Once an edit it submitted has waited long for its number, the replica's last events
+        /// and where its order stands, for drive's busy reason to say; empty otherwise.
+        pub recent: Vec<String>,
     }
 
     /// What undo and redo can do on this device, and why they cannot.
