@@ -2,9 +2,9 @@
 //! (`StackState::core_command`).
 
 use be_block_protocol::OrganizationRole;
-use be_host_stack::accounts::ServerLocation;
 use be_host_base::notices;
 use be_host_stack::accounts;
+use be_host_stack::accounts::ServerLocation;
 use be_wasm_password::Password;
 use be_wasm_stack_api::{CoreCommand, MemberRole, NewAccount};
 use uuid::Uuid;

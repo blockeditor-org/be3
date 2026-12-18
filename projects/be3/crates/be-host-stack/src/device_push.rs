@@ -64,10 +64,10 @@ pub use receiving::*;
 mod receiving {
     use std::path::Path;
 
+    use crate::accounts::{AccountStore, ServerLocation};
     use be_block_client::{Credentials, OpenedNotification, Peer, PeerConfig};
     use be_block_protocol::PushService;
     pub use be_block_protocol::{PushEndpoint, PushMessage};
-    use crate::accounts::{AccountStore, ServerLocation};
     use be_lib_web_push::DeviceKeys;
 
     use super::Shown;
