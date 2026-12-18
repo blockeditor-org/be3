@@ -156,19 +156,15 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-cbor:be-lib-cbor",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:ciborium-0.2.2",
-                "//third-party/rust:rand-0.9.4",
                 "//third-party/rust:serde-1.0.228",
                 "//third-party/rust:sha2-0.10.9",
                 "//third-party/rust:uuid-1.29.1",
             ],
             "examples": {},
-            "features": [
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
             "test_features": [],
         },

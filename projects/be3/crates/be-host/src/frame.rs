@@ -41,13 +41,6 @@ pub(crate) fn begin(context: &beui::native::Context) {
     for (deliver, save) in saved {
         deliver(save);
     }
-    // Commit times in this process follow a test's pinned wall clock: a server a test runs in
-    // process stamps and keeps history by it (`be_block_commit::pin_now`).
-    be_block_commit::pin_now(
-        beui::reactive::wall_clock_is_pinned()
-            .then(beui::reactive::wall_clock)
-            .map(|at| i64::try_from(at.as_millis()).unwrap_or(i64::MAX)),
-    );
     let mut frame = Frame {
         now: Some(context.now()),
         wall: Some(beui::reactive::wall_clock()),
