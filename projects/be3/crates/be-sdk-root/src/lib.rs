@@ -1645,7 +1645,8 @@ impl Embedding {
     }
 
     /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app keeps
-    /// of a view it left out that the list does not show (`Embedded::kept_layers`): its host keeps
+    /// of a view it left out, and each view its layout places, that the list does not show
+    /// (`Embedded::kept_layers`): its host keeps
     /// what a surface the list names shows, so the view shows its last frame at once when it is
     /// shown again (projects/be3/guides/apps/runtime.md, Layout and present commits). They go in the main
     /// window, the one the list names as none; hidden, they show in none. `list` is left as it was,
