@@ -31,6 +31,7 @@ use be_sdk_api::Opening;
 use be_sdk_api::Pos2 as ViewPos2;
 use be_sdk_api::Preferences;
 use be_sdk_api::ScreenId;
+use be_sdk_api::ViewId;
 use be_sdk_api::ScreenPlacement;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::SurfaceSpec;
@@ -442,6 +443,25 @@ impl Drop for State {
             waker.wake();
         }
     }
+}
+
+/// A screen an app shows, as a Running Apps panel lists it (`Embedded::screens_shown`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScreenShown {
+    pub editor: EditorInstanceId,
+    pub view: ViewId,
+    pub screen: ScreenId,
+    /// Its size in points, as it was asked for.
+    pub logical: be_lib_geometry::Vec2,
+    pub scale_factor: f32,
+    /// The room a screen sized to its content used, in points.
+    pub used: Option<Vec2>,
+    /// The size in pixels it was last painted at, once it was.
+    pub painted: Option<(u32, u32)>,
+    /// The surface it was last painted on and that present's number among the app's.
+    pub presented: Option<(u32, u64)>,
+    /// Whether that painting still waited for something it shows.
+    pub loading: bool,
 }
 
 impl Embedded {
@@ -1178,6 +1198,25 @@ impl Embedded {
     /// `screen` (`frame-report.laid-view`).
     pub fn laid_view(&self, screen: ScreenId) -> Option<(Rect, f32)> {
         self.state.borrow().laid_views.get(&screen).copied()
+    }
+
+    /// Each screen it was asked for last as it shows now, as be-host's Running Apps panel listed
+    /// a runtime's: its size and scale, and what it last painted where.
+    pub fn screens_shown(&self) -> Vec<ScreenShown> {
+        self.screens()
+            .into_iter()
+            .map(|request| ScreenShown {
+                editor: request.instance,
+                view: request.view,
+                screen: request.screen,
+                logical: request.metrics.logical,
+                scale_factor: request.metrics.scale_factor,
+                used: self.used(request.screen),
+                painted: self.painted_size(request.screen),
+                presented: self.presented(request.screen),
+                loading: self.loading(request.screen),
+            })
+            .collect()
     }
 
     /// The screens it was asked for last.
@@ -2359,6 +2398,8 @@ impl State {
         self.spaces
             .retain(|screen, _| screens.iter().any(|asked| asked.screen == *screen));
         self.run.screens.clone_from(&screens);
+        // The screens a Running Apps panel lists changed.
+        apps_changed();
         let send = self.run.queue([
             AppCall::Screens(screens).into(),
             AppCall::Configure(serial).into(),
@@ -2788,17 +2829,28 @@ impl State {
                 );
                 if let Some(presented) = commit.presented {
                     self.run.holds.heard_painted(presented.sequence);
+                    // What a Running Apps panel lists of a painting: whether it was still
+                    // loading, and its surface and size, not which present it was.
+                    let mut changed = false;
                     for placement in &presented.painted {
-                        match presented.loading.contains(&placement.screen) {
+                        changed |= match presented.loading.contains(&placement.screen) {
                             true => self.loading.insert(placement.screen),
                             false => self.loading.remove(&placement.screen),
                         };
                     }
                     for placement in presented.painted {
+                        let listed = |placement: &ScreenPlacement| {
+                            (placement.surface, placement.width, placement.height)
+                        };
+                        changed |= self.painted.get(&placement.screen).map(listed)
+                            != Some(listed(&placement));
                         self.surfaces.insert(placement.surface, placement.clone());
                         self.present_serial += 1;
                         self.presents.insert(placement.screen, self.present_serial);
                         self.painted.insert(placement.screen, placement);
+                    }
+                    if changed {
+                        apps_changed();
                     }
                 }
                 if release.kept {
@@ -3195,9 +3247,14 @@ impl State {
 
     /// Keeps the room the screens asked to fit their content used, as a layout said.
     fn hear_sizes(&mut self, sizes: Vec<ViewSize>) {
+        let mut changed = false;
         for size in sizes {
-            self.used
-                .insert(size.screen, vec2(size.logical.x, size.logical.y));
+            let used = vec2(size.logical.x, size.logical.y);
+            changed |= self.used.insert(size.screen, used) != Some(used);
+        }
+        // A Running Apps panel lists the room each screen used.
+        if changed {
+            apps_changed();
         }
     }
 
@@ -3266,8 +3323,8 @@ thread_local! {
 }
 
 /// Calls `heard` whenever what the root's Running Apps panel lists changes: an app the root runs
-/// says hello or stops, an `Embedding` embeds or lets go of one, or the host's staged apps
-/// change (`staged_apps`). It may be called while an app's state is held, so it only notes the
+/// says hello or stops, an `Embedding` embeds or lets go of one, the host's staged apps change
+/// (`staged_apps`), or a screen an app shows changes as `Embedded::screens_shown` lists it. It may be called while an app's state is held, so it only notes the
 /// change and wakes the root, which reads the apps (`Embedding::apps`) with its next frame.
 pub fn when_apps_change(heard: impl Fn() + 'static) {
     APPS_CHANGE.set(Some(Rc::new(heard)));

@@ -16,7 +16,7 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
     HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock,
-    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
+    OpenedEditor, RelayedFrames, SavingState, StackStateShown, SecretCommand, SettingsKind, SettingsWrite, Shown,
     ShownChild, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
@@ -271,6 +271,8 @@ struct Served {
     paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
+    /// What the Block Stack State panel shows (`state`), counted only while it is watched.
+    state: Watch<StackStateShown>,
     /// What drive waits on of the stack (`in-step`).
     in_step: Watch<InStep>,
     /// What its editors asked of the root (`editor-asks`).
@@ -331,6 +333,16 @@ trait Generations: Clone + PartialEq + 'static {
 }
 
 impl Generations for SavingState {
+    fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn at(self, generation: u64) -> Self {
+        Self { generation, ..self }
+    }
+}
+
+impl Generations for StackStateShown {
     fn generation(&self) -> u64 {
         self.generation
     }
@@ -502,6 +514,12 @@ impl<T: Generations> Watch<T> {
         answered
     }
 
+    /// Whether a call waits for it to change, or it holds nothing yet: a value dear to read is
+    /// counted only then.
+    fn wanted(&self) -> bool {
+        self.value.borrow().is_none() || !self.watching.borrow().is_empty()
+    }
+
     /// The value once it differs from the generation `seen`; `served` is held while it waits,
     /// so the watch is answered before it goes (`count`).
     fn get(&self, seen: u64, served: Rc<Served>) -> LocalFuture<T> {
@@ -541,6 +559,7 @@ impl Stack {
             pages: RefCell::default(),
             paging: RefCell::default(),
             saving: Watch::default(),
+            state: Watch::default(),
             in_step: Watch::default(),
             editor_asks: Watch::default(),
             hurried: std::cell::Cell::new(false),
@@ -639,6 +658,7 @@ impl Stack {
             crate::seal_owed();
         }
         let saved = self.0.saving.count(saving_now());
+        let stated = self.0.state.wanted() && self.0.state.count(state_now());
         let stepped = self.0.in_step.count(self.in_step_now());
         let closed = self
             .0
@@ -682,6 +702,7 @@ impl Stack {
             editors: self.0.editors.borrow().headless(),
         });
         saved
+            || stated
             || stepped
             || closed
             || typed
@@ -950,6 +971,10 @@ impl stack::Guest for Stack {
 
     fn saving(&self, seen: u64) -> LocalFuture<SavingState> {
         self.0.saving.get(seen, Rc::clone(&self.0))
+    }
+
+    fn state(&self, seen: u64) -> LocalFuture<StackStateShown> {
+        self.0.state.get(seen, Rc::clone(&self.0))
     }
 
     fn block_types(&self, seen: u64) -> LocalFuture<BlockCatalog> {
@@ -1514,6 +1539,25 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
     ));
     crate::stop();
     dev_workspace
+}
+
+/// What the Block Stack State panel shows of the stack now, with generation 0.
+fn state_now() -> StackStateShown {
+    let status = crate::status();
+    let identity = crate::identity();
+    let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
+    StackStateShown {
+        generation: 0,
+        account: identity.map(|(account, _)| account.into_bytes()),
+        organization: identity.map(|(_, organization)| organization.into_bytes()),
+        running: status.running,
+        roots: crate::ready(crate::Query::Roots)
+            .then(|| count(crate::query(crate::Query::Roots).len())),
+        live_blocks: count(status.blocks),
+        waiting: count(status.waiting),
+        conflicted: status.conflicted.iter().map(|block| block.into_bytes()).collect(),
+        error: status.error,
+    }
 }
 
 /// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it).
