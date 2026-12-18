@@ -14,6 +14,7 @@ HOST_EXCLUDES = [
     "be-server-bin",
     "be-tool-paint-review-web",
     "be-wasm-root-web-testing",
+    "beui-platform-web-conformance",
     # PDFium, which it links, is built only for the apps' platform.
     "be-worker-pdf-render",
 ]
@@ -46,8 +47,8 @@ _HTML_CFG = ["--cfg", "beui_html"]
 
 PLANS = [
     # be-host, beui's demo drawn with wgpu and the entry it runs through, the paint
-    # review page, beui-html's live DOM and the page that tests the root entry for
-    # the web.
+    # review page, beui-html's live DOM, the page that tests the root entry for
+    # the web and the page that holds the web platform to the window contract.
     plan(
         name = "wasi",
         lib = True,
@@ -59,6 +60,7 @@ PLANS = [
                 "be-tool-paint-review-web",
                 "beui-html",
                 "be-wasm-root-web-testing",
+                "beui-platform-web-conformance",
             ]
         },
         platform = "root//projects/monorepo/buck/platforms:wasi",

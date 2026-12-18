@@ -18,6 +18,8 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   server), be-lib-window-dummy (no screen: `:dev` and `BEUI_PLATFORM=headless`), and
   beui-platform-headless, beui's test harness (`testing`) on the dummy platform's window.
 - projects/be3/crates/beui-renderer-wgpu: the one renderer.
+- projects/be3/crates/be-lib-window-conformance: the cases every platform is held to
+  (Conformance below), and beui-platform-web-conformance, the page that runs them on the web.
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
@@ -385,6 +387,45 @@ left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 sheet a test can turn on, and a screen to go fullscreen into, and the only window a driver can
 `resize`. beui's tests (beui-platform-headless's `testing`) drive a `Runner` on one directly,
 with a renderer that draws nothing.
+
+## Conformance
+
+Every platform is held to one list of what comes out of the contract for the same input at its
+OS side (`projects/be3/crates/be-lib-window-conformance`). `CASES` are a few cases, each of
+`Step`s (a key, a pointer move, a press and release, a wheel notch, a resize and a close from
+outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
+draws nothing) on the platform, puts each case's steps in at its OS side, and checks what the
+`Record` saw. A difference between platforms is fixed in the platform, never by a case
+expecting it: winit hands a key's text only as it goes down and never a control character, as
+the web does.
+
+`Seen` leaves out what differs but means the same: positions are logical pixels, rounded, and a
+move to where the pointer already was is not seen; a scroll is its direction alone; focus,
+modifiers, rests and leaves are not seen; and typed text is `Typed` whether it came on the key
+(`Keystroke::text`, natively), alone (`Input::Text`) or as the input method's commit
+(`ImeEvent::CommitText`, the web's hidden field). A resize is seen as the window's new size in
+logical pixels, once it differs from the size it was made at.
+
+- **winit under X11** (`the_window_contract_holds_under_x11` in beui-platform-winit) starts an
+  Xvfb of its own (`xvfb.rs`, shared with the clipboard's tests), puts the steps in through
+  XTEST, and resizes and closes the window as a window manager would. All the cases run in one
+  window, the close last, as it ends the loop. Xvfb is not on the build server's workers, so
+  there the test says it skipped; run it where Xvfb is installed (`apt install xvfb`, as on an
+  agent's VM): `./scripts/buck build //projects/be3/crates/beui-platform-winit:test-harness
+  --show-full-output`, then the binary it names with `the_window_contract_holds_under_x11`. A
+  sysroot set of Xvfb was set aside: Xvfb runs `/usr/bin/xkbcomp` by a path compiled into it,
+  which a sysroot cannot provide without rewriting the binary.
+- **The web** (`//projects/be3/crates/beui-platform-web-conformance:web-test`, a `page_test`)
+  starts the recorder on beui-platform-web in `web/index.html`, which puts each step in through
+  page-test.mjs's `putInput`, trusted input from Playwright. A case with a step a page cannot do
+  (the module's `steps` answers none for it: no page can close its tab) is skipped, and named
+  as such.
+- **The dummy platform** has no OS side: what it delivers comes from layers above the contract
+  (drive), so it is not in the suite.
+
+A new case goes in `CASES`; a new kind of `Step` needs each platform's test to put it in.
+Wayland in a nested compositor, and the cases not written yet, are in
+projects/be3/plans/deferred/window_conformance.md.
 
 ## Displays under beui-platform-drm
 

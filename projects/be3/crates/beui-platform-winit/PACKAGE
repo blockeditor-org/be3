@@ -40,7 +40,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -61,7 +63,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "macos-arm64": {

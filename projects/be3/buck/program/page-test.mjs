@@ -8,7 +8,11 @@
 // when set, else Playwright's Chromium, as for projects/be3/buck/program/web-test.mjs.
 // `await deliverPush(text)` delivers a push whose
 // payload is `text` to its service worker, as a push service would (DevTools
-// `ServiceWorker.deliverPushMessage`).
+// `ServiceWorker.deliverPushMessage`). `await putInput(words)` puts in input as a person would,
+// trusted as theirs is, through Playwright: `key CODE` presses and lets go of the key a DOM
+// `code` names, `move X Y` moves the mouse to that point of the viewport, `press` and `release`
+// its left button, `wheel-down` turns its wheel a notch towards the person, and `resize W H`
+// makes the viewport that size.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -40,6 +44,26 @@ try {
             throw new Error("no service worker is registered");
         }
         await session.send("ServiceWorker.deliverPushMessage", { origin, registrationId: registration, data });
+    });
+    await page.exposeFunction("putInput", async (words) => {
+        const [kind, ...rest] = words.split(" ");
+        const numbers = rest.map(Number);
+        switch (kind) {
+            case "key":
+                return await page.keyboard.press(rest[0]);
+            case "move":
+                return await page.mouse.move(numbers[0], numbers[1]);
+            case "press":
+                return await page.mouse.down();
+            case "release":
+                return await page.mouse.up();
+            case "wheel-down":
+                return await page.mouse.wheel(0, 100);
+            case "resize":
+                return await page.setViewportSize({ width: numbers[0], height: numbers[1] });
+            default:
+                throw new Error(`putInput does not know ${words}`);
+        }
     });
     await page.goto(`${origin}/`);
     const outcome = await page.evaluate(

@@ -16,6 +16,10 @@ winit.workspace = true
 accesskit_unix.workspace = true
 x11rb.workspace = true
 
+[target.'cfg(all(unix, not(any(target_os = "android", target_os = "macos", target_os = "ios"))))'.dev-dependencies]
+be-lib-window-conformance = { path = "../be-lib-window-conformance" }
+x11rb = { workspace = true, features = ["xtest"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 accesskit_windows.workspace = true
 clipboard-win.workspace = true

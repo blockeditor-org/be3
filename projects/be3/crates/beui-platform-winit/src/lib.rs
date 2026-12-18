@@ -17,6 +17,12 @@ mod tests;
 mod timer_resolution;
 mod touchpad;
 mod wheel;
+#[cfg(all(
+    test,
+    unix,
+    not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+))]
+mod xvfb;
 
 pub use winit;
 
@@ -38,7 +44,7 @@ use winit::event::{
 };
 use winit::event_loop::{
     ActiveEventLoop, AsyncRequestSerial, ControlFlow, DeviceEvents, DndAction, EventLoop,
-    EventLoopProxy,
+    EventLoopBuilder, EventLoopProxy,
 };
 use winit::keyboard::{NativeKeyCode, PhysicalKey};
 use winit::monitor::Fullscreen;
@@ -90,9 +96,20 @@ impl Platform for Winit {
 }
 
 fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
+    run_on(EventLoop::builder(), app)
+}
+
+/// Runs `app` on the event loop `builder` makes. On X11 and Wayland it may be any thread, as a
+/// test's is: nothing there ties the loop to the first.
+fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     let _fine_timer = timer_resolution::FineTimer::hold();
-    let event_loop = EventLoop::new()?;
+    #[cfg(all(
+        unix,
+        not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+    ))]
+    winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+    let event_loop = builder.build()?;
     event_loop.set_control_flow(ControlFlow::Wait);
     // Raw device events only while the pointer is locked, the one use of them (`device_event`):
     // on Windows each is a WM_INPUT posted for every report of every mouse, a thousand a second
@@ -864,7 +881,16 @@ impl ApplicationHandler for Runner {
                     pressed: event.state == ElementState::Pressed,
                     repeat: event.repeat,
                     evdev,
-                    text: event.text.map(|text| text.to_string()),
+                    // Text only as it is typed, as every platform hands it: not again as the
+                    // key comes up, nor a control character for Escape, Enter or Tab, which
+                    // the key names.
+                    text: event
+                        .text
+                        .filter(|text| {
+                            event.state == ElementState::Pressed
+                                && !text.chars().any(char::is_control)
+                        })
+                        .map(|text| text.to_string()),
                 }));
             }
             WindowEvent::Ime(Ime::Enabled) => self.push(Input::Ime(ImeEvent::Enabled)),
