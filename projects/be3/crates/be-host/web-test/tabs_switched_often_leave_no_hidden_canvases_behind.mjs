@@ -12,13 +12,9 @@ const HIDDEN_AT_MOST = 4;
 
 export default async function (test) {
     const { drive, page } = test;
-    // What the root's apps show for a click settles after the click does (be-host's `busy`
-    // under a root counts only what waits between the root and its host), so each press waits
-    // for its target and for the page to settle first: a press on a view still moving into place
-    // (a picker opening) lands beside it.
+    // Each press waits for its target first.
     const press = async (target, ...rest) => {
         await drive("wait", target);
-        await drive("settle");
         await drive("click", target, ...rest);
     };
     for (const name of ["One", "Two"]) {
