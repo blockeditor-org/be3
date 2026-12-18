@@ -14,6 +14,7 @@ fn going_offline_in_memory_cuts_the_connections_made_before_even_when_it_comes_b
         starts_at: Some(1_750_000_000_000),
         transport: Transport::Memory {
             runtime: rounds.polled().handle().clone(),
+            polling: rounds.polling(),
             seed: 7,
             ticks,
         },

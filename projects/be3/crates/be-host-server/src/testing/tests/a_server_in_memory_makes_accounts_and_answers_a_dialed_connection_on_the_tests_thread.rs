@@ -16,6 +16,7 @@ fn a_server_in_memory_makes_accounts_and_answers_a_dialed_connection_on_the_test
                 starts_at: Some(1_750_000_000_000),
                 transport: Transport::Memory {
                     runtime: rounds.polled().handle().clone(),
+                    polling: rounds.polling(),
                     seed: 7,
                     ticks,
                 },
