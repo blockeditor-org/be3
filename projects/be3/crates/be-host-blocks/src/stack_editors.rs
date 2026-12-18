@@ -407,8 +407,7 @@ impl StackEditors {
     }
 
     /// Keeps the artifacts its editors watch made: a session of each, whose exporter the root
-    /// runs as a headless editor, polled for the states the watching editors are told, as
-    /// be-host keeps its own (`poll_artifacts`).
+    /// runs as a headless editor, polled for the states the watching editors are told.
     fn step_artifacts(&mut self) {
         self.artifacts.hear(std::mem::take(&mut self.watches));
         let manifests = be_host_staged::discovery::manifests();
@@ -626,9 +625,14 @@ impl StackEditors {
 
 impl be_host_stack::instance::Editors for StackEditors {
     fn busy(&self) -> Vec<String> {
+        use crate::artifacts::ArtifactSession;
+        // An artifact asked to be made again (its settings applied, say) is made by its
+        // exporter, which nothing else waits on until it answers.
+        let remaking = self.artifacts.sessions().any(|session| session.regenerating());
         self.transfers
             .busy()
             .into_iter()
+            .chain([(remaking, "an artifact is being made again")])
             .filter_map(|(busy, reason)| busy.then(|| reason.to_owned()))
             .collect()
     }
