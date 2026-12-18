@@ -23,7 +23,9 @@ A crate names each third-party crate as `NAME.workspace = true`, or
 holds only the version (and `package` for a renamed crate). Where any crate turns a dependency's
 default features off, the root's entry does (`default-features = false`), and each crate that
 wants them asks for `"default"` among its features; a crate cannot turn them off under a root
-entry that has them on. A new crate or version: edit the root's entry, then `./scripts/buckify`.
+entry that has them on. A new crate or version: edit the root's entry, then `./scripts/buckify`,
+which uploads its files first: in an agent's cloud session, run it with
+`BE3_DEPS_STORAGE_KEY=dummy`, as the proxy injects the CDN's key (below, after the pins).
 
 ## dependencies.json
 
