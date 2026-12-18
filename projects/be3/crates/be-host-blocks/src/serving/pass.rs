@@ -60,11 +60,10 @@ impl Serving {
         let mut opened = Vec::new();
         self.relaying.clear();
         if let Some(block_types) = &self.block_types
-            && let Some(program_editors) = self.program_editors.take()
+            && std::mem::take(&mut self.block_types_due)
         {
             let debug_templates = block_types.debug_templates.clone();
-            let mut block_types = block_types.catalog.clone();
-            block_types.editors.extend(program_editors);
+            let block_types = block_types.catalog.clone();
             opened.push(Outbound::App(AppCall::BlockTypes(block_types)));
             opened.push(Outbound::App(AppCall::DebugTemplates(debug_templates)));
         }
@@ -120,7 +119,7 @@ impl Serving {
     /// The app restarted (`Runtime::restart`): what the old run had of its instances goes, so
     /// the new run is sent their content, blocks, keyboard focus and children's statuses again.
     pub fn reopen(&mut self, host: &impl ServingHost, screens: &mut impl Screens) {
-        self.program_editors.again();
+        self.block_types_due = true;
         let instances: Vec<_> = self.blocks.keys().copied().collect();
         for instance in instances {
             self.forget_run_of(host, screens, instance);

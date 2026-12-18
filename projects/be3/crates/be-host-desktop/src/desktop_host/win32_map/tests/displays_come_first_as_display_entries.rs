@@ -12,7 +12,6 @@ fn displays_come_first_as_display_entries() {
     let snapshot = snapshot(vec![display.clone(), window(2, Rect::new(0, 0, 100, 100))]);
     let listed = listed(
         &snapshot,
-        &[],
         &Shaping::default(),
         &Notes::default(),
         &ProgramNames::default(),

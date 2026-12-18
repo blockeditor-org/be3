@@ -365,26 +365,11 @@ Each step lands on its own.
 
    31b. **The block stack leaves be-host's page.** be-host links no be-host-runtime, be-host-core
    or be-host-blocks, and finds its staged apps (be-host-staged), writes its settings
-   (be-host-settings) and grants its instances (be-host-grants) without the stack; natively it
-   links be-host-stack only through be-host-desktop (step 31d). The native stack runner stays
+   (be-host-settings) and grants its instances (be-host-grants) without the stack, and links
+   be-host-stack only in the stack's instance it stages. The native stack runner stays
    for `be` and be-host-stack's own tests. Left is the page, with step 6: the rest of the web
    host's worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper,
-   which the stack's own files replace), and be-host-stack's page build (`web.rs` and its
-   crate-wide dead-code allow), once be-host-desktop no longer links the stack either. Done
-   when: be-host's page links no be-host-stack. Touches be-host, be-host-stack.
-
-   31d. **Programs' files and input remaps through the root.** A bug as well as a link: since
-   the switch no stack runs in be-host's process, but be-host-desktop still asks one there, so
-   both quietly get nothing, and no test covers either. A block opened in a native program
-   (`programs.rs`: `be_host_stack::plain_file`, `from_file`) is never read, and what the
-   program saves is refused as "not on this device yet"; the input remap block
-   (`remap/linux.rs`: `hold`, `content`, `ChangeWatch`) is never read. The host asks the root
-   for a block's plain file and hands it back what the program saved, and hears the remap
-   block's content, as it does the push and thumbnail calls: the root asks the stack's
-   instance. Done when: a test opens a block in a native program, reads it and saves a change
-   back, and one has a remap block read and applied; be-host-desktop depends on no
-   be-host-stack. Touches be-host-desktop, be-host (`src/root*`), be-wasm-root-api,
-   be-wasm-root-host, be-sdk-root, be-root, be-host-stack-instance.
+   which the stack's own files replace). Touches be-host.
 
    31e. **Serving's tests.** Step 16 deleted be-host-runtime's own serving with its tests (git
    9dfcaad4 and 4d488f92), and the ones about what an editor is served of its blocks have no
@@ -407,7 +392,7 @@ Each step lands on its own.
    projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
    projects/be3/guides/testing_a_gui.md.
 
-32. **be-host knows no blocks.** Depends on steps 6, 10, 31b and 31d. What step 31b leaves of the
+32. **be-host knows no blocks.** Depends on steps 6, 10 and 31b. What step 31b leaves of the
     block stack in be-host after the stack runs only in its instance:
     - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks: `stack-start`
       (`StartConfig`: the dev workspace, staged apps, device class and name), `apply-settings`
@@ -432,11 +417,10 @@ Each step lands on its own.
     - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
       `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability,
       be-block-protocol's `PushMessage` (`src/web_push.rs`).
-    - **Crates:** be-host-desktop depends on be-block, be-block-content, be-block-input,
-      be-block-type-host and be-host-stack (be-host-stack until step 31d), be-host-base on
-      be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block, be-block-content,
-      be-block-input, be-block-repository and be-block-store, and be-host-settings on
-      be-block-content.
+    - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
+      be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block,
+      be-block-content, be-block-input, be-block-repository and be-block-store, and
+      be-host-settings on be-block-content.
 
     Done when: be-host and the crates it links for the platform depend on no block, type,
     server or stack crate, and a rule in projects/monorepo/buck/rust/layers.bzl keeps it so (the `be-host` family

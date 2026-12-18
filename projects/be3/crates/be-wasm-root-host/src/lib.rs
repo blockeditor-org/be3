@@ -31,7 +31,7 @@ pub use be_wasm_password::Password;
 use be_wasm_root_api::{
     FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::AudioStatuses,
     host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus,
-    host::PowerAction, host::ProgramEditors, host::StatisticRow, input, paintings, stack_state,
+    host::PowerAction, host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -187,11 +187,6 @@ struct Core<G> {
     in_step: Option<Ticket<be_wasm_root_api::StackInStep, be_wasm_ops::wire::Schema>>,
     /// What the root answered it, or why it could not be read, until the host takes it.
     in_step_answered: Option<Result<be_wasm_root_api::StackInStep, String>>,
-    /// The editors of the programs the host lists, which `host.program-editors` answers: the
-    /// generation counts each change.
-    program_editors: ProgramEditors,
-    /// The root's `host.program-editors` calls waiting for them to change from those it saw.
-    program_editors_watchers: Vec<Reply<ProgramEditors, be_wasm_ops::wire::Schema>>,
     /// Whether the host's system is short of memory, which `host.memory-pressure` answers: the
     /// generation counts each change.
     memory_pressure: MemoryPressure,
@@ -293,6 +288,9 @@ struct Core<G> {
         be_wasm_root_api::SettingsKind,
         be_wasm_root_api::LayerSettings,
     )>,
+    /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
+    /// takes them: only the latest counts.
+    applied_remap: Option<Option<be_wasm_root_api::RemapRun>>,
     /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
     /// each kind's in order.
     settings_writes: Vec<be_wasm_root_api::KindWrites>,
@@ -467,11 +465,6 @@ impl<G: Inline> Core<G> {
             painted: None,
             in_step: None,
             in_step_answered: None,
-            program_editors: ProgramEditors {
-                generation: 1,
-                editors: Vec::new(),
-            },
-            program_editors_watchers: Vec::new(),
             memory_pressure: MemoryPressure {
                 generation: 1,
                 pressed: false,
@@ -550,6 +543,7 @@ impl<G: Inline> Core<G> {
             host_commands: Vec::new(),
             pages: Vec::new(),
             applied_settings: Vec::new(),
+            applied_remap: None,
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
             file_asks: Vec::new(),
@@ -685,25 +679,6 @@ impl<G: Inline> Core<G> {
         let answered = !watching.is_empty();
         for reply in watching {
             reply.send(&mut self.connection, &self.audio);
-        }
-        answered
-    }
-
-    /// Hands the root the editors of the programs the host lists (be-sdk-api's
-    /// `list<editor-descriptor>`, encoded) as `host.program-editors` carries them, in place of
-    /// those handed before. Answers whether a root's call waited for them.
-    fn show_program_editors(&mut self, editors: Vec<u8>) -> bool {
-        if editors == self.program_editors.editors {
-            return false;
-        }
-        self.program_editors = ProgramEditors {
-            generation: self.program_editors.generation + 1,
-            editors,
-        };
-        let watching = std::mem::take(&mut self.program_editors_watchers);
-        let answered = !watching.is_empty();
-        for reply in watching {
-            reply.send(&mut self.connection, &self.program_editors);
         }
         answered
     }
@@ -961,6 +936,11 @@ impl<G: Inline> Core<G> {
         be_wasm_root_api::LayerSettings,
     )> {
         std::mem::take(&mut self.applied_settings)
+    }
+
+    /// The remaps the root last asked the host to run, if it asked since the last call.
+    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_root_api::RemapRun>> {
+        self.applied_remap.take()
     }
 
     /// Hands the root the host's `writes` to its settings of `kind`, after those it has not
@@ -1616,12 +1596,6 @@ impl<G: Inline> Core<G> {
                 true => self.audio_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.audio),
             },
-            host::embed::Call::ProgramEditors { seen, reply } => {
-                match seen == self.program_editors.generation {
-                    true => self.program_editors_watchers.push(reply),
-                    false => reply.send(&mut self.connection, &self.program_editors),
-                }
-            }
             host::embed::Call::MemoryPressure { seen, reply } => {
                 match seen == self.memory_pressure.generation {
                     true => self.memory_pressure_watchers.push(reply),
@@ -1692,6 +1666,10 @@ impl<G: Inline> Core<G> {
             }
             host::embed::Call::ApplySettings { kind, held, reply } => {
                 self.applied_settings.push((kind, held));
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::ApplyRemap { run, reply } => {
+                self.applied_remap = Some(run);
                 reply.send(&mut self.connection, &());
             }
             // One call waits at a time: a later one takes the place of the one before, which

@@ -206,24 +206,6 @@ mod sandboxed;
 #[cfg(be_guest)]
 pub use sandboxed::sandboxed;
 
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub fn web(name: impl Into<String>, url: String, tag: Result<SessionTag, String>) -> Source {
-    Source {
-        name: name.into(),
-        declared: None,
-        start: Box::new(move |wake, waiting| {
-            let tag = tag.clone()?;
-            let channel = be_wasm_guest_host::web::WebGuest::<Infallible>::start_pure(
-                &url,
-                seed(),
-                wake,
-                waiting,
-            )?;
-            Ok((Box::new(channel) as Boxed, tag))
-        }),
-    }
-}
-
 struct Module {
     source: Source,
     worker: Option<Worker<Boxed>>,

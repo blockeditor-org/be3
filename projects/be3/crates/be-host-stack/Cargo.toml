@@ -46,12 +46,8 @@ be-wasm-host = { path = "../be-wasm-host" }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
 # A guest (the block stack's instance): its loop runs on its executor.
-[target.'cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))'.dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 be-wasm-ops = { path = "../be-wasm-ops" }
-
-# The browser's program (wasm32-wasip1-threads, whose target has atomics).
-[target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
-wasm-bindgen-futures.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }

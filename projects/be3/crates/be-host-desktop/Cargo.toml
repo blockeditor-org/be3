@@ -8,12 +8,10 @@ license.workspace = true
 be-block-input = { path = "../be-block-input" }
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
-be-block-type-host = { path = "../be-block-type-host" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 be-host-base = { path = "../be-host-base" }
-be-host-stack = { path = "../be-host-stack" }
 be-host-staged = { path = "../be-host-staged" }
 be-sdk-api = { path = "../be-sdk-api" }
 image = { workspace = true, features = [
@@ -37,9 +35,6 @@ be-host-remap-host = { path = "../be-host-remap-host" }
 be-host-programs = { path = "../be-host-programs" }
 be-host-wayland = { path = "../be-host-wayland" }
 beui-platform-drm = { path = "../beui-platform-drm" }
-# Files a block is written to for a program to open are watched, so what the
-# program saves is taken back into the block.
-notify.workspace = true
 
 # Windows's monitors and windows are captured onto the app's own Vulkan device.
 [target.'cfg(windows)'.dependencies]

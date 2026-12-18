@@ -299,20 +299,10 @@ impl PushRelay {
     }
 }
 
-/// Hands the root the editors of the programs listed (`host.program-editors`) once they
-/// changed, which it adds to the block types' editors.
-pub(super) fn show_program_editors(
-    root: &mut Root,
-    programs: &mut be_host_base::program_editors::Hearing,
-) {
-    if let Some(programs) = programs.take() {
-        root.show_program_editors(be_sdk_api::ops::encode(&programs));
-    }
-}
-
 /// Does what the root asked of the host itself since the last frame: the pages it opens
 /// (`host.open-page`), its commands of the host (`ask-host`), and the settings the host applies
-/// itself as the stack the root reaches holds them (`apply-settings`).
+/// itself as the stack the root reaches holds them (`apply-settings`), and the input remaps it
+/// holds (`apply-remap`).
 pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
     for (page, sign_in) in root.take_pages() {
         core.open_root_page(&page, sign_in);
@@ -326,6 +316,9 @@ pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::n
             SettingsKind::Display => platform.display.apply_held(&platform.host_state, held),
             SettingsKind::Input => platform.input.apply_held(&platform.host_state, held),
         }
+    }
+    if let Some(run) = root.take_applied_remap() {
+        be_host_desktop::remap::apply(run.map(|run| (run.app, run.module, run.config)));
     }
 }
 
