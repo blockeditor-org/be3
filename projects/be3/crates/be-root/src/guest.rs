@@ -2411,9 +2411,7 @@ impl frames::exports::Guest for Root {
                 owes.push("the root is loading its session's block".to_owned());
             }
             if root.closing.get() {
-                owes.push(
-                    "the root asks whether anything is unsaved before it closes".to_owned(),
-                );
+                owes.push("the root asks whether anything is unsaved before it closes".to_owned());
             }
             root.told.set(wants);
             // The lock screen, or else the dialog, or else the accounts, drawn for the first time
