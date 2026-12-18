@@ -9,10 +9,7 @@ fn tag_name(module: &str) -> String {
 }
 
 #[cfg(not(be_guest))]
-fn parse_tag(
-    name: &str,
-    read: Result<Vec<u8>, String>,
-) -> Result<[u8; 32], String> {
+fn parse_tag(name: &str, read: Result<Vec<u8>, String>) -> Result<[u8; 32], String> {
     let hex = String::from_utf8(read?).map_err(|error| error.to_string())?;
     let hex = hex.trim().as_bytes();
     let mut tag = [0; 32];

@@ -1,6 +1,6 @@
 use super::*;
-use be_sdk_manifest::WORKSPACE_EDITOR;
 use crate::settings::{Settings, SettingsContent};
+use be_sdk_manifest::WORKSPACE_EDITOR;
 
 #[test]
 fn settings_split_across_two_blocks_read_as_one() {

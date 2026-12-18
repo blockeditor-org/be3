@@ -294,7 +294,10 @@ impl Server {
             .collect();
         apps.sort_unstable();
         apps.dedup();
-        let mut due: Vec<_> = apps.into_iter().flat_map(|app| clock.pending_of(app)).collect();
+        let mut due: Vec<_> = apps
+            .into_iter()
+            .flat_map(|app| clock.pending_of(app))
+            .collect();
         due.sort_unstable();
         due
     }

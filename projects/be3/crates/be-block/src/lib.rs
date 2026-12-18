@@ -25,9 +25,7 @@ pub use organization::{
     UNFILED_TYPE, WhoMay, is_workspace_type, my_files, my_files_of, organization_settings, unfiled,
     unfiled_of,
 };
-pub use profile::{
-    FILES_EDITOR, RecentBlock, Recents,
-};
+pub use profile::{FILES_EDITOR, RecentBlock, Recents};
 pub use settings::{
     Resolution, ResolutionLayers, Settings, SettingsContent, SettingsProfile,
     SettingsProfileContent, SettingsSource, holds_owner_only,
