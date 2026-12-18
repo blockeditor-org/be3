@@ -281,9 +281,6 @@ Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host'
 ## 63. Children under the root
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
-  change only at its next press, release or wheel, in be-lib-input-router as in be-host's
-  `Replay`. Done when: decided, and held pointer moves restate too if so.
 - drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
   weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
 - With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
