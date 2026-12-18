@@ -26,16 +26,16 @@ use ndk::asset::AssetManager;
 use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
 
+use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_system::window::SystemBars;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Attaching, Leased, Loaded, SurfaceLease, WindowHandle};
 use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
 use beui_types::FileSave;
-use be_lib_window_system::window::SystemBars;
 use beui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
     Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,

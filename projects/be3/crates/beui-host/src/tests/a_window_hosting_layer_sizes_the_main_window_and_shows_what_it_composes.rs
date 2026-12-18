@@ -1,11 +1,11 @@
+use super::*;
+use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
-use super::*;
+use be_lib_window_system::window::WindowState;
 use beui::geometry::Region;
 use beui::window::{WindowId, WindowReport};
-use be_lib_window_system::app::SafeArea;
 use beui_core::window::WindowHosting;
-use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Loaded, Renderer};
 use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
 

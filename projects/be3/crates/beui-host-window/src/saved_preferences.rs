@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use be_lib_window_system::app::{Lifecycle, Setup};
 use beui::PreferenceLayer;
 use beui::PreferenceSource;
 use beui::Rect;
 use beui::{Input, WindowId};
 use beui_core::context::Context;
 use beui_core::program::{FrameTimes, Program};
-use be_lib_window_system::app::{Lifecycle, Setup};
 
 pub(crate) struct SavedPreferences<A> {
     program: A,

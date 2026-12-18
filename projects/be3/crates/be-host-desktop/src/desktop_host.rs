@@ -13,9 +13,9 @@ mod win32_shape;
 
 use std::time::Duration;
 
+use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostWindow, HostWindowId};
 use beui::native::{Context, Document};
-use be_lib_window_system::app::Setup;
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Rect};

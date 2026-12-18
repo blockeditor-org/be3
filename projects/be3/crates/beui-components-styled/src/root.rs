@@ -1,7 +1,7 @@
+use be_lib_window_system::window::SystemBars;
 use beui_view::primitives;
 use beui_view::reactive::{Get, NodeId, Prop, create_memo};
 use beui_view::reactive::{component, view};
-use be_lib_window_system::window::SystemBars;
 
 use crate::frame::ColorRole;
 use crate::theme::{ThemeKind, use_theme};

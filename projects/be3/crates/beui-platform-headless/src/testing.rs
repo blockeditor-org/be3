@@ -8,14 +8,14 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
+use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::window::{Resize, WindowSize};
 use beui_core::context::Context;
 use beui_core::context::RendererInfo;
 use beui_core::document::Document;
 pub use beui_core::document::delay_measurement;
 use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
-use be_lib_window_system::window::{Resize, WindowSize};
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
 use beui_runner::{

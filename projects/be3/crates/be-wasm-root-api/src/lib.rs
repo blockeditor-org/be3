@@ -14,19 +14,19 @@ pub use be_wasm_ops as ops;
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
+    use be_wasm_host_types::Lifecycle;
+    use be_wasm_host_types::RemapRun;
+    use be_wasm_host_types::ShownNotices;
+    use be_wasm_host_types::WindowState;
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::LayerSettings;
-    use be_wasm_host_types::Lifecycle;
     use be_wasm_stack_api::types::PictureSize;
     use be_wasm_stack_api::types::PushEndpoint;
     use be_wasm_stack_api::types::ReceivedPush;
-    use be_wasm_host_types::RemapRun;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
-    use be_wasm_host_types::ShownNotices;
     use be_wasm_stack_api::types::ShownNotification;
     use be_wasm_stack_api::types::ThumbnailRead;
-    use be_wasm_host_types::WindowState;
 
     use super::input::DroppedFile;
 
@@ -1094,8 +1094,8 @@ pub mod frames {
 /// and `offline`).
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod stack_state {
-    use be_wasm_schema::Schema;
     use be_wasm_host_types::InStep;
+    use be_wasm_schema::Schema;
 
     /// Which block stack the root reaches, and what drive waits on of it.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]

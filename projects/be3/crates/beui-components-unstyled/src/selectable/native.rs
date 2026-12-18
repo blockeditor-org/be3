@@ -1,9 +1,9 @@
 //! The native `Selectable`: a composition over `Interactive` that draws its own selection over
 //! the text nodes and long lists under it (`beui_view::selection`).
 
-use be_lib_window_system::clip::Clip;
 use be_lib_graphemes::word_around;
 use be_lib_stable_hash::HashMap;
+use be_lib_window_system::clip::Clip;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;

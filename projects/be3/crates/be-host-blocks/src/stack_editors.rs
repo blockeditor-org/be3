@@ -9,8 +9,8 @@ use std::{rc::Rc, sync::Arc};
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
 use be_sdk_manifest::AppManifest;
+use be_wasm_host_types::ViewSize;
 use be_wasm_stack_api::{EditorApp, OpenedEditor, RelayedFrames, Shown, ShownBlock, ShownChild};
-use be_wasm_host_types::{ViewSize};
 use uuid::Uuid;
 
 use crate::child_status::{OpenedEditor as Opened, Placed, PlacingView};

@@ -2,8 +2,8 @@ pub mod emoji;
 pub mod find;
 pub mod format_bar;
 
-use be_lib_window_system::clip::Clip;
 use crate::frame::{Border, Frame, Radius};
+use be_lib_window_system::clip::Clip;
 
 use crate::button::ButtonVariant;
 use crate::button::{Button, ButtonSize};

@@ -8,6 +8,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 
+use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 #[cfg(target_arch = "wasm32")]
 use be_sdk::driver::Damage;
@@ -22,9 +24,7 @@ use beui_core::context::Context;
 use beui_core::document::Document;
 use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use beui_core::window::WindowHosting;
-use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, Platform, RunOptions, Runner, Running};
 use beui_types::window::{

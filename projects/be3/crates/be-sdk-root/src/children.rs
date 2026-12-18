@@ -81,8 +81,10 @@ use be_sdk_api::{
     shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
-use be_wasm_stack_api::{OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow};
-use be_wasm_host_types::{ViewSize};
+use be_wasm_host_types::ViewSize;
+use be_wasm_stack_api::{
+    OpenedIn, PreviewPicture, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow,
+};
 use uuid::Uuid;
 
 use crate::{Embedded, Embedding, Hosted, Pressed, tell_editor};

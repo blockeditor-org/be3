@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
+use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::window::WindowState;
 use beui_core::context::Context;
 use beui_core::display::Layer;
 use beui_core::frame_output::WindowOutput;
 use beui_core::icons::{ICON_FOLDER, ICON_SEARCH, ICON_SETTINGS};
 use beui_core::painter::Shape;
-use be_lib_window_system::app::{Setup, Waker};
-use be_lib_window_system::window::WindowState;
 use beui_font_skrifa::SkrifaFonts;
 use beui_types::Color32;
 use beui_types::Corners;

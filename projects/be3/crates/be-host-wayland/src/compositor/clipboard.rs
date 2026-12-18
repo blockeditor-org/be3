@@ -4,8 +4,8 @@ use std::os::fd::OwnedFd;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use beui::native::Context;
 use be_lib_window_system::clip::Clip;
+use beui::native::Context;
 use beui::{ClipItem, Event};
 
 use super::Compositor;

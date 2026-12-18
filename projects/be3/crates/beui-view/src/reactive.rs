@@ -21,12 +21,12 @@ pub use crate::measure::{
 };
 pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};
+pub use crate::types::ClipItem;
 pub use crate::types::clipboard::formats;
 pub use crate::types::keys::{KeyAt, KeyEvent, KeyInput, KeyReveal};
 pub use crate::types::layer::OverlayAnchor;
 pub use crate::types::node::{BuildsNode, ImeCursor, NamesNode, NodeId, NodeRef, create_host};
 pub use crate::types::tree::{BareChild, FromPlaced, ParentKind, Placed};
-pub use crate::types::ClipItem;
 
 pub type Child = NodeId;
 

@@ -2,8 +2,8 @@
 //! sheet, a paste, and file dialogs. The document queues them during a frame and hands them to
 //! its `Context` at the end of it; answers come back through the `Context` in a later frame.
 
-use be_lib_window_system::clip::Clip;
 use crate::context::Context;
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
 use beui_types::{FileFilter, FilePick, FileSave, SavedFile};

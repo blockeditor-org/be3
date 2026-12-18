@@ -9,8 +9,10 @@ use std::{
 };
 
 use be_wasm_host::{App, PresentedTexture};
-use be_wasm_root_api::{FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow};
-use be_wasm_host_types::{Notice};
+use be_wasm_host_types::Notice;
+use be_wasm_root_api::{
+    FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
+};
 use be_wasm_sandbox_host::{Loader, Server};
 
 use crate::{Core, Inline, Password, Progress};

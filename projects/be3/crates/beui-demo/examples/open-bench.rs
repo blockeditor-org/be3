@@ -42,13 +42,13 @@ mod bench {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
+    use be_lib_window_system::app::SafeArea;
+    use be_lib_window_system::app::{Setup, Waker};
     use beui::native::Document;
+    use beui::native::{Context, WindowOutput};
     use beui::reactive::view;
     use beui::{Color32, Input, PointerButton, Pos2, Rect, ScrollDelta, Vec2};
-    use beui::native::{Context, WindowOutput};
-    use be_lib_window_system::app::{Setup, Waker};
     use beui_core::context::RendererInfo;
-    use be_lib_window_system::app::SafeArea;
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
     use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};

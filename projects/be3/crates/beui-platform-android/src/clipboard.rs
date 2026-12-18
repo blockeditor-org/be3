@@ -75,7 +75,8 @@ impl Clipboard {
         let text = clip.plain_text().unwrap_or_default();
         let text = be_lib_window_system::clip::cut_short(&text, PARCEL_UNITS, CUT_SHORT);
         let left = PARCEL_UNITS - be_lib_window_system::clip::utf16_units(&text);
-        let fitting = be_lib_window_system::clip::fitting(encoded, left, |(_, encoded)| encoded.len());
+        let fitting =
+            be_lib_window_system::clip::fitting(encoded, left, |(_, encoded)| encoded.len());
         let nonce = fresh_nonce();
         // The nonce goes in either way, so a paste here still knows the
         // clipboard is this copy's when its text there was cut short.
@@ -288,7 +289,9 @@ mod android {
             let text = env.cast_local::<JString>(text)?;
             let (be3, nonce) = extras_of(env, &clip)?;
             Ok(Some(super::Held {
-                text: Some(be_lib_window_system::clip::text_from_system(text.to_string())),
+                text: Some(be_lib_window_system::clip::text_from_system(
+                    text.to_string(),
+                )),
                 be3,
                 nonce,
             }))

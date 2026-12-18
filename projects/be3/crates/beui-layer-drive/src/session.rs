@@ -5,14 +5,15 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
-use beui_core::context::Context;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::window::{Resize, WindowSize, WindowState};
+use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::FrameTimes;
 use beui_core::program::accessibility_dump::{ACTIONS, AccessibilityDump, Line, Rendered};
-use be_lib_window_system::window::{Resize, WindowSize, WindowState};
 use beui_runner::renderer::Capture;
 use beui_runner::{Above, Frame, Incoming, Layer, LayerFrame, PlatformServices, Shown, Units};
 use beui_types::ActionGroup;
@@ -20,7 +21,6 @@ use beui_types::ClipItem;
 use beui_types::FileSave;
 use beui_types::Keyboard;
 use beui_types::WindowId;
-use be_lib_window_system::clip::Clip;
 use beui_types::clipboard::formats;
 use beui_types::drive;
 use beui_types::{DroppedFile, FileDrag};
@@ -2097,11 +2097,7 @@ impl Session {
         match &window.cursor_image {
             Some(image) => text.push_str(&format!(
                 "cursor image {}x{} pixels, hotspot {},{} (else {:?})\n",
-                image.width,
-                image.height,
-                image.hotspot.0,
-                image.hotspot.1,
-                window.requests.cursor
+                image.width, image.height, image.hotspot.0, image.hotspot.1, window.requests.cursor
             )),
             None => text.push_str(&format!("cursor {:?}\n", window.requests.cursor)),
         }

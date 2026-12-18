@@ -5,13 +5,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::app::{Setup, Waker};
 use beui::primitives::{Span, Text};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::unstyled::TextAreaState;
 use beui::{Input, PointerButton, Pos2, Vec2, pos2};
-use be_lib_window_system::app::{Setup, Waker};
-use be_lib_window_system::app::SafeArea;
 use beui_host::native::Document;
 use beui_host::native::build;
 use beui_host::native::enter;

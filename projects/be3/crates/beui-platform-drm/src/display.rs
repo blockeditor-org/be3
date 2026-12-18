@@ -1,8 +1,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beui::Pos2;
 use be_lib_window_system::app::Waker;
+use beui::Pos2;
 
 use crate::rotation::Rotation;
 

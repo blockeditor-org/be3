@@ -9,7 +9,8 @@ fn each_tracked_view_is_drawn_into_its_own_target_through_its_own_field_of_view(
         Default::default(),
     ))
     .expect("no graphics adapter is available");
-    let mut setup = be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
+    let mut setup =
+        be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(gpu.setup());
     let (mut space, now) = space();
     space.setup(&setup);

@@ -74,6 +74,6 @@ pub use text::{
     TextMark, WrapAt, handle_center, toolbar_anchor,
 };
 pub use window::{
-    HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement,
-    WindowReport, WindowRequest, WindowRole, WindowSpec,
+    HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport,
+    WindowRequest, WindowRole, WindowSpec,
 };

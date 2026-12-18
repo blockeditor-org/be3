@@ -12,13 +12,13 @@ use std::time::Duration;
 use super::nanos;
 use be_host_base::notices;
 use be_lib_ui_types::ClipItem;
+use be_lib_window_system::clip::Clip;
+use be_wasm_host_types::Notice;
 use be_wasm_root_api::{AboutHost, CoreFailure, DisplayQuestion, HostView, StatisticRow};
-use be_wasm_stack_api::{SettingsKind};
-use be_wasm_host_types::{Notice};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
-use be_lib_window_system::clip::Clip;
+use be_wasm_stack_api::SettingsKind;
 use std::{cell::RefCell, rc::Rc};
 
 use crate::host_platform::Platform;

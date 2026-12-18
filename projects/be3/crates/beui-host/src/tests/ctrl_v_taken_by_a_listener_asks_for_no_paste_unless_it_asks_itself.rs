@@ -1,6 +1,6 @@
 use super::*;
-use be_lib_window_system::clipboard::PasteRequest;
 use crate::reactive::*;
+use be_lib_window_system::clipboard::PasteRequest;
 
 #[test]
 fn ctrl_v_taken_by_a_listener_asks_for_no_paste_unless_it_asks_itself() {

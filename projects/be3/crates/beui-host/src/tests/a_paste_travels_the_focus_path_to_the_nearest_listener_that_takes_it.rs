@@ -1,8 +1,8 @@
 use super::*;
+use crate::ClipItem;
 use crate::clipboard::formats;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::ClipItem;
 use be_lib_window_system::clipboard::PasteRequest;
 
 /// A paste travels the focus path as a key does: a listener on any node around the focus

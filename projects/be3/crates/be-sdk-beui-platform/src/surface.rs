@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
+use be_lib_window_system::app::Setup;
 use be_sdk::driver::{Damage, Surface};
 use beui_core::context::RendererInfo;
 use beui_core::display::Layer;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::painter::Shape;
-use be_lib_window_system::app::Setup;
 use beui_runner::renderer::Renderer;
 use beui_types::Color32;
 use beui_types::geometry::Region;

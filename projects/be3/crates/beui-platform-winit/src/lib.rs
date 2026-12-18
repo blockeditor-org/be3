@@ -50,13 +50,13 @@ use winit::window::{
 
 use accessibility::{Accessibility, Request};
 use accesskit::TreeUpdate;
+use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
-use beui_core::program::NativeWindow;
 use be_lib_window_system::window::WindowState;
+use beui_core::program::NativeWindow;
 use beui_runner::renderer::{Loaded, WindowHandle};
 use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
 use beui_types::{
@@ -1071,7 +1071,10 @@ fn lock_pointer(window: &dyn Window, locked: bool) {
     window.set_cursor_visible(!locked);
 }
 
-fn report_refresh(reports: &be_lib_window_system::window::WindowReports, window: &dyn winit::window::Window) {
+fn report_refresh(
+    reports: &be_lib_window_system::window::WindowReports,
+    window: &dyn winit::window::Window,
+) {
     let refresh = window
         .current_monitor()
         .and_then(|monitor| monitor.current_video_mode())

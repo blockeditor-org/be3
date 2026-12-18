@@ -13,6 +13,7 @@ use std::{
     task::{Poll, Waker},
 };
 
+use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket, wire::Decode};
 use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
@@ -20,8 +21,11 @@ use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
     sandbox::{Config, Grant, Source, StagedModule},
 };
-use be_wasm_stack_api::{BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap, OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, StartConfig, services::embed::Call as services_call, stack::embed as stack};
-use be_wasm_host_types::{InStep, ShownNotices, ViewSize};
+use be_wasm_stack_api::{
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
+    ShownChild, StartConfig, services::embed::Call as services_call, stack::embed as stack,
+};
 
 /// What the instance calls of its root (`be3:stack`'s `services`).
 mod services {

@@ -10,7 +10,8 @@ fn a_layered_panel_is_left_clear_in_the_eyes_and_copied_into_its_layer() {
         Default::default(),
     ))
     .expect("no graphics adapter is available");
-    let mut setup = be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
+    let mut setup =
+        be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(gpu.setup());
     let (mut space, now) = space();
     space.setup(&setup);

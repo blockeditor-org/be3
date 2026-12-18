@@ -2,8 +2,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use beui::native::Context;
 use be_lib_window_system::window::WindowSize;
+use beui::native::Context;
 use beui::vec2;
 use beui_host::native::SkrifaFonts;
 use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};

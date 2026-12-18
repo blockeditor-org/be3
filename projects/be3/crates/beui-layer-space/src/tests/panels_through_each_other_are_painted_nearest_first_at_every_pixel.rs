@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use beui_core::frame_output::WindowOutput;
 use be_lib_window_system::window::WindowState;
+use beui_core::frame_output::WindowOutput;
 use beui_types::Color32;
 use beui_types::geometry::Region;
 use glam::Quat;

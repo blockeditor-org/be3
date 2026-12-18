@@ -9,9 +9,9 @@ use be_sdk_root_testing::{
     SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK,
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
+use be_wasm_host_types::Lifecycle;
 use be_wasm_root_api::{PushAnswer, PushAskKind};
 use be_wasm_stack_api::{LayerSettings, SettingsKind, SettingsLayer, SettingsWrite};
-use be_wasm_host_types::{Lifecycle};
 
 use super::*;
 

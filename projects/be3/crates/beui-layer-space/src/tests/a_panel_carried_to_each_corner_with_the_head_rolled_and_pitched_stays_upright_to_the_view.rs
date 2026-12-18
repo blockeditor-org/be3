@@ -1,5 +1,5 @@
-use beui_core::context::Context;
 use be_lib_window_system::app::{Setup, Waker};
+use beui_core::context::Context;
 use beui_font_skrifa::SkrifaFonts;
 
 use super::the_chrome_around_a_curved_panel::window;

@@ -8,15 +8,15 @@ use crate::programs::ProgramSource;
 use crate::window_body::WindowStatus;
 use be_host_programs::{DesktopEntry, Entries, Environment, IconThemes, NamedIcons, load_icon};
 use be_host_wayland::{Compositor, Launch, Server, WindowId, WindowView, Windows};
+use be_lib_window_system::app::Setup;
 use be_sdk_api::{
     HostImage, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture, WindowKind, WindowOrigin,
 };
+use beui::native::Context;
 use beui::native::Document;
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Rect};
-use beui::native::Context;
-use be_lib_window_system::app::Setup;
 
 struct Running {
     compositor: Compositor,

@@ -4,13 +4,13 @@ mod bench {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
+    use be_lib_window_system::app::SafeArea;
+    use be_lib_window_system::app::{Setup, Waker};
     use beui::WindowEdge;
+    use beui::native::Context;
     use beui::native::Document;
     use beui::reactive::view;
     use beui::{CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId};
-    use beui::native::Context;
-    use be_lib_window_system::app::{Setup, Waker};
-    use be_lib_window_system::app::SafeArea;
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
     use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};

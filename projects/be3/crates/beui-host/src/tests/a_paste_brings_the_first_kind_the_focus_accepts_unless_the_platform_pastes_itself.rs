@@ -1,7 +1,7 @@
 use super::*;
+use crate::ClipItem;
 use crate::clipboard::formats;
 use be_lib_window_system::clip::Clip;
-use crate::ClipItem;
 use be_lib_window_system::clipboard::PasteRequest;
 
 fn owned(formats: &[&str]) -> Vec<String> {

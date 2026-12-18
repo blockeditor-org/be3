@@ -2,9 +2,9 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui::{Color32, CursorIcon, Pos2, Rect, Vec2, WindowId};
-use beui::native::{RendererInfo, WindowOutput};
 use be_lib_window_system::app::Setup;
+use beui::native::{RendererInfo, WindowOutput};
+use beui::{Color32, CursorIcon, Pos2, Rect, Vec2, WindowId};
 use beui_host::native::GpuSetup;
 use beui_runner::renderer::Renderer;
 

@@ -1,14 +1,14 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::window::WindowState;
 use beui_core::context::Context;
 use beui_core::display::Layer;
 use beui_core::drawing::Drawing;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::painter::Shape;
-use be_lib_window_system::app::Setup;
 use beui_core::window::WindowHosting;
-use be_lib_window_system::window::WindowState;
 use beui_renderer_wgpu::present::GpuSetup;
 use beui_runner::{
     Controller, Frame as RunnerFrame, Hand, Incoming, LayerFrame, LayerView, SCROLL_LINE,

@@ -926,6 +926,7 @@ dependencies = [
 name = "be-app-desktop"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui",
  "be-sdk-shell",
@@ -1047,6 +1048,7 @@ name = "be-app-infinite-canvas"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-database",
  "be-sdk-test",
@@ -1141,6 +1143,7 @@ dependencies = [
 name = "be-app-terminal"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-terminal",
  "be-sdk-test",
@@ -1156,6 +1159,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-graphemes",
  "be-lib-search",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-test",
  "be-sdk-text",
@@ -1600,6 +1604,7 @@ dependencies = [
  "be-lib-layers",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-manifest",
@@ -1793,6 +1798,7 @@ dependencies = [
  "be-host-win32-capture",
  "be-host-win32-input",
  "be-lib-layers",
+ "be-lib-window-system",
  "be-sdk-api",
  "beui",
  "beui-host",
@@ -2091,6 +2097,7 @@ dependencies = [
  "be-lib-failure-budget",
  "be-lib-layers",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui",
  "beui-host",
  "beui-layer-space",
@@ -2385,6 +2392,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-window-system"
+version = "0.1.0"
+dependencies = [
+ "be-lib-geometry",
+ "be-lib-ui-types",
+]
+
+[[package]]
 name = "be-root"
 version = "0.1.0"
 dependencies = [
@@ -2393,6 +2408,7 @@ dependencies = [
  "be-lib-qr",
  "be-lib-quoted-name",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-root-accounts-ui",
  "be-sdk-api",
  "be-sdk-beui-root",
@@ -2418,6 +2434,7 @@ dependencies = [
 name = "be-root-accounts-ui"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui",
  "beui-host",
 ]
@@ -2494,6 +2511,7 @@ dependencies = [
  "be-block-graph",
  "be-block-store",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
  "be-sdk-beui-platform",
@@ -2511,6 +2529,7 @@ name = "be-sdk-beui-platform"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
  "be-sdk-beui-platform-api",
@@ -2544,6 +2563,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-root",
  "be-wasm-gpu-guest",
  "be-wasm-ops",
@@ -2642,6 +2662,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-beui-root",
  "be-sdk-root",
@@ -2660,6 +2681,7 @@ name = "be-sdk-shell"
 version = "0.1.0"
 dependencies = [
  "be-lib-quoted-name",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-type-settings",
  "beui",
@@ -2683,6 +2705,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-session",
  "be-block-store",
+ "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-sdk-beui",
@@ -3120,6 +3143,7 @@ dependencies = [
  "be-block-content",
  "be-lib-prompt",
  "be-lib-sha256",
+ "be-lib-window-system",
  "be-sdk-terminal",
  "be-sdk-test",
  "be-tool-build-helper-protocol",
@@ -4065,6 +4089,7 @@ dependencies = [
  "be-lib-datetime",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-components-unstyled",
  "beui-core",
  "beui-draw",
@@ -4085,6 +4110,7 @@ dependencies = [
  "be-lib-motion",
  "be-lib-rank",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-reactive",
  "beui-text-editor-core",
  "beui-view",
@@ -4102,6 +4128,7 @@ dependencies = [
  "be-lib-input-router",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-lucide",
  "beui-paint-format",
  "beui-reactive",
@@ -4121,6 +4148,7 @@ dependencies = [
  "accesskit",
  "base64 0.22.1",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-fonts",
  "beui-html",
  "beui-reactive",
@@ -4141,6 +4169,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-sdk-test",
  "be-tool-bench",
  "beui",
@@ -4251,6 +4280,7 @@ dependencies = [
  "accesskit",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "be-tool-bench",
  "beui",
  "beui-core",
@@ -4277,6 +4307,7 @@ dependencies = [
 name = "beui-host-window"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-wasm-threads",
  "beui",
  "beui-core",
@@ -4341,6 +4372,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4351,6 +4383,7 @@ name = "beui-layer-space"
 version = "0.1.0"
 dependencies = [
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-components-styled",
  "beui-core",
  "beui-draw",
@@ -4377,6 +4410,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-font-skrifa",
  "beui-layer-space",
@@ -4447,6 +4481,7 @@ dependencies = [
  "accesskit",
  "accesskit_android",
  "base64 0.22.1",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4468,6 +4503,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-lib-texture-readback",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "be-wasm-panic",
  "beui",
  "beui-core",
@@ -4484,6 +4520,7 @@ dependencies = [
 name = "beui-platform-headless"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui-core",
  "beui-layer-drive",
  "beui-paint-snapshot",
@@ -4497,6 +4534,7 @@ dependencies = [
 name = "beui-platform-web"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4518,6 +4556,7 @@ dependencies = [
  "accesskit_windows",
  "arboard",
  "ashpd",
+ "be-lib-window-system",
  "beui-core",
  "beui-runner",
  "beui-types",
@@ -4558,6 +4597,7 @@ dependencies = [
  "be-lib-motion",
  "be-lib-stable-hash",
  "be-lib-texture-readback",
+ "be-lib-window-system",
  "be-tool-bench",
  "beui-components-unstyled",
  "beui-core",
@@ -4592,6 +4632,7 @@ name = "beui-runner"
 version = "0.1.0"
 dependencies = [
  "accesskit",
+ "be-lib-window-system",
  "be-wasm-panic",
  "beui-core",
  "beui-reactive",
@@ -4603,6 +4644,7 @@ dependencies = [
 name = "beui-tests"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "be-tool-drive",
  "be-wasm-threads",
  "beui",
@@ -4657,6 +4699,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-stable-hash",
  "be-lib-ui-types",
+ "be-lib-window-system",
  "beui-lucide",
  "beui-tree",
  "thumbhash",
@@ -4675,6 +4718,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "be-lib-stable-hash",
+ "be-lib-window-system",
  "beui-core",
  "beui-core-html",
  "beui-html",
@@ -4689,6 +4733,7 @@ dependencies = [
 name = "beui-web-input"
 version = "0.1.0"
 dependencies = [
+ "be-lib-window-system",
  "beui-types",
  "wasm-bindgen",
  "web-sys",

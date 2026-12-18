@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use be_host_win32::{EntryId, EntryKind, FocusEvent, Handle, Hotkey, Program, Snapshot, Watcher};
 use be_host_win32_capture::{Capture, Device, Lost, Target};
+use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostImage, HostProgram, HostWindow, HostWindowId};
+use beui::native::{Context, Drawing};
 use beui::native::{Document, draw_gpu};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Pos2, Rect, Vec2, WindowPlacement, WindowReport, WindowRole};
-use beui::native::{Context, Drawing};
-use be_lib_window_system::app::Setup;
 
 use crate::programs::ProgramSource;
 use crate::window_body::WindowStatus;

@@ -1,5 +1,3 @@
-use be_lib_window_system::app::Setup;
-use be_lib_window_system::app::Waker;
 use super::*;
 use crate::native::rich::RichLayout;
 use crate::native::testing::{
@@ -9,6 +7,8 @@ use crate::native::*;
 use crate::native::{Embed, EmbedPlacement, EmbedSlot};
 use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
 
 mod a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there;
 mod a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it;
@@ -2972,7 +2972,8 @@ fn FocusPanel(
     }
 }
 
-pub(crate) type PasteAsk = Rc<RefCell<Option<(be_lib_window_system::clipboard::PasteRequest, Vec<String>)>>>;
+pub(crate) type PasteAsk =
+    Rc<RefCell<Option<(be_lib_window_system::clipboard::PasteRequest, Vec<String>)>>>;
 
 struct Seeing(Rc<RefCell<Vec<Event>>>, PasteAsk);
 
@@ -2982,11 +2983,15 @@ impl Program for Seeing {
         if let Some((request, kinds)) = self.1.borrow_mut().take() {
             context.accept_pastes(&kinds);
             match request {
-                be_lib_window_system::clipboard::PasteRequest::Asked => context.requests().request_paste(),
+                be_lib_window_system::clipboard::PasteRequest::Asked => {
+                    context.requests().request_paste()
+                }
                 be_lib_window_system::clipboard::PasteRequest::Shortcut { plain } => {
                     context.requests().paste_shortcut(plain)
                 }
-                be_lib_window_system::clipboard::PasteRequest::Typed => context.requests().request_typed_paste(),
+                be_lib_window_system::clipboard::PasteRequest::Typed => {
+                    context.requests().request_typed_paste()
+                }
             }
         }
     }
@@ -3063,8 +3068,10 @@ impl Intaken {
             self.runner.push(input);
         }
         loop {
-            self.runner
-                .frame(&mut self.platform, be_lib_window_system::app::SafeArea::default());
+            self.runner.frame(
+                &mut self.platform,
+                be_lib_window_system::app::SafeArea::default(),
+            );
             if !self.runner.has_events() {
                 break;
             }

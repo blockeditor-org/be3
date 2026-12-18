@@ -1,6 +1,6 @@
 use super::*;
-use be_lib_window_system::clip::Clip;
 use crate::native::testing::{Showing, Stepped};
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::window::WindowSize;
 
 #[test]

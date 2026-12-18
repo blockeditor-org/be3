@@ -490,7 +490,8 @@ fn off_ray(point: Vec3, origin: Vec3, toward: Vec3) -> f32 {
 fn painted_space() -> (Space, Instant, Context) {
     let (mut space, now) = space();
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-    let mut setup = be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
+    let mut setup =
+        be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(context.clone());
     space.setup(&setup);
     (space, now, context)
@@ -514,11 +515,11 @@ fn assert_scene(
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::window::WindowSize;
 use beui_host::Color32;
 use beui_host::native::testing::{PanZoomStage, build_node, dock_tab, windowed_dock};
 use beui_host::native::{Document, Program, RendererInfo, Simulation, context};
-use be_lib_window_system::app::{Setup, Waker};
-use be_lib_window_system::window::WindowSize;
 use beui_host::primitives::{Frame, Interactive};
 use beui_host::reactive::*;
 use beui_host::styled;

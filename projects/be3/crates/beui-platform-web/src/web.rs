@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 
+use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
@@ -464,7 +464,9 @@ impl PlatformServices for WebPlatform {
         }
         if window.requests.cursor != shown.requests.cursor {
             let cursor = match window.requests.cursor {
-                CursorIcon::Touch => be_lib_window_system::touch_cursor::css(CursorIcon::Touch.css()),
+                CursorIcon::Touch => {
+                    be_lib_window_system::touch_cursor::css(CursorIcon::Touch.css())
+                }
                 cursor => cursor.css().to_owned(),
             };
             let _ = self.surface.style().set_property("cursor", &cursor);
