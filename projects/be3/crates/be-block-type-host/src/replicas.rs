@@ -1238,6 +1238,11 @@ struct Open {
     /// seal once it owes one it can make.
     flush_owed: bool,
     reporting: Option<CommitId>,
+    /// Its last host events (the order's entries told it and what became of each, its joins,
+    /// its submissions' answers), newest last, at most `TRACED`: said under its module's own
+    /// once an edit it submitted has waited for its number (`Owing::heard`), so a stuck
+    /// submission names where its entry went without a log in its path.
+    trace: std::collections::VecDeque<String>,
     /// A join's answer held while the replica settles (`Replicas::settling`), handled once it
     /// has.
     held: Option<Io>,
@@ -1256,7 +1261,19 @@ struct Keeping {
     now: std::collections::BTreeSet<u64>,
 }
 
+/// How many of its last events an open replica keeps for a stuck submission (`Open::trace`).
+const TRACED: usize = 32;
+
 impl Open {
+    /// Notes an event in its trace (`trace`) at the modules' clock `now`, dropping the oldest
+    /// past `TRACED`.
+    fn note(&mut self, now: u64, what: impl FnOnce() -> String) {
+        if self.trace.len() == TRACED {
+            self.trace.pop_front();
+        }
+        self.trace.push_back(format!("{now} {}", what()));
+    }
+
     /// `replayed`, entering `replay`, with the next seq if it is a message or a change.
     fn numbered(&mut self, mut replayed: Replayed) -> Replayed {
         if let Replayed::Message { seq, .. } | Replayed::Change { seq, .. } = &mut replayed {
@@ -1473,6 +1490,9 @@ pub struct Owing {
     pub closing: bool,
     /// Why keeping its edits on this device last failed (`Replicas::keep_edits`), if it did.
     pub keep_error: Option<String>,
+    /// The host's last events for it (`Open::trace`), while its module says a submission is
+    /// stuck (`Unjournaled::recent`); none otherwise.
+    pub heard: Vec<String>,
 }
 
 impl Owing {
@@ -1495,6 +1515,15 @@ impl Owing {
                 .then(|| open.status.journaled_taken - open.status.sealed_taken),
             closing: open.closing,
             keep_error: open.keep_error.clone(),
+            heard: match open
+                .status
+                .unjournaled
+                .as_ref()
+                .is_some_and(|held| !held.recent.is_empty())
+            {
+                true => open.trace.iter().cloned().collect(),
+                false => Vec::new(),
+            },
         }
     }
 }
@@ -1562,8 +1591,12 @@ impl std::fmt::Display for Owing {
             self.unjournaled
                 .as_ref()
                 .map_or_else(String::new, |held| format!(
-                    ", {}",
-                    unjournaled(held, self.now)
+                    ", {}{}",
+                    unjournaled(held, self.now),
+                    self.heard
+                        .iter()
+                        .map(|line| format!("\n    host: {line}"))
+                        .collect::<String>()
                 )),
             self.unreported,
             self.publishing,
@@ -2181,6 +2214,7 @@ impl<H: Host> Replicas<H> {
             return;
         };
         open.joining = true;
+        open.note(self.modules.now(), || format!("joins as it reconnects (rejoin {rejoin})"));
         open.rejoining = Some(rejoin);
         open.joined_settled = true;
         open.sealed_joining = true;
@@ -3171,6 +3205,7 @@ impl<H: Host> Replicas<H> {
                 keep_error: None,
                 kept_through: given_up + replay_count,
                 heard_through: journal_through(opening_journal.as_ref()),
+                trace: std::collections::VecDeque::new(),
                 // A block opened for the first time on this device keeps its origin at once.
                 edits_changed: !recovered_any,
                 next_seq,
@@ -3329,6 +3364,7 @@ impl<H: Host> Replicas<H> {
                     H::record(shared, error);
                 }
                 open.joining = false;
+                open.note(self.modules.now(), || "its join failed: a made-up session".to_owned());
                 self.make_up_session(replica);
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
@@ -3340,6 +3376,10 @@ impl<H: Host> Replicas<H> {
         };
         open.joining = false;
         open.made_up = false;
+        let early_count = open.early.len();
+        open.note(self.modules.now(), || {
+            format!("joined, {early_count} parked")
+        });
         let edited = open.replay.iter().any(Replayed::local_edit);
         let mut session = session;
         let early: Vec<Replayed> = std::mem::take(&mut open.early)
@@ -5394,25 +5434,33 @@ impl<H: Host> Replicas<H> {
                 let Some(replica) = self.blocks.get(block).copied() else {
                     return;
                 };
+                let now = self.modules.now();
+                let named = format!(
+                    "seq {} (origin {}, base {})",
+                    entry.sequence, entry.origin, entry.base
+                );
                 // A made-up session takes only its own order: what a join it let go of was sent
                 // before the leave reached the server is not its.
-                if self
-                    .open
-                    .get(&replica)
-                    .is_some_and(|open| open.made_up && !open.joining)
+                if let Some(open) = self.open.get_mut(&replica)
+                    && open.made_up
+                    && !open.joining
                 {
-                    return;
+                    return open.note(now, || format!("{named} dropped: a made-up session's"));
                 }
-                if let Some(open) = self.open.get(&replica)
+                if let Some(open) = self.open.get_mut(&replica)
                     && !open.joining
                 {
                     match open.heard_through {
                         // One was lost: the replica reads them again on joining afresh.
                         Some(through) if entry.sequence > through + 1 => {
+                            open.note(now, || format!("{named} past {through}: rejoins"));
                             let rejoin = self.rejoins;
                             return self.rejoin(peer, replica, rejoin);
                         }
-                        Some(through) if entry.sequence <= through => return,
+                        Some(through) if entry.sequence <= through => {
+                            return open
+                                .note(now, || format!("{named} dropped: heard through {through}"));
+                        }
                         _ => {}
                     }
                 }
@@ -5432,6 +5480,9 @@ impl<H: Host> Replicas<H> {
                 let entry = match peer.open_entry(*block, entry.clone()) {
                     Ok(entry) => entry,
                     Err(ClientError::Locked(key)) if !self.searched.contains(&key) => {
+                        if let Some(open) = self.open.get_mut(&replica) {
+                            open.note(now, || format!("{named} waits for its key"));
+                        }
                         self.unsealing
                             .insert(*block, VecDeque::from([Told::Event(event.clone())]));
                         if self.searching.insert(key) {
@@ -5449,7 +5500,12 @@ impl<H: Host> Replicas<H> {
                         return;
                     }
                     // Not heard: the next entry finds one lost, and the replica joins afresh.
-                    Err(error) => return H::record(shared, error),
+                    Err(error) => {
+                        if let Some(open) = self.open.get_mut(&replica) {
+                            open.note(now, || format!("{named} unread: {error}"));
+                        }
+                        return H::record(shared, error);
+                    }
                 };
                 // This device keeps what it heard, to open on offline.
                 if let Err(error) = peer.heard_entry(*block, tag, sealed) {
@@ -5484,9 +5540,12 @@ impl<H: Host> Replicas<H> {
                             .is_some_and(|through| base == through && sequence == through + 1);
                     open.early.push(replayed.clone());
                     if !continues {
-                        return;
+                        return open.note(now, || format!("{named} parked: it joins"));
                     }
+                    open.note(now, || format!("{named} told while it joins"));
                     open.heard_through = Some(sequence);
+                } else if let Some(open) = self.open.get_mut(&replica) {
+                    open.note(now, || format!("{named} told"));
                 }
                 self.replay(replica, replayed);
             }
@@ -5657,7 +5716,10 @@ impl<H: Host> Replicas<H> {
                 published,
             } => {
                 let heads = answer.heads();
-                let submitted = matches!(*answer, Answered::Submit(..));
+                let submitted = match &*answer {
+                    Answered::Submit(_, outcome) => Some(format!("{outcome:?}")),
+                    _ => None,
+                };
                 if matches!(*answer, Answered::ReadPart(..)) {
                     self.reading_parts -= 1;
                 }
@@ -5669,8 +5731,9 @@ impl<H: Host> Replicas<H> {
                 let Some(open) = self.open.get_mut(&replica) else {
                     return;
                 };
-                if submitted {
+                if let Some(outcome) = submitted {
                     open.submitting = open.submitting.saturating_sub(1);
+                    open.note(self.modules.now(), || format!("answered: {outcome}"));
                 }
                 if open.epoch != epoch {
                     return;
@@ -6081,6 +6144,10 @@ impl<H: Host> Replicas<H> {
             return;
         };
         open.joining = true;
+        let heard_through = open.heard_through;
+        open.note(self.modules.now(), || {
+            format!("rejoins (rejoin {rejoin}, heard through {heard_through:?})")
+        });
         open.rejoining = Some(rejoin);
         open.joined_settled = open.made_up
             && open.status.clean
@@ -6174,6 +6241,10 @@ impl<H: Host> Replicas<H> {
         let letting_go = open.closing && rejoin_held(open);
         open.joining = false;
         open.rejoining = None;
+        let early_count = open.early.len();
+        open.note(self.modules.now(), || {
+            format!("rejoined, {early_count} parked")
+        });
         let early = std::mem::take(&mut open.early);
         let heard_through = open.heard_through;
         // Closed (or reopened) while its rejoin was held (`rejoin_held`): it lets go of the join
@@ -6825,8 +6896,15 @@ impl<H: Host> Replicas<H> {
         match submitted {
             Ok(be_block_client::peer::Submitted::Server(answer)) => {
                 self.relaying += 1;
+                let now = self.modules.now();
                 if let Some(open) = self.open.get_mut(&replica) {
                     open.submitting += 1;
+                    open.note(now, || {
+                        format!(
+                            "submitted {} (base {}) to the server",
+                            submission.id.counter, submission.base
+                        )
+                    });
                 }
                 let (shared, io) = (Arc::clone(shared), self.io.clone());
                 self.answer_later(replica, module, async move {
