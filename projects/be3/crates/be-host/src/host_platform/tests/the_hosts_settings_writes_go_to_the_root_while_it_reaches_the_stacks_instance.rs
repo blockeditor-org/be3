@@ -28,8 +28,7 @@ fn the_hosts_settings_writes_go_to_the_root_while_it_reaches_the_stacks_instance
     let [writes] = handed.as_slice() else {
         panic!("one write goes to the root, not {handed:?}");
     };
-    let decoded =
-        be_host_settings::decode_writes::<DisplaySettings>(writes.clone()).unwrap();
+    let decoded = be_host_settings::decode_writes::<DisplaySettings>(writes.clone()).unwrap();
     let [(_, write)] = decoded.as_slice() else {
         panic!("one write goes to the root");
     };

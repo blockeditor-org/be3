@@ -320,6 +320,25 @@ impl Server {
         }
     }
 
+    /// The addresses `account`'s devices registered for pushes in the server's personal
+    /// organization, oldest first.
+    pub fn push_addresses(&self, account: Uuid) -> Vec<String> {
+        let store = &self.inner.store;
+        self.block_on(async {
+            let organization = store
+                .personal_organization()
+                .await
+                .expect("the test server has its personal organization");
+            store
+                .push_endpoints(account, organization)
+                .await
+                .expect("the test server reads its push endpoints")
+        })
+        .into_iter()
+        .map(|endpoint| endpoint.address)
+        .collect()
+    }
+
     /// A new sign-in for one device of `account`.
     pub fn token(&self, account: Uuid) -> String {
         self.block_on(self.inner.store.issue_session(account))
