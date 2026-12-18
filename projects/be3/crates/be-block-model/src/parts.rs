@@ -22,7 +22,7 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
-use be_block_store::{ChunkerConfig, Hash, LoadedPart, PartRef, split};
+use be_block_store::{ChunkerConfig, Hash, LoadedPart, PartRef, first_chunk};
 use uuid::Uuid;
 
 use crate::{
@@ -71,6 +71,17 @@ impl DocumentPart {
             bytes,
             references: crate::references::distinct(references),
             children,
+        }
+    }
+
+    /// The part holding `chunk`, a stretch of a long byte string, whose bytes hash to `hash`
+    /// as they were chunked before (`Chunked`): it names nothing and references nothing.
+    fn chunk(chunk: &[u8], hash: Hash) -> Self {
+        Self {
+            hash,
+            bytes: encode(&Stored::Bytes(chunk.to_vec())),
+            references: Vec::new(),
+            children: Vec::new(),
         }
     }
 
@@ -136,10 +147,172 @@ impl DocumentPart {
     }
 }
 
-pub(crate) fn split_document(document: Stored) -> DocumentPart {
+pub(crate) fn split_document(
+    document: Stored,
+    chunked: &std::sync::Mutex<Chunked>,
+) -> DocumentPart {
     let mut children = Vec::new();
-    let root = shrink(document, &mut children);
+    let mut chunking = Chunking {
+        before: std::mem::take(
+            &mut *chunked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        ),
+        now: Chunked::default(),
+    };
+    let root = shrink(document, &mut children, &mut chunking);
+    *chunked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = chunking.now;
     DocumentPart::new(&root.value, children)
+}
+
+/// The long byte strings a document's last split chunked (`Text` fields, mostly), each with its
+/// chunks and the hash of each one's part, which the document keeps (`Document::chunked`): the
+/// next split of a string that changed a little chunks and hashes only around what changed,
+/// rather than all of it, so sealing a keystroke into a long text costs the keystroke.
+#[derive(Debug, Default)]
+pub(crate) struct Chunked {
+    strings: Vec<ChunkedString>,
+}
+
+#[derive(Debug)]
+struct ChunkedString {
+    bytes: Vec<u8>,
+    chunks: Vec<(std::ops::Range<usize>, Hash)>,
+}
+
+/// A split under way: the strings the last one chunked, and those this one has.
+struct Chunking {
+    before: Chunked,
+    now: Chunked,
+}
+
+/// How many chunks were cut and hashed anew, for the tests that count what a seal costs.
+#[cfg(test)]
+pub(crate) mod counted {
+    thread_local! {
+        pub(crate) static HASHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    pub(crate) fn hashed() -> usize {
+        HASHED.with(std::cell::Cell::get)
+    }
+}
+
+/// The hash naming the part that holds `chunk`.
+fn chunk_hash(chunk: &[u8]) -> Hash {
+    #[cfg(test)]
+    counted::HASHED.with(|hashed| hashed.set(hashed.get() + 1));
+    Hash::of(&encode(&Stored::Bytes(chunk.to_vec())))
+}
+
+impl Chunked {
+    /// The chunks `split` cuts `bytes` into, each with its part's hash: what a string it holds
+    /// chunked to where `bytes` is the same, and anew only from the chunk an edit starts in to
+    /// the first old boundary past it in what the edit left alone. A chunk's end depends only on
+    /// its own bytes, and on whether the bytes end there, so from a chunk's start in the same
+    /// bytes to the end the chunks are the same.
+    fn chunk(&self, bytes: &[u8]) -> Vec<(std::ops::Range<usize>, Hash)> {
+        let common = |held: &ChunkedString| {
+            let prefix = held
+                .bytes
+                .iter()
+                .zip(bytes)
+                .take_while(|(old, new)| old == new)
+                .count();
+            let room = held.bytes.len().min(bytes.len()) - prefix;
+            let suffix = held
+                .bytes
+                .iter()
+                .rev()
+                .zip(bytes.iter().rev())
+                .take(room)
+                .take_while(|(old, new)| old == new)
+                .count();
+            (prefix, suffix)
+        };
+        let closest = self
+            .strings
+            .iter()
+            .map(|held| (held, common(held)))
+            .max_by_key(|(_, (prefix, suffix))| prefix + suffix);
+        let Some((held, (prefix, suffix))) = closest else {
+            return anew(bytes, 0, None).chunks;
+        };
+        if prefix == bytes.len() && prefix == held.bytes.len() {
+            return held.chunks.clone();
+        }
+        // The chunks wholly before the edit, but the last of the old bytes, which their end
+        // cut there.
+        let mut chunks: Vec<_> = held
+            .chunks
+            .iter()
+            .take_while(|(range, _)| range.end <= prefix && range.end < held.bytes.len())
+            .cloned()
+            .collect();
+        let start = chunks.last().map_or(0, |(range, _)| range.end);
+        // Where the old chunks start in what the edit left alone, by where that starts in the
+        // new bytes.
+        let unedited = held.bytes.len() - suffix;
+        let shift = |at: usize| at + bytes.len() - held.bytes.len();
+        let resume: Vec<(usize, usize)> = held
+            .chunks
+            .iter()
+            .enumerate()
+            .filter(|(_, (range, _))| range.start >= unedited && range.start > 0)
+            .map(|(index, (range, _))| (shift(range.start), index))
+            .collect();
+        let rest = anew(bytes, start, Some(&resume));
+        for (range, hash) in rest.chunks {
+            chunks.push((range, hash));
+        }
+        if let Some(index) = rest.resumed {
+            chunks.extend(
+                held.chunks[index..]
+                    .iter()
+                    .map(|(range, hash)| (shift(range.start)..shift(range.end), *hash)),
+            );
+        }
+        chunks
+    }
+
+    /// Keeps `bytes`, chunked as `chunks`, for the next split.
+    fn keep(&mut self, bytes: Vec<u8>, chunks: Vec<(std::ops::Range<usize>, Hash)>) {
+        self.strings.push(ChunkedString { bytes, chunks });
+    }
+}
+
+/// What chunking a string anew from a point found: the chunks it cut and hashed, and the old
+/// chunk it met the old chunking again at, from which on the old chunks stand.
+struct Anew {
+    chunks: Vec<(std::ops::Range<usize>, Hash)>,
+    resumed: Option<usize>,
+}
+
+/// Chunks `bytes` from `start`, hashing each chunk, to their end, or to where a chunk starts at
+/// one of `resume`'s points (a point in the new bytes, and the old chunk starting there).
+fn anew(bytes: &[u8], mut start: usize, resume: Option<&[(usize, usize)]>) -> Anew {
+    let mut chunks = Vec::new();
+    while start < bytes.len() {
+        if let Some(&(_, index)) = resume
+            .into_iter()
+            .flatten()
+            .find(|(point, _)| *point == start)
+        {
+            return Anew {
+                chunks,
+                resumed: Some(index),
+            };
+        }
+        let end = start + first_chunk(&bytes[start..], BYTES);
+        chunks.push((start..end, chunk_hash(&bytes[start..end])));
+        start = end;
+    }
+    Anew {
+        chunks,
+        resumed: None,
+    }
 }
 
 fn reference(part: &DocumentPart) -> Stored {
@@ -210,14 +383,16 @@ fn object_id(entries: &[(Stored, Stored)]) -> Option<&[u8]> {
 
 /// Moves what is too large in `value` into parts, pushed onto `out`, and
 /// returns what is left.
-fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
+fn shrink(value: Stored, out: &mut Vec<DocumentPart>, chunking: &mut Chunking) -> Left {
     match value {
         Stored::Bytes(bytes) if bytes.len() > MAX => {
             let whole = header_len(bytes.len()) + bytes.len();
-            let parts = split(&bytes, BYTES)
-                .into_iter()
-                .map(|range| DocumentPart::new(&Stored::Bytes(bytes[range].to_vec()), Vec::new()))
+            let chunks = chunking.before.chunk(&bytes);
+            let parts = chunks
+                .iter()
+                .map(|(range, hash)| DocumentPart::chunk(&bytes[range.clone()], *hash))
                 .collect();
+            chunking.now.keep(bytes, chunks);
             let (value, size) = splice(parts, out);
             Left { value, size, whole }
         }
@@ -229,7 +404,7 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
             let size = header_len(text.len()) + text.len();
             Left::same(Stored::Text(text), size)
         }
-        Stored::Array(items) => array(items, out),
+        Stored::Array(items) => array(items, out, chunking),
         Stored::Map(entries) => {
             let id = object_id(&entries).is_some();
             let mut children = Vec::new();
@@ -238,8 +413,8 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
             let entries: Vec<(Stored, Stored)> = entries
                 .into_iter()
                 .map(|(key, value)| {
-                    let key = shrink(key, &mut children);
-                    let value = shrink(value, &mut children);
+                    let key = shrink(key, &mut children, chunking);
+                    let value = shrink(value, &mut children, chunking);
                     size += key.size + value.size;
                     whole += key.whole + value.whole;
                     (key.value, value.value)
@@ -264,7 +439,7 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
             }
         }
         Stored::Tag(tag, inner) => {
-            let inner = shrink(*inner, out);
+            let inner = shrink(*inner, out, chunking);
             Left {
                 value: Stored::Tag(tag, Box::new(inner.value)),
                 size: header(tag) + inner.size,
@@ -278,7 +453,7 @@ fn shrink(value: Stored, out: &mut Vec<DocumentPart>) -> Left {
     }
 }
 
-fn array(items: Vec<Stored>, out: &mut Vec<DocumentPart>) -> Left {
+fn array(items: Vec<Stored>, out: &mut Vec<DocumentPart>, chunking: &mut Chunking) -> Left {
     let count = items.len();
     let mut size = header_len(count);
     let mut whole = size;
@@ -289,7 +464,7 @@ fn array(items: Vec<Stored>, out: &mut Vec<DocumentPart>) -> Left {
             _ => None,
         };
         let mut children = Vec::new();
-        let left = shrink(item, &mut children);
+        let left = shrink(item, &mut children, chunking);
         size += left.size;
         whole += left.whole;
         shrunk.push((left, key, children));
@@ -585,18 +760,31 @@ pub(crate) fn saved(stored: &be_block_store::Stored) -> HashMap<Hash, PartRef> {
 /// The parts a `Text` field of these bytes is saved in, in order (`shrink`): each one's range
 /// of the bytes and its hash, which names it in `saved`. None for bytes short enough to stay in
 /// the part that holds the field.
-pub(crate) fn text_parts(bytes: &[u8]) -> Vec<(std::ops::Range<usize>, Hash)> {
+/// Chunked as the document's last split chunked the strings it holds (`Chunked`), so a text an
+/// edit changed a little is chunked and hashed only around the edit.
+pub(crate) fn text_parts(
+    bytes: &[u8],
+    chunked: &std::sync::Mutex<Chunked>,
+) -> Vec<(std::ops::Range<usize>, Hash)> {
     if bytes.len() <= MAX {
         return Vec::new();
     }
-    split(bytes, BYTES)
-        .into_iter()
-        .map(|range| {
-            let hash = Hash::of(&encode(&Stored::Bytes(bytes[range.clone()].to_vec())));
-            (range, hash)
-        })
-        .collect()
+    let mut chunked = chunked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let chunks = chunked.chunk(bytes);
+    // Kept too, so searching a text no split chunked yet (one only loaded) chunks it once.
+    if !chunked.strings.iter().any(|held| held.bytes == bytes) {
+        if chunked.strings.len() >= KEPT_STRINGS {
+            chunked.strings.remove(0);
+        }
+        chunked.keep(bytes.to_vec(), chunks.clone());
+    }
+    chunks
 }
+
+/// The most strings `text_parts` keeps chunked beside those the last split did.
+const KEPT_STRINGS: usize = 8;
 
 /// What a document's parts were saved as once a save of `vault_parts` wrote them as `parts`
 /// say: as `saved` learns them on loading, keeping of `before` only the parts the save reused.

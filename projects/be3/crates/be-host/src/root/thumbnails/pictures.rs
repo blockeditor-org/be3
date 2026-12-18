@@ -14,15 +14,12 @@ pub(super) fn png_of(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     Some(png)
 }
 
-/// A thumbnail is offered at most this many pixels along a side, as it is drawn.
-const _: () = assert!(be_block::THUMBNAIL_PIXELS == be_wasm_sandbox_host::MAX_PICTURE_SIDE);
-
 /// The pixels of a PNG `png`, in rows of RGBA, with its width and height. None for bytes that
-/// are no PNG, or a picture more than `THUMBNAIL_PIXELS` along a side: a thumbnail is anyone's
+/// are no PNG, or a picture more than a picture passes along a side (`MAX_PICTURE_SIDE`): a thumbnail is anyone's
 /// who may edit its block to write, so its size is read from its header before anything is
 /// decoded or allocated for it.
 pub(super) fn pixels_of(png: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
-    let side = be_block::THUMBNAIL_PIXELS;
+    let side = be_wasm_sandbox_host::MAX_PICTURE_SIDE;
     let mut reader = image::ImageReader::with_format(Cursor::new(png), image::ImageFormat::Png);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(side);

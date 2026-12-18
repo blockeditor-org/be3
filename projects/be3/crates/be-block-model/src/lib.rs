@@ -355,6 +355,9 @@ pub struct Document<R> {
     tree: Tree,
     references: OnceLock<references::Index>,
     saved: std::sync::Arc<std::collections::HashMap<be_block_store::Hash, be_block_store::PartRef>>,
+    /// How its last split chunked its long byte strings, so the next chunks only around what
+    /// changed (`parts::Chunked`). Shared by its clones: each string is matched by its bytes.
+    chunked: std::sync::Arc<std::sync::Mutex<parts::Chunked>>,
     root: PhantomData<fn() -> R>,
 }
 
@@ -370,6 +373,7 @@ impl<R: Model> Document<R> {
             tree,
             references: OnceLock::new(),
             saved: std::sync::Arc::default(),
+            chunked: std::sync::Arc::default(),
             root: PhantomData,
         }
     }
@@ -548,7 +552,7 @@ impl<R: Model> Document<R> {
     /// it. An unchanged object or stretch of text gives the same part each
     /// save, so a save stores only the parts on the path to what changed.
     pub fn to_parts(&self) -> DocumentPart {
-        parts::split_document(self.to_stored())
+        parts::split_document(self.to_stored(), &self.chunked)
     }
 
     /// `to_parts` as the vault saves them, handing back every part unchanged
@@ -613,7 +617,7 @@ impl<R: Model> Document<R> {
         let Some(text) = self.text(object, field) else {
             return Vec::new();
         };
-        parts::text_parts(&text.items())
+        parts::text_parts(&text.items(), &self.chunked)
             .into_iter()
             .map(|(range, hash)| {
                 let part = self.saved.get(&hash).copied();
@@ -696,6 +700,7 @@ impl<R> Clone for Document<R> {
             tree: self.tree.clone(),
             references: self.references.clone(),
             saved: std::sync::Arc::clone(&self.saved),
+            chunked: std::sync::Arc::clone(&self.chunked),
             root: PhantomData,
         }
     }

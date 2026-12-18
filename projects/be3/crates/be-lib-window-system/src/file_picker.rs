@@ -1,4 +1,4 @@
-use beui_types::{FileFilter, FilePick};
+use be_lib_ui_types::files::{FileFilter, FilePick};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FilePickId(pub u64);
@@ -13,14 +13,14 @@ pub struct FilePickRequest {
 pub struct FilePickAnswer {
     id: FilePickId,
     sender: std::sync::mpsc::Sender<(FilePickId, FilePick)>,
-    waker: Option<crate::program::Waker>,
+    waker: Option<crate::app::Waker>,
 }
 
 impl FilePickAnswer {
     pub fn new(
         id: FilePickId,
         sender: std::sync::mpsc::Sender<(FilePickId, FilePick)>,
-        waker: Option<crate::program::Waker>,
+        waker: Option<crate::app::Waker>,
     ) -> Self {
         Self { id, sender, waker }
     }

@@ -4,7 +4,7 @@ use crate::native::testing::{Showing, Stepped, Target};
 use crate::primitives::List;
 use crate::reactive::*;
 use crate::styled::*;
-use beui_core::window::WindowSize;
+use be_lib_window_system::window::WindowSize;
 
 #[test]
 fn a_press_inside_a_color_wheels_triangle_picks_saturation_and_value() {

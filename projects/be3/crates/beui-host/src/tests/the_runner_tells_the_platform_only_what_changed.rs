@@ -1,8 +1,14 @@
 use super::*;
+use crate::ClipItem;
 use crate::clipboard::formats;
-use crate::{Clip, ClipItem, native::PasteAnswer};
-use beui_core::program::SafeArea;
-use beui_core::window::WindowState;
+use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::file_picker::FilePickAnswer;
+use be_lib_window_system::file_picker::FilePickRequest;
+use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
 

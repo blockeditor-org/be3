@@ -242,53 +242,34 @@ Each fails a whole `./scripts/verify` when it flakes.
   passes 20 fresh runs.
 - **Pressing without settling first under the root on the page**
   (`a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). With
-  `press` only waiting for its target before the click, 2 of 4 fresh runs failed in December
-  2026: once the click on `ListBoxOption "Chat"` after `#picker.more` closed the picker without
-  the name dialog, and once Dev's page, opened again after `close()`, showed "Choose an account
-  to continue." in place of the workspace. The script settles before each press again. Done when:
-  what a settle waited for that `busy` does not count is found (the picker placing its options,
-  what the stack keeps of the session it opened before the page closes), and the script presses
+  `press` only waiting for its target before the click, the click on `ListBoxOption "Chat"` after
+  `#picker.more` closed the picker without the name dialog; the script settles before each press
+  again. In December 2026, 8 of 25 such clicks on an agent's VM missed: each time the click on
+  `#picker.more` had returned settled before the picker began to open (`drive --no-settle state`
+  right after it said `settled`, with no `Dialog #picker`), and only then did be3.workspace-ui
+  draw (`be3:app/app#draw`, `editor.hear` awaited) and the dialog slide from the menu's place
+  (x 207, then 80, at rest 28), so the click aimed at a dialog still moving. On the page, between
+  the root taking the press and its app hearing it, nothing counts as busy. Done when: be-host
+  under the root on the page is busy from the press until the app the root hands it to has heard
+  it (be-wasm-root-host's web side, be-host's `RootShell::busy_parts`), and the script presses
   without settling over 20 fresh runs.
 ## 61. Ops, awaited and standing
 
 Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
 be-wasm-interface, be-wasm-ops-bindgen):
-- A resource named `*Watch` (`-watch` in WIT) without a watch's shape quietly counts its `next`
-  as awaited. Done when: `watched()` in both refuses such a resource with a compile error.
-- be-wasm-ops-bindgen's `standing: [...]` accepts a constructor or a watch's `next`, which
-  `#[interface]`'s `#[standing]` refuses, and names a function by `interface#function` without
-  its package, so two packages' same-named interfaces both match. Done when: both refused or
-  keyed by package, as the macro does.
-- The test that every relayed method is in the shared table (be-host-base's list) finds bindgen
-  worlds by a hard-coded list of package prefixes (`be3:sandbox/`, `be3:capabilities/net#`,
-  `be3:capabilities/timers#`), so a new bindgen world relayed on a channel would default to
-  awaited unnoticed, and a standing method of it would hold be-host busy as "method 0x…". Done
-  when: the test lists every bindgen world whose WIT is not `local` from the worlds themselves.
-
-## 62. The frame clock under granted instances
-
-Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
-- A guest's `thread::sleep` (`poll_oneoff` in be-wasm-host's `wasi.rs`) waits on real time while
-  its clock reads the held one. Done when: an absolute monotonic wait under a held clock returns
-  once the clock is held past it, with a test.
-- `Clock::now` locks a mutex on every WASI clock read, against the firing thread. Done when:
-  measured, and atomics used if a guest reading the clock in a loop shows it.
-- `Server::for_type_modules` builds a `Clock` it never uses, and be-wasm-sandbox-host's web
-  `milliseconds()` reads the clock twice. Done when: the clock is the root's server's alone, and
-  the web reads one instant.
+- The test that every relayed method is in the shared table (be-host-base's list) reads each
+  bindgen world's relayed interfaces from the world (`embed::INTERFACES`), but which worlds there
+  are is a list it keeps by hand (be-wasm-sandbox-api's alone), so a new crate's bindgen world
+  relayed on a channel would default to awaited unnoticed, and a standing method of it would hold
+  be-host busy as "method 0x…". Done when: the worlds are found from the repository, as
+  `interfaces.lock` finds every `#[interface]` (be-wasm-schema-lock), or every bindgen world is
+  moved to `#[interface]`.
 
 ## 63. Children under the root
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- A surface that holds a press without the keyboard (a window under Super+drag) hears a modifier
-  change only at its next press, release or wheel, in be-lib-input-router as in be-host's
-  `Replay`. Done when: decided, and held pointer moves restate too if so.
 - drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
   weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
-- With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
-  paints the image dialog at the picker card's earlier height after the card grows, though its
-  tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
-  resize, and the test runs under the root (projects/be3/plans/host_as_platform_adapter.md step 14).
 
 ## 64. The stack's state across the root
 

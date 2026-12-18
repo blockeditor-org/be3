@@ -22,6 +22,7 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -38,6 +39,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -61,6 +63,7 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -77,6 +80,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -100,6 +104,7 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -116,6 +121,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -139,6 +145,7 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -155,6 +162,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -178,6 +186,7 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -194,6 +203,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -217,6 +227,7 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui:beui",
@@ -232,6 +243,7 @@ write_package_value("rust.crate", {
         "wasi-html": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:wasm-bindgen-0.2.130",
@@ -246,6 +258,7 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -262,6 +275,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -285,6 +299,7 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-layer-drive:beui-layer-drive",
@@ -301,6 +316,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/beui-core:beui-core",
                         "//projects/be3/crates/beui-host:beui-host",
                         "//projects/be3/crates/beui-layer-drive:beui-layer-drive",

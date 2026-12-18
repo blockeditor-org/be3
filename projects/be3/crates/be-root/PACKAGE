@@ -18,6 +18,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
@@ -44,6 +45,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
@@ -70,6 +72,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
@@ -96,6 +99,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
@@ -122,6 +126,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
@@ -152,6 +157,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-lib-qr:be-lib-qr",
                 "//projects/be3/crates/be-lib-quoted-name:be-lib-quoted-name",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-root-accounts-ui:be-root-accounts-ui",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-beui-root:be-sdk-beui-root",
@@ -174,6 +180,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
@@ -200,6 +207,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],

@@ -45,13 +45,15 @@ use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
 use be_lib_ui_types::clipboard::ClipBody;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
+use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::clip::{Clip, ClipData};
+use be_lib_window_system::clipboard::PasteAnswer;
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
-use beui_core::clipboard::{Clip, ClipData, PasteAnswer};
 use beui_core::context::{Context, RendererInfo};
 use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{Painting, Punches};
-use beui_core::program::{Program, SafeArea, Setup, Waker};
+use beui_core::program::Program;
 use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
@@ -738,7 +740,7 @@ impl BeuiSurface {
             output,
             output.size,
             output.pixels_per_point,
-            output.window.appearance.clear_color,
+            output.window.appearance.clear_color.into(),
             Punches::Erase,
         )
         .ok()

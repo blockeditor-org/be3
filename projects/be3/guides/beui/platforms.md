@@ -17,6 +17,12 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   `android/`), beui-platform-drm (displays and libinput with no display
   server), beui-platform-headless (no window: tests and `:dev`).
 - projects/be3/crates/beui-renderer-wgpu: the one renderer.
+- projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
+  the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
+  `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
+  (`Lifecycle`, `SafeArea`, `Setup`, `Waker`) and the touch cursor. beui's colours and images
+  become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
+  (projects/be3/plans/beui_platforms_stand_alone.md).
 
 ## The runner
 
@@ -29,7 +35,7 @@ a platform frames only when an event arrived, something asked for a repaint,
 or a `Waker` was woken.
 
 **Window state.** What the program wants of its window is one
-`beui_core::window::WindowState`, filled by the `Context` during the frame:
+`be_lib_window_system::window::WindowState`, filled by the `Context` during the frame:
 `requests` (`WindowRequests`, the same type an app sends its host: cursor,
 pointer lock, back handling, keyboard wanted, intercepted keys, paste kinds,
 IME area), `cursor_image`, `typed` and `appearance`. The runner calls
@@ -50,7 +56,7 @@ themselves. Fullscreen goes both ways: the program asks with
 `Context::fullscreen`.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
-circle defined in `beui_core::touch_cursor`. A platform with a cursor of its own
+circle defined in `be_lib_window_system::touch_cursor`. A platform with a cursor of its own
 shows the system's; where beui draws the cursor (DRM, mouse simulation, space) it
 draws `beui_core::drawn_cursor::paint`'s icons
 (projects/be3/decisions/our_own_cursors_where_we_draw_them.md). A custom

@@ -5,8 +5,10 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-lib-dmabuf = { path = "../be-lib-dmabuf" }
+be-lib-texture-readback = { path = "../be-lib-texture-readback" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 beui-core = { path = "../beui-core" }

@@ -28,8 +28,12 @@ use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
 
-use be_wasm_root_api::{FrameDone, FrameRequest, ImeShown, frames, host, host::AudioStatuses, host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus, host::PowerAction, host::StatisticRow, input, paintings, stack_state};
 use be_wasm_host_types::{Notice, ShownNotices};
+use be_wasm_root_api::{
+    FrameDone, FrameRequest, ImeShown, frames, host, host::AudioStatuses, host::HostStatistics,
+    host::LockState, host::MemoryPressure, host::PlayerStatus, host::PowerAction,
+    host::StatisticRow, input, paintings, stack_state,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
 use be_wasm_sandbox_host::Server;

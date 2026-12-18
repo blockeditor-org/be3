@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::android_activity::on_activity;
 use be_host_base::push_device::{PushDevice, set_state};
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use be_wasm_host_types::{ReceivedPush};
+use be_wasm_host_types::ReceivedPush;
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::jobjectArray;

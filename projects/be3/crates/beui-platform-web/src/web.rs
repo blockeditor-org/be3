@@ -11,11 +11,12 @@ use std::time::{Duration, Instant};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 
-use beui_core::clipboard::{Clip, HeldClip, PasteAnswer};
-use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
-use beui_core::file_saver::{FileSaveAnswer, FileSaveRequest};
-use beui_core::program::{Lifecycle, SafeArea, Setup, Waker};
-use beui_core::window::{Appearance, WindowReports, WindowState};
+use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_system::clip::{Clip, HeldClip};
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
 use beui_types::ClipItem;
@@ -113,7 +114,7 @@ fn paste_from(data: &web_sys::DataTransfer) {
     }
     let get = |kind: &str| data.get_data(kind).ok().filter(|text| !text.is_empty());
     let transferred = Transferred {
-        text: get("text").map(beui_types::clip::text_from_system),
+        text: get("text").map(be_lib_window_system::clip::text_from_system),
         html: get("text/html"),
         files: data
             .files()
@@ -420,7 +421,7 @@ impl PlatformServices for WebPlatform {
                 .ok()
                 .and_then(|text| text.as_string())
                 .filter(|text| !text.is_empty())
-                .map(beui_types::clip::text_from_system);
+                .map(be_lib_window_system::clip::text_from_system);
             let held = HELD.with(|held| {
                 let mut held = held.borrow_mut();
                 let ours = held.wrote(text.as_deref());
@@ -463,7 +464,9 @@ impl PlatformServices for WebPlatform {
         }
         if window.requests.cursor != shown.requests.cursor {
             let cursor = match window.requests.cursor {
-                CursorIcon::Touch => beui_core::touch_cursor::css(CursorIcon::Touch.css()),
+                CursorIcon::Touch => {
+                    be_lib_window_system::touch_cursor::css(CursorIcon::Touch.css())
+                }
                 cursor => cursor.css().to_owned(),
             };
             let _ = self.surface.style().set_property("cursor", &cursor);
@@ -707,7 +710,7 @@ fn show_appearance(appearance: &Appearance) {
         document.set_title(title);
     }
     if let Some(body) = document.body() {
-        let [red, green, blue, alpha] = appearance.clear_color.to_array();
+        let be_lib_window_system::window::Rgba([red, green, blue, alpha]) = appearance.clear_color;
         let color = format!("rgba({red},{green},{blue},{})", f32::from(alpha) / 255.0);
         let _ = body.style().set_property("background", &color);
     }

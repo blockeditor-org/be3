@@ -1,4 +1,5 @@
-use beui_core::clipboard::{Clip, HeldClip, PasteAnswer};
+use be_lib_window_system::clip::{Clip, HeldClip};
+use be_lib_window_system::clipboard::PasteAnswer;
 use beui_types::ClipItem;
 #[cfg(not(target_os = "ios"))]
 use beui_types::clipboard::formats;
@@ -109,7 +110,7 @@ impl Clipboard {
         };
         if let Some(text) = clip.plain_text() {
             #[cfg(target_os = "windows")]
-            let text = beui_types::clip::text_with_crlf(&text);
+            let text = be_lib_window_system::clip::text_with_crlf(&text);
             let _ = clipboard.set_text(text);
         } else if let Some(png) = clip.ready(formats::PNG) {
             set_image(clipboard, png);
@@ -171,7 +172,7 @@ impl Clipboard {
                 .get_text()
                 .ok()
                 .filter(|text| !text.is_empty())
-                .map(beui_types::clip::text_from_system)
+                .map(be_lib_window_system::clip::text_from_system)
         }
         #[cfg(target_os = "ios")]
         {

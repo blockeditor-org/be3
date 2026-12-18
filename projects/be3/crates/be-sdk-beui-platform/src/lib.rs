@@ -8,6 +8,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 
+use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 #[cfg(target_arch = "wasm32")]
 use be_sdk::driver::Damage;
@@ -21,8 +23,8 @@ use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
 use beui_core::context::Context;
 use beui_core::document::Document;
 use beui_core::frame_output::FrameOutput;
-use beui_core::program::{Program, SafeArea, Setup, Waker};
-use beui_core::window::{WindowHosting, WindowState};
+use beui_core::program::Program;
+use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, Platform, RunOptions, Runner, Running};
 use beui_types::window::{
@@ -816,7 +818,7 @@ impl ModuleRunner {
             let surface = surfaces.of(id);
             let by = surface.visible * ratio;
             note(surface, output, by, &overlays);
-            backdrop = opaque(output.window.appearance.clear_color);
+            backdrop = opaque(output.window.appearance.clear_color.into());
         }
         let held = self.escaped.entry(id).or_default();
         match window {
@@ -1217,7 +1219,7 @@ impl Regions for ModuleRunner {
             output,
             size,
             pixels_per_point,
-            output.window.appearance.clear_color,
+            output.window.appearance.clear_color.into(),
             beui_core::painting::Punches::Erase,
         )
         .ok()

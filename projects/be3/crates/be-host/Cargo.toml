@@ -39,6 +39,7 @@ config_changes = "orientation|keyboardHidden|screenSize|screenLayout"
 exported = true
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 be-host-settings = { path = "../be-host-settings" }
 be-host-grants = { path = "../be-host-grants" }
 be-wasm-panic = { path = "../be-wasm-panic" }

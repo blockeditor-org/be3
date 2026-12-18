@@ -9,14 +9,16 @@ use std::time::{Duration, Instant};
 use accesskit::TreeUpdate;
 
 use crate::renderer::{Capture, Loaded, Rendering};
-use beui_core::clipboard::{Clip, ClipboardRead, PasteAnswer, PasteRequest};
+use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
+use be_lib_window_system::window::{Resize, WindowReports, WindowState};
 use beui_core::context::Context;
-use beui_core::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
-use beui_core::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::accessibility_dump::AccessibilityDump;
-use beui_core::program::{Program, SafeArea, Setup, Waker, next_batch, safe_rect};
-use beui_core::window::{Resize, WindowReports, WindowState};
+use beui_core::program::{Program, next_batch, safe_rect};
 use beui_types::ClipItem;
 use beui_types::Event;
 use beui_types::FilePick;
@@ -431,7 +433,7 @@ impl Runner {
         accepted
     }
 
-    pub fn lifecycle(&mut self, change: beui_core::program::Lifecycle) {
+    pub fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         if !self.exited {
             self.contain(|runner| runner.program.lifecycle(change));
         }
@@ -808,7 +810,7 @@ impl Runner {
             services(&mut self.layers, platform).show_window(&window, &self.window);
             self.window = window;
         }
-        self.background = shown.window.appearance.clear_color;
+        self.background = shown.window.appearance.clear_color.into();
         if let Some(fullscreen) = output.fullscreen
             && fullscreen != self.context.fullscreen()
         {

@@ -1,6 +1,7 @@
 //! The web's `Selectable`: the browser's own selection, over a region it may select in.
 
 use crate::actions::Chord;
+use be_lib_window_system::clip::Clip;
 use beui_view::reactive::*;
 use beui_view::selection::{browser_select_all, browser_selected_text, browser_selection_region};
 use beui_view::types::KeyPhase;

@@ -17,13 +17,13 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
+    use be_wasm_host_types::{PictureSize, RemapRun, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_ops::ids::OrganizationId;
     use be_wasm_ops::ids::Uuid;
     use be_wasm_schema::Schema;
-    use be_wasm_host_types::{PictureSize, RemapRun, ViewSize, WindowState};
 
     /// How the block stack's sync stands.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -40,7 +40,6 @@ pub mod types {
         /// It stopped syncing, for this reason, in words for the person.
         Failed(String),
     }
-
 
     /// Whether the person's changes are saved: what the root shows while they
     /// are not, and when saving takes long (the slow save's toast). It changes
@@ -552,10 +551,6 @@ pub mod types {
 
 
 
-
-
-
-
     /// A kind of settings the host applies itself, which the stack holds a
     /// block of in each layer (projects/be3/guides/blocks/workspaces.md, "Settings the host
     /// applies itself").
@@ -600,7 +595,6 @@ pub mod types {
         /// Each layer's settings, none until every layer's block is read.
         pub read: Option<LayerSettings>,
     }
-
 
     /// The remaps as the stack holds them.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -1382,10 +1376,6 @@ pub mod types {
         pub id: u64,
         pub state: Option<WindowState>,
     }
-
-
-
-
 }
 
 /// The block stack as an instance of its own, which the root guest spawns and talks to
@@ -1403,8 +1393,6 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
     use super::types::HeldRemap;
-    use be_wasm_host_types::InStep;
-    use be_wasm_host_types::Lifecycle;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1417,9 +1405,11 @@ pub mod stack {
     use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
-    use be_wasm_host_types::ShownNotices;
     use be_wasm_host_types::ShownNotification;
     use super::types::ThumbnailRead;
+    use be_wasm_host_types::InStep;
+    use be_wasm_host_types::Lifecycle;
+    use be_wasm_host_types::ShownNotices;
     use be_wasm_host_types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;

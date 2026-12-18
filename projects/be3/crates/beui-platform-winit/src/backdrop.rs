@@ -7,7 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use beui_types::Color32;
+use be_lib_window_system::window::Rgba;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, Gravity};
@@ -19,7 +19,7 @@ thread_local! {
     static CONNECTION: RefCell<Option<Option<RustConnection>>> = const { RefCell::new(None) };
     /// The clear colour last set, for a window made after it (`fresh`). One for the thread,
     /// shared by every window: each gets the colour set last, whichever window set it.
-    static COLOR: Cell<Option<Color32>> = const { Cell::new(None) };
+    static COLOR: Cell<Option<Rgba>> = const { Cell::new(None) };
 }
 
 /// Gives a window just made the clear colour set last, if any.
@@ -30,7 +30,7 @@ pub(crate) fn fresh(window: &dyn winit::window::Window) {
 }
 
 /// Sets `window`'s X11 background to `color`; does nothing on any other system.
-pub(crate) fn set(window: &dyn winit::window::Window, color: Color32) {
+pub(crate) fn set(window: &dyn winit::window::Window, color: Rgba) {
     COLOR.set(Some(color));
     let Ok(handle) = window.window_handle() else {
         return;
@@ -42,7 +42,7 @@ pub(crate) fn set(window: &dyn winit::window::Window, color: Color32) {
     };
     // The pixel of a TrueColor visual, 24 or 32 bits deep, as winit's windows use: red, green
     // and blue bytes, with an opaque alpha that a 24-bit visual ignores.
-    let [red, green, blue, _] = color.to_array();
+    let Rgba([red, green, blue, _]) = color;
     let pixel = 0xff00_0000 | (u32::from(red) << 16) | (u32::from(green) << 8) | u32::from(blue);
     CONNECTION.with(|connection| {
         let mut connection = connection.borrow_mut();

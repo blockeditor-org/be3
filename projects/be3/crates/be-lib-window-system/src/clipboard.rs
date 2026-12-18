@@ -1,5 +1,4 @@
-use beui_types::ClipItem;
-pub use beui_types::clip::{Clip, ClipData, ClipEntry, HeldClip, Render, RenderAnswer};
+use be_lib_ui_types::clipboard::ClipItem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasteRequest {
@@ -13,13 +12,13 @@ pub enum PasteRequest {
 
 pub struct PasteAnswer {
     sender: std::sync::mpsc::Sender<ClipItem>,
-    waker: Option<crate::program::Waker>,
+    waker: Option<crate::app::Waker>,
 }
 
 impl PasteAnswer {
     pub fn new(
         sender: std::sync::mpsc::Sender<ClipItem>,
-        waker: Option<crate::program::Waker>,
+        waker: Option<crate::app::Waker>,
     ) -> Self {
         Self { sender, waker }
     }

@@ -1,6 +1,8 @@
 use super::*;
-use beui_core::program::SafeArea;
-use beui_core::window::WindowState;
+use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
+use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
 

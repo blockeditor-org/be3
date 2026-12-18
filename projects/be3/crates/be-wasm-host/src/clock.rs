@@ -184,6 +184,31 @@ impl Clock {
         self.lock().now()
     }
 
+    /// Blocks until it reads `at` (nanoseconds on the monotonic clock) or later, as a guest's
+    /// own wait (`thread::sleep`, WASI's `poll_oneoff`) does: held, until its host moves it
+    /// there; following the monotonic clock, as long as that takes. Wakes every `slice` to ask
+    /// `stopped`, and gives up waiting once it answers true.
+    pub(crate) fn wait_until(&self, at: u64, slice: Duration, stopped: impl Fn() -> bool) {
+        let mut timers = self.lock();
+        loop {
+            let now = timers.now();
+            if now >= at || stopped() {
+                return;
+            }
+            let wait = match timers.held {
+                // Only the host moves it: `hold` tells this wait when it does.
+                Some(_) => slice,
+                None => Duration::from_nanos(at - now).min(slice),
+            };
+            timers = self
+                .shared
+                .changed
+                .wait_timeout(timers, wait)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
     /// The same clock, handed to an instance of the staged app `owner`: the sleeps set through
     /// it are that app's (`pending_of`).
     pub fn owned_by(&self, owner: &str) -> Self {

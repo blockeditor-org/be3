@@ -239,18 +239,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-9e. **Seal a long text incrementally.** A save hands back the parts that did not change
-    (`BlockContent::saved`), but finding them costs the whole text: `Document::to_parts`
-    re-encodes the document and content-chunks and hashes all of it at every seal, and search
-    (`Document::text_parts`) chunks and hashes the text again, so a seal of a text of a
-    megabyte costs that much CPU in its type module, which free-running frames show as about
-    twice the frames a key takes to settle. Keep a `Text` field's chunk boundaries and part
-    hashes with the document, and after an edit re-chunk only from the boundary before it to
-    the first boundary after it that matches the old ones (content-defined boundaries depend
-    only on nearby bytes), so a seal and a reindex cost the edit, not the text. Done when:
-    sealing after a keystroke into a text of a megabyte chunks and hashes about one part.
-    Touches be-block-model (`parts.rs`), be-type-text.
-
 10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
     Android's push receiver asks the stack's instance through it (`android_push::ask`): through
     the activity's root while it runs, else a root run without a UI for the ask
@@ -368,8 +356,8 @@ Each step lands on its own.
       it needs before the root runs.
     - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
-    - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
-      `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability.
+    - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`) and be-block-client's
+      `net::Native` as the network capability.
     - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
       be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block
       (`device_class`) and be-wasm-stack-api (`staged_for_instance`), and be-host-settings on

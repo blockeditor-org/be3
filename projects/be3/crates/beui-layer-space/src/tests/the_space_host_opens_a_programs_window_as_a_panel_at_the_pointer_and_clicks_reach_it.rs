@@ -1,5 +1,5 @@
 use super::*;
-use beui_core::program::SafeArea;
+use be_lib_window_system::app::SafeArea;
 use beui_host::WindowHandle;
 use beui_host::styled::Window;
 use beui_host::{WindowId, WindowReport};

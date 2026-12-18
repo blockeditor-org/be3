@@ -2,11 +2,13 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+use be_lib_window_system::app::Waker;
+use beui::Rect;
 use beui::native::painting::{
     Content, Fade, Frame, Painting, Paints, Pixels, Primitive, Triangle, Vertex as PaintVertex,
 };
 use beui::native::texture_quad::{Bound, Pipelines, Quad, Quads};
-use beui::{Rect, native::Draw, native::DrawAt, native::Drawing, native::Waker};
+use beui::native::{Draw, DrawAt, Drawing};
 use smithay::backend::allocator::dmabuf::{Dmabuf, WeakDmabuf};
 use smithay::backend::renderer::utils::{Buffer, with_renderer_surface_state};
 use smithay::reexports::wayland_server::Resource;

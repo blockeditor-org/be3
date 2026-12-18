@@ -397,8 +397,12 @@ try {
         };
         // Closes its page and waits until the server has seen the page's connection end (be-server
         // logs it, naming the account): only then is the account no longer connected, for whom a
-        // push is sent, which a closed tab does not tell the server at once.
+        // push is sent, which a closed tab does not tell the server at once. It closes the page
+        // settled, as a person closes a tab whose work is done: a run that ends mid-work (an
+        // answer it awaits, what a push it was sent fetches) starts the next on the account list
+        // (be-host-core's `StackState::open`), where `openPage` would wait for good.
         opened.close = async () => {
+            await opened.drive("settle");
             const database = new DatabaseSync(join(serverData, "metadata.sqlite"), { readOnly: true });
             const id = (() => {
                 try {

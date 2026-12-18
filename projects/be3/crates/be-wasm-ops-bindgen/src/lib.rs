@@ -149,9 +149,11 @@ mod tests;
 ///   call pays for it. A type holding one
 ///   is neither copied nor compared: it derives `Debug` alone.
 /// - `standing`: functions whose ops never hold up settle (`be_wasm_ops::OpKind::Standing`),
-///   each named `interface#function` as WIT keys it (`sandbox#[method]instance.next`). A
-///   resource's constructor and a `*-watch`'s `next` are standing without being listed; every
-///   other function's ops are awaited. `METHODS` gives each function's kind.
+///   each named `package/interface#function` as WIT keys it, without the version
+///   (`be3:sandbox/sandbox#[method]instance.next`). A resource's constructor and a `*-watch`'s
+///   `next` are standing without being listed, and listing one is refused, as is a name that is
+///   no function of the world's; every other function's ops are awaited. `METHODS` gives each
+///   function's kind.
 /// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
 ///   only these may have plain `func`s.
 /// - `network: true`: a client and server over a socket instead of a guest and host.
@@ -231,10 +233,12 @@ fn shouty(name: &str) -> Ident {
 }
 
 /// How the `standing` option names a function, from its full name
-/// (`be3:sandbox/sandbox@0.1.0#[method]instance.next`): `sandbox#[method]instance.next`.
+/// (`be3:sandbox/sandbox@0.1.0#[method]instance.next`): without its version,
+/// `be3:sandbox/sandbox#[method]instance.next`, so two packages' interfaces of one name are told
+/// apart.
 fn standing_name(full: &str) -> String {
     let (id, key) = full.split_once('#').unwrap_or((full, ""));
-    let interface = id.split(['/', '@']).nth(1).unwrap_or_default();
+    let interface = id.split_once('@').map_or(id, |(interface, _)| interface);
     format!("{interface}#{key}")
 }
 
@@ -361,6 +365,31 @@ impl Generator {
                 generator.resolve.id_of(*exported).unwrap_or_default()
             ));
         }
+        let functions: BTreeSet<String> = imports
+            .iter()
+            .chain(&exports)
+            .filter_map(|interface| {
+                let id = generator.resolve.id_of(*interface)?;
+                Some(
+                    generator.resolve.interfaces[*interface]
+                        .functions
+                        .keys()
+                        .map(move |key| standing_name(&format!("{id}#{key}"))),
+                )
+            })
+            .flatten()
+            .collect();
+        if let Some(name) = generator
+            .options
+            .standing
+            .iter()
+            .find(|name| !functions.contains(*name))
+        {
+            return Err(format!(
+                "`standing` names {name}, which is no function of the world's: name it \
+                 `package/interface#function`, as `be3:sandbox/sandbox#[method]instance.next`"
+            ));
+        }
         for interface in imports.iter().chain(&exports) {
             generator.register(*interface)?;
         }
@@ -415,8 +444,8 @@ impl Generator {
             }
             let methods = generator.methods(*interface)?;
             args.extend(generator.args(&module, &methods));
-            watches.extend(generator.watches(&methods));
-            named.extend(generator.named(&methods));
+            watches.extend(generator.watches(&methods)?);
+            named.extend(generator.named(&methods)?);
             let guest = generator.guest_import(&module, &methods)?;
             let embed = generator.embed_import(&module, &methods);
             let nest = generator.nest(*interface);
@@ -425,6 +454,10 @@ impl Generator {
             embed_imports.push(nest, &module, embed);
         }
         let world_call = generator.world_call(&served);
+        let relayed: Vec<String> = served
+            .iter()
+            .filter_map(|interface| generator.resolve.id_of(*interface))
+            .collect();
         let (guest_imports, embed_imports) = (guest_imports.finish(), embed_imports.finish());
         let mut guest_exports = Modules::default();
         let mut embed_exports = Modules::default();
@@ -517,6 +550,11 @@ impl Generator {
 
                 pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
+                /// The interfaces the world imports that a host relays to the guest over its
+                /// channel, by `package/interface@version`: every one but its local ones. Each
+                /// method of theirs is in `METHODS`.
+                pub const INTERFACES: &[&str] = &[#(#relayed),*];
+
                 pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
                     METHODS
                         .iter()
@@ -564,7 +602,7 @@ impl Generator {
             let module = self.module_name(*interface);
             let methods = self.methods(*interface)?;
             args.extend(self.args(&module, &methods));
-            named.extend(self.named(&methods));
+            named.extend(self.named(&methods)?);
             let nest = self.nest(*interface);
             embed.push(nest.clone(), &module, self.embed_import(&module, &methods));
             client.push(nest, &module, self.client(&methods)?);
@@ -1439,13 +1477,20 @@ impl Generator {
                 shape,
             });
         }
+        // Refused whether or not a guest calls it (`watches`).
+        self.watched(&methods)?;
         Ok(methods)
     }
 
+    /// The `*-watch` resources that are latest-value watches: a constructor taking nothing and
+    /// one method, `async next() -> T`; each with its constructor, its `next` and `T`. Every
+    /// `*-watch` is a watch, whose `next` is standing: one not shaped as one (a constructor, and
+    /// a `next` taking nothing and answering once) is refused rather than counted as something
+    /// else.
     fn watched<'a>(
         &self,
         methods: &'a [Method<'a>],
-    ) -> Vec<(String, &'a Method<'a>, &'a Method<'a>, &'a Type)> {
+    ) -> Result<Vec<(String, &'a Method<'a>, &'a Method<'a>, &'a Type)>, String> {
         let mut watched = Vec::new();
         let mut resources = BTreeMap::<TypeId, Vec<&Method<'_>>>::new();
         for method in methods {
@@ -1461,26 +1506,37 @@ impl Generator {
             if !name.ends_with("-watch") {
                 continue;
             }
-            let open = methods.iter().find(|method| {
-                matches!(method.function.kind, FunctionKind::Constructor(_))
-                    && method.params.is_empty()
-            });
+            let open = methods
+                .iter()
+                .find(|method| matches!(method.function.kind, FunctionKind::Constructor(_)));
             let next = methods.iter().find(|method| {
                 matches!(method.function.kind, FunctionKind::AsyncMethod(_))
                     && method.function.item_name() == "next"
                     && method.params.is_empty()
             });
-            if let (2, Some(open), Some(next)) = (methods.len(), open, next)
-                && let Shape::Call(Some(value)) = &next.shape
-            {
+            let (Some(open), Some(next), 2) = (open, next, methods.len()) else {
+                return Err(format!(
+                    "{}: `{name}` is named as a watch, which has a constructor and one method, \
+                     `next: async func() -> T`, answering once what it watches changed: give it \
+                     that shape, or a name not ending in `-watch`",
+                    methods[0].interface
+                ));
+            };
+            let Shape::Call(value) = &next.shape else {
+                return Err(format!(
+                    "{}: `{name}`'s `next` answers once, not as a stream",
+                    next.name
+                ));
+            };
+            if let (true, Some(value)) = (open.params.is_empty(), value) {
                 watched.push((name, *open, *next, value));
             }
         }
-        watched
+        Ok(watched)
     }
 
     /// `METHODS`' entry of each of `methods`, with the kind of op it starts.
-    fn named(&self, methods: &[Method<'_>]) -> Vec<TokenStream> {
+    fn named(&self, methods: &[Method<'_>]) -> Result<Vec<TokenStream>, String> {
         methods
             .iter()
             .map(|method| {
@@ -1493,26 +1549,32 @@ impl Generator {
                             .as_deref()
                             .is_some_and(|name| name.ends_with("-watch"))
                     });
-                let standing = matches!(method.function.kind, FunctionKind::Constructor(_))
-                    || watch_next
-                    || self.options.standing.contains(&standing_name(name));
-                let op = match standing {
+                let constructor = matches!(method.function.kind, FunctionKind::Constructor(_));
+                let listed = self.options.standing.contains(&standing_name(name));
+                if listed && (constructor || watch_next) {
+                    return Err(format!(
+                        "{name}: `standing` lists a constructor or a `*-watch`'s `next`, \
+                         which are standing already"
+                    ));
+                }
+                let op = match constructor || watch_next || listed {
                     true => quote!(Standing),
                     false => quote!(Awaited),
                 };
-                quote! {
+                Ok(quote! {
                     ::be_wasm_ops::Method {
                         id: crate::__args::#constant,
                         name: #name,
                         op: ::be_wasm_ops::OpKind::#op,
                     }
-                }
+                })
             })
             .collect()
     }
 
-    fn watches(&self, methods: &[Method<'_>]) -> Vec<TokenStream> {
-        self.watched(methods)
+    fn watches(&self, methods: &[Method<'_>]) -> Result<Vec<TokenStream>, String> {
+        Ok(self
+            .watched(methods)?
             .into_iter()
             .map(|(_, open, next, _)| {
                 let interface = &open.interface;
@@ -1525,7 +1587,7 @@ impl Generator {
                     }
                 }
             })
-            .collect()
+            .collect())
     }
 
     fn args(&self, _module: &Ident, methods: &[Method<'_>]) -> TokenStream {
@@ -1634,7 +1696,7 @@ impl Generator {
                 }
             });
         }
-        for (resource, open, next, value) in self.watched(methods) {
+        for (resource, open, next, value) in self.watched(methods)? {
             if self.encoding_of(value).is_some() {
                 return Err(format!(
                     "{}: a watched value is a record, a variant or a type without bytes in it",

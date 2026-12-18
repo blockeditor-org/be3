@@ -29,11 +29,11 @@ pub(crate) fn use_preference_layer(
     )
 }
 
-pub(crate) fn copy(clip: crate::types::Clip) {
+pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
     beui_core_html::page::copy(&clip);
 }
 
-pub(crate) fn share(clip: crate::types::Clip) {
+pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     beui_core_html::page::share(&clip);
 }
 

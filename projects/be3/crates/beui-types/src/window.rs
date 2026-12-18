@@ -5,13 +5,6 @@ pub use be_lib_ui_types::window::{
 };
 use beui_tree::reactive::Callback;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub enum SystemBars {
-    Light,
-    #[default]
-    Dark,
-}
-
 #[derive(Clone)]
 pub struct WindowSpec {
     pub id: WindowId,

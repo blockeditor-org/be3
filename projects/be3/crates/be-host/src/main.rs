@@ -186,10 +186,43 @@ fn native_options() -> beui_host::native::RunOptions {
         #[cfg(target_os = "linux")]
         device_extensions: &be_lib_dmabuf::DEVICE_EXTENSIONS,
         #[cfg(target_os = "linux")]
-        platforms: vec![Box::new(beui_platform_drm::Drm)],
+        platforms: vec![Box::new(beui_platform_drm::Drm {
+            opens: Box::new(DisplayDevice),
+        })],
         #[cfg(windows)]
         device_extensions: &be_host_win32_capture::DEVICE_EXTENSIONS,
         ..run_options()
+    }
+}
+
+/// The device be-host draws on under the login session, which it opens for the displays'
+/// platform to scan out from (`beui_platform_drm::OpensDevice`): on the adapter driving the
+/// displays, with the browser's features, every limit it has, and the extensions scanout asks.
+#[cfg(target_os = "linux")]
+struct DisplayDevice;
+
+#[cfg(target_os = "linux")]
+impl beui_platform_drm::OpensDevice for DisplayDevice {
+    fn open(
+        &self,
+        adapter: &wgpu::Adapter,
+        extensions: &'static [&'static std::ffi::CStr],
+    ) -> Result<(wgpu::Device, wgpu::Queue, beui_host::native::Lost), String> {
+        let descriptor = wgpu::DeviceDescriptor {
+            label: Some("be-host's device"),
+            required_features: beui_host::native::browser_features(adapter),
+            required_limits: adapter.limits(),
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+            memory_hints: wgpu::MemoryHints::Performance,
+            trace: wgpu::Trace::Off,
+        };
+        let (device, queue) =
+            beui_host::native::open_vulkan_device(adapter, &descriptor, extensions)
+                .ok_or("the Vulkan device could not be opened")?;
+        let lost = beui_host::native::Lost::watch(&device);
+        // Until the session ends for it, a lost device's calls fail without panicking.
+        lost.panic_on_errors(&device);
+        Ok((device, queue, lost))
     }
 }
 
@@ -359,6 +392,10 @@ type DisplayWrites = Vec<(
 
 /// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an
 /// e-paper display's, a phone's, or a computer's.
-fn device_class() -> be_block::DeviceClass {
-    be_block::DeviceClass::detect(display::epaper(), cfg!(target_os = "android"))
+fn device_class() -> be_wasm_root_api::DeviceClass {
+    match (display::epaper(), cfg!(target_os = "android")) {
+        (true, _) => be_wasm_root_api::DeviceClass::EpaperTablet,
+        (false, true) => be_wasm_root_api::DeviceClass::Phone,
+        (false, false) => be_wasm_root_api::DeviceClass::Desktop,
+    }
 }

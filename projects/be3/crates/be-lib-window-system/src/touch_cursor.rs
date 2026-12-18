@@ -1,29 +1,22 @@
-use crate::painter::Painter;
-use beui_types::Color32;
-use beui_types::{Pos2, Rect, Vec2};
+//! The cursor that stands for a finger while a mouse emulates touch: a translucent circle with
+//! a ring, as pixels, an SVG and a CSS cursor.
+
+use crate::window::{CursorPixels, Rgba};
 
 pub const SIZE: f32 = 20.0;
 pub const STROKE: f32 = 1.0;
-pub const FILL: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 96);
-pub const RING: Color32 = Color32::BLACK;
+pub const FILL: Rgba = Rgba([255, 255, 255, 96]);
+pub const RING: Rgba = Rgba::BLACK;
 const SAMPLES: u32 = 4;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct CursorImage {
-    pub width: u32,
-    pub height: u32,
-    pub hotspot: (u32, u32),
-    pub rgba: Vec<u8>,
-}
-
-pub fn image(pixels_per_point: f32) -> CursorImage {
+pub fn image(pixels_per_point: f32) -> CursorPixels {
     let size = (SIZE * pixels_per_point).round().max(1.0) as u32;
     let radius = size as f32 / 2.0;
     let stroke = STROKE * pixels_per_point;
     let samples = SAMPLES as f32;
     let count = samples * samples;
-    let [fill_red, fill_green, fill_blue, fill_alpha] = FILL.to_array();
-    let [ring_red, ring_green, ring_blue, ring_alpha] = RING.to_array();
+    let [fill_red, fill_green, fill_blue, fill_alpha] = FILL.0;
+    let [ring_red, ring_green, ring_blue, ring_alpha] = RING.0;
     let mut rgba = Vec::with_capacity((size * size * 4) as usize);
     for y in 0..size {
         for x in 0..size {
@@ -57,19 +50,19 @@ pub fn image(pixels_per_point: f32) -> CursorImage {
             rgba.push(alpha.round() as u8);
         }
     }
-    CursorImage {
+    CursorPixels {
         width: size,
         height: size,
         hotspot: (size / 2, size / 2),
-        rgba,
+        rgba: rgba.into(),
     }
 }
 
 pub fn svg() -> String {
     let center = SIZE / 2.0;
     let radius = center - STROKE / 2.0;
-    let [red, green, blue, alpha] = FILL.to_array();
-    let [ring_red, ring_green, ring_blue, _] = RING.to_array();
+    let [red, green, blue, alpha] = FILL.0;
+    let [ring_red, ring_green, ring_blue, _] = RING.0;
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{SIZE}' height='{SIZE}'>\
          <circle cx='{center}' cy='{center}' r='{radius}' \
@@ -88,19 +81,6 @@ pub fn css(fallback: &str) -> String {
         .replace('"', "%22");
     let hotspot = SIZE / 2.0;
     format!("url(\"data:image/svg+xml,{encoded}\") {hotspot} {hotspot}, {fallback}")
-}
-
-pub fn paint(painter: &Painter, center: Pos2) -> Rect {
-    let rect = Rect::from_center_size(center, Vec2::splat(SIZE));
-    let inner = rect.shrink(STROKE);
-    painter.rect_filled(inner, inner.width() / 2.0, FILL);
-    painter.rect_stroke(
-        rect.shrink(STROKE / 2.0),
-        (SIZE - STROKE) / 2.0,
-        STROKE,
-        RING,
-    );
-    rect
 }
 
 #[cfg(test)]

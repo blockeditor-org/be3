@@ -20,10 +20,13 @@ use be_sdk_api::{
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
 use be_sdk_root::{Delivery, Embedded, Embedding, OwnSurface, Spawn};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
+use be_wasm_host_types::Notice;
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
-use be_wasm_root_api::{FrameDone, FrameRequest, HostStatistics, LockState, frames, host::guest as host, input, paintings, stack_state};
-use be_wasm_host_types::{Notice};
+use be_wasm_root_api::{
+    FrameDone, FrameRequest, HostStatistics, LockState, frames, host::guest as host, input,
+    paintings, stack_state,
+};
 use be_wasm_stack_api::{CoreCommand, NewAccount, OrganizationsListed, StartConfig};
 use beui::native::painting::{Frame as PaintFrame, Painting, ScreenPaintings};
 use beui::reactive::*;
@@ -925,7 +928,7 @@ fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
     let name = create_signal(String::new());
     let rename = move || done.call(Some(name.get()));
     let sheet = use_share_sheet();
-    let share_name = move || share(beui::Clip::text(name.get_untracked()));
+    let share_name = move || share(be_lib_window_system::clip::Clip::text(name.get_untracked()));
     // Escape closes it once nothing inside it, such as a popup, took the key first.
     on_key(
         KeyAt::Node(component_node()),

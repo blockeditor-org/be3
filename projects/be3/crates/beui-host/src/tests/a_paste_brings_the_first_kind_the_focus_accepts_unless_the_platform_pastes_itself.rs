@@ -1,6 +1,8 @@
 use super::*;
+use crate::ClipItem;
 use crate::clipboard::formats;
-use crate::{Clip, ClipItem, native::PasteRequest};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteRequest;
 
 fn owned(formats: &[&str]) -> Vec<String> {
     formats.iter().map(|format| (*format).to_owned()).collect()

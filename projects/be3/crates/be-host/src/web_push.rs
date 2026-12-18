@@ -64,7 +64,8 @@ pub async fn push_unregister(address: String) -> Result<(), JsValue> {
 pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    let opened = be_wasm_root_api::PushAskKind::Open(be_wasm_host_types::ReceivedPush::Opened(bytes));
+    let opened =
+        be_wasm_root_api::PushAskKind::Open(be_wasm_host_types::ReceivedPush::Opened(bytes));
     let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
         return Ok(JsValue::NULL);
     };

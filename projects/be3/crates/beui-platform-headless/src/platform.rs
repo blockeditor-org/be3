@@ -2,8 +2,8 @@ use std::error::Error;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use beui_core::program::{SafeArea, Setup, Waker};
-use beui_core::window::WindowSize;
+use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::window::WindowSize;
 use beui_renderer_wgpu::offscreen::OffscreenSurface;
 use beui_renderer_wgpu::present::OpenDevice;
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};

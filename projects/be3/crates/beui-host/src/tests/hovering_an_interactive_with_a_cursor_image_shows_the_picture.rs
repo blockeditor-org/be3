@@ -22,7 +22,7 @@ fn hovering_an_interactive_with_a_cursor_image_shows_the_picture() {
 
     let output = harness.frame(vec![Input::PointerMoved(over)]);
     let window = &output.main().window;
-    assert_eq!(window.cursor_image.as_ref(), Some(&picture));
+    assert_eq!(window.cursor_image, Some((&picture).into()));
     assert_eq!(
         window.requests.cursor,
         CursorIcon::Text,

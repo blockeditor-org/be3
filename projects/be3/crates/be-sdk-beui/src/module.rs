@@ -133,7 +133,7 @@ struct ModuleProgram {
 }
 
 impl beui::native::Program for ModuleProgram {
-    fn setup(&mut self, setup: &beui::native::Setup) {
+    fn setup(&mut self, setup: &be_lib_window_system::app::Setup) {
         let Some(views) = setup.get::<Views>().cloned() else {
             return;
         };

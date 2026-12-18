@@ -13,8 +13,8 @@ use crate::child_list::{ChildHost, NodeChildren};
 use crate::context::Context;
 use crate::damage::Damage;
 use crate::frame_output::Moved;
-use crate::window::Appearance;
 use crate::window::hosted::Painting;
+use be_lib_window_system::window::Appearance;
 use beui_text_layout::Galley;
 use beui_tree::child_list::SlotId;
 use beui_types::WindowId;
@@ -366,6 +366,12 @@ impl Document {
 
     pub fn appearance(&self) -> Option<&Appearance> {
         self.appearance.as_ref()
+    }
+
+    /// Clears `window` (the main one when `None`) to `color` from now on.
+    pub fn set_clear_color(&mut self, window: Option<WindowId>, color: beui_types::Color32) {
+        let color = color.into();
+        self.update_appearance(window, |appearance| appearance.clear_color = color);
     }
 
     pub fn update_appearance(
@@ -904,12 +910,12 @@ impl Document {
         self.descriptions.get(&id).map(String::as_str)
     }
 
-    pub fn copy(&mut self, clip: crate::clipboard::Clip) {
+    pub fn copy(&mut self, clip: be_lib_window_system::clip::Clip) {
         self.requests.copy(clip);
     }
 
     /// Hands `clip` to the platform's share sheet at the end of the frame.
-    pub fn share(&mut self, clip: crate::clipboard::Clip) {
+    pub fn share(&mut self, clip: be_lib_window_system::clip::Clip) {
         self.requests.share(clip);
     }
 

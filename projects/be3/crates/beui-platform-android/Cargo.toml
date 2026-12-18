@@ -7,6 +7,7 @@ license.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 accesskit.workspace = true
 accesskit_android = { workspace = true, features = ["embedded-dex"] }
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }
 beui-runner = { path = "../beui-runner" }

@@ -46,7 +46,7 @@ pub(crate) struct DocumentWindows {
     kept_focus: HashMap<WindowId, (NodeId, Option<usize>)>,
     host_focused: Option<WindowId>,
     pub(crate) focus_resized: bool,
-    pub(crate) appearances: HashMap<WindowId, crate::window::Appearance>,
+    pub(crate) appearances: HashMap<WindowId, be_lib_window_system::window::Appearance>,
     fit_nodes: HashMap<WindowId, crate::window::WindowFit>,
     fitted: HashMap<WindowId, Vec2>,
 }
