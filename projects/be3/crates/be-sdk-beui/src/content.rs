@@ -455,7 +455,11 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                     let (start, length, held) = live.visible(|blob| {
                         let (start, length) = blob.payload_range(length);
                         let whole = blob.data().len() as u64 == length;
-                        (start, length, whole.then(|| Payload(Rc::new(blob.data().to_vec()))))
+                        (
+                            start,
+                            length,
+                            whole.then(|| Payload(Rc::new(blob.data().to_vec()))),
+                        )
                     });
                     match held {
                         Some(held) => Ok(held),
