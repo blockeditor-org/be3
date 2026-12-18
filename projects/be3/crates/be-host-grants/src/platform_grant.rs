@@ -43,37 +43,39 @@ fn with_shells<R>(act: impl FnOnce(&mut HashMap<Granted, Shell>) -> R) -> R {
     act(shells)
 }
 
-/// Names `instance` of the root `root` the one whose editor is the session's shell
-/// (`be3:root`'s `set-shell`, the root's word), or none: it alone hears and makes the shell's
-/// watches and calls, and only if its app may be the shell. Every other granted instance,
-/// whichever root spawned it, loses them: its shell-only calls not taken yet are dropped now, and
-/// it is asked for a step to end the shell-only watches it holds.
-pub fn set_shell(root: u64, instance: Option<u64>) {
-    name_shell(instance.map(|instance| (be_host_base::shell::current(), root, instance)));
-}
-
-/// Clears the shell: no root runs, or the one that named it stopped.
-pub fn clear_shell() {
-    name_shell(None);
-}
-
-/// Names `named` the session's shell among the instances of the be-host this thread works for.
-fn name_shell(named: Option<Granted>) {
+/// Whether an instance of the be-host this thread works for holds the session's shell
+/// (`extension-grant.shell`): one the root granted it, of an app that may be the shell, while
+/// the instance runs.
+pub fn shell_held() -> bool {
     let host = be_host_base::shell::current();
+    with_shells(|shells| {
+        shells
+            .iter()
+            .any(|((of, ..), shell)| *of == host && shell.flag.load(Ordering::SeqCst))
+    })
+}
+
+/// Sets whether the instance `key` holds the session's shell: one that no longer does loses the
+/// shell's watches and calls, its shell-only calls not taken yet dropped now, and is asked for a
+/// step to end the shell-only watches it holds; one that now does is asked for a step too.
+fn hold_shell(key: Granted, held: bool) {
     let (steps, lost) = with_shells(|shells| {
-        let mut steps = Vec::new();
-        let mut lost = Vec::new();
-        for (key, shell) in shells.iter().filter(|((of, ..), _)| *of == host) {
-            let is = Some(*key) == named && shell.can_be;
-            if shell.flag.swap(is, Ordering::SeqCst) == is {
-                continue;
-            }
-            steps.extend(shell.steps.iter().cloned());
-            if !is {
-                lost.extend(shell.parts.iter().filter_map(std::sync::Weak::upgrade));
-            }
+        let Some(shell) = shells.get(&key) else {
+            return (Vec::new(), Vec::new());
+        };
+        let is = held && shell.can_be;
+        if shell.flag.swap(is, Ordering::SeqCst) == is {
+            return (Vec::new(), Vec::new());
         }
-        (steps, lost)
+        let lost = match is {
+            true => Vec::new(),
+            false => shell
+                .parts
+                .iter()
+                .filter_map(std::sync::Weak::upgrade)
+                .collect(),
+        };
+        (shell.steps.clone(), lost)
     });
     for part in lost {
         part.lock()
@@ -86,14 +88,18 @@ fn name_shell(named: Option<Granted>) {
 }
 
 /// Makes the interface of `extension` for the instance `instance` (its handle, as the root
-/// `root` names it) of `app`, or says why it may not have it: its manifest does not name it. None
-/// where this host offers none of its interfaces, which the instance is granted nothing of: it
-/// runs without them, as an app's calls of an interface its host does not offer are refused.
+/// `root` names it) of `app`, its shell-only part too while `holds_shell` (`extension-grant.shell`),
+/// or says why it may not have it: its manifest does not name it. None where this host offers
+/// none of its interfaces, which the instance is granted nothing of: it runs without them, as an
+/// app's calls of an interface its host does not offer are refused. Granted again to an instance
+/// that holds it, it changes only whether the instance holds the shell, and the interface it
+/// holds goes on (its watches stay).
 pub fn grant(
     app: &AppManifest,
     extension: &str,
     root: u64,
     instance: u64,
+    holds_shell: bool,
 ) -> Result<Option<MakeInterface>, String> {
     let Some(extension) = extension_of(&format!("{extension}/")) else {
         return Err(format!("{extension} is no extension"));
@@ -121,6 +127,7 @@ pub fn grant(
         held.can_be &= can_be;
         Arc::clone(&held.flag)
     });
+    hold_shell(key, holds_shell);
     // Granted on the host's thread, whose published values the part reads, though the instance's
     // own thread makes it.
     let scope = be_host_base::watches::publishing_scope();
@@ -248,7 +255,7 @@ impl Interface for PlatformInterface {
         }
         let op = started.op;
         // A shell-only call is queued only while the instance is the shell, checked under its
-        // part's lock: `name_shell` clears the flag before it drops the part's shell-only calls
+        // part's lock: `hold_shell` clears the flag before it drops the part's shell-only calls
         // under that lock, so one queued meanwhile is dropped, never taken.
         let queued = match crate::published::shell_only_call(&started) {
             true => {
@@ -325,6 +332,18 @@ impl Interface for PlatformInterface {
 
     fn holds(&self) -> usize {
         0
+    }
+
+    fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId> {
+        let mut ended: Vec<OpId> = self.nexts.drain().map(|(next, _)| next).collect();
+        for (op, (open, mut watch, _)) in std::mem::take(&mut self.watches) {
+            watch.end(connection);
+            connection.complete(op, Outcome::Err(OpError::Denied));
+            self.part().close(open);
+            ended.push(op);
+        }
+        self.part().drop_calls(|_| true);
+        ended
     }
 }
 

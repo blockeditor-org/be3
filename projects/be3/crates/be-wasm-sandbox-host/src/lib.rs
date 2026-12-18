@@ -90,15 +90,33 @@ pub struct Capabilities {
 }
 
 /// Makes the interface of the extension `extension` for the instance `instance` (its handle, as
-/// the root names it) of the staged app `app`, or says why it may not have it: its manifest does
-/// not name it. None where the host offers nothing of it, which the instance is then granted
-/// nothing of.
+/// the root names it) of the staged app `app`, its shell-only part too while the last argument
+/// says the instance holds the shell (`extension-grant.shell`), or says why it may not have it:
+/// its manifest does not name it. None where the host offers nothing of it, which the instance is
+/// then granted nothing of. Asked again for an instance that holds it, it changes only whether
+/// the instance holds the shell, and the interface it holds goes on.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Platform = Arc<
-    dyn Fn(&str, &str, u64) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String>
+    dyn Fn(
+            &str,
+            &str,
+            u64,
+            bool,
+        ) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String>
         + Send
         + Sync,
 >;
+
+/// The name an interface granted an instance is held and taken back by: the sandbox's, or an
+/// extension's (`Regrant::Interface`).
+#[cfg(not(target_arch = "wasm32"))]
+fn interface_name(grant: &api::Grant) -> Option<String> {
+    match grant {
+        api::Grant::Sandbox => Some("sandbox".to_owned()),
+        api::Grant::Extension(extension) => Some(format!("extension {}", extension.name)),
+        _ => None,
+    }
+}
 
 /// The staged apps' type modules, by the app's id: on the web also handed to the worker of an
 /// instance granted the sandbox, which serves it there (`web::Grants::type_modules`).
@@ -145,6 +163,9 @@ struct Served {
     instance: Result<Instance, String>,
     /// The id of the staged app it runs, for one spawned from a staged app's module.
     app: Option<String>,
+    /// The extensions it holds, by name, granted at spawn or since.
+    #[cfg(not(target_arch = "wasm32"))]
+    extensions: std::collections::BTreeSet<String>,
     /// Whether it serves the guest rather than draws for it (`config.between-passes`): what it
     /// sends the guest takes in only as a pass of the guest's starts while `holding`.
     between_passes: bool,
@@ -719,7 +740,9 @@ impl Server {
                 #[cfg(target_arch = "wasm32")]
                 api::Grant::Timers => grants.timers = Some(self.timers()?.clone()),
                 #[cfg(not(target_arch = "wasm32"))]
-                api::Grant::Sandbox => grants.interfaces.push(self.sandbox_grant()?),
+                api::Grant::Sandbox => grants
+                    .interfaces
+                    .push(("sandbox".to_owned(), self.sandbox_grant()?)),
                 // Served in the instance's worker, which is handed the type modules
                 // (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
                 #[cfg(target_arch = "wasm32")]
@@ -730,8 +753,12 @@ impl Server {
                     // One its host offers nothing of is granted as nothing: the app runs without
                     // it, its calls of it refused as not offered.
                     #[cfg(not(target_arch = "wasm32"))]
-                    if let Some(interface) = self.extension(app, &extension.name, instance)? {
-                        grants.interfaces.push(interface);
+                    if let Some(interface) =
+                        self.extension(app, &extension.name, instance, extension.shell)?
+                    {
+                        grants
+                            .interfaces
+                            .push((format!("extension {}", extension.name), interface));
                     }
                     // The web host offers no platform extension yet.
                     #[cfg(target_arch = "wasm32")]
@@ -770,13 +797,94 @@ impl Server {
         app: &str,
         name: &str,
         instance: OpId,
+        shell: bool,
     ) -> Result<Option<be_wasm_host::capabilities::MakeInterface>, String> {
         let platform = self
             .capabilities
             .platform
             .as_ref()
             .ok_or_else(|| "this host lets its guest grant no extension".to_owned())?;
-        platform(app, name, instance)
+        platform(app, name, instance, shell)
+    }
+
+    /// Grants the running instance `op` `grant` (`instance.grant`), or takes it back
+    /// (`instance.revoke`), if this guest may: what it may grant at spawn, but timers and files,
+    /// which its WASI is given as it starts.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn regrant(&mut self, op: OpId, grant: api::Grant, given: bool) -> Result<(), String> {
+        use be_wasm_host::capabilities::Regrant;
+        if self.app.is_some() {
+            return Err(APPS_GRANT_NOTHING.to_owned());
+        }
+        if self.type_modules_only {
+            return Err(TYPE_MODULES_ONLY.to_owned());
+        }
+        let app = self
+            .instances
+            .get(&op)
+            .ok_or("no such instance")?
+            .app
+            .clone();
+        let regrant = match (&grant, given) {
+            (api::Grant::Timers | api::Grant::Files(_), _) => {
+                return Err("timers and files are granted as an instance starts, and stay".into());
+            }
+            (api::Grant::Net, true) => Regrant::Net(Some(self.net()?)),
+            (api::Grant::Net, false) => Regrant::Net(None),
+            (api::Grant::Audio, true) => Regrant::Audio(Some(
+                self.capabilities.audio.clone().unwrap_or_else(|| {
+                    Arc::new(be_wasm_host::capabilities::NoOutput)
+                        as Arc<dyn be_wasm_host::capabilities::Audio>
+                }),
+            )),
+            (api::Grant::Audio, false) => Regrant::Audio(None),
+            (api::Grant::Sandbox, true) => {
+                Regrant::Interface("sandbox".to_owned(), Some(self.sandbox_grant()?))
+            }
+            (api::Grant::Extension(extension), true) => {
+                let app = app.ok_or("only a staged app's module is granted an extension")?;
+                let name = interface_name(&grant).expect("an extension's interface has a name");
+                let held = self
+                    .instances
+                    .get(&op)
+                    .is_some_and(|served| served.extensions.contains(&extension.name));
+                let made = self.extension(&app, &extension.name, op, extension.shell)?;
+                if held {
+                    // Held already: only whether it holds the shell changed, which the host's
+                    // interface follows; its watches go on.
+                    return Ok(());
+                }
+                if let Some(served) = self.instances.get_mut(&op) {
+                    served.extensions.insert(extension.name.clone());
+                }
+                Regrant::Interface(name, made)
+            }
+            (api::Grant::Sandbox | api::Grant::Extension(_), false) => {
+                if let (api::Grant::Extension(extension), Some(served)) =
+                    (&grant, self.instances.get_mut(&op))
+                {
+                    served.extensions.remove(&extension.name);
+                }
+                Regrant::Interface(
+                    interface_name(&grant).expect("an interface's grant has a name"),
+                    None,
+                )
+            }
+        };
+        match self.instances.get_mut(&op).map(|served| &mut served.instance) {
+            Some(Ok(instance)) => {
+                instance.regrant(regrant);
+                Ok(())
+            }
+            Some(Err(failure)) => Err(failure.clone()),
+            None => Err("no such instance".to_owned()),
+        }
+    }
+
+    /// Not yet on the web, whose instances' capabilities are served in their workers.
+    #[cfg(target_arch = "wasm32")]
+    fn regrant(&mut self, _: OpId, _: api::Grant, _: bool) -> Result<(), String> {
+        Err("this host grants nothing to an instance that runs yet".to_owned())
     }
 
     /// Whether `op` is one of its: an instance it made, or a call it holds to answer.
@@ -887,6 +995,8 @@ impl Server {
                     Some(_) => config.memory_limit.min(WORKER_MEMORY_LIMIT),
                     None => config.memory_limit,
                 };
+                #[cfg(not(target_arch = "wasm32"))]
+                let extensions = held_extensions(&config.grants);
                 let grants = self.grants(config.grants, app.as_deref(), resource.op());
                 let instance = source.and_then(|source| {
                     let grants = grants?;
@@ -909,6 +1019,8 @@ impl Server {
                     Served {
                         instance,
                         app,
+                        #[cfg(not(target_arch = "wasm32"))]
+                        extensions,
                         between_passes: config.between_passes,
                         received: Vec::new(),
                         next: None,
@@ -944,6 +1056,14 @@ impl Server {
                 }
                 None => reply.fail(connection, OpError::Canceled),
             },
+            Call::InstanceGrant { this, reply, grant } => {
+                let granted = self.regrant(this.op(), grant, true);
+                reply.send(connection, &granted);
+            }
+            Call::InstanceRevoke { this, reply, grant } => {
+                let revoked = self.regrant(this.op(), grant, false);
+                reply.send(connection, &revoked);
+            }
             Call::InstanceSettled { this, reply } => match self.instances.get_mut(&this.op()) {
                 Some(served) => {
                     let op = reply.op();
@@ -979,6 +1099,34 @@ impl Server {
                 connection.complete(op, outcome);
             }
         }
+    }
+
+    /// The sandbox is taken back from the guest (`instance.revoke`): every instance it spawned
+    /// stops, its waits answered why, its resource ended `denied`, and every compile under way is
+    /// answered why.
+    fn taken_back(&mut self, connection: &mut Connection) -> Vec<OpId> {
+        const WHY: &str = "the sandbox was taken back";
+        let ended: Vec<OpId> = self.instances.keys().copied().collect();
+        for (_, answer) in std::mem::take(&mut self.compiling) {
+            let (op, outcome) = answer(&Err(WHY.to_owned()));
+            connection.complete(op, outcome);
+        }
+        for (op, served) in std::mem::take(&mut self.instances) {
+            if let Some((_, next)) = served.next {
+                let (op, outcome) = next(&Err(WHY.to_owned()));
+                connection.complete(op, outcome);
+            }
+            if let Some((_, started)) = served.started {
+                let (op, outcome) = started(&Err(WHY.to_owned()));
+                connection.complete(op, outcome);
+            }
+            for (_, settled) in served.settling {
+                let (op, outcome) = settled(&());
+                connection.complete(op, outcome);
+            }
+            connection.complete(op, Outcome::Err(OpError::Denied));
+        }
+        ended
     }
 
     /// An op the guest canceled: an instance it dropped stops, and a `next` it no longer waits for
@@ -1191,6 +1339,18 @@ impl Server {
     }
 }
 
+/// The extensions `grants` names, by name.
+#[cfg(not(target_arch = "wasm32"))]
+fn held_extensions(grants: &[api::Grant]) -> std::collections::BTreeSet<String> {
+    grants
+        .iter()
+        .filter_map(|grant| match grant {
+            api::Grant::Extension(extension) => Some(extension.name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The sandbox an instance is granted (`grant.sandbox`), spawning the type modules
 /// `type_modules` holds and nothing else, answered at the instance's own end as its capabilities
 /// are: on its thread natively, in its worker on the web (be-wasm-capabilities-shim).
@@ -1236,6 +1396,10 @@ impl be_wasm_capabilities_host::Interface for Granted {
 
     fn holds(&self) -> usize {
         self.server.instances.len()
+    }
+
+    fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId> {
+        self.server.taken_back(connection)
     }
 }
 

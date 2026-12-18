@@ -4200,7 +4200,11 @@ async fn open_with(
         return Err(Unopened::Label);
     }
     let app = reserve_app(editor.app, editor.module, editor.extensions, with);
-    match app.open_editor(shown).await {
+    let kind = match preview {
+        true => crate::embedded::Kind::Preview,
+        false => crate::embedded::Kind::Editor,
+    };
+    match app.open_editor(shown, kind).await {
         Ok(opened) => Ok(Hosted {
             app,
             editor: opened,

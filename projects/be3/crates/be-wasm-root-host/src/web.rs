@@ -580,12 +580,6 @@ impl Root {
         }
     }
 
-    /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`), as natively.
-    pub fn take_shell(&self) -> Option<Option<u64>> {
-        self.shared.core.borrow_mut().take_shell()
-    }
-
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,
     /// `host.save-file`), oldest first, each with the app it is for, which the host answers
     /// (`answer_save`, `answer_pick`).

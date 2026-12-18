@@ -9,7 +9,7 @@ fn an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting() {
     let mut pump = Pump::granting(Capabilities {
         platform: Some({
             let asked = Arc::clone(&asked);
-            Arc::new(move |app: &str, extension: &str, _instance: u64| {
+            Arc::new(move |app: &str, extension: &str, _instance: u64, _shell: bool| {
                 asked
                     .lock()
                     .unwrap()
@@ -22,6 +22,7 @@ fn an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting() {
     let extension = || {
         api::Grant::Extension(api::ExtensionGrant {
             name: "be3:desktop".to_owned(),
+            shell: false,
         })
     };
     let started = pump.run(async move {

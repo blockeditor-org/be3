@@ -241,6 +241,8 @@ pub struct Instance {
     failure: Option<String>,
     /// What the interfaces it was granted are doing (`capabilities::Interface`).
     granted: Granted,
+    /// What its grants change by while it runs (`regrant`).
+    regrants: crate::capabilities::Regrants,
     /// What each of its surfaces shows: the texture it presented last, until it lets the surface
     /// go and its host no longer keeps it (`retain`).
     presented: BTreeMap<u32, PresentedTexture>,
@@ -279,6 +281,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     };
     let granted = Granted::default();
     let interfaces = Arc::clone(&granted);
+    let regrants = crate::capabilities::Regrants::default();
+    let regranting = regrants.clone();
     let imports = host.imports();
     let channel = host.with_memory_limit(config.memory_limit).spawn(
         config.name,
@@ -289,7 +293,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 }
                 Source::App(staged) | Source::Pure { staged, .. } => staged.load(host),
             };
-            guest.map(|guest| Capable::new(Presenting(guest), grants, interfaces))
+            guest.map(|guest| Capable::new(Presenting(guest), grants, interfaces, regranting))
         },
         wake,
         Arc::clone(&waiting),
@@ -298,6 +302,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         worker: Worker::new(channel, waiting),
         failure: None,
         granted,
+        regrants,
         presented: BTreeMap::new(),
         released: BTreeSet::new(),
         holding: false,
@@ -381,6 +386,13 @@ impl Instance {
         self.granted
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Grants the running instance `regrant`, or takes it back (`Serving::regrant`), at its next
+    /// step, which this asks for: frames sent after it are taken in after it.
+    pub fn regrant(&mut self, regrant: crate::capabilities::Regrant) {
+        self.worker.barrier();
+        self.regrants.push(self.worker.queued(), regrant);
     }
 
     /// Queues `frames` for the instance, which is stepped with them as soon as it is free.

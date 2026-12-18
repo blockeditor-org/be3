@@ -63,7 +63,18 @@ pub struct Grants {
     pub net: Option<Arc<dyn Net>>,
     pub timers: Option<Arc<dyn Timers>>,
     pub audio: Option<Arc<dyn Audio>>,
-    pub interfaces: Vec<MakeInterface>,
+    /// Each by its name (the grant it was made for: `sandbox`, `extension NAME`), so it can be
+    /// taken back (`Regrant::Interface`).
+    pub interfaces: Vec<(String, MakeInterface)>,
+}
+
+/// What a running instance is granted, or has taken back (`Serving::regrant`). Timers and files
+/// are not among them: its WASI's clock and directories are set as it starts.
+pub enum Regrant {
+    Net(Option<Arc<dyn Net>>),
+    Audio(Option<Arc<dyn Audio>>),
+    /// An interface by its name, in place of one by that name it holds, or taken back.
+    Interface(String, Option<MakeInterface>),
 }
 
 /// An interface beside `be3:capabilities` an instance is granted, answered at its end of its
@@ -86,6 +97,10 @@ pub trait Interface {
     fn unsettled(&self) -> Option<&'static str>;
     /// How many resources it holds for the instance: instances it spawned.
     fn holds(&self) -> usize;
+    /// It is taken back (`Regrant::Interface`): every op it serves ends now, `denied`, and what
+    /// it holds for the instance goes. Answers the ops it ended that the guest may still cancel
+    /// (its resources, its standing calls), whose cancels are then taken and dropped.
+    fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId>;
 }
 
 /// Makes an instance's `Interface` as it starts, given what asks for a step of the instance's own
@@ -283,10 +298,13 @@ pub struct Serving {
     sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
     outputs: BTreeMap<OpId, HeldOutput>,
     writing: HashMap<OpId, Answer<Result<(), String>>>,
+    /// Ops a grant taken back ended (`regrant`), whose cancels the guest may still send: taken
+    /// and dropped, never passed on to the spawner.
+    ended: std::collections::HashSet<OpId>,
     /// What the host connection answered, for the guest's next step.
     ready: Vec<Vec<u8>>,
-    /// The other interfaces it was granted (`Grants::interfaces`).
-    interfaces: Vec<Box<dyn Interface>>,
+    /// The other interfaces it was granted (`Grants::interfaces`), by name.
+    interfaces: Vec<(String, Box<dyn Interface>)>,
 }
 
 impl Serving {
@@ -297,10 +315,7 @@ impl Serving {
         let interfaces = grants
             .interfaces
             .iter()
-            .map(|make| {
-                let inbox = inbox.clone();
-                make(Arc::new(move || inbox.step()))
-            })
+            .map(|(name, make)| (name.clone(), Self::make(&inbox, make)))
             .collect();
         Self {
             interfaces,
@@ -313,7 +328,94 @@ impl Serving {
             sleeping: HashMap::new(),
             outputs: BTreeMap::new(),
             writing: HashMap::new(),
+            ended: std::collections::HashSet::new(),
             ready: Vec::new(),
+        }
+    }
+
+    fn make(inbox: &Inbox, make: &MakeInterface) -> Box<dyn Interface> {
+        let inbox = inbox.clone();
+        make(Arc::new(move || inbox.step()))
+    }
+
+    /// Grants the running instance `regrant`, or takes it back: what it held open of a grant
+    /// taken back (its sockets, its streams, its pending calls of it, an interface's ops) ends
+    /// now, `denied`, and its calls of it from now on are refused as not granted. What that
+    /// ended is answered at the instance's next step.
+    pub fn regrant(&mut self, regrant: Regrant) {
+        match regrant {
+            Regrant::Net(net) => {
+                if net.is_none() {
+                    self.end_sockets();
+                }
+                self.grants.net = net;
+            }
+            Regrant::Audio(audio) => {
+                if audio.is_none() {
+                    self.end_outputs();
+                }
+                self.grants.audio = audio;
+            }
+            Regrant::Interface(name, make) => {
+                if let Some(at) = self.interfaces.iter().position(|(held, _)| *held == name) {
+                    let (_, mut interface) = self.interfaces.remove(at);
+                    let ended = interface.revoked(&mut self.connection);
+                    self.ended.extend(ended);
+                }
+                self.grants.interfaces.retain(|(held, _)| *held != name);
+                if let Some(make) = make {
+                    let interface = Self::make(&self.inbox, &make);
+                    self.interfaces.push((name.clone(), interface));
+                    self.grants.interfaces.push((name, make));
+                }
+            }
+        }
+        self.ready.extend(self.connection.take_outbound());
+        if self.has_answers() {
+            self.ask_step();
+        }
+    }
+
+    /// Ends its sockets and the network calls waiting, as the network is taken back.
+    fn end_sockets(&mut self) {
+        for (op, held) in std::mem::take(&mut self.sockets) {
+            for waiting in [held.opening.map(|(op, _)| op), held.next.map(|(op, _)| op)]
+                .into_iter()
+                .flatten()
+            {
+                self.connection
+                    .complete(waiting, Outcome::Err(OpError::Denied));
+            }
+            self.connection.complete(op, Outcome::Err(OpError::Denied));
+            self.ended.insert(op);
+        }
+        let waiting: Vec<OpId> = self
+            .sending
+            .drain()
+            .map(|(op, _)| op)
+            .chain(self.fetching.drain().map(|(op, _)| op))
+            .collect();
+        for op in waiting {
+            self.connection.complete(op, Outcome::Err(OpError::Denied));
+        }
+    }
+
+    /// Ends its sound streams and the writes waiting, as sound is taken back.
+    fn end_outputs(&mut self) {
+        for (op, held) in std::mem::take(&mut self.outputs) {
+            for waiting in [held.opening.map(|(op, _)| op), held.draining.map(|(op, _)| op)]
+                .into_iter()
+                .flatten()
+            {
+                self.connection
+                    .complete(waiting, Outcome::Err(OpError::Denied));
+            }
+            self.connection.complete(op, Outcome::Err(OpError::Denied));
+            self.ended.insert(op);
+        }
+        let waiting: Vec<OpId> = self.writing.drain().map(|(op, _)| op).collect();
+        for op in waiting {
+            self.connection.complete(op, Outcome::Err(OpError::Denied));
         }
     }
 
@@ -334,10 +436,14 @@ impl Serving {
                     || self
                         .interfaces
                         .iter()
-                        .any(|interface| interface.accepts(&started))
+                        .any(|(_, interface)| interface.accepts(&started))
             }
             FrameHead::Cancel { op } | FrameHead::Credit { op } => {
-                self.serves(op) || self.interfaces.iter().any(|interface| interface.serves(op))
+                self.serves(op)
+                    || self
+                        .interfaces
+                        .iter()
+                        .any(|(_, interface)| interface.serves(op))
             }
             FrameHead::Yield { .. } | FrameHead::Complete { .. } => false,
         }
@@ -361,7 +467,7 @@ impl Serving {
                 || self
                     .interfaces
                     .iter()
-                    .any(|interface| interface.serves(*parent))
+                    .any(|(_, interface)| interface.serves(*parent))
         };
         if parent.is_none_or(|parent| ours(&parent)) {
             return (frame, Some(op));
@@ -377,7 +483,8 @@ impl Serving {
     }
 
     fn serves(&self, op: OpId) -> bool {
-        self.sockets.contains_key(&op)
+        self.ended.contains(&op)
+            || self.sockets.contains_key(&op)
             || self.sending.contains_key(&op)
             || self.fetching.contains_key(&op)
             || self.sleeping.contains_key(&op)
@@ -459,7 +566,7 @@ impl Serving {
             true => self
                 .interfaces
                 .iter()
-                .find_map(|interface| interface.unsettled()),
+                .find_map(|(_, interface)| interface.unsettled()),
             false => Some("answers wait for the instance's next step"),
         }
     }
@@ -468,13 +575,13 @@ impl Serving {
     pub fn holds(&self) -> usize {
         self.interfaces
             .iter()
-            .map(|interface| interface.holds())
+            .map(|(_, interface)| interface.holds())
             .sum()
     }
 
     /// Takes in what arrived from elsewhere.
     fn take_arrived(&mut self) {
-        for interface in &mut self.interfaces {
+        for (_, interface) in &mut self.interfaces {
             interface.poll(&mut self.connection);
         }
         for arrived in self.inbox.take() {
@@ -558,6 +665,7 @@ impl Serving {
                     match self
                         .interfaces
                         .iter_mut()
+                        .map(|(_, interface)| interface)
                         .find(|interface| interface.accepts(&started))
                     {
                         Some(interface) => interface.call(started, &mut self.connection),
@@ -570,6 +678,7 @@ impl Serving {
                     match self
                         .interfaces
                         .iter_mut()
+                        .map(|(_, interface)| interface)
                         .find(|interface| interface.serves(op))
                     {
                         Some(interface) => interface.canceled(op, &mut self.connection),
@@ -750,6 +859,10 @@ impl Serving {
     }
 
     fn canceled(&mut self, op: OpId) {
+        // One a grant taken back ended already: nothing left to answer.
+        if self.ended.remove(&op) {
+            return;
+        }
         if let Some(held) = self.outputs.remove(&op) {
             for waiting in [
                 held.opening.map(|(op, _)| op),

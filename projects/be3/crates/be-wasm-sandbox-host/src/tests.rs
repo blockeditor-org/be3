@@ -24,6 +24,7 @@ mod a_compile_under_way_is_work_in_flight;
 mod a_files_grant_names_one_directory_directly_under_the_hosts;
 mod a_granted_app_plays_sound_on_its_hosts_output;
 mod a_granted_instance_reaches_the_network_sleeps_and_keeps_files_without_its_spawner;
+mod a_running_instance_is_granted_the_network_and_has_it_taken_back;
 mod a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_clock;
 mod a_granted_instance_sleeps_and_hears_an_in_memory_peer_alike_in_rounds;
 mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
@@ -385,6 +386,7 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
     Served {
         instance: Err("it stopped".to_owned()),
         app: None,
+        extensions: Default::default(),
         between_passes: false,
         received,
         next: asked.then(|| -> (OpId, Answer<Frames>) {
