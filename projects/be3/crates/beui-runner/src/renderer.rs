@@ -1,12 +1,15 @@
+use be_lib_stable_hash::HashMap;
 use std::error::Error;
 use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::platform::WindowHandle;
+use be_lib_window_system::window::CursorPixels;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::font::FontBackend;
 use beui_core::frame_output::WindowOutput;
 use beui_types::Color32;
+use beui_types::CursorIcon;
 use beui_types::Vec2;
 
 #[derive(Clone)]
@@ -65,6 +68,13 @@ pub trait Renderer {
     fn capture(&mut self) -> Option<Capture> {
         None
     }
+
+    /// `icon` as beui draws it where there is no system cursor (`beui_core::drawn_cursor`),
+    /// at `scale` pixels per point, for a platform without system cursors to show
+    /// (`PlatformHandle::has_system_cursors`); `None` where it draws nothing.
+    fn cursor(&mut self, _icon: CursorIcon, _scale: f32) -> Option<CursorPixels> {
+        None
+    }
 }
 
 pub struct NoRenderer {
@@ -118,6 +128,8 @@ pub struct Rendering {
     renderer: Box<dyn Renderer>,
     attached: bool,
     vsync: bool,
+    /// Each icon drawn at each scale (`Renderer::cursor`), drawn once.
+    cursors: HashMap<(CursorIcon, u32), Option<CursorPixels>>,
 }
 
 impl Rendering {
@@ -131,6 +143,7 @@ impl Rendering {
             renderer,
             attached: false,
             vsync: true,
+            cursors: HashMap::default(),
         }
     }
 
@@ -187,6 +200,19 @@ impl Rendering {
 
     pub fn capture(&mut self) -> Option<Capture> {
         self.renderer.capture()
+    }
+
+    /// `icon` drawn at `scale` (`Renderer::cursor`): drawn the first time it is asked for, and
+    /// kept.
+    pub fn cursor(&mut self, icon: CursorIcon, scale: f32) -> Option<CursorPixels> {
+        let renderer = &mut self.renderer;
+        self.cursors
+            .entry((icon, scale.to_bits()))
+            .or_insert_with(|| match icon {
+                CursorIcon::None => None,
+                icon => renderer.cursor(icon, scale),
+            })
+            .clone()
     }
 
     pub fn set_vsync(&mut self, vsync: bool) {

@@ -59,12 +59,15 @@ themselves. Fullscreen goes both ways: the program asks with
 `Context::fullscreen`.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
-circle defined in `be_lib_window_system::touch_cursor`. A platform with a cursor of its own
-shows the system's; where beui draws the cursor (DRM, mouse simulation, space) it
-draws `beui_core::drawn_cursor::paint`'s icons
-(projects/be3/decisions/our_own_cursors_where_we_draw_them.md). A custom
-`cursor_image` from the hovered `Interactive` wins over its icon; only winit
-shows it, and it is not in the app protocol.
+circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors
+(`PlatformHandle::has_system_cursors`) shows the system's for the window's icon; elsewhere
+beui's are `beui_core::drawn_cursor::paint`'s icons
+(projects/be3/decisions/our_own_cursors_where_we_draw_them.md). Mouse simulation and space
+paint them themselves. For a platform without system cursors (DRM) the runner hands each
+window's icon over as its `cursor_image`, drawn by the window's renderer at the window's
+scale (`Renderer::cursor`, beui-host's `native::cursor_pixels`) once per icon and scale, so
+the platform only shows images and needs no fonts. A custom `cursor_image` from the hovered
+`Interactive` wins over its icon; winit and DRM show it, and it is not in the app protocol.
 
 **Fitting a window to its content.** `<Window fit={Some(max)}>` takes
 min(content, max): `Document::refit_windows` measures the content before

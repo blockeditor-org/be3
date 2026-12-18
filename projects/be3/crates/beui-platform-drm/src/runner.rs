@@ -67,6 +67,7 @@ use crate::input::{
 use crate::keyboard::{Keyboard, seat_edge};
 use crate::layout::{arrange, clamp, mirrored_scale};
 use crate::output::{Buffers, Output, connected, wait_for};
+use crate::cursors::Handed;
 use crate::outputs::{DisplayRenderer, Outputs};
 use crate::pacing::{Lane, Pacer, Wait};
 use crate::plan::plan;
@@ -159,8 +160,6 @@ impl Windows {
 struct Seat {
     clipboard: Option<Clip>,
     locked: bool,
-    hosted: bool,
-    outputs: Rc<RefCell<Outputs>>,
 }
 
 impl PlatformHandle for Seat {
@@ -175,10 +174,11 @@ impl PlatformHandle for Seat {
         }
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        if self.hosted && window.requests.cursor != shown.requests.cursor {
-            self.outputs.borrow_mut().icon = window.requests.cursor;
-        }
+    fn has_system_cursors(&self) -> bool {
+        false
+    }
+
+    fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
         self.locked = window.requests.pointer_locked;
     }
 }
@@ -222,11 +222,7 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     let gpu = Rc::new(Gpu::new(device, queue, FORMAT, &lost));
     let buffers = buffers(fd, node, &gpu)?;
     let forced_scale = scale();
-    let outputs = Rc::new(RefCell::new(Outputs::new(
-        gpu,
-        SoftwareCursor::default(),
-        forced_scale.unwrap_or(1.0),
-    )));
+    let outputs = Rc::new(RefCell::new(Outputs::new(gpu, SoftwareCursor::default())));
     let mut runner = Runner::new(launch);
     let hosted = runner.context().windows().opens_windows();
     outputs.borrow_mut().hosted = hosted;
@@ -277,8 +273,6 @@ pub fn run(launch: Launch, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn
     let platform = Seat {
         clipboard: None,
         locked: false,
-        hosted,
-        outputs: Rc::clone(&outputs),
     };
     let mut session = Session {
         seat,
@@ -878,7 +872,6 @@ impl Session {
             output.screen.invalidate();
         }
         outputs.pointer = clamp(outputs.pointer, &outputs.rects());
-        outputs.follow_scales();
         let zoom = self.zoom;
         for output in &mut outputs.outputs {
             output.screen.zoom = zoom;
@@ -1026,18 +1019,21 @@ impl Session {
         let windows = &self.windows;
         let mut outputs = self.outputs.borrow_mut();
         let first = outputs.outputs.first().map(|first| first.id().to_owned());
-        if !windows.hosted {
-            let pointer = outputs.pointer;
-            let icon = outputs
-                .under(pointer)
-                .and_then(|under| windows.of(under.id()))
-                .and_then(|window| output.window(window))
-                .map(|window| window.window.requests.cursor);
-            if let Some(icon) = icon {
-                outputs.icon = icon;
-            }
-        }
         let runner = &self.runner;
+        // The cursor of the window the pointer is over: the one window a hosted program has.
+        let pointed = match windows.hosted {
+            true => runner.shown_window(WindowId::MAIN),
+            false => outputs
+                .under(outputs.pointer)
+                .and_then(|under| windows.of(under.id()))
+                .and_then(|window| output.window(window)),
+        };
+        if let Some(window) = pointed {
+            outputs.image = window.window.cursor_image.clone().map(|pixels| Handed {
+                pixels,
+                scale: window.pixels_per_point,
+            });
+        }
         outputs.prepare(|id| match windows.hosted {
             true => (first.as_deref() == Some(id))
                 .then(|| runner.shown_window(WindowId::MAIN))

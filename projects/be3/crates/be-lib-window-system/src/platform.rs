@@ -35,6 +35,13 @@ pub trait PlatformHandle {
     /// `has_share_sheet` says there is one.
     fn share(&mut self, _clip: Clip) {}
 
+    /// True where the platform has the system's cursors to show for a window's `CursorIcon`
+    /// (`WindowRequests::cursor`). Where it has none (a login session's displays), the runner
+    /// hands it each icon drawn as an image (`WindowState::cursor_image`), and it shows that.
+    fn has_system_cursors(&self) -> bool {
+        true
+    }
+
     /// True where the platform has a share sheet for `share`.
     fn has_share_sheet(&self) -> bool {
         false

@@ -1,14 +1,16 @@
 use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
 use beui::native::{RendererInfo, WindowOutput};
+use be_lib_window_system::window::CursorPixels;
 use beui::{Color32, CursorIcon, Pos2, Rect, Vec2, WindowId};
 use beui_host::native::GpuSetup;
 use beui_runner::renderer::Renderer;
 
-use crate::cursors::{Cursors, Shape};
+use crate::cursors::{Cursors, Handed, Shape};
 use crate::flips::Flips;
 use crate::gpu::{Gpu, SoftwareCursor};
 use crate::output::Output;
@@ -19,7 +21,12 @@ use crate::screenshot::{self, Shown};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Look {
-    Icon(CursorIcon),
+    Hidden,
+    /// The image the program handed over, known by its pixels and scale.
+    Handed {
+        pixels: usize,
+        scale: u32,
+    },
     Client {
         revision: u64,
         size: Vec2,
@@ -30,31 +37,30 @@ enum Look {
 pub struct Outputs {
     pub outputs: Vec<Output>,
     pub pointer: Pos2,
-    pub icon: CursorIcon,
+    /// The cursor image of the window the pointer is over, as the program handed it over.
+    pub image: Option<Handed>,
     pub gpu: Rc<Gpu>,
     pub flips: Flips,
     pub hosted: bool,
     cursor: SoftwareCursor,
     cursors: Cursors,
-    cursor_scale: f32,
     look: Look,
     placed: Option<Rect>,
     shown: HashMap<String, Option<WindowId>>,
 }
 
 impl Outputs {
-    pub fn new(gpu: Rc<Gpu>, cursor: SoftwareCursor, scale: f32) -> Self {
+    pub fn new(gpu: Rc<Gpu>, cursor: SoftwareCursor) -> Self {
         Self {
             outputs: Vec::new(),
             flips: Flips::default(),
             hosted: false,
             pointer: Pos2::ZERO,
-            icon: CursorIcon::Default,
+            image: None,
             gpu,
             cursor,
-            cursors: Cursors::new(scale),
-            cursor_scale: scale,
-            look: Look::Icon(CursorIcon::Default),
+            cursors: Cursors::default(),
+            look: Look::Hidden,
             placed: None,
             shown: HashMap::default(),
         }
@@ -63,19 +69,6 @@ impl Outputs {
     pub fn under(&self, position: Pos2) -> Option<&Output> {
         self.desktops()
             .find(|output| output.screen.rect.contains(position))
-    }
-
-    pub fn follow_scales(&mut self) {
-        let scale = self
-            .outputs
-            .iter()
-            .map(|output| output.screen.scale)
-            .fold(0.0_f32, f32::max);
-        if scale > 0.0 && scale != self.cursor_scale {
-            self.cursor_scale = scale;
-            self.cursors = Cursors::new(scale);
-            self.replace_pointer();
-        }
     }
 
     pub fn rects(&self) -> Vec<Rect> {
@@ -130,17 +123,25 @@ impl Outputs {
                     hotspot: image.hotspot,
                 })
             })
-            .unwrap_or(Look::Icon(self.icon))
+            .unwrap_or_else(|| match &self.image {
+                Some(handed) => Look::Handed {
+                    pixels: Arc::as_ptr(&handed.pixels.rgba).cast::<u8>() as usize,
+                    scale: handed.scale.to_bits(),
+                },
+                None => Look::Hidden,
+            })
     }
 
-    fn shape(&mut self, icon: CursorIcon) -> Option<Rc<Shape>> {
-        self.cursors.get(&self.gpu, icon)
+    fn shape(&mut self) -> Option<Rc<Shape>> {
+        let handed = self.image.as_ref()?;
+        Some(self.cursors.get(&self.gpu, handed))
     }
 
     fn extent(&mut self, look: Look) -> Option<(Vec2, Vec2)> {
         match look {
             Look::Client { size, hotspot, .. } => Some((size, hotspot)),
-            Look::Icon(icon) => self.shape(icon).map(|shape| (shape.size, shape.hotspot)),
+            Look::Handed { .. } => self.shape().map(|shape| (shape.size, shape.hotspot)),
+            Look::Hidden => None,
         }
     }
 
@@ -208,7 +209,7 @@ impl Outputs {
         });
         let themed = match client {
             Some(_) => None,
-            None => self.shape(self.icon),
+            None => self.shape(),
         };
         for output in &mut self.outputs {
             if !output.wants_frame() {
@@ -297,5 +298,11 @@ impl Renderer for DisplayRenderer {
     fn present(&mut self, _background: Color32) -> bool {
         self.0.borrow_mut().present();
         false
+    }
+
+    fn cursor(&mut self, icon: CursorIcon, scale: f32) -> Option<CursorPixels> {
+        let outputs = self.0.borrow();
+        let gpu = &outputs.gpu;
+        beui_host::native::cursor_pixels(gpu.device(), gpu.queue(), gpu.lost(), icon, scale)
     }
 }

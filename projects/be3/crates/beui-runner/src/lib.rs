@@ -628,6 +628,16 @@ impl Runner {
         let mut output = self.context.run_with(events, view.now, |context| {
             program.update(context, safe_rect(screen, safe_area, scale));
         });
+        // Where the platform has no cursors of its own, each window shows its icon as beui draws
+        // it, at the window's scale.
+        if !services(&mut self.layers, platform).has_system_cursors() {
+            for window in &mut output.windows {
+                if window.window.cursor_image.is_none() {
+                    window.window.cursor_image =
+                        rendering.cursor(window.window.requests.cursor, window.pixels_per_point);
+                }
+            }
+        }
         self.intake.every_sample = output
             .windows
             .iter()

@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 accesskit.workspace = true
 be-wasm-panic = { path = "../be-wasm-panic" }
