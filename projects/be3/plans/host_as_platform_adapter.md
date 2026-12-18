@@ -342,7 +342,6 @@ Each step lands on its own.
       it needs before the root runs.
     - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
-    - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`).
     - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
       be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block
       (`device_class`) and be-wasm-stack-api (`staged_for_instance`), and be-host-settings on

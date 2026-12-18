@@ -657,17 +657,6 @@ third_party = {
                     "rand_core",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":crypto-common-0.1.7",
-                    ":generic-array-0.14.7",
-                ],
-                "features": [
-                    "alloc",
-                    "getrandom",
-                    "rand_core",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":crypto-common-0.1.7",
@@ -4997,19 +4986,6 @@ third_party = {
                     "unicode-normalization",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":bitcoin_hashes-0.14.101",
-                    ":serde-1.0.228",
-                    ":unicode-normalization-0.1.25",
-                ],
-                "features": [
-                    "alloc",
-                    "serde",
-                    "std",
-                    "unicode-normalization",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":bitcoin_hashes-0.14.101",
@@ -5257,11 +5233,6 @@ third_party = {
                 },
             },
             "macos-x86_64": {
-                "named_deps": {
-                    "hex": ":hex-conservative-0.2.3",
-                },
-            },
-            "wasi": {
                 "named_deps": {
                     "hex": ":hex-conservative-0.2.3",
                 },
@@ -7255,15 +7226,6 @@ third_party = {
                     "zeroize",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":cfg-if-1.0.4",
-                    ":cipher-0.4.4",
-                ],
-                "features": [
-                    "zeroize",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -7394,21 +7356,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":aead-0.5.2",
-                    ":chacha20-0.9.1",
-                    ":cipher-0.4.4",
-                    ":poly1305-0.8.0",
-                    ":zeroize-1.9.0",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "getrandom",
-                    "rand_core",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":aead-0.5.2",
                     ":chacha20-0.9.1",
@@ -8035,16 +7982,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":crypto-common-0.1.7",
-                    ":inout-0.1.4",
-                    ":zeroize-1.9.0",
-                ],
-                "features": [
-                    "zeroize",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":crypto-common-0.1.7",
                     ":inout-0.1.4",
@@ -10855,12 +10792,9 @@ third_party = {
             "wasi": {
                 "deps": [
                     ":generic-array-0.14.7",
-                    ":rand_core-0.6.4",
                     ":typenum-1.20.1",
                 ],
                 "features": [
-                    "getrandom",
-                    "rand_core",
                     "std",
                 ],
             },
@@ -11901,22 +11835,6 @@ third_party = {
                     ":cfg-if-1.0.4",
                     ":cpufeatures-0.2.17",
                     ":curve25519-dalek-derive-0.1.1",
-                    ":digest-0.10.7",
-                    ":rand_core-0.6.4",
-                    ":subtle-2.6.1",
-                    ":zeroize-1.9.0",
-                ],
-                "features": [
-                    "alloc",
-                    "digest",
-                    "precomputed-tables",
-                    "rand_core",
-                    "zeroize",
-                ],
-            },
-            "wasi": {
-                "deps": [
-                    ":cfg-if-1.0.4",
                     ":digest-0.10.7",
                     ":rand_core-0.6.4",
                     ":subtle-2.6.1",
@@ -13399,16 +13317,13 @@ third_party = {
                 "deps": [
                     ":block-buffer-0.10.4",
                     ":crypto-common-0.1.7",
-                    ":subtle-2.6.1",
                 ],
                 "features": [
                     "alloc",
                     "block-buffer",
                     "core-api",
                     "default",
-                    "mac",
                     "std",
-                    "subtle",
                 ],
             },
             "wasi-guest": {
@@ -14830,15 +14745,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":signature-2.2.0",
-                ],
-                "features": [
-                    "alloc",
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":signature-2.2.0",
@@ -15085,22 +14991,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":curve25519-dalek-4.1.3",
-                    ":ed25519-2.2.3",
-                    ":sha2-0.10.9",
-                    ":subtle-2.6.1",
-                    ":zeroize-1.9.0",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "fast",
-                    "std",
-                    "zeroize",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":curve25519-dalek-4.1.3",
                     ":ed25519-2.2.3",
@@ -19917,12 +19807,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":cfg-if-1.0.4",
-                    ":wasi-0.11.1+wasi-snapshot-preview1",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -20024,14 +19908,6 @@ third_party = {
                 "deps": [
                     ":cfg-if-1.0.4",
                     ":libc-0.2.186",
-                ],
-                "features": [
-                    "std",
-                ],
-            },
-            "wasi": {
-                "deps": [
-                    ":cfg-if-1.0.4",
                 ],
                 "features": [
                     "std",
@@ -22530,11 +22406,6 @@ third_party = {
                     ":arrayvec-0.7.8",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":arrayvec-0.7.8",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":arrayvec-0.7.8",
@@ -22723,11 +22594,6 @@ third_party = {
                     ":hmac-0.12.1",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":hmac-0.12.1",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":hmac-0.12.1",
@@ -22857,11 +22723,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":digest-0.10.7",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":digest-0.10.7",
                 ],
@@ -26818,11 +26679,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":generic-array-0.14.7",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":generic-array-0.14.7",
                 ],
@@ -35656,7 +35512,6 @@ third_party = {
             "linux-x86_64-html": {},
             "macos-arm64": {},
             "macos-x86_64": {},
-            "wasi": {},
             "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
@@ -40233,12 +40088,6 @@ third_party = {
                     ":universal-hash-0.5.1",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":opaque-debug-0.3.1",
-                    ":universal-hash-0.5.1",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":opaque-debug-0.3.1",
@@ -41030,15 +40879,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":zerocopy-0.8.50",
-                ],
-                "features": [
-                    "simd",
-                    "std",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":zerocopy-0.8.50",
                 ],
@@ -43240,21 +43080,6 @@ third_party = {
                     "thread_rng",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":rand_chacha-0.9.0",
-                    ":rand_core-0.9.5",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "os_rng",
-                    "small_rng",
-                    "std",
-                    "std_rng",
-                    "thread_rng",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":rand_chacha-0.9.0",
@@ -43580,15 +43405,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":ppv-lite86-0.2.21",
-                    ":rand_core-0.9.5",
-                ],
-                "features": [
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":ppv-lite86-0.2.21",
@@ -43733,14 +43549,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":getrandom-0.2.17",
-                ],
-                "features": [
-                    "getrandom",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":getrandom-0.2.17",
@@ -43842,15 +43650,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":getrandom-0.3.4",
-                ],
-                "features": [
-                    "os_rng",
-                    "std",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":getrandom-0.3.4",
                 ],
@@ -52449,12 +52248,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "features": [
-                    "alloc",
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "features": [
                     "alloc",
@@ -54242,18 +54035,6 @@ third_party = {
                     "getrandom",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":curve25519-dalek-4.1.3",
-                    ":hkdf-0.12.4",
-                    ":rand_core-0.6.4",
-                    ":sha2-0.10.9",
-                ],
-                "features": [
-                    "default",
-                    "getrandom",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":curve25519-dalek-4.1.3",
@@ -55306,7 +55087,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {},
             "wasi-guest": {
                 "features": [
                     "i128",
@@ -57943,16 +57723,6 @@ third_party = {
                     "tinyvec_macros",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":tinyvec_macros-0.1.1",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "tinyvec_macros",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":tinyvec_macros-0.1.1",
@@ -58011,7 +57781,6 @@ third_party = {
             "linux-x86_64-html": {},
             "macos-arm64": {},
             "macos-x86_64": {},
-            "wasi": {},
             "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
@@ -62667,14 +62436,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "std",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":tinyvec-1.12.0",
@@ -63014,12 +62775,6 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
-                "deps": [
-                    ":crypto-common-0.1.7",
-                    ":subtle-2.6.1",
-                ],
-            },
-            "wasi": {
                 "deps": [
                     ":crypto-common-0.1.7",
                     ":subtle-2.6.1",
@@ -65023,7 +64778,6 @@ third_party = {
         },
         "name": "wasi",
         "platforms": {
-            "wasi": {},
             "wasi-guest": {},
         },
         "profile_flags": [
@@ -72931,20 +72685,6 @@ third_party = {
                     "zeroize",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":curve25519-dalek-4.1.3",
-                    ":rand_core-0.6.4",
-                    ":zeroize-1.9.0",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "precomputed-tables",
-                    "static_secrets",
-                    "zeroize",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":curve25519-dalek-4.1.3",
@@ -74828,16 +74568,6 @@ third_party = {
                     "alloc",
                     "default",
                     "serde",
-                    "zeroize_derive",
-                ],
-            },
-            "wasi": {
-                "deps": [
-                    ":zeroize_derive-1.5.0",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
                     "zeroize_derive",
                 ],
             },

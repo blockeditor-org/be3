@@ -18,6 +18,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",
@@ -53,6 +54,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",
@@ -88,6 +90,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",
@@ -123,6 +126,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",
@@ -158,6 +162,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",
@@ -193,6 +198,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",
@@ -228,6 +234,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-block-client:be-block-client",
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-block-protocol:be-block-protocol",
                 "//projects/be3/crates/be-block-store:be-block-store",

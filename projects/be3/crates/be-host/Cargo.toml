@@ -45,11 +45,10 @@ be-host-settings = { path = "../be-host-settings" }
 be-host-grants = { path = "../be-host-grants" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-block-input = { path = "../be-block-input" }
-# The block stack. The app is a peer of it on every platform: be-block-client's socket
-# and executor come from its own transport/.
+# The settings the host applies itself (src/display*, src/input*, src/local_settings.rs), as
+# block content until plan step 32 hands it plain values.
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
-be-block-commit = { path = "../be-block-commit" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }
 # The sound of the apps the root embeds (src/root/audio.rs).
