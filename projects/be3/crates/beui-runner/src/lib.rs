@@ -28,14 +28,12 @@ use beui_types::Vec2;
 use beui_types::clipboard::formats;
 use beui_types::{WindowId, WindowReport};
 
-mod controller;
 pub mod environment;
 mod intake;
 mod layer;
 pub mod renderer;
 mod tasks;
 
-pub use controller::{Controller, Hand, HandPose};
 use intake::{Drain, Intake};
 pub use intake::{Incoming, Units};
 pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};

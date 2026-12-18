@@ -39,7 +39,7 @@ pub enum Incoming {
     },
     FileDrag(FileDrag),
     Window(WindowReport),
-    Controller(super::Controller),
+    Controller(be_lib_window_system::controller::Controller),
 }
 
 impl Incoming {
@@ -148,6 +148,7 @@ impl From<be_lib_window_system::event::Event> for Incoming {
             },
             Event::FileDrag(drag) => Self::FileDrag(drag),
             Event::Window(report) => Self::Window(report),
+            Event::Controller(controller) => Self::Controller(controller),
         }
     }
 }
@@ -158,8 +159,8 @@ impl From<WindowReport> for Incoming {
     }
 }
 
-impl From<super::Controller> for Incoming {
-    fn from(controller: super::Controller) -> Self {
+impl From<be_lib_window_system::controller::Controller> for Incoming {
+    fn from(controller: be_lib_window_system::controller::Controller) -> Self {
         Self::Controller(controller)
     }
 }

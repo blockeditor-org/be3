@@ -1,4 +1,4 @@
-use beui_runner::{Controller, Hand};
+use be_lib_window_system::controller::{Controller, Hand};
 
 use super::*;
 use beui_host::unstyled::PanZoomApi;
