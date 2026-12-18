@@ -222,8 +222,8 @@ impl InstanceCore {
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
-                // Natively a local account's storage is kept: the web's asking to keep it is
-                // its root's (projects/be3/plans/host_as_platform_adapter.md, step 6).
+                // Asking the browser to keep a local account's storage is the root's
+                // (`host.ask-host`'s `keep-storage`).
                 StackEvent::LocalAccountAdded => {}
             }
         }

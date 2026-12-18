@@ -235,6 +235,11 @@ pub mod host {
         /// which clearing the site's data, or a private window, deletes: a local
         /// account made there lives there alone.
         pub kept_in_browser: bool,
+        /// Whether the host opens a page in the person's browser only within
+        /// a press, as a browser opens a tab: the root then opens none it is
+        /// asked to outside one, such as the stack's sign-in pages, and the
+        /// person presses Open browser.
+        pub opens_pages_only_in_a_press: bool,
     }
 
     /// What the person asked of the host itself, beside its block stack
@@ -259,6 +264,12 @@ pub mod host {
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
         OpenInspector,
+        /// Ask to keep what this device holds where the host keeps it in a
+        /// browser's storage (`kept-in-browser`), which the browser may delete
+        /// when it runs short of space: a local account lives there alone. The
+        /// root asks as a local account opens, and with `tell` as one is made,
+        /// when the person hears it if the browser refused.
+        KeepStorage { tell: bool },
     }
 
     // The editors the host opens in apps the root spawned, as the stack's instance names them

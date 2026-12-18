@@ -337,6 +337,8 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         // Closing be-host is offered everywhere but a browser.
         can_close: !cfg!(target_arch = "wasm32"),
         kept_in_browser: cfg!(target_arch = "wasm32"),
+        // A browser opens a tab only within a press.
+        opens_pages_only_in_a_press: cfg!(target_arch = "wasm32"),
     }
 }
 

@@ -347,13 +347,17 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   page in the person's browser with the host's own capability (the browser sign-in's;
   `Root::take_pages`), and none in a login session, whose own sign-in shows it; the stack's
   instance hands the pages it asks to open over through `be3:stack`'s `sign-in-pages`, which
-  a root reaching the stack through it opens with `host.open-page` as sign-in pages. The
+  a root reaching the stack through it opens with `host.open-page` as sign-in pages, but for a
+  host that opens a page only within a press (`opens-pages-only-in-a-press`, the web's page),
+  where the person presses Open browser instead. The
   settings the host applies itself (projects/be3/guides/blocks/workspaces.md) go between the host and a
   stack's instance through the root, which holds the layer blocks it names itself:
   `host.apply-settings` hands the host each layer's
   settings as the instance holds them, to layer, apply and keep (`Root::take_applied_settings`),
   and `host.settings-writes` hands the root the host's writes to them, once there are some
-  (`Root::write_settings`).
+  (`Root::write_settings`); `host.apply-remap` hands it the input remaps the instance reads
+  from the remapper block those settings name (`be3:stack`'s `remap-run`,
+  `Root::take_applied_remap`).
   A secret the stack hands the person (an
   invitation's link, a new agent's credentials, the recovery phrase, a
   pairing code) comes from a call of its own, `be3:stack`'s `make-secret`,
