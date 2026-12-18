@@ -954,7 +954,7 @@ the account and organization on the machine is refused before it starts
 `be_hosts_a_block_while_no_other_device_does`, `a_second_be_host_of_an_organization_is_refused`.
 
 `be` finds its apps as be-host does (`be_tool_cli::release`), through
-`be_host_stack::discovery`: the manifests, the type modules it reads blocks through
+`be_host_staged::discovery`: the manifests, the type modules it reads blocks through
 (`be_host_stack::types::app_sources`, projects/be3/guides/type_modules.md, "Hosts") and the apps whose
 host components it runs. No app's wasm, manifest, type module, list or hash is compiled
 into it, so an app changing never relinks `be`. A build that was
@@ -967,7 +967,7 @@ stages every manifest and type module and no module. The tests stage the counter
 `BE_BUNDLE` and install every editor's manifest. `:native`, `be` alone as a deploy ships it,
 finds none built here. A deployed `be` ships alone, so it reads its release's apps: the
 web bundle a deploy publishes at `data/BUILD/web/` on the mirror (projects/be3/guides/hosting.md,
-Deploying), staged as be-host stages them, served to be-host-stack's discovery
+Deploying), staged as be-host stages them, served to be-host-staged's discovery
 through `use_assets` (a reader in place of the bundle beside the executable, as
 Android's assets are). Serving it downloads nothing (`be` reads its own `build-info.json`,
 never the release's), so a command that needs no block type fetches nothing; the first that

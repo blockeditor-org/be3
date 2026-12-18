@@ -14,6 +14,7 @@ beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 be-host-base = { path = "../be-host-base" }
 be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
 be-sdk-api = { path = "../be-sdk-api" }
 image = { workspace = true, features = [
     "bmp",

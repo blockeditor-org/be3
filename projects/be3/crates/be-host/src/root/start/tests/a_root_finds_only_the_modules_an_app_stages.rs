@@ -2,7 +2,7 @@
 /// path out of that directory or another app's module, is refused.
 #[test]
 fn a_root_finds_only_the_modules_an_app_stages() {
-    let _installed = be_host_stack::discovery::install_for_testing(&[
+    let _installed = be_host_staged::discovery::install_for_testing(&[
         (
             "be3.map.app.json",
             r#"{"id": "be3.map", "name": "Map", "version": "0.1.0", "entry_point": "map.wasm",

@@ -20,6 +20,7 @@ be-host-audio = { path = "../be-host-audio" }
 be-host-base = { path = "../be-host-base" }
 be-host-blocks = { path = "../be-host-blocks" }
 be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }

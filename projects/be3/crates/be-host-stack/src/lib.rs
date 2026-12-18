@@ -1,6 +1,6 @@
-// The page (be-host's web build) runs no stack: it links this crate for `discovery`, `types` and
-// `device_class`, and for the API be-host-blocks and be-host-core call, which answers as with no
-// stack running. So there the worker and everything only a running stack reaches go unused.
+// The page (be-host's web build) runs no stack, but links this crate through be-host-blocks and
+// be-host-core, whose calls answer as with no stack running. So there the worker and everything
+// only a running stack reaches go unused.
 #![cfg_attr(all(target_arch = "wasm32", not(be_guest)), allow(dead_code))]
 
 use std::sync::{
@@ -18,10 +18,8 @@ pub mod accounts;
 pub mod app_graph;
 mod changes;
 pub mod conflicts;
-pub mod device_class;
 pub mod device_push;
 mod diff;
-pub mod discovery;
 mod graph;
 mod hosting;
 #[cfg(not(target_arch = "wasm32"))]
@@ -272,7 +270,7 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
 }
 
 pub use seen::KnownKind;
-pub use types::{host_block_types, provided};
+pub use types::provided;
 
 /// Whether the running stack's modules know `content_type`, as of what the page read
 /// (`Seen::kinds`): the page asks the worker's modules nothing directly. So it answers false

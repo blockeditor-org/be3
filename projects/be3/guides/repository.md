@@ -26,7 +26,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   (`be-sdk`, `be-sdk-beui`),
   the libraries apps link against and the test harness.
 - `be-host-*`: be-host, split into crates that build in parallel. `be-host-base`,
-  `be-host-stack`, `be-host-core` (the person's accounts, organizations, keys and what they
+  `be-host-stack`, `be-host-staged` (the apps a host stages, which be-host finds without the
+  block stack), `be-host-core` (the person's accounts, organizations, keys and what they
   share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
   installed programs and icons) only beui's types; `be-host-runtime` runs apps for `be`'s host

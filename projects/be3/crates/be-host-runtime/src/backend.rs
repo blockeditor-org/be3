@@ -6,7 +6,7 @@ use be_sdk_manifest::AppManifest;
 use super::calls::{Heard, Outbound};
 use super::wire::Wire;
 use be_host_base::host;
-use be_host_stack::discovery;
+use be_host_staged::discovery;
 use be_wasm_guest_host::Worker;
 pub(super) use be_wasm_guest_host::{Deadline, StepTime};
 

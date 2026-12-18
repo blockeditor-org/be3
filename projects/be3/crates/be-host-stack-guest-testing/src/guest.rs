@@ -206,7 +206,7 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
         if let Some(manifest) = command.strip_prefix("apps ") {
             // The apps its host hands it, as a host hands them a stack it starts in a guest, with
             // a session tag for the app's type module.
-            be_host_stack::discovery::adopt(be_host_stack::discovery::Read::new(
+            be_host_staged::discovery::adopt(be_host_staged::discovery::Read::new(
                 None,
                 vec![("app".to_owned(), manifest.to_owned())],
             ));

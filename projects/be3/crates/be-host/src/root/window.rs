@@ -337,7 +337,7 @@ pub(super) fn connect(
 /// host's `root`th root, whose handles start afresh, and its handle there.
 fn platform(root: u64) -> be_wasm_root_host::Platform {
     Arc::new(move |app: &str, extension: &str, instance: u64| {
-        let manifests = be_host_stack::discovery::manifests();
+        let manifests = be_host_staged::discovery::manifests();
         let manifest = manifests
             .iter()
             .find(|manifest| manifest.identity.id == app)

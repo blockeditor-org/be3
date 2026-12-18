@@ -20,7 +20,7 @@ use beui_platform_drm::{InputControl, InputFilter, RawInput};
 use uuid::Uuid;
 
 use be_host_base::host_state::HostStateStore;
-use be_host_stack::discovery;
+use be_host_staged::discovery;
 use loader::{Loader, Step, Wanted};
 
 mod loader;

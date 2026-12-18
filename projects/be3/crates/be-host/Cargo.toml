@@ -60,7 +60,7 @@ be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
 be-host-blocks = { path = "../be-host-blocks" }
 be-host-core = { path = "../be-host-core" }
-be-host-stack = { path = "../be-host-stack" }
+be-host-staged = { path = "../be-host-staged" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
