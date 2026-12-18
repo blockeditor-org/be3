@@ -108,6 +108,7 @@ Traps:
 - A resource named `*-watch` with only `constructor()` and
   `next: async func() -> T` becomes a latest-value watch
   (`be_wasm_ops::Watched`), which editors follow with `editor.watch::<W>()`.
+  One named `*-watch` that is not a constructor and such a `next` is refused.
 - `with` substitutes an existing Rust type for a WIT type, and the generator
   does not check that their serde forms agree: keep the WIT's fields and cases
   in the Rust type's order (a record a variant case carries is `inline` when the

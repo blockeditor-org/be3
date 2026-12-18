@@ -31,7 +31,8 @@ Not every open op is work: a watch answers when something changes, a parent wait
 next frame, a socket listens for pushes. Each method says which it is (`be_wasm_ops::OpKind`, in
 its interface's `METHODS`): **awaited**, the default, counts until answered; **standing**
 (`#[standing]` on an `#[interface]` method, bindgen's `standing` option for `be3:sandbox`, and every
-resource's constructor and `*Watch`'s `next`) never holds up settle. Settled is: no step to run or
+resource's constructor and `*Watch`'s `next`, so a resource named `*Watch` that is not shaped as
+a watch is refused) never holds up settle. Settled is: no step to run or
 running, no awaited op open, no timer due, no completion held, and a frame asking for no other.
 
 What the executor cannot see is counted where it is:
