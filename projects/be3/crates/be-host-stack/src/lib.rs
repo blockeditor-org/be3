@@ -1,7 +1,3 @@
-// The page (be-host's web build) runs no stack, but links this crate through be-host-blocks and
-// be-host-core, whose calls answer as with no stack running. So there the worker and everything
-// only a running stack reaches go unused.
-#![cfg_attr(all(target_arch = "wasm32", not(be_guest)), allow(dead_code))]
 
 use std::sync::{
     Arc, OnceLock, PoisonError,
@@ -50,16 +46,11 @@ mod guest;
 pub mod instance;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-/// The page's (be-host's web build), which runs no stack (`web.rs`).
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-mod web;
 
 #[cfg(be_guest)]
 use guest as platform;
 #[cfg(not(target_arch = "wasm32"))]
 use native as platform;
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-use web as platform;
 
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};

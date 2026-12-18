@@ -356,8 +356,7 @@ Each step lands on its own.
    be-host-stack only in the stack's instance it stages. The native stack runner stays
    for `be` and be-host-stack's own tests. Left is the page, with step 6: the rest of the web
    host's worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper,
-   which the stack's own files replace), and be-host-stack's page build (`web.rs` and its
-   crate-wide dead-code allow). Touches be-host, be-host-stack.
+   which the stack's own files replace). Touches be-host.
 
    31e. **Serving's tests.** Step 16 deleted be-host-runtime's own serving with its tests (git
    9dfcaad4 and 4d488f92), and the ones about what an editor is served of its blocks have no
