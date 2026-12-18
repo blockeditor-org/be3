@@ -227,11 +227,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   (projects/be3/crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
   made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
   Done when: what it waits on is found, and the test passes 200 runs.
-- **`a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once`**
-  (projects/be3/crates/be-host-tests). It failed a verify in December 2026 with "the program stayed open when
-  asked to close", be-host's log ending at "closing asks the root, which counts what is
-  unsaved", and passed on reruns. The keystroke test's stressed runs show the same residual. Done
-  when: what the close waits on is found, and the test passes 100 stressed runs.
 - **`:root-shown-again-web-host-test`'s `drive synced`** (projects/be3/crates/be-host web-test). In December
   2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
   edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
