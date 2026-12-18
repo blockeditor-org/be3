@@ -57,8 +57,11 @@ and every other frame goes to the spawner, which steps it.
   guest, not queued for it by the instance (as `service-requests` once was).
 - The host trusts its own check of the app's manifest, not a guest's word, for what the platform
   exposes. Identity costs nothing when it is the channel.
-- The mechanism exists already for net, timers and the type modules' sandbox. A grant of another
-  kind is another `Interface`, not another protocol.
+- The mechanism exists already for net, timers, sound (`audio`) and the type modules' sandbox. A
+  grant of another kind is another `Interface`, not another protocol.
+- The root grants sound to every app it embeds: any app could play through the relay it replaced
+  (`be3:root`'s `host.play-audio`), and a stream plays nothing until the app writes to it. A host
+  with no output grants streams that say so as they open.
 
 ## Required: an instance holds the union of its editors' grants, changed while it runs
 

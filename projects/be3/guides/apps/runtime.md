@@ -115,10 +115,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `instance` resource, and `Root::surface` answers the texture for it, which
   never leaves the GPU. The root's `Server` may also grant a staged app's
   instance capabilities (`grant`s in its `config`),
-  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, the staged apps' type modules and directories under `granted` in its data directory, `src/root/window.rs`); an app's server refuses
+  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, sound on the device's output, the staged apps' type modules and directories under `granted` in its data directory, `src/root/start.rs`); an app's server refuses
   every grant (`APPS_GRANT_NOTHING`) and a module from bytes is granted nothing
   (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
-  host's (made if need be) as `/data` (`Host::with_files`); `net` and `timers` are
+  host's (made if need be) as `/data` (`Host::with_files`); `net`, `timers` and `audio` are
   `be3:capabilities` (`projects/be3/crates/be-wasm-capabilities-api`), answered on the instance's own
   thread by be-wasm-host's `capabilities::Capable`, which wraps the guest the thread runs:
   of what the guest sends, frames starting a capability call, and the cancels and
@@ -920,8 +920,8 @@ and the app asks for a frame through `request_repaint` or a
 
 `be_host_runtime::Headless` runs the same runtime with no beui: no window, no
 presenter, no gpu and no audio output (`install_headless`, so an app that asks
-for the device is told there is none, and one that plays hears an error in its
-`AudioStatus`: its player is be-host-audio's `silent`, and `be` links no audio library). It
+for the device is told there is none, and one that plays sound is refused its stream, which
+its player shows as an error). It
 steps when something wakes the host, or when the runtime asked to step again,
 rather than when a display wants a frame: a step starts the host frame
 (`begin_host_frame`), then `begin_frame`, `poll`, `flush` and `settle`. Nothing in it is laid out or painted, so it runs only instances with no
