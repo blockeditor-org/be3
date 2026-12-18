@@ -5,13 +5,16 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
+use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Units;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, PlatformServices, RunOptions, Runner, Units};
+use beui_runner::{Incoming, Launch, Runner};
 
 struct Window;
 
-impl PlatformServices for Window {}
+impl PlatformHandle for Window {}
 
 /// Takes every touch, pointer press and change of modifiers for itself, and leaves the rest to
 /// its document.
@@ -44,7 +47,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
     let program = Taking::default();
     let (taken, heard) = (Rc::clone(&program.taken), Rc::clone(&program.heard));
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(program),
         layers: Vec::new(),
@@ -85,6 +88,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
         units: Units::Points,
         window: WindowId::MAIN,
         input: touch(TouchPhase::End),
+        at: None,
     });
     runner.frame(&mut window, SafeArea::default());
 

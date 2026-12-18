@@ -1,13 +1,16 @@
 use std::error::Error;
-use std::sync::Arc;
 
+use be_lib_window_system::platform::Surface;
 use beui_core::program::Program;
 use beui_layer_xr::Link;
 use beui_renderer_wgpu::present::OpenDevice;
 use beui_renderer_wgpu::window::WindowSurface;
-use beui_runner::renderer::{Loaded, WindowHandle};
+use beui_runner::renderer::{Load, Loaded, Loading};
 
-use beui_runner::{Launch, Layer, Platform, RunOptions};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Layer, Platform};
+
+use crate::RunOptions;
 
 use beui_runner::environment::{Base, Choice, Stacked};
 
@@ -69,7 +72,10 @@ pub(crate) async fn run_program(
             }
         })?;
     let launch = Launch {
-        options,
+        main_window: MainWindow {
+            size: options.size,
+            app_id: options.program_id,
+        },
         context: beui_host::native::system_context(),
         program,
         layers,
@@ -128,13 +134,21 @@ fn choose_platform(
             window,
             screen,
             pinned_clock,
-        } => Box::new(beui_platform_headless::Headless {
-            window,
-            screen,
-            open_device,
-            render: choice.render,
-            pinned_clock,
-        }),
+        } => {
+            if pinned_clock {
+                beui_core::timer::pin_wall_clock(Some((
+                    std::time::Instant::now(),
+                    beui_core::timer::TEST_WALL_CLOCK,
+                )));
+            }
+            let render = choice.render;
+            Box::new(beui_runner::ThroughApp {
+                platform: Box::new(be_lib_window_dummy::Dummy { window, screen }),
+                load: Box::new(move |surface: Surface| -> Loading {
+                    Box::pin(std::future::ready(offscreen(surface, render, open_device)))
+                }),
+            })
+        }
         #[cfg(target_os = "android")]
         Base::Headless { .. } => {
             let _ = open_device;
@@ -216,15 +230,48 @@ fn serve(_path: &std::path::Path) -> Result<beui_layer_drive::Inbox, Box<dyn Err
     Err("BEUI_DRIVE_SOCKET needs a Unix socket, which this platform lacks".into())
 }
 
-pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
-    let load = move |window: Arc<dyn WindowHandle>| -> Result<Loaded, Box<dyn Error>> {
-        Ok(Loaded {
-            renderer: Box::new(pollster::block_on(WindowSurface::new(window, open_device))?),
-            fonts: None,
-        })
+/// The renderer of the dummy platform's offscreen window: drawing offscreen when `render`,
+/// else painting frames it never draws.
+#[cfg(not(target_os = "android"))]
+fn offscreen(
+    surface: Surface,
+    render: bool,
+    open_device: OpenDevice,
+) -> Result<Loaded, Box<dyn Error>> {
+    let Surface::Offscreen { width, height } = surface else {
+        return Err("the headless platform draws offscreen".into());
     };
+    let renderer: Box<dyn beui_runner::renderer::Renderer> = match render {
+        true => Box::new(pollster::block_on(
+            beui_renderer_wgpu::offscreen::OffscreenSurface::new(width, height, open_device),
+        )?),
+        false => Box::new(beui_runner::renderer::NoRenderer::new(width, height)),
+    };
+    Ok(Loaded {
+        renderer,
+        fonts: None,
+    })
+}
+
+pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
+    let load: Load = Box::new(move |surface: Surface| -> Loading {
+        let (Surface::Native(window) | Surface::Leased { window, .. }) = surface else {
+            return Box::pin(std::future::ready(Err(
+                "a native window draws into a native surface".into(),
+            )));
+        };
+        Box::pin(std::future::ready(
+            pollster::block_on(WindowSurface::new(window, open_device)).map(|surface| Loaded {
+                renderer: Box::new(surface),
+                fonts: None,
+            }),
+        ))
+    });
     #[cfg(target_os = "android")]
-    return Box::new(beui_platform_android::Android::new(load));
+    let platform: Box<dyn be_lib_window_system::platform::Platform> =
+        Box::new(beui_platform_android::Android);
     #[cfg(not(target_os = "android"))]
-    return Box::new(beui_platform_winit::Winit::new(load));
+    let platform: Box<dyn be_lib_window_system::platform::Platform> =
+        Box::new(beui_platform_winit::Winit);
+    Box::new(beui_runner::ThroughApp { platform, load })
 }

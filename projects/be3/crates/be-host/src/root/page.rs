@@ -28,7 +28,7 @@ use super::SHOWN;
 
 /// What a canvas shows: a surface of the root's own, or a screen or anchored view of an app it
 /// spawned.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Root(u32),
     App {
@@ -173,9 +173,15 @@ pub(super) struct Surfaces {
     /// something arrived for it after its frame ended (an app's answer to its `paintings`, a
     /// notice, an answer the host handed it), which only a step in its next frame takes in.
     rung: Rc<Cell<bool>>,
+    /// Whether the host handed the root something (its windows' input) while no frame of its
+    /// was being drawn, which it takes in only once its next frame begins (`handed`): a host
+    /// frame that shows a frame the root answered after the one before begins none.
+    handed: Cell<bool>,
     /// Above the host's canvas, which shows only the background, and passing every input through
     /// to it, which the root routes.
     canvases: Canvases<Key>,
+    /// The fills of the frame's layers, each under its layer's canvas.
+    fills: super::canvases::Fills,
     /// The canvases of those that show an app's surface, by id.
     apps: RefCell<HashMap<u32, AppCanvas>>,
     /// The screens of apps that could not be handed a canvas (an app that stopped), until their
@@ -207,7 +213,9 @@ impl Surfaces {
             loading: Cell::default(),
             answered: Rc::default(),
             rung: Rc::default(),
+            handed: Cell::default(),
             canvases: Canvases::default(),
+            fills: super::canvases::Fills::default(),
             apps: RefCell::default(),
             refused: HashSet::default(),
         };
@@ -277,6 +285,9 @@ impl Surfaces {
         if self.answered.borrow().is_some() {
             return Some("answered a frame the host has not shown yet");
         }
+        if self.owes_step(root) {
+            return Some("has yet to take in what the host handed it");
+        }
         root.is_some_and(Root::drawing)
             .then_some("draws a frame its children have not answered yet")
     }
@@ -301,7 +312,7 @@ impl Surfaces {
         // the host, or each frame the root answers at once would ask for another.
         let asking = Rc::new(Cell::new(true));
         let inline = Rc::clone(&asking);
-        root.frame(request, deadline, move |done| {
+        let began = root.frame(request, deadline, move |done| {
             *answered.borrow_mut() = Some(done);
             if !inline.get()
                 && let Some(waker) = waker
@@ -310,7 +321,25 @@ impl Surfaces {
             }
         });
         asking.set(false);
+        // A frame that began stepped the root with everything handed to it.
+        if began {
+            self.handed.set(false);
+        }
         self.answered.borrow_mut().take()
+    }
+
+    /// The host handed the root something (`Root::input`, `act`, `drag_files`): taken in with
+    /// the frame being drawn, if one is, or else only once the next begins.
+    pub(super) fn handed(&self, root: &Root) {
+        if !root.drawing() {
+            self.handed.set(true);
+        }
+    }
+
+    /// Whether what the host handed the root waits for its next frame to begin (`handed`),
+    /// which the host asks for at once.
+    pub(super) fn owes_step(&self, root: Option<&Root>) -> bool {
+        self.handed.get() && root.is_some_and(|root| !root.drawing())
     }
 
     /// Whether the root rang since the host last asked it for a frame: the host asks for
@@ -356,7 +385,7 @@ impl Surfaces {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     Some((instance, surface))
                 }
-                Surface::Root(_) | Surface::Host(_) => None,
+                Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
             })
             .collect();
         let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
@@ -374,6 +403,16 @@ impl Surfaces {
             let shown = self.shown;
             beui::native::enter(document, || shown.set(Some(drawing)));
         }
+        // Each layer's fill stacks just under its canvas: two places in the stack for each.
+        let fills = layers
+            .iter()
+            .enumerate()
+            .filter_map(|(order, layer)| {
+                let style = super::canvases::fill_style(layer, scale, 2 * order)?;
+                Some((layer.id, style))
+            })
+            .collect();
+        self.fills.place(fills)?;
         let layers = layers.into_iter();
         let mut placements = Vec::new();
         for (order, layer) in layers.enumerate() {
@@ -389,10 +428,10 @@ impl Surfaces {
                     surface,
                     anchored: true,
                 },
-                // Program windows run only natively.
-                Surface::Host(_) => continue,
+                // Program windows run only natively; a layer of no surface shows its fill alone.
+                Surface::Host(_) | Surface::Fill => continue,
             };
-            let Some(style) = super::canvases::canvas_style(&layer, scale, order) else {
+            let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {
                 continue;
             };
             if self.refused.contains(&key) {
@@ -461,6 +500,7 @@ impl Surfaces {
             apps: &self.apps,
         });
         self.canvases.clear(drawer.as_ref());
+        self.fills.clear();
         self.apps.borrow_mut().clear();
     }
 }
@@ -476,12 +516,14 @@ struct Painted {
 impl beui::native::painting::Paints for Painted {
     fn painting(&self, _rect: beui::Rect) -> Option<beui::native::painting::Painting> {
         let paintings = self.paintings.borrow();
-        let painted: Vec<(Layer, Cow<'_, beui::native::painting::Painting>)> = self
+        // A layer with nothing painted yet still shows its fill.
+        let painted: Vec<(Layer, Option<Cow<'_, beui::native::painting::Painting>>)> = self
             .layers
             .iter()
             .filter_map(|layer| {
-                let painting = paintings.get(&beui_root_painting::key(layer)?)?;
-                Some((layer.clone(), Cow::Borrowed(painting)))
+                let painting = beui_root_painting::key(layer).and_then(|key| paintings.get(&key));
+                (painting.is_some() || layer.fill.is_some())
+                    .then(|| (layer.clone(), painting.map(Cow::Borrowed)))
             })
             .collect();
         Some(beui_root_painting::compose(&painted, super::painting::kept))

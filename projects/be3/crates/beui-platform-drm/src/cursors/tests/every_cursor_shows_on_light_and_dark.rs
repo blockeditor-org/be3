@@ -1,6 +1,8 @@
-use beui::{Rect, pos2, vec2};
+use beui::{Color32, CursorIcon, Rect, pos2, vec2};
+use beui_core::drawn_cursor;
 
-use super::*;
+/// The colour the runner draws each icon in (`beui_host::native::cursor_pixels`).
+const COLOR: Color32 = Color32::WHITE;
 
 const CELL: f32 = 56.0;
 const COLUMNS: usize = 7;

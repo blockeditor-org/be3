@@ -5,7 +5,7 @@ small capabilities host, be-wasm-capabilities-shim, a wasm-bindgen module as the
 which be-wasm-guest-host's `guest.js` loads beside a granted instance. Its frame routing is
 native `Capable`'s, shared rather than copied. It splits what the guest sends into the calls it answers and the frames for
 the page, and steps the guest itself when an answer arrives. Its JS surface is only
-`setTimeout`/`clearTimeout`, `WebSocket` and `fetch`. The `program` rule binds it beside every
+`setTimeout`/`clearTimeout`, `WebSocket`, `fetch` and `MessagePort`. The `program` rule binds it beside every
 bundle that binds anything with wasm-bindgen, so no bundle lists it separately.
 
 Files are WASI, not `be3:capabilities` frames, and are served beside the instance rather than in
@@ -20,6 +20,22 @@ reads and out what it writes, by one table of what each call's arguments are (`F
 beside `FILE_CALLS`), and splits a read or write longer than the window into calls of what fits.
 be-wasm-guest-host's `WebGuest`, which starts the instance's worker, starts the files worker
 beside it and ends it with it.
+
+Sound is answered in the worker too, but plays on the page, as only a window reaches Web Audio:
+`WebGuest` hands the worker one end of a channel (`Grants::audio`), and the page's end opens an
+`AudioWorkletNode` of one shared `AudioContext` for each stream the shim opens, passing the
+stream's own channel on to the node's processor (be-wasm-guest-host's `web::audio`). The worker
+then feeds the processor directly, and the page carries no samples. The processor converts the
+stream's rate and channels as rodio does natively, and reports what it played and holds, which
+answers the worker's writes once less than `audio::LEAD` waits. The context starts at the
+person's first press where the browser holds it until then.
+
+A grant given to a running instance, or taken back (`instance.grant`, `instance.revoke`), is a
+`regrant` message to its worker, which the shim serves as natively `Serving::regrant` does. The
+page posts it once the frames sent before it are on their way, so the worker takes it between
+the steps of the frames before and after it. A staged app's worker loads the shim even when it
+starts with no grant, so a grant given later has it to join. Sound given later is a new channel
+to the page's Web Audio, and taken back, that channel closes with its streams.
 
 ## One spawn API; a guest's children run wherever its own capabilities are served
 

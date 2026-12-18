@@ -1,7 +1,9 @@
 use tokio::{io::AsyncWriteExt, sync::mpsc};
 
 use be_lib_net::Io;
-use be_lib_net::http::{BodyError, Moved, Moving, Stale, Target, read_body, read_head, while_moving};
+use be_lib_net::http::{
+    BodyError, Moved, Moving, Stale, Target, read_body, read_head, while_moving,
+};
 
 use super::Frame;
 use crate::transport::{framed, frames};

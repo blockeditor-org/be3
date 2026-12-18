@@ -6,10 +6,6 @@ struct AboutHost
   1 version
   2 build
 
-struct AudioStatuses
-  1 generation
-  2 players
-
 struct CoreFailure
   1 message
   2 retired unsaved
@@ -93,16 +89,10 @@ struct HostApplySettingsArgs
 struct HostAskHostArgs
   1 command
 
-struct HostAudioArgs
-  1 seen
-
 struct HostBackgroundArgs
 
 struct HostCloseAskedArgs
   1 seen
-
-struct HostCloseAudioArgs
-  1 player
 
 struct HostCloseWindowArgs
   1 window
@@ -214,10 +204,6 @@ struct HostPickFileArgs
   1 instance
   2 filter
 
-struct HostPlayAudioArgs
-  1 player
-  2 command
-
 struct HostPopup
   1 surface
   2 x
@@ -243,9 +229,6 @@ struct HostSaveFileArgs
 struct HostSetPushDeviceArgs
   1 instance
   2 on
-
-struct HostSetShellArgs
-  1 instance
 
 struct HostSettingsWritesArgs
 
@@ -349,11 +332,12 @@ struct MemoryPressure
   1 generation
   2 pressed
 
-struct PaintingsPaintingsArgs
+struct PaintingsHitArgs
+  1 window
+  2 x
+  3 y
 
-struct PlayerStatus
-  1 player
-  2 status
+struct PaintingsPaintingsArgs
 
 enum PowerAction
   1 Suspend
@@ -495,7 +479,7 @@ interface host
   51 retired published_watching
   52 pick_file
   53 save_file
-  54 set_shell
+  54 retired set_shell
   55 draws
   56 close_asked
   57 retired closing
@@ -517,9 +501,9 @@ interface host
   73 fallbacks
   74 share_sheet
   75 share
-  76 play_audio
-  77 close_audio
-  78 audio
+  76 retired play_audio
+  77 retired close_audio
+  78 retired audio
   79 warm_apps
   80 memory_pressure
   81 passes_pictures
@@ -533,6 +517,7 @@ interface input
 
 interface paintings
   1 paintings
+  2 hit
 
 interface stack_state
   1 in_step

@@ -1,4 +1,4 @@
-use beui_runner::SCROLL_LINE as WHEEL_LINE;
+use be_lib_ui_types::input::SCROLL_LINE as WHEEL_LINE;
 use beui_types::input::typing as keys;
 use beui_types::{
     BackEdge, BackGesture, ImeEvent, Input, Key, Modifiers, Pen, PenPhase, PointerButton,

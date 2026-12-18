@@ -269,6 +269,11 @@ impl paintings::exports::Guest for Frames {
     fn paintings(&self) -> LocalFuture<Vec<u8>> {
         Box::pin(async { Vec::new() })
     }
+
+    /// It routes no input by layers, so a press reaches none of them.
+    fn hit(&self, _window: Option<u64>, _x: f32, _y: f32) -> LocalFuture<Option<u64>> {
+        Box::pin(async { None })
+    }
 }
 
 impl Frames {
@@ -442,6 +447,7 @@ fn layer(id: LayerId, surface: Surface, size: (u32, u32)) -> Layer {
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32)),
         corner_radius: 0.0,
         opacity: 1.0,
+        fill: None,
         shown: true,
         input: LayerInput::default(),
     }

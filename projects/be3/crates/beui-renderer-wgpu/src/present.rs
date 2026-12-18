@@ -7,9 +7,9 @@ use crate::Repaint;
 use crate::Repainting;
 use crate::renderer_info;
 use crate::wgpu_color_in;
+use be_lib_window_system::platform::WindowHandle;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::{Moved, WindowOutput};
-use beui_runner::renderer::WindowHandle;
 use beui_types::Color32;
 use beui_types::{Vec2, vec2};
 
@@ -689,7 +689,12 @@ pub fn read_texture(
     queue: &wgpu::Queue,
     texture: &wgpu::Texture,
 ) -> Option<beui_runner::renderer::Capture> {
-    let pixels = be_lib_texture_readback::read(device, queue, texture)?;
+    let pixels = be_lib_texture_readback::read(
+        device,
+        queue,
+        texture,
+        be_lib_texture_readback::Alpha::Opaque,
+    )?;
     Some(beui_runner::renderer::Capture {
         width: pixels.width,
         height: pixels.height,

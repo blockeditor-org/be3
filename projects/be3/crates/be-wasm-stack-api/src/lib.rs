@@ -547,10 +547,6 @@ pub mod types {
         pub code: Password,
     }
 
-
-
-
-
     /// A kind of settings the host applies itself, which the stack holds a
     /// block of in each layer (projects/be3/guides/blocks/workspaces.md, "Settings the host
     /// applies itself").
@@ -1351,7 +1347,6 @@ pub mod types {
         pub offered: Option<PictureSize>,
     }
 
-
     /// How the root shows a child placed as a preview (the app protocol's
     /// `child-mode.preview`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -1396,8 +1391,6 @@ pub mod stack {
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
-    use be_wasm_host_types::PushEndpoint;
-    use be_wasm_host_types::ReceivedPush;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
@@ -1405,11 +1398,13 @@ pub mod stack {
     use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
-    use be_wasm_host_types::ShownNotification;
     use super::types::ThumbnailRead;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
+    use be_wasm_host_types::PushEndpoint;
+    use be_wasm_host_types::ReceivedPush;
     use be_wasm_host_types::ShownNotices;
+    use be_wasm_host_types::ShownNotification;
     use be_wasm_host_types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
@@ -1690,12 +1685,6 @@ pub mod stack {
         /// block is dragged over one of its views (`drag`). The stack sends it as
         /// be-host sends its own editors those, and drops any other.
         async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
-        /// Hands the editor `editor`, opened in the root's `instance`, how the
-        /// sound it plays plays, as the root's host said (`be3:root`'s
-        /// `host.audio`): be-sdk-api's `AudioStatus`, in be-wasm-ops' encoding,
-        /// which the stack answers its `audio-status-watch` with, as be-host
-        /// answers its own editors'.
-        async fn audio_status(instance: u64, editor: u64, status: Vec<u8>);
         /// Asks an editor the stack opened in an app the root spawned to show one of the host
         /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
         /// encoding), as be-host asks its shell when its menu opens one: the root asks the
@@ -1789,4 +1778,17 @@ pub mod services {
 }
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
-pub use types::{AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView, CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit};
+pub use types::{
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
+    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
+    HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
+    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating,
+    RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
+    UnsentEdit,
+};

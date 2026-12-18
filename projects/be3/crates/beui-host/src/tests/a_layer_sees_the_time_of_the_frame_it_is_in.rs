@@ -1,12 +1,13 @@
 use super::*;
+use be_lib_window_system::app::Frame;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{
-    Frame, Incoming, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner, Shown,
-};
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -21,7 +22,7 @@ type Log = Rc<RefCell<Vec<Seen>>>;
 
 struct Nowhere;
 
-impl PlatformServices for Nowhere {}
+impl PlatformHandle for Nowhere {}
 
 struct Recording(Log);
 
@@ -52,7 +53,7 @@ fn a_layer_sees_the_time_of_the_frame_it_is_in() {
     let _root = crate::reactive::RootScope::new();
     let log = Log::default();
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Clocked(log.clone())),
         layers: vec![Box::new(Recording(log.clone()))],

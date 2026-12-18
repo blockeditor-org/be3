@@ -52,7 +52,7 @@ pub struct Frame {
     pub display: Instant,
     pub views: Vec<View>,
     pub format: wgpu::TextureFormat,
-    pub controllers: Vec<beui_runner::Controller>,
+    pub controllers: Vec<be_lib_window_system::controller::Controller>,
     pub layers: Layers,
 }
 

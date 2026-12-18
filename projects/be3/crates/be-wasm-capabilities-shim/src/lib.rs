@@ -5,10 +5,11 @@
 //! keeps the ones it gives back for the page, and steps the guest with what its calls answered
 //! (`answers`) when it asks (the `step` it was started with), reporting that step as one its own
 //! host ran. The answering is be-wasm-capabilities-host's `Serving`, native `Capable`'s; this
-//! adds only the browser's network (`net`) and its timer, `setTimeout` on the clock WASI reads to
+//! adds only the browser's network (`net`), the page's sound (`audio`) and its timer, `setTimeout` on the clock WASI reads to
 //! the guest as its monotonic one, which follows the page's frame clock while the page holds it
 //! (`hold_clock`).
 
+mod audio;
 mod net;
 
 use std::{
@@ -20,7 +21,7 @@ use std::{
     },
 };
 
-use be_wasm_capabilities_host::{Grants, Net, Serving, Timers};
+use be_wasm_capabilities_host::{Grants, Net, Regrant, Serving, Timers};
 use js_sys::{Array, Function, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -32,23 +33,35 @@ thread_local! {
     static SLEEPS: RefCell<Sleeps> = RefCell::default();
 }
 
-/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and the
+/// Starts answering the instance's capability calls, granted `net` and `timers` or not, `audio`
+/// if it is the page's end of a channel to Web Audio (`audio`) rather than null, and the
 /// sandbox if its spawner granted it (`sandbox`, as be-wasm-sandbox-host hands it on, else null),
 /// which runs the instance's children from this worker as natively from its thread; and asks
 /// `step` (called with nothing, later, from the browser's own task) for a step of the guest
 /// whenever answers wait for it.
 #[wasm_bindgen]
-pub fn start(net: bool, timers: bool, sandbox: JsValue, step: Function) -> Result<(), JsError> {
+pub fn start(
+    net: bool,
+    timers: bool,
+    audio: JsValue,
+    sandbox: JsValue,
+    step: Function,
+) -> Result<(), JsError> {
     let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
         true => Vec::new(),
-        false => vec![
+        false => vec![(
+            "sandbox".to_owned(),
             be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?,
-        ],
+        )],
     };
     STEP.set(Some(step));
     let serving = Serving::new(Grants {
         net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
+        audio: audio.dyn_into::<web_sys::MessagePort>().ok().map(|page| {
+            crate::audio::start(page);
+            Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>
+        }),
         interfaces,
     });
     serving.set_step(Arc::new(|| {
@@ -60,6 +73,47 @@ pub fn start(net: bool, timers: bool, sandbox: JsValue, step: Function) -> Resul
         });
     }));
     SERVING.set(Some(serving));
+    Ok(())
+}
+
+/// Gives the instance `what` (`net`, `audio` or `sandbox`) while it runs, or takes it back
+/// (`given`), as its spawner asked (`be3:sandbox`'s `instance.grant`): `value` is the page's end
+/// of a new channel to Web Audio for sound given, or the sandbox as `start` takes it. Taking one
+/// back ends what it holds with `denied`.
+#[wasm_bindgen]
+pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
+    let regrant = match what {
+        "net" => Regrant::Net(given.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>)),
+        "audio" => Regrant::Audio(match value.dyn_into::<web_sys::MessagePort>() {
+            Ok(page) if given => {
+                crate::audio::stop();
+                crate::audio::start(page);
+                Some(Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>)
+            }
+            _ => None,
+        }),
+        "sandbox" => Regrant::Interface(
+            "sandbox".to_owned(),
+            match given {
+                true => Some(
+                    be_wasm_sandbox_host::granted_sandbox(&value)
+                        .map_err(|why| JsError::new(&why))?,
+                ),
+                false => None,
+            },
+        ),
+        _ => return Err(JsError::new(&format!("no grant is named {what}"))),
+    };
+    let audio_taken = matches!(regrant, Regrant::Audio(None));
+    SERVING.with_borrow_mut(|serving| {
+        if let Some(serving) = serving {
+            serving.regrant(regrant);
+        }
+    });
+    // Its streams ended above; the page's channel goes with them.
+    if audio_taken {
+        crate::audio::stop();
+    }
     Ok(())
 }
 
@@ -97,6 +151,7 @@ pub fn route(frames: Array) -> Array {
 #[wasm_bindgen]
 pub fn stop() {
     SERVING.take();
+    crate::audio::stop();
     STEP.take();
     let sleeps = SLEEPS.take();
     for sleep in sleeps.held.into_values() {

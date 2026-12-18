@@ -42,8 +42,10 @@ mod bench {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
+    use be_lib_window_system::app::MainWindow;
     use be_lib_window_system::app::SafeArea;
     use be_lib_window_system::app::{Setup, Waker};
+    use be_lib_window_system::platform::PlatformHandle;
     use beui::native::Document;
     use beui::native::{Context, WindowOutput};
     use beui::reactive::view;
@@ -51,7 +53,7 @@ mod bench {
     use beui_core::context::RendererInfo;
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};
+    use beui_host::native::{Incoming, Launch};
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
     use beui_runner::renderer::{Loaded, Renderer};
@@ -93,7 +95,7 @@ mod bench {
 
     struct Bare;
 
-    impl PlatformServices for Bare {}
+    impl PlatformHandle for Bare {}
 
     struct Timing {
         gpu: Gpu,
@@ -150,9 +152,9 @@ mod bench {
         fn new(context: Context, gpu: Gpu) -> Self {
             let prepared = Rc::new(Cell::new(Duration::ZERO));
             let mut runner = Runner::new(Launch {
-                options: RunOptions {
+                main_window: MainWindow {
                     size: VIEWPORT,
-                    ..RunOptions::default()
+                    ..MainWindow::default()
                 },
                 context,
                 program: Box::new(beui_host::native::build(|| {

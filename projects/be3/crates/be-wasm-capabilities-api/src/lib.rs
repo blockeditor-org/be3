@@ -1,8 +1,8 @@
 //! The capabilities a spawner grants a sandbox instance (projects/be3/plans/host_as_platform_adapter.md, The
 //! sandbox API), defined in Rust (`#[interface]`, projects/be3/plans/unified_serialization.md, Design): a guest calls
-//! them through `net::guest` and `timers::guest`, and its host answers from `net::embed::Call` and
-//! `timers::embed::Call` (be_wasm_host::sandbox natively), at the instance's own end of its
-//! channel. Files and randomness are WASI's, a preopened directory and `random_get`.
+//! them through `net::guest`, `timers::guest` and `audio::guest`, and its host answers from their
+//! `embed::Call`s (be_wasm_host::sandbox natively), at the instance's own end of its channel.
+//! Files and randomness are WASI's, a preopened directory and `random_get`.
 
 pub use be_wasm_ops as ops;
 
@@ -90,6 +90,51 @@ pub mod timers {
     }
 }
 
+/// Sound, for an instance its spawner granted `audio`: streams of PCM the host plays on the
+/// device's output, which the guest decoded itself (be-lib-audio-play), so the host holds no
+/// decoder.
+#[be_wasm_ops::interface(package = "be3:capabilities")]
+pub mod audio {
+    use be_wasm_schema::Schema;
+
+    /// Interleaved PCM: `channels` samples a frame, `rate` frames a second. The host converts it
+    /// to the device's own format.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Format {
+        pub rate: u32,
+        pub channels: u16,
+    }
+
+    /// A stream to the device's output, played as it is written. Dropping it stops it at once.
+    #[resource]
+    pub trait Output {
+        /// Opens a stream taking `format`. Whether it opened is `opened`'s.
+        #[constructor]
+        fn new(format: Format);
+        /// Answered once it opened, or why it could not (no output device, a format it cannot
+        /// take, no `audio` granted).
+        async fn opened(&self) -> Result<(), String>;
+        /// Queues `samples`, interleaved and in -1..=1, whole frames, after what is queued:
+        /// answered once they are queued and less than `LEAD` waits ahead of them, so a guest
+        /// writing in a loop stays just ahead of the device.
+        async fn write(&self, samples: Vec<f32>) -> Result<(), String>;
+        /// Pauses playback, or resumes it; what is queued stays.
+        async fn pause(&self, paused: bool);
+        /// Drops what is queued and not played yet (a stop, or a seek).
+        async fn clear(&self);
+        /// How many frames it played since it opened: what a guest resyncs its position with
+        /// (at a load, on resuming, after a clear), counting on its own clock between.
+        async fn played(&self) -> u64;
+        /// Answered each time everything written has played. Standing.
+        #[standing]
+        async fn drained(&self);
+    }
+
+    /// How much a stream lets wait ahead of what is written before answering a `write`.
+    pub const LEAD: std::time::Duration = std::time::Duration::from_millis(250);
+}
+
 /// What a host implements to serve `net` to the instances it grants it (be_wasm_host's
 /// capabilities natively, which answers the calls and hands this the work).
 pub mod host {
@@ -129,4 +174,35 @@ pub mod host {
     }
 
     pub type SocketEvents = Box<dyn FnMut(SocketEvent) + Send>;
+
+    /// The device's output a host serves granted instances (`audio`): be-host-audio's natively, a
+    /// test's in tests.
+    pub trait Audio: Send + Sync {
+        /// Opens a stream taking `format`. `events` hears whether it opened, then each time
+        /// everything written has played, from any thread.
+        fn open(&self, format: crate::audio::Format, events: OutputEvents) -> Box<dyn Output>;
+    }
+
+    /// An open stream. Dropping it stops it at once.
+    pub trait Output: Send {
+        /// Queues `samples` after what is queued; `room` hears once less than `audio::LEAD`
+        /// waits ahead of them, or why they cannot be played, from any thread.
+        fn write(&mut self, samples: Vec<f32>, room: Box<dyn FnOnce(Result<(), String>) + Send>);
+        /// Pauses playback, or resumes it; what is queued stays.
+        fn pause(&mut self, paused: bool);
+        /// Drops what is queued and not played yet.
+        fn clear(&mut self);
+        /// How many frames it played since it opened.
+        fn played(&self) -> u64;
+    }
+
+    /// What a stream tells its instance.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum OutputEvent {
+        Opened(Result<(), String>),
+        /// Everything written has played.
+        Drained,
+    }
+
+    pub type OutputEvents = Box<dyn FnMut(OutputEvent) + Send>;
 }

@@ -17,10 +17,9 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},
@@ -31,10 +30,9 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},
@@ -45,10 +43,9 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},
@@ -59,10 +56,9 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},
@@ -73,10 +69,9 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},
@@ -87,10 +82,9 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
                 "//third-party/rust:futures-util-0.3.32",
                 "//third-party/rust:js-sys-0.3.107",
@@ -106,10 +100,9 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},
@@ -120,10 +113,9 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
-                "//projects/be3/crates/beui-core:beui-core",
-                "//projects/be3/crates/beui-runner:beui-runner",
-                "//projects/be3/crates/beui-types:beui-types",
                 "//projects/be3/crates/beui-web-input:beui-web-input",
             ],
             "examples": {},

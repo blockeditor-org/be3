@@ -28,6 +28,16 @@ impl LayerId {
             ("root", index),
         ))
     }
+
+    /// The layer showing only the fill of `layer`'s place before `layer` shows (`Surface::Fill`):
+    /// hashed from it under a tag of its own, so it is no other layer's id and never `layer`'s,
+    /// which the keyboard may already be handed to.
+    pub fn fill_of(layer: LayerId) -> Self {
+        Self(std::hash::BuildHasher::hash_one(
+            &be_lib_stable_hash::State::default(),
+            ("fill", layer.0),
+        ))
+    }
 }
 
 /// What a layer shows, by handle.
@@ -44,6 +54,9 @@ pub enum Surface {
     Anchored { instance: u64, surface: u32 },
     /// A surface the host owns, such as a program window.
     Host(u64),
+    /// No surface: the layer shows only its fill (`Layer::fill`), as a child's place does before
+    /// its app first draws it.
+    Fill,
 }
 
 impl Surface {
@@ -51,7 +64,7 @@ impl Surface {
     pub fn instance(self) -> Option<u64> {
         match self {
             Self::Screen { instance, .. } | Self::Anchored { instance, .. } => Some(instance),
-            Self::Root(_) | Self::Host(_) => None,
+            Self::Root(_) | Self::Host(_) | Self::Fill => None,
         }
     }
 }
@@ -280,6 +293,12 @@ pub struct Layer {
     /// of the clip that meet the surface's edges.
     pub corner_radius: f32,
     pub opacity: f32,
+    /// A color filling the clip under the surface, as sRGB red, green, blue and alpha, not
+    /// premultiplied: the backdrop a child's app clears its view to, so the room its view grew
+    /// into before its app draws there again shows that color and not what lies under the child.
+    /// The clip may reach past the surface's size there; the surface shows only within its size.
+    /// Under a layer of no surface (`Surface::Fill`), it is all the layer shows.
+    pub fill: Option<[u8; 4]>,
     /// Whether it shows. A layer not shown still names its surface, whose host keeps what it
     /// shows (a root's last frame of a view it hid, which it shows again at once), and takes no
     /// input.
@@ -325,7 +344,7 @@ impl Layer {
     }
 
     /// Whether this layer and `other` place their surfaces alike: same surface, transform,
-    /// clip, rounding, opacity and visibility.
+    /// clip, rounding, opacity, fill and visibility.
     fn placed_as(&self, other: &Self) -> bool {
         self.surface == other.surface
             && self.size == other.size
@@ -333,6 +352,7 @@ impl Layer {
             && self.clip == other.clip
             && self.corner_radius == other.corner_radius
             && self.opacity == other.opacity
+            && self.fill == other.fill
             && self.shown == other.shown
     }
 }

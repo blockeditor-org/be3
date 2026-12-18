@@ -1,13 +1,15 @@
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, Runner};
 
 struct Window(Signal<usize>);
 
-impl PlatformServices for Window {
+impl PlatformHandle for Window {
     fn raise_window(&mut self) {
         self.0.update(|raised| *raised += 1);
     }
@@ -29,7 +31,7 @@ fn the_window_is_raised_once_when_the_program_asks() {
     let raised = create_signal(0);
     let asks = create_signal(false);
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Asking(asks)),
         layers: Vec::new(),

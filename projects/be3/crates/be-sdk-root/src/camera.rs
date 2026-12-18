@@ -28,13 +28,11 @@ use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame};
 use be_wasm_stack_api::PanMode;
 
 use crate::Delivery;
+use be_lib_ui_types::input::{SCROLL_LINE, SCROLL_PAGE};
 
 /// How far a camera zooms out and in, as be-host's camera does.
 const MIN_ZOOM: f32 = 1.0 / 64.0;
 const MAX_ZOOM: f32 = 32.0;
-/// How far a line or a page of a wheel scrolls, in points, as beui counts them.
-const SCROLL_LINE: f32 = 40.0;
-const SCROLL_PAGE: f32 = 800.0;
 /// How much a point of Ctrl and the wheel zooms, as be-host's camera does.
 const WHEEL_ZOOM: f32 = 0.002;
 /// How many moves an editor's asks keep while no camera takes them, as be-host's

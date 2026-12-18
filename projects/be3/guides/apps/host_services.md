@@ -336,10 +336,11 @@ by the thread that publishes it and read through the instance's
 root nor the block stack's instance, whichever serves the editor, sees these
 frames. The grant is the instance's, not an editor's: a preview's editor in an
 instance granted the extension makes its calls too. The shell's watches and
-calls are refused to every instance but the shell's: the root names the
-instance its session's editor runs in (`be3:root`'s `set-shell`), which the
-host takes only for an app that `can_be_shell` (`platform_grant::set_shell`);
-an instance that stops being it has what it held of them ended.
+calls are refused to every instance but the shell's: the root grants the
+extension with `extension-grant.shell` to the instance its session's editor
+runs in, and changes it while the instance runs (`instance.grant`), which the
+host takes only for an app that `can_be_shell` (`platform_grant::grant`); an
+instance that stops being it has what it held of them ended.
 
 The watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
 contacts, role, link base, storage, mutes) are no grant's: whichever process

@@ -500,7 +500,7 @@ impl Catch {
                     ScrollDelta::Lines(notches) => Some(notches),
                     _ => None,
                 };
-                let delta = crate::input::scrolled(delta, 1.0);
+                let delta = be_lib_ui_types::input::scrolled(delta, 1.0);
                 pointer(
                     PointerId::Mouse,
                     PointerPhase::Scroll { delta, notches },

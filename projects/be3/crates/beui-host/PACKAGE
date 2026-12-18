@@ -23,6 +23,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -34,12 +35,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -66,6 +71,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -73,7 +80,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },
@@ -81,6 +87,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -92,12 +99,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -124,6 +135,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -131,7 +144,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },
@@ -139,6 +151,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -150,12 +163,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -182,6 +199,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -189,7 +208,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },
@@ -197,6 +215,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -208,12 +227,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -240,6 +263,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -247,7 +272,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },
@@ -255,6 +279,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -266,12 +291,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -298,6 +327,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -305,7 +336,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },
@@ -360,6 +390,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -371,12 +402,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -403,6 +438,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -410,7 +447,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },
@@ -418,6 +454,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-font-skrifa:beui-font-skrifa",
@@ -429,12 +466,16 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-runner:beui-runner",
                 "//projects/be3/crates/beui-view:beui-view",
                 "//projects/be3/crates/beui:beui",
+                "//third-party/rust:wgpu-30.0.2",
             ],
             "examples": {
                 "text-bench": {
                     "deps": [
                         "//projects/be3/crates/be-lib-motion:be-lib-motion",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                        "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
+                        "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                        "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-tool-bench:be-tool-bench",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -461,6 +502,8 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
                 "//projects/be3/crates/beui-reactive:beui-reactive",
@@ -468,7 +511,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/beui-text-layout:beui-text-layout",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:raw-window-handle-0.6.2",
-                "//third-party/rust:wgpu-30.0.2",
             ],
             "test_features": [],
         },

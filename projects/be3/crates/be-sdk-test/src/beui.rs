@@ -116,6 +116,10 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     link: crate::link::Link,
     calls: Vec<ShellMessage>,
     extension_calls: Vec<be_sdk_api::ops::Started>,
+    /// The capabilities the app is granted, answered as a host answers them: sound
+    /// (`crate::Sound`), as a root grants every app.
+    serving: be_wasm_capabilities_host::Serving,
+    sound: crate::Sound,
     published: std::collections::HashMap<be_sdk_api::ops::MethodId, Vec<u8>>,
     shown_catalog: Option<Catalog>,
     menu: Vec<MenuEntry>,
@@ -483,6 +487,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             }),
             _ => None,
         };
+        let sound = crate::Sound::default();
         let mut test = Self {
             app,
             kind,
@@ -508,6 +513,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             link: crate::link::Link::new(INSTANCE),
             calls: Vec::new(),
             extension_calls: Vec::new(),
+            serving: be_wasm_capabilities_host::Serving::new(be_wasm_capabilities_host::Grants {
+                audio: Some(std::sync::Arc::new(sound.clone())),
+                ..Default::default()
+            }),
+            sound,
             published: std::collections::HashMap::new(),
             shown_catalog: None,
             menu: Vec::new(),
@@ -1430,7 +1440,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Takes what the editor sent: the wire answers what is its own, and hands the rest here.
     fn hear(&mut self) {
         let mut heard = Vec::new();
-        for frame in self.app.take_frames() {
+        // Its capability calls are the host's own to answer, at the app's end.
+        let frames = self.serving.route(self.app.take_frames());
+        for frame in frames {
             self.wire
                 .receive(&frame, &mut heard)
                 .unwrap_or_else(|error| panic!("{error}"));
@@ -1439,10 +1451,16 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             self.heard(heard);
         }
         self.answer_wire();
-        let frames = self.wire.take_outbound();
+        let mut frames = self.wire.take_outbound();
+        frames.extend(self.serving.take_answers());
         if !frames.is_empty() {
             self.inbox.push(Inbound::Frames(frames));
         }
+    }
+
+    /// The sound output the app plays on: what it played, and how it behaves.
+    pub fn sound(&self) -> &crate::Sound {
+        &self.sound
     }
 
     /// Answers what the store, the fetches and the workers have for the editor since.
@@ -1913,13 +1931,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 parent,
                 name,
             }) => Some((*child, *parent, name.clone())),
-            _ => None,
-        })
-    }
-
-    pub fn take_audio_commands(&mut self) -> Vec<be_sdk_api::AudioCommand> {
-        self.take_shell_messages(|call| match call {
-            ShellMessage::PlayAudio(command) => Some(command.clone()),
             _ => None,
         })
     }

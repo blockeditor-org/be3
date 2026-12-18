@@ -1,6 +1,8 @@
 use be_sdk_beui::be_block::display_settings::{DisplayMode, Rotation};
-use be_sdk_beui::be_block::{DisplaySettings, DisplaySettingsContent, Settings, SettingsContent, SettingsProfile, SettingsProfileContent};
-use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
+use be_sdk_beui::be_block::{
+    DisplaySettings, DisplaySettingsContent, Settings, SettingsContent, SettingsProfile,
+    SettingsProfileContent,
+};
 use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::{Root, VIEW_EDITOR};
 use be_sdk_beui::beui::native::Document;
@@ -16,6 +18,7 @@ use be_sdk_beui::{
     ScreenWallState, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus,
     WifiWatch, WindowKind, WindowOrigin, WindowsWatch,
 };
+use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};

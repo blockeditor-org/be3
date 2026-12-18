@@ -8,7 +8,9 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::platform::Running;
 use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 #[cfg(target_arch = "wasm32")]
@@ -26,7 +28,7 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, RunOptions, Runner, Running};
+use beui_runner::{Incoming, Launch, Platform, Runner};
 use beui_types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,
     WindowRequests,
@@ -129,11 +131,9 @@ impl AppRuntime for Runtime {
         keeps_accessibility: bool,
         program: Box<dyn Program>,
     ) -> Result<(), Box<dyn Error>> {
-        let options = RunOptions {
-            accessibility_tree: keeps_accessibility,
-            ..RunOptions::default()
-        };
-        launch(host, options, fonts::context(), program)
+        let context = fonts::context();
+        context.accessibility().keep(keeps_accessibility);
+        launch(host, context, program)
     }
 
     fn build(&self, root: Box<dyn FnOnce() -> Root>) -> Document {
@@ -161,12 +161,11 @@ fn __be3_beui_app_runtime() -> &'static dyn AppRuntime {
 
 fn launch(
     host: &EditorHost,
-    options: RunOptions,
     context: Context,
     program: Box<dyn Program>,
 ) -> Result<(), Box<dyn Error>> {
     let launch = Launch {
-        options,
+        main_window: MainWindow::default(),
         context,
         program,
         layers: Vec::new(),
@@ -227,12 +226,11 @@ struct ModuleRunner {
 
 /// Input held for the next frame (`ModuleRunner::held`).
 enum Held {
-    /// Input for `target`'s window, heard through `region`, with the time that stamps it.
+    /// Input for `target`'s window, heard through `region`.
     Window {
         target: ViewRef,
         region: ViewRef,
         incoming: Incoming,
-        time: Option<Incoming>,
     },
     /// Input already routed, held only to keep its place.
     Routed(Incoming),
@@ -591,25 +589,18 @@ impl ModuleRunner {
                     target,
                     region,
                     incoming,
-                    time,
-                } => released |= self.push_for(target, region, incoming, time),
+                } => released |= self.push_for(target, region, incoming),
             }
         }
         released
     }
 
-    /// Hands the runner input for `target`, heard through `region`, and its time, and says
-    /// whether it took them. Input goes to the target's window, else the region's, so a press
+    /// Hands the runner input for `target`, heard through `region`, and says whether it took
+    /// it. Input goes to the target's window, else the region's, so a press
     /// that moved over another view is released where it was pressed. Pointer input for
     /// neither has nowhere to go and is dropped, never sent to another view's window; keys,
     /// text and modifiers change state every window shares, so they go in as they are.
-    fn push_for(
-        &mut self,
-        target: ViewRef,
-        region: ViewRef,
-        incoming: Incoming,
-        time: Option<Incoming>,
-    ) -> bool {
+    fn push_for(&mut self, target: ViewRef, region: ViewRef, incoming: Incoming) -> bool {
         let window = self
             .windows
             .get(&target)
@@ -621,9 +612,6 @@ impl ModuleRunner {
             None => incoming,
         };
         self.runner.push(incoming);
-        if let Some(time) = time {
-            self.runner.push(time);
-        }
         true
     }
 
@@ -1025,7 +1013,7 @@ impl Regions for ModuleRunner {
             };
             let now = !self.focused.is_empty();
             if was != now {
-                self.send(Incoming::logical(Input::Focus(now)));
+                self.send(Incoming::logical(Input::Focus(now)).at(input::time(event)));
             }
             self.tell_keyboard();
         } else {
@@ -1038,12 +1026,11 @@ impl Regions for ModuleRunner {
                     };
                     if let Some(space) = space {
                         let input = escaped::to_host(event.input.clone(), space.to_host);
-                        self.send(Incoming::layer(layer, input));
+                        self.send(Incoming::layer(layer, input).at(input::time(event)));
                     }
                 }
                 None => {
                     let incoming = input::translate(event);
-                    let time = input::time(event).map(Incoming::Time);
                     let unframed =
                         !self.windows.contains_key(&target) && !self.listed.contains(&target);
                     match unframed || !self.held.is_empty() {
@@ -1051,18 +1038,14 @@ impl Regions for ModuleRunner {
                             target,
                             region: id,
                             incoming,
-                            time,
                         }),
                         false => {
-                            self.push_for(target, id, incoming, time);
+                            self.push_for(target, id, incoming);
                         }
                     }
                     return;
                 }
             }
-        }
-        if let Some(at) = input::time(event) {
-            self.send(Incoming::Time(at));
         }
     }
 

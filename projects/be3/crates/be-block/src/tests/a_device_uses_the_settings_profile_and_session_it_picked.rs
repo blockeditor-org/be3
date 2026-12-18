@@ -1,7 +1,7 @@
 use super::*;
 use crate::settings::{Settings, SettingsContent};
-use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 use be_block_content::{ChildChange, Root};
+use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
 #[test]
 fn a_device_uses_the_settings_profile_and_session_it_picked() {

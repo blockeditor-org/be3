@@ -10,10 +10,15 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush, ShownNotification};
 use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
+use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush, ShownNotification};
 use be_wasm_ops::guest::{Executor, LocalFuture};
-use be_wasm_stack_api::{BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock, OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack};
+use be_wasm_stack_api::{
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
+    HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock,
+    OpenedEditor, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown,
+    ShownChild, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
@@ -79,7 +84,6 @@ pub trait Editors {
         shell: Option<Shell>,
     );
     fn tell_editor(&mut self, instance: u64, editor: u64, event: Vec<u8>);
-    fn audio_status(&mut self, instance: u64, editor: u64, status: Vec<u8>);
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
     fn assign_size(&mut self, instance: u64, editor: u64, size: ViewSize);
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
@@ -1424,14 +1428,6 @@ impl stack::Guest for Stack {
             .editors
             .borrow_mut()
             .tell_editor(instance, editor, event);
-        Box::pin(async {})
-    }
-
-    fn audio_status(&self, instance: u64, editor: u64, status: Vec<u8>) -> LocalFuture<()> {
-        self.0
-            .editors
-            .borrow_mut()
-            .audio_status(instance, editor, status);
         Box::pin(async {})
     }
 

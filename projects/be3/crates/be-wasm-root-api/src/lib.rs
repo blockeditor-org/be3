@@ -15,17 +15,17 @@ pub use be_wasm_ops as ops;
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
     use be_wasm_host_types::Lifecycle;
-    use be_wasm_host_types::RemapRun;
-    use be_wasm_host_types::ShownNotices;
-    use be_wasm_host_types::WindowState;
-    use be_wasm_schema::Schema;
-    use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_host_types::PictureSize;
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
+    use be_wasm_host_types::RemapRun;
+    use be_wasm_host_types::ShownNotices;
+    use be_wasm_host_types::ShownNotification;
+    use be_wasm_host_types::WindowState;
+    use be_wasm_schema::Schema;
+    use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
-    use be_wasm_host_types::ShownNotification;
 
     use super::input::DroppedFile;
 
@@ -190,26 +190,6 @@ pub mod host {
     /// once checked (be-wasm-password's `Password`, never printed).
     pub type Password = be_wasm_password::Password;
 
-    /// How the players the root asked for play (`host.audio`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct AudioStatuses {
-        /// Which change of them this is, which the next `audio` call names as
-        /// `seen`: never 0.
-        pub generation: u64,
-        /// Each player the host holds, by its number, with how it plays:
-        /// be-sdk-api's `AudioStatus` in be-wasm-ops' encoding.
-        pub players: Vec<PlayerStatus>,
-    }
-
-    /// How one player plays (`audio-statuses.players`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct PlayerStatus {
-        pub player: u64,
-        pub status: Vec<u8>,
-    }
-
     /// The session's screen lock, which is the host's: the platform's (a
     /// login session's) to engage and to check a password against. The root
     /// only shows it.
@@ -366,7 +346,6 @@ pub mod host {
         pub pressed: bool,
     }
 
-
     /// A preview's picture the host read back and offered its placer
     /// (`keep-picture`), which the root keeps as its block's thumbnail through
     /// the stack's instance.
@@ -378,7 +357,6 @@ pub mod host {
         /// The picture, as PNG.
         pub picture: Vec<u8>,
     }
-
 
     /// What the host's platform asks of the block stack for this device's pushes
     /// (`push-asks`), by the id the root answers it by (`answer-push`).
@@ -503,22 +481,6 @@ pub mod host {
         /// root copies only what it has rendered: the host never asks it back for
         /// a representation. It answers at once.
         async fn copy(items: Vec<Vec<u8>>);
-        /// Plays sound for the player `player`, a number the root gives each
-        /// editor of an app it embeds that plays any: `command` is what the
-        /// editor told its shell (`shell-message.play-audio`, be-sdk-api's
-        /// `AudioCommand`) in be-wasm-ops' encoding, which the root relays as
-        /// it relays a copy. The host opens the player on its first command and
-        /// plays it as it plays its own apps' sound. It answers at once; how the
-        /// player is doing reaches `audio`.
-        async fn play_audio(player: u64, command: Vec<u8>);
-        /// The player `player` is done with: its editor closed or its app
-        /// stopped. The host stops it and forgets it. It answers at once.
-        async fn close_audio(player: u64);
-        /// How each player plays, once that differs from the generation `seen`,
-        /// as `notices` answers: the root hands each status to the editor that
-        /// plays, as its `audio-status-watch`.
-        #[standing]
-        async fn audio(seen: u64) -> AudioStatuses;
         /// The first of `formats` the platform's clipboard holds, as a
         /// `clip-item` in be-wasm-ops' encoding, or none when it holds none of
         /// them: what a paste brings, which the root hands the field that asked.
@@ -704,12 +666,6 @@ pub mod host {
         /// its instance asks it to open each (`core-command.open-link`).
         #[standing]
         async fn opened_links() -> Vec<Password>;
-        /// Names the root's instance its session's editor runs in (none while none does), which
-        /// alone hears and makes the shell's published watches and calls: the host takes it only
-        /// for an instance of an app declaring an editor a session opens in, and every other
-        /// instance it granted an extension loses them
-        /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). It answers at once.
-        async fn set_shell(instance: Option<u64>);
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
         /// encoding) for an editor in the root's `instance`, whose app the host knows from it and
         /// names in the dialog where the platform can: answered once picked with the file, which
@@ -1102,6 +1058,12 @@ pub mod paintings {
         /// answered as no bytes. The host places each where the layer list drawn
         /// last shows it.
         async fn paintings() -> Vec<u8>;
+        /// The id of the layer a mouse press at `x`, `y` in `window`'s points
+        /// would reach now, as the root routes its input, changing nothing:
+        /// the layer a press already holds, a placer claiming it with the
+        /// modifiers held, or the layer under it, among the layers drawn last.
+        /// None where no layer would take it. What drive's `hit` asks.
+        async fn hit(window: Option<u64>, x: f32, y: f32) -> Option<u64>;
     }
 }
 
@@ -1135,10 +1097,9 @@ pub fn executor<
 
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, AudioStatuses, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion,
-    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KindWrites,
-    LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PlayerStatus, PowerAction,
-    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StackStart,
-    StagedApp, StatisticRow, ViewRect, WarmApp,
+    AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
+    HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,
+    MemoryPressure, PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind,
+    PushSync, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

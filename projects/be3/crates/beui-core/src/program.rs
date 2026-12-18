@@ -54,7 +54,7 @@ pub trait Program: std::any::Any {
     /// routes its windows' input itself (be-host's root) takes them, and its document hears
     /// none (`Event::FileHovered`, `FileHoverCancelled`, `FileDropped`). Answers whether it took
     /// `drag`.
-    fn file_drag(&mut self, _drag: &beui_types::FileDrag) -> bool {
+    fn file_drag(&mut self, _drag: &be_lib_window_system::event::FileDrag) -> bool {
         false
     }
 
@@ -140,11 +140,16 @@ pub trait Program: std::any::Any {
         None
     }
 
-    /// What is under `at`, in the main window's points, of what the program composites itself
-    /// rather than drawing in its document (be-host under a root: the topmost of the root's
-    /// layers there and its placers), as drive's `hit` says it: `None` leaves `hit` to the
-    /// document.
-    fn hit(&self, _at: beui_types::Pos2) -> Option<String> {
+    /// Asks what a press at `at`, in the main window's points, reaches of what the program
+    /// composites itself rather than drawing in its document (be-host under a root: the layer
+    /// the root's router routes it to, and its placers), which it answers later (`take_hit`),
+    /// as drive's `hit` says it. False leaves `hit` to the document.
+    fn ask_hit(&mut self, _at: beui_types::Pos2) -> bool {
+        false
+    }
+
+    /// What `ask_hit` asked, once the program has it.
+    fn take_hit(&mut self) -> Option<String> {
         None
     }
 
@@ -194,18 +199,6 @@ impl FrameTimes {
     pub fn merge(&mut self, other: Self) {
         self.count += other.count;
         self.longest = self.longest.max(other.longest);
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct NativeWindow(pub raw_window_handle::RawWindowHandle);
-
-impl NativeWindow {
-    pub fn win32(&self) -> Option<isize> {
-        match self.0 {
-            raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
-            _ => None,
-        }
     }
 }
 

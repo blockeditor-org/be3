@@ -3,7 +3,7 @@ use std::io::BufRead as _;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-use beui_types::ClipItem;
+use be_lib_ui_types::ClipItem;
 
 mod a_be3_format_crosses_to_another_program_with_its_refs;
 mod a_transfer_in_pieces_ends_with_an_empty_one;

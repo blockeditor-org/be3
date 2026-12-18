@@ -36,16 +36,6 @@ by keyboard and what they announce. Done when: a be-app-desktop test, with a pic
 as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
 announces in its accessibility tree.
 
-## 46. A terminal in a root on the web pastes twice
-
-A page delivers Ctrl+V as a paste of its own (`host.paste-shortcut`, be-sdk-root's
-`set_paste_shortcut`), and the root's router sends the app with the keyboard both the chord and
-that paste. A window that takes the clipboard's keys itself (`window-requests.clipboard-keys`, a
-terminal's) is meant to get only the chord, as `Embedded::paste_shortcut` already does where the
-root reads the paste, but the page's own paste reaches it too. Done when: the root (be-sdk-root's
-`forward`, or the page through be-host's `RootShell`) sends such a window the chord alone, and a
-page test of a terminal's Ctrl+V sees one paste.
-
 ## 47. Two web instances granted the same files
 
 On the web, each instance granted files has a files.js worker of its own, holding a sync access
@@ -84,44 +74,6 @@ never written. Done when: the bootstrap passes `-M none` to `build` unless the c
 `--materializations`, `--out` or `--show-output`, and the BXL calls (verify, buckify, `test
 --update`) still download what they ensure; it reaches the scripts with the next bootstrap pin.
 
-## 51. A view's accessibility tree that is not a tree on its own
-
-An app describes each of its views as a tree of its own (`Frame::description`), cut out of one
-beui document's tree by `window_tree_update` (a window: every view of an app is one) and
-`escaped_tree_update` (a layer that escaped its window, which an anchored view shows), both in
-beui-core's accessibility.rs. Each keeps the nodes of the update that are in its window or layer
-(`Fragment::windows`, `Fragment::escaped`) under a window node whose children are the tree's
-roots (`Fragment::window_roots`, `Fragment::escaped_roots`), and `window_tree_update` takes the
-escaped roots out of the children it keeps. That holds only while the root of every window and
-escaped layer is itself a node of the accessibility tree. When one is not described (an
-overlay or window node with nothing to say, whose children are gathered into its parent's;
-`escaped_access` finds no `entries` for it), its described descendants hang off a node of
-another view's tree: that view's tree lists a child it never defines, and the layer's tree
-defines nodes no one lists and names a root it does not hold. Seen: the canvas's Block menu
-(`a_press_on_the_files_add_button_closes_a_canvas_menu_and_opens_theirs`), where the canvas's
-view listed the menu's first node under its window node and the menu's view held it unlisted;
-the Workspace, Files, Presentation and Desktop apps do the same with their menus and popups.
-A raw AccessKit consumer panics on both (`pending_children`, `pending_nodes`).
-
-The graft repairs both for now (be-sdk-app-host's `Graft::update` leaves out a child never
-defined and a node neither in the tree nor anyone's child), and projects/be3/guides/apps/editor.md says so.
-
-What each view should root: the nodes of its window or layer whose accessibility parent is in
-another window or layer, or none, whether or not the window or layer node is described, listed
-by the view's window node every frame (the window node is sent whole each frame, the rest as
-changes). So beui's tree keeps, across frames, which described nodes root each window and layer
-(`AccessibilityTree::parents` knows each node's parent; a node's window and layer are
-`window_of` and `escape_holding`), and each view's tree leaves out of its nodes' children any
-node another view's tree holds. Two smaller faults go with it: a view that gets its window
-after the frame that described the whole tree (be-sdk-beui-platform matches windows after the
-runner's frame) first describes it as changes only, so its first tree lacks every node that did
-not change that frame; such a view should describe nothing until a frame that starts from the
-whole tree, and likewise an anchored view whose layer is new to it.
-
-Done when: `Graft::update` refuses a child never defined and a node neither in the tree nor anyone's
-child as it refuses the rest (`InvalidTree`), the repair and its words in editor.md go, and every
-host test passes with the graft that strict.
-
 ## 52. Restarting an app in place
 
 be-host-runtime's in-place restart (`Runtime::restart`, which calls be-sdk-app-host's
@@ -132,15 +84,6 @@ whether `Run::restart` still does. (Under the root, a stopped session's app star
 instance from the session picker: `the_workspace_killed_starts_again_from_the_session_picker_and_settles`.)
 - Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
   editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
-
-## 53. Whole-state edits splice each changed region
-
-`Document::changes_to` splices a text (or rich text, or series) from where it and the state
-wanted first differ to where they last differ (be-block-model's `diff.rs`, `splice`), so an
-edit that changes two words far apart in a long text replaces everything between them: undo
-sees one large change, and a concurrent edit that deletes anything in between refuses the whole
-edit. Done when: one splice per region that differs (the regions a diff of the two gives), with a
-test that two changes far apart leave the text between them untouched.
 
 ## 56. Replicas and keys
 
@@ -203,12 +146,6 @@ test that two changes far apart leave the text between them untouched.
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (projects/be3/crates/be-host-stack).
-  It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
-  the test passes 200 runs.
-- **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (projects/be3/crates/be-host-stack). It
-  failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
-  found, and it passes 200 runs.
 - **`:root-shown-again-web-host-test`'s `drive synced`** (projects/be3/crates/be-host web-test). In December
   2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
   edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
@@ -224,7 +161,9 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`:root-shown-again-web-host-test`'s fresh canvases** (projects/be3/crates/be-host web-test). In
   1 of 22 runs on an agent's VM in December 2026, the switch back to One's tab showed 2 screen
   canvases that were not its last frame ("shown again, One's tab showed 2 canvas(es) that were
-  not its last frame"), its text's body and format bar. Done when: why the page made new
+  not its last frame"), its text's body and format bar, and again in 1 fresh run on the build
+  server, after the presses stopped settling first (the tab presses it fails after settle
+  first all the same). Done when: why the page made new
   canvases for the views it kept is found, and the test passes 30 fresh runs.
 
 - **A host held busy under stress** (projects/be3/crates/be-host-tests,
@@ -237,22 +176,11 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
-  page's setup (`ready`), while Dev's page was open, before any press. Done when: why the
+  page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
+  in 35 fresh runs on the build server (about 2.4 GB resident at most). Done when: why the
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
-- **Pressing without settling first under the root on the page**
-  (`a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). With
-  `press` only waiting for its target before the click, the click on `ListBoxOption "Chat"` after
-  `#picker.more` closed the picker without the name dialog; the script settles before each press
-  again. In December 2026, 8 of 25 such clicks on an agent's VM missed: each time the click on
-  `#picker.more` had returned settled before the picker began to open (`drive --no-settle state`
-  right after it said `settled`, with no `Dialog #picker`), and only then did be3.workspace-ui
-  draw (`be3:app/app#draw`, `editor.hear` awaited) and the dialog slide from the menu's place
-  (x 207, then 80, at rest 28), so the click aimed at a dialog still moving. On the page, between
-  the root taking the press and its app hearing it, nothing counts as busy. Done when: be-host
-  under the root on the page is busy from the press until the app the root hands it to has heard
-  it (be-wasm-root-host's web side, be-host's `RootShell::busy_parts`), and the script presses
-  without settling over 20 fresh runs.
+
 ## 61. Ops, awaited and standing
 
 Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
@@ -264,12 +192,6 @@ be-wasm-interface, be-wasm-ops-bindgen):
   be-host busy as "method 0x…". Done when: the worlds are found from the repository, as
   `interfaces.lock` finds every `#[interface]` (be-wasm-schema-lock), or every bindgen world is
   moved to `#[interface]`.
-
-## 63. Children under the root
-
-Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
-  weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
 
 ## 64. The stack's state across the root
 

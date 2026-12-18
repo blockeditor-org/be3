@@ -156,6 +156,7 @@ impl OwnSurface {
             clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(width as f32, height as f32)),
             corner_radius: 0.0,
             opacity: 1.0,
+            fill: None,
             shown: true,
             input: LayerInput::default(),
         }

@@ -22,7 +22,7 @@ use crate::{
     Subscription, Task, Waker,
 };
 use crate::{BlockHistory, FileDrop, FocusedBlock, Pushed};
-use be_sdk_api::{AudioStatus, FitArea};
+use be_sdk_api::FitArea;
 
 #[derive(Clone)]
 pub struct Artifacts(Rc<ArtifactSignals>);
@@ -675,18 +675,6 @@ impl Editor {
         let (waker, wakes) = self.state().core.woken(move |_| woken.notify());
         crate::content::keep(wakes);
         (waker, woken)
-    }
-
-    /// Changes only when playback starts, pauses, seeks, ends or fails, so its position is
-    /// where playback was then; advance it on the editor's own clock. The host decodes by
-    /// media type only, so load the bytes again after the content changes.
-    pub fn audio(&self) -> Memo<AudioStatus> {
-        let host = self.host();
-        let changed = self.pushed(Pushed::Audio);
-        create_memo(move || {
-            changed.track();
-            host.audio()
-        })
     }
 
     pub fn history(&self, block: Uuid) -> Memo<BlockHistory> {

@@ -273,6 +273,24 @@ impl<T: Copy + Eq + Debug> Router<T> {
         !self.presses.is_empty()
     }
 
+    /// The surface a press of `pointer` at `at` would be for now, as `press` would answer,
+    /// changing nothing: the one a mouse or pen already holds, the outermost placer claiming it
+    /// with the modifiers held, or the one under it; none where the camera pans (drive's `hit`).
+    pub fn reaches<H: HitTest<Target = T>>(
+        &self,
+        test: &H,
+        pointer: Pointer,
+        at: Pos2,
+    ) -> Option<T> {
+        match test.pans(at) {
+            true => None,
+            false => self
+                .held(pointer)
+                .filter(|_| pointer.holds())
+                .or_else(|| Some(claimed(test, test.hit(at)?, at, self.modifiers))),
+        }
+    }
+
     /// `pointer` presses `button` at `at`: the surface the press is for, held until the button
     /// lifts. A mouse or pen already holding a surface keeps it for its other buttons; a press
     /// that pans the camera under it (`HitTest::pans`) is no surface's, even one already held.
@@ -283,13 +301,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         button: PointerButton,
         at: Pos2,
     ) -> Option<T> {
-        let target = match test.pans(at) {
-            true => None,
-            false => self
-                .held(pointer)
-                .filter(|_| pointer.holds())
-                .or_else(|| Some(claimed(test, test.hit(at)?, at, self.modifiers))),
-        };
+        let target = self.reaches(test, pointer, at);
         self.presses
             .retain(|press| !(press.pointer == pointer && press.button == button));
         self.presses.push(Press {

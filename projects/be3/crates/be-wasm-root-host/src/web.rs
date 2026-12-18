@@ -455,19 +455,16 @@ impl Root {
         self.shared.core.borrow_mut().take_paintings()
     }
 
-    /// What the root asked of its players since the last call (`host.play-audio`,
-    /// `host.close-audio`), in order, for the page to do.
-    pub fn take_audio(&self) -> Vec<crate::AudioAsk> {
-        self.shared.core.borrow_mut().take_audio()
+    /// Asks the root which layer a mouse press at `x`, `y` in `window` would reach now
+    /// (`paintings.hit`), which it answers as it steps (`take_hit`). A root that stopped says
+    /// why.
+    pub fn ask_hit(&self, window: Option<u64>, x: f32, y: f32) -> Result<(), String> {
+        self.shared.core.borrow_mut().ask_hit(window, x, y)
     }
 
-    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
-    /// before, stepped for them at once if it waits on them.
-    pub fn show_audio(&self, players: Vec<be_wasm_root_api::PlayerStatus>) {
-        let answered = self.shared.core.borrow_mut().show_audio(players);
-        if answered {
-            ring(self.shared.id);
-        }
+    /// What the root answered `ask_hit` with, once it did: the layer's id, or none.
+    pub fn take_hit(&self) -> Option<Option<u64>> {
+        self.shared.core.borrow_mut().take_hit()
     }
 
     /// Shows the person `shown`, the host's notices, oldest first, in place of those shown
@@ -581,12 +578,6 @@ impl Root {
         if answered {
             ring(self.shared.id);
         }
-    }
-
-    /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`), as natively.
-    pub fn take_shell(&self) -> Option<Option<u64>> {
-        self.shared.core.borrow_mut().take_shell()
     }
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,

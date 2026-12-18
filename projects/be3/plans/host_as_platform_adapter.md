@@ -88,7 +88,7 @@ What be-host keeps:
   linker (`be-wasm-link`) and the sandbox service (`be3:sandbox`).
 - Capabilities guests are granted (The sandbox API): files in the data directory and the lock
   that keeps a second be-host off it, WebSocket and HTTP, timers on the frame clock, randomness,
-  opening URLs, push and notifications, sound output as PCM (step 29), password checks (PAM),
+  opening URLs, push and notifications, sound output as PCM, password checks (PAM),
   read-only statistics, and the platform's published interfaces.
 - Through `be3:root` to the root alone: the screen lock and its power actions, applying display
   and input settings the root hands it as plain values (step 32), the clipboard, notices, file
@@ -228,7 +228,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
   granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
   reaches the stack's instance as `Lifecycle::Hurried` and `Unhurried`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
-- **Sound** is PCM output from the host, decoded in guests (step 29); hardware video
+- **Sound** is PCM output from the host, decoded in guests; hardware video
   decoding into textures, if it comes, stays in the host.
 - **Memory:** the root decides which idle apps to stop; the host enforces hard limits
   (`APP_MEMORY` per instance) and reports memory pressure (`host.memory-pressure`).
@@ -267,22 +267,8 @@ Each step lands on its own.
     be-root, be-host's `src/root*`.
 
 24. **What the root's own documents and frames still miss.**
-    - A `BeuiSurface` draws each frame of its document whole (`Repaint::Region` of the surface), not
-      by its damage: it keeps no record of which older frame its texture holds.
-    - The frame clock measures no composite time under the root (`FrameClock::settle` is never
-      called natively), so its deadline assumes the default.
     - Running Apps lists no runtime's surfaces, which the root does not know.
     - Block Stack State shows `PANEL_NOT_DRAWN`: its lines come from the instance natively.
-    - A child's place shows what lies under its placer, not a backdrop, until its app first draws
-      it and in the room it grew into before its app draws there again: be-host fills each placed
-      view's rect with the backdrop its app reports under its children (`Backdrop` in
-      `compositor/app_view.rs`), and one not drawn yet with its placer's. Settled frames match,
-      so no painting of a whole window shows it. The fill belongs on the child's layer, as one a
-      nested placer's layer cannot cover: a fill color on `be_lib_layers::Layer`, under its
-      surface over its clip; a layer for a child before its app draws, which needs one with a fill
-      and no surface; and that fill in be-host's wgpu compositor (its quads have no solid color
-      yet), in beui-root-painting's `compose` and in the web host. Demonstrate it with a painting
-      `compose` makes of a layer whose surface is smaller than its fill.
 
 26. **The editor as a grant.** Write the design note
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
@@ -292,22 +278,6 @@ Each step lands on its own.
     preview's editor in a granted instance makes published calls be-host's runtimes refuse it, and
     every editor in the shell's instance gets the shell's watches and calls (`platform_grant`'s
     shell flag). Done when: the decision records what was decided, and later steps are added here.
-
-27. **Granting and revoking while an instance runs.**
-    (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, "Required"). The sandbox API
-    grants and revokes an interface on a running instance; the root keeps each instance at the
-    union of its open editors' grant sets (session editor, tab, preview, shell, headless), limited
-    to what the person approved for the app; revoking ends the grant's watches and pending calls.
-    An app open only as a preview then holds no published calls, and the shell's grants go once no
-    shell editor is open. Done with tests in be-wasm-sandbox-host and be-sdk-root. Touches
-    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-grants'
-    `platform_grant`.
-
-29. **Sound as PCM, decoded in guests.** `be3:capabilities` gains sound output
-    as PCM streams, granted as the network is; decoding (rodio and symphonia in be-host-audio) moves
-    into a guest library apps link, and the root's PlayAudio relay (`host.play-audio`, `host.audio`) goes. Natively over cpal, on
-    the web over Web Audio from the worker. Done when: an app plays a sound through the capability in a
-    test on Linux; be-host-audio keeps only output.
 
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.

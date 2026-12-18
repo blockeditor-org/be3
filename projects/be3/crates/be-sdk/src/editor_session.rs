@@ -47,7 +47,6 @@ pub struct EditorSession {
     artifact: Option<ArtifactState>,
     sent_menus: std::collections::BTreeMap<ViewId, Vec<MenuEntry>>,
     sent_card: bool,
-    audio_watched: bool,
     docks_watched: bool,
     link: crate::link::Link,
     asks: Vec<be_sdk_api::WindowRequest>,
@@ -178,7 +177,6 @@ impl EditorSession {
             artifact: None,
             sent_menus: std::collections::BTreeMap::new(),
             sent_card: false,
-            audio_watched: false,
             docks_watched: false,
             link: crate::link::Link::default(),
             asks: Vec::new(),
@@ -530,10 +528,6 @@ impl EditorSession {
                 debug::simulate_access(block.into_bytes(), access).detach();
             }
         });
-        if self.host.plays_audio() {
-            // Opened before the first command is sent, so its status is not missed.
-            self.watch_audio();
-        }
         let mut tell: Vec<ShellMessage> = self.host.take_told();
         self.report_stopped(&mut tell);
         let intrinsic = self.editor.intrinsic_size();
@@ -599,9 +593,6 @@ impl EditorSession {
             crate::asked::asking(Some(instance), call);
         }
         tell.extend(self.host.take_told());
-        if self.host.plays_audio() {
-            self.watch_audio();
-        }
         flush(instance, &mut tell);
         for opening in self.host.take_watch_openings() {
             opening(&self.host, instance);
@@ -623,20 +614,6 @@ impl EditorSession {
             }
         }
         windows
-    }
-
-    fn watch_audio(&mut self) {
-        if std::mem::replace(&mut self.audio_watched, true) {
-            return;
-        }
-        let instance = self.instance;
-        let watch = crate::asked::asking(Some(instance), || shell::AudioStatusWatch::new(instance));
-        let host = self.host.clone();
-        spawn(async move {
-            while let Ok(status) = watch.next().await {
-                host.set_audio(status);
-            }
-        });
     }
 
     fn watch_docks(&mut self) {

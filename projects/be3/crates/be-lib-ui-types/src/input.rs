@@ -13,6 +13,22 @@ pub use queue::{Queued, enqueue};
 
 use be_lib_geometry::{Pos2, Vec2};
 
+/// How far a wheel's line scrolls, in points.
+pub const SCROLL_LINE: f32 = 40.0;
+/// How far a wheel's page scrolls, in points.
+pub const SCROLL_PAGE: f32 = 800.0;
+/// How much a wheel's point zooms, as the exponent's factor (Ctrl+wheel as a pinch).
+pub const PINCH_SPEED: f32 = 0.01;
+
+/// `delta` in points at `scale` (pixels per point).
+pub fn scrolled(delta: ScrollDelta, scale: f32) -> Vec2 {
+    match delta {
+        ScrollDelta::Pixels(delta) => delta / scale,
+        ScrollDelta::Lines(delta) => delta * SCROLL_LINE,
+        ScrollDelta::Pages(delta) => delta * SCROLL_PAGE,
+    }
+}
+
 mod queue;
 
 impl Keyboard {

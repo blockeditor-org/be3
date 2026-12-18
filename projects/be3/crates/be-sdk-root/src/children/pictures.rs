@@ -22,8 +22,8 @@ use std::{
 };
 
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_wasm_root_api::host::guest as host;
 use be_wasm_host_types::PictureSize;
+use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::PreviewPicture;
 
 /// How far offering a picture to a placer got.

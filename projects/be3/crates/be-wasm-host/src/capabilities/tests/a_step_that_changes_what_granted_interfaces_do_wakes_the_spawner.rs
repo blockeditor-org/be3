@@ -14,10 +14,11 @@ fn a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner() {
     let mut guest = Capable::new(
         Quiet,
         Grants {
-            interfaces: vec![make],
+            interfaces: vec![("working".to_owned(), make)],
             ..Grants::default()
         },
         Arc::clone(&granted),
+        Regrants::default(),
     );
 
     guest.step(Vec::new()).unwrap();

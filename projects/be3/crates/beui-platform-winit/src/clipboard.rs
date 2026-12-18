@@ -1,8 +1,8 @@
+use be_lib_ui_types::ClipItem;
+#[cfg(not(target_os = "ios"))]
+use be_lib_ui_types::clipboard::formats;
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
-use beui_types::ClipItem;
-#[cfg(not(target_os = "ios"))]
-use beui_types::clipboard::formats;
 #[cfg(not(target_os = "ios"))]
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 
@@ -230,7 +230,7 @@ fn set_image(clipboard: &mut arboard::Clipboard, png: &[u8]) {
 /// every copy.
 #[cfg(target_os = "windows")]
 mod windows {
-    use beui_types::ClipItem;
+    use be_lib_ui_types::ClipItem;
 
     const CF_DIB: u32 = 8;
 
@@ -305,7 +305,7 @@ fn beside(items: &[ClipItem], text: bool) -> Beside<'_> {
 /// compiling is checked.
 #[cfg(target_os = "macos")]
 mod macos {
-    use beui_types::ClipItem;
+    use be_lib_ui_types::ClipItem;
     use objc2::rc::Retained;
     use objc2_app_kit::NSPasteboard;
     use objc2_foundation::{NSArray, NSData, NSString};

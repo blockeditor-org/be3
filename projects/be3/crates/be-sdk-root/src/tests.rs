@@ -8,8 +8,10 @@ mod a_press_or_escape_takes_back_an_active_child_and_a_release_does_not;
 mod a_turned_layers_tree_is_turned_with_it;
 mod a_window_asks_for_what_the_screens_it_shows_ask_of_theirs;
 mod a_window_shows_the_cursor_of_the_program_window_under_the_pointer;
+mod a_window_taking_clipboard_keys_hears_ctrl_v_alone_from_a_page;
 mod an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids;
 mod an_ime_area_in_a_screen_lands_where_its_layer_shows_it;
+mod an_instance_holds_the_union_of_its_open_editors_grants;
 mod anchored_views_hang_in_chains_from_their_editors_views;
 mod the_roots_tree_grafts_each_surface_where_its_layer_shows_it;
 
@@ -32,6 +34,7 @@ fn shown_at(origin: (f32, f32), raster: f32) -> Layer {
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(640.0, 400.0)),
         corner_radius: 0.0,
         opacity: 1.0,
+        fill: None,
         shown: true,
         input: LayerInput::default(),
     }

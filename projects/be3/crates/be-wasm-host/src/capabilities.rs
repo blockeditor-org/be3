@@ -16,7 +16,8 @@ use std::{
 use crate::Clock;
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
-    Interface, MakeInterface, NOT_GRANTED, Net, Socket, SocketEvent, SocketEvents,
+    Audio, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output, OutputEvent,
+    OutputEvents, Regrant, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_guest_host::{
     Produced, Wake,
@@ -30,11 +31,60 @@ pub struct Grants {
     pub net: Option<Arc<dyn Net>>,
     /// Sleeping on its host's frame clock, which its WASI monotonic clock reads too.
     pub timers: Option<Clock>,
+    /// The device's sound output (`Audio`).
+    pub audio: Option<Arc<dyn Audio>>,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
     /// Interfaces beside `be3:capabilities` answered at its end as these are, each made on its
     /// thread as it starts (`Interface`): the sandbox, for the block stack's type modules.
-    pub interfaces: Vec<MakeInterface>,
+    /// Each by the name it is taken back by (`Regrant::Interface`).
+    pub interfaces: Vec<(String, MakeInterface)>,
+}
+
+/// What a running instance's grants change by (`sandbox::Instance::regrant`), which its thread
+/// takes at its next step, asked for as each is given.
+#[derive(Clone, Default)]
+pub(crate) struct Regrants(Arc<Mutex<Pending>>);
+
+#[derive(Default)]
+struct Pending {
+    /// Each with how many frames the instance was sent before it: it takes effect once the
+    /// instance stepped on those, before any sent after.
+    changes: Vec<(u64, Regrant)>,
+    /// What asks the instance's thread for a step, once it can step.
+    step: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl Regrants {
+    pub(crate) fn push(&self, after: u64, regrant: Regrant) {
+        let step = {
+            let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            pending.changes.push((after, regrant));
+            pending.step.clone()
+        };
+        if let Some(step) = step {
+            step();
+        }
+    }
+
+    /// Those due once the instance stepped on `seen` frames, in the order given.
+    fn take(&self, seen: u64) -> Vec<Regrant> {
+        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = pending
+            .changes
+            .iter()
+            .position(|(after, _)| *after > seen)
+            .unwrap_or(pending.changes.len());
+        pending
+            .changes
+            .drain(..at)
+            .map(|(_, regrant)| regrant)
+            .collect()
+    }
+
+    fn set_step(&self, step: Arc<dyn Fn() + Send + Sync>) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).step = Some(step);
+    }
 }
 
 impl Grants {
@@ -42,6 +92,7 @@ impl Grants {
     pub fn is_empty(&self) -> bool {
         self.net.is_none()
             && self.timers.is_none()
+            && self.audio.is_none()
             && self.files.is_none()
             && self.interfaces.is_empty()
     }
@@ -57,6 +108,12 @@ pub(crate) struct Capable<R> {
     granted: Granted,
     /// Whether that changed in a step whose end has not been reported yet (`take_wake`).
     changed: bool,
+    /// What its grants change by while it runs.
+    regrants: Regrants,
+    /// What asks its thread for a step of its own, once it can step.
+    step: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// How many of its spawner's frames it stepped on.
+    seen: u64,
 }
 
 /// What an instance's granted interfaces are doing, written on its thread as each step ends and
@@ -73,7 +130,7 @@ pub(crate) struct Interfaces {
 }
 
 impl<R> Capable<R> {
-    pub(crate) fn new(guest: R, grants: Grants, granted: Granted) -> Self {
+    pub(crate) fn new(guest: R, grants: Grants, granted: Granted, regrants: Regrants) -> Self {
         // Any grant at all answers every capability call here, refusing those not granted, so
         // none reaches a spawner that may not speak them.
         let serving = (!grants.is_empty()).then(|| {
@@ -82,6 +139,7 @@ impl<R> Capable<R> {
                 timers: grants
                     .timers
                     .map(|clock| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
+                audio: grants.audio,
                 interfaces: grants.interfaces,
             })
         });
@@ -90,6 +148,29 @@ impl<R> Capable<R> {
             serving,
             granted,
             changed: false,
+            regrants,
+            step: None,
+            seen: 0,
+        }
+    }
+
+    /// Takes in what its grants changed by since its last step: an instance granted nothing so
+    /// far answers its capability calls here from now on.
+    fn take_regrants(&mut self) {
+        let changes = self.regrants.take(self.seen);
+        if changes.is_empty() {
+            return;
+        }
+        let step = self.step.clone();
+        let serving = self.serving.get_or_insert_with(|| {
+            let serving = Serving::new(be_wasm_capabilities_host::Grants::default());
+            if let Some(step) = step {
+                serving.set_step(step);
+            }
+            serving
+        });
+        for change in changes {
+            serving.regrant(change);
         }
     }
 
@@ -113,10 +194,13 @@ impl<R: Runnable> Runnable for Capable<R> {
 
     fn start(&mut self) -> Result<Produced<R::Presented>, String> {
         let produced = self.guest.start()?;
+        self.take_regrants();
         Ok(self.produced(produced))
     }
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<R::Presented>, String> {
+        self.take_regrants();
+        let sent = frames.len() as u64;
         let frames = match &mut self.serving {
             Some(serving) => {
                 let mut answered = serving.take_answers();
@@ -126,7 +210,12 @@ impl<R: Runnable> Runnable for Capable<R> {
             None => frames,
         };
         let produced = self.guest.step(frames)?;
-        Ok(self.produced(produced))
+        // Its calls of the step are taken first; what was given after its frames takes effect
+        // then, before those sent after them.
+        let produced = self.produced(produced);
+        self.seen += sent;
+        self.take_regrants();
+        Ok(produced)
     }
 
     /// A step that changed what its interfaces are doing wakes the spawner, which reads it, even
@@ -140,12 +229,15 @@ impl<R: Runnable> Runnable for Capable<R> {
     }
 
     fn on_host_steps(&mut self, steps: HostSteps) {
+        let stepping = steps.clone();
+        let step: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            stepping.step();
+        });
         if let Some(serving) = &self.serving {
-            let stepping = steps.clone();
-            serving.set_step(Arc::new(move || {
-                stepping.step();
-            }));
+            serving.set_step(Arc::clone(&step));
         }
+        self.regrants.set_step(Arc::clone(&step));
+        self.step = Some(step);
         self.guest.on_host_steps(steps);
     }
 

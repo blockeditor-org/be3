@@ -40,6 +40,7 @@ fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
         clip: rect((0.0, 0.0), (800.0, 600.0)),
         corner_radius: 0.0,
         opacity: 1.0,
+        fill: None,
         shown: true,
         input: LayerInput::default(),
     };

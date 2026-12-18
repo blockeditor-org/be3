@@ -61,7 +61,6 @@
 //! frame the root answers after its children draws once it has, from a later host frame. The
 //! native-only parts, the desktop, program windows and the login session, are left out.
 
-mod audio;
 #[cfg(target_arch = "wasm32")]
 mod canvases;
 mod file_dialogs;
@@ -245,7 +244,7 @@ pub(crate) async fn run(
     core: Platform,
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     opened_link: Option<String>,
-    options: beui_host::native::RunOptions,
+    options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(app, core, Rc::clone(&stopped));
@@ -272,8 +271,6 @@ pub struct RootShell {
     pub(crate) background: bool,
     /// What the host's platform asks of the block stack for its pushes, through the root.
     push: PushRelay,
-    /// The players the root asked for its apps' sound.
-    players: audio::Players,
     /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
     /// own block stack, which it steps each frame and the root shows.
     core: Platform,
@@ -321,6 +318,12 @@ pub struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
+    /// Where drive asked what a press reaches (`hit`), until the root is asked it.
+    hit_at: Option<beui::Pos2>,
+    /// Whether the root was asked a hit it has not answered yet: be-host is busy until it has.
+    hitting: bool,
+    /// What a press reaches, as drive's `hit` says it, once the root answered.
+    hit: Option<String>,
     /// Where the frame clock is held while drive's clock is stopped (`Root::hold_clock`): a
     /// granted instance's sleep counts as work once it is due by it.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -329,11 +332,6 @@ pub struct RootShell {
     held: Option<String>,
     /// How many roots it started, which names the one it runs now.
     roots_started: u64,
-    /// The root that last named its session's shell (`platform_grant::set_shell`), while it runs.
-    shell_named_by: Option<u64>,
-    /// Whether the root says its session's editor shows: it named that editor's instance
-    /// (`host.set-shell`) and has not let go of it since.
-    session_shows: bool,
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
@@ -494,6 +492,32 @@ struct Requests {
     fullscreen: bool,
 }
 
+/// What a press reaching `layer` reaches, as drive's `hit` says it: that layer of the root's
+/// last layer list and each that placed it, innermost first, where each shows in the window
+/// and its surface.
+fn reached_by_press(
+    layers: &be_lib_layers::WindowLayers,
+    layer: Option<be_lib_layers::LayerId>,
+) -> String {
+    let Some(layer) = layer.filter(|layer| layers.layer(*layer).is_some()) else {
+        return "no layer of the root's takes a press there\n".to_owned();
+    };
+    layers
+        .placers(layer)
+        .map(|shown| {
+            let bounds = shown.transform.bounds(shown.clip);
+            format!(
+                "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
+                bounds.min.x,
+                bounds.min.y,
+                bounds.width(),
+                bounds.height(),
+                shown.surface
+            )
+        })
+        .collect()
+}
+
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
         let (document, surfaces) = Surfaces::document(core.desktop);
@@ -504,7 +528,6 @@ impl RootShell {
             #[cfg(not(target_arch = "wasm32"))]
             background: false,
             push: PushRelay::default(),
-            players: audio::Players::default(),
             core,
             document,
             surfaces,
@@ -526,9 +549,10 @@ impl RootShell {
             fullscreen: false,
             pastes: Vec::new(),
             painting: false,
+            hit_at: None,
+            hitting: false,
+            hit: None,
             roots_started: 0,
-            shell_named_by: None,
-            session_shows: false,
             file_dialogs: Default::default(),
             data_read: Default::default(),
             dropped: std::collections::HashMap::new(),
@@ -554,29 +578,6 @@ impl RootShell {
             in_step: None,
             dev_workspace: None,
             opened_links: Vec::new(),
-        }
-    }
-
-    /// Reads what the editors it serves for the root (`Forwarded`) watch and call of the
-    /// published interfaces its own block stack publishes, as its own runtimes' are read: the
-    /// platform's own reach an app through its grant, never through here
-    /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
-    fn relay_published(&mut self) {
-        // The instance the root's session's editor runs in alone holds the shell's watches and
-        // calls (`platform_grant::set_shell`), by the root that named it: once that root is gone
-        // or replaced, no instance does.
-        let running = self.root.as_ref().map(|_| self.roots_started);
-        if self.shell_named_by.is_some() && self.shell_named_by != running {
-            be_host_grants::platform_grant::clear_shell();
-            self.shell_named_by = None;
-            self.session_shows = false;
-        }
-        if let (Some(root), Some(started)) = (self.root.as_mut(), running)
-            && let Some(shell) = root.take_shell()
-        {
-            be_host_grants::platform_grant::set_shell(started, shell);
-            self.shell_named_by = Some(started);
-            self.session_shows = shell.is_some();
         }
     }
 
@@ -791,10 +792,6 @@ impl RootShell {
     fn let_go_of_root(&mut self) {
         // What the host wrote of its settings for the root it applies itself.
         self.core.drain_display_writes(None);
-        // No instance of the stopped root holds the shell any more.
-        be_host_grants::platform_grant::clear_shell();
-        self.shell_named_by = None;
-        self.session_shows = false;
         self.push.stopped();
         self.next = None;
         self.owes.clear();
@@ -838,6 +835,8 @@ impl RootShell {
             if let Err(why) = handed {
                 return self.stopped(&why);
             }
+            #[cfg(target_arch = "wasm32")]
+            self.surfaces.handed(root);
         }
     }
 
@@ -997,6 +996,12 @@ impl RootShell {
             && let Err(why) = root.ask_paintings()
         {
             return self.stopped(&why);
+        }
+        if let Some(at) = self.hit_at.take() {
+            if let Err(why) = root.ask_hit(None, at.x, at.y) {
+                return self.stopped(&why);
+            }
+            self.hitting = true;
         }
         let deadline = origin
             + self
@@ -1265,7 +1270,6 @@ impl RootShell {
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
         thumbnails::serve_thumbnails(root);
-        self.players.serve(root);
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {
@@ -1280,6 +1284,13 @@ impl RootShell {
         if let Some(painted) = root.take_paintings() {
             self.painting = false;
             self.surfaces.painted(&self.app, painted);
+        }
+        if let Some(reached) = root.take_hit() {
+            self.hitting = false;
+            self.hit = Some(reached_by_press(
+                &self.layers,
+                reached.map(be_lib_layers::LayerId),
+            ));
         }
         match root.take_in_step() {
             Some(Ok(answer)) => self.in_step = Some(answer),
@@ -1489,6 +1500,9 @@ impl RootShell {
         if self.painting && self.root.is_some() {
             busy.push(format!("the root {} owes a painting", self.app));
         }
+        if (self.hitting || self.hit_at.is_some()) && self.root.is_some() {
+            busy.push(format!("the root {} owes what a press reaches", self.app));
+        }
         (busy, behind)
     }
 }
@@ -1588,7 +1602,6 @@ impl beui::native::Program for RootShell {
         }
         // What the root's editors called and watch on the published interfaces, before the
         // platform's parts take it in the core's frame.
-        self.relay_published();
         self.relay_file_dialogs();
         self.relay_data_reads();
         self.relay_dropped_reads();
@@ -1610,9 +1623,10 @@ impl beui::native::Program for RootShell {
         if let Some(preferences) = self.core.preferences.take() {
             context.set_preference_layer(beui::PreferenceSource::Program, preferences);
         }
-        // Programs own their windows' input while the session's editor shows: the root says whether
-        // it does, by naming its instance or none (`host.set-shell`), whichever stack it reaches.
-        let owned = self.core.desktop && self.session_shows;
+        // Programs own their windows' input while the session's editor shows: while an instance
+        // the root granted holds the shell (`extension-grant.shell`), which it does only while
+        // that editor is open, and no longer once the instance stops.
+        let owned = self.core.desktop && be_host_grants::platform_grant::shell_held();
         be_host_desktop::desktop_host::configure(|desktop| desktop.owned = owned);
         // What the host did in this frame reaches whoever waits on it.
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
@@ -1682,7 +1696,9 @@ impl beui::native::Program for RootShell {
         // On the page what arrived for the root between its frames (an app's answer to drive's
         // `paintings` among them) waits for a step of its next frame.
         #[cfg(target_arch = "wasm32")]
-        if self.root.is_some() && self.surfaces.rung() {
+        if self.root.is_some() && self.surfaces.rung()
+            || self.surfaces.owes_step(self.root.as_ref())
+        {
             context.request_repaint();
         }
         // The frames the screen lock and the displays' question need of their own.
@@ -1703,14 +1719,14 @@ impl beui::native::Program for RootShell {
     /// the view under the pointer: dropped, each by an id the root reads it by off the frame's
     /// thread (`relay_dropped_reads`), so a large file costs no frame its deadline; those
     /// dropped together reach it together.
-    fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
+    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
         use be_wasm_root_api::input::FileDrag;
         let drag = match drag {
-            beui::FileDrag::Hovered => FileDrag::Hovered,
-            beui::FileDrag::Cancelled => FileDrag::Cancelled,
+            be_lib_window_system::event::FileDrag::Hovered => FileDrag::Hovered,
+            be_lib_window_system::event::FileDrag::Cancelled => FileDrag::Cancelled,
             // One that cannot be read (a folder, or one it may not read) is left out, but the
             // drop is handed on all the same, so the root ends the drag.
-            beui::FileDrag::Dropped(file) => {
+            be_lib_window_system::event::FileDrag::Dropped(file) => {
                 let dropped = dropped_size(file).map(|size| {
                     keep_file(
                         &mut self.dropped,
@@ -1771,29 +1787,22 @@ impl beui::native::Program for RootShell {
         Some(crate::memory::lines())
     }
 
-    /// The topmost of the root's layers under `at` in its last layer list, and each that placed
-    /// it, innermost first: where each shows in the window and its surface. It reads the layers
-    /// alone, not the claims, cameras and captures the root's router also weighs.
-    fn hit(&self, at: beui::Pos2) -> Option<String> {
-        let Some(hit) = self.layers.topmost(at) else {
-            return Some("no layer of the root's is there\n".to_owned());
-        };
-        Some(
-            self.layers
-                .placers(hit)
-                .map(|shown| {
-                    let bounds = shown.transform.bounds(shown.clip);
-                    format!(
-                        "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
-                        bounds.min.x,
-                        bounds.min.y,
-                        bounds.width(),
-                        bounds.height(),
-                        shown.surface
-                    )
-                })
-                .collect(),
-        )
+    /// Asks the root which of its layers a press at `at` reaches, as its router routes it: its
+    /// answer comes with a later frame (`take_hit`).
+    fn ask_hit(&mut self, at: beui::Pos2) -> bool {
+        if self.root.is_none() {
+            return false;
+        }
+        self.hit = None;
+        self.hit_at = Some(at);
+        if let Some(waker) = &self.waker {
+            waker.wake();
+        }
+        true
+    }
+
+    fn take_hit(&mut self) -> Option<String> {
+        self.hit.take()
     }
 
     fn connected(&self) -> Option<bool> {
@@ -1923,9 +1932,6 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
-        be_host_grants::platform_grant::clear_shell();
-        self.shell_named_by = None;
-        self.session_shows = false;
         if self.core.desktop {
             Host::exiting();
         }

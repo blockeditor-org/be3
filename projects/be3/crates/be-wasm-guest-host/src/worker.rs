@@ -138,6 +138,11 @@ impl<C: Channel + ?Sized> Channel for Box<C> {
 pub struct Worker<C: Channel> {
     pub channel: C,
     pending: Vec<Vec<u8>>,
+    /// Where in `pending` a step must end (`barrier`): frames on either side go in steps of
+    /// their own.
+    barriers: std::collections::VecDeque<usize>,
+    /// How many frames it was handed in all (`queued`).
+    queued: u64,
     waiting: Arc<AtomicBool>,
     received: Vec<Vec<u8>>,
     ready: bool,
@@ -163,6 +168,8 @@ impl<C: Channel> Worker<C> {
         Self {
             channel,
             pending: Vec::new(),
+            barriers: std::collections::VecDeque::new(),
+            queued: 0,
             waiting,
             received: Vec::new(),
             ready: false,
@@ -200,12 +207,34 @@ impl<C: Channel> Worker<C> {
         for frame in &frames {
             let _ = self.ops.relayed(frame);
         }
+        self.queued += frames.len() as u64;
         self.pending.extend(frames);
         if self.pending.is_empty() {
             return None;
         }
         self.waiting.store(true, Ordering::SeqCst);
         self.poll()
+    }
+
+    /// How many frames it was handed in all: what the guest has taken in once it stepped on as
+    /// many (a regrant given now takes effect after them, `barrier`).
+    pub fn queued(&self) -> u64 {
+        self.queued
+    }
+
+    /// How many of the frames it was handed it has stepped the guest with, or sent to be (the
+    /// rest wait, `queued`).
+    pub fn sent(&self) -> u64 {
+        self.queued - self.pending.len() as u64
+    }
+
+    /// Ends a step after the frames queued so far: those queued after go in a step of their own,
+    /// so what happens between them (a grant changed) falls between two steps.
+    pub fn barrier(&mut self) {
+        let at = self.pending.len();
+        if at > 0 && self.barriers.back() != Some(&at) {
+            self.barriers.push_back(at);
+        }
     }
 
     pub fn poll(&mut self) -> Option<String> {
@@ -232,7 +261,17 @@ impl<C: Channel> Worker<C> {
         // next), so it is in flight as theirs was. One it wakes for later, on its own, is not.
         let carrying = !self.pending.is_empty() || self.carrying;
         self.waiting.store(carrying, Ordering::SeqCst);
-        if !self.channel.step(std::mem::take(&mut self.pending)) {
+        let batch = match self.barriers.pop_front() {
+            Some(at) => {
+                let rest = self.pending.split_off(at);
+                for barrier in &mut self.barriers {
+                    *barrier -= at;
+                }
+                std::mem::replace(&mut self.pending, rest)
+            }
+            None => std::mem::take(&mut self.pending),
+        };
+        if !self.channel.step(batch) {
             return Some(STOPPED.to_owned());
         }
         self.stepping = true;

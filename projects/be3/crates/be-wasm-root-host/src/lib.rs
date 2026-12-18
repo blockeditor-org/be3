@@ -30,9 +30,8 @@ pub use be_wasm_password::Password;
 
 use be_wasm_host_types::{Notice, ShownNotices};
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, ImeShown, frames, host, host::AudioStatuses, host::HostStatistics,
-    host::LockState, host::MemoryPressure, host::PlayerStatus, host::PowerAction,
-    host::StatisticRow, input, paintings, stack_state,
+    FrameDone, FrameRequest, ImeShown, frames, host, host::HostStatistics, host::LockState,
+    host::MemoryPressure, host::PowerAction, host::StatisticRow, input, paintings, stack_state,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
@@ -88,16 +87,6 @@ pub struct DroppedRead {
 /// What the host answers a pick with (`host.pick-file`): the file it keeps for the root by id,
 /// none for a pick the person cancelled, or why it failed.
 pub type PickAnswer = Result<Option<be_wasm_root_api::input::DroppedFile>, String>;
-
-/// What the root asked of a player (`host.play-audio`, `host.close-audio`), which the host
-/// takes after the frame (`Root::take_audio`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AudioAsk {
-    /// Do `command` (be-sdk-api's `AudioCommand`, encoded) with `player`, opening it first.
-    Play { player: u64, command: Vec<u8> },
-    /// Stop the player and forget it.
-    Close(u64),
-}
 
 /// What a `FileAsk` asks, in the app protocol's encoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,6 +171,11 @@ struct Core<G> {
     fallbacks: fn(&[char]) -> Option<Vec<u8>>,
     /// The paintings asked of the root and not answered yet.
     painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
+    /// The hit asked of the root (`paintings.hit`) and not answered yet.
+    hitting: Option<Ticket<Option<u64>, be_wasm_ops::wire::Schema>>,
+    /// What the root answered the hit asked of it, until taken (`take_hit`): the layer a press
+    /// reaches, or none.
+    hit: Option<Option<u64>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
     /// The root's `stack-state.in-step` the host asked and has no answer to yet.
@@ -193,13 +187,6 @@ struct Core<G> {
     memory_pressure: MemoryPressure,
     /// The root's `host.memory-pressure` calls waiting for it to change from what it saw.
     memory_pressure_watchers: Vec<Reply<MemoryPressure, be_wasm_ops::wire::Schema>>,
-    /// What the root asked of its players (`host.play-audio`, `host.close-audio`), in order,
-    /// until the host takes it.
-    audio_asks: Vec<AudioAsk>,
-    /// How the players play, which `host.audio` answers: the generation counts each change.
-    audio: AudioStatuses,
-    /// The root's `host.audio` calls waiting for them to change from those it saw.
-    audio_watchers: Vec<Reply<AudioStatuses, be_wasm_ops::wire::Schema>>,
     /// The host's notices, which `host.notices` answers: the generation counts each change.
     notices: ShownNotices,
     /// The root's `host.notices` calls waiting for the notices to change from those it saw.
@@ -300,9 +287,6 @@ struct Core<G> {
         Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
     /// The file dialogs the root asked for that the host has not taken yet.
     file_asks: Vec<FileAsk>,
-    /// The instance the root last named its session's editor's (`host.set-shell`), until the
-    /// host takes it.
-    shell: Option<Option<u64>>,
     /// The root's file dialog calls the host has yet to answer, by the id it answers them by:
     /// its saves, and its picks (`pick_replies`).
     file_replies: std::collections::BTreeMap<u64, Reply<Vec<u8>, be_wasm_ops::wire::Schema>>,
@@ -456,6 +440,8 @@ impl<G: Inline> Core<G> {
             fonts: Vec::new(),
             fallbacks: |_| None,
             painting: None,
+            hitting: None,
+            hit: None,
             painted: None,
             in_step: None,
             in_step_answered: None,
@@ -464,12 +450,6 @@ impl<G: Inline> Core<G> {
                 pressed: false,
             },
             memory_pressure_watchers: Vec::new(),
-            audio_asks: Vec::new(),
-            audio: AudioStatuses {
-                generation: 1,
-                players: Vec::new(),
-            },
-            audio_watchers: Vec::new(),
             notices: ShownNotices {
                 generation: 1,
                 shown: Vec::new(),
@@ -541,7 +521,6 @@ impl<G: Inline> Core<G> {
             settings_writes: Vec::new(),
             settings_writes_watcher: None,
             file_asks: Vec::new(),
-            shell: None,
             file_replies: std::collections::BTreeMap::new(),
             pick_replies: std::collections::BTreeMap::new(),
             next_file: 0,
@@ -636,6 +615,24 @@ impl<G: Inline> Core<G> {
         self.painted.take()
     }
 
+    /// Asks the root which layer a mouse press at `x`, `y` in `window` would reach now
+    /// (`paintings.hit`), which it answers as it steps (`take_hit`), unless a hit asked waits
+    /// for its answer. A root that stopped says why.
+    fn ask_hit(&mut self, window: Option<u64>, x: f32, y: f32) -> Result<(), String> {
+        if let Some(failure) = &self.failure {
+            return Err(failure.clone());
+        }
+        if self.hitting.is_none() {
+            self.hitting = Some(paintings::embed::hit(&mut self.connection, window, x, y));
+        }
+        Ok(())
+    }
+
+    /// What the root answered `ask_hit` with, once it did: the layer's id, or none.
+    fn take_hit(&mut self) -> Option<Option<u64>> {
+        self.hit.take()
+    }
+
     /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
     /// once it differs from the generation `seen`, unless it was asked and has not answered yet;
     /// `take_in_step` takes the answer. A root that stopped says why.
@@ -652,29 +649,6 @@ impl<G: Inline> Core<G> {
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
     fn take_in_step(&mut self) -> Option<Result<be_wasm_root_api::StackInStep, String>> {
         self.in_step_answered.take()
-    }
-
-    /// What the root asked of its players since the last call, in order.
-    fn take_audio(&mut self) -> Vec<AudioAsk> {
-        std::mem::take(&mut self.audio_asks)
-    }
-
-    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
-    /// before. Answers whether a root's call waited for them.
-    fn show_audio(&mut self, players: Vec<PlayerStatus>) -> bool {
-        if players == self.audio.players {
-            return false;
-        }
-        self.audio = AudioStatuses {
-            generation: self.audio.generation + 1,
-            players,
-        };
-        let watching = std::mem::take(&mut self.audio_watchers);
-        let answered = !watching.is_empty();
-        for reply in watching {
-            reply.send(&mut self.connection, &self.audio);
-        }
-        answered
     }
 
     /// Tells the root whether the host's system is short of memory (`host.memory-pressure`).
@@ -973,12 +947,6 @@ impl<G: Inline> Core<G> {
         id
     }
 
-    /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`): none named, `Some(None)`; nothing named since, `None`.
-    fn take_shell(&mut self) -> Option<Option<u64>> {
-        self.shell.take()
-    }
-
     /// The file dialogs the root asked for since the last call, oldest first.
     fn take_file_asks(&mut self) -> Vec<FileAsk> {
         std::mem::take(&mut self.file_asks)
@@ -1107,7 +1075,6 @@ impl<G: Inline> Core<G> {
     fn take_thumbnail_keeps(&mut self) -> Vec<ThumbnailKeep> {
         std::mem::take(&mut self.thumbnail_keeps)
     }
-
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
     /// why not. Answers whether the root waited for it.
@@ -1534,6 +1501,14 @@ impl<G: Inline> Core<G> {
                     }
                 }
                 Incoming::Completed { op, outcome }
+                    if self.hitting.is_some_and(|ticket| ticket.op() == op) =>
+                {
+                    if let Some(ticket) = self.hitting.take() {
+                        // A root that cannot answer reaches no layer.
+                        self.hit = Some(ticket.decode(outcome).unwrap_or_default());
+                    }
+                }
+                Incoming::Completed { op, outcome }
                     if self.painting.is_some_and(|ticket| ticket.op() == op) =>
                 {
                     if let Some(ticket) = self.painting.take() {
@@ -1566,22 +1541,6 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Fallbacks { characters, reply } => {
                 reply.send(&mut self.connection, &(self.fallbacks)(&characters));
             }
-            host::embed::Call::PlayAudio {
-                player,
-                command,
-                reply,
-            } => {
-                self.audio_asks.push(AudioAsk::Play { player, command });
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::CloseAudio { player, reply } => {
-                self.audio_asks.push(AudioAsk::Close(player));
-                reply.send(&mut self.connection, &());
-            }
-            host::embed::Call::Audio { seen, reply } => match seen == self.audio.generation {
-                true => self.audio_watchers.push(reply),
-                false => reply.send(&mut self.connection, &self.audio),
-            },
             host::embed::Call::MemoryPressure { seen, reply } => {
                 match seen == self.memory_pressure.generation {
                     true => self.memory_pressure_watchers.push(reply),
@@ -1667,10 +1626,6 @@ impl<G: Inline> Core<G> {
                     &std::mem::take(&mut self.settings_writes),
                 ),
             },
-            host::embed::Call::SetShell { instance, reply } => {
-                self.shell = Some(instance);
-                reply.send(&mut self.connection, &());
-            }
             host::embed::Call::PickFile {
                 instance,
                 filter,

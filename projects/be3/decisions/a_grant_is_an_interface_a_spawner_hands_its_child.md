@@ -30,9 +30,11 @@ and every other frame goes to the spawner, which steps it.
   Whatever the stack says of an editor (that it is the shell) is still its word, checked against
   the app (`can_be_shell`).
 - **Revocation:**
-  - A host-served interface drops or changes its state: it ends the watches it holds open with
-    an error and refuses later calls. The session's shell changing is such a change: a
-    per-instance flag the host sets as the root names the shell's instance.
+  - The spawner revokes a grant from a running instance (`instance.revoke`): what it holds open
+    (watches, pending calls, sockets, streams) ends with `denied`, and later calls are refused.
+  - A host-served interface drops or changes its state the same way. The session's shell is
+    such a change: `extension-grant.shell`, granted again to the instance as the root's shell
+    editor opens or closes, sets the instance's flag.
   - A delegated grant holds a token derived from its spawner's, so revoking the spawner's
     revokes it.
   - An instance stops with the spawner that holds it (a root restarting), and its grants go
@@ -57,25 +59,32 @@ and every other frame goes to the spawner, which steps it.
   guest, not queued for it by the instance (as `service-requests` once was).
 - The host trusts its own check of the app's manifest, not a guest's word, for what the platform
   exposes. Identity costs nothing when it is the channel.
-- The mechanism exists already for net, timers and the type modules' sandbox. A grant of another
-  kind is another `Interface`, not another protocol.
+- The mechanism exists already for net, timers, sound (`audio`) and the type modules' sandbox. A
+  grant of another kind is another `Interface`, not another protocol.
+- The root grants sound to every app it embeds as an editor or the shell: any app could play through the relay it replaced
+  (`be3:root`'s `host.play-audio`), and a stream plays nothing until the app writes to it. A host
+  with no output grants streams that say so as they open.
 
-## Required: an instance holds the union of its editors' grants, changed while it runs
+## An instance holds the union of its editors' grants, changed while it runs
 
-Grants are given at spawn today, and a host-served grant can only change its own state after
-that (the shell flag is set this way). That is not enough. A permission the person approves
-while an app runs, such as the camera, has to reach the app then, and go again when the person
-withdraws it, with nothing restarted. Gating an interface granted at spawn until the person
-approves would be a second path beside grants. So the sandbox API grants and revokes an
-interface on a running instance, and revoking ends what the grant holds open (its watches, its
-pending calls) with an error. Grants at spawn stay, for what an instance needs from its start.
+A permission the person approves while an app runs, such as the camera, has to reach the app
+then, and go again when the person withdraws it, with nothing restarted. Gating an interface
+granted at spawn until the person approves would be a second path beside grants. So the sandbox
+API grants and revokes an interface on a running instance (`instance.grant`, `instance.revoke`),
+and revoking ends what the grant holds open (its watches, its pending calls) with an error.
+Grants at spawn stay, for what an instance needs from its start; timers and files are granted
+only then and are refused later, as a WASI preopen cannot be taken back. A grant changes after
+the frames the spawner sent before it are stepped, so the instance's calls made before it are
+answered as before it.
 
 - **The union of its open editors' needs.** Each way an editor is opened (as the session's
   editor, in a tab, as a preview, as the shell, headless) needs its own set of grants. An
   instance holds the union of the sets of the editors it has open, limited to what the root
-  holds and the person approved for the app. The root keeps it current: opening an editor adds
-  what its set brings, and closing one revokes what no editor still open needs. An app open only
-  as a preview holds only a preview's grants.
+  holds and the person approved for the app. The root keeps it current (be-sdk-root's
+  `GrantsHeld`): opening an editor adds what its set brings, and closing one revokes what no
+  editor still open needs. An app open only as a preview holds only a preview's grants: no sound
+  and no extension. The shell holds its extensions with `shell`, which goes once no shell editor
+  is open.
 - **The person approves an app, not an editor.** A permission prompt names the app, and an
   approval applies to every instance of it while it stands.
 - **The instance is the security boundary.** Its editors share its code and memory, so while an

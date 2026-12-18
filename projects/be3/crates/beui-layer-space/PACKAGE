@@ -18,6 +18,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -33,6 +34,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",
@@ -48,6 +50,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -63,6 +66,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",
@@ -78,6 +82,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -93,6 +98,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",
@@ -108,6 +114,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -123,6 +130,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",
@@ -138,6 +146,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -153,6 +162,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",
@@ -168,6 +178,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -183,6 +194,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",
@@ -198,6 +210,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -213,6 +226,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-host:beui-host",
                 "//projects/be3/crates/beui-keyboard:beui-keyboard",

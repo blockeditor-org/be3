@@ -1,4 +1,4 @@
-use beui_runner::Hand;
+use be_lib_window_system::controller::Hand;
 
 use super::*;
 use beui_host::keyboard::styled::close_center;

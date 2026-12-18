@@ -838,11 +838,7 @@ impl Stack {
     /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
     /// `image`. Through the instance, the host reads the picture back and offers it, and the
     /// stack keeps it, which the picture shows without waiting for.
-    pub fn keep_thumbnail(
-        &self,
-        keep: Keep,
-        image: u64,
-    ) -> Answer<Result<KeptThumbnail, String>> {
+    pub fn keep_thumbnail(&self, keep: Keep, image: u64) -> Answer<Result<KeptThumbnail, String>> {
         let stack = self.clone();
         let picture = hosted(host::keep_picture(
             keep.placer,
@@ -970,10 +966,6 @@ impl Stack {
 
     pub fn tell_editor(&self, instance: u64, editor: u64, event: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::tell_editor(connection, instance, editor, event))
-    }
-
-    pub fn audio_status(&self, instance: u64, editor: u64, status: Vec<u8>) -> Answer<()> {
-        self.ask(|connection| stack::audio_status(connection, instance, editor, status))
     }
 
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {

@@ -18,15 +18,9 @@ const MEASURING_FRAMES = 8;
 
 export default async function (test) {
     const { drive, page } = test;
-    // Under a root on the page, what the root's apps show for a click settles after the click
-    // does (be-host's `busy` there counts only what waits between the root and its host), so each
-    // press waits for its target and for the page to settle first: a press on a view still
-    // moving into place (a picker opening) lands beside it.
+    // Each press waits for its target first.
     const press = async (target, ...rest) => {
-        if (test.root) {
-            await drive("wait", target);
-            await drive("settle");
-        }
+        await drive("wait", target);
         await drive("click", target, ...rest);
     };
     for (const name of ["One", "Two"]) {
@@ -70,7 +64,8 @@ export default async function (test) {
             for (const canvas of document.querySelectorAll("canvas")) {
                 if (shown(canvas) && !canvas.beforeTheSwitch && !canvas.afterTheSwitch) {
                     canvas.afterTheSwitch = true;
-                    window.freshScreens.push(canvas.getAttribute("style"));
+                    // What the page noted of how it came to show it (be-host's canvases.rs).
+                    window.freshScreens.push({ style: canvas.getAttribute("style"), ...canvas.dataset });
                 }
             }
         };
@@ -90,9 +85,12 @@ export default async function (test) {
 
     const fresh = await page.evaluate("window.freshScreens");
     if (fresh.length > 0) {
+        const canvases = await page.evaluate(
+            `[...document.querySelectorAll("canvas")].map((canvas) => ({ ...canvas.dataset, before: !!canvas.beforeTheSwitch, style: canvas.getAttribute("style") }))`,
+        );
         throw new Error(
             `shown again, One's tab showed ${fresh.length} canvas(es) that were not its last frame, ` +
-                `empty until its app drew them: ${JSON.stringify(fresh)}`,
+                `empty until its app drew them: ${JSON.stringify(fresh)}\nevery canvas: ${JSON.stringify(canvases)}`,
         );
     }
     const back = await page.evaluate(`(() => {

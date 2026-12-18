@@ -143,8 +143,8 @@ impl DesktopHost for Win32 {
             }));
         }
         if let Some(hwnd) = setup
-            .get::<beui::native::NativeWindow>()
-            .and_then(beui::native::NativeWindow::win32)
+            .get::<be_lib_window_system::platform::NativeWindow>()
+            .and_then(be_lib_window_system::platform::NativeWindow::win32)
         {
             HOST_WINDOW.set(Some(Handle(hwnd as u64)));
         }

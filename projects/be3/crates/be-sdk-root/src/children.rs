@@ -3288,7 +3288,36 @@ impl Children {
                 continue;
             }
             let placement = &child.placement;
-            let Some(mut shown_child) = app.layer(child.screen(editor), pos2(0.0, 0.0)) else {
+            // Its place shows the backdrop its app clears its view to, not what lies under it,
+            // until its app draws there: under its surface in the room it grew into, or alone
+            // before its app first draws it, in its placer's backdrop while its app has said
+            // none (be-host's `Backdrop`).
+            let backdrop = app
+                .backdrop(child.screen(editor))
+                .map(|color| [color.red, color.green, color.blue, color.alpha]);
+            let drawn = app.layer(child.screen(editor), pos2(0.0, 0.0));
+            let waiting = drawn.is_none();
+            let Some(mut shown_child) = drawn.or_else(|| {
+                Some(Layer {
+                    // An id of its own: the child's layer, which the keyboard may be handed to
+                    // before it shows, is the app's surface once it does.
+                    id: LayerId::fill_of(app.layer_id(child.screen(editor))),
+                    surface: Surface::Fill,
+                    size: (0, 0),
+                    // Its view's points, as it would draw them.
+                    transform: Affine::IDENTITY,
+                    clip: Rect::EVERYTHING,
+                    corner_radius: 0.0,
+                    opacity: 1.0,
+                    fill: Some(backdrop.or(layer.fill)?),
+                    shown: true,
+                    input: LayerInput {
+                        hit: Area::Nowhere,
+                        focuses: false,
+                        ..LayerInput::default()
+                    },
+                })
+            }) else {
                 continue;
             };
             let framing = child.framing;
@@ -3327,9 +3356,35 @@ impl Children {
                 continue;
             };
             let clip = to_window.bounds(clip).intersect(shown);
-            shown_child.clip = shown_child.clip.intersect(from_window.bounds(clip));
+            let place = from_window.bounds(clip);
+            // Its surface is cleared to its backdrop where its app drew: the fill is needed only
+            // where its place reaches past that, the room it grew into.
+            let drew = Rect::from_min_max(
+                pos2(0.0, 0.0),
+                pos2(shown_child.size.0 as f32, shown_child.size.1 as f32),
+            );
+            let grown = !waiting && !drew.expand(0.5).contains_rect(place);
+            if grown {
+                shown_child.fill = backdrop;
+            }
+            shown_child.clip = match shown_child.fill.is_some() {
+                // Its fill shows over all its place, its surface within what it drew.
+                true => place,
+                false => shown_child.clip.intersect(place),
+            };
             shown_child.opacity = layer.opacity * opacity.clamp(0.0, 1.0);
-            shown_child.input.placer = Some(layer.id);
+            // One its app has not drawn yet shows its fill alone, taking no input: presses there
+            // reach its placer, as before it was placed.
+            if !waiting {
+                shown_child.input.placer = Some(layer.id);
+            }
+            if waiting {
+                match (framing, placement.layer) {
+                    (false, ChildLayer::Below) => below.push(shown_child),
+                    (true, _) | (false, ChildLayer::Above) => over.push(shown_child),
+                }
+                continue;
+            }
             let active = child.takes_input(&self.revoked);
             // The occluders placed after it, in its pixels: presses there reach its placer.
             let occluded: Vec<Rect> = child
@@ -3441,6 +3496,7 @@ impl Children {
                 clip: whole.intersect(from_window.bounds(clip)),
                 corner_radius: 0.0,
                 opacity: layer.opacity * placement.opacity.clamp(0.0, 1.0),
+                fill: None,
                 shown: true,
                 input: LayerInput {
                     hit: match active {
@@ -4144,7 +4200,11 @@ async fn open_with(
         return Err(Unopened::Label);
     }
     let app = reserve_app(editor.app, editor.module, editor.extensions, with);
-    match app.open_editor(shown).await {
+    let kind = match preview {
+        true => crate::embedded::Kind::Preview,
+        false => crate::embedded::Kind::Editor,
+    };
+    match app.open_editor(shown, kind).await {
         Ok(opened) => Ok(Hosted {
             app,
             editor: opened,
@@ -4206,8 +4266,8 @@ impl Future for All {
 mod pictures;
 mod thumbnails;
 
-pub use pictures::{set_passes_pictures, settle_pictures};
 pub(crate) use pictures::passes_pictures;
+pub use pictures::{set_passes_pictures, settle_pictures};
 mod windows;
 
 #[cfg(test)]

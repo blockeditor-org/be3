@@ -45,9 +45,11 @@ use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
 use be_lib_ui_types::clipboard::ClipBody;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::{Clip, ClipData};
 use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::platform::PlatformHandle;
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
 use beui_core::context::{Context, RendererInfo};
@@ -58,7 +60,7 @@ use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
-use beui_runner::{Incoming, Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Incoming, Launch, Runner};
 use beui_types::geometry::Region;
 use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
 
@@ -322,7 +324,7 @@ struct Window {
     share_sheet: bool,
 }
 
-impl PlatformServices for Window {
+impl PlatformHandle for Window {
     fn delivers_paste_shortcut(&self) -> bool {
         self.paste_shortcut
     }
@@ -420,7 +422,7 @@ impl BeuiSurface {
         let document = beui_host::native::build(build);
         let overlays = Rc::<RefCell<Vec<Rect>>>::default();
         let mut runner = Runner::new(Launch {
-            options: RunOptions::default(),
+            main_window: MainWindow::default(),
             context,
             program: Box::new(Showing {
                 document,

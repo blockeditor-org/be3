@@ -9,6 +9,8 @@ use std::{
 
 use wasm_bindgen::{JsCast, prelude::*};
 
+mod audio;
+
 use crate::{Channel, Event, Presented, Produced, Received, StepTime, Wake};
 
 const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
@@ -21,6 +23,8 @@ pub struct Grants {
     pub net: bool,
     /// Sleeping on the clock WASI reads to it as its monotonic one.
     pub timers: bool,
+    /// Sound, played by the page over Web Audio (`audio`).
+    pub audio: bool,
     /// Where the page holds that clock as it starts, in milliseconds, while its frame clock is
     /// stopped: the worker then reads it there until told otherwise (a `clock` message).
     pub held_clock: Option<f64>,
@@ -62,6 +66,8 @@ pub struct WebGuest<P> {
     /// The files.js worker that answers its file calls, if it was granted files, and what fails
     /// the guest if that worker fails (it could not load).
     files: Option<(web_sys::Worker, Closure<dyn FnMut(JsValue)>)>,
+    /// What plays its sound, if it was granted sound.
+    audio: Option<audio::Served>,
     inbox: Rc<RefCell<Inbox<P>>>,
     _onmessage: Closure<dyn FnMut(web_sys::MessageEvent)>,
 }
@@ -80,10 +86,19 @@ impl<P: Pictures> WebGuest<P> {
         set(&message, "url", &absolute(url).into());
         set(&message, "extension", &absolute(extension).into());
         let mut files = None;
+        let mut audio = None;
+        let transfer = js_sys::Array::new();
         if let Some(grants) = grants {
             let granted = js_sys::Object::new();
             set(&granted, "net", &grants.net.into());
             set(&granted, "timers", &grants.timers.into());
+            if grants.audio {
+                let channel = web_sys::MessageChannel::new()
+                    .map_err(|_| "the guest's sound could not be connected".to_owned())?;
+                audio = Some(audio::Served::new(&channel.port1()));
+                set(&granted, "audio", &channel.port2());
+                transfer.push(&channel.port2());
+            }
             if let Some(held) = grants.held_clock {
                 set(&granted, "heldClock", &held.into());
             }
@@ -93,21 +108,20 @@ impl<P: Pictures> WebGuest<P> {
             if let Some(directory) = &grants.files {
                 let (worker, port) = start_files(extension, directory)?;
                 set(&granted, "files", &port);
-                files = Some((worker, port));
+                transfer.push(&port);
+                files = Some(worker);
             }
             set(&message, "grants", &granted.into());
         }
-        let (files, transfer) = files.unzip();
-        let mut started =
-            match Self::starting(&message, transfer.as_ref(), Arc::clone(&wake), waiting) {
-                Ok(started) => started,
-                Err(why) => {
-                    if let Some(files) = &files {
-                        files.terminate();
-                    }
-                    return Err(why);
+        let mut started = match Self::starting(&message, &transfer, Arc::clone(&wake), waiting) {
+            Ok(started) => started,
+            Err(why) => {
+                if let Some(files) = &files {
+                    files.terminate();
                 }
-            };
+                return Err(why);
+            }
+        };
         if let Some(files) = files {
             // A files worker that fails (one that could not load) fails the guest, whose start
             // waits for the channel it never sends.
@@ -124,6 +138,7 @@ impl<P: Pictures> WebGuest<P> {
             files.set_onerror(Some(failed.as_ref().unchecked_ref()));
             started.files = Some((files, failed));
         }
+        started.audio = audio;
         Ok(started)
     }
 
@@ -143,7 +158,7 @@ impl<P: Pictures> WebGuest<P> {
             "seed",
             &js_sys::Uint8Array::from(&seed[..]).into(),
         );
-        Self::starting(&message, None, wake, waiting)
+        Self::starting(&message, &js_sys::Array::new(), wake, waiting)
     }
 
     /// Starts a pure guest (projects/be3/guides/app_libraries.md, Pure guests) of `module`, which the page
@@ -171,29 +186,42 @@ impl<P: Pictures> WebGuest<P> {
             set(&pages, "maximum", &(maximum as f64).into());
             set(&message, "memory", &pages);
         }
-        Self::starting(&message, None, wake, waiting)
+        Self::starting(&message, &js_sys::Array::new(), wake, waiting)
     }
 
     fn starting(
         message: &js_sys::Object,
-        transfer: Option<&web_sys::MessagePort>,
+        transfer: &js_sys::Array,
         wake: Wake,
         waiting: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let worker = spawn()?;
         let inbox = Rc::new(RefCell::new(Inbox::default()));
         let onmessage = listen(&worker, Rc::clone(&inbox), wake, waiting);
-        match transfer {
-            Some(port) => worker.post_message_with_transfer(message, &js_sys::Array::of1(port)),
-            None => worker.post_message(message),
-        }
-        .map_err(|_| "the guest's worker could not be started".to_owned())?;
+        worker
+            .post_message_with_transfer(message, transfer)
+            .map_err(|_| "the guest's worker could not be started".to_owned())?;
         Ok(Self {
             worker,
             files: None,
+            audio: None,
             inbox,
             _onmessage: onmessage,
         })
+    }
+
+    /// Gives the guest sound while it runs, or takes it back: the worker's end of a new channel
+    /// to the page's Web Audio (`audio`) to hand it, or None as the page's end of the old one
+    /// closes, with every stream it played.
+    pub fn regrant_audio(&mut self, given: bool) -> Result<Option<web_sys::MessagePort>, String> {
+        self.audio = None;
+        if !given {
+            return Ok(None);
+        }
+        let channel = web_sys::MessageChannel::new()
+            .map_err(|_| "the guest's sound could not be connected".to_owned())?;
+        self.audio = Some(audio::Served::new(&channel.port1()));
+        Ok(Some(channel.port2()))
     }
 
     pub fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> bool {

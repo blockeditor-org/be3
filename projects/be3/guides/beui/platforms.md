@@ -6,7 +6,7 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 
 ## Where the code is
 
-- projects/be3/crates/beui-runner: `Platform`, `PlatformServices`, `Runner`, `Layer`, the
+- projects/be3/crates/beui-runner: `Platform`, `Runner`, `Layer`, the
   input intake (`intake.rs`), the `Renderer` trait and `environment`
   (`BEUI_PLATFORM`, `BEUI_RENDERER`, `BEUI_LAYERS`).
 - projects/be3/crates/beui-host-window: picks a native platform (`native_platform`), loads
@@ -15,21 +15,37 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 - projects/be3/crates/beui-platform-winit (desktop), beui-platform-web (+ beui-web-input,
   the browser's event mapping), beui-platform-android (with its Java in
   `android/`), beui-platform-drm (displays and libinput with no display
-  server), beui-platform-headless (no window: tests and `:dev`).
+  server), be-lib-window-dummy (no screen: `:dev` and `BEUI_PLATFORM=headless`), and
+  beui-platform-headless, beui's test harness (`testing`) on the dummy platform's window.
 - projects/be3/crates/beui-renderer-wgpu: the one renderer.
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
-  (`Lifecycle`, `SafeArea`, `Setup`, `Waker`) and the touch cursor. beui's colours and images
+  (`Lifecycle`, `SafeArea`, `Setup`, `Waker`, `Frame`, and `App`, the program a platform runs,
+  which beui's `Runner` is: `Launch::app`), `PlatformHandle` (what an app asks of the
+  platform: the clipboard, files, the share sheet, its windows' handles and sizes, a waker),
+  `event` (`Event`, `Units`, `FileDrag`) and the touch cursor. beui's colours and images
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
+
+A platform that runs an `App` (`be_lib_window_system::platform::Platform`: winit, the web,
+Android, the dummy platform) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
+through a `PlatformHandle`, whose `surface` the app loads its renderer on in `App::resumed`. A
+`Surface` is a native window, one the OS takes back as it pleases (`Surface::Leased`,
+Android's, which a renderer draws to only while its `SurfaceLease` lasts), a window no one sees
+(`Surface::Offscreen`, the dummy platform's, which the runner treats as occluded) or a web canvas,
+which the web platform makes in its element. beui's loader (`beui_runner::renderer::Load`)
+returns a future: natively it is ready at once, on the web it waits for the GPU adapter, and
+the runner polls it again only as its waker fires, running no frame until it loaded.
+beui-host-window and beui-host run these platforms through `beui_runner::ThroughApp`, which
+turns the `Launch` into a `Runner` with `Launch::app`. DRM still takes the `Launch` itself.
 
 ## The runner
 
 A platform owns the event loop and translates native input into `Incoming`s
 for `Runner::push`. Everything a frame does is `Runner::frame`: it applies
 window reports, normalizes input, runs the program, publishes accessibility,
-and tells the platform's `PlatformServices` what the program asked of the
+and tells the platform's `PlatformHandle` what the program asked of the
 window. `Frame::wait` is how long the platform may sleep (`None` until woken);
 a platform frames only when an event arrived, something asked for a repaint,
 or a `Waker` was woken.
@@ -56,12 +72,15 @@ themselves. Fullscreen goes both ways: the program asks with
 `Context::fullscreen`.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
-circle defined in `be_lib_window_system::touch_cursor`. A platform with a cursor of its own
-shows the system's; where beui draws the cursor (DRM, mouse simulation, space) it
-draws `beui_core::drawn_cursor::paint`'s icons
-(projects/be3/decisions/our_own_cursors_where_we_draw_them.md). A custom
-`cursor_image` from the hovered `Interactive` wins over its icon; only winit
-shows it, and it is not in the app protocol.
+circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors
+(`PlatformHandle::has_system_cursors`) shows the system's for the window's icon; elsewhere
+beui's are `beui_core::drawn_cursor::paint`'s icons
+(projects/be3/decisions/our_own_cursors_where_we_draw_them.md). Mouse simulation and space
+paint them themselves. For a platform without system cursors (DRM) the runner hands each
+window's icon over as its `cursor_image`, drawn by the window's renderer at the window's
+scale (`Renderer::cursor`, beui-host's `native::cursor_pixels`) once per icon and scale, so
+the platform only shows images and needs no fonts. A custom `cursor_image` from the hovered
+`Interactive` wins over its icon; winit and DRM show it, and it is not in the app protocol.
 
 **Fitting a window to its content.** `<Window fit={Some(max)}>` takes
 min(content, max): `Document::refit_windows` measures the content before
@@ -107,10 +126,14 @@ does not count as `has_events`, so a platform does not spin waiting.
 
 ## Input
 
-A platform pushes an `Incoming`: an `Input` in physical pixels, logical pixels
-or points (`Units`), a file drag (`Incoming::FileDrag`, which never crosses the
-app protocol: the app's host turns it into `drag-over`), a timestamp, or a
-window report. The intake is the one place input becomes `Event`s, after the
+A platform that runs an `App` hands it `Event`s (`be_lib_window_system::event`): an `Input` in
+a window, in physical pixels at the scale the window was at, with the time it happened and the
+wheel in lines, pages or pixels (`ScrollDelta`); a file drag (`FileDrag`, which never crosses the
+app protocol: the app's host turns it into `drag-over`); or a window report. The runner reads
+each as an `Incoming` in logical pixels by the scale it came with. What still pushes an
+`Incoming` itself (DRM, headless, beui's layers, an app's own platform) gives an `Input` in
+physical pixels, logical pixels or points (`Units`), with the time it happened if it knows it
+(`Incoming::at`). The intake is the one place input becomes `Event`s, after the
 program has taken what it routes itself (`Program::input`, offered each input
 in points just before it becomes events, with the timestamp the platform gave
 it, if any); drive's
@@ -139,8 +162,8 @@ window relays (a dock bar an app's grip moves across the app protocol).
 
 Per-device behaviour that spans platforms:
 
-- **Timestamps** (`Incoming::Time`): the web, Android and DRM use the device's;
-  winit stamps on arrival.
+- **Timestamps** (each `Event::Input`'s `at`, `Incoming::at`): the web, Android and DRM use
+  the device's; winit stamps on arrival.
 - **Prediction.** The web pushes `Input::Predicted` after a pressed move
   (`getPredictedEvents`), carried as `PointerPress::predicted`. The next sample
   replaces it, so draw it only as a transient tail; never store it.
@@ -234,7 +257,7 @@ plain text for a focus with only `on_text`, which a text paste no listener takes
 reaches as typing. A focus that types (`ime` and `on_text`: a text field) takes plain
 text itself, after only its own node's listeners, so a field inside a listener for text
 keeps the text pasted into it (on the web it stops such a paste, which the browser types). `request_paste` (a Paste menu) or Ctrl+V asks
-`PlatformServices::paste` for the first of them the clipboard holds; Ctrl+Shift+V
+`PlatformHandle::paste` for the first of them the clipboard holds; Ctrl+Shift+V
 asks for plain text only. The answer enters the intake as `Input::Paste`, after
 earlier input; `Input::PastePiece`s before it, which the app protocol sends for
 data over its message limit, are joined into it. Platforms that already deliver
@@ -253,7 +276,7 @@ Ctrl+V unanswered gets no paste on the web.
 `reactive::use_share_sheet()` says whether there is one: show a Share control
 only while it is true. The native core keeps the clip until the end of the frame
 (`Document::share`, `Context::requests().share`, `FrameOutput::shared`), when the runner
-calls `PlatformServices::share`, where `has_share_sheet`, read each frame, says
+calls `PlatformHandle::share`, where `has_share_sheet`, read each frame, says
 there is a sheet. Call it from the press: the web shares only within a user
 gesture, which the end of the press's frame still is. The web
 (`beui-web-input/src/share.rs`, used by both cores) has one where
@@ -355,10 +378,13 @@ phone locked) is shown again when it regains it; on the web the viewport asks fo
 the focus takes text, the document scrolls the focused field into what is
 left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 
-**Headless.** `beui_platform_headless::Simulation` is the window: a
-`PlatformServices` with a clipboard, a share sheet a test can turn on, and a screen to go fullscreen into, and the
-only window a driver can `resize`. beui's tests drive one with a renderer that
-draws nothing.
+**Headless.** `be_lib_window_dummy::Dummy` runs an `App` on one offscreen window, paced as a
+60 Hz display would be, which beui-host-window draws with `OffscreenSurface` or, without
+`BEUI_RENDERER`, a renderer that draws nothing; it pins beui's wall clock itself when asked.
+`be_lib_window_dummy::Simulation` is the window: a `PlatformHandle` with a clipboard, a share
+sheet a test can turn on, and a screen to go fullscreen into, and the only window a driver can
+`resize`. beui's tests (beui-platform-headless's `testing`) drive a `Runner` on one directly,
+with a renderer that draws nothing.
 
 ## Displays under beui-platform-drm
 

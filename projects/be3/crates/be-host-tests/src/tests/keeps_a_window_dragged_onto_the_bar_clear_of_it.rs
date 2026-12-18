@@ -5,8 +5,7 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     // Under the root, a desktop window dragged by its grip down onto the desktop's bottom bar
     // follows the pointer while held, on a rubber band once its grip is past the work area the
     // desktop's view keeps (`frame-report.work-area`). It passes under the bar, as be-host draws
-    // a view's overlays over the windows it opens, so a press on the bar's chip of the window
-    // still reaches the bar. Let go, it springs back until its grip is clear of the bar, as
+    // a view's overlays over the windows it opens. Let go, it springs back until its grip is clear of the bar, as
     // be-host's desktop springs one.
     let mut host = HostTest::start(Options {
         desktop: true,
@@ -34,6 +33,7 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     let chip = host.place("#desktop.windows.block.2");
     let (chip_x, chip_y) = (chip.0 + chip.2 / 2.0, chip.1 + chip.3 / 2.0);
     let bar = innermost(&mut host, chip_x, chip_y);
+    let window = innermost(&mut host, x, y);
     host.run(&["down", &grip]);
     for step in 1..=4 {
         let step = step as f32 / 4.0;
@@ -50,10 +50,14 @@ fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
         held.0 < chip.0,
         "held, the window reaches over the bar's chip: its grip at {held:?}, the chip at {chip:?}"
     );
+    // The mouse holds its press for the window it drags, so another press goes to the window
+    // wherever it lands, as the root routes it, even on the bar's chip that shows over it.
     assert_eq!(
-        over_chip, bar,
-        "a press on the chip under the held window reaches the bar over it"
+        surface(&over_chip),
+        surface(&window),
+        "a press while the window is held reaches the window, not the bar ({bar})"
     );
+    // It passes under the bar: the bar shows over it.
     host.snapshot("a_window_held_over_the_desktops_bar_passes_under_it");
     host.run(&["up"]);
     host.run(&["settle"]);
@@ -77,4 +81,9 @@ fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
         .unwrap_or_default()
         .trim()
         .to_owned()
+}
+
+/// The surface a `hit` line names: what follows its place and size.
+fn surface(line: &str) -> &str {
+    line.splitn(5, ' ').nth(4).unwrap_or_default()
 }

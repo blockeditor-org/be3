@@ -48,7 +48,8 @@
 //! that screen's window takes (`Embedded::paste_shortcut`). What it brings reaches that screen
 //! only if it still has the keyboard once the read lands, so no paste reaches a view that did
 //! not ask for it. A host that delivers the paste shortcut itself (`host.paste-shortcut`, a
-//! page's browser) hands it over as input, which the router routes to the focus.
+//! page's browser) hands it over as input, which the router routes to the focus; one for a
+//! window that takes the clipboard's keys hears Ctrl+V alone (`page_paste_kept`).
 //!
 //! The root stays single-threaded and never blocks: each app's frames are heard by a task on
 //! the root's executor (`be_wasm_ops::guest::spawn`), and a frame awaits the present as ordinary
@@ -60,7 +61,6 @@
 //! (be-sdk-root-testing); both families may link be-sdk. A root draws its own surfaces with
 //! beui through be-sdk-beui-root, beside this.
 
-mod audio;
 mod camera;
 mod children;
 mod embedded;
@@ -81,7 +81,7 @@ pub use children::{
     warm_app,
 };
 pub use embedded::{
-    AnchoredView, BlockSpawn, Embedded, Hosted, Spawn, SpawnFailure, Wants, describing,
+    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, Spawn, SpawnFailure, Wants, describing,
     next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
     staged_apps, take_in_deferred, tell_editor, told_catalog, when_apps_change,
 };
@@ -179,6 +179,10 @@ pub struct Embedding {
     /// (`host.paste-shortcut`), so the root asks for none for an app's screen
     /// (`set_paste_shortcut`).
     paste_shortcut: bool,
+    /// The app surface the paste shortcut last reached while its window takes the clipboard's
+    /// keys itself, whose paste from a host that delivers the shortcut is not for it
+    /// (`page_paste_kept`).
+    owned_paste: Option<(u64, u32)>,
 }
 
 /// An anchored view that asks for the keyboard, as be-host gives it: to the child placed in it,
@@ -291,6 +295,7 @@ impl Embedding {
             host_input: Vec::new(),
             intercepting: intercept::Intercepting::default(),
             paste_shortcut: false,
+            owned_paste: None,
         }
     }
 
@@ -1198,6 +1203,12 @@ impl Embedding {
         self.windows.focused(window)
     }
 
+    /// The layer a mouse press at `at` in `window` would reach now, as the window's router
+    /// would route it, changing nothing (`Windows::reaches`): what drive's `hit` asks.
+    pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {
+        self.windows.reaches(window, at)
+    }
+
     /// What was routed to the surfaces the host owns since the last call (`Surface::Host`
     /// layers: program windows), for the host to hand them (`frame-done`'s `host-input`): each
     /// run of one surface's, in order.
@@ -1416,7 +1427,7 @@ impl Embedding {
                         .find(|app| app.instance() == instance)
                         .and_then(|app| app.grafted(surface, placing, left_out))
                 }
-                Surface::Host(_) => None,
+                Surface::Host(_) | Surface::Fill => None,
             };
             let Some(grafted) = grafted else {
                 continue;
@@ -1509,7 +1520,7 @@ impl Embedding {
                     app.node_action(screen, mapped);
                     return Acted::App(told);
                 }
-                Surface::Host(_) => {}
+                Surface::Host(_) | Surface::Fill => {}
             }
         }
         Acted::Nothing
@@ -1679,6 +1690,20 @@ impl Embedding {
             };
             if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
                 let shortcut = pastes(&delivery);
+                if self.paste_shortcut
+                    && !page_paste_kept(
+                        &mut self.owned_paste,
+                        (instance, surface),
+                        &delivery.input,
+                        shortcut,
+                        || {
+                            app.window(surface)
+                                .is_some_and(|window| window.clipboard_keys)
+                        },
+                    )
+                {
+                    continue;
+                }
                 let over = delivery.over.and_then(|over| match over {
                     Surface::Screen { surface, .. } => Some(surface),
                     _ => None,
@@ -1692,6 +1717,35 @@ impl Embedding {
             }
         }
         own
+    }
+}
+
+/// Whether `input`, routed to `target` by a root whose host delivers the paste shortcut as a
+/// paste of its own (`host.paste-shortcut`, a page's browser), reaches it. A window that takes
+/// the clipboard's keys itself (`window-requests.clipboard-keys`, a terminal's) hears Ctrl+V
+/// alone, as natively, so the paste the host delivers for it (and its pieces) does not; after
+/// Ctrl+Shift+V it does, as a page without a root lets that paste through to such a window
+/// (beui-web-input's `prevents_default`). `owned` holds the target the last key press was such
+/// a Ctrl+V for, which the next key press or the paste ends.
+fn page_paste_kept<T: PartialEq>(
+    owned: &mut Option<T>,
+    target: T,
+    input: &input::Input,
+    shortcut: Option<bool>,
+    takes_clipboard_keys: impl FnOnce() -> bool,
+) -> bool {
+    match input {
+        input::Input::Key(stroke) if stroke.pressed => {
+            *owned = (shortcut == Some(false) && takes_clipboard_keys()).then_some(target);
+            true
+        }
+        input::Input::PastePiece(_) => owned.as_ref() != Some(&target),
+        input::Input::Paste(_) => {
+            let kept = owned.as_ref() != Some(&target);
+            *owned = None;
+            kept
+        }
+        _ => true,
     }
 }
 
@@ -1771,7 +1825,7 @@ fn app_surface(surface: Surface) -> Option<(u64, u32)> {
         Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
             Some((instance, surface))
         }
-        Surface::Root(_) | Surface::Host(_) => None,
+        Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
     }
 }
 

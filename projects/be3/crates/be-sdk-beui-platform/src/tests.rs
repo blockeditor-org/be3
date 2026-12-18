@@ -259,13 +259,7 @@ fn Shown(
 fn launched(host: &EditorHost, program: impl Program + 'static) -> Box<Driver<ModuleRunner>> {
     let module = Module::default();
     host.join_module(&module);
-    launch(
-        host,
-        RunOptions::default(),
-        beui_host::native::context(),
-        Box::new(program),
-    )
-    .expect("an app's program starts");
+    launch(host, beui_host::native::context(), Box::new(program)).expect("an app's program starts");
     let handler: Box<dyn Any> = module
         .take_handler()
         .expect("the platform registers its handler with the module");

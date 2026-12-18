@@ -94,7 +94,7 @@ the mouse.
 
 ### Lasers
 
-Controllers reach space as `Incoming::Controller` (`beui_runner::Controller`):
+Controllers reach space as `Incoming::Controller` (`be_lib_window_system::controller::Controller`, which a platform hands as `Event::Controller`):
 a pose per hand (aim and grip, in the views' world with the floor at y = 0),
 trigger and squeeze from 0 to 1, `Lost`, and `Toward { window, at }`, which
 drivers use to aim at a window's point. An XR host sends them every frame;

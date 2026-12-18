@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui-text-layout = { path = "../beui-text-layout" }
 beui-core = { path = "../beui-core" }
@@ -19,6 +20,7 @@ be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [dev-dependencies]
+be-lib-window-dummy = { path = "../be-lib-window-dummy" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 beui-host = { path = "../beui-host" }
 beui-reactive = { path = "../beui-reactive" }

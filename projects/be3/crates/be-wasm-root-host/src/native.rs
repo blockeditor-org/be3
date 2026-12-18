@@ -320,6 +320,18 @@ impl Root {
         self.core.take_paintings()
     }
 
+    /// Asks the root which layer a mouse press at `x`, `y` in `window` would reach now
+    /// (`paintings.hit`), which it answers as it steps (`take_hit`). A root that stopped says
+    /// why.
+    pub fn ask_hit(&mut self, window: Option<u64>, x: f32, y: f32) -> Result<(), String> {
+        self.core.ask_hit(window, x, y)
+    }
+
+    /// What the root answered `ask_hit` with, once it did: the layer's id, or none.
+    pub fn take_hit(&mut self) -> Option<Option<u64>> {
+        self.core.take_hit()
+    }
+
     /// Calls `wake` on whatever thread it happens on whenever the root has something to step
     /// for between frames: an instance it spawned sent frames or stopped, a compile finished, or
     /// it woke itself. A host that draws only on demand draws a frame for it, which steps the
@@ -331,20 +343,6 @@ impl Root {
             .host
             .lock()
             .unwrap_or_else(|held| held.into_inner()) = Some(Arc::new(wake));
-    }
-
-    /// What the root asked of its players since the last call (`host.play-audio`,
-    /// `host.close-audio`), in order, for the host to do.
-    pub fn take_audio(&mut self) -> Vec<crate::AudioAsk> {
-        self.core.take_audio()
-    }
-
-    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
-    /// before. If the root waits on them, its bell rings, which wakes the host to step it.
-    pub fn show_audio(&mut self, players: Vec<be_wasm_root_api::PlayerStatus>) {
-        if self.core.show_audio(players) {
-            self.bell.ring();
-        }
     }
 
     /// Tells the root whether the host's system is short of memory (`host.memory-pressure`):
@@ -470,12 +468,6 @@ impl Root {
         if self.core.write_settings(kind, writes) {
             self.bell.ring();
         }
-    }
-
-    /// The instance the root named its session's editor's since the last call
-    /// (`host.set-shell`): none named, `Some(None)`; nothing named since, `None`.
-    pub fn take_shell(&mut self) -> Option<Option<u64>> {
-        self.core.take_shell()
     }
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,

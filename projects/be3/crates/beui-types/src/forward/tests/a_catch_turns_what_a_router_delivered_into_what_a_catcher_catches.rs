@@ -106,7 +106,7 @@ fn a_catch_turns_what_a_router_delivered_into_what_a_catcher_catches() {
     assert_eq!(
         event.phase,
         PointerPhase::Scroll {
-            delta: vec2(0.0, crate::input::SCROLL_LINE),
+            delta: vec2(0.0, be_lib_ui_types::input::SCROLL_LINE),
             notches: Some(vec2(0.0, 1.0)),
         }
     );

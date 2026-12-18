@@ -1,20 +1,20 @@
 use std::cell::Ref;
 use std::error::Error;
-use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use accesskit::TreeUpdate;
-
-use crate::renderer::{Capture, Loaded, Rendering};
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
-use be_lib_window_system::clip::Clip;
+use crate::renderer::{Capture, Load, Loaded, Rendering};
+use be_lib_window_system::app::{
+    AccessibilityRequest, App, Frame, Lifecycle, MainWindow, SafeArea, Setup, Waker,
+};
 use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
-use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
-use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
-use be_lib_window_system::window::{Resize, WindowReports, WindowState};
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
+use be_lib_window_system::platform::{PlatformHandle, Surface};
+use be_lib_window_system::window::{WindowReports, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::accessibility_dump::AccessibilityDump;
@@ -28,177 +28,67 @@ use beui_types::Vec2;
 use beui_types::clipboard::formats;
 use beui_types::{WindowId, WindowReport};
 
-mod controller;
 pub mod environment;
 mod intake;
 mod layer;
 pub mod renderer;
 mod tasks;
 
-pub use controller::{Controller, Hand, HandPose};
 use intake::{Drain, Intake};
-pub use intake::{Incoming, PINCH_SPEED, SCROLL_LINE, SCROLL_PAGE, Units, scrolled};
+pub use intake::{Incoming, Units};
 pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 
 type Answered = (FilePickId, FilePick);
 type Saved = (FileSaveId, FileSave);
 
-pub struct RunOptions {
-    pub program_id: Option<String>,
-    pub size: Vec2,
-    pub accessibility_tree: bool,
-    pub saved_preferences: Option<std::path::PathBuf>,
-    pub device_extensions: &'static [&'static std::ffi::CStr],
-    pub platforms: Vec<Box<dyn Platform>>,
-}
-
-impl Default for RunOptions {
-    fn default() -> Self {
-        Self {
-            program_id: None,
-            size: Vec2::new(1280.0, 800.0),
-            accessibility_tree: false,
-            saved_preferences: None,
-            device_extensions: &[],
-            platforms: Vec::new(),
-        }
-    }
-}
-
-impl RunOptions {
-    pub fn saving_preferences(mut self, program: &str) -> Self {
-        self.saved_preferences =
-            config_directory().map(|directory| directory.join(program).join("preferences.json"));
-        self
-    }
-}
-
-fn config_directory() -> Option<std::path::PathBuf> {
-    let variable = |name: &str| {
-        std::env::var_os(name)
-            .filter(|value| !value.is_empty())
-            .map(std::path::PathBuf::from)
-    };
-    if cfg!(target_os = "windows") {
-        return variable("APPDATA");
-    }
-    if cfg!(target_os = "macos") {
-        return variable("HOME").map(|home| home.join("Library/Application Support"));
-    }
-    variable("XDG_CONFIG_HOME").or_else(|| variable("HOME").map(|home| home.join(".config")))
-}
-
 pub struct Launch {
-    pub options: RunOptions,
+    /// How the platform opens the program's main window.
+    pub main_window: MainWindow,
     pub context: Context,
     pub program: Box<dyn Program>,
     pub layers: Vec<Box<dyn Layer>>,
 }
 
-pub type Running = Pin<Box<dyn Future<Output = Result<(), Box<dyn Error>>>>>;
+impl Launch {
+    /// The `App` a platform runs: beui's runner for this launch, loading its renderer with
+    /// `load` on the window the platform hands it (`App::resumed`).
+    pub fn app(self, load: Load) -> Runner {
+        let mut runner = Runner::new(self);
+        runner.load = Some(load);
+        runner
+    }
+}
+
+use be_lib_window_system::platform::Running;
+
+/// A window system that runs an `App` (`be_lib_window_system::platform::Platform`) as a platform
+/// beui launches on: it runs the launch as beui's runner, loading its renderer with `load`.
+/// Platforms move to running an `App` one by one
+/// (projects/be3/plans/beui_platforms_stand_alone.md); this goes once every one does.
+pub struct ThroughApp {
+    pub platform: Box<dyn be_lib_window_system::platform::Platform>,
+    pub load: Load,
+}
+
+impl Platform for ThroughApp {
+    fn name(&self) -> &'static str {
+        self.platform.name()
+    }
+
+    fn run(self: Box<Self>, launch: Launch) -> Running {
+        let Self { platform, load } = *self;
+        platform.run(Box::new(launch.app(load)))
+    }
+}
 
 /// Owns the event loop and only translates native input into `Incoming`s for
 /// `Runner::push`; everything a frame does is `Runner::frame`, shared by every
-/// platform. A new platform implements this and `PlatformServices`, and hands its
+/// platform. A new platform implements this and `PlatformHandle`, and hands its
 /// window or element to the renderer loader beui-host gives it.
 pub trait Platform {
     fn name(&self) -> &'static str;
 
     fn run(self: Box<Self>, launch: Launch) -> Running;
-}
-
-/// What the program asks of the window. Every method has a default, so a
-/// platform implements only what it has; layers receive the services below them
-/// and forward to them by default.
-pub trait PlatformServices {
-    /// Puts `clip` on the clipboard. A platform keeps it to answer pastes of
-    /// what it cannot put on the system clipboard (lazy representations, be3
-    /// formats), until another program copies.
-    fn copy(&mut self, _clip: Clip) {}
-
-    /// Hands `clip` to the platform's share sheet (the web's `navigator.share`,
-    /// Android's send intent). Called at the end of the frame whose input asked
-    /// for it, so still within the press's user gesture. Only called where
-    /// `has_share_sheet` says there is one.
-    fn share(&mut self, _clip: Clip) {}
-
-    /// True where the platform has a share sheet for `share`.
-    fn has_share_sheet(&self) -> bool {
-        false
-    }
-
-    /// Answers with the first of `formats` the clipboard holds.
-    fn paste(&mut self, formats: &[String], answer: PasteAnswer) {
-        let _ = formats;
-        answer.send(None);
-    }
-
-    fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
-        let _ = request;
-        answer.send(Err("Choosing a file is unavailable here".to_owned()));
-    }
-
-    fn save_file(&mut self, request: FileSaveRequest, answer: FileSaveAnswer) {
-        let _ = request;
-        answer.send(FileSave::Failed(
-            "Saving a file is unavailable here".to_owned(),
-        ));
-    }
-
-    /// True where Ctrl+V already arrives as a paste (the browser's paste event, an
-    /// app's host), so the runner does not also ask `paste` for it.
-    fn delivers_paste_shortcut(&self) -> bool {
-        false
-    }
-
-    fn shows_keyboard(&self) -> bool {
-        false
-    }
-
-    /// Called with the new and previously shown state only when they differ, so a
-    /// platform compares only the fields it acts on. A new `WindowState` field means
-    /// changes here and in every platform that uses it.
-    fn show_window(&mut self, _window: &WindowState, _shown: &WindowState) {}
-
-    /// Only a headless window can be resized by the program or a driver.
-    fn resize(&mut self, _resize: Resize) -> Result<(), String> {
-        Err("this window cannot be resized from here; run the program headless".to_owned())
-    }
-
-    fn set_fullscreen(&mut self, _fullscreen: bool) {}
-
-    fn raise_window(&mut self) {}
-
-    fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
-}
-
-pub struct Frame {
-    pub pending: bool,
-    pub deferred: bool,
-    pub repaint: bool,
-    pub repaint_after: Duration,
-    pub animating: bool,
-    pub unpaced: bool,
-}
-
-impl Frame {
-    pub fn again(&self) -> bool {
-        self.deferred || self.repaint || self.repaint_after.is_zero()
-    }
-
-    pub fn wait(&self) -> Option<Duration> {
-        match self.again() {
-            true => Some(Duration::ZERO),
-            false => (self.repaint_after != Duration::MAX).then_some(self.repaint_after),
-        }
-    }
-
-    pub fn next(&self, presenting: bool) -> Option<Duration> {
-        match presenting {
-            true => Some(Duration::ZERO),
-            false => self.wait(),
-        }
-    }
 }
 
 struct Exited;
@@ -208,6 +98,16 @@ impl Program for Exited {
 }
 
 pub struct Runner {
+    /// What loads the renderer once the platform has a window (`Launch::app`).
+    load: Option<Load>,
+    /// The renderer while it loads, after `resumed`.
+    loading: Option<Loading>,
+    /// Names the lease of the surface a leased renderer attaches to next.
+    attaching: Option<renderer::Attaching>,
+    /// What the main window draws into, from `resumed` until `suspended`.
+    surface: Option<Surface>,
+    /// How the platform opens the main window.
+    main_window: MainWindow,
     program: Box<dyn Program>,
     layers: Vec<Box<dyn Layer>>,
     shown: Option<Shown>,
@@ -265,7 +165,7 @@ fn type_pastes(
 impl Runner {
     pub fn new(launch: Launch) -> Self {
         let Launch {
-            options,
+            main_window,
             context,
             program,
             mut layers,
@@ -273,7 +173,6 @@ impl Runner {
         context
             .windows()
             .set_window_hosting(beui_core::window::WindowHosting::None);
-        context.accessibility().keep(options.accessibility_tree);
         for layer in &mut layers {
             layer.attach(&context);
         }
@@ -283,6 +182,11 @@ impl Runner {
             shown: None,
             context,
             rendering: None,
+            load: None,
+            loading: None,
+            attaching: None,
+            surface: None,
+            main_window,
             waker: None,
             tasks: tasks::Tasks::install(),
             events: Vec::new(),
@@ -477,7 +381,7 @@ impl Runner {
 
     pub fn frame(
         &mut self,
-        platform: &mut dyn PlatformServices,
+        platform: &mut dyn PlatformHandle,
         safe_area: SafeArea,
     ) -> Option<Frame> {
         if self.exited {
@@ -501,7 +405,7 @@ impl Runner {
 
     fn run_frame(
         &mut self,
-        platform: &mut dyn PlatformServices,
+        platform: &mut dyn PlatformHandle,
         safe_area: SafeArea,
     ) -> Option<Frame> {
         if self.layers.iter().any(|layer| layer.holds_frames()) {
@@ -709,6 +613,16 @@ impl Runner {
         let mut output = self.context.run_with(events, view.now, |context| {
             program.update(context, safe_rect(screen, safe_area, scale));
         });
+        // Where the platform has no cursors of its own, each window shows its icon as beui draws
+        // it, at the window's scale.
+        if !services(&mut self.layers, platform).has_system_cursors() {
+            for window in &mut output.windows {
+                if window.window.cursor_image.is_none() {
+                    window.window.cursor_image =
+                        rendering.cursor(window.window.requests.cursor, window.pixels_per_point);
+                }
+            }
+        }
         self.intake.every_sample = output
             .windows
             .iter()
@@ -893,7 +807,7 @@ impl Runner {
 
 fn services<'a>(
     layers: &'a mut [Box<dyn Layer>],
-    platform: &'a mut dyn PlatformServices,
+    platform: &'a mut dyn PlatformHandle,
 ) -> Below<'a> {
     Below { layers, platform }
 }
@@ -916,7 +830,7 @@ fn capture_for(layers: &mut [Box<dyn Layer>], capture: Option<Capture>) {
 
 struct Visit<'a> {
     layers: &'a mut [Box<dyn Layer>],
-    platform: &'a mut dyn PlatformServices,
+    platform: &'a mut dyn PlatformHandle,
     context: &'a Context,
     program: &'a mut dyn Program,
     view: LayerView,
@@ -959,5 +873,212 @@ impl Visit<'_> {
             };
             act(&mut **layer, &mut frame);
         }
+    }
+}
+
+/// beui's runner as the `App` a platform runs.
+impl App for Runner {
+    fn main_window(&self) -> MainWindow {
+        self.main_window.clone()
+    }
+
+    fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
+        let surface = platform
+            .surface(WindowId::MAIN)
+            .ok_or("the platform has no window to draw into")?;
+        self.surface = Some(surface.clone());
+        // A window no one sees runs every frame without presenting it (`set_occluded`).
+        if let Surface::Offscreen { .. } = surface {
+            self.occluded = true;
+        }
+        // A surface the OS may take back is held while the renderer loads and probes it; one
+        // taken back already waits for the next.
+        let held = match &surface {
+            Surface::Leased { lease, handed, .. } => match lease.hold(*handed) {
+                Some(held) => Some(held),
+                None => return Ok(()),
+            },
+            _ => None,
+        };
+        if self.rendering.is_none() && self.loading.is_none() {
+            let load = self
+                .load
+                .take()
+                .ok_or("the runner has no renderer to load")?;
+            let app = platform.waker().ok_or("the platform cannot wake the app")?;
+            let loading = match &surface {
+                Surface::Leased { window, .. } => load(Surface::Native(window.clone())),
+                _ => load(surface.clone()),
+            };
+            self.loading = Some(Loading {
+                loading,
+                woken: Arc::new(LoadWoken {
+                    woken: AtomicBool::new(true),
+                    app,
+                }),
+            });
+        }
+        self.poll_loading(platform)?;
+        drop(held);
+        self.attach_surface(platform)
+    }
+
+    fn suspended(&mut self) {
+        self.surface = None;
+        if let Some(rendering) = self.rendering.as_mut() {
+            rendering.detach();
+        }
+    }
+
+    fn event(&mut self, event: be_lib_window_system::event::Event) {
+        self.push(event);
+    }
+
+    fn has_events(&self) -> bool {
+        Runner::has_events(self)
+    }
+
+    fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame> {
+        if self.loading.is_some() {
+            let loaded = self
+                .poll_loading(platform)
+                .and_then(|()| self.attach_surface(platform));
+            if let Err(error) = loaded {
+                self.failure.get_or_insert(error);
+                self.exit();
+                return None;
+            }
+        }
+        Runner::frame(self, platform, safe_area)
+    }
+
+    fn present(&mut self) -> bool {
+        Runner::present(self)
+    }
+
+    fn lifecycle(&mut self, change: Lifecycle) {
+        Runner::lifecycle(self, change);
+    }
+
+    fn close_requested(&mut self) -> bool {
+        self.os_close()
+    }
+
+    fn accessibility(&mut self, request: AccessibilityRequest) {
+        match request {
+            AccessibilityRequest::InitialTree => self.accessibility_requested(),
+            AccessibilityRequest::Action(action) => self.accessibility_action(action),
+            AccessibilityRequest::Deactivated => self.accessibility_deactivated(),
+        }
+    }
+
+    fn window(&self) -> &WindowState {
+        Runner::window(self)
+    }
+
+    fn reports(&self) -> &WindowReports {
+        Runner::reports(self)
+    }
+
+    fn refresh_interval(&self) -> Option<Duration> {
+        self.context.pacing().refresh_interval()
+    }
+
+    fn accessibility_text(&self) -> Option<String> {
+        Runner::accessibility_text(self)
+    }
+
+    fn exit(&mut self) {
+        Runner::exit(self);
+    }
+
+    fn exited(&self) -> bool {
+        Runner::exited(self)
+    }
+
+    fn outcome(&mut self) -> Result<(), String> {
+        Runner::outcome(self)
+    }
+}
+
+/// A renderer still loading (`App::resumed`), polled again only as its waker fires.
+struct Loading {
+    loading: renderer::Loading,
+    woken: Arc<LoadWoken>,
+}
+
+/// The waker a loading renderer is polled with: it marks the load as woken and wakes the app,
+/// whose next frame polls it again.
+struct LoadWoken {
+    woken: AtomicBool,
+    app: Waker,
+}
+
+impl std::task::Wake for LoadWoken {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.woken.store(true, Ordering::Release);
+        self.app.wake();
+    }
+}
+
+impl Runner {
+    /// Polls the renderer loading, if its waker fired since it was last polled, and starts the
+    /// program once it loaded.
+    fn poll_loading(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
+        let Some(loading) = &mut self.loading else {
+            return Ok(());
+        };
+        if !loading.woken.woken.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        let waker = std::task::Waker::from(Arc::clone(&loading.woken));
+        let polled = loading
+            .loading
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(&waker));
+        let std::task::Poll::Ready(loaded) = polled else {
+            return Ok(());
+        };
+        let app = loading.woken.app.clone();
+        self.loading = None;
+        let mut loaded = loaded.map_err(|error| error.to_string())?;
+        // A renderer on a surface the OS may take back draws only while its lease lasts.
+        if let Some(Surface::Leased { lease, .. }) = &self.surface {
+            let (leased, attaching) = renderer::Leased::new(loaded.renderer, Arc::clone(lease));
+            loaded.renderer = Box::new(leased);
+            self.attaching = Some(attaching);
+        }
+        let mut setup = Setup::new(app);
+        platform.provide(&mut setup);
+        self.start(loaded, setup).map_err(|error| error.to_string())
+    }
+
+    /// Attaches the renderer to the native window the platform handed `resumed`, once both
+    /// exist; a canvas's renderer opened it as it loaded.
+    fn attach_surface(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
+        let Some(rendering) = self.rendering.as_mut() else {
+            return Ok(());
+        };
+        if rendering.attached() {
+            return Ok(());
+        }
+        let window = match self.surface.clone() {
+            Some(Surface::Native(window)) => window,
+            Some(Surface::Leased { window, handed, .. }) => {
+                if let Some(attaching) = &self.attaching {
+                    attaching.set(handed);
+                }
+                window
+            }
+            _ => return Ok(()),
+        };
+        let (width, height) = platform.window_size(WindowId::MAIN).unwrap_or((1, 1));
+        rendering
+            .attach(window, width, height)
+            .map_err(|error| error.to_string())
     }
 }

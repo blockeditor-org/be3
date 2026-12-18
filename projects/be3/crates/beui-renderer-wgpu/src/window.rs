@@ -2,9 +2,10 @@ use std::error::Error;
 use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
+use be_lib_window_system::platform::WindowHandle;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
-use beui_runner::renderer::{Renderer, WindowHandle};
+use beui_runner::renderer::Renderer;
 use beui_types::Color32;
 use beui_types::Vec2;
 

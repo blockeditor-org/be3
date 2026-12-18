@@ -65,7 +65,7 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.input(window, input, time)
     }
 
-    fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
+    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
         self.program.file_drag(drag)
     }
 
@@ -103,6 +103,14 @@ impl<A: Program> Program for SavedPreferences<A> {
 
     fn painting_pending(&self) -> bool {
         self.program.painting_pending()
+    }
+
+    fn ask_hit(&mut self, at: beui::Pos2) -> bool {
+        self.program.ask_hit(at)
+    }
+
+    fn take_hit(&mut self) -> Option<String> {
+        self.program.take_hit()
     }
 
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {

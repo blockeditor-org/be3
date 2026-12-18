@@ -147,6 +147,8 @@ export function runtime(post) {
     let hostStep = false;
     // Whether the instance was granted timers, so follows the clock the page holds.
     let timersGranted = false;
+    // Grants changed before the guest started, applied as it does.
+    let regrants = [];
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
 
@@ -272,8 +274,20 @@ export function runtime(post) {
         const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
         const shim = await import(url);
         await shim.default();
-        shim.start(Boolean(data.grants.net), Boolean(data.grants.timers), data.grants.sandbox ?? null, askStep);
+        shim.start(
+            Boolean(data.grants.net),
+            Boolean(data.grants.timers),
+            data.grants.audio || null,
+            data.grants.sandbox ?? null,
+            askStep,
+        );
         capabilities = shim;
+    }
+
+    // A grant given or taken back while the instance runs (net, sound or the sandbox), after the
+    // frames the page sent before it: the shim serves it from now on, or ends what it held.
+    function regrant(data) {
+        capabilities?.regrant(data.what, Boolean(data.given), data.value ?? null);
     }
 
     async function start(data) {
@@ -309,6 +323,8 @@ export function runtime(post) {
             initialize(guest.exports);
         }
         guest.exports.app_start();
+        for (const changed of regrants) regrant(changed);
+        regrants = [];
         for (const message of held) extension?.receive(message);
         held = [];
         running = true;
@@ -327,6 +343,9 @@ export function runtime(post) {
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
                     guest.exports.app_step();
                     report("stepped", performance.now() - started);
+                } else if (data.kind === "regrant") {
+                    if (running) regrant(data);
+                    else regrants.push(data);
                 } else if (data.kind === "clock") {
                     if (timersGranted) holdClock(data.held);
                 } else if (data.kind === "shutdown") {

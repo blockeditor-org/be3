@@ -65,7 +65,7 @@ impl Platform for Drm {
         "drm"
     }
 
-    fn run(self: Box<Self>, launch: Launch) -> beui_runner::Running {
+    fn run(self: Box<Self>, launch: Launch) -> be_lib_window_system::platform::Running {
         Box::pin(async move { run(launch, self.opens.as_ref()) })
     }
 }

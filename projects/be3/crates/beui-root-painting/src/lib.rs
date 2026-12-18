@@ -7,8 +7,8 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use be_lib_layers::{Layer, Surface};
 use beui_paint_format::{
-    Content, Frame, Group, Painting, Pixels, Placement, Primitive, ScreenPaintings, preview_key,
-    previewed,
+    Content, Fade, Frame, Group, Painting, Pixels, Placement, Primitive, RoundedRect,
+    ScreenPaintings, Turn, preview_key, previewed,
 };
 
 /// The kept thumbnails `primitives` draw, by image.
@@ -49,20 +49,75 @@ pub fn key(layer: &Layer) -> Option<u64> {
     match layer.surface {
         Surface::Root(surface) => Some(u64::from(surface)),
         Surface::Screen { .. } | Surface::Anchored { .. } => Some(layer.id.0),
-        Surface::Host(_) => None,
+        Surface::Host(_) | Surface::Fill => None,
     }
 }
 
-/// Each of `painted` placed where its layer shows it in the window, bottom first, as one
-/// painting in the window's points. A kept thumbnail's picture is the host's alone: `kept`
-/// answers its pixels, by image, which go with the painting.
+/// What a layer's fill (`Layer::fill`) paints over its clip, under its surface, in the window's
+/// points: the clip turned and scaled as the layer's transform places it.
+fn fill(layer: &Layer) -> Option<Primitive> {
+    let [red, green, blue, alpha] = layer.fill?;
+    if alpha == 0 || !layer.clip.is_positive() {
+        return None;
+    }
+    let premultiplied = |channel: u8| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8;
+    let transform = layer.transform;
+    let center = transform.apply(layer.clip.center());
+    let (across, down) = (
+        transform.xx.hypot(transform.xy) * layer.clip.width(),
+        transform.yx.hypot(transform.yy) * layer.clip.height(),
+    );
+    let rect = [
+        center.x - across / 2.0,
+        center.y - down / 2.0,
+        center.x + across / 2.0,
+        center.y + down / 2.0,
+    ];
+    let shown = transform.bounds(layer.clip);
+    Some(Primitive {
+        clip: [shown.min.x, shown.min.y, shown.max.x, shown.max.y],
+        fade: Fade::NONE,
+        rounds: Vec::new(),
+        content: Content::RoundedRect(RoundedRect {
+            rect,
+            corner_radius: 0.0,
+            stroke_width: 0.0,
+            color: [
+                premultiplied(red),
+                premultiplied(green),
+                premultiplied(blue),
+                alpha,
+            ],
+            turn: Turn {
+                pivot: [center.x, center.y],
+                angle: transform.xy.atan2(transform.xx),
+            },
+        }),
+    })
+}
+
+/// Each of `painted`'s layers placed where it shows in the window, bottom first, as one
+/// painting in the window's points: its fill over its clip, then the painting of its surface,
+/// if there is one, within the surface's size. A kept thumbnail's picture is the host's alone:
+/// `kept` answers its pixels, by image, which go with the painting.
 pub fn compose(
-    painted: &[(Layer, Cow<'_, Painting>)],
+    painted: &[(Layer, Option<Cow<'_, Painting>>)],
     kept: impl Fn(u64) -> Option<Pixels>,
 ) -> Painting {
     let mut primitives = Vec::new();
     let mut textures = BTreeMap::new();
     for (layer, painting) in painted {
+        let filled = fill(layer);
+        let Some(painting) = painting else {
+            match layer.opacity < 1.0 {
+                true => primitives.extend(
+                    filled
+                        .and_then(|filled| Group::primitive(layer.opacity.max(0.0), vec![filled])),
+                ),
+                false => primitives.extend(filled),
+            }
+            continue;
+        };
         // The painting's own pixels, which are its surface's: a screen asked to fit its content
         // paints the room it used, at the top left of its surface.
         let (width, height) = (painting.frame.size[0] as f32, painting.frame.size[1] as f32);
@@ -70,8 +125,13 @@ pub fn compose(
             let at = layer.transform.apply(be_lib_geometry::pos2(x, y));
             [at.x, at.y]
         });
-        // What of it shows: its layer's clip.
-        let shown = layer.transform.bounds(layer.clip);
+        // What of it shows: its layer's clip, within the surface's size, which the fill alone
+        // may reach past.
+        let surface = be_lib_geometry::Rect::from_min_max(
+            be_lib_geometry::Pos2::ZERO,
+            be_lib_geometry::pos2(layer.size.0 as f32, layer.size.1 as f32),
+        );
+        let shown = layer.transform.bounds(layer.clip.intersect(surface));
         let clip = [shown.min.x, shown.min.y, shown.max.x, shown.max.y];
         let placed = painting.placed(Placement {
             source: [0.0, 0.0, 1.0, 1.0],
@@ -79,6 +139,7 @@ pub fn compose(
             clip,
             corner_radius: layer.corner_radius,
         });
+        let placed: Vec<Primitive> = filled.into_iter().chain(placed).collect();
         // At its layer's opacity, as one group, as the window composites the surface.
         match layer.opacity < 1.0 {
             true => primitives.extend(Group::primitive(layer.opacity.max(0.0), placed)),

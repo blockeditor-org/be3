@@ -1,15 +1,18 @@
 use super::*;
+use be_lib_window_system::app::Frame;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Frame, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, Layer, LayerFrame, Runner};
 use std::time::Instant;
 
 struct Nowhere;
 
-impl PlatformServices for Nowhere {}
+impl PlatformHandle for Nowhere {}
 
 struct Paced {
     paces: bool,
@@ -36,7 +39,7 @@ impl Program for Still {
 fn frames_while_minimised(paces: bool) -> Vec<Vec2> {
     let framed = Rc::new(RefCell::new(Vec::new()));
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Still),
         layers: vec![Box::new(Paced {

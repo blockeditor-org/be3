@@ -344,10 +344,8 @@ node offers it for its children. A run moved under another parent is sent as a
 new node, so a range a screen reader kept over it is let go. It numbers the tree in preorder once each time its shape changes, a node's
 role changing included, and resends every node then, so these cost a lookup each.
 
-The graft also repairs, for now, two faults beui itself sends where it splits a
-document into one tree a view (projects/be3/plans/backlog.md, §51): a child never defined is
-left out, and so is a node neither in the tree nor anyone's child. Once that is
-fixed they are refused too. A child that a node of the update takes from a
+A child never defined, and a node neither in the tree nor anyone's child, are
+refused like the rest. A child that a node of the update takes from a
 parent the update leaves as it is becomes the new parent's, as AccessKit takes
 it, and what an update cuts off from the root is let go. Ids are the app's own,
 renumbered into a document of the graft's, and a graft node's `tree_id` is
@@ -360,10 +358,16 @@ hide and hold the pointer while the editor reads motion (the scene_3d
 editor). The host holds it while any screen asks, so a closed instance cannot
 leave it trapped.
 
-`editor.audio()` changes only when playback starts, pauses, seeks, ends or
-fails; the editor advances the position on its own clock. `be`, which has no
-audio output, answers a play with an error. Under the root, the root relays a
-play to its host (`be3:root`'s `host.play-audio`), which plays it, and hands
-the stack's instance how it plays (`host.audio`, `stack.audio-status`), which
-answers the editor's status watch. The host decodes only by media type, so an editor loads its bytes again after its content
-changes.
+An app plays sound itself: be-lib-audio-play's `Player` decodes a file in the
+guest (symphonia) and writes it as PCM to an `audio::Output`, the stream of
+`be3:capabilities`' `audio`, which the root grants every app it embeds and the
+host plays on the device's output (natively be-host-audio, over cpal; on the
+web an AudioWorklet on the page,
+projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md; a
+host with no output says so when the stream opens). The host
+decodes nothing. A player's status changes only when playback starts, pauses,
+resumes, ends or fails, with where it was then, read from the stream
+(`played`) at those moments alone; the editor advances the position on its own
+clock between. An editor loads the bytes again after its content changes. In
+tests, be-sdk-test answers the capability over a recording output
+(`BeuiTest::sound`).

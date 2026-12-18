@@ -5,25 +5,29 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::Frame;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{Resize, WindowSize, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::FrameTimes;
 use beui_core::program::accessibility_dump::{ACTIONS, AccessibilityDump, Line, Rendered};
+use beui_runner::Units;
 use beui_runner::renderer::Capture;
-use beui_runner::{Above, Frame, Incoming, Layer, LayerFrame, PlatformServices, Shown, Units};
+use beui_runner::{Above, Incoming, Layer, LayerFrame, Shown};
 use beui_types::ActionGroup;
 use beui_types::ClipItem;
+use beui_types::DroppedFile;
 use beui_types::FileSave;
 use beui_types::Keyboard;
 use beui_types::WindowId;
 use beui_types::clipboard::formats;
 use beui_types::drive;
-use beui_types::{DroppedFile, FileDrag};
 use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
@@ -348,7 +352,7 @@ impl Layer for Drive {
         &mut self,
         request: FilePickRequest,
         answer: FilePickAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         match self.bottom() && !cfg!(target_arch = "wasm32") {
             true => self.session.borrow_mut().pick_file(request, answer),
@@ -360,7 +364,7 @@ impl Layer for Drive {
         &mut self,
         request: FileSaveRequest,
         answer: FileSaveAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         match self.bottom() && !cfg!(target_arch = "wasm32") {
             true => self.session.borrow_mut().save_file(request, answer),
@@ -410,6 +414,8 @@ struct Settled {
     out_of_step: Vec<String>,
     /// While `offline` waits: whether the program is connected.
     connected: Option<bool>,
+    /// What the program answered a `hit` asked of it, once it did (`Program::take_hit`).
+    hit: Option<String>,
 }
 
 /// How far a pause with `remaining` left moves a stopped clock for the next frame: a frame
@@ -483,6 +489,9 @@ enum Phase {
     },
     Windows,
     Hitting,
+    /// `hit` of what the program composites itself, which it answers once it has it
+    /// (`Program::take_hit`).
+    ProgramHitting,
     Components,
     Uploading {
         file: PathBuf,
@@ -966,6 +975,7 @@ impl Session {
                 }) => frame.program.connected(),
                 _ => None,
             },
+            hit: frame.program.take_hit(),
         };
         self.settle(view, settled, output, &frame.above);
         run.unpaced |= self.clock_stopped && owed && self.active.is_some();
@@ -1005,7 +1015,7 @@ impl Session {
     fn settle(
         &mut self,
         view: &View<'_>,
-        settled: Settled,
+        mut settled: Settled,
         output: &FrameOutput,
         above: &Above<'_>,
     ) {
@@ -1203,6 +1213,7 @@ impl Session {
                     .comps
                     .as_deref()
                     .map(|trees| Reply::Text(trees.join("\n"))),
+                Phase::ProgramHitting => settled.hit.take().map(Reply::Text),
                 Phase::Hitting => output.hits.as_deref().map(|hits| {
                     Reply::Text(match hits.is_empty() {
                         true => "nothing in the window is there\n".to_owned(),
@@ -1721,11 +1732,13 @@ impl Session {
                             units: Units::Points,
                             window,
                             input,
+                            at,
                         },
                     ) => Incoming::Input {
                         units: Units::Physical,
                         window,
                         input: input.scaled(scale),
+                        at,
                     },
                     (_, incoming) => incoming,
                 };
@@ -1763,8 +1776,8 @@ impl Session {
             }
             "hit" => {
                 let at = program_point(argument(0)?)?;
-                if let Some(hit) = frame.program.hit(at) {
-                    return Ok(Started::Done(Reply::Text(hit)));
+                if frame.program.ask_hit(at) {
+                    return Ok(Started::Phase(Phase::ProgramHitting));
                 }
                 frame.context.drive().request_hit(at);
                 Ok(Started::Phase(Phase::Hitting))
@@ -2271,7 +2284,7 @@ fn controller(
     arguments: &[String],
     at: impl Fn(&str) -> Result<Pos2, String>,
 ) -> Result<Vec<Vec<Incoming>>, String> {
-    use beui_runner::{Controller, Hand, HandPose};
+    use be_lib_window_system::controller::{Controller, Hand, HandPose};
     let usage = "xr takes HAND pose X Y Z [YAW PITCH], HAND point TARGET, HAND trigger VALUE, \
                  HAND squeeze VALUE, HAND click TARGET or HAND lost, where HAND is left or right";
     let word = |index: usize| arguments.get(index).map(String::as_str).ok_or(usage);

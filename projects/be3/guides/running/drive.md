@@ -117,8 +117,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   words of their own: quote a target that contains them.
 - `hit TARGET` says what a press there would reach, innermost first, and what it would dismiss:
   use it when a press goes to the wrong place. It sees the host's document only; be-host under a
-  root answers instead with the topmost of the root's layers under the point and its placers
-  (`Program::hit`), not weighing the claims, cameras and captures the root's router also does.
+  root answers instead with the root's layer a mouse press there reaches as the root's router
+  routes it (claims with the modifiers held, cameras, a press already held), and that layer's
+  placers (`Program::ask_hit`, `be3:root`'s `paintings.hit`).
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
@@ -219,6 +220,9 @@ and the host, is awaited and unanswered (named by who it is between and its meth
 `package/interface#method`; a standing op, a watch or a stream that answers when something
 changes, never counts: `#[standing]`, projects/be3/guides/test_host.md, Settled, from the
 executor), and while a sleep of an instance the root granted timers is due on the frame clock.
+On the page, what be-host handed the root (a press) counts until a frame of the root's takes
+it in: a page frame that shows a frame the root answered after the one before steps it with
+nothing, and asks for the next at once.
 What be-host does natively says its own reasons, as below.
 be-host is busy while an app starts, owes a frame or has unanswered input, while an editor on
 screen waits for content (its own block's, or a block it watches beside it, such as the text

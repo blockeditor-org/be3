@@ -9,7 +9,7 @@ use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::shell_types::ViewEnd;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, AudioCommand, ChildContent, ChildId, ChildMode, ChildPlacement,
+    AnchorSpace, AnchoredPlacement, ChildContent, ChildId, ChildMode, ChildPlacement,
     ChildPlacements, ChildStatus, EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout,
     ScreenRequest, ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::{
     InstanceRole,
-    calls::{self, AppCall, BlockIds, EditorAnswer, EditorCall, Outbound},
+    calls::{self, AppCall, BlockIds, EditorAnswer, Outbound},
     input::{InputForwarder, viewport_metrics},
     sent::Sent,
 };
@@ -80,16 +80,12 @@ pub(super) struct Instances {
 
 struct Mail {
     desk: host::Desk<Instances>,
-    audio_changes: (host::Mailbox, host::Post<EditorInstanceId>),
 }
 
 impl Default for Mail {
     fn default() -> Self {
         let desk = host::Desk::default();
-        Self {
-            desk,
-            audio_changes: desk.mailbox(Instances::audio_changed),
-        }
+        Self { desk }
     }
 }
 
@@ -104,7 +100,6 @@ struct Instance {
     backdrop: Option<be_sdk_api::accessibility::Color>,
     drag_accepted: bool,
     intrinsic: Option<Vec2>,
-    audio: Option<Box<dyn be_host_audio::AudioPlayer>>,
     views: Sent<EditorView>,
 }
 
@@ -117,7 +112,6 @@ impl Instance {
             backdrop: None,
             drag_accepted: false,
             intrinsic: None,
-            audio: None,
             views: Sent::default(),
         }
     }
@@ -1140,22 +1134,6 @@ impl Instances {
         self.serving.deliver();
     }
 
-    fn audio_changed(&mut self, instance: EditorInstanceId) {
-        if let Some(player) = self
-            .entries
-            .get(&instance)
-            .and_then(|entry| entry.audio.as_ref())
-        {
-            self.mailed.retain(|mailed| {
-                !matches!(mailed, Outbound::Editor(to, EditorCall::AudioStatus(_)) if *to == instance)
-            });
-            self.mailed.push(Outbound::Editor(
-                instance,
-                EditorCall::AudioStatus(player.status()),
-            ));
-        }
-    }
-
     pub(super) fn watch_published(
         &mut self,
         instance: EditorInstanceId,
@@ -1289,17 +1267,6 @@ impl Instances {
             | ShellMessage::ArtifactDescribed(_)
             | ShellMessage::ArtifactFailed(_)
             | ShellMessage::ArtifactEdited(_) => return false,
-            ShellMessage::PlayAudio(command) => {
-                let changes = self.mail.audio_changes.1.clone();
-                let player = entry.audio.get_or_insert_with(|| {
-                    be_host_audio::silent(Box::new(move || changes.send(instance)))
-                });
-                match command {
-                    AudioCommand::Load(source) => player.load(source),
-                    AudioCommand::Toggle => player.toggle(),
-                    AudioCommand::Reset => player.reset(),
-                }
-            }
         }
         true
     }

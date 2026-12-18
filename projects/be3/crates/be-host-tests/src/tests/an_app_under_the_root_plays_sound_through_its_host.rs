@@ -23,11 +23,11 @@ fn silence() -> Vec<u8> {
 
 #[test]
 fn an_app_under_the_root_plays_sound_through_its_host() {
-    // A new Audio block made from a picked sound and played: the audio editor tells its shell
-    // to play it, the root relays that to its host (`host.play-audio`), whose player plays it
-    // or says why it cannot, and how it plays comes back through the root to the editor's
-    // status (`host.audio`, `stack.audio-status`), which shows Pause or the error. No test
-    // machine is sure to have a sound device, so either one says the host heard it.
+    // A new Audio block made from a picked sound and played: the audio editor decodes it and
+    // writes it to the sound output its root granted it (`be3:capabilities`' `audio`), which
+    // be-host plays on the device or says it cannot open, and the editor shows Pause or the
+    // error. No test machine is sure to have a sound device, so either one says the host heard
+    // it.
     let folder = std::env::temp_dir().join(format!("be3-sound-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("the test makes a folder for the sound it picks");
     let file = folder.join("Quiet.wav");
@@ -51,8 +51,8 @@ fn an_app_under_the_root_plays_sound_through_its_host() {
         "nothing played yet, so nothing failed"
     );
     host.click("#audio.play");
-    // How long the sound lasts the host's player says once it decoded it, which the editor
-    // shows in place of `--:--`; one that cannot play says why.
+    // How long the sound lasts the editor's player knows once it decoded it, which the editor
+    // shows in place of `--:--`; an output that cannot play says why.
     let mut position = String::new();
     let heard = (0..20).any(|_| {
         host.run(&["settle"]);

@@ -1,4 +1,4 @@
-use beui_types::input::{Key, Modifiers};
+use be_lib_ui_types::input::{Key, Modifiers};
 
 pub fn prevents_default(
     key: Option<Key>,
@@ -32,7 +32,7 @@ pub fn apple() -> bool {
 /// each web core calls it when it starts.
 #[cfg(target_arch = "wasm32")]
 pub fn name_keys() {
-    beui_types::input::set_apple_keys(apple());
+    be_lib_ui_types::input::set_apple_keys(apple());
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -47,8 +47,11 @@ pub fn key(event: &web_sys::KeyboardEvent) -> Option<Key> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub fn keystroke(event: &web_sys::KeyboardEvent, pressed: bool) -> beui_types::input::Keystroke {
-    beui_types::input::Keystroke {
+pub fn keystroke(
+    event: &web_sys::KeyboardEvent,
+    pressed: bool,
+) -> be_lib_ui_types::input::Keystroke {
+    be_lib_ui_types::input::Keystroke {
         key: key(event),
         pressed,
         repeat: pressed && event.repeat(),

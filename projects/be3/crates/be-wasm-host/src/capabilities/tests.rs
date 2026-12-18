@@ -54,4 +54,8 @@ impl Interface for Working {
     fn holds(&self) -> usize {
         0
     }
+
+    fn revoked(&mut self, _: &mut Connection) -> Vec<OpId> {
+        Vec::new()
+    }
 }

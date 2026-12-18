@@ -424,7 +424,9 @@ mod a_placed_window_focused_again_with_its_content_built_anew_gives_the_keyboard
 mod a_placed_window_focused_again_with_its_focus_gone_gives_its_first_focusable_the_keyboard;
 mod a_placed_window_forgotten_while_focused_and_opened_again_gives_its_first_the_keyboard;
 mod a_placed_window_given_the_keyboard_again_shows_its_caret_at_once;
+mod a_platform_event_arrives_in_points_by_its_own_scale_at_its_own_time;
 mod a_platform_keystroke_types_only_without_a_shortcut_held;
+mod a_platform_without_system_cursors_is_handed_each_icon_drawn_once;
 mod a_pointer_lock_lets_go_when_the_platform_drops_it;
 mod a_pointer_lock_lets_go_when_the_window_loses_focus;
 mod a_pointer_lock_reports_motion_only_while_it_holds_the_pointer;
@@ -477,6 +479,7 @@ mod a_redrawn_drawing_damages_only_the_part_it_names;
 mod a_release_that_moves_the_simulated_screens_edge_resizes_it_to_it;
 mod a_released_sheet_springs_to_its_stop_or_closed;
 mod a_removed_nodes_slot_is_reused_under_a_new_id;
+mod a_renderer_loading_later_is_polled_only_as_its_waker_fires;
 mod a_reorder_step_glides_only_the_rows_it_moves_and_an_order_changed_otherwise_snaps;
 mod a_resized_dock_lays_its_panes_out_for_the_new_size_in_the_same_frame;
 mod a_resting_pointer_stays_on_the_same_pixel_when_the_zoom_changes;
@@ -492,6 +495,7 @@ mod a_row_no_other_list_takes_stays_in_its_list_and_settles_in_its_slot;
 mod a_row_pulled_out_of_its_list_shows_its_preview_under_the_pointer;
 mod a_row_pushed_down_by_the_row_above_it_is_neither_laid_out_nor_painted_again;
 mod a_row_that_appears_under_a_still_pointer_is_hovered_without_being_pointed_at;
+mod a_runner_is_an_app_that_the_contract_alone_drives;
 mod a_runner_whose_program_panics_lets_the_program_exit_and_reports_why;
 mod a_scope_disposed_with_no_document_installed_still_removes_its_nodes;
 mod a_screen_reader_follows_the_highlight_through_a_search_list;
@@ -2818,7 +2822,7 @@ struct DrivenPlatform {
     unanswered: Vec<be_lib_window_system::clipboard::PasteAnswer>,
 }
 
-impl beui_runner::PlatformServices for DrivenPlatform {
+impl be_lib_window_system::platform::PlatformHandle for DrivenPlatform {
     fn paste(&mut self, _formats: &[String], answer: be_lib_window_system::clipboard::PasteAnswer) {
         self.unanswered.push(answer);
     }
@@ -3005,7 +3009,7 @@ pub(crate) struct IntakePlatform {
     pub(crate) pastes: Vec<Vec<String>>,
 }
 
-impl beui_runner::PlatformServices for IntakePlatform {
+impl be_lib_window_system::platform::PlatformHandle for IntakePlatform {
     fn paste(&mut self, formats: &[String], answer: be_lib_window_system::clipboard::PasteAnswer) {
         self.pastes.push(formats.to_vec());
         match &self.clipboard {
@@ -3035,7 +3039,7 @@ impl Intaken {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let ask = PasteAsk::default();
         let mut runner = beui_runner::Runner::new(beui_runner::Launch {
-            options: beui_runner::RunOptions::default(),
+            main_window: be_lib_window_system::app::MainWindow::default(),
             context: context(),
             program: Box::new(Seeing(Rc::clone(&seen), Rc::clone(&ask))),
             layers: Vec::new(),

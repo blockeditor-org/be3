@@ -1,14 +1,16 @@
 use super::*;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, Runner};
 
 struct Window(Vec<Option<Rect>>);
 
-impl PlatformServices for Window {
+impl PlatformHandle for Window {
     fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
         self.0
             .push(window.requests.ime.as_ref().map(|area| area.cursor));
@@ -31,7 +33,7 @@ impl Program for Field {
 #[test]
 fn the_window_is_told_where_the_caret_is_in_its_own_units() {
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Field),
         layers: Vec::new(),

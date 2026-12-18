@@ -1,14 +1,17 @@
+use be_lib_geometry::Vec2;
+use be_lib_ui_types::WindowId;
+use be_lib_window_system::app::Waker;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::platform::Surface;
 use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
-use beui_runner::PlatformServices;
-use beui_types::Vec2;
 
-/// The headless platform's window: keeps the clip last copied, which pastes
+/// The dummy platform's window: keeps the clip last copied, which pastes
 /// back every representation it holds, has a share sheet only when a test gives it
 /// one (`share_sheet`), keeping what is handed to it in `shared`, grows to `screen` for fullscreen, and reports its size,
 /// scale and fullscreen through `WindowReports` like a real window. It is the
-/// only window `PlatformServices::resize` works on.
+/// only window `PlatformHandle::resize` works on.
 pub struct Simulation {
     pub window: WindowSize,
     pub screen: Vec2,
@@ -17,6 +20,8 @@ pub struct Simulation {
     pub share_sheet: bool,
     pub shared: Vec<Clip>,
     reports: WindowReports,
+    /// What wakes the app from another thread (`Dummy`'s run).
+    waker: Option<Waker>,
 }
 
 impl Simulation {
@@ -29,6 +34,7 @@ impl Simulation {
             share_sheet: false,
             shared: Vec::new(),
             reports,
+            waker: None,
         };
         simulation.report_size();
         simulation
@@ -49,6 +55,11 @@ impl Simulation {
         )
     }
 
+    /// Has `waker` wake the app from another thread.
+    pub fn wake_with(&mut self, waker: Waker) {
+        self.waker = Some(waker);
+    }
+
     fn report_size(&self) {
         let (width, height) = self.physical();
         self.reports.resized(width, height);
@@ -56,7 +67,20 @@ impl Simulation {
     }
 }
 
-impl PlatformServices for Simulation {
+impl PlatformHandle for Simulation {
+    fn waker(&self) -> Option<Waker> {
+        self.waker.clone()
+    }
+
+    fn surface(&self, window: WindowId) -> Option<Surface> {
+        let (width, height) = self.physical();
+        (window == WindowId::MAIN).then_some(Surface::Offscreen { width, height })
+    }
+
+    fn window_size(&self, window: WindowId) -> Option<(u32, u32)> {
+        (window == WindowId::MAIN).then(|| self.physical())
+    }
+
     fn copy(&mut self, clip: Clip) {
         self.clipboard = Some(clip);
     }

@@ -81,8 +81,9 @@ beui-host-window's `run` calls there.
 
 ### RunOptions and the rest of Program
 
-`RunOptions` hold the program id and
-starting size, `device_extensions` for wgpu's Vulkan device (be-host imports
+`beui_host_window::RunOptions` hold the program id and
+starting size (the runner is handed them as the contract's `MainWindow`), where
+`saving_preferences` keeps the program's preferences, `device_extensions` for wgpu's Vulkan device (be-host imports
 Wayland clients' buffers with them), and `platforms` the program offers beside
 the native one (such as `beui_platform_drm::Drm`) for `BEUI_PLATFORM` to pick
 by name (`beui_runner::environment::choose`). `BEUI_RENDERER` and
@@ -157,7 +158,7 @@ platform go down. The hooks, in frame order (each documented on the trait):
   `LayerFrame::below` and `above` map through the rest of the stack to the
   platform and the program.
 - The services (`copy`, `paste`, `pick_file`, `show_window`, `resize`,
-  `publish_accessibility`, ...) are handed the `PlatformServices` below and
+  `publish_accessibility`, ...) are handed the `PlatformHandle` below and
   forward to it by default, so a layer may answer a request itself or change it.
 
 `LayerFrame` also carries the `LayerView` (platform window size, scale, time),
@@ -185,7 +186,7 @@ feeds. What a driver relies on from beui:
   another layer sends physical pixels, as a platform does.
 - It steps a stopped clock in `now` and answers in `framed` once a frame asks
   for no other and `Program::busy` is false.
-- It acts on the window only through the `PlatformServices` below its lowest
+- It acts on the window only through the `PlatformHandle` below its lowest
   tap: `resize` works only on the headless window.
 
 A shot of an occluded window waits for `Program::drawing` to say nothing is

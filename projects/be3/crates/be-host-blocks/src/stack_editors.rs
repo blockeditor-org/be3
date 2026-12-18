@@ -660,7 +660,11 @@ impl be_host_stack::instance::Editors for StackEditors {
         // The desktop shell's windows float on the desktop.
         let desktop = self.desktop;
         Some(chosen.map(|(app, editor, _)| {
-            crate::apps::to_spawn(&app, editor, desktop && editor == be_sdk_manifest::DESKTOP_EDITOR)
+            crate::apps::to_spawn(
+                &app,
+                editor,
+                desktop && editor == be_sdk_manifest::DESKTOP_EDITOR,
+            )
         }))
     }
 
@@ -997,16 +1001,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         // A root that encodes what no editor can read has nothing to tell it.
         if let Some(event) = be_sdk_api::ops::decode::<be_sdk_api::app::EditorEvent>(&event) {
             forwarded.tell(EditorInstanceId(editor), event);
-        }
-    }
-
-    fn audio_status(&mut self, instance: u64, editor: u64, status: Vec<u8>) {
-        let Some(forwarded) = self.served.get_mut(&instance) else {
-            return;
-        };
-        // A root that encodes what no editor can read has nothing to tell it.
-        if let Some(status) = be_sdk_api::ops::decode::<be_sdk_api::AudioStatus>(&status) {
-            forwarded.audio_status(EditorInstanceId(editor), status);
         }
     }
 

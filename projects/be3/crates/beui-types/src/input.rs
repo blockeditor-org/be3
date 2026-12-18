@@ -264,26 +264,7 @@ pub enum KeyPhase {
     Held,
 }
 
-pub const SCROLL_LINE: f32 = 40.0;
-pub const SCROLL_PAGE: f32 = 800.0;
-pub const PINCH_SPEED: f32 = 0.01;
-
-pub fn scrolled(delta: ScrollDelta, scale: f32) -> Vec2 {
-    match delta {
-        ScrollDelta::Pixels(delta) => delta / scale,
-        ScrollDelta::Lines(delta) => delta * SCROLL_LINE,
-        ScrollDelta::Pages(delta) => delta * SCROLL_PAGE,
-    }
-}
-
 pub use be_lib_ui_types::files::DroppedFile;
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum FileDrag {
-    Hovered,
-    Cancelled,
-    Dropped(DroppedFile),
-}
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Event {

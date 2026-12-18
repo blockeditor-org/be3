@@ -16,7 +16,11 @@ pub async fn get(url: &str, limit: usize) -> Result<Vec<u8>, be_lib_net::http::E
 /// Uploads `body` to `url` with `headers` (such as `x-amz-checksum-sha256`). The request's
 /// `Content-Length` is always the body's length, and `Host`, `Content-Length`, `Connection` and
 /// `Transfer-Encoding` in `headers` are ignored: the browser sets them itself.
-pub async fn put(url: &str, headers: &[(String, String)], body: Vec<u8>) -> Result<(), be_lib_net::http::Error> {
+pub async fn put(
+    url: &str,
+    headers: &[(String, String)],
+    body: Vec<u8>,
+) -> Result<(), be_lib_net::http::Error> {
     transport::request("PUT", url, headers, &body, PUT_ANSWER_BYTES)
         .await
         .map(|_| ())

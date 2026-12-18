@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 accesskit.workspace = true
 base64.workspace = true

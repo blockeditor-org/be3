@@ -115,16 +115,19 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
             grants: Grants {
                 files: Some(directory),
                 timers: Some(be_wasm_host::Clock::default()),
-                interfaces: vec![be_wasm_sandbox_host::type_module_sandbox(Arc::new(
-                    [(
-                        "be3.counter".to_owned(),
-                        Staged::new(
-                            "counter_types.wasm".to_owned(),
-                            Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
-                        ),
-                    )]
-                    .into(),
-                ))],
+                interfaces: vec![(
+                    "sandbox".to_owned(),
+                    be_wasm_sandbox_host::type_module_sandbox(Arc::new(
+                        [(
+                            "be3.counter".to_owned(),
+                            Staged::new(
+                                "counter_types.wasm".to_owned(),
+                                Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
+                            ),
+                        )]
+                        .into(),
+                    )),
+                )],
                 ..Grants::default()
             },
         },

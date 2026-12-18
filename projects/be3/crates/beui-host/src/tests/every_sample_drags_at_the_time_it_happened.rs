@@ -44,10 +44,8 @@ fn every_sample_drags_at_the_time_it_happened() {
     let early = before + Duration::from_millis(3);
     let later = before + Duration::from_millis(9);
     for incoming in [
-        Incoming::points(pen(PenPhase::Move, 110.0)),
-        Incoming::Time(early),
-        Incoming::points(pen(PenPhase::Move, 120.0)),
-        Incoming::Time(later),
+        Incoming::points(pen(PenPhase::Move, 110.0)).at(Some(early)),
+        Incoming::points(pen(PenPhase::Move, 120.0)).at(Some(later)),
         Incoming::points(Input::Predicted(pos2(135.0, 100.0))),
         Incoming::points(pen(PenPhase::Move, 130.0)),
     ] {

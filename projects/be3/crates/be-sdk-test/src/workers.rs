@@ -30,6 +30,9 @@ type Next = (OpId, Box<dyn FnOnce(&Frames) -> (OpId, Outcome)>);
 const NO_COMPILES: &str =
     "an editor test compiles no module from bytes: it serves only the workers it names";
 
+/// Why a test's worker is given or loses no grant while it runs: it is spawned with none.
+const NO_GRANTS: &str = "an editor test's worker holds no grants to change";
+
 /// The workers an editor spawned (be_sdk::worker), served as the host serves an app's, but each
 /// in the test's own instance (`Hosted`), so a job is done by the time the editor next steps.
 /// A test names the workers it serves with `BeuiTest::serve_worker`. Its bookkeeping (an instance
@@ -110,6 +113,15 @@ impl Workers {
                 }
                 None => reply.fail(connection, OpError::Canceled),
             },
+            // A test's worker holds no grants, so none is given or taken back while it runs.
+            Call::InstanceGrant { reply, .. } => {
+                let refused: Result<(), String> = Err(NO_GRANTS.to_owned());
+                reply.send(connection, &refused);
+            }
+            Call::InstanceRevoke { reply, .. } => {
+                let refused: Result<(), String> = Err(NO_GRANTS.to_owned());
+                reply.send(connection, &refused);
+            }
             Call::InstanceNext { this, reply } => match self.running.get_mut(&this.op()) {
                 Some(running) => {
                     running.next = Some((reply.op(), Box::new(move |value| reply.answer(value))));

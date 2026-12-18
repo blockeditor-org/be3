@@ -35,15 +35,6 @@ pub(super) fn session_screen(editor: EditorInstanceId) -> ScreenId {
     be_sdk_root::main_screen(editor)
 }
 
-/// Tells the host the instance the session's editor runs in, or that none does: it alone holds
-/// the shell's published watches and calls, and the desktop's programs own their windows' input
-/// only while it shows (`host.set-shell`).
-fn name_shell(shell: Option<u64>) {
-    be_wasm_ops::guest::spawn(async move {
-        let _ = host::set_shell(shell).await;
-    });
-}
-
 /// The surface the session's editor's app, and those of the children it places, draw to: drawn
 /// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
 /// device has none for its apps either, and shows only what they paint.
@@ -151,7 +142,6 @@ impl Root {
                 children.release(&mut embedding);
                 be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                 self.let_go_panels();
-                name_shell(None);
             }
             if let Some(block) = showing {
                 let round = self.session_rounds.get() + 1;
@@ -202,7 +192,6 @@ impl Root {
                     children.release(&mut embedding);
                     be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
                     self.let_go_panels();
-                    name_shell(None);
                     *state = Showing::Failed(failure);
                 }
                 None => {
@@ -266,7 +255,6 @@ impl Root {
             be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
         }
         self.let_go_panels();
-        name_shell(None);
         be_sdk_root::let_go_of_apps(&mut embedding);
         drop(embedding);
         self.waker.wake();
@@ -405,8 +393,6 @@ impl Root {
             // A session that went: the app goes with this, which stops it.
             return;
         };
-        // The session's editor's instance alone holds the shell's published watches and calls.
-        name_shell(spawned.as_ref().ok().map(|hosted| hosted.app.instance()));
         session.state = match spawned {
             Ok(hosted) => {
                 be_sdk_root::embed_pooled(&hosted.app, &mut self.embedding.borrow_mut());

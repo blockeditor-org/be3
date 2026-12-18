@@ -155,6 +155,7 @@ pub fn layer_of(
         clip,
         corner_radius,
         opacity: quad.opacity.clamp(0.0, 1.0),
+        fill: None,
         shown: true,
         input: LayerInput::default(),
     })

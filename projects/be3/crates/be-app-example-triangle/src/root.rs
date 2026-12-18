@@ -43,6 +43,12 @@ pub(crate) struct TriangleViews {
     /// An update to its tree that is not one, which a view describes on its next frame once a
     /// digit key asked for it: what a host's tests check a host refuses, stopping the app.
     broken: HashMap<ViewRef, Broken>,
+    /// The views whose windows take the clipboard's keys themselves, as a terminal's does, once
+    /// K asked for it, and whether the frame saying so has been framed yet. Such a view asks its
+    /// host for a paste once its window says so, and again for each paste it hears: a root's
+    /// test reads those asks (be-wasm-root-web-testing's) to see whether a paste reached a window
+    /// that hears Ctrl+V alone.
+    clipboard_keys: HashMap<ViewRef, bool>,
 }
 
 /// An update to the triangle's tree that AccessKit would reject, which keys 1 to 4 ask for.
@@ -185,19 +191,28 @@ impl ViewHandler for TriangleViews {
                 if let Some(broken) = stroke.key.filter(|_| stroke.pressed).and_then(Broken::of) {
                     self.broken.insert(region.id(), broken);
                 }
+                // K: its window takes the clipboard's keys from its next frame on.
+                if stroke.pressed && stroke.key == Some(be_sdk::Key::K) {
+                    self.clipboard_keys.entry(region.id()).or_insert(false);
+                }
             }
             Input::PointerButton { pressed: true, .. } => heard.press = true,
             Input::Touch { .. } => heard.touch = true,
             // Asked once the keyboard went elsewhere, which its host refuses: the clipboard is
             // read only for the editor that has the keyboard.
             Input::Focus(false) => self.host.request_paste(),
-            Input::Paste(item) => self.host.copy(
-                vec![be_sdk::OfferedClipItem {
-                    format: item.format.clone(),
-                    body: Some(item.clone().into_body()),
-                }],
-                std::rc::Rc::new(|_, answer| answer(None)),
-            ),
+            Input::Paste(item) => {
+                if self.clipboard_keys.contains_key(&region.id()) {
+                    self.host.request_paste();
+                }
+                self.host.copy(
+                    vec![be_sdk::OfferedClipItem {
+                        format: item.format.clone(),
+                        body: Some(item.clone().into_body()),
+                    }],
+                    std::rc::Rc::new(|_, answer| answer(None)),
+                );
+            }
             _ => {}
         }
         if *heard != before {
@@ -212,6 +227,8 @@ impl ViewHandler for TriangleViews {
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         self.described
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
+        self.clipboard_keys
+            .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         regions
             .iter()
             .map(|region| {
@@ -223,6 +240,13 @@ impl ViewHandler for TriangleViews {
                 };
                 // It takes a paste as plain text, which is what a paste asked for it reads.
                 frame.window.pastes = vec![be_sdk::clipboard::formats::TEXT.to_owned()];
+                if let Some(framed) = self.clipboard_keys.get_mut(&region.id()) {
+                    frame.window.clipboard_keys = true;
+                    // Its window says so from this frame on: it tells its host's test once.
+                    if !std::mem::replace(framed, true) {
+                        self.host.request_paste();
+                    }
+                }
                 frame
             })
             .collect()

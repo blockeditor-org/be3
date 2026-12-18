@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use beui_types::input::{ImeEvent, ImeText, Input};
+use be_lib_ui_types::input::{ImeEvent, ImeText, Input};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImeMirror {

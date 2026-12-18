@@ -5,8 +5,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::platform::PlatformHandle;
 use beui::primitives::{Span, Text};
 use beui::reactive::*;
 use beui::styled::*;
@@ -16,7 +18,7 @@ use beui_host::native::Document;
 use beui_host::native::build;
 use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
-use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};
+use beui_host::native::{Incoming, Launch};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 use beui_text_editor_core::TextBuffer;
@@ -30,7 +32,7 @@ const PARAGRAPH: &str = "A text node lays out on one line unless it wraps, and a
 
 struct Bare;
 
-impl PlatformServices for Bare {}
+impl PlatformHandle for Bare {}
 
 struct Bench {
     runner: Runner,
@@ -39,9 +41,9 @@ struct Bench {
 impl Bench {
     fn new(document: Document) -> Self {
         let mut runner = Runner::new(Launch {
-            options: RunOptions {
+            main_window: MainWindow {
                 size: VIEWPORT,
-                ..RunOptions::default()
+                ..MainWindow::default()
             },
             context: beui_host::native::context(),
             program: Box::new(Showing(document)),

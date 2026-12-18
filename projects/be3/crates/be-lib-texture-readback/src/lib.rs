@@ -3,7 +3,7 @@
 //! their textures back with it alike, none of them through another's crate.
 
 /// A texture's pixels, row by row from the top, four bytes a pixel in red, green, blue and alpha
-/// order, every alpha opaque.
+/// order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pixels {
     pub width: u32,
@@ -11,9 +11,23 @@ pub struct Pixels {
     pub rgba: Vec<u8>,
 }
 
+/// What a read makes of the texture's alpha.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alpha {
+    /// Every pixel opaque, as a screen shows it whatever its alpha says.
+    Opaque,
+    /// Each pixel's alpha as the texture holds it.
+    Kept,
+}
+
 /// The pixels of `texture`, an RGBA or BGRA texture of 8 bits a channel, waiting for the GPU to
 /// copy them: none for another format, or if the copy fails.
-pub fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Option<Pixels> {
+pub fn read(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    alpha: Alpha,
+) -> Option<Pixels> {
     let swap = match texture.format() {
         wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => false,
         wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => true,
@@ -73,8 +87,10 @@ pub fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture)
             pixel.swap(0, 2);
         }
     }
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        pixel[3] = 255;
+    if alpha == Alpha::Opaque {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            pixel[3] = 255;
+        }
     }
     Some(Pixels {
         width,

@@ -1,4 +1,4 @@
-use beui_types::{Input, PointerButton};
+use be_lib_ui_types::{Input, PointerButton};
 
 #[derive(Default)]
 pub(crate) struct Lock {

@@ -15,6 +15,7 @@ fn layer(id: u64, x: f32, size: f32) -> Layer {
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(size, size)),
         corner_radius: 0.0,
         opacity: 1.0,
+        fill: None,
         shown: true,
         input: LayerInput::default(),
     }

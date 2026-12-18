@@ -91,14 +91,8 @@ impl Net for Native {
             }
         };
         runtime.spawn(async move {
-            let opened = crate::socket(
-                &url,
-                &pairs(headers),
-                &[],
-                dial.as_ref(),
-                MAX_MESSAGE_BYTES,
-            )
-            .await;
+            let opened =
+                crate::socket(&url, &pairs(headers), &[], dial.as_ref(), MAX_MESSAGE_BYTES).await;
             let (mut writer, mut reader) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {

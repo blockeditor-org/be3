@@ -15,7 +15,9 @@ use beui_core::program::Program;
 use beui_types::{Pos2, Vec2};
 use beui_types::{WindowId, WindowRequest};
 
-use super::{Frame, Incoming, PlatformServices};
+use super::Incoming;
+use be_lib_window_system::app::Frame;
+use be_lib_window_system::platform::PlatformHandle;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct LayerView {
@@ -114,15 +116,15 @@ pub trait Layer {
         Some((window, at))
     }
 
-    fn copy(&mut self, clip: Clip, below: &mut dyn PlatformServices) {
+    fn copy(&mut self, clip: Clip, below: &mut dyn PlatformHandle) {
         below.copy(clip);
     }
 
-    fn share(&mut self, clip: Clip, below: &mut dyn PlatformServices) {
+    fn share(&mut self, clip: Clip, below: &mut dyn PlatformHandle) {
         below.share(clip);
     }
 
-    fn paste(&mut self, formats: &[String], answer: PasteAnswer, below: &mut dyn PlatformServices) {
+    fn paste(&mut self, formats: &[String], answer: PasteAnswer, below: &mut dyn PlatformHandle) {
         below.paste(formats, answer);
     }
 
@@ -130,7 +132,7 @@ pub trait Layer {
         &mut self,
         request: FilePickRequest,
         answer: FilePickAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         below.pick_file(request, answer);
     }
@@ -139,48 +141,52 @@ pub trait Layer {
         &mut self,
         request: FileSaveRequest,
         answer: FileSaveAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         below.save_file(request, answer);
     }
 
-    fn delivers_paste_shortcut(&self, below: &dyn PlatformServices) -> bool {
+    fn delivers_paste_shortcut(&self, below: &dyn PlatformHandle) -> bool {
         below.delivers_paste_shortcut()
     }
 
-    fn shows_keyboard(&self, below: &dyn PlatformServices) -> bool {
+    fn shows_keyboard(&self, below: &dyn PlatformHandle) -> bool {
         below.shows_keyboard()
     }
 
-    fn has_share_sheet(&self, below: &dyn PlatformServices) -> bool {
+    fn has_share_sheet(&self, below: &dyn PlatformHandle) -> bool {
         below.has_share_sheet()
+    }
+
+    fn has_system_cursors(&self, below: &dyn PlatformHandle) -> bool {
+        below.has_system_cursors()
     }
 
     fn show_window(
         &mut self,
         window: &WindowState,
         shown: &WindowState,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         below.show_window(window, shown);
     }
 
-    fn resize(&mut self, resize: Resize, below: &mut dyn PlatformServices) -> Result<(), String> {
+    fn resize(&mut self, resize: Resize, below: &mut dyn PlatformHandle) -> Result<(), String> {
         below.resize(resize)
     }
 
-    fn set_fullscreen(&mut self, fullscreen: bool, below: &mut dyn PlatformServices) {
+    fn set_fullscreen(&mut self, fullscreen: bool, below: &mut dyn PlatformHandle) {
         below.set_fullscreen(fullscreen);
     }
 
-    fn raise_window(&mut self, below: &mut dyn PlatformServices) {
+    fn raise_window(&mut self, below: &mut dyn PlatformHandle) {
         below.raise_window();
     }
 
     fn publish_accessibility(
         &mut self,
         tree: &mut dyn FnMut() -> TreeUpdate,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         below.publish_accessibility(tree);
     }
@@ -188,7 +194,7 @@ pub trait Layer {
 
 pub struct Below<'a> {
     pub(crate) layers: &'a mut [Box<dyn Layer>],
-    pub(crate) platform: &'a mut dyn PlatformServices,
+    pub(crate) platform: &'a mut dyn PlatformHandle,
 }
 
 impl Below<'_> {
@@ -224,7 +230,7 @@ impl Below<'_> {
     }
 }
 
-impl PlatformServices for Below<'_> {
+impl PlatformHandle for Below<'_> {
     fn copy(&mut self, clip: Clip) {
         match self.split() {
             Some((top, mut below)) => top.copy(clip, &mut below),
@@ -272,6 +278,10 @@ impl PlatformServices for Below<'_> {
         self.beneath().has_share_sheet()
     }
 
+    fn has_system_cursors(&self) -> bool {
+        self.beneath().has_system_cursors()
+    }
+
     fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
         match self.split() {
             Some((top, mut below)) => top.show_window(window, shown, &mut below),
@@ -310,10 +320,10 @@ impl PlatformServices for Below<'_> {
 
 struct Beneath<'a> {
     layers: &'a [Box<dyn Layer>],
-    platform: &'a dyn PlatformServices,
+    platform: &'a dyn PlatformHandle,
 }
 
-impl PlatformServices for Beneath<'_> {
+impl PlatformHandle for Beneath<'_> {
     fn delivers_paste_shortcut(&self) -> bool {
         match self.layers.split_last() {
             Some((top, rest)) => top.delivers_paste_shortcut(&Beneath {
@@ -341,6 +351,16 @@ impl PlatformServices for Beneath<'_> {
                 platform: self.platform,
             }),
             None => self.platform.has_share_sheet(),
+        }
+    }
+
+    fn has_system_cursors(&self) -> bool {
+        match self.layers.split_last() {
+            Some((top, rest)) => top.has_system_cursors(&Beneath {
+                layers: rest,
+                platform: self.platform,
+            }),
+            None => self.platform.has_system_cursors(),
         }
     }
 }
@@ -445,15 +465,15 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         self.borrow().down(window, at)
     }
 
-    fn copy(&mut self, clip: Clip, below: &mut dyn PlatformServices) {
+    fn copy(&mut self, clip: Clip, below: &mut dyn PlatformHandle) {
         self.borrow_mut().copy(clip, below);
     }
 
-    fn share(&mut self, clip: Clip, below: &mut dyn PlatformServices) {
+    fn share(&mut self, clip: Clip, below: &mut dyn PlatformHandle) {
         self.borrow_mut().share(clip, below);
     }
 
-    fn paste(&mut self, formats: &[String], answer: PasteAnswer, below: &mut dyn PlatformServices) {
+    fn paste(&mut self, formats: &[String], answer: PasteAnswer, below: &mut dyn PlatformHandle) {
         self.borrow_mut().paste(formats, answer, below);
     }
 
@@ -461,7 +481,7 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         &mut self,
         request: FilePickRequest,
         answer: FilePickAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         self.borrow_mut().pick_file(request, answer, below);
     }
@@ -470,48 +490,52 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         &mut self,
         request: FileSaveRequest,
         answer: FileSaveAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         self.borrow_mut().save_file(request, answer, below);
     }
 
-    fn delivers_paste_shortcut(&self, below: &dyn PlatformServices) -> bool {
+    fn delivers_paste_shortcut(&self, below: &dyn PlatformHandle) -> bool {
         self.borrow().delivers_paste_shortcut(below)
     }
 
-    fn shows_keyboard(&self, below: &dyn PlatformServices) -> bool {
+    fn shows_keyboard(&self, below: &dyn PlatformHandle) -> bool {
         self.borrow().shows_keyboard(below)
     }
 
-    fn has_share_sheet(&self, below: &dyn PlatformServices) -> bool {
+    fn has_share_sheet(&self, below: &dyn PlatformHandle) -> bool {
         self.borrow().has_share_sheet(below)
+    }
+
+    fn has_system_cursors(&self, below: &dyn PlatformHandle) -> bool {
+        self.borrow().has_system_cursors(below)
     }
 
     fn show_window(
         &mut self,
         window: &WindowState,
         shown: &WindowState,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         self.borrow_mut().show_window(window, shown, below);
     }
 
-    fn resize(&mut self, resize: Resize, below: &mut dyn PlatformServices) -> Result<(), String> {
+    fn resize(&mut self, resize: Resize, below: &mut dyn PlatformHandle) -> Result<(), String> {
         self.borrow_mut().resize(resize, below)
     }
 
-    fn set_fullscreen(&mut self, fullscreen: bool, below: &mut dyn PlatformServices) {
+    fn set_fullscreen(&mut self, fullscreen: bool, below: &mut dyn PlatformHandle) {
         self.borrow_mut().set_fullscreen(fullscreen, below);
     }
 
-    fn raise_window(&mut self, below: &mut dyn PlatformServices) {
+    fn raise_window(&mut self, below: &mut dyn PlatformHandle) {
         self.borrow_mut().raise_window(below);
     }
 
     fn publish_accessibility(
         &mut self,
         tree: &mut dyn FnMut() -> TreeUpdate,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         self.borrow_mut().publish_accessibility(tree, below);
     }

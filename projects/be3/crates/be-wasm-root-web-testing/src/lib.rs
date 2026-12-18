@@ -76,6 +76,10 @@ pub async fn run(group: String) -> Result<String, JsValue> {
                     .await?,
             );
             passed.push(
+                a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(&mut linked)
+                    .await?,
+            );
+            passed.push(
                 a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(&mut linked).await?,
             );
         }
@@ -97,6 +101,11 @@ pub async fn run(group: String) -> Result<String, JsValue> {
                 .push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
+            passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
+            passed.push(
+                a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_back()
+                    .await?,
+            );
             passed.push(
                 an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
             );
@@ -477,6 +486,91 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
     }
     Ok(
         "a page delivered the paste for the app with the keyboard, in the formats it takes"
+            .to_owned(),
+    )
+}
+
+/// A window that takes the clipboard's keys itself (a terminal's) hears Ctrl+V alone, as
+/// natively: the paste the page delivers for the key does not reach it, while the one after
+/// Ctrl+Shift+V does, as a page without a root lets it (be-sdk-root's `page_paste_kept`). The
+/// triangle's window takes them once K asked, and it then asks for a paste once its window says
+/// so and once for each paste it hears, which the root reads for it (`take_pastes`).
+async fn a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(
+    linked: &mut Linked,
+) -> Result<String, JsValue> {
+    use be_lib_ui_types::input::{Input, Keystroke, Timed, encode};
+    use be_lib_ui_types::{ClipItem, Key, Modifiers};
+    let root = Rc::clone(&linked.root);
+    let stroke = |key, pressed| {
+        Timed::from(Input::Key(Keystroke {
+            key: Some(key),
+            pressed,
+            ..Keystroke::default()
+        }))
+    };
+    // The triangle has the keyboard since the check before: K, and its window takes the keys.
+    root.input(
+        None,
+        encode(&vec![stroke(Key::K, true), stroke(Key::K, false)]),
+    )?;
+    let mut asked = 0;
+    for _ in 0..12 {
+        linked.frame(PATIENT).await??;
+        asked += root.take_pastes().len();
+        if asked > 0 {
+            break;
+        }
+    }
+    check(asked == 1, || {
+        format!("after K the triangle's window says it takes the keys once, not {asked} times")
+    })?;
+    // Its window's request reaches the root with the frame that said it.
+    for _ in 0..4 {
+        linked.frame(PATIENT).await??;
+    }
+    check(root.take_pastes().is_empty(), || {
+        "the triangle asked for a paste it heard none for".to_owned()
+    })?;
+    let chord = |modifiers: Modifiers, pasted: &str| {
+        vec![
+            Input::Modifiers(modifiers).into(),
+            stroke(Key::V, true),
+            stroke(Key::V, false),
+            Input::Modifiers(Modifiers::NONE).into(),
+            Input::Paste(ClipItem::text(pasted)).into(),
+        ]
+    };
+    // Ctrl+V, and the paste the page delivers for it: the triangle hears the key alone.
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    root.input(None, encode(&chord(ctrl, "for the key")))?;
+    for _ in 0..8 {
+        linked.frame(PATIENT).await??;
+        let asked = root.take_pastes();
+        check(asked.is_empty(), || {
+            format!("the triangle heard the paste the page delivered for Ctrl+V: {asked:?}")
+        })?;
+    }
+    // Ctrl+Shift+V, and its paste: that one reaches it.
+    let plain = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    root.input(None, encode(&chord(plain, "for the paste")))?;
+    let mut asked = 0;
+    for _ in 0..12 {
+        linked.frame(PATIENT).await??;
+        asked += root.take_pastes().len();
+    }
+    check(asked == 1, || {
+        format!("the triangle heard the paste after Ctrl+Shift+V once, not {asked} times")
+    })?;
+    Ok(
+        "a window taking the clipboard's keys heard Ctrl+V alone from its page, and the paste \
+        after Ctrl+Shift+V"
             .to_owned(),
     )
 }
@@ -1163,6 +1257,130 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
         check(*met, || format!("{what} answered {:?}", reports[index]))?;
     }
     Ok("an instance granted the network fetched and opened a WebSocket from its worker".to_owned())
+}
+
+/// An instance granted sound plays a stream through the page's Web Audio: its worker feeds an
+/// AudioWorklet node the page opened for it, which converts the stream's 8 kHz mono to the
+/// context's rate and channels, answers its write once less than `audio::LEAD` waits ahead, and
+/// says it drained once every frame played. The page test's Chromium needs no gesture to play.
+async fn an_instance_granted_sound_plays_it_through_the_page() -> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Audio],
+                    between_passes: false,
+                },
+            );
+            ran(&instance, ["play 4000", "play 10"]).await
+        })
+        .await?;
+    check(reports == ["played 4000", "played 10"], || {
+        format!("an instance granted sound played streams as {reports:?}")
+    })?;
+    Ok("an instance granted sound played a stream through the page's Web Audio".to_owned())
+}
+
+/// The network and sound given to an instance that runs reach its worker after the frames sent
+/// before them, and the network taken back ends the socket it waits on `denied` and refuses its
+/// next request, as natively. Timers, which its WASI is given as it starts, are neither given
+/// nor taken back.
+async fn a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_back()
+-> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        net: true,
+        ..Capabilities::default()
+    });
+    let (before, granted, listened, refused, played, stays) = pump
+        .run(async move {
+            let instance = guest::sandbox::Instance::new(
+                Source::App(StagedModule {
+                    app: capabilities::APP_ID.to_owned(),
+                    module: capabilities::ENTRY.to_owned(),
+                }),
+                Config {
+                    name: "capabilities".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: Vec::new(),
+                    between_passes: false,
+                },
+            );
+            let fetched = format!("fetch {origin}/fetched.txt");
+            let before = ran(&instance, [fetched.as_str()]).await?;
+            let called = |error: be_wasm_ops::OpError| format!("{error:?}");
+            instance.grant(Grant::Net).await.map_err(called)??;
+            let granted = ran(&instance, [fetched.as_str()]).await?;
+            instance
+                .send(vec![capabilities::command(&format!("listen {socket}"))])
+                .await
+                .map_err(called)?;
+            instance.revoke(Grant::Net).await.map_err(called)??;
+            let listened = loop {
+                let frames = instance.next().await.map_err(called)??;
+                if let Some(frame) = frames.into_iter().next() {
+                    break String::from_utf8_lossy(&frame).into_owned();
+                }
+            };
+            let refused = ran(&instance, [fetched.as_str()]).await?;
+            instance.grant(Grant::Audio).await.map_err(called)??;
+            let played = ran(&instance, ["play 10"]).await?;
+            instance.revoke(Grant::Audio).await.map_err(called)??;
+            let stays = (
+                instance.grant(Grant::Timers).await.map_err(called)?,
+                instance.revoke(Grant::Timers).await.map_err(called)?,
+            );
+            Ok::<_, String>((before, granted, listened, refused, played, stays))
+        })
+        .await?;
+    let wanted = [
+        (
+            before[0] == "failed Denied",
+            "a fetch before the network was given",
+            before[0].clone(),
+        ),
+        (
+            granted[0] == "fetched 200 hello",
+            "a fetch once it was given",
+            granted[0].clone(),
+        ),
+        (
+            listened.starts_with("failed") && listened.contains("Denied"),
+            "the socket it waited on as it was taken back",
+            listened.clone(),
+        ),
+        (
+            refused[0] == "failed Denied",
+            "a fetch once it was taken back",
+            refused[0].clone(),
+        ),
+        (
+            played[0] == "played 10",
+            "a stream once sound was given",
+            played[0].clone(),
+        ),
+        (
+            stays.0.is_err() && stays.1.is_err(),
+            "timers given or taken back",
+            format!("{stays:?}"),
+        ),
+    ];
+    for (met, what, answered) in wanted {
+        check(met, || format!("{what} answered {answered:?}"))?;
+    }
+    Ok(
+        "a running instance was given the network and sound, and had the network taken back"
+            .to_owned(),
+    )
 }
 
 /// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after

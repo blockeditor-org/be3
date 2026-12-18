@@ -58,6 +58,10 @@ impl Stopped {
             }
             // What stopped has nothing left to do.
             Call::InstanceSettled { reply, .. } => reply.send(connection, &()),
+            Call::InstanceGrant { reply, .. } | Call::InstanceRevoke { reply, .. } => {
+                let stopped: Result<(), String> = Err(self.why.to_owned());
+                reply.send(connection, &stopped);
+            }
         }
     }
 

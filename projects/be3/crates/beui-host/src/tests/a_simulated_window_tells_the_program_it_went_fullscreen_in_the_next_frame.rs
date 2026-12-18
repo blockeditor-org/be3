@@ -1,11 +1,12 @@
 use super::*;
-use crate::native::Simulation;
+use be_lib_window_dummy::Simulation;
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::WindowSize;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, RunOptions, Runner};
+use beui_runner::{Launch, Runner};
 
 struct Asking {
     asked: bool,
@@ -26,7 +27,7 @@ fn a_simulated_window_tells_the_program_it_went_fullscreen_in_the_next_frame() {
     let _root = crate::reactive::RootScope::new();
     let seen = create_signal(false);
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Asking { asked: false, seen }),
         layers: Vec::new(),

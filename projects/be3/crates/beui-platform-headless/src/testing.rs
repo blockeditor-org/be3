@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
+use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{Resize, WindowSize};
 use beui_core::context::Context;
 use beui_core::context::RendererInfo;
@@ -18,15 +20,13 @@ use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{
-    Incoming, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner, Shown,
-};
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 use beui_types::Color32;
 use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest};
 use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2};
 
-use crate::Simulation;
+use be_lib_window_dummy::Simulation;
 use beui_core::program::accessibility_dump::Rendered;
 
 mod find;
@@ -78,7 +78,7 @@ impl Program for Showing {
 
 enum Window {
     Simulated(Simulation),
-    Other(Box<dyn PlatformServices>),
+    Other(Box<dyn PlatformHandle>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -157,7 +157,7 @@ pub struct Windows {
     pub open: Vec<HostedWindow>,
     pub requests: Vec<WindowRequest>,
     pub outputs: Vec<WindowOutput>,
-    pub controllers: Vec<beui_runner::Controller>,
+    pub controllers: Vec<be_lib_window_system::controller::Controller>,
     reports: Vec<WindowReport>,
     main: Option<Vec2>,
 }
@@ -365,7 +365,7 @@ impl<A: Program + 'static> Stepped<A> {
         context: Context,
         program: A,
         size: Vec2,
-        platform: impl PlatformServices + 'static,
+        platform: impl PlatformHandle + 'static,
     ) -> Self {
         Self::start(context, program, size, 1.0, Hosting::Alone, |_| {
             Window::Other(Box::new(platform))
@@ -407,7 +407,7 @@ impl<A: Program + 'static> Stepped<A> {
             .chain(host)
             .collect();
         let mut runner = Runner::new(Launch {
-            options: RunOptions::default(),
+            main_window: MainWindow::default(),
             context,
             program: Box::new(program),
             layers,
@@ -642,7 +642,7 @@ impl<A: Program + 'static> Stepped<A> {
         if self.frames_move_clock {
             self.runner.context().advance_clock(FRAME_INTERVAL);
         }
-        let platform: &mut dyn PlatformServices = match &mut self.window {
+        let platform: &mut dyn PlatformHandle = match &mut self.window {
             Window::Simulated(simulation) => simulation,
             Window::Other(platform) => &mut **platform,
         };

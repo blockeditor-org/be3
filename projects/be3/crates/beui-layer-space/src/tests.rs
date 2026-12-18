@@ -1,8 +1,10 @@
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::controller::{Controller, Hand, HandPose};
 use beui_core::context::Context;
 use beui_core::frame_output::FrameOutput;
-use beui_runner::{Controller, Hand, HandPose, Incoming, LayerView, Units};
+use beui_runner::Units;
+use beui_runner::{Incoming, LayerView};
 use beui_types::Rect;
 use beui_types::{
     CursorIcon, Input, Key, Keystroke, Modifiers, PointerButton, ScrollDelta, TouchPhase,
@@ -515,11 +517,12 @@ fn assert_scene(
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use be_lib_window_dummy::Simulation;
 use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::window::WindowSize;
 use beui_host::Color32;
 use beui_host::native::testing::{PanZoomStage, build_node, dock_tab, windowed_dock};
-use beui_host::native::{Document, Program, RendererInfo, Simulation, context};
+use beui_host::native::{Document, Program, RendererInfo, context};
 use beui_host::primitives::{Frame, Interactive};
 use beui_host::reactive::*;
 use beui_host::styled;
@@ -563,7 +566,7 @@ impl beui_host::native::Program for SharedDocument {
 
 struct Nowhere;
 
-impl beui_runner::PlatformServices for Nowhere {}
+impl be_lib_window_system::platform::PlatformHandle for Nowhere {}
 
 pub(crate) struct InSpace {
     runner: beui_runner::Runner,
@@ -578,7 +581,7 @@ impl InSpace {
         let document = Rc::new(RefCell::new(document));
         let context = context();
         let mut runner = beui_runner::Runner::new(beui_runner::Launch {
-            options: beui_runner::RunOptions::default(),
+            main_window: be_lib_window_system::app::MainWindow::default(),
             context: context.clone(),
             program: Box::new(SharedDocument(Rc::clone(&document))),
             layers: vec![Box::new(Rc::clone(&space))],
@@ -616,7 +619,7 @@ impl InSpace {
 
     pub(crate) fn controllers(
         &mut self,
-        controllers: impl IntoIterator<Item = beui_runner::Controller>,
+        controllers: impl IntoIterator<Item = be_lib_window_system::controller::Controller>,
     ) {
         for controller in controllers {
             self.runner.push(controller);
@@ -632,8 +635,17 @@ impl InSpace {
         }
     }
 
-    pub(crate) fn aim(&mut self, hand: beui_runner::Hand, window: beui_host::WindowId, at: Pos2) {
-        self.controllers([beui_runner::Controller::Toward { hand, window, at }]);
+    pub(crate) fn aim(
+        &mut self,
+        hand: be_lib_window_system::controller::Hand,
+        window: beui_host::WindowId,
+        at: Pos2,
+    ) {
+        self.controllers([be_lib_window_system::controller::Controller::Toward {
+            hand,
+            window,
+            at,
+        }]);
         for _ in 0..40 {
             self.runner
                 .context()
@@ -642,9 +654,12 @@ impl InSpace {
         }
     }
 
-    pub(crate) fn tap(&mut self, hand: beui_runner::Hand) {
+    pub(crate) fn tap(&mut self, hand: be_lib_window_system::controller::Hand) {
         for value in [1.0, 0.0] {
-            self.controllers([beui_runner::Controller::Trigger { hand, value }]);
+            self.controllers([be_lib_window_system::controller::Controller::Trigger {
+                hand,
+                value,
+            }]);
         }
         self.settle();
     }

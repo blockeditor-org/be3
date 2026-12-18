@@ -10,5 +10,8 @@ be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
 beui-paint-format = { path = "../beui-paint-format" }
 
+[dev-dependencies]
+beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+
 [lints]
 workspace = true
