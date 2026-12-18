@@ -73,11 +73,11 @@ const ECHO_ENTRY: &str = "echo.wasm";
 /// The capabilities testing guest as a staged app, linked against the base library.
 const CAPABILITIES_APP: &[u8] = include_bytes!(env!("CAPABILITIES_APP_WASM"));
 
-/// Where the echo app's worker is staged, as be-tool-buck stages it.
+/// Where the echo app's worker is staged, as be-tool-package stages it.
 const ECHO_WORKER_PATH: &str = "workers/be3.echo/echo-worker.wasm";
 
 /// Finds the one staged app, the echo app, with its module, its worker and the base library staged
-/// as be-tool-buck stages them: the library named by its identity.
+/// as be-tool-package stages them: the library named by its identity.
 fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     let library = library_file_name(&be_wasm_dylink::identity(BASE_LIBRARY));
     if app_id == be_wasm_capabilities_testing::APP_ID

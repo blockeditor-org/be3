@@ -8,8 +8,8 @@ fn a_failed_test_hides_only_its_own_packages_flaky_reports() {
         )
     };
     let tests_failed = [
-        event("painting_test", "crates/a", true),
-        event("painting_test", "crates/b", false),
+        event("snapshot_test", "crates/a", true),
+        event("snapshot_test", "crates/b", false),
         event("test_run", "crates/c", true),
     ]
     .join("\n");
@@ -18,7 +18,7 @@ fn a_failed_test_hides_only_its_own_packages_flaky_reports() {
         Unchecked::Packages(["crates/a".to_owned(), "crates/c".to_owned()].into())
     );
     let compile_failed = [
-        event("painting_test", "crates/a", true),
+        event("snapshot_test", "crates/a", true),
         event("rustc", "crates/d", true),
     ]
     .join("\n");

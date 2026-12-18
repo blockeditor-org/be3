@@ -1,27 +1,5 @@
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 
-# What a wasm build is for. be-host's web bundle is wasm32-wasip1-threads and
-# links a real wgpu backend; an app is single-threaded wasm32-wasip1
-# (projects/be3/decisions/guests_are_single_threaded.md) and links only the custom one, whose
-# handles are neither Send nor Sync. cargo plans the two as separate builds, and
-# a `guest` constraint makes wasi_guest a platform of its own for the toolchains
-# (its triple and C flags) and the rules made from those plans to select by.
-constraint_setting(
-    name = "wasm_role",
-)
-
-constraint_value(
-    name = "guest",
-    constraint_setting = ":wasm_role",
-)
-
-# The browser's gpu shim, wasm-bindgen code for wasm32-unknown-unknown and not a
-# guest: a `bindgen` constraint makes wasm32_bindgen its platform.
-constraint_value(
-    name = "bindgen",
-    constraint_setting = ":wasm_role",
-)
-
 # Which of Cargo's profiles a build stands in for: dev without this value, and
 # release with it. A constraint rather than a buckconfig value, so that one
 # build can hold both: CI's asks for the shipped release artifacts and for the
@@ -35,22 +13,6 @@ constraint_setting(
 constraint_value(
     name = "release",
     constraint_setting = ":profile",
-)
-
-# Which core beui's view layer builds on (projects/be3/guides/beui.md, Two cores): the native one,
-# which lays out and paints itself, without this value, and the HTML one, which
-# hands both to the browser, with it. A constraint rather than a cargo feature,
-# since the wasi plan merges features across apps: wasi_html and
-# linux_x86_64_html are the wasi and host platforms with it, the plans cargo is
-# asked for under them are run with --cfg beui_html, and projects/monorepo/buck/rust/defs.bzl
-# passes that flag to every first-party crate built for them.
-constraint_setting(
-    name = "beui_core",
-)
-
-constraint_value(
-    name = "html",
-    constraint_setting = ":beui_core",
 )
 
 # What no platform has: projects/monorepo/buck/rust/defs.bzl makes a workspace crate's targets

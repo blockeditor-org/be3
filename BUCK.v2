@@ -2,7 +2,7 @@
 # way, because a filesystem that ignores case - Windows', and macOS's by
 # default - cannot hold a file named BUCK beside a buck/ directory.
 
-load("@root//projects/monorepo/buck/dev:verify.bzl", "interfaces_fix", "package_fix")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 load("@root//projects/monorepo/buck/rust:buckify.bzl", "cargo_plan")
 load("@root//projects/monorepo/buck/rust:members.bzl", "members")
 
@@ -16,29 +16,6 @@ cargo_plan(
     crates = ["//{}:cargo-inputs".format(path) for path in members],
     lock = "Cargo.lock",
     manifest = "Cargo.toml",
-)
-
-# The formatter's settings, for every package's :fix (projects/monorepo/buck/dev/verify.bzl).
-export_file(
-    name = "starlark_fmt.json",
-    src = "projects/monorepo/buck/starlark_fmt.json",
-)
-
-# The ids of every #[interface] in be3 (be-wasm-schema-lock), which each crate
-# that may define one reads (projects/monorepo/buck/rust/defs.bzl), and :interfaces
-# rewrites from every crate's Rust files, as a package's :fix does its own. It is
-# here rather than in projects/be3 because each package's :fix is visible to the
-# root alone (package_fix, projects/monorepo/buck/dev/verify.bzl).
-export_file(
-    name = "interfaces.lock",
-    src = "projects/be3/interfaces.lock",
-    visibility = ["PUBLIC"],
-)
-
-interfaces_fix(
-    name = "interfaces",
-    fixes = ["//{}:fix".format(path) for path in members],
-    lock = "projects/be3/interfaces.lock",
 )
 
 # clippy.toml reaches the rust toolchain as a file, so it needs a target.
@@ -55,10 +32,10 @@ export_file(
 #   ./scripts/buck run //:pdfium -- REVISION
 #   ./scripts/buck run //:rust-project
 
-# Every fuzz target, taking turns, until it is stopped (projects/be3/crates/be-tool-local).
+# Every fuzz target, taking turns, until it is stopped (projects/monorepo/crates/be-tool-fuzz).
 command_alias(
     name = "fuzz",
-    args = ["$(location //projects/be3/crates/be-tool-local:bin)", "fuzz", "--all"],
+    args = ["$(location //projects/monorepo/crates/be-tool-fuzz:bin)", "--all"],
 )
 
 # third-party/pdfium/sources.bzl, from PDFium's GN build at REVISION
@@ -71,6 +48,9 @@ command_alias(
     ],
 )
 
+# rust-project.json, for rust-analyzer, of every first-party crate on the default platform. A
+# project whose crates also build elsewhere has one of its own that adds them
+# (//projects/be3:rust-project).
 command_alias(
     name = "rust-project",
     args = [

@@ -47,7 +47,7 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   hash map to use where iteration order reaches output: be-tool-fix-rust-source
   (`hash_order.rs`) reports randomly seeded ones in the crates it lists. projects/monorepo's
   `be-lib-sha256` is how a tool writes a SHA-256 (lowercase hex), `be-lib-git` how it runs git
-  for its output, and `be-lib-paint-accept` how `./scripts/verify` and `./scripts/test --update`
+  for its output, and `be-lib-snapshot-accept` how `./scripts/verify` and `./scripts/test --update`
   accept paintings. `be-lib-test-pause` holds code a crate's own tests name between two awaits
   (projects/be3/guides/blocks/server.md, "Tests").
 - `beui-*`: beui and what only beui uses. `beui-devtools` holds the development tools that

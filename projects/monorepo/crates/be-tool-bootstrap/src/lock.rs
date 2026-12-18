@@ -69,10 +69,10 @@ pub fn ensure(check: bool) -> Result<()> {
     Ok(())
 }
 
-/// Every workspace member, `projects/PROJECT/crates/NAME`, sorted: each directory under a
-/// project's crates/ with a Cargo.toml.
+/// Every workspace member with a Cargo.toml, sorted, as the root Cargo.toml's members name them
+/// (be_lib_crate_pins::workspace_members).
 fn members(repository: &Path) -> Result<Vec<String>> {
-    Ok(be_lib_crate_pins::crate_directories(repository)
+    Ok(be_lib_crate_pins::workspace_members(repository)
         .into_iter()
         .filter(|member| repository.join(member).join("Cargo.toml").is_file())
         .collect())
@@ -81,7 +81,7 @@ fn members(repository: &Path) -> Result<Vec<String>> {
 /// Fails unless the members index names every workspace member and nothing
 /// else. Only ./scripts/buckify can plan a crate it does not name yet, since
 /// only BXL can find one (projects/monorepo/buck/rust/buckify.bxl), and a crate without its
-/// generated facts (projects/PROJECT/crates/NAME/PACKAGE) has no targets.
+/// generated facts (the PACKAGE beside its Cargo.toml) has no targets.
 pub fn check_members() -> Result<()> {
     let repository = repository();
     let named = be_lib_crate_pins::members(&read(repository, MEMBERS)?);
@@ -120,7 +120,7 @@ fn recorded_hash(text: &str) -> Option<&str> {
 }
 
 /// The hash of everything the step reads: the root Cargo.toml and each
-/// projects/*/crates/*/Cargo.toml (every workspace member is one), Cargo.lock, the
+/// workspace member's Cargo.toml, Cargo.lock, the
 /// downloads and cargo's release, with paths written with / and lines ended
 /// with \n, so a checkout on Windows hashes the same.
 pub fn inputs(repository: &Path, version: &str) -> Result<String> {

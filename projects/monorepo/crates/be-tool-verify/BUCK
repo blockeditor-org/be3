@@ -6,7 +6,7 @@ cargo_package()
 # What ./scripts/verify and ./scripts/ci run once projects/monorepo/buck/dev/verify.bxl has built
 # what they check, built for this machine in that same command and downloaded
 # to run here, so in the release profile (:release) and with no dependency
-# beyond sha2. projects/be3/crates/be-tool-local, which it runs for --previews, is the rest.
+# beyond sha2. The reports a project declares (verify_report) are the rest.
 
 cargo_library()
 

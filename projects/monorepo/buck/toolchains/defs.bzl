@@ -363,3 +363,13 @@ def cross_tool(tools: str, program: str):
         "{}:{}".format(tools, program),
         lambda name: "{}:{}-{}".format(tools, program, cross_triple(name)),
     )
+
+# The C and C++ flags for a wasm32-wasip1 triple, threaded or not: only a threaded one is
+# compiled with -pthread.
+def wasi_target_flags(triple):
+    return [
+        "--target=" + triple,
+        "--sysroot=$(location root//third-party/wasi:sysroot)",
+        "-isystem",
+        "$(location root//third-party/wasi:sysroot)/include/{}/noeh/c++/v1".format(triple),
+    ] + (["-pthread"] if triple.endswith("-threads") else [])

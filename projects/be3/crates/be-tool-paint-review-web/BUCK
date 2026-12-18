@@ -1,6 +1,6 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "web_library", "web_program")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "web_library", "web_program")
 
 cargo_package()
 

@@ -1,4 +1,4 @@
-# Every fuzz target under //crates (cargo_fuzz in projects/monorepo/buck/rust/defs.bzl), built,
+# Every fuzz target under //projects (cargo_fuzz in projects/monorepo/buck/rust/defs.bzl), built,
 # as "id<TAB>binary" lines, which is what //:fuzz runs them from.
 #
 #   buck2 bxl //projects/monorepo/buck/dev/fuzz.bxl:targets

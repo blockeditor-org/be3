@@ -4,4 +4,4 @@ cargo_package()
 
 cargo_library()
 
-cargo_test(paints = True)
+cargo_test(snapshots = True)

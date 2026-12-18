@@ -56,7 +56,7 @@ driven without code of its own:
   `BEUI_LAYERS`. It works in a window too.
 
 `be-drive launch` (projects/be3/crates/be-tool-drive), which every `:dev` runs (`headless(...)` in
-projects/monorepo/buck/program/drive.bzl), sets all of these, waits for the program to settle and writes the `env`
+projects/be3/buck/program/drive.bzl), sets all of these, waits for the program to settle and writes the `env`
 file. Arguments after `--` go to it:
 
 - `--fresh` deletes the program's data first; `--stop` stops it.

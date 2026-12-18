@@ -16,6 +16,6 @@ test_environment = {
 
 cargo_test(
     env = test_environment,
-    paints = True,
     run_env = test_environment,
+    snapshots = True,
 )

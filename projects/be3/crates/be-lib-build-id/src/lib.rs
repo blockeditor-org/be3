@@ -8,6 +8,9 @@ pub const FILE: &str = "build-info.json";
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct Metadata {
     pub id: String,
+    /// `be-host` in a deployed build, whose deploy target names it (build_info in
+    /// projects/be3/crates/be-tool-local/BUCK), and `be-host-dev` in every other.
+    #[serde(default = "development_program")]
     pub program_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_server: Option<DefaultServer>,
@@ -49,6 +52,10 @@ pub struct DefaultServer {
     pub api_url: String,
     pub auth_url: String,
     pub gateway_required: bool,
+}
+
+fn development_program() -> String {
+    "be-host-dev".to_owned()
 }
 
 impl Metadata {
@@ -105,7 +112,7 @@ pub fn current() -> Result<&'static str, String> {
 pub fn install(id: &str) {
     let _ = CURRENT.set(Metadata {
         id: id.to_owned(),
-        program_id: "be-host-dev".to_owned(),
+        program_id: development_program(),
         default_server: None,
         terminal_hosts: Vec::new(),
         apps: None,

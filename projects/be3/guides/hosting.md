@@ -88,7 +88,7 @@ browser is one-shot posts to `/api/be/call`. be-server serves HTTP/1.1 only, wit
 `Content-Length`. Caddy keeps its pooled connections to it for under `IDLE_TIMEOUT`. Caddy
 (`projects/monorepo/servers/api/Caddyfile`) supplies TLS at
 `api.be3.pfg.pw` and passes everything with the gateway key to the server; nothing serves
-`/build/*` (the build helper, projects/monorepo/guides/build_server.md) there now. be-host's web build is served
+`/build/*` (the build helper, projects/be3/guides/build_helper.md) there now. be-host's web build is served
 by Bunny at `be3.pfg.pw`.
 
 be-server takes a client's address from `X-Forwarded-For` only when the connection comes from a
@@ -105,7 +105,7 @@ the volume). It accepts `Be3-Gateway-Authorization` from native clients and, fro
 the page at `https://api.be3.pfg.pw/` asks for the key, sets the cookie and goes on to the web
 build, and a browser sent anywhere else without it is sent to that page and back. Without the
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it
-as `BE3_TRACKER_AUTHORIZATION`, and `./scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's
+as `BE3_TRACKER_AUTHORIZATION`, and `./projects/be3/scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's
 exact origin with credentials and let preflights through without the cookie; any HTTP fetch
 added for API access must include credentials. The S3 endpoint, `/api/be/storage/*`
 (projects/be3/guides/blocks/server.md, "Objects over S3"), is the exception: its presigned URLs are fetched
@@ -276,8 +276,9 @@ the server enforces between members: `may_create`'s reserved ids and who makes w
 access and visibility, and a block agent's scoping (`bound_may`; it makes no agents). The
 app sandbox is the host's own and holds the same.
 
-`./scripts/deploy` writes `default_server` (`name`, `api_url`, `auth_url`, `gateway_required`)
-into every bundle's `build-info.json`; ordinary builds omit it and offer local or custom servers.
+A deploy target's `build_info` (projects/be3/crates/be-tool-local/BUCK) puts `program_id` `be-host` and
+`default_server` (`name`, `api_url`, `auth_url`, `gateway_required`) into every bundle's
+`build-info.json` when `./scripts/deploy` builds it; ordinary builds omit them and offer local or custom servers.
 A deployed download connects only to a server of its own build.
 
 ## Deploying
@@ -289,7 +290,9 @@ are secrets of the `deploy` environment (Keys, below), and that environment's pr
 are the only gate on who deploys and from where. `./scripts/deploy` still runs from a
 checkout with the keys, but nothing needs it to.
 
-`./scripts/deploy` (be-tool-local's `deploy`) builds be-server, `be` and be-host for every
+`./scripts/deploy //projects/be3/crates/be-tool-local:deploy` (be-tool-local's `deploy`; the
+target `:deploy-without-android` leaves out the APK and `:deploy-without-downloads` every download)
+builds be-server, `be` and be-host for every
 platform in release in one buck2 command, which also runs the thorough tests (`./scripts/verify
 --thorough`, projects/monorepo/guides/buck2.md); if any fails it deploys nothing. Then it:
 
@@ -307,13 +310,13 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    starts them;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html` and
-   `live/be-release`, the build id `./scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing
+   `live/be-release`, the build id `./projects/be3/scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing
    else outside `data/` changes. The page registers the bundle's own `data/BUILD/web/sw.js` with
    scope `/`, so a new build is a new worker.
 
 `--dry-run` changes nothing; `--skip-server` uploads versioned files only, and `--skip-be` needs it,
-since a swapped server refuses the last build's `be`; `--skip-downloads` and
-`--skip-android` avoid needing the keystore; `--help` lists the rest. It refuses a dirty working
+since a swapped server refuses the last build's `be`; the targets `:deploy-without-downloads` and
+`:deploy-without-android` avoid needing the keystore; `--help` lists the rest. It refuses a dirty working
 tree, so every deployment can be rebuilt, and writes nothing into the checkout.
 
 Versioned paths are the build's Git tree hash. Existing objects are reused only when their

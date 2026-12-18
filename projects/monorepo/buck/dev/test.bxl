@@ -43,7 +43,7 @@ def _impl(ctx: bxl.Context):
                 run,
                 "test/{}/{}{}".format(target.label.package, target.label.name, suffix),
                 "record",
-                env = {"BE3_TEST_NONCE": args.nonce} if name in args.again else {},
+                env = {"MONOREPO_TEST_NONCE": args.nonce} if name in args.again else {},
                 filters = run_filters,
                 identifier = name,
                 update = args.update,
@@ -62,4 +62,39 @@ main = bxl_main(
         "update": cli_args.bool(False),
     },
     impl = _impl,
+)
+
+# What ./scripts/test NAME and ./scripts/test TARGET choose among (projects/monorepo/crates/be-tool-bootstrap's
+# test.rs): each test --target names, or every test that is no part of another without one,
+# on its own default platform, as "test<TAB>label<TAB>path" with the file of its tests' names
+# (TestRunInfo's names; an empty path when its rules make none), and each of its parts as
+# "part<TAB>label<TAB>part's label<TAB>libtest".
+#
+#   ./scripts/buck bxl //projects/monorepo/buck/dev/test.bxl:names
+def _names_impl(ctx: bxl.Context):
+    if ctx.cli_args.target:
+        labels = ctx.cli_args.target
+    else:
+        tests = ctx.uquery().kind("^_be_test$", "root//...")
+        tests = tests - ctx.uquery().attrregexfilter("part_of", ".", tests)
+        labels = [str(target.label) for target in tests]
+    found = []
+    for target in ctx.configured_targets(labels):
+        found.append((str(target.label.raw_target()), ctx.analysis(target).providers()[TestRunInfo]))
+    paths = ctx.output.ensure_multiple([info.names for _, info in found if info.names])
+    at = 0
+    for label, info in found:
+        path = ""
+        if info.names:
+            path = paths[at].abs_path()
+            at += 1
+        ctx.output.print("test", label, path, sep = "\t")
+        for part, part_label in info.part_labels.items():
+            ctx.output.print("part", label, part_label, info.parts[part].libtest, sep = "\t")
+
+names = bxl_main(
+    cli_args = {
+        "target": cli_args.list(cli_args.string(), default = []),
+    },
+    impl = _names_impl,
 )

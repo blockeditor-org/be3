@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use crate::previews::{PAINTINGS, stage};
 use be_lib_git::git;
 
-const USAGE: &str = "usage: be-tool-local ci MANIFEST [--previews BASE OUT] [--unchecked PACKAGE]... [--unchecked-all]";
+const USAGE: &str = "usage: be-tool-local ci MANIFEST [--reports BASE OUT] [--unchecked PACKAGE]... [--unchecked-all]";
 
 struct Options {
     previews: Option<(String, PathBuf)>,
@@ -83,7 +83,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
         match argument.as_str() {
             "--unchecked" => options.unchecked.push(value()?),
             "--unchecked-all" => options.unchecked_all = true,
-            "--previews" => {
+            "--reports" => {
                 let base = value()?;
                 options.previews = Some((base, value()?.into()));
             }

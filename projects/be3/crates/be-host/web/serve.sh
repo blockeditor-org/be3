@@ -38,7 +38,7 @@ esac
 [ -x "$caddy/caddy" ] && caddy="$caddy/caddy" || caddy="$caddy/caddy.exe"
 if [ -n "$domain" ]; then
     site="$domain"
-    bind="[::]"
+    bind="[::]"  # verify: allow wildcard bind
     origin="https://$domain"
 else
     # Any Host when the address is a wildcard, else only the names it is
@@ -47,7 +47,7 @@ else
     port="${address##*:}"
     bind="${address%:*}"
     case "$bind" in
-        0.0.0.0 | "[::]") site="http://:$port" ;;
+        0.0.0.0 | "[::]") site="http://:$port" ;;  # verify: allow wildcard bind
         127.0.0.1 | localhost) site="http://127.0.0.1:$port, http://localhost:$port" ;;
         *) site="http://$address" ;;
     esac

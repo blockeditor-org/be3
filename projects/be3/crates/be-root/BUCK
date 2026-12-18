@@ -1,6 +1,6 @@
-load("@root//projects/monorepo/buck/program:defs.bzl", "app_data", "app_types")
+load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types")
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_module")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "app_module")
 
 cargo_package()
 
@@ -26,7 +26,7 @@ cargo_test(
         "BEUI_LIBRARY_WASM": "$(location //projects/be3/crates/be-sdk-library-beui:module)",
         "BE_ROOT_WASM": "$(location :module)",
     },
-    paints = True,
+    snapshots = True,
 )
 
 # The root staged as an app, with no editors, data or block types, which

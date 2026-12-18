@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str = "usage: cargo-offline OUT WORKSPACE PLACEHOLDERS CARGO NIGHTLY (--tools EXECUTABLE | --cargo-build) [PLAN=TRIPLE]... -- [KEY=SHA256=DIRECTORY]...";
+const USAGE: &str = "usage: cargo-offline OUT WORKSPACE PLACEHOLDERS CARGO NIGHTLY (--tools EXECUTABLE | --cargo-build) PLANS [PLAN=TRIPLE]... -- [KEY=SHA256=DIRECTORY]...";
 
 type Result<T> = std::result::Result<T, String>;
 

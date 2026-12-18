@@ -9,6 +9,7 @@ name = "wasm-link"
 path = "src/main.rs"
 
 [dependencies]
+be-lib-wasm-ld = { path = "../../../monorepo/crates/be-lib-wasm-ld" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 
 [lints]

@@ -1,5 +1,5 @@
+load("@root//projects/be3/buck/program:drive.bzl", "browser_program")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
-load("@root//projects/monorepo/buck/program:drive.bzl", "browser_program")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package")
 
 cargo_package()
@@ -7,7 +7,7 @@ cargo_package()
 cargo_binary()
 
 # The rasterizer with the Chromium it drives, in one directory (browser_program in
-# projects/monorepo/buck/program/drive.bzl): `./scripts/buck run :browser-rasterizer -- IN OUT`.
+# projects/be3/buck/program/drive.bzl): `./scripts/buck run :browser-rasterizer -- IN OUT`.
 browser_program(
     name = "browser-rasterizer",
     program = ":bin",

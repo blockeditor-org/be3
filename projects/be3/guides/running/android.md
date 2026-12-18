@@ -21,7 +21,7 @@ storage. These variants install side by side:
 | `:android-dist` (CI) | `com.be3.host.ci` | be-host (CI) |
 | `:android-release` (deploy) | `com.be3.host` | be-host |
 
-Deploy can override its id and label with `--android-id` and `--android-label`.
+Deploy can override its id and label with `-c be3.android_id=ID` and `-c be3.android_label=LABEL`.
 The Java activity remains `com.be3.host.MainActivity` in all variants; it is
 independent of the installed package id. The bundle's JSON `program_id` does not
 select the Android package or storage directory.
@@ -169,7 +169,7 @@ builds only aligned, unsigned templates without build metadata; `buck build --ou
 those, which cannot be installed. `buck run` adds `assets/build-info.json` and signs on this
 machine with `be-tool-local apk-sign` (its doc comment has the key sources and flags), writing
 `target/android/be-host.apk` or `target/android/be-launcher.apk`. The build helper
-(projects/monorepo/guides/build_server.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
+(projects/be3/guides/build_helper.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
 action input.
 
 Android accepts an update only when it is signed with the same key as the installed app, so

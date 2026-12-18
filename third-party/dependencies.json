@@ -1,6 +1,6 @@
 {
   "android-build-tools": {
-    "about": "Android's SDK build tools, aapt2 and zipalign (projects/monorepo/buck/android).",
+    "about": "Android's SDK build tools, aapt2 and zipalign (projects/be3/buck/android).",
     "hosted": false,
     "license": "Android Software Development Kit License Agreement",
     "url": "https://dl.google.com/android/repository/build-tools_{version}_linux.zip",
@@ -21,7 +21,7 @@
     "version": "r29"
   },
   "android-platform": {
-    "about": "Android's platform, android.jar (projects/monorepo/buck/android).",
+    "about": "Android's platform, android.jar (projects/be3/buck/android).",
     "hosted": false,
     "license": "Android Software Development Kit License Agreement",
     "url": "https://dl.google.com/android/repository/platform-{version}.zip",
@@ -131,7 +131,7 @@
     "url": "https://deps.files.ghostty.org/{file}"
   },
   "jdk": {
-    "about": "Temurin's JDK 21: javac, d8 and apksigner (projects/monorepo/buck/android). The version is the release's without its build number, +1, which the URL and projects/monorepo/buck/android name.",
+    "about": "Temurin's JDK 21: javac, d8 and apksigner (projects/be3/buck/android). The version is the release's without its build number, +1, which the URL and projects/be3/buck/android name.",
     "license": "GPL-2.0-only WITH Classpath-exception-2.0",
     "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-{version}%2B1/OpenJDK21U-jdk_x64_linux_hotspot_{version}_1.tar.gz",
     "version": "21.0.12.1"

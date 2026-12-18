@@ -13,8 +13,8 @@ cargo_library()
 
 cargo_test(
     env = {
-        "APK_SIGN_JDK": "$(location //projects/monorepo/buck/android:jdk)",
-        "APK_SIGN_TOOLS": "$(location //projects/monorepo/buck/android:build-tools)",
+        "APK_SIGN_JDK": "$(location //projects/be3/buck/android:jdk)",
+        "APK_SIGN_TOOLS": "$(location //projects/be3/buck/android:build-tools)",
     },
 )
 
@@ -27,9 +27,9 @@ released(
     actual = ":bin",
 )
 
-# What ./scripts/deploy runs: :deploy, or with --skip-android
-# :deploy-without-android, or with --skip-downloads :deploy-without-downloads,
-# each leaving those downloads out of the build.
+# What ./scripts/deploy runs (projects/be3/guides/hosting.md, Deploying): :deploy, or
+# :deploy-without-android or :deploy-without-downloads, each leaving those downloads out of the
+# build. Every build-info.json it ships names be-host and the default server (build_info).
 [
     deploy(
         name = name,
@@ -42,6 +42,15 @@ released(
         app_windows_x86_64 = native_app,
         be_linux_arm64 = "//projects/be3/crates/be-tool-cli:native",
         be_linux_x86_64 = "//projects/be3/crates/be-tool-cli:native",
+        build_info = json.encode({
+            "default_server": {
+                "api_url": "https://api.be3.pfg.pw",
+                "auth_url": "https://api.be3.pfg.pw/auth",
+                "gateway_required": True,
+                "name": "be3",
+            },
+            "program_id": "be-host",
+        }),
         server = "//projects/be3/crates/be-server-bin:bin",
         tool = ":bin",
         web = "//projects/be3/crates/be-host:web",

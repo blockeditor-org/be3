@@ -15,7 +15,7 @@ pub fn assert_painting(name: &str, painting: beui_paint_format::Painting) {
 
 pub fn assert_accepted(name: &str, snapshot: &Snapshot, how_to_accept: &str) {
     let body = snapshot.body().expect("the painting could not be encoded");
-    if std::env::var_os("MADE_PAINTINGS").is_none()
+    if std::env::var_os("MADE_SNAPSHOTS").is_none()
         && let Ok(accepted) = std::fs::read(accepted_path(name))
         && Snapshot::body_of(&accepted).is_ok_and(|accepted| accepted == body)
     {
@@ -26,13 +26,13 @@ pub fn assert_accepted(name: &str, snapshot: &Snapshot, how_to_accept: &str) {
 }
 
 /// Compares what a test made with its accepted painting, or, under
-/// MADE_PAINTINGS, only writes what it made into that directory, reading
+/// MADE_SNAPSHOTS, only writes what it made into that directory, reading
 /// nothing: ./scripts/verify and ./scripts/test --update compare afterwards,
 /// in an action of their own (projects/be3/crates/be-tool-paint-compare), so that a test's
 /// cached result does not depend on the painting it is compared with.
 pub(crate) fn assert_bytes(name: &str, how_to_accept: &str, review: &str, made: &[u8]) {
     let accepted = accepted_path(name);
-    if let Some(directory) = std::env::var_os("MADE_PAINTINGS") {
+    if let Some(directory) = std::env::var_os("MADE_SNAPSHOTS") {
         write(&PathBuf::from(directory).join(file_name(&accepted)), made);
         return;
     }

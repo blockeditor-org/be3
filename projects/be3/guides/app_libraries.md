@@ -11,7 +11,7 @@ compiled module per library.
 
 ## The libraries
 
-A Rust app links two libraries, or one (`projects/monorepo/buck/wasm/defs.bzl`):
+A Rust app links two libraries, or one (`projects/be3/buck/wasm/defs.bzl`):
 
 - **base**, `projects/be3/crates/be-sdk-library-base`, the root: std, wasi-libc, libc++,
   setjmp, wgpu with its custom backend, be-wasm-ops, be-sdk-api, be-sdk,
@@ -51,7 +51,7 @@ leaves out on wasm), so C libraries are built from source on it (as
 
 ## Tests
 
-An app's tests (`app_tests` in `projects/monorepo/buck/wasm/defs.bzl`: every `app()`'s, and
+An app's tests (`app_tests` in `projects/be3/buck/wasm/defs.bzl`: every `app()`'s, and
 be-sdk's, be-sdk-beui's, beui-demo's and paint-review's) are one module linked
 against the same libraries as the app, so they run against the libraries apps
 ship with. Where those hold base and beui they also link **test**,
@@ -190,7 +190,7 @@ its arguments and environment are empty, the clocks answer ENOSYS, and `proc_exi
 stops it. Any other import is refused when it loads. Every host's answers are held to
 RFC 7539's vectors (`be_wasm_pure_wasi::vectors`) by be-wasm-host's tests and, through the
 same guest (`projects/be3/crates/be-wasm-host/src/tests/pure_wasi.wat`), be-wasm-root-web-testing's.
-It is a `pure_guest_crate`'s `:module` (projects/monorepo/buck/wasm/defs.bzl), a plain
+It is a `pure_guest_crate`'s `:module` (projects/be3/buck/wasm/defs.bzl), a plain
 `wasm32-wasip1` cdylib built in the guests' plan with the apps, not an `app()`. A type module
 is one, and so is the input remapper, which runs in the sandbox for modules
 from bytes (projects/be3/guides/apps/runtime.md, Backends); `projects/be3/crates/be-wasm-guest-echo` is

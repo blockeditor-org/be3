@@ -1,11 +1,11 @@
 #!/bin/sh
 #
-# Deploys be-server, the tracker's be and the app's downloads from this checkout,
-# in one buck2 command; ./scripts/deploy --help lists the options.
+# Deploys a project from this checkout: builds its deploy TARGET in release and runs the thorough
+# tests, in one buck2 command, then runs TARGET's command with the ARGUMENTs. Each -c is
+# buckconfig for the build. A project's guide names its deploy targets and their ARGUMENTs.
 #
 # Usage:
-#   ./scripts/deploy [--dry-run] [--allow-dirty] [--skip-server] [--skip-be] [--skip-web]
-#                    [--skip-downloads] [--skip-android] [--android-id ID] [--android-label LABEL]
+#   ./scripts/deploy TARGET [-c SECTION.KEY=VALUE]... [ARGUMENT]...
 #
 # projects/monorepo/guides/bootstrap.md says what runs it.
 

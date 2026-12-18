@@ -9,7 +9,7 @@ cargo_library()
 # browser paintings.
 cargo_test(
     name = "html-test",
-    default_target_platform = "root//projects/monorepo/buck/platforms:linux_x86_64_html",
+    default_target_platform = "root//projects/be3/buck/platforms:linux_x86_64_html",
     labels = [THOROUGH],
-    paints = True,
+    snapshots = True,
 )

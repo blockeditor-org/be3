@@ -9,7 +9,7 @@ name: Tracker
 # gateway in front of the server that wants a Be3-Gateway-Authorization header gets the
 # BE3_TRACKER_AUTHORIZATION secret.
 #
-# be is the release ./scripts/be downloads, the one the deployed server was
+# be is the release ./projects/be3/scripts/be downloads, the one the deployed server was
 # built with, run from the default branch rather than anything the pull request brings: this
 # workflow holds the agent's credentials, so it runs no code a pull request
 # brings, and a pull request opened before be existed is still moved.
@@ -53,4 +53,4 @@ jobs:
           BE3_REVIEW_STATUS: ${{ vars.BE3_REVIEW_STATUS }}
           BE3_DONE_STATUS: ${{ vars.BE3_DONE_STATUS }}
           BE3_TRACKER_DATABASE: ${{ vars.BE3_TRACKER_DATABASE }}
-        run: ./scripts/be "$BE3_TRACKER_DATABASE" pull-request "$GITHUB_EVENT_PATH"
+        run: ./projects/be3/scripts/be "$BE3_TRACKER_DATABASE" pull-request "$GITHUB_EVENT_PATH"

@@ -1,5 +1,5 @@
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
-load(":defs.bzl", "compile_fail")
+load("@root//projects/monorepo/buck/rust:compile_fail.bzl", "compile_fail")
 
 # ./scripts/buck test //projects/be3/compile_fail/...
 

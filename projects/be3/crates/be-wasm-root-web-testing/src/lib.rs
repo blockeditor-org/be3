@@ -1342,7 +1342,7 @@ async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
     )
 }
 
-/// The echo sockets the page's server opened and closed so far (projects/monorepo/buck/program/browser.mjs).
+/// The echo sockets the page's server opened and closed so far (projects/be3/buck/program/browser.mjs).
 async fn echo_sockets() -> Result<(u64, u64), JsValue> {
     let bytes = fetch("/echo-sockets").await?;
     let counts = js_sys::JSON::parse(&String::from_utf8_lossy(&bytes))?;

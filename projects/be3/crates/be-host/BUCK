@@ -1,8 +1,9 @@
-load("@root//projects/monorepo/buck/android:defs.bzl", "android_apk")
-load("@root//projects/monorepo/buck/program:defs.bzl", "bundle_hashes", "program")
-load("@root//projects/monorepo/buck/program:drive.bzl", "headless", "page_test", "web_host_test")
-load("@root//projects/monorepo/buck/rust:defs.bzl", "app_packages", "cargo_binary", "cargo_package", "cargo_test")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "wasi_program_module", "web_library")
+load("@root//projects/be3/buck:packages.bzl", "app_packages")
+load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
+load("@root//projects/be3/buck/program:defs.bzl", "bundle_hashes", "program")
+load("@root//projects/be3/buck/program:drive.bzl", "headless", "page_test", "web_host_test")
+load("@root//projects/be3/buck/wasm:defs.bzl", "wasi_program_module", "web_library")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package", "cargo_test")
 load(":test_environment.bzl", "HOST_TEST_ENVIRONMENT")
 
 cargo_package()
@@ -16,8 +17,8 @@ web_library(
 
 cargo_test(
     env = HOST_TEST_ENVIRONMENT,
-    paints = True,
     run_env = HOST_TEST_ENVIRONMENT,
+    snapshots = True,
 )
 
 cargo_binary()
@@ -28,14 +29,14 @@ cargo_binary()
 roots = ["projects/be3/crates/be-root", "projects/be3/crates/be-host-stack-instance"]
 
 # be-host with every app beside it, and be-root: `./scripts/buck run
-# //projects/be3/crates/be-host:native` runs it. projects/monorepo/buck/program says how it is laid out.
+# //projects/be3/crates/be-host:native` runs it. projects/be3/buck/program says how it is laid out.
 program(
     name = "native",
     app_types = ["//{}:types".format(package) for package in app_packages() + roots],
     binary = ":bin",
     data = ["//{}:data".format(package) for package in app_packages() + roots],
     executable_name = "be-host",
-    files = ["//projects/monorepo/buck/program:build-info.json"],
+    files = ["//projects/be3/buck/program:build-info.json"],
     index = True,
     manifests = ["//{}:manifest".format(package) for package in app_packages() + roots],
     modules = ["//{}:module".format(package) for package in app_packages() + roots],
@@ -67,7 +68,7 @@ program(
     name = "native-dist",
     binary = ":bin",
     executable_name = "be-host",
-    files = ["//projects/monorepo/buck/program:build-info.json"],
+    files = ["//projects/be3/buck/program:build-info.json"],
     manifests = [],
     modules = [],
 )
@@ -82,10 +83,10 @@ wasi_program_module(
     module = "be_host",
 )
 
-web_files = glob(["web/*.js"]) + ["//projects/be3/crates/be-tool-local:host-index"] + ["//projects/monorepo/buck/program:build-info.json"]
+web_files = glob(["web/*.js"]) + ["//projects/be3/crates/be-tool-local:host-index"] + ["//projects/be3/buck/program:build-info.json"]
 
 # The WASI and be-wasm-threads shims, which every program in the browser
-# (web_program in projects/monorepo/buck/wasm/defs.bzl) needs too, with what thread.js imports, app.js, which boots an app
+# (web_program in projects/be3/buck/wasm/defs.bzl) needs too, with what thread.js imports, app.js, which boots an app
 # in its worker (be-wasm-host's :standalone-web-test boots one with it), and
 # worker.js, which boots an app's worker (be-wasm-root-web-testing's page
 # spawns the root's child with it), and files.js, which answers the file calls of
@@ -154,12 +155,12 @@ command_alias(
     name = "web-dev",
     args = [
         "sh",
-        "$(location //projects/monorepo/buck/program:web-dev.sh)",
+        "$(location //projects/be3/buck/program:web-dev.sh)",
         "$(location //projects/monorepo/buck/tools:caddy)",
         "$(location :Caddyfile)",
         "$(location :web)",
         "$(location //projects/be3/crates/be-server-bin:bin)",
-        "$(location //projects/monorepo/buck/program:drive-browser)/web-drive.mjs",
+        "$(location //projects/be3/buck/program:drive-browser)/web-drive.mjs",
     ],
 )
 
@@ -275,7 +276,7 @@ program(
     binary = ":bin",
     data = ["//{}:data".format(package) for package in dev_apps],
     executable_name = "be-host",
-    files = ["//projects/monorepo/buck/program:build-info.json"],
+    files = ["//projects/be3/buck/program:build-info.json"],
     index = True,
     manifests = ["//{}:manifest".format(package) for package in dev_apps],
     modules = ["//{}:module".format(package) for package in dev_apps],
@@ -285,7 +286,7 @@ headless(
     name = "dev",
     archive = "$(location :{}[archive])".format(dev_host),
     args = ["--dev-workspace"],
-    beside = ["$(location //projects/monorepo/buck/program:build-info.json)"],
+    beside = ["$(location //projects/be3/buck/program:build-info.json)"],
     data = True,
     program = "be-host",
     program_name = "dev",

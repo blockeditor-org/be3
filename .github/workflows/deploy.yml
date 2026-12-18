@@ -99,12 +99,13 @@ jobs:
           ANDROID: ${{ inputs.android }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
-          set --
+          target=//projects/be3/crates/be-tool-local:deploy
+          [ "$ANDROID" = true ] || target=//projects/be3/crates/be-tool-local:deploy-without-android
+          [ "$DOWNLOADS" = true ] || target=//projects/be3/crates/be-tool-local:deploy-without-downloads
+          set -- "$target"
           [ "$SERVER" = true ] || set -- "$@" --skip-server
           [ "$BE" = true ] || set -- "$@" --skip-be
           [ "$WEB" = true ] || set -- "$@" --skip-web
-          [ "$DOWNLOADS" = true ] || set -- "$@" --skip-downloads
-          [ "$ANDROID" = true ] || set -- "$@" --skip-android
           [ "$DRY_RUN" = false ] || set -- "$@" --dry-run
           ./scripts/deploy "$@"
 

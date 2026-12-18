@@ -161,7 +161,7 @@ pub(super) async fn sources() -> Vec<Source> {
     sources
 }
 
-/// The session tag staged beside `module` (be-tool-buck's stage writes NAME.sha256).
+/// The session tag staged beside `module` (be-tool-package's stage writes NAME.sha256).
 #[cfg(not(test))]
 #[cfg_attr(be_guest, allow(dead_code))]
 fn tag_name(module: &str) -> String {

@@ -1,7 +1,7 @@
 load("@prelude//cfg/modifier:cfg_constructor.bzl", "cfg_constructor_pre_constraint_analysis")
 load("@prelude//cfg/modifier:common.bzl", "MODIFIER_METADATA_KEY")
 load("@prelude//rust:cargo_package.bzl", "set_reindeer_platforms")
-load("@root//projects/monorepo/buck/platforms:cross.bzl", "PLAN_SETTINGS")
+load("@root//:platforms.bzl", "PLAN_SETTINGS")
 load("@root//projects/monorepo/buck/platforms:modifiers.bzl", "cfg_constructor_named")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "MODIFIERS")
 

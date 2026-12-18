@@ -4,9 +4,8 @@ use crate::platform::target_platform;
 use crate::quiet::Quiet;
 use crate::{Result, buck, deps, in_ci, lock, repository};
 
-const VERIFY_USAGE: &str =
-    "Usage: ./scripts/verify [--check] [--lint] [--tests] [--app-tests] [--thorough] [--verbose]";
-const CI_USAGE: &str = "Usage: ./scripts/ci [--check] [--previews BASE OUT] [--bootstrap DIR]";
+const VERIFY_USAGE: &str = "Usage: ./scripts/verify [--check] [--lint] [--tests] [--snapshot-tests] [--thorough] [--verbose]";
+const CI_USAGE: &str = "Usage: ./scripts/ci [--check] [--reports BASE OUT] [--bootstrap DIR]";
 
 pub fn verify(arguments: Vec<String>) -> Result<ExitCode> {
     for argument in &arguments {
@@ -14,7 +13,7 @@ pub fn verify(arguments: Vec<String>) -> Result<ExitCode> {
             "--check",
             "--lint",
             "--tests",
-            "--app-tests",
+            "--snapshot-tests",
             "--thorough",
             "--verbose",
         ]
@@ -33,7 +32,7 @@ pub fn ci(arguments: Vec<String>) -> Result<ExitCode> {
         let values = match argument.as_str() {
             "--check" => 0,
             "--bootstrap" => 1,
-            "--previews" => 2,
+            "--reports" => 2,
             _ => return Err(CI_USAGE.to_owned()),
         };
         checked.push(argument);
@@ -48,10 +47,10 @@ pub fn ci(arguments: Vec<String>) -> Result<ExitCode> {
 /// built (projects/monorepo/guides/buck2.md, What verify builds):
 ///
 /// 1. With the lint part, the fixes alone, applied, so the rest checks the tree as they leave it.
-/// 2. The main run, on the fixed tree, which accepts the paintings that changed; a fix left
+/// 2. The main run, on the fixed tree, which accepts the snapshots that changed; a fix left
 ///    there is an error.
-/// 3. Only once it accepted a painting, the same run again with those paintings' tests run once
-///    more (`be3.again`): what the main run built comes from the cache, and a painting that
+/// 3. Only once it accepted a snapshot, the same run again with those snapshots' tests run once
+///    more (`monorepo.again`): what the main run built comes from the cache, and a snapshot that
 ///    would change again is an error, its test nondeterministic.
 fn run(arguments: Vec<String>) -> Result<ExitCode> {
     if parts(&arguments).contains(&"lint") {
@@ -85,7 +84,7 @@ fn run(arguments: Vec<String>) -> Result<ExitCode> {
     }
     println!();
     println!(
-        "Running the same once more, with the tests of the {} paintings it accepted run again, to check they paint the same:",
+        "Running the same once more, with the tests of the {} snapshots it accepted run again, to check they make the same:",
         again.len()
     );
     let again = Round::Again(again);
@@ -105,7 +104,7 @@ pub(crate) enum Round {
     Fix,
     /// The parts asked for, on the fixed tree.
     Main,
-    /// The parts asked for that test, with these accepted paintings' tests run once more.
+    /// The parts asked for that test, with these accepted snapshots' tests run once more.
     Again(Vec<String>),
 }
 
@@ -129,21 +128,22 @@ impl Round {
     }
 }
 
-/// The parts verify's arguments ask for (projects/monorepo/buck/dev/verify.bxl's --part): lint, tests and app-tests
-/// when they name none.
+/// The parts verify's arguments ask for (projects/monorepo/buck/dev/verify.bxl's --part): lint, tests and
+/// snapshot-tests when they name none.
 fn parts(arguments: &[String]) -> Vec<&'static str> {
     let has = |flag: &str| arguments.iter().any(|argument| argument == flag);
-    let (mut lint, mut tests, mut app_tests) = (has("--lint"), has("--tests"), has("--app-tests"));
+    let (mut lint, mut tests, mut snapshot_tests) =
+        (has("--lint"), has("--tests"), has("--snapshot-tests"));
     let thorough = has("--thorough");
-    if !lint && !tests && !app_tests && !thorough {
-        (lint, tests, app_tests) = (true, true, true);
+    if !lint && !tests && !snapshot_tests && !thorough {
+        (lint, tests, snapshot_tests) = (true, true, true);
     }
     [
         (lint, "lint"),
         (tests, "tests"),
-        (app_tests, "app-tests"),
+        (snapshot_tests, "snapshot-tests"),
         (thorough, "thorough"),
-        (has("--previews"), "previews"),
+        (has("--reports"), "reports"),
         (has("--bootstrap"), "bootstrap"),
     ]
     .into_iter()
@@ -181,25 +181,25 @@ pub(crate) fn prepare(
         Some(Round::Again(_)) => asked
             .iter()
             .copied()
-            .filter(|part| ["tests", "app-tests", "thorough"].contains(part))
+            .filter(|part| ["tests", "snapshot-tests", "thorough"].contains(part))
             .collect(),
         Some(Round::Main) | None => asked.clone(),
     };
     let mut passed: Vec<String> = parts
         .iter()
-        .filter(|part| ["lint", "tests", "app-tests", "thorough"].contains(part))
+        .filter(|part| ["lint", "tests", "snapshot-tests", "thorough"].contains(part))
         .map(|part| format!("--{part}"))
         .collect();
     if has("--check") {
         passed.push("--check".to_owned());
     }
     if round.as_ref().is_none_or(|round| *round == Round::Main) {
-        // What the previews and the bootstrap part pass on, which only the main run builds.
+        // What the reports and the bootstrap part pass on, which only the main run builds.
         let mut rest = arguments.iter();
         while let Some(argument) = rest.next() {
             let values = match argument.as_str() {
                 "--bootstrap" => 1,
-                "--previews" => 2,
+                "--reports" => 2,
                 _ => continue,
             };
             passed.push(argument.clone());
@@ -212,7 +212,7 @@ pub(crate) fn prepare(
     let suffix = round.as_ref().map_or("", Round::suffix);
     if verbose {
         // unsafe(env)
-        unsafe { std::env::set_var("BE3_VERBOSE", "1") };
+        unsafe { std::env::set_var("MONOREPO_VERBOSE", "1") };
     }
 
     // Before buck2, which reads the downloads from the start.
@@ -236,9 +236,9 @@ pub(crate) fn prepare(
         Some(Round::Fix) => Vec::new(),
         Some(Round::Main) | None => arguments
             .iter()
-            .position(|argument| argument == "--previews")
+            .position(|argument| argument == "--reports")
             .and_then(|at| arguments.get(at + 1))
-            .map(|base| changed_paintings(base))
+            .map(|base| changed_snapshots(base))
             .unwrap_or_default(),
     };
     let mut bxl = bxl_arguments(host, &parts, &events, &again);
@@ -291,10 +291,10 @@ pub(crate) fn prepare(
     Ok(Ok((command, written)))
 }
 
-/// The accepted paintings a pull request changed since `base`, the files under
-/// a crate's snapshots/ that differ from where the branch left it and are
+/// The accepted snapshots a pull request changed since `base`, the files in a
+/// package's snapshots/ that differ from where the branch left it and are
 /// still there; none when git cannot say.
-fn changed_paintings(base: &str) -> Vec<String> {
+fn changed_snapshots(base: &str) -> Vec<String> {
     let checkout = repository().to_string_lossy().into_owned();
     let git = |arguments: &[&str]| be_lib_git::git(&[&["-C", &checkout], arguments].concat());
     let Some(from) = git(&["merge-base", base, "HEAD"]) else {
@@ -308,7 +308,7 @@ fn changed_paintings(base: &str) -> Vec<String> {
         from.trim(),
         "HEAD",
         "--",
-        "projects/*/crates/*/snapshots/*.paint",
+        ":(glob)projects/**/snapshots/*",
     ])
     .map(|listed| listed.lines().map(str::to_owned).collect())
     .unwrap_or_default()
@@ -319,11 +319,11 @@ fn changed_paintings(base: &str) -> Vec<String> {
 /// fails to build. --keep-going builds everything that can be, so that it
 /// reads what did; the tools it runs here are built for host. The event log
 /// is for projects/monorepo/crates/be-tool-verify too, which checks from it where Rust links
-/// ran (be-tool-verify's links.rs). `again` is the accepted paintings the pull
-/// request changed, as `be3.again`, whose tests run a second time
+/// ran (be-tool-verify's links.rs). `again` is the accepted snapshots the pull
+/// request changed, as `monorepo.again`, whose tests run a second time
 /// (_again in projects/monorepo/buck/dev/test.bzl) even when the checkout already holds what
-/// they paint. That value grows with the pull request, by a path of about a
-/// hundred bytes for each painting it changed.
+/// they make. That value grows with the pull request, by a path of about a
+/// hundred bytes for each snapshot it changed.
 pub(crate) fn bxl_arguments(
     host: &str,
     parts: &[&str],
@@ -340,7 +340,10 @@ pub(crate) fn bxl_arguments(
     .map(str::to_owned)
     .collect();
     if !again.is_empty() {
-        arguments.extend(["-c".to_owned(), format!("be3.again={}", again.join(","))]);
+        arguments.extend([
+            "-c".to_owned(),
+            format!("monorepo.again={}", again.join(",")),
+        ]);
     }
     arguments.extend(
         [

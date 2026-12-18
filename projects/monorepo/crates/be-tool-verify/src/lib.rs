@@ -11,11 +11,11 @@ mod binds;
 mod failures;
 mod links;
 
-const USAGE: &str = "usage: verify verify MANIFEST [--build-failed] [--check] [--lint] [--tests] [--app-tests] [--previews BASE OUT] [--bootstrap DIR] [--event-log PATH] [--round fix|main|again] [--accepted PATH]";
+const USAGE: &str = "usage: verify verify MANIFEST [--build-failed] [--check] [--lint] [--tests] [--snapshot-tests] [--reports BASE OUT] [--bootstrap DIR] [--event-log PATH] [--round fix|main|again] [--accepted PATH]";
 
 /// Which of ./scripts/verify's rounds a run reads (be-tool-bootstrap's verify.rs): the fixes
 /// alone, applied; the main run on the fixed tree, where a fix left is an error; or the same run
-/// again on the paintings the main run accepted, where a painting that would change is.
+/// again on the snapshots the main run accepted, where a snapshot that would change is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Round {
     Fix,
@@ -29,14 +29,14 @@ struct Options {
     check: bool,
     lint: bool,
     tests: bool,
-    app_tests: bool,
+    snapshot_tests: bool,
     thorough: bool,
-    previews: Option<(String, PathBuf)>,
+    reports: Option<(String, PathBuf)>,
     bootstrap: Option<PathBuf>,
     event_log: Option<PathBuf>,
     /// The round this is, or none for a run that is the only one (./scripts/deploy's).
     round: Option<Round>,
-    /// Where to list the paintings it accepted, a path a line, which decides whether the
+    /// Where to list the snapshots it accepted, a path a line, which decides whether the
     /// bootstrap runs the round again.
     accepted: Option<PathBuf>,
 }
@@ -127,9 +127,9 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
         check: false,
         lint: false,
         tests: false,
-        app_tests: false,
+        snapshot_tests: false,
         thorough: false,
-        previews: None,
+        reports: None,
         bootstrap: None,
         event_log: None,
         round: None,
@@ -142,7 +142,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
             "--check" => options.check = true,
             "--lint" => options.lint = true,
             "--tests" => options.tests = true,
-            "--app-tests" => options.app_tests = true,
+            "--snapshot-tests" => options.snapshot_tests = true,
             "--thorough" => options.thorough = true,
             "--bootstrap" => options.bootstrap = Some(value()?.into()),
             "--event-log" => options.event_log = Some(value()?.into()),
@@ -155,9 +155,9 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
                     round => return Err(format!("--round is fix, main or again, not {round}")),
                 });
             }
-            "--previews" => {
+            "--reports" => {
                 let base = value()?;
-                options.previews = Some((base, value()?.into()));
+                options.reports = Some((base, value()?.into()));
             }
             _ => return Err(format!("unknown argument {argument}")),
         }
@@ -177,28 +177,39 @@ impl Run {
             self.fixes();
         }
         self.bootstrap();
-        if self.options.app_tests || self.options.thorough {
-            self.paintings();
+        if self.options.snapshot_tests || self.options.thorough {
+            self.snapshots();
             self.flakes();
+            self.missing();
         }
-        if self.options.app_tests {
-            self.unpainted();
-        }
-        if self.options.previews.is_some() {
-            self.local_tools();
+        if self.options.reports.is_some() {
+            self.reports();
         }
     }
 
-    fn local_tools(&mut self) {
-        let Some(tool) = self.built("be-tool-local").into_iter().next() else {
-            println!(
-                "projects/be3/crates/be-tool-local did not build, so the paint previews were not made."
-            );
+    /// Runs each verify_report (projects/monorepo/buck/dev/verify.bzl) that built.
+    fn reports(&mut self) {
+        let commands = self.built("report");
+        if commands.len() != self.expected("report") {
+            println!("Not every report built, so not every report was made.");
             self.failed = true;
-            return;
-        };
-        let mut command = Command::new(tool);
-        command.arg("ci").arg(&self.options.manifest);
+        }
+        for file in commands {
+            let arguments: Vec<String> = fs::read_to_string(&file)
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            let Some((program, arguments)) = arguments.split_first() else {
+                continue;
+            };
+            self.report(program, arguments);
+        }
+    }
+
+    fn report(&mut self, program: &str, arguments: &[String]) {
+        let mut command = Command::new(program);
+        command.args(arguments).arg(&self.options.manifest);
         match self.unchecked() {
             failures::Unchecked::All => {
                 command.arg("--unchecked-all");
@@ -209,8 +220,8 @@ impl Run {
                 }
             }
         }
-        if let Some((base, out)) = &self.options.previews {
-            command.arg("--previews").arg(base).arg(out);
+        if let Some((base, out)) = &self.options.reports {
+            command.arg("--reports").arg(base).arg(out);
         }
         if !command.status().is_ok_and(|status| status.success()) {
             self.failed = true;
@@ -239,7 +250,7 @@ impl Run {
             .count()
     }
 
-    /// The accepted paintings the manifest names as `kind`, as `package/snapshots/NAME`.
+    /// The accepted snapshots the manifest names as `kind`, as `package/snapshots/NAME`.
     fn expected_paths(&self, kind: &str) -> Vec<PathBuf> {
         self.built
             .iter()
@@ -305,9 +316,7 @@ impl Run {
         if problems.is_empty() {
             return;
         }
-        println!(
-            "These would listen on every interface (projects/be3/guides/hosting.md, \"Listening\"):"
-        );
+        println!("These would listen on every interface:");
         for problem in problems {
             println!("  {problem}");
         }
@@ -398,9 +407,9 @@ impl Run {
         let parts: Vec<&str> = [
             (options.lint, "lint"),
             (options.tests, "tests"),
-            (options.app_tests, "app-tests"),
+            (options.snapshot_tests, "snapshot-tests"),
             (options.thorough, "thorough"),
-            (options.previews.is_some(), "previews"),
+            (options.reports.is_some(), "reports"),
             (options.bootstrap.is_some(), "bootstrap"),
         ]
         .into_iter()
@@ -564,9 +573,9 @@ impl Run {
         }
     }
 
-    /// The tests, as "crates/foo:name", whose outputs this build stands behind
+    /// The tests, as "projects/p/crates/foo:name", whose outputs this build stands behind
     /// (failures.rs): every one when everything built, else those whose
-    /// paintings it compared.
+    /// snapshots it compared.
     fn ran(&self) -> Option<BTreeSet<String>> {
         if !self.options.build_failed {
             return None;
@@ -577,9 +586,9 @@ impl Run {
         ))
     }
 
-    fn paintings(&mut self) {
-        let expected = self.expected("paintings");
-        let directories = self.built_in("paintings");
+    fn snapshots(&mut self) {
+        let expected = self.expected("snapshots");
+        let directories = self.built_in("snapshots");
         let ran = self.ran();
         let mut changed = Vec::new();
         let mut stale = Vec::new();
@@ -587,32 +596,32 @@ impl Run {
         for (package, directory) in &directories {
             if !this_builds(ran.as_ref(), package, directory) {
                 earlier.extend(
-                    be_lib_paint_accept::paintings(&directory.join("changed"))
+                    be_lib_snapshot_accept::snapshots(&directory.join("changed"))
                         .iter()
-                        .filter_map(|painting| {
-                            Some(package.join("snapshots").join(painting.file_name()?))
+                        .filter_map(|snapshot| {
+                            Some(package.join("snapshots").join(snapshot.file_name()?))
                         }),
                 );
                 continue;
             }
-            let accepted = be_lib_paint_accept::accept(package, directory);
+            let accepted = be_lib_snapshot_accept::accept(package, directory);
             changed.extend(accepted.changed);
             stale.extend(accepted.stale);
         }
         if !earlier.is_empty() {
             println!(
-                "These paintings were left as they are: the build failed and their tests did not compare them in it (they did not run, or were up to date), so they are accepted once a build succeeds:"
+                "These snapshots were left as they are: the build failed and their tests did not compare them in it (they did not run, or were up to date), so they are accepted once a build succeeds:"
             );
-            for painting in &earlier {
-                println!("  {}", slashed(painting));
+            for snapshot in &earlier {
+                println!("  {}", slashed(snapshot));
             }
         }
         if !stale.is_empty() {
             println!(
-                "These paintings changed after their tests compared them, so they were left as they are; run ./scripts/verify again:"
+                "These snapshots changed after their tests compared them, so they were left as they are; run ./scripts/verify again:"
             );
-            for painting in &stale {
-                println!("  {}", slashed(painting));
+            for snapshot in &stale {
+                println!("  {}", slashed(snapshot));
             }
             self.failed = true;
         }
@@ -620,25 +629,25 @@ impl Run {
         if !changed.is_empty() {
             if again {
                 println!(
-                    "These paintings changed again, painted by the same tests on the same code once their first paintings were accepted, so those tests are nondeterministic (projects/be3/guides/testing_a_gui.md, 6, Writing a test that does not flake); they were left as the first run painted them:"
+                    "These snapshots changed again, made by the same tests on the same code once their first snapshots were accepted, so those tests are nondeterministic (projects/monorepo/guides/buck2.md, Snapshots); they were left as the first run made them:"
                 );
             } else if self.options.check {
                 println!(
-                    "These paintings changed; run ./scripts/verify without --check to accept them, then review them on the pull request:"
+                    "These snapshots changed; run ./scripts/verify without --check to accept them, then review them on the pull request:"
                 );
             } else {
-                println!("Accepting the paintings that changed:");
+                println!("Accepting the snapshots that changed:");
             }
             let mut accepted = Vec::new();
-            for painting in &changed {
-                println!("  {}: {}", slashed(&painting.to), painting.why);
+            for snapshot in &changed {
+                println!("  {}: {}", slashed(&snapshot.to), snapshot.why);
                 if self.options.check || again {
                     continue;
                 }
-                match painting.write() {
-                    Ok(_) => accepted.push(slashed(&painting.to)),
+                match snapshot.write() {
+                    Ok(_) => accepted.push(slashed(&snapshot.to)),
                     Err(_) => {
-                        println!("  {} could not be written", slashed(&painting.to));
+                        println!("  {} could not be written", slashed(&snapshot.to));
                         self.failed = true;
                     }
                 }
@@ -648,7 +657,7 @@ impl Run {
                 let listed: String = accepted.iter().map(|path| format!("{path}\n")).collect();
                 if let Err(error) = fs::write(list, listed) {
                     println!(
-                        "Could not list the accepted paintings in {}: {error}",
+                        "Could not list the accepted snapshots in {}: {error}",
                         list.display()
                     );
                     self.failed = true;
@@ -659,10 +668,10 @@ impl Run {
         if again {
             return;
         }
-        // Only a run of every test that paints can tell which paintings none of them compared:
-        // the app tests' part, with the thorough tests' accepted paintings named as kept when
+        // Only a run of every test that makes snapshots can tell which snapshots none of them compared:
+        // the snapshot tests' part, with the thorough tests' accepted snapshots named as kept when
         // they did not run.
-        if !self.options.app_tests
+        if !self.options.snapshot_tests
             || expected == 0
             || directories.len() != expected
             || self.options.build_failed
@@ -673,38 +682,38 @@ impl Run {
         let used: BTreeSet<PathBuf> = directories
             .iter()
             .flat_map(|(package, directory)| {
-                be_lib_paint_accept::paintings(&directory.join("used"))
+                be_lib_snapshot_accept::snapshots(&directory.join("used"))
                     .into_iter()
-                    .filter_map(|painting| {
-                        Some(package.join("snapshots").join(painting.file_name()?))
+                    .filter_map(|snapshot| {
+                        Some(package.join("snapshots").join(snapshot.file_name()?))
                     })
             })
             .chain(kept)
             .collect();
-        let unused: Vec<PathBuf> = accepted_paintings(Path::new("crates"))
+        let unused: Vec<PathBuf> = accepted_snapshots(Path::new("projects"))
             .into_iter()
-            .filter(|painting| !used.contains(painting))
+            .filter(|snapshot| !used.contains(snapshot))
             .collect();
         if unused.is_empty() {
             return;
         }
         if self.options.check {
             println!(
-                "No test compared these paintings; run ./scripts/verify without --check to delete them:"
+                "No test compared these snapshots; run ./scripts/verify without --check to delete them:"
             );
         } else {
-            println!("Deleting the paintings no test compared:");
+            println!("Deleting the snapshots no test compared:");
         }
-        for painting in &unused {
-            println!("  {}", slashed(painting));
+        for snapshot in &unused {
+            println!("  {}", slashed(snapshot));
         }
         if self.options.check {
             self.failed = true;
             return;
         }
-        for painting in &unused {
-            if fs::remove_file(painting).is_err() {
-                println!("  {} could not be deleted", slashed(painting));
+        for snapshot in &unused {
+            if fs::remove_file(snapshot).is_err() {
+                println!("  {} could not be deleted", slashed(snapshot));
                 self.failed = true;
             }
         }
@@ -722,8 +731,8 @@ impl Run {
         }
     }
 
-    /// What the second run of each test whose paintings changed found
-    /// (_again in projects/monorepo/buck/dev/test.bzl). It only reports: the paintings the first
+    /// What the second run of each test whose snapshots changed found
+    /// (_again in projects/monorepo/buck/dev/test.bzl). It only reports: the snapshots the first
     /// run made are the ones accepted. A report whose test failed, or that
     /// something else failing may have left from an earlier build, is not read
     /// (failures.rs).
@@ -747,7 +756,7 @@ impl Run {
             }
             if !flaky.is_empty() {
                 found.push(format!(
-                    "    the second run's paintings and log are in {}",
+                    "    the second run's snapshots and log are in {}",
                     directory.display()
                 ));
             }
@@ -756,9 +765,9 @@ impl Run {
             return;
         }
         println!(
-            "These tests painted differently, or failed, when run once more, so these paintings are flaky; fix what the test reads that varies (projects/be3/guides/testing_a_gui.md, 6, Writing a test that does not flake):"
+            "These tests made different snapshots, or failed, when run once more, so these snapshots are flaky; fix what the test reads that varies (projects/monorepo/guides/buck2.md, Snapshots):"
         );
-        // The again round runs only to check the paintings the main run accepted: one that
+        // The again round runs only to check the snapshots the main run accepted: one that
         // varies is nondeterministic, which fails it.
         self.failed |= self.options.round == Some(Round::Again);
         for line in found {
@@ -766,25 +775,38 @@ impl Run {
         }
     }
 
-    fn unpainted(&mut self) {
-        let missing: Vec<PathBuf> = named_paintings(Path::new("crates"))
-            .into_iter()
-            .filter(|painting| !painting.exists())
-            .collect();
+    /// The snapshots a test's sources name that it made none of, which its compare lists in
+    /// its output's `missing` (projects/monorepo/buck/dev/test.bzl).
+    fn missing(&mut self) {
+        let ran = self.ran();
+        let mut missing = Vec::new();
+        for (package, directory) in self.built_in("snapshots") {
+            if !this_builds(ran.as_ref(), &package, &directory) {
+                continue;
+            }
+            let listed = fs::read_to_string(directory.join("missing")).unwrap_or_default();
+            missing.extend(
+                listed
+                    .lines()
+                    .map(|name| package.join("snapshots").join(name)),
+            );
+        }
+        missing.sort();
+        missing.dedup();
         if missing.is_empty() {
             return;
         }
         if self.options.build_failed {
             println!(
-                "A test names each of these paintings but none was written, most likely because the test failed before it painted (its failure is above):"
+                "A test names each of these snapshots but made none, most likely because the test failed before it reached it (its failure is above):"
             );
         } else {
             println!(
-                "A test names each of these paintings but none was written: the test passed without reaching its snapshot:"
+                "A test names each of these snapshots but made none: the test passed without reaching it:"
             );
         }
-        for painting in &missing {
-            println!("  {}", slashed(painting));
+        for snapshot in &missing {
+            println!("  {}", slashed(snapshot));
         }
         self.failed = true;
     }
@@ -792,7 +814,7 @@ impl Run {
 
 /// Whether `directory`, an output of a test in `package`, is this build's: every
 /// one is when `ran` is none (everything built), else only one of a test in
-/// `ran`, as "crates/foo:name".
+/// `ran`, as "projects/p/crates/foo:name".
 pub(crate) fn this_builds(
     ran: Option<&BTreeSet<String>>,
     package: &Path,
@@ -801,7 +823,7 @@ pub(crate) fn this_builds(
     ran.is_none_or(|ran| owner(package, directory).is_some_and(|test| ran.contains(&test)))
 }
 
-/// The test that wrote `directory`, one of its outputs, as "crates/foo:name":
+/// The test that wrote `directory`, one of its outputs, as "projects/p/crates/foo:name":
 /// buck2 puts a target's outputs at .../PACKAGE/__NAME__/OUTPUT.
 fn owner(package: &Path, directory: &Path) -> Option<String> {
     let name = directory.parent()?.file_name()?.to_str()?;
@@ -809,43 +831,12 @@ fn owner(package: &Path, directory: &Path) -> Option<String> {
     Some(format!("{}:{name}", slashed(package)))
 }
 
-fn named_paintings(crates: &Path) -> BTreeSet<PathBuf> {
-    let mut names = BTreeSet::new();
-    for directory in directories_under(crates) {
-        let paints = fs::read_to_string(directory.join("BUCK")).is_ok_and(|build| {
-            build.lines().any(|line| {
-                line.starts_with("app(")
-                    || line.starts_with("app_tests(")
-                    || line.trim() == "paints = True,"
-            })
-        });
-        if !paints {
-            continue;
-        }
-        for file in files_under(&directory.join("src")) {
-            if !file.ends_with(".rs") {
-                continue;
-            }
-            let Ok(source) = fs::read_to_string(directory.join("src").join(&file)) else {
-                continue;
-            };
-            for painting in literal_snapshots(&source) {
-                names.insert(
-                    directory
-                        .join("snapshots")
-                        .join(format!("{painting}.paint")),
-                );
-            }
-        }
-    }
-    names
-}
-
-fn accepted_paintings(crates: &Path) -> Vec<PathBuf> {
-    directories_under(crates)
+/// Every accepted snapshot under `root`: the files in each snapshots/ directory of a package.
+fn accepted_snapshots(root: &Path) -> Vec<PathBuf> {
+    directories_under(root)
         .into_iter()
-        .filter(|directory| directory.join("Cargo.toml").exists())
-        .flat_map(|directory| be_lib_paint_accept::paintings(&directory.join("snapshots")))
+        .filter(|directory| directory.join("BUCK").exists())
+        .flat_map(|directory| be_lib_snapshot_accept::snapshots(&directory.join("snapshots")))
         .collect()
 }
 
@@ -866,22 +857,6 @@ fn directories_under(root: &Path) -> Vec<PathBuf> {
         found.push(directory);
     }
     found
-}
-
-fn literal_snapshots(source: &str) -> Vec<&str> {
-    source
-        .split(".snapshot(")
-        .skip(1)
-        .filter_map(|rest| {
-            let rest = rest.trim_start().strip_prefix('"')?;
-            let name = &rest[..rest.find('"')?];
-            let plain = !name.is_empty()
-                && name.chars().all(|character| {
-                    character.is_ascii_alphanumeric() || "_-.".contains(character)
-                });
-            plain.then_some(name)
-        })
-        .collect()
 }
 
 fn read_the_same(original: &Path, path: &Path) -> bool {

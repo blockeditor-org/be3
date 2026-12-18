@@ -39,25 +39,3 @@ def per_cross_platform(default, value, extra = {}):
 # The name cargo's plan for a platform has in the crates' facts.
 def plan_name(platform: str) -> str:
     return platform.replace("_", "-", 1)
-
-# Every plan, and the setting a configuration is matched to it by. The wasi
-# and wasi-html plans are one triple, the guests' another (wasm32-wasip1), the
-# gpu shim's a third (wasm32-unknown-unknown) and the two host plans a fourth:
-# the guests' and the HTML core's settings are the plain one's with one more
-# constraint, so select() takes them as the more specific.
-PLAN_SETTINGS = {
-    "linux-x86_64": "root//projects/monorepo/buck/platforms:linux_x86_64_setting",
-    "linux-x86_64-html": "root//projects/monorepo/buck/platforms:linux_x86_64_html_setting",
-    "wasi": "root//projects/monorepo/buck/platforms:wasi_setting",
-    "wasi-guest": "root//projects/monorepo/buck/platforms:wasi_guest_setting",
-    "wasi-html": "root//projects/monorepo/buck/platforms:wasi_html_setting",
-    "wasm32-bindgen": "root//projects/monorepo/buck/platforms:wasm32_bindgen_setting",
-} | {plan_name(name): cross_setting(name) for name in CROSS_PLATFORMS}
-
-# The plans for beui's HTML core (projects/monorepo/buck/constraints:html), and the platform each
-# is built for: the crates cargo plans in them are what ./scripts/verify
-# checks there.
-HTML_PLANS = {
-    "linux-x86_64-html": "root//projects/monorepo/buck/platforms:linux_x86_64_html",
-    "wasi-html": "root//projects/monorepo/buck/platforms:wasi_html",
-}

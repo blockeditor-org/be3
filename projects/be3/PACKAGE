@@ -1,0 +1,25 @@
+load("@root//projects/be3/buck:layers.bzl", "LAYERS_SETTINGS")
+load("@root//projects/monorepo/buck:project.bzl", "project")
+
+# be3 (projects/be3/AGENTS.md): its settings for the build's rules, which
+# projects/monorepo/buck/project.bzl describes.
+project(
+    depends_on = ["monorepo"],
+    # Each crate's schema.lock, which its fixer rewrites from its Schema types, and the records
+    # its frozen types' tests check (be-wasm-schema-lock).
+    rust_crate_files = ["schema.lock", "schema.frozen"],
+    rust_fixer = "root//projects/be3:fix-rust",
+    rust_layers = LAYERS_SETTINGS,
+    rust_manifest_sources = [
+        # The ids of every #[interface] (be-wasm-schema-lock), which a crate that may define one
+        # reads: only such a crate is built from it, so a new interface rebuilds them alone.
+        {
+            "deps": [
+                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-interface:be-wasm-interface",
+            ],
+            "sources": {"root//projects/be3:interfaces.lock": "projects/be3/interfaces.lock"},
+        },
+    ],
+    snapshot_compare = "root//projects/be3/crates/be-tool-paint-compare:bin",
+)

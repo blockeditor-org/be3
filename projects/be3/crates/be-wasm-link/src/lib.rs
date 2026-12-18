@@ -1,5 +1,7 @@
 pub mod module;
 
+pub use be_lib_wasm_ld::{expand, tokenize};
+
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -171,60 +173,6 @@ pub fn run(linker: &str, arguments: Vec<String>) -> Result<(), String> {
         } if needs.is_empty() => link_root(linker, arguments, &name),
         Mode::Linked { needs, library } => link_linked(linker, arguments, &needs, library),
     }
-}
-
-pub fn expand(arguments: Vec<String>) -> Result<Vec<String>, String> {
-    let mut expanded = Vec::with_capacity(arguments.len());
-    for argument in arguments {
-        match argument.strip_prefix('@') {
-            Some(path) => {
-                let contents = std::fs::read_to_string(path).map_err(|error| {
-                    format!("the response file {path} could not be read: {error}")
-                })?;
-                expanded.extend(expand(tokenize(&contents))?);
-            }
-            None => expanded.push(argument),
-        }
-    }
-    Ok(expanded)
-}
-
-pub fn tokenize(contents: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    let mut started = false;
-    let mut quote = None;
-    let mut characters = contents.chars();
-    while let Some(character) = characters.next() {
-        match (quote, character) {
-            (_, '\\') => {
-                if let Some(next) = characters.next() {
-                    current.push(next);
-                }
-                started = true;
-            }
-            (Some(open), _) if character == open => quote = None,
-            (Some(_), _) => current.push(character),
-            (None, '"' | '\'') => {
-                quote = Some(character);
-                started = true;
-            }
-            (None, _) if character.is_whitespace() => {
-                if started {
-                    tokens.push(std::mem::take(&mut current));
-                    started = false;
-                }
-            }
-            (None, _) => {
-                current.push(character);
-                started = true;
-            }
-        }
-    }
-    if started {
-        tokens.push(current);
-    }
-    tokens
 }
 
 pub fn mode(arguments: Vec<String>) -> (Mode, Vec<String>) {

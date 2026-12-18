@@ -1,5 +1,5 @@
-load("@root//projects/monorepo/buck/program:defs.bzl", "program")
-load("@root//projects/monorepo/buck/program:drive.bzl", "page_test")
+load("@root//projects/be3/buck/program:defs.bzl", "program")
+load("@root//projects/be3/buck/program:drive.bzl", "page_test")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_example", "cargo_library", "cargo_package", "cargo_test")
 
 cargo_package()

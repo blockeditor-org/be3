@@ -1,4 +1,6 @@
 load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "VerifyReportInfo")
+load("@root//projects/monorepo/buck/rust:checks.bxl", "rust_checks")
 
 # Everything ./scripts/verify and ./scripts/ci build, in one buck2 command,
 # found by query rather than named in a list:
@@ -9,48 +11,49 @@ load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
 # and the crate rules generated anew (//:cargo-plan) and the sysroot's
 # lockfile (third-party/sysroot:lock). Each --part adds what it names:
 #
-# - lint: every package's autofixes, each source_fix in the root and
-#   toolchains cells (package_fix, projects/monorepo/buck/dev/verify.bzl), and the root's
-#   projects/be3/interfaces.lock (interfaces_fix);
-# - tests: every test that does not paint (_be_test, projects/monorepo/buck/dev/test.bzl), run
-#   as its [run] action, and the check pass (_checks);
-# - app-tests: every test that paints, the same way, and the report of each
-#   one's second run when a painting it made changed (_again in
+# - lint: every autofix, each target whose kind ends in _fix in the root and toolchains
+#   cells (source_fix and combined_fix, projects/monorepo/buck/dev/verify.bzl);
+# - tests: every test that makes no snapshots (_be_test, projects/monorepo/buck/dev/test.bzl),
+#   run as its [run] action, and each language's check pass over what they leave out (Rust's,
+#   projects/monorepo/buck/rust/checks.bxl);
+# - snapshot-tests: every test that makes snapshots, the same way, and the report of each
+#   one's second run when a snapshot it made changed (_again in
 #   projects/monorepo/buck/dev/test.bzl);
 # - thorough: every thorough test (THOROUGH in projects/monorepo/buck/dev/test.bzl), which tests and
-#   app-tests leave out, and the paintings of those that paint, which app-tests
+#   snapshot-tests leave out, and the snapshots of those that make them, which snapshot-tests
 #   alone names as kept;
-# - previews: the paint preview renderer and the paint review site;
+# - reports: every verify_report (projects/monorepo/buck/dev/verify.bzl), as "report<TAB>path"
+#   for a file of its command, an argument a line, and a line for each of its inputs;
 # - bootstrap: projects/monorepo/crates/be-tool-bootstrap's binaries scripts/internal/pins does
 #   not name (//scripts/internal:bootstrap-unpinned[publish]).
 #
 # --deploy TARGET (./scripts/deploy, with --part thorough) also builds that deploy
-# target in release and prints "deploy<TAB>path" for its arguments (_deploy).
+# target in release and prints "deploy<TAB>path" for its arguments (_command).
 #
 # Each test is configured as a command naming it alone would configure it, on
-# its own default platform, so the HTML core's tests build on
-# linux_x86_64_html; the tools run here are built for --host, a platform in
+# its own default platform, so a test whose target names another platform
+# builds on that one; the tools run here are built for --host, a platform in
 # projects/monorepo/buck/platforms, and the rest for linux_x86_64. The script declares no action
-# of its own but --deploy's small file of arguments: an action declared in BXL has its output under a path keyed by
+# of its own but the small files of the commands it prints: an action declared in BXL has its output under a path keyed by
 # the script's arguments, so two runs with different flags, or a `buck2
 # build` of the same target, would not share it. It only analyses targets and
 # ensures what they already build.
 #
 # It prints what projects/monorepo/crates/be-tool-verify reads, a "kind<TAB>path" line each, or
-# for a test's paintings "paintings<TAB>package<TAB>path", the package holding
+# for a test's snapshots "snapshots<TAB>package<TAB>path", the package holding
 # the snapshots/ they belong in, "kept<TAB>package<TAB>path" for an accepted
-# painting of a thorough test left out, and "flaky<TAB>package<TAB>path" for the
+# snapshot of a thorough test left out, and "flaky<TAB>package<TAB>path" for the
 # report of its second run. Those are worked out before anything builds,
 # so with --keep-going the list is whole even when some fail, and buck2 still
 # exits non-zero; projects/monorepo/crates/be-tool-verify reads what did build. An action that
 # failed can still leave an earlier run's output at its path, so it writes a
-# fix or a painting only where the checkout still holds what it was made from.
+# fix or a snapshot only where the checkout still holds what it was made from.
 
 _LINUX = "root//projects/monorepo/buck/platforms:linux_x86_64"
 
 _RELEASE = "root//projects/monorepo/buck/constraints:release"
 
-_PARTS = ["lint", "tests", "app-tests", "thorough", "previews", "bootstrap"]
+_PARTS = ["lint", "tests", "snapshot-tests", "thorough", "reports", "bootstrap"]
 
 def _output(ctx: bxl.Context, label: str, platform: str = _LINUX) -> Artifact:
     providers = ctx.analysis(ctx.configured_targets(label, target_platform = platform)).providers()
@@ -70,40 +73,11 @@ def _tests(ctx: bxl.Context) -> (list, list):
         [target for target in every if str(target.label.raw_target()) in thorough],
     )
 
-# The check pass ([check], rustc's metadata build with every lint) over each
-# first-party Rust library and binary on linux_x86_64 that nothing else verify
-# builds compiles: a warning fails a compile, so a target that is compiled
-# anyway is already checked, and checking it again would be a second rustc
-# run. A target counts as compiled when a test's configured graph holds it in
-# that very configuration, deps a BUCK file adds included; a proc macro is
-# built only for the execution platform, so it is always checked here, and a
-# test's harness is left to its test, which builds it for the test's own
-# platform. Of the rest, a target another of them depends on is left to that
-# one's check, which compiles it.
-def _checks(ctx: bxl.Context, tests) -> list[Artifact]:
-    harnesses = {test.attrs_lazy().get("harness").value().raw_target(): True for test in tests}
-    labels = [str(target.label) for target in ctx.uquery().kind("^rust_(library|binary)$", "root//projects/...") if "/crates/" in target.label.package]
-    candidates = ctx.configured_targets(labels, target_platform = _LINUX)
-    built = {target.label: True for target in ctx.cquery().deps(tests)}
-    unchecked = [target for target in candidates if target.label not in built and target.label.raw_target() not in harnesses]
-    below = []
-    for target in unchecked:
-        below.extend(target.deps())
-    covered = {target.label: True for target in ctx.cquery().deps(bxl.ctarget_set(below))} if below else {}
-    checks = []
-    for target in unchecked:
-        if target.label in covered:
-            continue
-        sub_targets = ctx.analysis(target).providers()[DefaultInfo].sub_targets
-        if "check" in sub_targets:
-            checks.append(sub_targets["check"][DefaultInfo].default_outputs[0])
-    return checks
-
-# Each test's [run] output, by whether it paints, and each painting test's
+# Each test's [run] output, by whether it makes snapshots, and each snapshot test's
 # report of its second run (TestRunInfo's flakes): a run_apart test's are its
 # groups' when it has them, else its parts', each taken once.
 def _runs(ctx: bxl.Context, tests) -> (list, list):
-    plain, paintings, seen = [], [], {}
+    plain, snapshots, seen = [], [], {}
     for target in tests:
         info = ctx.analysis(target).providers()[TestRunInfo]
         for run in info.runs + info.flakes:
@@ -111,35 +85,35 @@ def _runs(ctx: bxl.Context, tests) -> (list, list):
                 continue
             seen[run] = True
             if run in info.flakes:
-                paintings.append(("flaky\t" + target.label.package, run))
-            elif info.paints:
-                paintings.append(("paintings\t" + target.label.package, run))
+                snapshots.append(("flaky\t" + target.label.package, run))
+            elif info.makes_snapshots:
+                snapshots.append(("snapshots\t" + target.label.package, run))
             else:
                 plain.append(run)
-    return plain, paintings
+    return plain, snapshots
 
-# The accepted paintings of the thorough tests that paint, as "kept", for a run
-# that leaves those tests out: projects/monorepo/crates/be-tool-verify deletes an accepted painting
+# The accepted snapshots of the thorough tests that make them, as "kept", for a run
+# that leaves those tests out: projects/monorepo/crates/be-tool-verify deletes an accepted snapshot
 # that no test compared, and these were compared by no test of this run.
 def _kept(ctx: bxl.Context, thorough) -> list:
     kept = []
     for target in thorough:
         info = ctx.analysis(target).providers()[TestRunInfo]
         for part in [info] + info.parts.values():
-            for painting in part.paintings:
-                kept.append(("kept\t" + target.label.package, painting))
+            for snapshot in part.snapshots:
+                kept.append(("kept\t" + target.label.package, snapshot))
     return kept
 
-# What ./scripts/deploy runs once the thorough tests pass, built in this same command so that
-# its release builds share the build server with them: the deploy target (projects/be3/crates/be-tool-local)
-# for the host in release, whose inputs are ensured here, and a file of its arguments, one a
-# line, paths relative to the repository's root.
-def _deploy(ctx: bxl.Context, target: str, host: str) -> Artifact:
-    configured = ctx.configured_targets(target, modifiers = [_RELEASE], target_platform = host)
-    args = ctx.analysis(configured).providers()[RunInfo].args
-    ctx.output.ensure_multiple(args)
-    written, _ = ctx.bxl_actions().actions.write("deploy-arguments", args, allow_args = True)
-    return written
+# A command to run once the build is done, built in this same command so that it shares the
+# build server with the rest: the RunInfo of `target` for the host, whose inputs are ensured
+# here, as a file of its arguments, one a line, paths relative to the repository's root, and
+# the target's providers. It is ./scripts/deploy's target, in release, or a verify_report.
+def _command(ctx: bxl.Context, target, host: str, name: str, modifiers = []):
+    configured = ctx.configured_targets(target, modifiers = modifiers, target_platform = host)
+    providers = ctx.analysis(configured).providers()
+    ctx.output.ensure_multiple(providers[RunInfo].args)
+    written, _ = ctx.bxl_actions().actions.write(name, providers[RunInfo].args, allow_args = True)
+    return written, providers
 
 def _impl(ctx: bxl.Context):
     args = ctx.cli_args
@@ -154,35 +128,36 @@ def _impl(ctx: bxl.Context):
     ]
     built = []
     if "lint" in args.part:
-        fixes = ctx.uquery().kind("^(source_fix|interfaces_fix)$", ctx.uquery().eval("root//... + toolchains//..."))
+        fixes = ctx.uquery().kind("_fix$", ctx.uquery().eval("root//... + toolchains//..."))
         for fix in ctx.configured_targets([str(target.label) for target in fixes]):
             read.append(("fix", ctx.analysis(fix).providers()[DefaultInfo].default_outputs[0]))
-    if "tests" in args.part or "app-tests" in args.part or "thorough" in args.part:
+    if "tests" in args.part or "snapshot-tests" in args.part or "thorough" in args.part:
         tests, thorough = _tests(ctx)
     if "thorough" in args.part:
         if not thorough:
             fail("--part thorough found no test labelled {}".format(THOROUGH))
-        plain, paintings = _runs(ctx, thorough)
+        plain, snapshots = _runs(ctx, thorough)
         built.extend(plain)
-        read.extend(paintings)
-    elif "app-tests" in args.part:
+        read.extend(snapshots)
+    elif "snapshot-tests" in args.part:
         read.extend(_kept(ctx, thorough))
-    if "tests" in args.part or "app-tests" in args.part:
-        plain, paintings = _runs(ctx, tests)
+    if "tests" in args.part or "snapshot-tests" in args.part:
+        plain, snapshots = _runs(ctx, tests)
         if "tests" in args.part:
             built.extend(plain)
-            built.extend(_checks(ctx, tests))
-        if "app-tests" in args.part:
-            read.extend(paintings)
-    if "previews" in args.part:
-        read.append(("be-tool-local", _output(ctx, "root//projects/be3/crates/be-tool-local:release", host)))
-        read.append(("browser-rasterizer", _output(ctx, "root//projects/be3/crates/be-tool-browser-rasterizer:release", host)))
-        read.append(("paint-review-site", _output(ctx, "root//projects/be3/crates/be-tool-paint-review-web:web-release")))
+            built.extend(rust_checks(ctx, tests, _LINUX))
+        if "snapshot-tests" in args.part:
+            read.extend(snapshots)
+    if "reports" in args.part:
+        for index, report in enumerate(ctx.uquery().kind("^verify_report$", "root//...")):
+            command, providers = _command(ctx, str(report.label), host, "report-{}".format(index))
+            read.append(("report", command))
+            read.extend(providers[VerifyReportInfo].inputs.items())
     if "bootstrap" in args.part:
         unpinned = ctx.analysis(ctx.configured_targets("root//scripts/internal:bootstrap-unpinned", target_platform = _LINUX)).providers()
         read.append(("bootstrap", unpinned[DefaultInfo].sub_targets["publish"][DefaultInfo].default_outputs[0]))
     if args.deploy:
-        read.append(("deploy", _deploy(ctx, args.deploy, host)))
+        read.append(("deploy", _command(ctx, args.deploy, host, "deploy-arguments", [_RELEASE])[0]))
     paths = ctx.output.ensure_multiple([artifact for _, artifact in read])
     ctx.output.ensure_multiple(built)
     for (kind, _), path in zip(read, paths):

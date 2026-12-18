@@ -1,5 +1,5 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "wasm32_bindgen_module")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "wasm32_bindgen_module")
 
 cargo_package()
 

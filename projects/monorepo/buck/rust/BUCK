@@ -1,4 +1,4 @@
-load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "fixer", "package_fix")
 load("@root//projects/monorepo/buck/tools:defs.bzl", "rust_sysroot")
 load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_file", "dependency_files", "dependency_version")
 
@@ -92,6 +92,24 @@ dependency_archive(
 command_alias(
     name = "wasm-bindgen",
     args = ["$(location :wasm-bindgen-release)/wasm-bindgen"],
+)
+
+# The Rust files' fixers, which every crate's :fix runs in turn (defs.bzl): its project's own
+# fixer (project() in projects/monorepo/buck/project.bzl), or the fixes every project's Rust
+# files get (projects/monorepo/crates/be-tool-fix-rust), then rustfmt.
+fixer(
+    name = "fix-rust",
+    files = False,
+    suffixes = [".rs"],
+    tool = "//projects/monorepo/crates/be-tool-fix-rust:bin",
+)
+
+fixer(
+    name = "rustfmt",
+    args = ["--edition", "2024"],
+    files = True,
+    suffixes = [".rs"],
+    tool = "//projects/monorepo/buck/tools:rustfmt",
 )
 
 package_fix(exclude = ["members.bzl"])

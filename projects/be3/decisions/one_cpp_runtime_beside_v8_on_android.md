@@ -3,7 +3,7 @@
 On Android be-host links V8 (third-party/v8), which brings its own libc++ inside
 librusty_v8.a, and Oboe (cpal's audio backend, oboe-sys), compiled against the NDK. Oboe links
 the NDK's shared libc++ (`libc++_shared.so`, cpal's `oboe-shared-stdcxx` in be-host-runtime),
-which the APK ships beside libbe_host.so (projects/monorepo/buck/android/defs.bzl). Any other C++ a crate builds
+which the APK ships beside libbe_host.so (projects/be3/buck/android/defs.bzl). Any other C++ a crate builds
 for Android does the same: cc-rs's default there.
 
 ## Why

@@ -1,6 +1,6 @@
-load("@root//projects/monorepo/buck/program:defs.bzl", "app_data", "app_types")
+load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types")
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_module")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "app_module")
 
 cargo_package()
 

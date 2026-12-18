@@ -15,7 +15,7 @@ to the root `Cargo.toml`'s members and run `./scripts/buckify`). It
 is a plain library the editor, its tests and other crates depend on, and its
 `:module` build is the type module the host runs. Copy checklist's
 `Cargo.toml` and `BUCK` (`cargo_package()` and one `type_module(module = "my_block_types")`
-call, projects/monorepo/buck/wasm/defs.bzl, which makes the library, its tests and `:module`).
+call, projects/be3/buck/wasm/defs.bzl, which makes the library, its tests and `:module`).
 
 `src/lib.rs` lists the types. It exports no guest: `:module` adds the entry points over the
 library (projects/be3/guides/type_modules.md, The library), so a crate depending on it (an editor compiled to

@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 be-block-content = { path = "../be-block-content" }
 be-lib-prompt = { path = "../../../monorepo/crates/be-lib-prompt" }
-be-tool-build-helper-protocol = { path = "../../../monorepo/crates/be-tool-build-helper-protocol" }
+be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 beui-host-window = { path = "../beui-host-window" }

@@ -1,7 +1,7 @@
+load("@root//projects/be3/buck/program:drive.bzl", "headless", "web_drive_test")
+load("@root//projects/be3/buck/wasm:defs.bzl", "web_library", "web_program")
 load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH")
-load("@root//projects/monorepo/buck/program:drive.bzl", "headless", "web_drive_test")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package", "cargo_test")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "web_library", "web_program")
 
 cargo_package()
 
@@ -19,13 +19,13 @@ cargo_binary()
 # Each script against :bin under be_drive::Driven, once as it is and once
 # with delayed measurement. No GPU: BEUI_RENDERER=none.
 cargo_test(
-    paints = True,
     run_env = {
         "BEUI_RENDERER": "none",
         "FIXTURES": "$(location :bin)",
         "HOST_LIBRARIES": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
         "XKB_CONFIG_ROOT": "$(location //third-party/sysroot:amd64-test)/usr/share/X11/xkb",
     },
+    snapshots = True,
     target_compatible_with = ["prelude//os:linux", "prelude//cpu:x86_64"],
 )
 

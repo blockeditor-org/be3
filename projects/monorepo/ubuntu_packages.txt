@@ -1,0 +1,4 @@
+# The Ubuntu packages ./scripts/setup installs for the build itself.
+curl
+git
+python3

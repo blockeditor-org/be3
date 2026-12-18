@@ -28,5 +28,5 @@ cargo_test(
         "TRIANGLE_WASM": "$(location //projects/be3/crates/be-app-example-triangle:module)",
         "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     },
-    paints = True,
+    snapshots = True,
 )

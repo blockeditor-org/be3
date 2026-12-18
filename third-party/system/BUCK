@@ -1,4 +1,6 @@
+load("@root//:platforms.bzl", "PLANS")
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/platforms:plans.bzl", "per_plan")
 
 # System libraries, named so that a third-party crate that needs one can depend
 # on it rather than on a flag somewhere in the toolchain.
@@ -10,20 +12,26 @@ load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 # is all there is.
 prebuilt_cxx_library(
     name = "stdc++",
-    exported_linker_flags = select({
-        "DEFAULT": [],
-        "prelude//os:wasi": [
-            "-L$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1-threads/noeh",
-            "-lc++abi",
-            "$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1-threads/libsetjmp.a",
-        ],
-        # A guest is single-threaded wasm32-wasip1 (projects/be3/decisions/guests_are_single_threaded.md).
-        "root//projects/monorepo/buck/platforms:wasi_guest_setting": [
-            "-L$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1/noeh",
-            "-lc++abi",
-            "$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1/libsetjmp.a",
-        ],
-    }),
+    exported_linker_flags = per_plan(
+        PLANS,
+        lambda plan: (
+            [
+                "-L$(location root//third-party/wasi:sysroot)/lib/{}/noeh".format(plan["triple"]),
+                "-lc++abi",
+                "$(location root//third-party/wasi:sysroot)/lib/{}/libsetjmp.a".format(plan["triple"]),
+            ]
+            if plan["triple"].startswith("wasm32-wasi")
+            else None
+        ),
+        select({
+            "DEFAULT": [],
+            "prelude//os:wasi": [
+                "-L$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1-threads/noeh",
+                "-lc++abi",
+                "$(location root//third-party/wasi:sysroot)/lib/wasm32-wasip1-threads/libsetjmp.a",
+            ],
+        }),
+    ),
 )
 
 package_fix()

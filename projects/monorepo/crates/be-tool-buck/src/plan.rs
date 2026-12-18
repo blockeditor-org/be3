@@ -11,214 +11,70 @@ use serde_json::Value;
 
 use crate::generate::{Inputs, generate};
 
-const USAGE: &str = "usage: plan OUT WORKSPACE NIGHTLY [PLAN=TRIPLE]...";
+const USAGE: &str = "usage: plan OUT WORKSPACE NIGHTLY PLANS [PLAN=TRIPLE]...";
 
-/// Whether cargo is asked to build or to test: `cargo test` where there are
-/// tests, so the plan has the dev-dependencies.
-#[derive(Clone, Copy)]
+/// One build buck2 stands in for, as cargo would be asked for it, from PLANS, the plans of
+/// every project's platforms (plan() in projects/monorepo/buck/platforms/plans.bzl), which is
+/// the one place that says which crates each platform builds: defs.bzl makes a crate's targets
+/// incompatible with every plan that leaves it out. Every plan names its target, so what cargo
+/// builds for the machine running the build - proc macros, build scripts and what they depend
+/// on - is told apart from the rest. The first plan, the host's, is made again for each cross
+/// platform (PLAN=TRIPLE).
+#[derive(serde::Deserialize)]
+pub(crate) struct Plan {
+    pub(crate) name: String,
+    /// `cargo build`, or `cargo test` where there are tests, so the plan has the
+    /// dev-dependencies.
+    mode: Mode,
+    triple: String,
+    packages: Packages,
+    /// RUSTFLAGS cargo plans under: cargo evaluates [target.'cfg(...)'.dependencies] against
+    /// them, so a cfg a platform's crates are built with picks their dependencies.
+    #[serde(default)]
+    cargo_rustflags: String,
+    /// The libraries alone, `--lib`.
+    #[serde(default)]
+    lib: bool,
+    /// Whether the crates' binaries and examples are built for the platform. Without them
+    /// `cargo test` still plans them; the facts leave them out, so a crate here only for its
+    /// library and tests runs its programs only where they are planned.
+    programs: bool,
+}
+
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
 enum Mode {
     Build,
     Test,
 }
 
-/// Packages a plan names, by what their names are.
-enum Pick {
-    Named(&'static str),
-    /// Every workspace crate whose name starts with this, but those named in
-    /// the second.
-    Prefix(&'static str, &'static [&'static str]),
-    /// Every app with no examples. An editor with examples is built for the
-    /// host as well, where they run (editor() in projects/monorepo/buck/wasm/defs.bzl).
-    AppsWithoutExamples,
-    All(&'static [Pick]),
-}
-
-use Pick::{All, AppsWithoutExamples, Named, Prefix};
-
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum Packages {
     /// `--workspace`, but these.
-    Workspace(&'static [Pick]),
-    Only(&'static [Pick]),
+    WorkspaceExcept(Vec<Pick>),
+    Only(Vec<Pick>),
 }
 
-pub(crate) struct Plan {
-    pub(crate) name: &'static str,
-    mode: Mode,
-    triple: &'static str,
-    packages: Packages,
-    /// Under the cfg that picks beui's HTML core (projects/monorepo/buck/constraints:html).
-    /// cargo evaluates [target.'cfg(beui_html)'.dependencies] against
-    /// RUSTFLAGS, so each core's dependencies drop out of the other's plans.
-    html: bool,
-    /// The libraries alone, `--lib`.
-    lib: bool,
-    /// Whether the crates' binaries and examples are built for the platform. Without them
-    /// `cargo test` still plans them; the facts leave them out, so a crate here only for its
-    /// library and tests, such as beui-demo, runs its programs only where they are planned.
-    programs: bool,
+/// Packages a plan names: one by its name, or every workspace crate whose name starts with
+/// prefix, but those in except, and with without_examples those with no examples.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Pick {
+    Named(String),
+    Prefix {
+        prefix: String,
+        #[serde(default)]
+        except: Vec<String>,
+        #[serde(default)]
+        without_examples: bool,
+    },
 }
 
-/// Whether a platform's plan builds its crates' binaries and examples: every plan but those
-/// that say not, and the cross platforms, which are the host's plan for another triple.
-pub(crate) fn builds_programs(platform: &str) -> bool {
-    PLANS
-        .iter()
-        .find(|plan| plan.name == platform)
-        .is_none_or(|plan| plan.programs)
+/// The plans PLANS holds.
+pub(crate) fn read_plans(text: &str) -> Result<Vec<Plan>, String> {
+    serde_json::from_str(text).map_err(|error| format!("the plans: {error}"))
 }
-
-/// What the host's plan leaves out: the wasm-only crates.
-const HOST_EXCLUDES: &[Pick] = &[
-    AppsWithoutExamples,
-    Named("be-sdk"),
-    Named("be-sdk-beui"),
-    Named("be-wasm-gpu-shim"),
-    Named("be-wasm-capabilities-shim"),
-    Named("be-server-portal-ui"),
-    Named("be-server-bin"),
-    Named("be-tool-paint-review-web"),
-    Named("be-wasm-root-web-testing"),
-    // PDFium, which it links, is built only for the apps' platform.
-    Named("be-worker-pdf-render"),
-];
-
-/// The crates that build on beui's HTML core, for the browser and for the host.
-const HTML: &[Pick] = &[
-    Named("beui"),
-    Named("beui-dock"),
-    Named("beui-dock-host"),
-    Named("beui-dock-state"),
-    Named("beui-keyboard"),
-    Named("beui-view"),
-    Named("beui-html"),
-    Named("beui-core-html"),
-    Named("beui-components-unstyled"),
-    Named("beui-components-styled"),
-    Named("be-root-accounts-ui"),
-    Named("be-server-portal-ui"),
-];
-
-/// Every build buck2 stands in for, as cargo would be asked for it, and the
-/// one place that says which crates each platform builds: defs.bzl makes a
-/// crate's targets incompatible with every plan that leaves it out. Every plan
-/// names its target, so what cargo builds for the machine running the build -
-/// proc macros, build scripts and what they depend on - is told apart from the
-/// rest. The host's plan is made again for each cross platform (PLAN=TRIPLE).
-pub(crate) const PLANS: &[Plan] = &[
-    // The host, without the wasm-only crates.
-    Plan {
-        name: "linux-x86_64",
-        mode: Mode::Test,
-        triple: "x86_64-unknown-linux-gnu",
-        packages: Packages::Workspace(HOST_EXCLUDES),
-        html: false,
-        lib: false,
-        programs: true,
-    },
-    // be-host, beui's demo drawn with wgpu and the entry it runs through, the paint
-    // review page, beui-html's live DOM and the page that tests the root entry for
-    // the web.
-    Plan {
-        name: "wasi",
-        mode: Mode::Build,
-        triple: "wasm32-wasip1-threads",
-        packages: Packages::Only(&[
-            Named("be-host"),
-            Named("beui-demo"),
-            Named("beui-host-window"),
-            Named("be-tool-paint-review-web"),
-            Named("beui-html"),
-            Named("be-wasm-root-web-testing"),
-        ]),
-        html: false,
-        lib: true,
-        programs: true,
-    },
-    // Every guest (projects/be3/guides/app_libraries.md): the apps, the libraries apps are linked against
-    // (wasm_library in projects/monorepo/buck/wasm/defs.bzl), the echo guest, pure and staged as an app, the guests that drive the gpu
-    // (one through wasi:webgpu's bindings, one awaiting it across its steps), the guest that asks its spawner, and its
-    // worker, the guests that test capabilities and the block stack's crates over them, the block stack's
-    // instance, the apps' workers, beui's demo, the paint review, whose tests paint as an app's do,
-    // the root guests linked as apps are, be-root and the testing root
-    // (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and the pure guests: the games, every
-    // app's type module (be-type-bundle runs them in process on the host), the remap module and
-    // the pure root guest be-wasm-root-host's tests run. A plan of their own, since they want a
-    // different wgpu from the web bundle's.
-    Plan {
-        name: "wasi-guest",
-        mode: Mode::Test,
-        triple: "wasm32-wasip1",
-        packages: Packages::Only(&[
-            Prefix("be-app-", &[]),
-            Prefix("be-sdk-library-", &[]),
-            Named("be-wasm-guest-echo"),
-            Named("be-wasm-guest-asking"),
-            Named("be-wasm-capabilities-testing"),
-            Named("be-block-client-guest-testing"),
-            Named("be-host-stack-guest-testing"),
-            Named("be-host-stack-instance"),
-            Named("be-wasm-guest-webgpu"),
-            Named("be-wasm-guest-paced-gpu"),
-            Named("be-sdk-worker-echo"),
-            Prefix("be-worker-", &[]),
-            Named("be-sdk"),
-            Named("be-sdk-beui"),
-            Named("beui-demo"),
-            Named("be-tool-paint-review"),
-            Named("be-root"),
-            Named("be-sdk-root-testing"),
-            Prefix("tabletop-rules-", &[]),
-            Prefix("be-type-", &["be-type-bundle"]),
-            Named("be-lib-remap-module"),
-            Named("be-wasm-root-testing"),
-        ]),
-        html: false,
-        lib: false,
-        programs: false,
-    },
-    // The browser's gpu and capabilities shims, which wasm-bindgen binds to the page:
-    // wasm-bindgen code for wasm32-unknown-unknown, not a guest.
-    Plan {
-        name: "wasm32-bindgen",
-        mode: Mode::Build,
-        triple: "wasm32-unknown-unknown",
-        packages: Packages::Only(&[
-            Named("be-wasm-gpu-shim"),
-            Named("be-wasm-capabilities-shim"),
-        ]),
-        html: false,
-        lib: false,
-        programs: true,
-    },
-    // beui's HTML core in the browser, with the crates whose native side runs
-    // only on the native core, such as the shared tests' fixtures program, and
-    // beui's demo in the browser and the entry it runs through.
-    Plan {
-        name: "wasi-html",
-        mode: Mode::Build,
-        triple: "wasm32-wasip1-threads",
-        packages: Packages::Only(&[
-            All(HTML),
-            Named("beui-tests"),
-            Named("beui-demo"),
-            Named("beui-host-window"),
-        ]),
-        html: true,
-        lib: true,
-        programs: true,
-    },
-    // And on the host, with be-server-bin, the server's executable, which
-    // renders its account portal on that core.
-    Plan {
-        name: "linux-x86_64-html",
-        mode: Mode::Test,
-        triple: "x86_64-unknown-linux-gnu",
-        packages: Packages::Only(&[All(HTML), Named("be-server-bin")]),
-        html: true,
-        lib: false,
-        programs: true,
-    },
-];
 
 /// A workspace crate, as the plans pick it.
 pub(crate) struct Member {
@@ -229,26 +85,21 @@ pub(crate) struct Member {
 impl Pick {
     fn names(&self, members: &[Member], into: &mut Vec<String>) {
         match self {
-            Named(name) => into.push((*name).to_owned()),
-            Prefix(prefix, except) => into.extend(
+            Pick::Named(name) => into.push(name.clone()),
+            Pick::Prefix {
+                prefix,
+                except,
+                without_examples,
+            } => into.extend(
                 members
                     .iter()
                     .filter(|member| {
-                        member.name.starts_with(prefix) && !except.contains(&member.name.as_str())
+                        member.name.starts_with(prefix.as_str())
+                            && !except.contains(&member.name)
+                            && !(*without_examples && member.examples)
                     })
                     .map(|member| member.name.clone()),
             ),
-            AppsWithoutExamples => into.extend(
-                members
-                    .iter()
-                    .filter(|member| member.name.starts_with("be-app-") && !member.examples)
-                    .map(|member| member.name.clone()),
-            ),
-            All(picks) => {
-                for pick in *picks {
-                    pick.names(members, into);
-                }
-            }
         }
     }
 }
@@ -298,9 +149,9 @@ pub(crate) fn cargo_arguments(plan: &Plan, triple: &str, members: &[Member]) -> 
     .to_vec();
     let mut names = Vec::new();
     match &plan.packages {
-        Packages::Workspace(except) => {
+        Packages::WorkspaceExcept(except) => {
             arguments.push("--workspace".to_owned());
-            for pick in *except {
+            for pick in except {
                 pick.names(members, &mut names);
             }
             for name in names {
@@ -308,7 +159,7 @@ pub(crate) fn cargo_arguments(plan: &Plan, triple: &str, members: &[Member]) -> 
             }
         }
         Packages::Only(picks) => {
-            for pick in *picks {
+            for pick in picks {
                 pick.names(members, &mut names);
             }
             for name in names {
@@ -325,7 +176,7 @@ pub(crate) fn cargo_arguments(plan: &Plan, triple: &str, members: &[Member]) -> 
 }
 
 pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
-    let [out, workspace, nightly, cross @ ..] = arguments else {
+    let [out, workspace, nightly, plans_path, cross @ ..] = arguments else {
         return Err(USAGE.to_owned());
     };
     let absolute = |path: &str| -> Result<PathBuf, String> {
@@ -334,14 +185,17 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     let out = absolute(out)?;
     let workspace = absolute(workspace)?;
     let nightly = absolute(nightly)?;
-    let cargo = |arguments: &[String], html: bool| -> Result<Value, String> {
+    let plans_text = crate::read(plans_path)?;
+    let every = read_plans(&plans_text)?;
+    let host = every.first().ok_or("PLANS names no plan")?;
+    let cargo = |arguments: &[String], rustflags: &str| -> Result<Value, String> {
         let mut command = Command::new(nightly.join("bin/cargo"));
         command
             .args(arguments)
             .current_dir(&workspace)
             .env("RUSTC", nightly.join("bin/rustc"));
-        if html {
-            command.env("RUSTFLAGS", "--cfg beui_html");
+        if !rustflags.is_empty() {
+            command.env("RUSTFLAGS", rustflags);
         }
         serde_json::from_str(&crate::output(&mut command)?)
             .map_err(|error| format!("cargo {}: {error}", arguments.join(" ")))
@@ -355,24 +209,29 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
             "--locked",
         ]
         .map(str::to_owned),
-        false,
+        "",
     )?;
     let members = members(&metadata)?;
     let mut plans = Vec::new();
-    for plan in PLANS {
+    for plan in &every {
         plans.push((
-            plan.name.to_owned(),
-            cargo(&cargo_arguments(plan, plan.triple, &members), plan.html)?,
+            plan.name.clone(),
+            cargo(
+                &cargo_arguments(plan, &plan.triple, &members),
+                &plan.cargo_rustflags,
+            )?,
         ));
     }
-    let host = &PLANS[0];
     for platform in cross {
         let (name, triple) = platform
             .split_once('=')
             .ok_or_else(|| format!("{platform} is not PLAN=TRIPLE"))?;
         plans.push((
             name.to_owned(),
-            cargo(&cargo_arguments(host, triple, &members), false)?,
+            cargo(
+                &cargo_arguments(host, triple, &members),
+                &host.cargo_rustflags,
+            )?,
         ));
     }
     let inputs = Inputs {
@@ -380,6 +239,11 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
         plans,
         lock: crate::read(&workspace.join("Cargo.lock").to_string_lossy())?,
         manifest: crate::read(&workspace.join("Cargo.toml").to_string_lossy())?,
+        without_programs: every
+            .iter()
+            .filter(|plan| !plan.programs)
+            .map(|plan| plan.name.clone())
+            .collect(),
     };
     for (path, text) in generate(&inputs)? {
         write(&out.join("files").join(&path), &text)?;

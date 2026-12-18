@@ -37,7 +37,7 @@ pub fn write(generated: &Path, checkout: &Path, check: bool, again: &str) -> Wri
     for path in &paths {
         update(&files.join(path), checkout, path, check, &mut written);
     }
-    for directory in crate::crate_directories(checkout) {
+    for directory in crate::workspace_members(checkout) {
         let facts = checkout.join(&directory).join("PACKAGE");
         let path = format!("{directory}/PACKAGE");
         let generated_here = fs::read_to_string(&facts)

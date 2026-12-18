@@ -245,7 +245,7 @@ impl Launch {
     }
 }
 
-/// `be-drive launch`, which every `:dev` target runs (`headless(...)` in projects/monorepo/buck/program/drive.bzl).
+/// `be-drive launch`, which every `:dev` target runs (`headless(...)` in projects/be3/buck/program/drive.bzl).
 ///
 /// It adds drive to the `BEUI_LAYERS` it finds: `drive` alone when it names none, a tap under
 /// each named layer plus one on top when it names no drive (`space` becomes

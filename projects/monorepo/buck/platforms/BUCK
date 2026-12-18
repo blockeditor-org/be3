@@ -53,62 +53,14 @@ target_platform(
     ],
 )
 
-# Target platforms for WebAssembly. The constraints are the ones
-# prelude//rust:cargo_package.bzl maps to its platform names, "wasi" and
-# "wasm32" (os:none, now only wasm32_bindgen below), which are what projects/monorepo/buck/rust's
-# plans are keyed by.
+# WebAssembly with WASI, threaded (wasm32-wasip1-threads). Its constraints are the ones
+# prelude//rust:cargo_package.bzl maps to its platform name "wasi". A project adds platforms of
+# its own beside these, each a target_platform() with its plans (plans.bzl).
 target_platform(
     name = "wasi",
     constraint_values = [
         "prelude//cpu/constraints:cpu[wasm32]",
         "prelude//os/constraints:os[wasi]",
-    ],
-)
-
-# An app, its libraries and workers: wasm32-wasip1 rather than the threaded
-# triple above (projects/be3/decisions/guests_are_single_threaded.md), which be-host's web
-# bundle is built for. Its setting is the
-# one above's with one more constraint, so select() takes it as the more
-# specific (cross.bzl's PLAN_SETTINGS).
-target_platform(
-    name = "wasi_guest",
-    constraint_values = [
-        "prelude//cpu/constraints:cpu[wasm32]",
-        "prelude//os/constraints:os[wasi]",
-        "root//projects/monorepo/buck/constraints:guest",
-    ],
-)
-
-# The browser and the host again, for crates built on beui's HTML core
-# (projects/monorepo/buck/constraints:html): its wasm module, and its server rendering and string
-# tests. Each is the platform above it with one more constraint, as wasi_guest
-# is, so select() takes its setting as the more specific one.
-target_platform(
-    name = "wasi_html",
-    constraint_values = [
-        "prelude//cpu/constraints:cpu[wasm32]",
-        "prelude//os/constraints:os[wasi]",
-        "root//projects/monorepo/buck/constraints:html",
-    ],
-)
-
-target_platform(
-    name = "linux_x86_64_html",
-    constraint_values = [
-        "prelude//cpu/constraints:cpu[x86_64]",
-        "prelude//os/constraints:os[linux]",
-        "root//projects/monorepo/buck/constraints:html",
-    ],
-)
-
-# wasm32-unknown-unknown, for the browser's gpu shim, which wasm-bindgen binds
-# to the page: wasm-bindgen code, not a guest (projects/monorepo/buck/constraints:bindgen).
-target_platform(
-    name = "wasm32_bindgen",
-    constraint_values = [
-        "prelude//cpu/constraints:cpu[wasm32]",
-        "prelude//os/constraints:os[none]",
-        "root//projects/monorepo/buck/constraints:bindgen",
     ],
 )
 

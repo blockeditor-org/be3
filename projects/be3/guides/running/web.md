@@ -50,7 +50,7 @@ window's: the browser is the platform here, and these take their place:
 - `drive eval EXPRESSION`: JavaScript in the page.
 
 `shot` and `upload` reveal their target and aim at the part that shows, with the same lookup
-as the browser tests (`shownPlaces` in projects/monorepo/buck/program/drive-words.mjs). Tree coordinates are CSS
+as the browser tests (`shownPlaces` in projects/be3/buck/program/drive-words.mjs). Tree coordinates are CSS
 pixels at the launcher's device pixel ratio of 1.
 
 `drive shot` captures the apps' canvases reliably only with `--webgl`; with WebGPU in the
@@ -220,13 +220,13 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     endpoint, and Dev's worker shows it named, once, or "New message" without a tab or the key;
     signing out forgets the endpoint. `//projects/be3/crates/be-host:push-web-test` runs the real `sw.js` and
     `push.js` beside a page standing in for the host, with pushes delivered through DevTools
-    (`deliverPush` in projects/monorepo/buck/program/page-test.mjs); its worker (`web-test/sw.js`) reports what
+    (`deliverPush` in projects/be3/buck/program/page-test.mjs); its worker (`web-test/sw.js`) reports what
     `sw.js` would show, moves its clock on, and raises the press and subscription-change events.
 - The host closes its tab when it exits, unless the page is already leaving.
 
-`web_host_test` (projects/monorepo/buck/program/drive.bzl) tests the whole page: `//projects/be3/crates/be-host:web-host-test`
+`web_host_test` (projects/be3/buck/program/drive.bzl) tests the whole page: `//projects/be3/crates/be-host:web-host-test`
 serves `:web` through caddy with a fresh be-server behind it, signs dev@localhost in through the
-portal (projects/monorepo/buck/program/web-sign-in.mjs, which registers it first), sizes the page to 960×600 by
+portal (projects/be3/buck/program/web-sign-in.mjs, which registers it first), sizes the page to 960×600 by
 resizing it (the host takes its window's size from a resize, as `drive size` gives it; the
 harness's `VIEWPORT`, kept small because SwiftShader draws every pixel on the CPU, projects/be3/guides/performance.md,
 Keeping verify cheap), waits for the
@@ -242,7 +242,7 @@ permission to show notifications: each page's `PushManager` subscribes to an end
 harness serves and decrypts (RFC 8291) what be-server posts to it (`pushes.next()`), the worker's
 `showNotification` and `getNotifications` keep what it shows (`notifications()`), and
 `deliverPush` dispatches a push in the worker, since DevTools' `deliverPushMessage` carries text,
-not a push's bytes, and needs an open page. projects/monorepo/buck/program/web-host-test.mjs lists the rest.
+not a push's bytes, and needs an open page. projects/be3/buck/program/web-host-test.mjs lists the rest.
 
 A test that reads what a frame drew reads a canvas in `#layers` (the root's own,
 `data-kind="root"`, under its apps' screens; the host's canvas `#host` shows only the

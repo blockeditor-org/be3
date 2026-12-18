@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::OnceLock;
 
-mod be;
 mod buck;
 mod buck2;
 mod buckify;
@@ -23,11 +22,11 @@ mod verify;
 
 pub use quiet::Quiet;
 pub use tar::file as tar_file;
-pub use test::crate_of_function;
 
 pub type Result<T> = std::result::Result<T, String>;
 
-const USAGE: &str = "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|be|deploy|setup|switch|install-buck2 ...";
+const USAGE: &str =
+    "usage: bootstrap buck|test|verify|ci|lock|buckify|deps|deploy|setup|switch|install-buck2 ...";
 
 pub fn run() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
@@ -47,7 +46,6 @@ pub fn run() -> ExitCode {
         "lock" => lock::main(rest),
         "buckify" => buckify::main(rest),
         "deps" => deps::main(rest),
-        "be" => be::main(rest),
         "deploy" => deploy::main(rest),
         "setup" => setup::main(rest),
         "switch" => switch::main(rest),
@@ -78,7 +76,7 @@ pub fn repository() -> &'static Path {
                 .and_then(|directory| directory.ancestors().find(|directory| is_root(directory)).map(Path::to_path_buf))
         };
         from_executable.or_else(from_directory).unwrap_or_else(|| {
-            eprintln!("Run this from inside the be3 checkout: no directory above it holds scripts/internal/pins.");
+            eprintln!("Run this from inside the checkout: no directory above it holds scripts/internal/pins.");
             std::process::exit(1)
         })
     })

@@ -1,29 +1,26 @@
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::{Result, be, buck2};
+use crate::{Result, buck2, repository};
 
-const PACKAGES: &[&str] = &[
-    "curl",
-    "git",
-    "python3",
-    "libasound2t64",
-    "libvulkan1",
-    "mesa-vulkan-drivers",
-    "libx11-6",
-    "libxcursor1",
-    "libxrandr2",
-    "libxi6",
-    "libxkbcommon0",
-    "libxkbcommon-x11-0",
-    "libwayland-client0",
-    "fonts-dejavu-core",
-    "fonts-dejavu-mono",
-    "libgbm1",
-    "libinput10",
-    "libseat1",
-    "libudev1",
-];
+/// The Ubuntu packages every project needs to build and run here: each line of each
+/// projects/PROJECT/ubuntu_packages.txt that is neither empty nor a `#` comment.
+fn packages() -> Vec<String> {
+    let mut packages = std::collections::BTreeSet::new();
+    let Ok(projects) = std::fs::read_dir(repository().join("projects")) else {
+        return Vec::new();
+    };
+    for project in projects.flatten() {
+        let listed = std::fs::read_to_string(project.path().join("ubuntu_packages.txt"));
+        for line in listed.unwrap_or_default().lines() {
+            let line = line.trim();
+            if !line.is_empty() && !line.starts_with('#') {
+                packages.insert(line.to_owned());
+            }
+        }
+    }
+    packages.into_iter().collect()
+}
 
 struct Steps {
     started: Instant,
@@ -104,9 +101,10 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
         command.status().is_ok_and(|status| status.success())
     };
 
-    let missing: Vec<&str> = PACKAGES
+    let packages = packages();
+    let missing: Vec<&str> = packages
         .iter()
-        .copied()
+        .map(String::as_str)
         .filter(|package| {
             !Command::new("dpkg-query")
                 .args(["--show", "--showformat=${db:Status-Status}\n", package])
@@ -122,7 +120,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     if missing.is_empty() {
         println!(
             "All {} system packages are already installed.",
-            PACKAGES.len()
+            packages.len()
         );
     } else {
         steps.step(&format!("Installing {} system packages", missing.len()));
@@ -139,15 +137,6 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     steps.step("Installing buck2");
     let buck2 = buck2::ensure()?;
     println!("buck2 is installed at {}", buck2.display());
-
-    steps.step("Installing be");
-    // be comes from the deployed build, so a mirror without one is no reason to stop setting up.
-    match be::ensure() {
-        Ok(be) => println!("be is installed at {}", be.display()),
-        Err(error) => eprintln!(
-            "Warning: be is not installed. {error} ./scripts/be tries again each time it runs."
-        ),
-    }
 
     steps.end();
     println!();

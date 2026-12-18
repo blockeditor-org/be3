@@ -1,6 +1,6 @@
 # `be` is downloaded unpinned and trusted from the CDN
 
-`./scripts/be` reads the build id from `https://be3.pfg.pw/live/be-release`, which each deploy
+`./projects/be3/scripts/be` reads the build id from `https://be3.pfg.pw/live/be-release`, which each deploy
 writes after it swaps the server, and downloads that build's `be` and `build-info.json` from
 `data/BUILD/be-TRIPLE/` with no hash or signature check (projects/monorepo/crates/be-tool-bootstrap/src/be.rs).
 Nothing about `be` is in `scripts/internal/pins`.

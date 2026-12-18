@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use be_wasm_host::Host;
 
-const GUEST_PATHS: [&str; 2] = ["CARGO_MANIFEST_DIR", "MADE_PAINTINGS"];
+const GUEST_PATHS: [&str; 2] = ["CARGO_MANIFEST_DIR", "MADE_SNAPSHOTS"];
 
 fn main() {
     absolute_guest_paths();

@@ -11,7 +11,7 @@
 //! It starts the browser tests' pinned headless Chromium (projects/monorepo/buck/tools) itself and drives it over
 //! the DevTools protocol on `--remote-debugging-pipe` (cdp.rs), with the switches, page settings
 //! and screenshot steps Playwright used when this ran through it, so the previews draw the same.
-//! `browser_program` (projects/monorepo/buck/program/drive.bzl) lays Chromium and its libraries out beside this
+//! `browser_program` (projects/be3/buck/program/drive.bzl) lays Chromium and its libraries out beside this
 //! binary: `./scripts/buck run //projects/be3/crates/be-tool-browser-rasterizer:browser-rasterizer -- IN OUT`.
 
 mod cdp;

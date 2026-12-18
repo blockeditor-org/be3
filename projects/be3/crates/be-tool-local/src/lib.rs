@@ -6,7 +6,6 @@ mod changed;
 mod ci;
 mod deploy;
 #[cfg(unix)]
-mod fuzz;
 mod icons;
 mod previews;
 mod rasterize;
@@ -27,12 +26,11 @@ pub fn run() -> ExitCode {
         "icons" => icons::main(rest),
         "deploy" => deploy::main(rest),
         #[cfg(unix)]
-        "fuzz" => fuzz::main(rest),
         #[cfg(unix)]
         "stress" => stress::main(rest),
         _ => {
             eprintln!(
-                "usage: be-tool-local ci|changed|deploy|fuzz|stress|rasterize|icons|web-page|apk-sign ..."
+                "usage: be-tool-local ci|changed|deploy|stress|rasterize|icons|web-page|apk-sign ..."
             );
             ExitCode::FAILURE
         }

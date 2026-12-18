@@ -11,5 +11,9 @@ fn metadata_fields() {
     assert_ne!(dev.program_id, deployed.program_id);
     assert!(Metadata::parse("abc").is_err());
     assert!(Metadata::parse(r#"{"id":"unknown","program_id":"be-host"}"#).is_err());
-    assert!(Metadata::parse(r#"{"id":"abc"}"#).is_err());
+    assert_eq!(
+        Metadata::parse(r#"{"id":"abc"}"#).unwrap().program_id,
+        "be-host-dev"
+    );
+    assert!(Metadata::parse(r#"{"program_id":"be-host"}"#).is_err());
 }

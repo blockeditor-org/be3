@@ -1,8 +1,9 @@
 load("@root//projects/monorepo/buck/rust:buckify.bzl", "VENDORED", "buckify_action")
 
 # ./scripts/buckify's buck2 command (projects/monorepo/crates/be-tool-bootstrap/src/buckify.rs):
-# buckify.bzl's action over every crate below a project's crates/
-# (projects/PROJECT/crates/), found by listing the directories, which a rule cannot do, so that a crate the members index does
+# buckify.bzl's action over every crate of the workspace, --members, the
+# directories the root Cargo.toml's members name (be_lib_crate_pins::workspace_members), whose
+# files it lists, which a rule cannot do, so that a crate the members index does
 # not name yet is planned too. Prints a "generated<TAB>DIRECTORY" line, and the
 # bootstrap writes the generated files into the checkout.
 #
@@ -45,18 +46,16 @@ def _analysis(ctx, target: str, platform: str = "root//projects/monorepo/buck/pl
 def _output(ctx, target: str):
     return _analysis(ctx, target)[DefaultInfo].default_outputs[0]
 
-# Every file below each project's crates/.
-def _crate_files(ctx) -> list[str]:
+# Every file of the workspace's crates.
+def _crate_files(ctx, members: list[str]) -> list[str]:
     found = []
-    for project in ctx.fs.list("projects"):
-        crates = str(project).removeprefix("root//") + "/crates"
-        if ctx.fs.is_dir(crates):
-            found.extend(_files(ctx, crates))
+    for directory in members:
+        found.extend(_files(ctx, directory))
     return found
 
-# The action, over every crate below a project's crates/ there is a Cargo.toml for.
-def _generate(ctx, actions, cargo_built: bool):
-    files = _crate_files(ctx)
+# The action, over every member there is a Cargo.toml for.
+def _generate(ctx, actions, cargo_built: bool, members: list[str]):
+    files = _crate_files(ctx, members)
     crate_dirs = [path.removesuffix("/Cargo.toml") for path in files if path.endswith("/Cargo.toml")]
     real = ["Cargo.toml", "Cargo.lock"] + [directory + "/Cargo.toml" for directory in crate_dirs]
     tools = []
@@ -76,12 +75,14 @@ def _generate(ctx, actions, cargo_built: bool):
     )
 
 def _impl(ctx):
-    generated = _generate(ctx, ctx.bxl_actions().actions, ctx.cli_args.cargo_built)
+    members = [member for member in ctx.cli_args.members.split(",") if member]
+    generated = _generate(ctx, ctx.bxl_actions().actions, ctx.cli_args.cargo_built, members)
     ctx.output.print("generated", ctx.output.ensure(generated).abs_path(), sep = "\t")
 
 main = bxl_main(
     cli_args = {
         "cargo_built": cli_args.bool(False),
+        "members": cli_args.string(),
     },
     impl = _impl,
 )

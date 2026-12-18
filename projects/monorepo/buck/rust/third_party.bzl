@@ -1,6 +1,6 @@
 load("@prelude//rust:cargo_buildscript.bzl", "buildscript_run")
 load("@prelude//rust:cargo_package.bzl", "cargo")
-load("@root//projects/monorepo/buck/platforms:cross.bzl", "PLAN_SETTINGS")
+load("@root//:platforms.bzl", "PLAN_SETTINGS")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "OPT_LEVELS", "RUST_LOCAL", "SYMBOL_FLAGS", "dev_only")
 load("@root//third-party:dependencies.bzl", "mirrored")
 load(":defs.bzl", "proc_macro_visibility")

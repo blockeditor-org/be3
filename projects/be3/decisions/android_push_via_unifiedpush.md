@@ -17,7 +17,7 @@ with no distributor installed shows notifications as unsupported.
 ## Why
 
 - UnifiedPush needs nothing but intents and the Web Push the server already speaks, so it builds
-  with the buck Android build as it is, which takes Java sources only (`projects/monorepo/buck/android/defs.bzl`).
+  with the buck Android build as it is, which takes Java sources only (`projects/be3/buck/android/defs.bzl`).
 - The payload stays end to end: the distributor and its server see only RFC 8291 ciphertext of
   text that is itself sealed under the block's key.
 

@@ -1,11 +1,11 @@
 # The bootstrap
 
 Every script in `scripts/` is a few lines of `sh` that runs `projects/monorepo/crates/be-tool-bootstrap`:
-`./scripts/buck`, `test`, `verify`, `ci`, `be`, `deploy`, `setup` and
+`./scripts/buck`, `test`, `verify`, `ci`, `deploy`, `setup` and
 `switch` are `bootstrap buck ...`, `bootstrap test ...` and so on. It is
 everything that has to happen before buck2 can build: installing buck2,
 picking the build server (projects/monorepo/guides/build_server.md), the build id,
-retries, cutting buck2's output down, finding a test's crate, and keeping
+retries, cutting buck2's output down, and keeping
 Cargo.lock and third-party/rust/downloads.bzl in step with the manifests (the
 lock step, below). Nothing can
 build it at that point, so it is a prebuilt release, and nothing is compiled
@@ -15,12 +15,12 @@ Where code belongs:
 
 - before a buck2 command, or deciding what it builds: `projects/monorepo/crates/be-tool-bootstrap`;
 - after a buck2 command, reading what it built: `projects/monorepo/crates/be-tool-verify` for
-  `./scripts/verify` and `./scripts/ci`, and `projects/be3/crates/be-tool-local` for the rest
-  (`ci` for the Android builds and paint previews, `deploy`, `fuzz`), each built
-  for this machine in that same command (projects/monorepo/guides/buck2.md), except for
+  `./scripts/verify` and `./scripts/ci`, which runs each `verify_report` too, and the deploy
+  target's command for `./scripts/deploy`, each built for this machine in that same command
+  (projects/monorepo/guides/buck2.md), except for
   `./scripts/test`, which only prints the output `buck2 test` wrote into its
   event log, or under `--update` what each test's action kept and the
-  paintings it accepted, so the bootstrap does that and nothing is downloaded
+  snapshots it accepted, so the bootstrap does that and nothing is downloaded
   to run it;
 - inside an action on a worker: a tool the action depends on, built by buck2.
 
@@ -28,7 +28,7 @@ A command is one buck2 invocation, which the bootstrap runs, but for `./scripts/
 `./scripts/ci`, which run one for each of their rounds (projects/monorepo/guides/buck2.md, What verify builds), and
 `BE3_BOOTSTRAP=source` (below), which builds the bootstrap first.
 
-Every question the bootstrap or `projects/be3/crates/be-tool-local` asks at a terminal goes
+Every question the bootstrap or a tool after the build asks at a terminal goes
 through `projects/monorepo/crates/be-lib-prompt`: a menu moved with
 the arrow keys, a line of text checked as it is entered, and a secret, shown as
 `*`. `be_lib_prompt::Saved` is a key that comes from an environment variable, a file
@@ -40,8 +40,9 @@ to set.
 
 `scripts/internal/pins` pins the bootstrap itself, as `name='value'` lines that
 both the stub and the bootstrap read; buck2 and cargo, which the bootstrap
-downloads, are third-party dependencies like any other (projects/monorepo/guides/dependencies.md),
-and `be` is not pinned (projects/be3/guides/tracker.md). `bootstrap_sha256_<triple>`
+downloads, are third-party dependencies like any other (projects/monorepo/guides/dependencies.md).
+`./scripts/setup` installs the Ubuntu packages each projects/PROJECT/ubuntu_packages.txt lists,
+a package a line. `bootstrap_sha256_<triple>`
 is the SHA-256 of each platform's binary, which is also its name at
 `https://be3-ci.b-cdn.net/bootstrap/<sha256>`.
 `scripts/internal/bootstrap.sh` downloads the one for this machine into
@@ -82,7 +83,8 @@ release passes to, reads from or writes into the tree (verify.bxl's parameters a
 manifest it prints, test.bxl's parameters and its
 `target<TAB>directory` lines, each directory holding `log`, `status` and
 `changed/` as projects/monorepo/crates/be-tool-run-test's `--record` writes them (for a test
-that paints, as projects/be3/crates/be-tool-paint-compare's `--record` copies them),
+that makes snapshots, as its project's snapshot compare's `--record` copies them), test.bxl's
+`names` lines,
 be-tool-verify's flags, the names in scripts/internal/pins,
 build-info.json's path and keys, env vars) has to keep working with it, or that
 commit's verify fails. Renaming one takes steps, each landing after CI pins
@@ -92,8 +94,8 @@ pull request adds `bootstrap_from='cargo'` to scripts/internal/pins, which has e
 script build the checkout's own bootstrap with cargo and run that (Recovery, below), for a
 person as for CI; the commit in which CI pins the release that run published removes the
 line (projects/monorepo/crates/be-tool-verify's bootstrap pinning). A value the
-release writes that nothing in verify checks, such as build-info.json's
-`program_id` or default server, changes in one step: until the new pin lands
+release writes that nothing in verify checks, such as how build-info.json's fields are
+merged, changes in one step: until the new pin lands
 that branch's builds carry the old value, so deploy a branch, the one check on
 it, only after the pin. A directory the
 release writes into needs a tracked file to keep it in a checkout until a

@@ -130,7 +130,7 @@ export_file(
     name = "monado_runtime.json",
 )
 
-# What a program run here from :amd64 loads, for `:dev` (projects/monorepo/buck/program/drive.bzl) to
+# What a program run here from :amd64 loads, for `:dev` (projects/be3/buck/program/drive.bzl) to
 # download: its shared libraries, without the headers, static libraries and
 # sanitizer runtimes only a link needs: 258 MB of its 361.
 genrule(

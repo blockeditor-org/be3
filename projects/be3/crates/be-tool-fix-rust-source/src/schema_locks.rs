@@ -10,7 +10,7 @@ use be_wasm_schema_lock::{
     FILE, FROZEN_FILE, INTERFACES_FILE, Lock, Source, interfaces_in, update, update_interfaces,
 };
 
-use crate::{collect_crate_files, collect_rust_files, crate_directories, relative};
+use crate::{collect_rust_files, crate_directories, relative};
 
 /// A crate's lockfile: where it is, what it holds, and what it should hold (`None`: no file,
 /// as the crate has no `Schema` types).
@@ -118,7 +118,7 @@ fn plan_interfaces(root: &Path) -> Result<(Option<String>, Option<String>), Box<
         Err(error) => return Err(error.into()),
     };
     let mut paths = Vec::new();
-    collect_crate_files(root, &mut paths)?;
+    collect_rust_files(root, &mut paths)?;
     paths.sort();
     let mut texts = Vec::new();
     for file in &paths {

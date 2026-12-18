@@ -43,7 +43,7 @@ pub fn configure(buck2: &Path) -> Result<()> {
         let _ = writeln!(config, "enabled = false");
         let _ = writeln!(config, "[fbcode]");
         let _ = writeln!(config, "disable_re_tests = true");
-        let _ = writeln!(config, "[be3]");
+        let _ = writeln!(config, "[monorepo]");
         let _ = writeln!(config, "rustc_threads = 2");
     } else {
         let (engine, header, mut address, mut tls);
@@ -79,7 +79,7 @@ pub fn configure(buck2: &Path) -> Result<()> {
         let _ = writeln!(config, "tls = {tls}");
         if crate::in_ci() {
             // Behind everyone else's actions on the build server (REMOTE_PRIORITY in projects/monorepo/buck/platforms/profile.bzl).
-            let _ = writeln!(config, "[be3]");
+            let _ = writeln!(config, "[monorepo]");
             let _ = writeln!(config, "remote_priority = 1000");
         }
     }

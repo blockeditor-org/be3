@@ -16,7 +16,7 @@ beui-html = { path = "../beui-html" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
 be-lib-sha256 = { path = "../../../monorepo/crates/be-lib-sha256" }
-be-tool-fix-rust-source = { path = "../be-tool-fix-rust-source" }
+be-tool-fix-rust = { path = "../../../monorepo/crates/be-tool-fix-rust" }
 be-tool-paint-compare = { path = "../be-tool-paint-compare" }
 be-tool-paint-review-manifest = { path = "../be-tool-paint-review-manifest" }
 be-tool-run-test = { path = "../../../monorepo/crates/be-tool-run-test" }

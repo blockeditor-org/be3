@@ -1,4 +1,4 @@
-load("@root//projects/monorepo/buck/program:defs.bzl", "program")
+load("@root//projects/be3/buck/program:defs.bzl", "program")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
 load("//projects/be3/crates/be-host:test_environment.bzl", "HOST_TEST_ENVIRONMENT")
 

@@ -8,12 +8,12 @@ row is a search document (`Database::search_text_in`).
 
 ## Running it
 
-`./scripts/be ARGS`; `./scripts/be help` lists everything. The server refuses a `be` from
+`./projects/be3/scripts/be ARGS`; `./projects/be3/scripts/be help` lists everything. The server refuses a `be` from
 another build, so on every run the script reads the live build's id from
 `https://be3.pfg.pw/live/be-release`, which each deploy rewrites (projects/be3/guides/hosting.md), and runs that
 build's `be` with its `build-info.json`, downloaded once into `target/tools/be-BUILD/`
 unpinned: the CDN is trusted for it (projects/be3/decisions/be_is_downloaded_unpinned.md). Reading the id
-is one network round trip on every run, so `./scripts/be` needs the mirror even when that `be`
+is one network round trip on every run, so `./projects/be3/scripts/be` needs the mirror even when that `be`
 is already downloaded. A `be` built from the checkout
 (`./scripts/buck run //projects/be3/crates/be-tool-cli:dev -- ARGS`, with every app's manifest and type
 module beside it for the block types it reads) talks only to a dev server built
@@ -27,12 +27,12 @@ trusts `SSL_CERT_FILE`, which is what a cloud environment's proxy needs.
 ### Credentials
 
 `be` reads `BE3_AGENT_CREDENTIALS`, the JSON copied from the host's Agents dialog
-(`server`, `organization`, `token`, `recovery_phrase`; all secret). `./scripts/be` reads it
+(`server`, `organization`, `token`, `recovery_phrase`; all secret). `./projects/be3/scripts/be` reads it
 as every tool reads a key (`be_lib_prompt::Saved`): from `BE3_AGENT_CREDENTIALS`, then
 `.agent-credentials` at the checkout's root, then `~/.config/be3/agent-credentials`, asking for
 it at a terminal and saving it there when none has it, and passes it on. The bundle
 overrides the separate `BE3_SERVER`, `BE3_ORGANIZATION`, `BE3_TOKEN` and `BE3_RECOVERY_PHRASE`.
-`BE3_AUTHORIZATION` sets the gateway header; without it `./scripts/be` sends the one in
+`BE3_AUTHORIZATION` sets the gateway header; without it `./projects/be3/scripts/be` sends the one in
 `.gateway-authorization` at the checkout's root or `~/.config/be3/gateway-authorization`, and a
 cloud proxy may add it itself. A bundle
 with `"authentication": "proxy"` has no token: the proxy injects it into the request's

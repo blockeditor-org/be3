@@ -7,45 +7,94 @@
 //! still read the same: an output left behind by an earlier run, when this one
 //! could not run, is not this checkout's fix.
 //!
-//! With --fix-rust-source and --rustfmt, the Rust files are fixed by
-//! fix-rust-source, then formatted by the sysroot's rustfmt; with
-//! --fix-interfaces, projects/be3/interfaces.lock is made by fix-rust-source --interfaces
-//! from every crate's Rust files, which are left as they are; with
-//! --starlark-fmt and --starlark-config, the BUCK, PACKAGE, .bzl and .bxl files
-//! are formatted by starlark_fmt.
+//! Each --fixer names a fixer's file of arguments (fixer in projects/monorepo/buck/dev/verify.bzl),
+//! one a line: `files` or `directory`, the suffixes of the names of the files it fixes, joined
+//! by commas, then its command. The fixers run in turn, from the directory this runs in: one of
+//! files on the files it fixes, as absolute paths, a few hundred at a time; one of directory
+//! once, on the directory holding the copy.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str = "usage: fix OUT SOURCES [--fix-rust-source BIN --rustfmt SYSROOT] [--fix-interfaces BIN] [--starlark-fmt BIN --starlark-config JSON]";
+const USAGE: &str = "usage: fix OUT SOURCES [--fixer ARGUMENTS]...";
 
-#[derive(Default)]
-struct Fixers {
-    fix_rust_source: Option<PathBuf>,
-    fix_interfaces: Option<PathBuf>,
-    rustfmt: Option<PathBuf>,
-    starlark_fmt: Option<PathBuf>,
-    starlark_config: Option<PathBuf>,
+/// A fixer, as its file of arguments says.
+struct Fixer {
+    files: bool,
+    suffixes: Vec<String>,
+    command: Vec<String>,
+}
+
+impl Fixer {
+    fn read(path: &Path) -> Result<Fixer, String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        let mut lines = text.lines();
+        let files = match lines.next() {
+            Some("files") => true,
+            Some("directory") => false,
+            _ => return Err(format!("{} names no fixer", path.display())),
+        };
+        let suffixes = lines
+            .next()
+            .unwrap_or_default()
+            .split(',')
+            .filter(|suffix| !suffix.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let command: Vec<String> = lines.map(str::to_owned).collect();
+        if command.is_empty() {
+            return Err(format!("{} names no command", path.display()));
+        }
+        Ok(Fixer {
+            files,
+            suffixes,
+            command,
+        })
+    }
+
+    fn fixes(&self, path: &Path) -> bool {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        self.suffixes
+            .iter()
+            .any(|suffix| name.ends_with(suffix.as_str()))
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.command[0]);
+        command.args(&self.command[1..]);
+        command
+    }
+
+    fn run(&self, tree: &Path) -> Result<(), String> {
+        if !self.files {
+            return run_tool(self.command().arg(tree));
+        }
+        let paths: Vec<_> = files(tree)?
+            .into_iter()
+            .filter(|path| self.fixes(path))
+            .map(|path| tree.join(path))
+            .collect();
+        for chunk in paths.chunks(256) {
+            run_tool(self.command().args(chunk))?;
+        }
+        Ok(())
+    }
 }
 
 pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     let [out, sources, flags @ ..] = arguments else {
         return Err(USAGE.into());
     };
-    let mut fixers = Fixers::default();
+    let mut fixers = Vec::new();
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
-        let value = flags.next().map(absolute).ok_or(USAGE)?;
-        let slot = match flag.as_str() {
-            "--fix-rust-source" => &mut fixers.fix_rust_source,
-            "--fix-interfaces" => &mut fixers.fix_interfaces,
-            "--rustfmt" => &mut fixers.rustfmt,
-            "--starlark-fmt" => &mut fixers.starlark_fmt,
-            "--starlark-config" => &mut fixers.starlark_config,
+        let value = flags.next().ok_or(USAGE)?;
+        match flag.as_str() {
+            "--fixer" => fixers.push(Fixer::read(Path::new(value))?),
             _ => return Err(format!("unknown argument {flag}\n{USAGE}")),
-        };
-        *slot = Some(value);
+        }
     }
     let tree = scratch_directory()?;
     let result = fix(&absolute(out), &absolute(sources), &tree, &fixers);
@@ -53,7 +102,7 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     result.map(|()| ExitCode::SUCCESS)
 }
 
-fn fix(out: &Path, sources: &Path, tree: &Path, fixers: &Fixers) -> Result<(), String> {
+fn fix(out: &Path, sources: &Path, tree: &Path, fixers: &[Fixer]) -> Result<(), String> {
     for directory in ["changed", "original"] {
         create_dir(&out.join(directory))?;
     }
@@ -61,43 +110,8 @@ fn fix(out: &Path, sources: &Path, tree: &Path, fixers: &Fixers) -> Result<(), S
     for path in &before {
         copy(&sources.join(path), &tree.join(path))?;
     }
-    if let (Some(fix_rust_source), Some(rustfmt)) = (&fixers.fix_rust_source, &fixers.rustfmt) {
-        run_tool(Command::new(fix_rust_source).current_dir(tree))?;
-        let rust: Vec<_> = files(tree)?
-            .into_iter()
-            .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
-            .collect();
-        for chunk in rust.chunks(256) {
-            run_tool(
-                Command::new(rustfmt.join("bin/rustfmt"))
-                    .current_dir(tree)
-                    .args(["--edition", "2024"])
-                    .args(chunk),
-            )?;
-        }
-    }
-    if let Some(fix_interfaces) = &fixers.fix_interfaces {
-        run_tool(
-            Command::new(fix_interfaces)
-                .arg("--interfaces")
-                .current_dir(tree),
-        )?;
-    }
-    if let (Some(starlark_fmt), Some(config)) = (&fixers.starlark_fmt, &fixers.starlark_config) {
-        let starlark: Vec<_> = files(tree)?
-            .into_iter()
-            .filter(|path| is_starlark(path))
-            .collect();
-        for chunk in starlark.chunks(256) {
-            run_tool(
-                Command::new(starlark_fmt)
-                    .current_dir(tree)
-                    .arg("--config")
-                    .arg(config)
-                    .arg("fmt")
-                    .args(chunk),
-            )?;
-        }
+    for fixer in fixers {
+        fixer.run(tree)?;
     }
     let after = files(tree)?;
     let mut deleted = String::new();
@@ -122,14 +136,6 @@ fn fix(out: &Path, sources: &Path, tree: &Path, fixers: &Fixers) -> Result<(), S
         }
     }
     Ok(())
-}
-
-/// A BUCK, PACKAGE, .bzl or .bxl file, which starlark_fmt formats.
-pub fn is_starlark(path: &Path) -> bool {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    matches!(name.as_ref(), "BUCK" | "BUCK.v2" | "PACKAGE")
-        || name.ends_with(".bzl")
-        || name.ends_with(".bxl")
 }
 
 /// Every file under root, as a path relative to it, following symbolic links,

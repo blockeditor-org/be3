@@ -1,4 +1,6 @@
+load("@root//:platforms.bzl", "PLANS")
 load("@root//projects/monorepo/buck/platforms:cross.bzl", "CROSS_PLATFORMS", "cross_triple", "plan_name")
+load("@root//projects/monorepo/buck/platforms:plans.bzl", "plans_for_cargo")
 load("@root//third-party/rust:downloads.bzl", "downloads")
 load(":inputs.bzl", "CargoInputsInfo")
 
@@ -33,6 +35,7 @@ VENDORED = {key: "root//third-party/rust:{}.crate".format(key) for key in downlo
 def buckify_action(actions, offline, real: dict, placeholders: list[str], cargo: Artifact, nightly: Artifact, tools, vendored: dict) -> Artifact:
     workspace = actions.copied_dir("workspace", real)
     layout = actions.write("placeholders.txt", sorted(placeholders))
+    plans = actions.write_json("plans.json", plans_for_cargo(PLANS))
     out = actions.declare_output("generated", dir = True)
     actions.run(
         cmd_args(
@@ -43,6 +46,7 @@ def buckify_action(actions, offline, real: dict, placeholders: list[str], cargo:
             cargo,
             nightly,
             ["--tools", tools] if tools else ["--cargo-build"],
+            plans,
             ["{}={}".format(plan_name(name), cross_triple(name)) for name in CROSS_PLATFORMS],
             "--",
             [cmd_args(key, downloads[key]["sha256"], vendored[key], delimiter = "=") for key in sorted(vendored)],

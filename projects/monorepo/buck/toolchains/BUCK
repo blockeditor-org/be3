@@ -3,11 +3,13 @@ load("@prelude//toolchains:cxx.bzl", "cxx_tools_info_toolchain")
 load("@prelude//toolchains:genrule.bzl", "system_genrule_toolchain")
 load("@prelude//toolchains:python.bzl", "python_bootstrap_toolchain")
 load("@prelude//toolchains:remote_test_execution.bzl", "remote_test_execution_toolchain")
+load("@root//:platforms.bzl", "PLANS")
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 load("@root//projects/monorepo/buck/platforms:cross.bzl", "cross_triple", "per_cross_platform")
+load("@root//projects/monorepo/buck/platforms:plans.bzl", "per_plan")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "OPT_LEVELS")
 load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
-load(":defs.bzl", "cross_tool", "host_cxx_tools", "pinned_rust_toolchain", "remote_linking_cxx_toolchain", "wasm_cxx_tools")
+load(":defs.bzl", "cross_tool", "host_cxx_tools", "pinned_rust_toolchain", "remote_linking_cxx_toolchain", "wasi_target_flags", "wasm_cxx_tools")
 
 # Every tool comes from projects/monorepo/buck/tools, which downloads them, because every action
 # runs on a remote worker that has none of its own.
@@ -20,13 +22,21 @@ host_cxx_tools(
     cxx_compiler = tools + ":cxx",
 )
 
-wasm_cxx_tools(
-    name = "wasm_cxx_tools",
-    archiver = tools + ":ar",
-    compiler = tools + ":wasm-cc",
-    cxx_compiler = tools + ":wasm-cxx",
-    linker = tools + ":wasm-ld",
-)
+# One for each wasm linker (projects/monorepo/buck/tools:wasm-ld and the plans' own,
+# :wasm-ld-PLAN), which the toolchains below pick per plan: these are configured for the
+# platform a link runs on, so a select in them could not tell the plans apart.
+[
+    wasm_cxx_tools(
+        name = "wasm_cxx_tools" + suffix,
+        archiver = tools + ":ar",
+        compiler = tools + ":wasm-cc",
+        cxx_compiler = tools + ":wasm-cxx",
+        linker = tools + ":wasm-ld" + suffix,
+    )
+    for suffix in [""] + ["-" + plan["name"] for plan in PLANS if plan["wasm_linker"]]
+]
+
+_wasm_cxx_tools = per_plan(PLANS, lambda plan: ":wasm_cxx_tools-" + plan["name"] if plan["wasm_linker"] else None, ":wasm_cxx_tools")
 
 # Everything built for the host is compiled and linked against the sysroot in
 # third-party/sysroot, not against the worker it runs on: Ubuntu 24.04's glibc,
@@ -112,25 +122,14 @@ cxx_tools_info_toolchain(
     ]
 ]
 
-# A guest is single-threaded wasm32-wasip1 (projects/be3/decisions/guests_are_single_threaded.md); be-host's
-# web bundle and the other programs in the browser stay wasm32-wasip1-threads, and only they are
-# compiled with -pthread.
+# The wasm C and C++ flags: each plan's platform (@root//:platforms.bzl) is compiled for its
+# triple (wasi_target_flags in defs.bzl), with the plan's own c_flags.
 _wasi_flags = (
-    select({
-        "DEFAULT": [
-            "--target=wasm32-wasip1-threads",
-            "--sysroot=$(location root//third-party/wasi:sysroot)",
-            "-isystem",
-            "$(location root//third-party/wasi:sysroot)/include/wasm32-wasip1-threads/noeh/c++/v1",
-            "-pthread",
-        ],
-        "root//projects/monorepo/buck/platforms:wasi_guest_setting": [
-            "--target=wasm32-wasip1",
-            "--sysroot=$(location root//third-party/wasi:sysroot)",
-            "-isystem",
-            "$(location root//third-party/wasi:sysroot)/include/wasm32-wasip1/noeh/c++/v1",
-        ],
-    })
+    per_plan(
+        PLANS,
+        lambda plan: wasi_target_flags(plan["triple"]) if plan["triple"].startswith("wasm32-wasi") else None,
+        wasi_target_flags("wasm32-wasip1-threads"),
+    )
     + [
         "-mllvm",
         "-wasm-enable-sjlj",
@@ -143,13 +142,7 @@ _wasi_flags = (
         "-O2",
         "-w",
     ]
-    + select({
-        # An app's C and C++ is linked into position-independent modules
-        # (projects/be3/guides/app_libraries.md), and cc-rs leaves -fPIC out on wasm, so the
-        # C and C++ a build script compiles for one asks for it here.
-        "DEFAULT": [],
-        "root//projects/monorepo/buck/constraints:guest": ["-fPIC"],
-    })
+    + per_plan(PLANS, lambda plan: plan["c_flags"] or None, [])
 )
 
 # Two of them, because only one of the wasm platforms has C in it. An app's C
@@ -159,7 +152,7 @@ cxx_tools_info_toolchain(
     name = "wasi_cxx",
     c_flags = _wasi_flags,
     cxx_flags = _wasi_flags,
-    cxx_tools_info = ":wasm_cxx_tools",
+    cxx_tools_info = _wasm_cxx_tools,
     visibility = ["PUBLIC"],
 )
 
@@ -167,7 +160,7 @@ cxx_tools_info_toolchain(
     name = "wasm32_cxx",
     c_flags = ["--target=wasm32-unknown-unknown"],
     cxx_flags = ["--target=wasm32-unknown-unknown"],
-    cxx_tools_info = ":wasm_cxx_tools",
+    cxx_tools_info = _wasm_cxx_tools,
     visibility = ["PUBLIC"],
 )
 
@@ -282,8 +275,8 @@ pinned_rust_toolchain(
         extra = {
             "prelude//os:none": "wasm32-unknown-unknown",
             "prelude//os:wasi": "wasm32-wasip1-threads",
-            "root//projects/monorepo/buck/platforms:wasi_guest_setting": "wasm32-wasip1",
-        },
+        }
+        | {plan["setting"]: plan["triple"] for plan in PLANS if plan["triple"].startswith("wasm32-")},
     ),
     rustdoc = cross_tool(tools, "rustdoc"),
     visibility = ["PUBLIC"],

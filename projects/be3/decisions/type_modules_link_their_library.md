@@ -1,8 +1,8 @@
 # A type module links its type crate's library
 
 A type crate (`be-type-*`) compiles once for wasm: its `:module` is `:wasm`, a cdylib whose
-root is projects/monorepo/buck/wasm/type_module.rs, one `be_sdk_type_guest::type_module!(types::BlockTypes)`
-over the crate's library (`type_module` in projects/monorepo/buck/wasm/defs.bzl). Outside a release build that
+root is projects/be3/buck/wasm/type_module.rs, one `be_sdk_type_guest::type_module!(types::BlockTypes)`
+over the crate's library (`type_module` in projects/be3/buck/wasm/defs.bzl). Outside a release build that
 is the library the apps already compile, at opt-level 0 on wasm (`OPT_LEVELS["type"]` in
 projects/monorepo/buck/platforms/profile.bzl); a release build links `:release-library`, the crate again at `s`,
 so the apps' copy stays at 3. The crates have no `module` feature: nothing that links the

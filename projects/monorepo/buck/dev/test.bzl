@@ -1,4 +1,5 @@
 load("@prelude//test/inject_test_run_info.bzl", "inject_test_run_info")
+load("@root//projects/monorepo/buck:project.bzl", "project_settings")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "LOCAL_BUILD", "REMOTE_PRIORITY")
 load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
 
@@ -11,22 +12,22 @@ load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
 TEST_TIME_LIMIT = "5m"
 THOROUGH_TIME_LIMIT = "20m"
 
-# The accepted paintings, by path from the root, whose tests run a second time
-# (_again) even when they paint what the checkout holds: ./scripts/ci on a pull
-# request names those the pull request changed (`-c be3.again=PATH,...`, the
-# bootstrap's verify.rs), so that a run after the painting was accepted, whether
+# The accepted snapshots, by path from the root, whose tests run a second time
+# (_again) even when they make what the checkout holds: ./scripts/ci on a pull
+# request names those the pull request changed (`-c monorepo.again=PATH,...`, the
+# bootstrap's verify.rs), so that a run after the snapshot was accepted, whether
 # by the author's verify or by CI's own autofix, still says whether it is flaky.
 # It is read here, when this file loads, on purpose: it decides only whether
 # _again declares its actions, and is in none of their digests, so a new list
 # analyses the tests again and runs nothing that has run before. Passed into an
 # action's command or environment it would make every second run a new action.
-_AGAIN = [path for path in read_root_config("be3", "again", "").split(",") if path]
+_AGAIN = [path for path in read_root_config("monorepo", "again", "").split(",") if path]
 
 # The label of a thorough test: one that stays costly however it is written, which
 # ./scripts/verify leaves out and ./scripts/verify --thorough runs alone
 # (projects/monorepo/buck/dev/verify.bxl; projects/monorepo/guides/buck2.md, What verify builds, names each and why).
-# A thorough test that paints compares its paintings in the thorough part, and the
-# app-tests part keeps them when it runs alone.
+# A thorough test that makes snapshots compares them in the thorough part, and the
+# snapshot-tests part keeps them when it runs alone.
 THOROUGH = "thorough"
 
 # What a test runs, for ./scripts/verify and ./scripts/test --update
@@ -34,14 +35,19 @@ THOROUGH = "thorough"
 # (run_test) rather than through buck2 test: `launcher` is projects/monorepo/crates/be-tool-run-test with the test's
 # own flags, to which a runner adds its output flags, then "--" and `command`.
 # `hidden` is what the test reads that the command does not name under buck2
-# test, such as the accepted paintings, which run_test's actions leave out. A
-# test that `paints` writes what it paints into MADE_PAINTINGS, and `compare`
-# compares that with `paintings`, the accepted ones. `parts` is a run_apart test's tests, one be_test a test
+# test, such as the accepted snapshots, which run_test's actions leave out. A
+# test that `makes_snapshots` writes what it makes into MADE_SNAPSHOTS, and `compare`,
+# its project's snapshot_compare (projects/monorepo/buck/project.bzl), compares that with
+# `snapshots`, the accepted ones, and `snapshot_sources`, the test's sources, for it to say
+# which snapshots they name that the test made none of (its out/missing). `parts` is a run_apart test's tests, one be_test a test
 # file, by its part's name; such a test has no [run] of its own, and `runs` is
 # each part's [run], or each group's when it has groups (cargo_test in
 # projects/monorepo/buck/rust/defs.bzl), where any other test's is its own. `flakes` is, the same
-# way, each painting test's report of a second run (_again). `libtest` is a part's
-# test, the full name it runs with --exact, and empty for any other test.
+# way, each snapshot test's report of a second run (_again). `libtest` is a part's
+# test, the full name it runs with --exact, and empty for any other test. `names` is a file
+# of the full names of the test's tests, one a line, which its language's rules make
+# (rust_test_names in projects/monorepo/buck/rust/defs.bzl) for ./scripts/test NAME to find it
+# (test.bxl's names), or None; `part_labels` is each part's target, by its name.
 TestRunInfo = provider(
     fields = {
         "command": provider_field(typing.Any),
@@ -52,10 +58,13 @@ TestRunInfo = provider(
         "launcher": provider_field(typing.Any),
         "libtest": provider_field(str),
         "local": provider_field(bool),
-        "paintings": provider_field(list),
-        "paints": provider_field(bool),
+        "makes_snapshots": provider_field(bool),
+        "names": provider_field(typing.Any),
+        "part_labels": provider_field(dict),
         "parts": provider_field(dict),
         "runs": provider_field(list),
+        "snapshot_sources": provider_field(list),
+        "snapshots": provider_field(list),
     },
 )
 
@@ -82,23 +91,23 @@ def _executor(local: bool):
 #
 # - "passed": a file, written when the test passes. The action fails, with the
 #   test's output, when the test does, and is not cached then.
-# - "paintings": a directory, for a test that paints. The test's action has
-#   none of the accepted paintings among its inputs: it writes every painting
-#   it makes (MADE_PAINTINGS) into `name`-made, and a second action, which
-#   projects/be3/crates/be-tool-paint-compare runs, compares those with the crate's
-#   snapshots/ and writes the ones that changed or are new to changed/ and,
-#   for each painting made, the SHA-256 of the accepted painting it compared
-#   with to used/ (that of nothing when there was none), so that the paintings
-#   themselves are never downloaded; ./scripts/verify copies into the crate's
-#   snapshots/ the paintings in changed/ whose accepted painting still has that
+# - "snapshots": a directory, for a test that makes snapshots. The test's action
+#   has none of the accepted snapshots among its inputs: it writes every
+#   snapshot it makes (MADE_SNAPSHOTS) into `name`-made, and a second action,
+#   which the project's snapshot_compare runs, compares those with the accepted
+#   ones and writes the ones that changed or are new to changed/ and, for each
+#   snapshot made, the SHA-256 of the accepted snapshot it compared with to
+#   used/ (that of nothing when there was none), so that the snapshots
+#   themselves are never downloaded; ./scripts/verify copies into the package's
+#   snapshots the ones in changed/ whose accepted snapshot still has that
 #   hash, or under --check fails on them. So a test's cached result is keyed
-#   on its code alone: one that paints differently from run to run gives the
-#   same painting from the cache until its code changes, rather than one that
-#   flips with the accepted painting it read. The test's action fails as
+#   on its code alone: one that makes a different snapshot from run to run
+#   gives the same one from the cache until its code changes, rather than one
+#   that flips with the accepted snapshot it read. The test's action fails as
 #   "passed" does.
 # - "record": a directory holding status, the test's exit status, log, its
-#   output, and changed/, the paintings that changed when `update` is set,
-#   compared after the test as "paintings" does; without `update` a painting
+#   output, and changed/, the snapshots that changed when `update` is set,
+#   compared after the test as "snapshots" does; without `update` a snapshot
 #   that changed fails the status instead. The test's action succeeds when the
 #   test fails, so that its output is kept, and so a failure is cached like a
 #   pass: env is where a caller puts what makes a run asked for again a new
@@ -110,31 +119,31 @@ def run_test(
 ) -> Artifact:
     return _run_test(actions, info, name, mode, filters, update, env, identifier).out
 
-# run_test, with what the paintings' second run (_again) needs: `ran`, the
-# paintings the test made, and `changed`, a file naming those that are new or
-# differ from the accepted ones, which are None unless the test paints and
-# mode is "paintings".
+# run_test, with what the snapshots' second run (_again) needs: `ran`, the
+# snapshots the test made, and `changed`, a file naming those that are new or
+# differ from the accepted ones, which are None unless the test makes snapshots
+# and mode is "snapshots".
 def _run_test(actions, info: TestRunInfo, name: str, mode: str, filters: list, update: bool, env: dict, identifier: str | None):
-    flag = {"paintings": "--paintings", "passed": "--passed", "record": "--record"}[mode]
-    compared = info.paints and mode != "passed"
+    flag = {"passed": "--passed", "record": "--record", "snapshots": "--snapshots"}[mode]
+    compared = info.makes_snapshots and mode != "passed"
     if mode == "passed":
         out = actions.declare_output(name)
-    elif mode == "paintings":
+    elif mode == "snapshots":
         out = actions.declare_output(name, dir = True, has_content_based_path = False)
     else:
         out = actions.declare_output(name, dir = True)
-    ran = actions.declare_output(name + "-made" if mode == "paintings" else name + "-record", dir = True) if compared else out
+    ran = actions.declare_output(name + "-made" if mode == "snapshots" else name + "-record", dir = True) if compared else out
     actions.run(
         cmd_args(info.launcher, flag, ran.as_output(), "--", info.command, filters, hidden = [] if compared else info.hidden),
-        category = {"paintings": "painting_test", "passed": "test_run", "record": "test"}[mode],
+        category = {"passed": "test_run", "record": "test", "snapshots": "snapshot_test"}[mode],
         env = info.env | env,
         identifier = identifier,
         local_only = info.local,
     )
     if not compared:
         return struct(names = None, out = out, ran = None)
-    names = actions.declare_output(name + "-names") if mode == "paintings" else None
-    accepted = actions.symlinked_dir(name + "-accepted", {painting.basename: painting for painting in info.paintings})
+    names = actions.declare_output(name + "-names") if mode == "snapshots" else None
+    accepted = actions.symlinked_dir(name + "-accepted", {snapshot.basename: snapshot for snapshot in info.snapshots})
     actions.run(
         cmd_args(
             info.compare,
@@ -145,39 +154,40 @@ def _run_test(actions, info: TestRunInfo, name: str, mode: str, filters: list, u
             accepted,
             "--out",
             out.as_output(),
-            ["--update"] if mode == "paintings" or update else [],
+            ["--update"] if mode == "snapshots" or update else [],
             ["--names", names.as_output()] if names else [],
+            [["--source", source] for source in info.snapshot_sources] if mode == "snapshots" else [],
         ),
-        category = "painting_compare",
+        category = "snapshot_compare",
         identifier = identifier,
     )
     return struct(names = names, out = out, ran = ran if names else None)
 
-# A painting test's second run, which says whether its paintings are flaky: when
-# the first run (`ran`, the run_test `name`) made a painting that is new or
+# A snapshot test's second run, which says whether its snapshots are flaky: when
+# the first run (`ran`, the run_test `name`) made a snapshot that is new or
 # differs from the accepted one, or one of `again` (`names` says which it made
 # and which changed), the test runs once more as run_test's "record" does,
-# and projects/be3/crates/be-tool-paint-compare's --again compares what it made with what the
+# and the project's snapshot_compare with --again compares what it made with what the
 # first run made, writing `flaky` (a line for each difference, empty when the
 # runs agree), changed/ and the second run's log. It only reports: the test's
-# own actions and the paintings they made stay as they are, and
+# own actions and the snapshots they made stay as they are, and
 # projects/monorepo/crates/be-tool-verify prints what it found. When nothing changed it is an
 # empty directory and nothing runs. The second run's action is keyed, as the
 # first's is, on the test's code, so it runs once per build of the test whose
-# paintings changed and comes from the cache after that.
+# snapshots changed and comes from the cache after that.
 def _again(actions, info: TestRunInfo, name: str, ran: Artifact, names: Artifact, again: list[str]) -> Artifact:
     report = actions.declare_output(name + "-again", dir = True)
 
     def run_again(ctx, artifacts, outputs):
         out = outputs[report]
         made = [line.split(" ", 1) for line in artifacts[names].read_string().splitlines()]
-        if not [True for state, painting in made if state == "changed" or painting in again]:
+        if not [True for state, snapshot in made if state == "changed" or snapshot in again]:
             ctx.actions.symlinked_dir(out, {})
             return
         record = ctx.actions.declare_output(name + "-again-record", dir = True)
         ctx.actions.run(
             cmd_args(info.launcher, "--record", record.as_output(), "--", info.command),
-            category = "painting_test_again",
+            category = "snapshot_test_again",
             env = info.env,
             local_only = info.local,
         )
@@ -194,20 +204,20 @@ def _again(actions, info: TestRunInfo, name: str, ran: Artifact, names: Artifact
                 "--out",
                 out.as_output(),
             ),
-            category = "painting_flaky",
+            category = "snapshot_flaky",
         )
 
     actions.dynamic_output(dynamic = [names], f = run_again, inputs = [], outputs = [report.as_output()])
     return report
 
-# A test's [run], and for a painting test the report of its second run.
+# A test's [run], and for a snapshot test the report of its second run.
 def _run(ctx: AnalysisContext, info: TestRunInfo) -> (Artifact, list):
-    if not info.paints:
+    if not info.makes_snapshots:
         return run_test(ctx.actions, info, "passed", "passed"), []
-    ran = _run_test(ctx.actions, info, "paintings", "paintings", [], False, {}, None)
-    snapshots = ctx.label.package + "/snapshots/"
-    again = [path.removeprefix(snapshots) for path in _AGAIN if path.startswith(snapshots)]
-    return ran.out, [_again(ctx.actions, info, "paintings", ran.ran, ran.names, again)]
+    ran = _run_test(ctx.actions, info, "snapshots", "snapshots", [], False, {}, None)
+    accepted = {ctx.label.package + "/" + snapshot.short_path: snapshot.basename for snapshot in info.snapshots}
+    again = [accepted[path] for path in _AGAIN if path in accepted]
+    return ran.out, [_again(ctx.actions, info, "snapshots", ran.ran, ran.names, again)]
 
 # Every test: harness, a RunInfo, run with args and env through
 # projects/monorepo/crates/be-tool-run-test, for buck2 test and as the action [run] alike. An
@@ -229,15 +239,18 @@ def _be_test_impl(ctx: AnalysisContext) -> list[Provider]:
     )
     fields = dict(
         command = cmd_args(ctx.attrs.harness[RunInfo], ctx.attrs.args),
-        compare = ctx.attrs._compare[RunInfo],
+        compare = ctx.attrs.compare[RunInfo] if ctx.attrs.compare else None,
         env = env,
-        hidden = ctx.attrs.paintings,
+        hidden = ctx.attrs.snapshots,
         launcher = launcher,
         libtest = ctx.attrs.libtest,
         local = ctx.attrs.local,
-        paintings = ctx.attrs.paintings,
-        paints = ctx.attrs.paints,
+        makes_snapshots = ctx.attrs.compare != None,
+        names = ctx.attrs.names,
+        part_labels = {name: str(part.label.raw_target()) for name, part in ctx.attrs.parts.items()},
         parts = {name: part[TestRunInfo] for name, part in ctx.attrs.parts.items()},
+        snapshot_sources = ctx.attrs.snapshot_sources,
+        snapshots = ctx.attrs.snapshots,
     )
     sub_targets = {}
     if ctx.attrs.parts:
@@ -301,6 +314,7 @@ def _command(ctx: AnalysisContext, info: TestRunInfo) -> DefaultInfo:
 _be_test = rule(
     attrs = {
         "args": attrs.list(attrs.arg(), default = []),
+        "compare": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
         "env": attrs.dict(default = {}, key = attrs.string(), value = attrs.arg()),
         "groups": attrs.dict(default = {}, key = attrs.string(), value = attrs.dep(providers = [TestRunInfo])),
         "harness": attrs.dep(providers = [RunInfo]),
@@ -308,19 +322,19 @@ _be_test = rule(
         "libtest": attrs.string(default = ""),
         "local": attrs.bool(default = False),
         "manifest": attrs.option(attrs.source(), default = None),
-        "paintings": attrs.list(attrs.source(), default = []),
-        "paints": attrs.bool(default = False),
+        "names": attrs.option(attrs.source(), default = None),
         "part_of": attrs.string(default = ""),
         "parts": attrs.dict(default = {}, key = attrs.string(), value = attrs.dep(providers = [TestRunInfo])),
+        "snapshot_sources": attrs.list(attrs.source(), default = []),
+        "snapshots": attrs.list(attrs.source(), default = []),
         "test_type": attrs.string(default = "custom"),
-        "_compare": attrs.default_only(attrs.exec_dep(default = "root//projects/be3/crates/be-tool-paint-compare:bin", providers = [RunInfo])),
         "_inject_test_env": attrs.default_only(attrs.dep(default = "prelude//test/tools:inject_test_env")),
         "_launcher": attrs.default_only(attrs.exec_dep(default = "root//projects/monorepo/crates/be-tool-run-test:bin", providers = [RunInfo])),
     },
     impl = _be_test_impl,
 )
 
-# A test, which ./scripts/verify runs ([tests] or [app-tests],
+# A test, which ./scripts/verify runs ([tests] or [snapshot-tests],
 # projects/monorepo/buck/dev/verify.bxl) wherever it is, on its default_target_platform if it
 # names one: a crate's :test or any other, but not a part or group of one
 # (part_of, its :test), which verify runs only as that test runs it.
@@ -328,3 +342,12 @@ _be_test = rule(
 # groups or parts instead (the tests attribute, which buck2 test follows).
 def be_test(name, part_of = None, **kwargs):
     _be_test(name = name, part_of = part_of or "", tests = list((kwargs.get("groups") or kwargs.get("parts", {})).values()), **kwargs)
+
+# The attributes of a test that makes snapshots, for a macro to pass to be_test: its project's
+# snapshot_compare (projects/monorepo/buck/project.bzl), the accepted snapshots, every file in
+# the package's snapshots/, and `sources`, the test's sources.
+def snapshot_attrs(sources = []):
+    settings = project_settings()
+    if not settings["snapshot_compare"]:
+        fail("a test that makes snapshots needs its project's snapshot_compare (projects/monorepo/buck/project.bzl)")
+    return {"compare": settings["snapshot_compare"], "snapshot_sources": sources, "snapshots": native.glob(["snapshots/*"])}

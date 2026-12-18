@@ -46,7 +46,7 @@ genrule(
     + per_cross_platform(
         "x86_64-unknown-linux-gnu",
         cross_triple,
-        {"root//projects/monorepo/buck/platforms:wasi_guest_setting": "wasm32-wasip1"},
+        {"root//projects/be3/buck/platforms:wasi_guest_setting": "wasm32-wasip1"},
     )
     + "\nwindows_sdk="
     + per_cross_platform(
@@ -100,7 +100,7 @@ genrule(
     # other wasm platform, so the rest are refused rather than handed a host one.
     target_compatible_with = select({
         "DEFAULT": [],
-        "prelude//cpu:wasm32": ["root//projects/monorepo/buck/constraints:guest"],
+        "prelude//cpu:wasm32": ["root//projects/be3/buck/platforms:guest"],
     }),
 )
 

@@ -1,65 +1,40 @@
+//! ./scripts/deploy TARGET [-c SECTION.KEY=VALUE]... [ARGUMENT]...: one buck2 command builds
+//! TARGET, a project's deploy target, in release and runs the thorough tests
+//! (./scripts/verify --thorough), so that the release builds and the tests share the build
+//! server; once projects/monorepo/crates/be-tool-verify finds every test passed, it runs
+//! TARGET's command with the ARGUMENTs and `--repository` the checkout.
+//!
+//! Each `-c` is buckconfig for that command. TARGET's `build_info` attribute, when it has one,
+//! is a JSON object whose fields the build's build-info.json carries beside its id
+//! (write_build_id in buck.rs).
+
 use std::process::ExitCode;
 
-use crate::{Result, repository, verify};
+use crate::{Result, buck, repository, verify};
+
+const USAGE: &str = "Usage: ./scripts/deploy TARGET [-c SECTION.KEY=VALUE]... [ARGUMENT]...";
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
-    let mut android_id = "com.be3.host".to_owned();
-    let mut android_label = "be-host".to_owned();
-    let mut downloads = true;
-    let mut android = true;
-    let mut passed = Vec::new();
     let mut arguments = arguments.into_iter();
+    let target = arguments
+        .next()
+        .filter(|target| target.starts_with("//") || target.starts_with("root//"))
+        .ok_or_else(|| USAGE.to_owned())?;
+    let mut config = Vec::new();
+    let mut passed = Vec::new();
     while let Some(argument) = arguments.next() {
-        match argument.as_str() {
-            "--android-id" | "--android-label" => {
-                let value = arguments
-                    .next()
-                    .ok_or_else(|| format!("deploy: {argument} needs a value"))?;
-                if argument == "--android-id" {
-                    android_id = value;
-                } else {
-                    android_label = value;
-                }
-                continue;
-            }
-            "--skip-android" => {
-                android = false;
-                continue;
-            }
-            "--skip-downloads" => downloads = false,
-            _ => {}
+        if argument == "-c" {
+            config.push(arguments.next().ok_or_else(|| USAGE.to_owned())?);
+        } else {
+            passed.push(argument);
         }
-        passed.push(argument);
     }
-    if !is_application_id(&android_id) {
-        return Err(format!(
-            "deploy: --android-id takes an Android application id such as com.be3.host, not '{android_id}'"
-        ));
-    }
+    let buck2 = buck::prepare()?;
+    let fields = build_info(&buck2, &target)?;
     // unsafe(env)
-    unsafe {
-        std::env::set_var("BE3_PROGRAM_ID", "be-host");
-        std::env::set_var("BE3_DEPLOY_DEFAULT_SERVER", "true");
-    }
-    // The downloads are built for their platforms by the deploy target's own
-    // transitions (projects/be3/crates/be-tool-local/defs.bzl), and each skip is a target of
-    // its own, so nothing here is buckconfig.
-    let target = if !downloads {
-        "//projects/be3/crates/be-tool-local:deploy-without-downloads"
-    } else if !android {
-        "//projects/be3/crates/be-tool-local:deploy-without-android"
-    } else {
-        "//projects/be3/crates/be-tool-local:deploy"
-    };
-    // One buck2 command builds the deploy and runs the thorough tests (./scripts/verify
-    // --thorough), so the release builds and the tests share the build server; it deploys only
-    // once projects/monorepo/crates/be-tool-verify finds every test passed.
-    let config = [
-        format!("be3.android_id={android_id}"),
-        format!("be3.android_label={android_label}"),
-    ];
+    unsafe { std::env::set_var(buck::BUILD_INFO_FIELDS, fields) };
     let (mut check, manifest) =
-        match verify::prepare(&["--thorough".to_owned()], None, &config, Some(target))? {
+        match verify::prepare(&["--thorough".to_owned()], None, &config, Some(&target))? {
             Ok(prepared) => prepared,
             Err(code) => return Ok(code),
         };
@@ -96,14 +71,30 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     })
 }
 
-fn is_application_id(id: &str) -> bool {
-    let segments: Vec<&str> = id.split('.').collect();
-    segments.len() >= 2
-        && segments.iter().all(|segment| {
-            let mut characters = segment.chars();
-            characters
-                .next()
-                .is_some_and(|first| first.is_ascii_alphabetic())
-                && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
-        })
+/// TARGET's `build_info` attribute, a JSON object, or `{}` when it has none.
+fn build_info(buck2: &std::path::Path, target: &str) -> Result<String> {
+    let arguments: Vec<String> = [
+        "uquery",
+        target,
+        "--output-attribute",
+        "build_info",
+        "--json",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let (status, output) = buck::retrying(buck2, &arguments, false, true, None)?;
+    if status != 0 {
+        return Err(format!("deploy: could not find {target}"));
+    }
+    let found: serde_json::Value = serde_json::from_slice(&output)
+        .map_err(|error| format!("deploy: buck2 described {target} in invalid JSON: {error}"))?;
+    let fields = found
+        .as_object()
+        .and_then(|targets| targets.values().next())
+        .and_then(|attributes| attributes["build_info"].as_str())
+        .unwrap_or("{}");
+    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(fields)
+        .map_err(|error| format!("deploy: {target}'s build_info is not a JSON object: {error}"))?;
+    Ok(fields.to_owned())
 }

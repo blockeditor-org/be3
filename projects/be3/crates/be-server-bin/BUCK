@@ -1,4 +1,4 @@
-load("@root//projects/monorepo/buck/program:defs.bzl", "html_host_program", "program")
+load("@root//projects/be3/buck/program:defs.bzl", "html_host_program", "program")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package")
 
 cargo_package()
@@ -7,9 +7,9 @@ cargo_package()
 # be-server-portal-ui's hydration bundle, which it serves under /auth/assets/.
 cargo_binary(
     name = "html-bin",
-    default_target_platform = "root//projects/monorepo/buck/platforms:linux_x86_64_html",
+    default_target_platform = "root//projects/be3/buck/platforms:linux_x86_64_html",
     env = {"BE_PORTAL_ASSETS": "$(location //projects/be3/crates/be-server-portal-ui:assets)"},
-    target_compatible_with = ["root//projects/monorepo/buck/constraints:html"],
+    target_compatible_with = ["root//projects/be3/buck/platforms:html"],
 )
 
 html_host_program(
@@ -23,7 +23,7 @@ program(
     name = "dist",
     binary = ":bin",
     executable_name = "be-server",
-    files = ["//projects/monorepo/buck/program:build-info.json"],
+    files = ["//projects/be3/buck/program:build-info.json"],
     manifests = [],
     modules = [],
 )

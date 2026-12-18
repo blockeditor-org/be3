@@ -253,7 +253,7 @@ fn quoted(value: &str) -> String {
 
 /// Reads a `drive -` script: one command a line, quoted as a shell would. A line whose first
 /// non-space character is `#` is a comment, skipped before quotes are read, so an apostrophe in
-/// it is fine. projects/monorepo/buck/program/drive-words.mjs reads scripts the same way for the browser; keep
+/// it is fine. projects/be3/buck/program/drive-words.mjs reads scripts the same way for the browser; keep
 /// the two in step.
 pub fn commands(script: &str) -> Result<Vec<(&str, Vec<String>)>, String> {
     let mut found = Vec::new();

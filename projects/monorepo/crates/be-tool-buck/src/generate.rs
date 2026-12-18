@@ -10,17 +10,19 @@ const LIBRARY_KINDS: [&str; 6] = ["lib", "rlib", "cdylib", "staticlib", "dylib",
 const HOST: &str = "linux-x86_64";
 
 /// What the facts are generated from: `cargo metadata`'s output, each plan's
-/// unit graph by plan name, Cargo.lock, and the root Cargo.toml, whose
-/// [profile.dev.package] settings the crates' flags come from.
+/// unit graph by plan name, Cargo.lock, the root Cargo.toml, whose
+/// [profile.dev.package] settings the crates' flags come from, and the plans that do not
+/// build their crates' binaries and examples (plan.rs).
 pub struct Inputs {
     pub metadata: Value,
     pub plans: Vec<(String, Value)>,
     pub lock: String,
     pub manifest: String,
+    pub without_programs: std::collections::BTreeSet<String>,
 }
 
 /// Where each workspace crate's facts go: its own package's PACKAGE file, read
-/// by projects/monorepo/buck/rust/defs.bzl as the package value be3.cargo.
+/// by projects/monorepo/buck/rust/defs.bzl as the package value rust.crate.
 pub const CRATE_FACTS: &str = "PACKAGE";
 
 /// Where the third-party crates' facts go, which only third-party/rust/BUCK loads.
@@ -387,7 +389,7 @@ pub fn generate(inputs: &Inputs) -> Result<BTreeMap<String, String>, String> {
                 if !named.is_empty() {
                     facts.insert("test_named_deps".into(), json!(named));
                 }
-            } else if !crate::plan::builds_programs(platform) {
+            } else if inputs.without_programs.contains(platform.as_str()) {
                 continue;
             } else if kinds.contains("example") {
                 facts["examples"][&name] = json!({"deps": deps, "features": features});
@@ -539,7 +541,7 @@ pub fn generate(inputs: &Inputs) -> Result<BTreeMap<String, String>, String> {
             format!(
                 "{HEADER}# Do not edit by hand: projects/monorepo/crates/be-tool-buck writes this crate's facts from\n\
                  # cargo's own plans, and projects/monorepo/buck/rust/defs.bzl reads them.\n\n\
-                 write_package_value(\"be3.cargo\", {})\n",
+                 write_package_value(\"rust.crate\", {})\n",
                 render(&Value::Object(entry), 0)
             ),
         );

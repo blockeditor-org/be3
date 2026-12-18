@@ -3,7 +3,7 @@
 A root guest (projects/be3/plans/host_as_platform_adapter.md, The root guest) is built as an app is: a
 linked module in the apps' plan (`wasi-guest`, for single-threaded `wasm32-wasip1`,
 projects/be3/decisions/guests_are_single_threaded.md), linked against the app libraries (base and beui,
-`app_module` in projects/monorepo/buck/wasm/defs.bzl), and loaded by be-host as an app is
+`app_module` in projects/be3/buck/wasm/defs.bzl), and loaded by be-host as an app is
 (`be_wasm_host::Host::new` on the window's device, `Staged::load`), with app WASI. It draws its
 own surfaces with beui through projects/be3/crates/be-sdk-beui-root. Only the host runs it differently: `Root`
 (projects/be3/crates/be-wasm-root-host) steps that `App` inline on the frame thread rather than on a thread of

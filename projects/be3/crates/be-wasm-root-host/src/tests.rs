@@ -65,7 +65,7 @@ const STACK_APP: &[u8] = include_bytes!(env!("STACK_WASM"));
 const PAINTER_APP: &str = include_str!("tests/painter.wat");
 
 /// Finds the staged modules: the echo app's and the triangle's entry points, each with the base
-/// library staged as be-tool-buck stages them (the library named by its identity), and the
+/// library staged as be-tool-package stages them (the library named by its identity), and the
 /// painter's and the block stack's, standalone apps that link no library.
 fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     if app_id == PAINTER && module == PAINTER_ENTRY {

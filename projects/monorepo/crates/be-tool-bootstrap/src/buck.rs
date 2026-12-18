@@ -10,10 +10,10 @@ use be_lib_prompt::columns;
 
 use crate::{Result, buck2, env_set, in_ci, repository, server, write_if_changed};
 
-/// The commands that build, before which projects/monorepo/buck/program/build-info.json is
+/// The commands that build, before which projects/monorepo/buck/build/build-info.json is
 /// brought up to date with the working tree. A query reads no file's contents,
 /// so before one it is only written if missing: buck2 cannot load
-/// //projects/monorepo/buck/program without it.
+/// //projects/monorepo/buck/build without it.
 const BUILD_COMMANDS: [&str; 5] = ["build", "run", "test", "bxl", "install"];
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
@@ -29,7 +29,7 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
                 "--unstable-allow-compatible-tests-on-re".into(),
             ];
             test.extend(arguments.into_iter().skip(1));
-            let quiet = !env_set("BE3_VERBOSE") && !in_ci();
+            let quiet = !env_set("MONOREPO_VERBOSE") && !in_ci();
             recorded(&buck2, test, quiet)?
         }
         "run" => return run(&buck2, arguments),
@@ -364,10 +364,18 @@ fn attempt_once(
     Ok((status_code(status), output))
 }
 
-const BUILD_INFO: &str = "projects/monorepo/buck/program/build-info.json";
+/// The build's identity, which ./scripts/buck writes before each command that builds: the hash
+/// of the tree it builds (`id`, or `MONOREPO_BUILD_ID` when set), with the fields of the JSON
+/// object in BUILD_INFO_FIELDS beside it, which ./scripts/deploy sets from its target. Git
+/// ignores it, and its package exports it as a source file
+/// (projects/monorepo/buck/build/BUCK).
+const BUILD_INFO: &str = "projects/monorepo/buck/build/build-info.json";
+
+/// The environment variable that holds the fields write_build_id adds to the build's id.
+pub const BUILD_INFO_FIELDS: &str = "MONOREPO_BUILD_INFO_FIELDS";
 
 pub fn write_build_id() -> Result<()> {
-    let id = match std::env::var("BE3_BUILD_ID") {
+    let id = match std::env::var("MONOREPO_BUILD_ID") {
         Ok(id) if !id.is_empty() => id,
         _ => build_id(),
     };
@@ -375,22 +383,17 @@ pub fn write_build_id() -> Result<()> {
         .chars()
         .all(|character| character.is_ascii_alphanumeric() || "._+-".contains(character))
     {
-        return Err("Invalid BE3_BUILD_ID".to_owned());
+        return Err("Invalid MONOREPO_BUILD_ID".to_owned());
     }
-    let program_id = std::env::var("BE3_PROGRAM_ID")
-        .ok()
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "be-host-dev".to_owned());
-    if program_id != "be-host" && program_id != "be-host-dev" {
-        return Err("Invalid BE3_PROGRAM_ID".to_owned());
+    let mut info = serde_json::Map::new();
+    info.insert("id".to_owned(), serde_json::Value::String(id));
+    if let Ok(fields) = std::env::var(BUILD_INFO_FIELDS) {
+        let fields: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&fields)
+            .map_err(|error| format!("{BUILD_INFO_FIELDS} is not a JSON object: {error}"))?;
+        info.extend(fields.into_iter().filter(|(key, _)| key != "id"));
     }
-    let text = if std::env::var("BE3_DEPLOY_DEFAULT_SERVER").is_ok_and(|value| value == "true") {
-        format!(
-            "{{\"id\":\"{id}\",\"program_id\":\"{program_id}\",\"default_server\":{{\"name\":\"be3\",\"api_url\":\"https://api.be3.pfg.pw\",\"auth_url\":\"https://api.be3.pfg.pw/auth\",\"gateway_required\":true}}}}\n"
-        )
-    } else {
-        format!("{{\"id\":\"{id}\",\"program_id\":\"{program_id}\"}}\n")
-    };
+    let mut text = serde_json::Value::Object(info).to_string();
+    text.push('\n');
     write_if_changed(&repository().join(BUILD_INFO), text.as_bytes())?;
     Ok(())
 }
@@ -409,7 +412,7 @@ fn build_id() -> String {
             .filter(|output| output.status.success())
             .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
     };
-    let index = std::env::temp_dir().join(format!("be3-build-id-{}", std::process::id()));
+    let index = std::env::temp_dir().join(format!("monorepo-build-id-{}", std::process::id()));
     let _ = std::fs::remove_file(&index);
     let real = Command::new("git")
         .arg("-C")

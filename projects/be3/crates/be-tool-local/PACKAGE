@@ -2,7 +2,7 @@
 # Do not edit by hand: projects/monorepo/crates/be-tool-buck writes this crate's facts from
 # cargo's own plans, and projects/monorepo/buck/rust/defs.bzl reads them.
 
-write_package_value("be3.cargo", {
+write_package_value("rust.crate", {
     "binaries": [
         {
             "crate_root": "src/main.rs",
@@ -23,7 +23,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -32,6 +31,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -48,7 +48,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -57,6 +56,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",
@@ -79,7 +79,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -88,6 +87,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -104,7 +104,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -113,6 +112,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",
@@ -135,7 +135,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -144,6 +143,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -160,7 +160,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -169,6 +168,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",
@@ -191,7 +191,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -200,6 +199,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -216,7 +216,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -225,6 +224,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",
@@ -247,7 +247,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -256,6 +255,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -272,7 +272,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -281,6 +280,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",
@@ -303,7 +303,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -312,6 +311,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -327,7 +327,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -336,6 +335,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",
@@ -357,7 +357,6 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                    "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                     "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
@@ -366,6 +365,7 @@ write_package_value("be3.cargo", {
                     "//projects/monorepo/crates/be-lib-git:be-lib-git",
                     "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                     "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                     "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                     "//third-party/rust:base64-0.22.1",
@@ -381,7 +381,6 @@ write_package_value("be3.cargo", {
             },
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
-                "//projects/be3/crates/be-tool-fix-rust-source:be-tool-fix-rust-source",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
                 "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
@@ -390,6 +389,7 @@ write_package_value("be3.cargo", {
                 "//projects/monorepo/crates/be-lib-git:be-lib-git",
                 "//projects/monorepo/crates/be-lib-prompt:be-lib-prompt",
                 "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//projects/monorepo/crates/be-tool-run-test:be-tool-run-test",
                 "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
                 "//third-party/rust:base64-0.22.1",

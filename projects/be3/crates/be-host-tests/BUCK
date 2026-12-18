@@ -1,5 +1,5 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "TEST_V8_FLAGS")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "TEST_V8_FLAGS")
 load("//projects/be3/crates/be-host:test_environment.bzl", "HOST_TEST_ENVIRONMENT")
 load(":apps.bzl", "host_test_apps")
 
@@ -275,7 +275,6 @@ cargo_test(
     apart_env = APART_ENV,
     env = HOST_TEST_ENVIRONMENT,
     groups = GROUPS,
-    paints = True,
     run_apart = True,
     run_env = HOST_TEST_ENVIRONMENT
     | {
@@ -285,5 +284,6 @@ cargo_test(
         "HOST_LIBRARIES": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu:$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
         "WAYLAND_TEST_WINDOW": "$(location //projects/be3/crates/be-tool-wayland-window:bin)",
     },
+    snapshots = True,
     target_compatible_with = ["prelude//os:linux", "prelude//cpu:x86_64"],
 )

@@ -872,7 +872,7 @@ editor messages, since a shortcut may undo a block no editor shows.
 in a types crate defines `registrations()`, `block_types()` (the `Module`) and
 `BlockTypes`, the guest. The crate exports it nowhere: a types crate is also a plain library
 editors depend on, and two sets of guest exports in one wasm would clash. Its `:module`
-(`type_module` in projects/monorepo/buck/wasm/defs.bzl) is a crate of one line, projects/monorepo/buck/wasm/type_module.rs, whose
+(`type_module` in projects/be3/buck/wasm/defs.bzl) is a crate of one line, projects/be3/buck/wasm/type_module.rs, whose
 `type_module!` exports `BlockTypes` over the library. Outside a release build that is the very
 library the apps compile for wasm, so the types crate compiles once for both; a release build
 links a copy at `s` (projects/be3/decisions/type_modules_link_their_library.md).

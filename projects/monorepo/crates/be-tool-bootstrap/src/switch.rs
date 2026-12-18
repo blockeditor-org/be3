@@ -6,7 +6,7 @@ const USAGE: &str = "Usage: ./scripts/switch <branch> [script args...]
 
 Fetches from origin and checks out origin/<branch> in detached HEAD state.
 Any arguments after <branch> name a script in scripts/ and its arguments, run once
-the checkout succeeds, e.g. ./scripts/switch somebranch buck run //projects/be3/crates/beui:example-dock";
+the checkout succeeds, e.g. ./scripts/switch somebranch test //projects/<project>/<path>:test";
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     let mut arguments = arguments.into_iter();

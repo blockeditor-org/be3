@@ -1,3 +1,4 @@
+load("@root//:platforms.bzl", "PLANS")
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
 load("@root//projects/monorepo/buck/platforms:cross.bzl", "CROSS_PLATFORMS", "cross_triple")
 load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_file", "dependency_files", "dependency_version")
@@ -93,7 +94,7 @@ genrule(
 )
 
 # wasm-opt, which a release build runs over every app and game module
-# (projects/monorepo/buck/wasm/defs.bzl), and wasm-as.
+# (projects/be3/buck/wasm/defs.bzl), and wasm-as.
 dependency_archive(
     name = "binaryen",
     dependency_name = "binaryen",
@@ -358,17 +359,21 @@ command_alias(
     ],
 )
 
-# Every wasm link: rust-lld, through projects/be3/crates/be-wasm-link, which drops the
-# -fuse-ld=lld prelude//os_lookup adds (it has no case for WebAssembly and falls
-# back to linux) and makes the links of the libraries apps share and of the
-# apps linked against them (projects/be3/guides/app_libraries.md).
-command_alias(
-    name = "wasm-ld",
-    args = [
-        "$(exe //projects/be3/crates/be-wasm-link:bin)",
-        "$(location :rust)/lib/rustlib/{}/bin/rust-lld".format(rust_host),
-    ],
-)
+# Every wasm link: rust-lld, through projects/monorepo/crates/be-lib-wasm-ld (:wasm-ld), or
+# through the linker a plan names (wasm_linker, projects/monorepo/buck/platforms/plans.bzl), a
+# project's own that links its wasm its own way (:wasm-ld-PLAN). The toolchains pick one per
+# plan (projects/monorepo/buck/toolchains/BUCK): a select here would be resolved for the
+# platform the link runs on, not the one it links for.
+[
+    command_alias(
+        name = "wasm-ld" + ("-" + plan["name"] if plan else ""),
+        args = [
+            "$(exe {})".format(plan["wasm_linker"] if plan else "//projects/monorepo/crates/be-lib-wasm-ld:bin"),
+            "$(location :rust)/lib/rustlib/{}/bin/rust-lld".format(rust_host),
+        ],
+    )
+    for plan in [None] + [plan for plan in PLANS if plan["wasm_linker"]]
+]
 
 # The Python the prelude's own helpers run on. The one tool here that is not a
 # download: it is a checked-in script that finds the container's Python when
@@ -399,7 +404,7 @@ alias(
     actual = ":caddy-" + _caddy_host,
 )
 
-# What the browser tests run on a worker (web_drive_test and page_test, projects/monorepo/buck/program/drive.bzl): Node, Playwright's two
+# What the browser tests run on a worker (web_drive_test and page_test, projects/be3/buck/program/drive.bzl): Node, Playwright's two
 # packages, and the headless Chromium that Playwright version installs. The libraries Chromium and Node load come
 # from third-party/sysroot:amd64-browser.
 dependency_archive(

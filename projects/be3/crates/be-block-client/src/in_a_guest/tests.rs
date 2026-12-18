@@ -18,7 +18,7 @@ mod a_guest_peer_reaches_the_server_through_its_granted_network_and_keeps_its_re
 
 const GUEST: &[u8] = include_bytes!(env!("BLOCK_CLIENT_GUEST_WASM"));
 
-/// The guest as be-tool-buck stages it: standalone, naming no library.
+/// The guest as be-tool-package stages it: standalone, naming no library.
 fn staged() -> Staged {
     Staged::new(
         ENTRY.to_owned(),

@@ -1,5 +1,5 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "type_module")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "type_module")
 
 cargo_package()
 

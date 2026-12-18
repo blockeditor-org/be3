@@ -1,6 +1,6 @@
 # An app's tests compile with the app
 
-An app's tests stay unit tests of its crate: `app_tests` (projects/monorepo/buck/wasm/defs.bzl) compiles the crate again with its tests for the test module, beside the compile of the crate for `:module`. So every edit beneath an app compiles the app twice.
+An app's tests stay unit tests of its crate: `app_tests` (projects/be3/buck/wasm/defs.bzl) compiles the crate again with its tests for the test module, beside the compile of the crate for `:module`. So every edit beneath an app compiles the app twice.
 
 ## Why
 

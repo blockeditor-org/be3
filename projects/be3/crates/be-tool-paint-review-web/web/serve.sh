@@ -30,7 +30,7 @@ esac
 # loopback is not answered (projects/be3/guides/hosting.md, "Listening").
 port="${address##*:}"
 case "${address%:*}" in
-    0.0.0.0 | "[::]") site="http://:$port" ;;
+    0.0.0.0 | "[::]") site="http://:$port" ;;  # verify: allow wildcard bind
     127.0.0.1 | localhost) site="http://127.0.0.1:$port, http://localhost:$port" ;;
     *) site="http://$address" ;;
 esac

@@ -1,5 +1,5 @@
-load("@root//projects/monorepo/buck/program:defs.bzl", "program")
-load("@root//projects/monorepo/buck/rust:defs.bzl", "app_packages")
+load("@root//projects/be3/buck:packages.bzl", "app_packages")
+load("@root//projects/be3/buck/program:defs.bzl", "program")
 
 # The apps every test's host stages whatever else it names: the apps the host
 # needs to start, open the dev workspace and show the Files, and be-root, which

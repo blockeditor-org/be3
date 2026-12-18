@@ -30,11 +30,14 @@ pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     deps::ensure(check)?;
     let buck2 = buck::prepare()?;
     buck::write_build_id()?;
+    let members = be_lib_crate_pins::workspace_members(repository()).join(",");
     let bxl = |cargo_built: bool| -> Result<(i32, Vec<u8>)> {
         let mut arguments: Vec<String> = [
             "bxl",
             "root//projects/monorepo/buck/rust/buckify.bxl:main",
             "--",
+            "--members",
+            &members,
         ]
         .map(str::to_owned)
         .to_vec();

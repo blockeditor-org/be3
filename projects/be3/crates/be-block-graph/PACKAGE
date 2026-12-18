@@ -2,7 +2,7 @@
 # Do not edit by hand: projects/monorepo/crates/be-tool-buck writes this crate's facts from
 # cargo's own plans, and projects/monorepo/buck/rust/defs.bzl reads them.
 
-write_package_value("be3.cargo", {
+write_package_value("rust.crate", {
     "binaries": [],
     "edition": "2024",
     "examples": [

@@ -1,12 +1,12 @@
 //! The action that follows a painting test's (run_test in projects/monorepo/buck/dev/test.bzl):
 //!
 //! ```text
-//! paint-compare --made DIR --accepted DIR --out OUT [--record DIR] [--update] [--names FILE]
+//! paint-compare --made DIR --accepted DIR --out OUT [--record DIR] [--update] [--names FILE] [--source FILE]...
 //! paint-compare --again --made DIR --accepted DIR --record DIR --out OUT
 //! ```
 //!
 //! The test wrote every painting it made into `--made` and read none
-//! (MADE_PAINTINGS, projects/be3/guides/testing_a_gui.md); `--accepted` holds the crate's
+//! (MADE_SNAPSHOTS, projects/be3/guides/testing_a_gui.md); `--accepted` holds the crate's
 //! snapshots/. So the test's action is keyed on its code alone, and this one,
 //! which is cheap, on what the test made and what is accepted: a test that
 //! paints differently from run to run gives one painting per build, from the
@@ -29,6 +29,11 @@
 //! when it is new or differs and `same NAME` when not: what decides whether the
 //! test runs once more (_again in projects/monorepo/buck/dev/test.bzl).
 //!
+//! Each `--source FILE` is a source file of the test: OUT/missing gets a line,
+//! the painting's file name, for each painting a source names with a literal
+//! `.snapshot("NAME")` that the test neither made nor has accepted, as when it
+//! passed without reaching that snapshot.
+//!
 //! `--again` compares that second run, a `--record DIR` whose paintings are
 //! `--made`, with the first run's paintings, `--accepted`. It writes OUT/flaky,
 //! a line for each painting the two runs made differently, one made only once,
@@ -40,7 +45,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub const USAGE: &str = "usage: paint-compare [--again] --made DIR --accepted DIR --out OUT [--record DIR] [--update] [--names FILE]";
+pub const USAGE: &str = "usage: paint-compare [--again] --made DIR --accepted DIR --out OUT [--record DIR] [--update] [--names FILE] [--source FILE]...";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Options {
@@ -51,6 +56,7 @@ pub struct Options {
     pub update: bool,
     pub names: Option<PathBuf>,
     pub again: bool,
+    pub sources: Vec<PathBuf>,
 }
 
 pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
@@ -73,6 +79,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Options, S
             "--update" => options.update = true,
             "--names" => options.names = Some(value()?),
             "--again" => options.again = true,
+            "--source" => options.sources.push(value()?),
             _ => return Err(format!("unknown argument {flag}\n{USAGE}")),
         }
     }
@@ -95,6 +102,22 @@ pub fn run(options: &Options) -> Result<(), String> {
     create_dir(&changed)?;
     let mut differences = Vec::new();
     let mut names = String::new();
+    let made_names: std::collections::BTreeSet<_> = paintings(&options.made)?
+        .iter()
+        .filter_map(|path| path.file_name().map(ToOwned::to_owned))
+        .collect();
+    let mut missing = String::new();
+    for source in &options.sources {
+        for name in literal_snapshots(&std::fs::read_to_string(source).unwrap_or_default()) {
+            let file = OsString::from(format!("{name}.paint"));
+            if !made_names.contains(&file) && !options.accepted.join(&file).exists() {
+                missing.push_str(&format!("{name}.paint\n"));
+            }
+        }
+    }
+    if !options.sources.is_empty() {
+        write(&options.out.join("missing"), missing.as_bytes())?;
+    }
     for made_path in paintings(&options.made)? {
         let Some(name) = made_path.file_name() else {
             continue;
@@ -232,6 +255,23 @@ fn paintings(directory: &Path) -> Result<Vec<PathBuf>, String> {
         .collect();
     paintings.sort();
     Ok(paintings)
+}
+
+/// The names of the snapshots `source` takes with a literal `.snapshot("NAME")`.
+fn literal_snapshots(source: &str) -> Vec<&str> {
+    source
+        .split(".snapshot(")
+        .skip(1)
+        .filter_map(|rest| {
+            let rest = rest.trim_start().strip_prefix('"')?;
+            let name = &rest[..rest.find('"')?];
+            let plain = !name.is_empty()
+                && name.chars().all(|character| {
+                    character.is_ascii_alphanumeric() || "_-.".contains(character)
+                });
+            plain.then_some(name)
+        })
+        .collect()
 }
 
 fn create_dir(path: &Path) -> Result<(), String> {

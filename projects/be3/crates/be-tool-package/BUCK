@@ -1,0 +1,6 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# be3's packaging tools, which its programs' rules run (projects/be3/buck/program/defs.bzl,
+# projects/be3/buck/android/defs.bzl): stage (a program's directory), hashes (its
+# bundle_hashes), apk and archive (the zips ./scripts/deploy uploads).
+cargo_crate()

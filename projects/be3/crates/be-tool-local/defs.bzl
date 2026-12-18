@@ -1,9 +1,10 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "EVERY_PLATFORM")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "PROFILE_REFS", "keep_profile")
 
 # What ./scripts/deploy runs: be-tool-local deploy, handed the server, the be
 # bundles and the app's downloads, each built for the platform it runs on
 # whatever machine deploys them, in the profile the command asks for
-# (-m release). Each download is zipped on a worker by buck-tools archive under
+# (-m release). Each download is zipped on a worker by package-tools archive under
 # a folder of its own name, so only the zips come back here, and the APK is
 # finalized and signed locally before upload.
 
@@ -55,6 +56,9 @@ def _deploy_impl(ctx: AnalysisContext) -> list[Provider]:
         apk = ctx.attrs.app_android[DefaultInfo].default_outputs[0]
         command.add("--download", cmd_args("android=", apk, delimiter = ""))
         command.add("--apk-metadata", ctx.attrs.be_linux_x86_64[DefaultInfo].default_outputs[0].project("build-info.json"))
+    if not ctx.attrs.app_android and not [bundle for _, bundle in apps if bundle]:
+        # A deploy without downloads, as :deploy-without-downloads is, says so to the tool.
+        command.add("--skip-downloads")
     return [DefaultInfo(), RunInfo(args = command)]
 
 deploy = rule(
@@ -72,6 +76,12 @@ deploy = rule(
         "app_windows_x86_64": attrs.option(attrs.transition_dep(cfg = _windows_x86_64), default = None),
         "be_linux_arm64": attrs.transition_dep(cfg = _linux_arm64),
         "be_linux_x86_64": attrs.transition_dep(cfg = _linux_x86_64),
+        # The fields every build-info.json this deploy ships carries beside the build's id, a
+        # JSON object, which ./scripts/deploy reads from this attribute
+        # (projects/monorepo/crates/be-tool-bootstrap's deploy.rs).
+        "build_info": attrs.string(default = "{}"),
+        # EVERY_PLATFORM (projects/monorepo/buck/dev/verify.bzl): it builds for every desktop.
+        "labels": attrs.list(attrs.string(), default = [EVERY_PLATFORM]),
         "server": attrs.transition_dep(cfg = _linux_x86_64),
         # Run here, so built for this machine like the command itself.
         "tool": attrs.dep(providers = [RunInfo]),
@@ -80,7 +90,7 @@ deploy = rule(
         "web": attrs.dep(),
         # Whether the web bundle is zipped as a download too.
         "web_download": attrs.bool(default = True),
-        "_archive": attrs.default_only(attrs.exec_dep(default = "root//projects/monorepo/crates/be-tool-buck:bin", providers = [RunInfo])),
+        "_archive": attrs.default_only(attrs.exec_dep(default = "root//projects/be3/crates/be-tool-package:bin", providers = [RunInfo])),
     },
     impl = _deploy_impl,
 )

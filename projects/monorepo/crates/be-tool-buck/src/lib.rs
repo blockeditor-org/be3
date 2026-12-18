@@ -1,16 +1,13 @@
-pub mod apk;
-pub mod archive;
 pub mod compile_fail;
 pub mod fix;
 pub mod generate;
-pub mod hashes;
 pub mod lint_gate;
 pub mod pdfium;
 pub mod plan;
 pub mod resolve;
 pub mod rust_project;
-pub mod stage;
 mod starlark;
+pub mod test_names;
 pub mod unpinned;
 pub mod unzstd;
 

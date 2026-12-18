@@ -1,5 +1,5 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "GUEST_SYSROOT", "wasm_library")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "GUEST_SYSROOT", "wasm_library")
 
 cargo_package()
 

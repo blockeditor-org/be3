@@ -2189,13 +2189,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "be-lib-paint-accept"
-version = "0.1.0"
-dependencies = [
- "be-lib-sha256",
-]
-
-[[package]]
 name = "be-lib-prompt"
 version = "0.1.0"
 dependencies = [
@@ -2270,6 +2263,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-snapshot-accept"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+]
+
+[[package]]
 name = "be-lib-stable-hash"
 version = "0.1.0"
 dependencies = [
@@ -2312,6 +2312,10 @@ dependencies = [
  "serde",
  "uuid",
 ]
+
+[[package]]
+name = "be-lib-wasm-ld"
+version = "0.1.0"
 
 [[package]]
 name = "be-lib-web-push"
@@ -2897,9 +2901,9 @@ dependencies = [
  "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
- "be-lib-paint-accept",
  "be-lib-prompt",
  "be-lib-sha256",
+ "be-lib-snapshot-accept",
  "flate2",
  "serde_json",
  "zstd",
@@ -2925,6 +2929,7 @@ dependencies = [
  "be-lib-deps",
  "be-lib-sha256",
  "flate2",
+ "serde",
  "serde_json",
  "toml",
  "zip",
@@ -3022,11 +3027,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-tool-fix-rust"
+version = "0.1.0"
+dependencies = [
+ "ra_ap_syntax",
+]
+
+[[package]]
 name = "be-tool-fix-rust-source"
 version = "0.1.0"
 dependencies = [
+ "be-tool-fix-rust",
  "be-wasm-schema-lock",
  "ra_ap_syntax",
+]
+
+[[package]]
+name = "be-tool-fuzz"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -3062,7 +3082,7 @@ dependencies = [
  "be-lib-git",
  "be-lib-prompt",
  "be-lib-sha256",
- "be-tool-fix-rust-source",
+ "be-tool-fix-rust",
  "be-tool-paint-compare",
  "be-tool-paint-review-manifest",
  "be-tool-run-test",
@@ -3078,6 +3098,15 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "x509-cert 0.2.5",
+ "zip",
+]
+
+[[package]]
+name = "be-tool-package"
+version = "0.1.0"
+dependencies = [
+ "be-lib-sha256",
+ "serde_json",
  "zip",
 ]
 
@@ -3172,8 +3201,8 @@ dependencies = [
  "be-lib-crate-pins",
  "be-lib-deps",
  "be-lib-git",
- "be-lib-paint-accept",
  "be-lib-sha256",
+ "be-lib-snapshot-accept",
  "serde_json",
 ]
 
@@ -3685,6 +3714,7 @@ dependencies = [
 name = "be-wasm-link"
 version = "0.1.0"
 dependencies = [
+ "be-lib-wasm-ld",
  "be-wasm-dylink",
 ]
 

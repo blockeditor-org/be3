@@ -1,5 +1,5 @@
 //! Nothing in the repository listens on every interface unless whoever runs
-//! it asks (projects/be3/guides/hosting.md, "Listening"). Caddy is the trap: it listens on
+//! it asks. Caddy is the trap: it listens on
 //! every interface whatever host a site address names, unless its global
 //! options set `default_bind`. So every Caddyfile run on a developer's machine
 //! or in a test binds loopback unless told otherwise, and no other file writes
@@ -13,27 +13,13 @@ const ALLOWED: &[&str] = &[
     "projects/monorepo/crates/be-tool-verify/src/tests/a_wildcard_bind_outside_a_deployment_is_reported.rs",
 ];
 
-/// The lines, as a path and the line trimmed, that may write a wildcard
-/// address: `--domain`, a public deployment, and the scripts telling a
-/// wildcard `--addr` apart to answer any Host on it.
-const ALLOWED_LINES: &[(&str, &str)] = &[
-    ("projects/be3/crates/be-host/web/serve.sh", "bind=\"[::]\""),
-    ("projects/be3/crates/be-host/web/serve.sh", WILDCARD_SITE),
-    (
-        "projects/monorepo/buck/program/serve-bundle.sh",
-        WILDCARD_SITE,
-    ),
-    (
-        "projects/be3/crates/be-tool-paint-review-web/web/serve.sh",
-        WILDCARD_SITE,
-    ),
-];
-
-const WILDCARD_SITE: &str = "0.0.0.0 | \"[::]\") site=\"http://:$port\" ;;";
+/// What a line that may write a wildcard address says, in a comment at its end: a public
+/// deployment, or a script telling a wildcard address apart to answer any Host on it.
+const ALLOW: &str = "verify: allow wildcard bind";
 
 /// Where the configurations of deployed servers live, which face the internet
 /// on purpose: the build server (projects/monorepo/guides/build_server.md) and the servers under
-/// projects/monorepo/servers/ (projects/be3/guides/hosting.md).
+/// projects/monorepo/servers/ (projects/monorepo/guides/servers.md).
 const DEPLOYED: &[&str] = &["scripts/internal/", "projects/monorepo/servers/"];
 
 fn deployed(path: &str) -> bool {
@@ -77,7 +63,7 @@ pub fn wildcard_binds(path: &str, text: &str) -> Vec<String> {
         {
             continue;
         }
-        if ALLOWED_LINES.contains(&(path, code.trim_end())) {
+        if code.contains(ALLOW) {
             continue;
         }
         if let Some(wildcard) = WILDCARDS.iter().find(|wildcard| code.contains(*wildcard)) {

@@ -9,21 +9,21 @@ use be_lib_sha256::sha256;
 use be_tool_storage::{Body, Put, Storage};
 
 const USAGE: &str = "\
-usage: ./scripts/deploy [--dry-run] [--allow-dirty] [--skip-server] [--skip-be] [--skip-web]
-                        [--skip-downloads] [--skip-android] [--android-id ID]
-                        [--android-label LABEL]
+usage: ./scripts/deploy //projects/be3/crates/be-tool-local:deploy[-without-android|-without-downloads]
+                        [-c be3.android_id=ID] [-c be3.android_label=LABEL]
+                        [--dry-run] [--allow-dirty] [--skip-server] [--skip-be] [--skip-web]
 
 Builds be-server, the web bundle, be and the app for every platform in
 release, uploads each be and each of the app's downloads to the mirror, swaps
 the server on the VPS and publishes the web bundle through Bunny, points the mirror's download page at
 the new build, and points live/be-release on the mirror at the uploaded be,
-which ./scripts/be downloads. index.html and live/ are the mirror's only
+which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
 mutable files. --skip-be needs --skip-server, since the server refuses a be
 from another build.
 
 The downloads are the app with its apps for Linux, macOS and Windows on
 x86_64 and arm64 and the web bundle, each zipped, and the APK, signed with the
-release keystore under the id and label --android-id and --android-label give
+release keystore under the id and label be3.android_id and be3.android_label give
 (com.be3.host and be-host), so it installs beside CI's com.be3.host.ci. They go
 to data/BUILD/app/ beside a page linking them, and once the server runs the build,
 live/downloads.html is that unlinked page. It is not
@@ -34,8 +34,10 @@ read back from the mirror, whose CDN may hold the last one for a few seconds.
   --skip-server  upload versioned artifacts without changing the server or live pages
   --skip-be      leave be as it is
   --skip-web     leave the web bundle as it is
-  --skip-downloads  build and upload none of the app's downloads
-  --skip-android    build and upload every download but the APK, which needs no keystore
+
+:deploy-without-downloads builds and uploads none of the app's downloads (it passes
+--skip-downloads), and :deploy-without-android every download but the APK, which needs no
+keystore.
 
 ./scripts/deploy asks at a terminal for any key it lacks and saves it in
 ~/.config/be3: the storage zone's password (be-app-storage-key) and the release
@@ -50,7 +52,7 @@ Environment:
   BE3_DEPLOY_UNITS    the units stopped around the swap (be-server)
   Web files are uploaded under data/BUILD/web/; /index.html selects the live build.";
 
-/// The mirror's mutable file naming the build whose `be` `./scripts/be` downloads
+/// The mirror's mutable file naming the build whose `be` `./projects/be3/scripts/be` downloads
 /// (projects/monorepo/crates/be-tool-bootstrap/src/be.rs reads it), the build the server runs.
 const BE_RELEASE: &str = "live/be-release";
 
@@ -420,7 +422,7 @@ fn run(options: &mut Options) -> Result<(), String> {
 
     if let Some(release) = be_release(options, &build) {
         store.put(
-            "the release ./scripts/be downloads",
+            "the release ./projects/be3/scripts/be downloads",
             BE_RELEASE,
             release.as_bytes(),
             "text/plain; charset=utf-8",

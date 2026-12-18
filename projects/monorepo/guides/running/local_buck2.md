@@ -10,7 +10,7 @@ or `local` saved as the first line of `~/.config/be3/build-server` (projects/mon
     enabled = false
     [fbcode]
     disable_re_tests = true
-    [be3]
+    [monorepo]
     rustc_threads = 2
 
 For other settings, write them into `.buckconfig.local` by hand instead (git ignores it, and
@@ -27,7 +27,7 @@ only by `execution_platforms` (`LOCAL_BUILD` in projects/monorepo/buck/platforms
 any other value, for the two differences below. Then use `./scripts/buck` as usual, such as
 `./scripts/buck run //projects/be3/crates/be-host:dev` (projects/be3/guides/running/drive.md).
 
-`be3.rustc_threads` is how many threads rustc's frontend runs on (`-Zthreads`). A build server
+`monorepo.rustc_threads` is how many threads rustc's frontend runs on (`-Zthreads`). A build server
 always uses eight, whatever the config says, so the cache never splits by who asked. Here buck2
 already runs one rustc per core, and eight threads each oversubscribe the CPU and memory: on a
 machine of 8 cores and 15 GB, shared with other builds, use 1 or 2. Left out, it is eight.
@@ -52,7 +52,7 @@ Everything downloads and builds here: the toolchains and sysroot (about 500 MB),
 A first `:dev-host-text` build (`-c be3.apps=text`) took six minutes on 8 cores.
 
 `./scripts/verify` runs whole here, with nothing skipped: every compile, lint and test, the host
-tests, and the browser tests (`web_drive_test`, `page_test` in projects/monorepo/buck/program/drive.bzl), which run
+tests, and the browser tests (`web_drive_test`, `page_test` in projects/be3/buck/program/drive.bzl), which run
 here like every action, with the pinned Node and headless Chromium (projects/monorepo/buck/tools) and Chromium's libraries from
 `third-party/sysroot:amd64-browser`: nothing to install. Lavapipe, the D-Bus daemon and the XKB keymaps come from
 `third-party/sysroot:amd64-test`.

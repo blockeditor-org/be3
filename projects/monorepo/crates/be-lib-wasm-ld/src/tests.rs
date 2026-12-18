@@ -1,0 +1,2 @@
+mod a_response_file_is_expanded_and_fuse_ld_dropped;
+mod a_response_file_is_split_as_lld_splits_it;

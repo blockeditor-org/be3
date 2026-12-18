@@ -2,7 +2,7 @@
 # Do not edit by hand: projects/monorepo/crates/be-tool-buck writes this crate's facts from
 # cargo's own plans, and projects/monorepo/buck/rust/defs.bzl reads them.
 
-write_package_value("be3.cargo", {
+write_package_value("rust.crate", {
     "binaries": [
         {
             "crate_root": "src/main.rs",
@@ -23,11 +23,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},
@@ -39,11 +41,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},
@@ -55,11 +59,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},
@@ -71,11 +77,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},
@@ -87,11 +95,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},
@@ -103,11 +113,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},
@@ -119,11 +131,13 @@ write_package_value("be3.cargo", {
             "binaries": {
                 "fix-rust-source": [
                     "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                    "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                     "//third-party/rust:ra_ap_syntax-0.0.351",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-schema-lock:be-wasm-schema-lock",
+                "//projects/monorepo/crates/be-tool-fix-rust:be-tool-fix-rust",
                 "//third-party/rust:ra_ap_syntax-0.0.351",
             ],
             "examples": {},

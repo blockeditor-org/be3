@@ -1,9 +1,9 @@
 //! Which outputs of a test this build can stand behind. A test's outputs are at
 //! fixed paths, so one that did not run this time leaves an earlier build's
-//! there: its paintings (`compared`) and the report of its second run
+//! there: its snapshots (`compared`) and the report of its second run
 //! (_again in projects/monorepo/buck/dev/test.bzl). When everything built, every output is this
 //! build's. When something failed, only a test this build compared the
-//! paintings of is known to have run: one whose analysis failed shows no
+//! snapshots of is known to have run: one whose analysis failed shows no
 //! failed action at all, and one that was up to date shows none either, its
 //! outputs already offered by the build that made them. Of those, a failed
 //! test hides only its own package's reports; anything else that failed, a
@@ -11,31 +11,31 @@
 
 use std::collections::BTreeSet;
 
-/// The categories of the actions that run a test or compare what it painted
+/// The categories of the actions that run a test or compare the snapshots it made
 /// (run_test and _again in projects/monorepo/buck/dev/test.bzl).
 const TEST_ACTIONS: &[&str] = &[
     "test",
     "test_run",
-    "painting_test",
-    "painting_compare",
-    "painting_test_again",
-    "painting_flaky",
+    "snapshot_test",
+    "snapshot_compare",
+    "snapshot_test_again",
+    "snapshot_flaky",
 ];
 
-/// The tests, as "crates/foo:name", whose paintings this build compared: a
-/// painting_compare action (run_test in projects/monorepo/buck/dev/test.bzl) that ended without
+/// The tests, as "projects/p/crates/foo:name", whose snapshots this build compared: a
+/// snapshot_compare action (run_test in projects/monorepo/buck/dev/test.bzl) that ended without
 /// failing.
 pub fn compared(events: &str) -> BTreeSet<String> {
     let mut tests = BTreeSet::new();
     for line in events.lines() {
-        if !line.contains("\"painting_compare\"") || !line.contains("\"failed\":false") {
+        if !line.contains("\"snapshot_compare\"") || !line.contains("\"failed\":false") {
             continue;
         }
         let Ok(event) = serde_json::from_str::<serde_json::Value>(line) else {
             continue;
         };
         let action = &event["Event"]["data"]["SpanEnd"]["data"]["ActionExecution"];
-        if action["failed"] != false || action["name"]["category"] != "painting_compare" {
+        if action["failed"] != false || action["name"]["category"] != "snapshot_compare" {
             continue;
         }
         let label = &action["key"]["owner"]["TargetLabel"]["label"];

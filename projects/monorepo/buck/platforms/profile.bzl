@@ -72,7 +72,7 @@ def dev_only(flags):
 #   module grew from 1,895,013 bytes at `s` to 2,497,166, and text's from
 #   1,957,971 to 2,566,523, a third (November 2026).
 # - pure_guest, a pure guest's own top crate (pure_guest_crate's :wasm in
-#   projects/monorepo/buck/wasm/defs.bzl, and a type module's :wasm and :release-library): `s`
+#   projects/be3/buck/wasm/defs.bzl, and a type module's :wasm and :release-library): `s`
 #   in a release build, while the crates it shares with the apps stay at 3
 #   (projects/be3/decisions/shipped_bundle_size_settings.md). It took the release checklist
 #   module from 2,489,484 bytes to 2,351,015 and text's from 2,558,927 to
@@ -91,7 +91,7 @@ def dev_only(flags):
 #   module at 0 (December 2026). Apps and their libraries (WASI)
 #   keep 3: at s their frames were a fifth to a third slower, and at z the
 #   canvas's slowest frame took four times as long, for apps two fifths smaller.
-# - type, a type crate's library (type_module in projects/monorepo/buck/wasm/defs.bzl), which
+# - type, a type crate's library (type_module in projects/be3/buck/wasm/defs.bzl), which
 #   outside a release build is its type module's own code too: 0 on wasm, as
 #   pure_guest is, so the module links the library the apps compile rather than
 #   compiling the crate again. be-type-logic-grid's library took 52 CPU s to
@@ -101,7 +101,7 @@ def dev_only(flags):
 #   10.1, infinite-canvas's about 59 to 64. A release build keeps the
 #   toolchain's 3 for the apps and links the module against a copy at
 #   pure_guest's `s`.
-# - app, an app's own crate (app_module in projects/monorepo/buck/wasm/defs.bzl): 0 outside a
+# - app, an app's own crate (app_module in projects/be3/buck/wasm/defs.bzl): 0 outside a
 #   release build. Most of an app's code is beui's generics instantiated anew,
 #   so a change under beui recompiles every app, and at 2 LLVM made that the
 #   longest part of ./scripts/verify: thirty apps took 1,130 seconds of
@@ -203,16 +203,16 @@ LOCAL_BUILD = _local_build()
 
 # The priority of every action this build sends the build server, lower first. Buildbarn's scheduler shares free
 # slots between the buck2 commands with actions queued, each command's share weighed by 2^-0.01 for each step of its
-# priority: CI's builds send 1000 (projects/monorepo/crates/be-tool-bootstrap's server.rs writes be3.remote_priority into the generated
+# priority: CI's builds send 1000 (projects/monorepo/crates/be-tool-bootstrap's server.rs writes monorepo.remote_priority into the generated
 # config), about a thousandth of an agent's or a person's share, so they are not stuck behind a merge queue's. buck2
 # puts it in the Execute request rather than the action, so it changes no cache key.
-REMOTE_PRIORITY = int(read_root_config("be3", "remote_priority", "0"))
+REMOTE_PRIORITY = int(read_root_config("monorepo", "remote_priority", "0"))
 
 # The threads rustc's frontend runs on. The flag is on every first-party rustc
 # command line, so it is part of every cache key: on a build server it is eight
-# whoever asks, and be3.rustc_threads is read only when the build is local, where
+# whoever asks, and monorepo.rustc_threads is read only when the build is local, where
 # nothing is shared.
-RUSTC_THREADS = "-Zthreads=" + (read_root_config("be3", "rustc_threads", "8") if LOCAL_BUILD else "8")
+RUSTC_THREADS = "-Zthreads=" + (read_root_config("monorepo", "rustc_threads", "8") if LOCAL_BUILD else "8")
 
 # What a rust target takes on a local build. The prelude's rust rules name their
 # outputs by content, which lets a build server share them, and buck2 then writes

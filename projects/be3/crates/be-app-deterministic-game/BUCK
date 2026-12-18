@@ -1,5 +1,6 @@
-load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package", "game_packages")
-load("@root//projects/monorepo/buck/wasm:defs.bzl", "app")
+load("@root//projects/be3/buck:packages.bzl", "game_packages")
+load("@root//projects/be3/buck/wasm:defs.bzl", "app")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 
 cargo_package()
 

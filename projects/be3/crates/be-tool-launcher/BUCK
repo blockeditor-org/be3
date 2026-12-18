@@ -1,5 +1,5 @@
-load("@root//projects/monorepo/buck/android:defs.bzl", "android_apk")
-load("@root//projects/monorepo/buck/program:drive.bzl", "headless")
+load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
+load("@root//projects/be3/buck/program:drive.bzl", "headless")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
 
 cargo_package()

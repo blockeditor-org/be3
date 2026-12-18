@@ -1,14 +1,15 @@
-load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "be_test")
+load("@root//:platforms.bzl", "PLANS", "PLAN_SETTINGS")
+load("@root//projects/monorepo/buck:project.bzl", "project_settings")
+load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "be_test", "snapshot_attrs")
 load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
-load("@root//projects/monorepo/buck/platforms:cross.bzl", "PLAN_SETTINGS")
+load("@root//projects/monorepo/buck/platforms:plans.bzl", "per_plan")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "RUSTC_THREADS", "RUST_LOCAL", "SYMBOL_FLAGS", "dev_only", "opt_flags")
 load(":inputs.bzl", "cargo_inputs")
 load(":layers.bzl", "check_layers")
-load(":members.bzl", "members")
 
 # The rules for a workspace crate, filled in from its Cargo.toml through the
 # crate's facts: its PACKAGE file, which ./scripts/buckify generates from
-# cargo's own plans and which sets them as the package value be3.cargo, so a
+# cargo's own plans and which sets them as the package value rust.crate, so a
 # change to one crate's dependencies re-evaluates that crate's package alone. A
 # BUCK file passes what Cargo.toml cannot say as arguments: extra_deps and env
 # are added to what the macro works out, and anything else goes to the rule as
@@ -16,10 +17,10 @@ load(":members.bzl", "members")
 # macro selects them by plan, with the settings in PLAN_SETTINGS.
 
 def _facts():
-    crate = native.read_package_value("be3.cargo")
+    crate = native.read_package_value("rust.crate")
     if crate == None or crate["package"] != native.package_name():
         fail(
-            "{} is not a workspace member cargo knows about: it has no PACKAGE of its own setting be3.cargo. Run ./scripts/buckify, which generates it from Cargo.toml.".format(
+            "{} is not a workspace member cargo knows about: it has no PACKAGE of its own setting rust.crate. Run ./scripts/buckify, which generates it from Cargo.toml.".format(
                 native.package_name()
             )
         )
@@ -29,10 +30,15 @@ def _facts():
 # (projects/monorepo/buck/dev/verify.bzl) and :cargo-inputs (inputs.bzl, what buckify plans the
 # crate from), after checking the crate's dependencies against the layers in
 # layers.bzl. Every crate's BUCK file calls it once, before any other macro
-# here or in projects/monorepo/buck/wasm/defs.bzl, unless it calls cargo_crate(), which calls it.
+# here or in projects/be3/buck/wasm/defs.bzl, unless it calls cargo_crate(), which calls it.
 def cargo_package():
     check_layers(_facts())
-    package_fix(exclude = ["PACKAGE"], rust = True)
+    settings = project_settings()
+    package_fix(
+        exclude = ["PACKAGE"],
+        fixers = [settings["rust_fixer"] or "root//projects/monorepo/buck/rust:fix-rust", "root//projects/monorepo/buck/rust:rustfmt"],
+        globs = ["**/*.rs"] + settings["rust_crate_files"],
+    )
     cargo_inputs()
 
 # The crate's facts, for a macro that defines one of its targets.
@@ -111,31 +117,27 @@ def _env(crate, crate_name, env):
 
 # Files a build script or proc macro reads at CARGO_MANIFEST_DIR: the crate's
 # own resources, and foreign ones, a target mapped to its path from the root,
-# such as another crate's WIT files that this crate's WIT uses. A crate's
-# schema.lock, which be-wasm-schema's derive numbers its types by, and its
-# schema.frozen, which holds the records its frozen types' tests check, always
-# are.
+# such as another crate's WIT files that this crate's WIT uses, and those its
+# project's settings name: its rust_crate_files the crate has, and the
+# rust_manifest_sources of the crates it depends on (projects/monorepo/buck/project.bzl).
 def cargo_manifest_sources(resources = [], foreign_resources = {}):
+    settings = project_settings()
     sources = {"Cargo.toml": native.package_name() + "/Cargo.toml"}
-    for resource in resources + native.glob(["schema.lock", "schema.frozen"]):
+    for resource in resources + native.glob(settings["rust_crate_files"]):
         sources[resource] = native.package_name() + "/" + resource
     sources.update(foreign_resources)
-    if _defines_interfaces(native.read_package_value("be3.cargo")):
-        sources["root//:interfaces.lock"] = "projects/be3/interfaces.lock"
+    crate = native.read_package_value("rust.crate")
+    for entry in settings["rust_manifest_sources"]:
+        if _depends_on_any(crate, entry["deps"]):
+            sources.update(entry["sources"])
     return sources
 
-# Whether the crate may define a protocol with #[interface] (be-wasm-interface,
-# re-exported by be-wasm-ops), whose ids it reads from the repository's
-# projects/be3/interfaces.lock at the root: only such a crate is built from it, so a new
-# interface rebuilds them alone.
-_INTERFACE_CRATES = ["//projects/be3/crates/be-wasm-ops:be-wasm-ops", "//projects/be3/crates/be-wasm-interface:be-wasm-interface"]
-
-def _defines_interfaces(crate):
+def _depends_on_any(crate, deps):
     if crate == None:
         return False
     for entry in crate["platforms"].values():
         for dep in entry["deps"] + entry.get("test_deps", []):
-            if dep in _INTERFACE_CRATES:
+            if dep in deps:
                 return True
     return False
 
@@ -168,21 +170,12 @@ def _target_sources(crate, root):
         return native.glob([root.removesuffix("main.rs") + "**"])
     return [root]
 
-# The cfg that picks beui's HTML core, which the plans for its platforms
-# (projects/monorepo/buck/constraints:html) were made under, and the one that marks a guest
-# (projects/monorepo/buck/constraints:guest): `target_arch = "wasm32"` alone is also the browser's
-# program, so code for one or the other says `be_guest`. A Cargo.toml cannot
-# read it, so a crate's dependencies for a guest are under
-# `cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))`, which only
-# a guest's wasm32-wasip1 is, and the browser's under `target_feature = "atomics"`.
-def _core_flags():
-    return select({
-        "DEFAULT": [],
-        "root//projects/monorepo/buck/constraints:guest": ["--cfg", "be_guest"],
-        "root//projects/monorepo/buck/constraints:html": ["--cfg", "beui_html"],
-    })
+# The flags every first-party crate is built with on a plan's platform (rustc_flags,
+# projects/monorepo/buck/platforms/plans.bzl), such as a cfg its project marks the platform by.
+def _plan_flags():
+    return per_plan(PLANS, lambda plan: plan["rustc_flags"] or None, [])
 
-# Cargo.toml's [profile.dev.package] settings for the crate and the core's cfg,
+# Cargo.toml's [profile.dev.package] settings for the crate and its plan's flags,
 # ahead of the flags its BUCK file passes, at a workspace crate's opt level
 # (OPT_LEVELS in projects/monorepo/buck/platforms/profile.bzl). rustc's frontend runs on several
 # threads (RUSTC_THREADS): the crates under beui are a chain, each typechecked
@@ -191,7 +184,7 @@ def _core_flags():
 def _rustc_flags(crate, kwargs):
     if "srcs" in kwargs:
         fail("Rust sources are inferred; srcs is not supported")
-    return [RUSTC_THREADS] + SYMBOL_FLAGS + opt_flags("member") + dev_only(crate.get("profile_flags", [])) + _core_flags() + kwargs.pop("rustc_flags", [])
+    return [RUSTC_THREADS] + SYMBOL_FLAGS + opt_flags("member") + dev_only(crate.get("profile_flags", [])) + _plan_flags() + kwargs.pop("rustc_flags", [])
 
 # A proc macro's own visibility, which the root PACKAGE's default cannot give:
 # the prelude's rust_library makes it an alias of the library, and gives the
@@ -231,13 +224,13 @@ def cargo_library(name = None, extra_deps = [], extra_features = [], extra_srcs 
 # takes no --extern for it by itself. LD_LIBRARY_PATH is the test's at run time
 # alone: a sysroot's libc in it would load into the compiler.
 #
-# A test that paints (projects/be3/guides/testing_a_gui.md) is compared with the paintings
-# in the crate's snapshots/, as app tests are (projects/monorepo/buck/wasm/defs.bzl), after its
+# A test with `snapshots` writes what it makes into MADE_SNAPSHOTS, which its project's
+# snapshot_compare compares with the accepted ones in the crate (snapshot_attrs), after its
 # own action (run_test in projects/monorepo/buck/dev/test.bzl).
 # projects/be3/crates/be-host-tests is one: be-host with its apps, driven headless. With
 # run_apart, each test file is a :test-<file> of its own, so the files run
 # side by side on workers rather than in one process, and a test that fails
-# costs only its own paintings rather than every one the crate accepts, since a
+# costs only its own snapshots rather than every one the crate accepts, since a
 # failed action keeps no outputs; :test runs them all. A file under src/tests/
 # is named by its stem, one in a module's tests/ by its path, such as
 # :test-graph-tests-<file> for src/graph/tests/<file>.rs. apart_env adds to
@@ -257,7 +250,7 @@ def cargo_test(
     name = "test",
     extra_deps = [],
     env = {},
-    paints = False,
+    snapshots = False,
     run_apart = False,
     run_env = {},
     apart_env = {},
@@ -294,17 +287,19 @@ def cargo_test(
         test_type = "rust",
         **{key: kwargs[key] for key in ["default_target_platform", "target_compatible_with", "visibility"] if key in kwargs},
     )
-    if paints:
-        test.update(manifest = "Cargo.toml", paintings = native.glob(["snapshots/*.paint"]), paints = True)
+    if snapshots:
+        test.update(manifest = "Cargo.toml", **snapshot_attrs(native.glob(["src/**/*.rs"], exclude = ["src/bin/**"])))
     run_env = compile_env | env | run_env
     parts = {}
     if run_apart:
         tests = {}
+        files = {}
         for file in native.glob(["src/**/tests/*.rs"]):
             module = file.removeprefix("src/").removesuffix(".rs")
             part = module.removeprefix("tests/").replace("/", "-")
             stem = module.split("/")[-1]
             tests[part] = "{}::{}".format(module.replace("/", "::"), stem)
+            files[part] = file
         for part in apart_env:
             if part not in tests:
                 fail("apart_env names {}, which is not a file under src/tests/".format(part))
@@ -315,7 +310,7 @@ def cargo_test(
                 env = run_env | apart_env.get(part, {}),
                 libtest = libtest,
                 part_of = ":" + name,
-                **test,
+                **_own_sources(test, [files[part]]),
             )
             parts[part] = ":{}-{}".format(name, part)
     together = {}
@@ -329,18 +324,42 @@ def cargo_test(
                 if part not in parts:
                     fail("group {} names {}, which is not a file under src/tests/".format(group, part))
             # A thorough group is a test of its own, which verify leaves out (THOROUGH). It
-            # paints nothing, so no accepted painting is kept for it alone.
+            # makes nothing, so no accepted snapshot is kept for it alone.
             thorough = entry.get("thorough", False)
             be_test(
                 name = "{}-{}".format(name, group),
                 args = ["--exact", "--test-threads=1"] + [tests[part] for part in entry["parts"]],
                 env = run_env | entry["env"],
                 part_of = None if thorough else ":" + name,
-                **(test | ({"labels": test["labels"] + [THOROUGH], "paintings": []} if thorough else {})),
+                **(
+                    _own_sources(test, [files[part] for part in entry["parts"]])
+                    | ({"labels": test["labels"] + [THOROUGH], "snapshot_sources": [], "snapshots": []} if thorough else {})
+                ),
             )
             if not thorough:
                 together[group] = ":{}-{}".format(name, group)
-    be_test(name = name, env = run_env, groups = together, parts = parts, **test)
+    rust_test_names(name = name + "-names", srcs = native.glob(["src/**/*.rs"], exclude = ["src/bin/**"]))
+    be_test(name = name, env = run_env, groups = together, names = ":" + name + "-names", parts = parts, **test)
+
+# The names of a Rust test's tests, one a line, from its sources (be-tool-buck's test-names):
+# TestRunInfo's `names` (projects/monorepo/buck/dev/test.bzl).
+def _rust_test_names_impl(ctx: AnalysisContext) -> list[Provider]:
+    out = ctx.actions.declare_output("names.txt")
+    ctx.actions.run(cmd_args(ctx.attrs._tools[RunInfo], "test-names", out.as_output(), ctx.attrs.srcs), category = "test_names")
+    return [DefaultInfo(default_output = out)]
+
+rust_test_names = rule(
+    attrs = {
+        "srcs": attrs.list(attrs.source(), default = []),
+        "_tools": attrs.default_only(attrs.exec_dep(default = "root//projects/monorepo/crates/be-tool-buck:bin", providers = [RunInfo])),
+    },
+    impl = _rust_test_names_impl,
+)
+
+# A part or group of a test that makes snapshots names only its own files as the sources its
+# compare reads: a snapshot a shared file takes may be another part's.
+def _own_sources(test, files):
+    return test | ({"snapshot_sources": files} if "snapshot_sources" in test else {})
 
 # One of the crate's [[bin]] targets: :bin, or, in a crate with several, the
 # binary's own name.
@@ -400,7 +419,7 @@ def cargo_example(example, extra_deps = [], env = {}, **kwargs):
 
 # A program's entry, the root of one of the crate's [[bin]]s, as a library for one
 # plan: a browser runs no binary, but calls what the module exports, which
-# beui_host_window::main! makes there (web_program in projects/monorepo/buck/wasm/defs.bzl). It is
+# beui_host_window::main! makes there (web_program in projects/be3/buck/wasm/defs.bzl). It is
 # built as the binary would be, with the crate's library and its dependencies on
 # that plan, and compatible with that plan alone.
 def cargo_entry_library(name, plan, root = "src/main.rs", extra_deps = [], **kwargs):
@@ -440,7 +459,7 @@ def cargo_crate(test = True):
     for example in crate["examples"]:
         cargo_example(example["name"])
 
-# What the wasm macros in projects/monorepo/buck/wasm/defs.bzl need from a crate's Cargo.toml:
+# What the wasm macros in projects/be3/buck/wasm/defs.bzl need from a crate's Cargo.toml:
 # the crate and its wasm dependencies, without the dev-dependencies and with,
 # and what its targets are compatible with beyond wasm.
 def cargo_wasm_facts():
@@ -458,16 +477,6 @@ def cargo_wasm_facts():
         test_deps = _per_platform(crate, lambda entry: entry["deps"] + entry["test_deps"]),
         test_features = _per_platform(crate, lambda entry: entry["test_features"]),
     )
-
-# Every app's package, which is every workspace crate named be-app-*: what
-# the host stages as its apps.
-def app_packages():
-    return sorted([package for package in members if package_crate(package).startswith("be-app-")])
-
-# Every game's package, which is every workspace crate named tabletop-rules-*:
-# what the games app stages as its data.
-def game_packages():
-    return sorted([package for package in members if package_crate(package).startswith("tabletop-rules-")])
 
 # The crate a crate's package holds, by its directory's name: NAME of projects/PROJECT/crates/NAME.
 def package_crate(package):
@@ -496,7 +505,7 @@ _FUZZ_FLAGS = (
 # which is built again with extra_features and the coverage instrumentation, and
 # linked with libFuzzer (//projects/monorepo/buck/tools:libfuzzer) for its main. fuzz/NAME.rs is
 # :fuzz-NAME, which `./scripts/buck run` fuzzes until it is stopped, keeping
-# what it finds in target/fuzz/<crate>/NAME (be-tool-local fuzz); //:fuzz runs
+# what it finds in target/fuzz/<crate>/NAME (projects/monorepo/crates/be-tool-fuzz); //:fuzz runs
 # every one, taking turns. :fuzz-NAME-test runs it briefly from a fixed seed, so a
 # target that stops building or running fails verify.
 def cargo_fuzz(extra_features = []):
@@ -541,14 +550,14 @@ def cargo_fuzz(extra_features = []):
 FuzzTargetInfo = provider(fields = {"binary": Artifact, "id": str})
 
 # A fuzz target's binary under the id its corpus is kept by, run here by
-# be-tool-local fuzz, which reads them from a list of "id<TAB>binary" lines:
+# projects/monorepo/crates/be-tool-fuzz, which reads them from a list of "id<TAB>binary" lines:
 # here the one, and for //:fuzz every one.
 def _fuzz_target_impl(ctx: AnalysisContext) -> list[Provider]:
     binary = ctx.attrs.binary[DefaultInfo].default_outputs[0]
     targets = ctx.actions.write("targets", [cmd_args(ctx.attrs.id, binary, delimiter = "\t")])
     return [
         DefaultInfo(default_output = targets, other_outputs = [binary]),
-        RunInfo(args = cmd_args(ctx.attrs._runner[RunInfo], "fuzz", "--list", targets, hidden = binary)),
+        RunInfo(args = cmd_args(ctx.attrs._runner[RunInfo], "--list", targets, hidden = binary)),
         FuzzTargetInfo(binary = binary, id = ctx.attrs.id),
     ]
 
@@ -556,7 +565,7 @@ fuzz_target = rule(
     attrs = {
         "binary": attrs.dep(providers = [RunInfo]),
         "id": attrs.string(),
-        "_runner": attrs.default_only(attrs.dep(default = "root//projects/be3/crates/be-tool-local:bin", providers = [RunInfo])),
+        "_runner": attrs.default_only(attrs.dep(default = "root//projects/monorepo/crates/be-tool-fuzz:bin", providers = [RunInfo])),
     },
     impl = _fuzz_target_impl,
 )

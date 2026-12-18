@@ -22,6 +22,7 @@ Guides:
 - projects/be3/guides/beui/platforms.md: what runs under a beui program: the runner, window state and reports, unseen windows, input normalization, clipboard and paste, the share sheet, renderers, winit, the web, Android, headless, and displays under beui-platform-drm
 - projects/be3/guides/beui/space.md: the Space VR simulator layer and OpenXR headsets (beui-layer-space, beui-layer-xr), controller lasers, and beui's on-screen keyboard
 - projects/be3/guides/beui_keyboard.md: focus and input in beui: the keyboard conventions controls follow, how a key travels, actions and the command palette, forwarding to embedded editors and Wayland programs, the input method, touch
+- projects/be3/guides/build_helper.md: projects/be3/crates/be-tool-build-helper, which builds named products of a commit on request on one long-lived host, and hosting it
 - projects/be3/guides/canvas.md: the infinite canvas app and its block type: the model and raster layers, profiles, line binding, hand-drawn and freehand drawing, gestures, device input, export, and its tests and bench
 - projects/be3/guides/chat.md: the chat block: its header and log, merging, the editor and sending state, notifications, unread counts
 - projects/be3/guides/common_commands.md: for people too: running things as a person (a window, the VR simulator and an XR headset, the displays and the login session, an Android device) and as an agent (headless `:dev`, `drive`), and every buck2 target
@@ -64,6 +65,7 @@ Guides:
 - projects/be3/guides/type_modules.md: block types as app wasm modules: the host-to-type protocol (`be-sdk-type-api`) and the replica library types link (`be-sdk-type-guest`)
 
 Commands:
+- `./projects/be3/scripts/be Issues row BE-7K3Q2M`: read or change a tracker row (projects/be3/guides/tracker.md); needs the agent credentials `BE3_AGENT_CREDENTIALS` holds, which it asks for at a terminal when it has none.
 - `./scripts/buck run //projects/be3/crates/be-tool-local:bin -- rasterize CRATE_DIR/snapshots/NAME.paint OUT.png [FRAME|all]`: turns a painting, or frames of a recording, into a PNG to look at.
 - `./scripts/buck run //projects/be3/crates/be-host:dev`: run be-host headless, signed in with a workspace open, then `source ~/.cache/be3/dev/env` and drive it with `drive` (projects/be3/guides/running/drive.md). `-c be3.apps=checklist,text` before the target stages only those apps, the workspace and its files pane, which downloads and builds less. beui-demo and be-launcher have a `:dev` too.
 - `./scripts/buck run //projects/be3/crates/be-host:native`: build and run be-host natively in a window.

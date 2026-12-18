@@ -155,7 +155,7 @@ fn make_executable(_: &Path) -> Result<(), String> {
 
 /// The directory `archive` is unpacked in, unpacked first unless it already is, with each of
 /// `beside` copied into it by its file name. Those are the files a program keeps out of its archive
-/// (projects/monorepo/buck/program/defs.bzl) because they change with every build id, which would otherwise pack,
+/// (projects/be3/buck/program/defs.bzl) because they change with every build id, which would otherwise pack,
 /// download and unpack the whole program again.
 pub fn unpacked(archive: &Path, beside: &[PathBuf]) -> Result<PathBuf, String> {
     let dir = unpacked_archive(archive)?;

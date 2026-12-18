@@ -24,8 +24,7 @@ Guides:
 Commands (builds run on the build server; see projects/monorepo/guides/buck2.md and projects/monorepo/guides/build_server.md):
 - `./scripts/verify`: the check, and the compile check: always run it before you finish. It compiles every first-party target on Linux and the apps' wasm, applies autofixes, accepts new and changed snapshots, and runs every lint and test. Use it instead of cargo, which no longer builds the workspace. Use a 10-minute timeout. CI runs the same thing on pull requests and pushes what it changes.
   - Write code however is natural and let its autofixes tidy it; don't do these by hand. It formats code (including `view!` bodies), splits tests into one per file, and renames `foo/mod.rs` to `foo.rs`.
-- `./scripts/test NAME`: runs the tests whose full names (module path and function, such as `media::tests::plays::plays`) contain NAME, so NAME may also be a module path like `media::tests`, and prints all their output, passing or failing. It finds their crates and runs each on the build server, natively or as wasm, and downloads only their output. `--update` accepts the paintings they make.
-- `./scripts/be Issues row BE-7K3Q2M`: read or change a tracker row (projects/be3/guides/tracker.md); needs the agent credentials `BE3_AGENT_CREDENTIALS` holds, which `./scripts/be` asks for at a terminal when it has none (projects/be3/guides/tracker.md).
+- `./scripts/test NAME`: runs the tests whose full names (module path and function, such as `media::tests::plays::plays`) contain NAME, so NAME may also be a module path like `media::tests`, and prints all their output, passing or failing. It finds their tests and runs each on the build server, natively or as wasm, and downloads only their output. `--update` accepts the snapshots they make.
 
 Each project's AGENTS.md lists the commands that run it.
 

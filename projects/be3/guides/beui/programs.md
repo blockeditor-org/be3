@@ -43,7 +43,7 @@ and `automate(words, timeout)`: `run` shows the program in that element and
 returns once it runs, drawn with wgpu on the native core (`?automation` stacks
 the drive layer, which `automate` asks) or as the page itself on the HTML core
 (`automate` is the core's own). `web_program(entry = "src/main.rs")` in
-projects/monorepo/buck/wasm/defs.bzl builds `main.rs` for the browser and gives it a page that
+projects/be3/buck/wasm/defs.bzl builds `main.rs` for the browser and gives it a page that
 calls `beui_start("app")`. A library whose `android_main` the activity calls,
 such as be-host's or the launcher's, runs `run_program` with `block_on`.
 

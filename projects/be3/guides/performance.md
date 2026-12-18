@@ -90,7 +90,7 @@ while working on it.
   fast-forward too, so the reload keeps the identities edits on their way name
   (projects/be3/guides/type_modules.md, "Sealing"); only a holder alone, with no editor and nothing on its
   way, loads the head as it is.
-- An editor's `examples/` are built for the host too (`app()` in projects/monorepo/buck/wasm/defs.bzl), which is
+- An editor's `examples/` are built for the host too (`app()` in projects/be3/buck/wasm/defs.bzl), which is
   how an editor gets a benchmark.
 
 ### The canvas
@@ -206,7 +206,7 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
 - V8 compiles each module as it
   loads (Liftoff, then TurboFan on hot code), with no code cache on disk; a library is compiled
   once per process and shared by every app that links it. Tests run on Liftoff alone
-  (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/monorepo/buck/wasm/defs.bzl): a host test lives a few
+  (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
 - be-host starts the root before it opens its window and steps it once (`RootShell::start_before_window`,
   `Root::prepare`, which the in-process test host takes too): the root's `begin` spawns the

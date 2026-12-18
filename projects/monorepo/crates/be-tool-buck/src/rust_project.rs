@@ -2,10 +2,28 @@ use std::process::{Command, ExitCode};
 
 use serde_json::{Value, json};
 
+const USAGE: &str =
+    "usage: rust-project RUST_PROJECT SYSROOT [--also PLATFORM RUSTC_TARGET TARGET,...]...";
+
+/// rust-project.json for every first-party crate on the default platform, and with each
+/// `--also` the TARGETs on PLATFORM too, for rustc's RUSTC_TARGET, such as a project's crates
+/// that build only for wasm.
 pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
-    let [rust_project, sysroot] = arguments else {
-        return Err("usage: rust-project RUST_PROJECT SYSROOT".into());
+    let [rust_project, sysroot, rest @ ..] = arguments else {
+        return Err(USAGE.into());
     };
+    let mut also = Vec::new();
+    let mut rest = rest.iter();
+    while let Some(flag) = rest.next() {
+        let (Some(platform), Some(target), Some(targets)) = (rest.next(), rest.next(), rest.next())
+        else {
+            return Err(USAGE.into());
+        };
+        if flag != "--also" {
+            return Err(USAGE.into());
+        }
+        also.push((platform, target, targets));
+    }
     let repository = std::env::current_dir().map_err(|error| error.to_string())?;
     let buck = repository
         .join("scripts/buck")
@@ -29,37 +47,30 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
 
     println!("Reading the build graph...");
     let mut project = develop(&["//projects/..."])?;
-    // Each app's guest library, by its directory: a target pattern cannot
-    // match a prefix of a package name, and an app's other targets, such as
-    // its :test, run natively.
-    let apps: Vec<String> = be_lib_crate_pins::crate_directories(std::path::Path::new("."))
-        .into_iter()
-        .filter(|directory| {
-            directory
-                .rsplit('/')
-                .next()
-                .is_some_and(|name| name.starts_with("be-app-"))
-        })
-        .map(|directory| format!("//{directory}:wasm"))
-        .collect();
-    let mut guest_arguments: Vec<&str> = vec![
-        "--mode=--target-platforms=root//projects/monorepo/buck/platforms:wasi_guest",
-        "--rustc-target",
-        "wasm32-wasip1",
-    ];
-    guest_arguments.extend(apps.iter().map(String::as_str));
-    guest_arguments.push("//projects/be3/crates/be-sdk:be-sdk");
-    let guest = develop(&guest_arguments)?;
+    let mut extra = Vec::new();
+    for (platform, target, targets) in also {
+        let mut arguments = vec![
+            format!("--mode=--target-platforms={platform}"),
+            "--rustc-target".to_owned(),
+            target.clone(),
+        ];
+        arguments.extend(targets.split(',').map(str::to_owned));
+        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        extra.push(develop(&arguments)?);
+    }
 
     let crates = project["crates"]
         .as_array_mut()
         .ok_or("rust-project wrote no crates")?;
-    let offset = crates.len() as u64;
-    for mut guest_crate in guest["crates"].as_array().cloned().unwrap_or_default() {
-        for dependency in guest_crate["deps"].as_array_mut().into_iter().flatten() {
-            dependency["crate"] = json!(dependency["crate"].as_u64().unwrap_or_default() + offset);
+    for other in &extra {
+        let offset = crates.len() as u64;
+        for mut other_crate in other["crates"].as_array().cloned().unwrap_or_default() {
+            for dependency in other_crate["deps"].as_array_mut().into_iter().flatten() {
+                dependency["crate"] =
+                    json!(dependency["crate"].as_u64().unwrap_or_default() + offset);
+            }
+            crates.push(other_crate);
         }
-        crates.push(guest_crate);
     }
 
     let mut runnables: Vec<Value> = project["runnables"]

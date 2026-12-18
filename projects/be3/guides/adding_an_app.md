@@ -314,7 +314,7 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
   message types; `start`, then `receive` for each message, answering through
   `App::send`), and beside its Cargo.toml
   a `worker.rs` that only calls `be_sdk_worker::worker!` on it, which
-  `worker(module = "tiles")` from `projects/monorepo/buck/wasm/defs.bzl` links as `:module`
+  `worker(module = "tiles")` from `projects/be3/buck/wasm/defs.bzl` links as `:module`
   (against the app's libraries unless `libraries` says; both examples need only
   the base library). A C library it needs goes in its `cargo_library`'s
   `extra_deps`, so the app never links it. projects/be3/crates/be-sdk-worker-echo is the

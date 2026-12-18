@@ -1,34 +1,36 @@
+load("@root//:platforms.bzl", "PLANS")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "EVERY_PLATFORM")
+load("@root//projects/monorepo/buck/rust:checks.bxl", "rust_targets")
+
 # One subtarget of every first-party Rust target in the configurations the
 # tests build, the wasm ones included through transitions; prints
 # "label<TAB>path" per target, such as clippy.txt's, which ./scripts/verify
-# does not build (its check pass is _checks in projects/monorepo/buck/dev/verify.bxl).
+# does not build (its check pass is rust_checks in projects/monorepo/buck/rust/checks.bxl).
 #
 #   ./scripts/buck bxl //projects/monorepo/buck/dev/workspace.bxl:subtarget -- --subtarget clippy.txt
 
-# The platforms ./scripts/verify's tests compile on: the host, and apps.
-# Everything else - release copies, Android, the desktop and arm64 targets the
-# dist bundles transition to, the web's wasm, the type modules and games on
-# wasm32, beui's HTML core, Windows - is left to the build helper,
-# ./scripts/deploy and the manual broad check (broad.bxl), since each is another compile of most of the workspace
+# The platforms ./scripts/verify's tests compile on (verified, @root//:platforms.bzl).
+# Everything else - release copies, the cross platforms, the other plans' platforms - is left
+# to the manual broad check (broad.bxl), since each is another compile of most of the workspace
 # for a change that seldom breaks only there.
-_PLATFORMS = ["linux_x86_64", "wasi_guest"]
+_PLATFORMS = [plan["platform"] for plan in PLANS if plan["verified"]]
 
 # Each platform's configuration, as a target with no transition of its own
 # has it there, by name: a configuration's name is its platform's label and
 # the hash of its constraints, and Configuration itself has no equality.
 def _configurations(ctx: bxl.Context) -> dict[str, bool]:
-    return {
-        str(ctx.configured_targets("root//:clippy.toml", target_platform = "root//projects/monorepo/buck/platforms:" + platform).label.config()): True
-        for platform in _PLATFORMS
-    }
+    return {str(ctx.configured_targets("root//:clippy.toml", target_platform = platform).label.config()): True for platform in _PLATFORMS}
 
-# Every first-party Rust target on those platforms. ./scripts/deploy's target is
-# left out of the universe: it configures be-host for every desktop platform.
+# Every first-party Rust target on those platforms (rust_targets). A target labelled
+# EVERY_PLATFORM, which configures what it builds for every platform, such as a deploy, is left
+# out of the universe.
 def _rust_targets(ctx: bxl.Context) -> list:
     configurations = _configurations(ctx)
-    universe = ctx.target_universe(ctx.uquery().eval("//projects/... - //projects/be3/crates/be-tool-local:deploy"))
+    everything = ctx.uquery().eval("//projects/...")
+    universe = ctx.target_universe(everything - ctx.uquery().attrfilter("labels", EVERY_PLATFORM, everything))
+    first_party = {str(target.label): True for target in rust_targets(ctx)}
     targets = ctx.cquery().kind("^rust_(library|binary)$", universe.lookup("//projects/..."))
-    return [target for target in targets if str(target.label.config()) in configurations and "/crates/" in target.label.package]
+    return [target for target in targets if str(target.label.config()) in configurations and str(target.label.raw_target()) in first_party]
 
 def _impl(ctx: bxl.Context):
     name = ctx.cli_args.subtarget

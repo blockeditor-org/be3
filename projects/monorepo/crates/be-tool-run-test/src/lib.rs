@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! run-test [--library-path PATHS] [--time-limit 20m] [--one-test]
-//!          [--paintings OUT] [--passed OUT] [--record OUT] -- COMMAND...
+//!          [--snapshots OUT] [--passed OUT] [--record OUT] -- COMMAND...
 //! ```
 //!
 //! - TMPDIR is a fresh directory under /tmp, removed afterwards. A worker's own
@@ -20,12 +20,12 @@
 //!   one test (its `running 1 test` line): a run_apart part, which names its
 //!   file's test with --exact, so that a file whose test is not named after it
 //!   cannot pass having run nothing.
-//! - `--paintings OUT` makes the directory OUT and names it in
-//!   MADE_PAINTINGS, where a painting test writes every painting it makes and
-//!   reads none (projects/be3/guides/testing_a_gui.md).
+//! - `--snapshots OUT` makes the directory OUT and names it in
+//!   MADE_SNAPSHOTS, where a snapshot test writes every snapshot it makes and
+//!   reads none (projects/monorepo/guides/buck2.md).
 //! - `--passed OUT` writes an empty OUT when the test passes.
 //! - `--record OUT` writes the test's output to OUT/log and its exit status to
-//!   OUT/status, names OUT/made in MADE_PAINTINGS, and exits 0, so a failure
+//!   OUT/status, names OUT/made in MADE_SNAPSHOTS, and exits 0, so a failure
 //!   is kept like a pass (./scripts/test, projects/monorepo/buck/dev/test.bxl).
 //!
 //! - When the test ends, it stops what the test left running in its process
@@ -48,7 +48,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub const USAGE: &str = "usage: run-test [--library-path PATHS] [--time-limit 20m] [--one-test] [--paintings OUT] [--passed OUT] [--record OUT] -- COMMAND...";
+pub const USAGE: &str = "usage: run-test [--library-path PATHS] [--time-limit 20m] [--one-test] [--snapshots OUT] [--passed OUT] [--record OUT] -- COMMAND...";
 
 /// What starts the line that says how much CPU the test used, which a build's
 /// record (projects/monorepo/crates/be-lib-build-record) reads back out of the action's output.
@@ -66,7 +66,7 @@ pub struct Options {
     /// The limit as it was written, for the message, and as a duration.
     pub time_limit: Option<(String, Duration)>,
     pub one_test: bool,
-    pub paintings: Option<PathBuf>,
+    pub snapshots: Option<PathBuf>,
     pub passed: Option<PathBuf>,
     pub record: Option<PathBuf>,
     pub command: Vec<OsString>,
@@ -94,7 +94,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Options, S
                 options.time_limit = Some((text, limit));
             }
             "--one-test" => options.one_test = true,
-            "--paintings" => options.paintings = Some(value()?.into()),
+            "--snapshots" => options.snapshots = Some(value()?.into()),
             "--passed" => options.passed = Some(value()?.into()),
             "--record" => options.record = Some(value()?.into()),
             _ => return Err(format!("unknown argument {flag}\n{USAGE}")),
@@ -136,15 +136,15 @@ pub fn run(options: &Options) -> Result<i32, String> {
     if let Some(library_path) = &options.library_path {
         command.env("LD_LIBRARY_PATH", library_path);
     }
-    if let Some(out) = &options.paintings {
+    if let Some(out) = &options.snapshots {
         create_dir(out)?;
-        command.env("MADE_PAINTINGS", out);
+        command.env("MADE_SNAPSHOTS", out);
     }
     let mut log = None;
     if let Some(out) = &options.record {
         let made = out.join("made");
         create_dir(&made)?;
-        command.env("MADE_PAINTINGS", made);
+        command.env("MADE_SNAPSHOTS", made);
         let file = File::create(out.join("log"))
             .map_err(|error| format!("cannot write {}: {error}", out.join("log").display()))?;
         let stderr = file.try_clone().map_err(|error| error.to_string())?;

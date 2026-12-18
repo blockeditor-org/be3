@@ -1,10 +1,15 @@
+load("@root//:platforms.bzl", "LINKED", "PLANS", "SHIPPED")
 load("@root//projects/monorepo/buck/platforms:cross.bzl", "CROSS_PLATFORMS")
+load("@root//projects/monorepo/buck/rust:checks.bxl", "rust_targets")
+
+_CROSS = "root//projects/monorepo/buck/platforms:"
 
 # What ./scripts/verify leaves out (projects/monorepo/decisions/verify_compiles_one_configuration_per_target.md),
 # in one buck2 command, for the manual broad check (.github/workflows/broad.yml):
 # rustc's check pass over every first-party Rust library and binary in each
-# configuration verify does not compile, a link of what it names in _LINKED,
-# and clippy over the two it does, which
+# configuration verify does not compile, a link of what the projects name in LINKED
+# (@root//:platforms.bzl),
+# and clippy over those it does, which
 # fails through one lint-gate action (projects/monorepo/crates/be-tool-buck) since the prelude's
 # clippy actions always succeed. Prints "kind<TAB>path": the clippy summary.
 #
@@ -12,40 +17,30 @@ load("@root//projects/monorepo/buck/platforms:cross.bzl", "CROSS_PLATFORMS")
 
 _RELEASE = "root//projects/monorepo/buck/constraints:release"
 
-# The configurations whose roots are every first-party Rust library and binary
-# that is compatible there: a workspace crate's targets are incompatible with
-# every platform cargo did not plan the crate for (planned_by_cargo,
-# projects/monorepo/buck/rust/defs.bzl), so a crate configured there is meant to compile there.
-_PLANNED = ["linux_x86_64", "linux_x86_64_html", "wasi", "wasi_guest", "wasi_html", "wasm32_bindgen"]
-
 # The cross platforms' plans are the host's whole workspace for each triple,
-# Linux-only crates included, so their crates are instead what these ship
-# there: be-host (as a library on Android) and the bootstrap, and on linux
-# arm64 `be` too (projects/be3/crates/be-tool-local:deploy).
-_DESKTOP = ["//projects/be3/crates/be-host:bin", "//projects/monorepo/crates/be-tool-bootstrap:bin"]
-_SHIPPED = {name: _DESKTOP for name in CROSS_PLATFORMS} | {
-    "android_arm64": ["//projects/be3/crates/be-host:be-host"],
-    "linux_arm64": _DESKTOP + ["//projects/be3/crates/be-tool-cli:bin"],
-}
+# Linux-only crates included, so their crates are instead what each project ships
+# there (SHIPPED in @root//:platforms.bzl): a project's entry for the platform, or else its "*".
+def _shipped(name: str) -> list[str]:
+    roots = []
+    for shipped in SHIPPED:
+        roots.extend(shipped.get(name, shipped.get("*", [])))
+    return roots
 
-# What it links beyond checking, per platform: be-host's library on Android
-# (libbe_host.so), which only the APK targets link otherwise, so a link that
-# fails there (two C++ runtimes, projects/be3/decisions/one_cpp_runtime_beside_v8_on_android.md,
-# or a missing native library) shows before a deploy. A check pass never links.
-_LINKED = {"android_arm64": [("//projects/be3/crates/be-host:be-host", "cdylib")]}
-
-# (platform, release, check, clippy). verify checks linux_x86_64 and
-# wasi_guest in dev builds already.
-_JOBS = [
-    ("linux_x86_64", False, False, True),
-    ("wasi_guest", False, False, True),
-    ("linux_x86_64", True, True, False),
-    ("wasi_guest", True, True, False),
-    ("linux_x86_64_html", False, True, False),
-    ("wasi", False, True, False),
-    ("wasi_html", False, True, False),
-    ("wasm32_bindgen", False, True, False),
-] + [(name, False, True, False) for name in sorted(CROSS_PLATFORMS)]
+# (platform, release, check, clippy) for every plan's platform (@root//:platforms.bzl), whose
+# roots are every first-party Rust library and binary that is compatible there: a workspace
+# crate's targets are incompatible with every platform cargo did not plan the crate for
+# (planned_by_cargo, projects/monorepo/buck/rust/defs.bzl), so a crate configured there is meant
+# to compile there. On the platforms verify's tests compile on, in dev builds, it runs clippy
+# and checks the release builds; on the rest it checks.
+def _plan_jobs() -> list:
+    jobs = []
+    for plan in PLANS:
+        if plan["verified"]:
+            jobs.append((plan["platform"], False, False, True))
+            jobs.append((plan["platform"], True, True, False))
+        else:
+            jobs.append((plan["platform"], False, True, False))
+    return jobs
 
 # The configuration a target with no transition of its own has on the
 # platform, by name (Configuration itself has no equality).
@@ -53,7 +48,7 @@ def _configuration(ctx: bxl.Context, platform: str, release: bool) -> str:
     target = ctx.configured_targets(
         "root//:clippy.toml",
         modifiers = [_RELEASE] if release else [],
-        target_platform = "root//projects/monorepo/buck/platforms:" + platform,
+        target_platform = platform,
     )
     return str(target.label.config())
 
@@ -65,9 +60,7 @@ def _configuration(ctx: bxl.Context, platform: str, release: bool) -> str:
 # no dev-dependencies for. Those incompatible with the platform drop out when
 # configured (_targets).
 def _planned(ctx: bxl.Context) -> list[str]:
-    # A project's crates, projects/PROJECT/crates/NAME: not projects/be3/compile_fail's cases.
-    targets = ctx.uquery().kind("^rust_(library|binary)$", "root//projects/...")
-    targets = bxl.utarget_set([target for target in targets if "/crates/" in target.label.package])
+    targets = rust_targets(ctx)
     proc_macros = ctx.uquery().attrfilter("proc_macro", "True", targets)
     tested = {str(test.get_attr("harness")): True for test in ctx.uquery().kind("^_be_test$", "root//projects/...")}
     tested |= {str(harness.get_attr("module")): True for harness in ctx.uquery().kind("^wasm_test_harness$", "root//projects/...")}
@@ -81,7 +74,7 @@ def _targets(ctx: bxl.Context, existing: dict[str, bool], roots: list[str], plat
         ctx.lazy.configured_target_node(
             root,
             modifiers = [_RELEASE] if release else [],
-            target_platform = "root//projects/monorepo/buck/platforms:" + platform,
+            target_platform = platform,
         ).catch()
         for root in roots
         if root in existing
@@ -91,10 +84,11 @@ def _targets(ctx: bxl.Context, existing: dict[str, bool], roots: list[str], plat
         return []
     configuration = _configuration(ctx, platform, release)
     closure = ctx.cquery().kind("^rust_(library|binary)$", ctx.cquery().deps(bxl.ctarget_set(configured)))
+    first_party = {str(target.label): True for target in rust_targets(ctx)}
     return [
         target
         for target in closure
-        if "/crates/" in target.label.package and not target.label.name.endswith("-harness") and str(target.label.config()) == configuration
+        if str(target.label.raw_target()) in first_party and not target.label.name.endswith("-harness") and str(target.label.config()) == configuration
     ]
 
 def _subtarget(ctx: bxl.Context, target, name: str):
@@ -107,8 +101,9 @@ def _impl(ctx: bxl.Context):
     planned = _planned(ctx)
     checks = {}
     diagnostics = {}
-    for platform, release, check, clippy in _JOBS:
-        roots = planned if platform in _PLANNED else ["root" + root for root in _SHIPPED[platform]]
+    jobs = [(platform, release, check, clippy, planned) for platform, release, check, clippy in _plan_jobs()]
+    jobs += [(_CROSS + name, False, True, False, ["root" + root for root in _shipped(name)]) for name in sorted(CROSS_PLATFORMS)]
+    for platform, release, check, clippy, roots in jobs:
         for target in _targets(ctx, existing, roots, platform, release):
             key = str(target.label)
             if check and key not in checks:
@@ -116,10 +111,11 @@ def _impl(ctx: bxl.Context):
             if clippy and key not in diagnostics:
                 diagnostics[key] = _subtarget(ctx, target, "clippy.json")
     linked = []
-    for platform, roots in _LINKED.items():
-        for root, sub_target in roots:
-            target = ctx.configured_targets("root" + root, target_platform = "root//projects/monorepo/buck/platforms:" + platform)
-            linked.append(_subtarget(ctx, target, sub_target))
+    for entry in LINKED:
+        for platform, roots in entry.items():
+            for root, sub_target in roots:
+                target = ctx.configured_targets("root" + root, target_platform = _CROSS + platform)
+                linked.append(_subtarget(ctx, target, sub_target))
     summary = actions.declare_output("clippy.txt")
     tools = ctx.analysis(ctx.configured_targets("root//projects/monorepo/crates/be-tool-buck:bin")).providers()[DefaultInfo].default_outputs[0]
     actions.run(

@@ -1,116 +1,38 @@
-# Which crate families may depend on which (projects/be3/guides/repository.md), checked for
-# every workspace crate when its BUCK file loads (check_layers, which
-# cargo_package() in projects/monorepo/buck/rust/defs.bzl calls) from its dependencies in its
-# facts (its PACKAGE), on every platform cargo planned it for. Only normal and build
-# dependencies are checked: dev-dependencies, which end-to-end tests use to
-# reach across the stack, are not.
+# Which crates a workspace crate may depend on, checked when its BUCK file loads (check_layers,
+# which cargo_package() in projects/monorepo/buck/rust/defs.bzl calls) from its dependencies in
+# its facts (its PACKAGE), on every platform cargo planned it for. Only normal and build
+# dependencies are checked: dev-dependencies, which end-to-end tests use to reach across the
+# stack, are not.
+#
+# First its project's: a crate may depend on crates of its own project and of the projects its
+# project's depends_on names (project() in projects/monorepo/buck/project.bzl,
+# projects/monorepo/guides/projects.md). Then, within the project, its family's, when the project
+# gives rust_layers: a dict of
+#
+# - families: the crate families; a crate's family is the one its name equals or starts with
+#   followed by "-", and a crate in none fails;
+# - layers: what each family's crates may depend on, in any project, a crate whose name is an
+#   entry or starts with it followed by "-"; a family not named may depend on anything;
+# - extras: crates that may depend on more than their family, by name;
+# - deny: crates that may depend on less than their family, by name;
+# - exempt_suffixes: endings of the names of crates not checked;
+# - spellings: crates others depend on under one name only, each
+#   {"crate", "name", "outside", "why"}: outside family `outside`, `crate` is depended on as
+#   `name` and never by its own name, nor beside a crate called `name`;
+# - why: the guide the failures point at.
 
-# A crate's family is the one its name equals or starts with followed by "-".
-# The order does not matter: no family is another followed by "-".
-FAMILIES = [
-    "be-app",
-    "be-block",
-    "be-host",
-    "be-lib",
-    "be-root",
-    "be-sdk",
-    "be-server",
-    "be-sim",
-    "be-tool",
-    "be-type",
-    "be-wasm",
-    "be-worker",
-    "beui",
-    "cvl2",
-    "tabletop",
-]
-
-# What each family's crates may depend on: a crate whose name is an entry or
-# starts with it followed by "-". A family not named here (be-tool) may depend
-# on anything, and as no family names be-tool or cvl2, nothing else may depend
-# on them.
-LAYERS = {
-    # Not be-app: each app is a module of its own.
-    "be-app": ["be-sdk", "be-type", "be-worker", "be-block", "beui", "be-lib", "be-wasm", "tabletop"],
-    # be-sdk-type-*: the type-module protocol the block stack runs types through.
-    "be-block": ["be-block", "be-lib", "be-wasm", "be-sdk-type"],
-    "be-host": [
-        "be-host",
-        "be-root",
-        "be-sdk",
-        "be-type",
-        "be-block",
-        "be-server",
-        "beui",
-        "be-lib",
-        "be-wasm",
-        "tabletop",
-    ],
-    "be-lib": ["be-lib", "be-wasm"],
-    # The root be-host runs, a guest on the apps' platform as an app is, and its parts
-    # (be-root-accounts-ui).
-    "be-root": ["be-root", "be-sdk", "beui", "be-lib", "be-wasm"],
-    "be-sdk": ["be-sdk", "be-block", "be-type", "beui", "be-lib", "be-wasm"],
-    "be-server": ["be-server", "be-block", "be-lib", "be-wasm"],
-    # The deterministic test host: it steps guests, which it reaches through be-wasm, and
-    # be-sim-host runs a root on be-host's runtime and test server under it, its network
-    # be-block-client's dialing the server in process.
-    "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
-    "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "tabletop"],
-    # The guest ABI and running wasm guests: the base, under be-lib.
-    "be-wasm": ["be-wasm"],
-    # An app's workers compute with no gpu and no host services, so they need no more.
-    "be-worker": ["be-worker", "be-sdk-worker", "be-lib", "be-wasm"],
-    "beui": ["beui", "be-lib", "be-wasm"],
-    "cvl2": [],
-    # A game is a pure guest, answered the WASI every pure guest is (be-wasm-pure-wasi).
-    "tabletop": ["tabletop", "be-lib", "be-wasm"],
-}
-
-# Which projects each project's crates may depend on (projects/monorepo/guides/projects.md),
-# checked before the families, which apply within a project: a crate is in the project whose
-# crates/ holds it, projects/PROJECT/crates/NAME. A project not named here may depend only on
-# itself, and as no project names be3 or cvl2, nothing outside them may depend on them.
-PROJECTS = {
-    "be3": ["be3", "monorepo"],
-    "cvl2": ["cvl2"],
-    "monorepo": ["monorepo"],
-}
-
-# Crates that may depend on more than their family.
-LAYER_EXTRAS = {
-    # projects/be3/decisions/be_server_portal_ui_only_in_the_executable.md
-    "be-server-portal-ui": ["beui"],
-}
-
-# Crates that may depend on less than their family: the app protocols stay
-# independent of any GUI framework.
-LAYER_DENY = {
-    "be-sdk-api": ["beui"],
-    "be-sdk-app-host": ["beui", "be-block"],
-    "be-sdk-root": ["beui", "be-block"],
-    "be-sdk-type-api": ["beui"],
-}
-
-# Test harnesses and benchmarks, which drive whole programs, are not checked.
-LAYER_EXEMPT_SUFFIXES = ["-bench", "-tests", "-testing"]
+load("@root//projects/monorepo/buck:project.bzl", "project_of", "project_settings")
 
 def _matches(name, entry):
     return name == entry or name.startswith(entry + "-")
 
-def _family(name):
-    for family in FAMILIES:
-        if _matches(name, family):
-            return family
-    return None
-
-# A first-party crate's (project, name) from its label, //projects/PROJECT/crates/NAME:target,
-# or None for a third-party one.
+# A first-party crate's (project, name) from its label, //projects/PROJECT/...DIRECTORY:target,
+# the crate being named by its directory, or None for a third-party one.
 def _first_party(dep):
-    parts = dep.split(":")[0].removeprefix("//").split("/")
-    if len(parts) == 4 and parts[0] == "projects" and parts[2] == "crates":
-        return (parts[1], parts[3])
-    return None
+    project = project_of(dep)
+    if project == None:
+        return None
+    return (project, dep.split(":")[0].split("/")[-1])
 
 # Every first-party crate `crate` depends on, by name, to its project.
 def _workspace_deps(crate):
@@ -123,61 +45,75 @@ def _workspace_deps(crate):
                 deps[found[1]] = found[0]
     return deps
 
-# One spelling for each of beui's items: a crate outside beui that needs beui without the components
-# depends on beui-documents under the name `beui`, so it writes `beui::Pos` as every other crate
-# does, and never on the facade as well (projects/be3/decisions/beui_facade_excludes_the_engine.md).
-def _check_one_spelling(crate):
+def _check_spellings(crate, layers):
     name = crate["name"]
-    for entry in crate["platforms"].values():
-        plain = [_first_party(dep)[1] for dep in entry["deps"] + entry["test_deps"] if _first_party(dep)]
-        # The library's renames and the tests' alike: a test naming beui-documents otherwise would
-        # spell its items a second way.
-        named = entry.get("named_deps", {}) | entry.get("test_named_deps", {})
-        documents_named = [alias for alias, dep in named.items() if dep == "//projects/be3/crates/beui-documents:beui-documents"]
-        if "beui-documents" in plain and not _matches(name, "beui"):
-            fail(
-                '{} depends on beui-documents by its own name; depend on it as `beui = {{ path = "../beui-documents", package = "beui-documents" }}`, so its items are spelled as everywhere else (projects/be3/decisions/beui_facade_excludes_the_engine.md)'.format(
-                    name
+    for spelling in layers.get("spellings", []):
+        if _matches(name, spelling["outside"]):
+            continue
+        for entry in crate["platforms"].values():
+            plain = [_first_party(dep)[1] for dep in entry["deps"] + entry["test_deps"] if _first_party(dep)]
+            # The library's renames and the tests' alike: a test naming the crate otherwise would
+            # spell its items a second way.
+            named = entry.get("named_deps", {}) | entry.get("test_named_deps", {})
+            aliases = [alias for alias, dep in named.items() if _first_party(dep) and _first_party(dep)[1] == spelling["crate"]]
+            if spelling["crate"] in plain:
+                fail(
+                    '{} depends on {} by its own name; depend on it as `{} = {{ path = "...", package = "{}" }}`, so its items are spelled as everywhere else ({})'.format(
+                        name,
+                        spelling["crate"],
+                        spelling["name"],
+                        spelling["crate"],
+                        spelling["why"],
+                    )
                 )
-            )
-        if any([alias != "beui" for alias in documents_named]):
-            fail("{} names beui-documents something other than `beui` (projects/be3/decisions/beui_facade_excludes_the_engine.md)".format(name))
-        if documents_named and "beui" in plain:
-            fail(
-                "{} depends on both the beui facade and beui-documents; depend on one (projects/be3/decisions/beui_facade_excludes_the_engine.md)".format(name)
-            )
+            if any([alias != spelling["name"] for alias in aliases]):
+                fail("{} names {} something other than `{}` ({})".format(name, spelling["crate"], spelling["name"], spelling["why"]))
+            if aliases and spelling["name"] in plain:
+                fail("{} depends on both {} and {}; depend on one ({})".format(name, spelling["name"], spelling["crate"], spelling["why"]))
 
 def check_layers(crate):
     name = crate["name"]
-    family = _family(name)
-    if family == None:
-        fail(
-            "{} is in no crate family; name it with one of {} (projects/be3/guides/repository.md), or add its family to FAMILIES and LAYERS in projects/monorepo/buck/rust/layers.bzl".format(
-                name, ", ".join(FAMILIES)
-            )
-        )
-    _check_one_spelling(crate)
-    project = crate["package"].split("/")[1]
-    for dep, dep_project in _workspace_deps(crate).items():
-        if dep_project not in PROJECTS.get(project, [project]):
+    settings = project_settings()
+    project = project_of(crate["package"])
+    deps = _workspace_deps(crate)
+    for dep, dep_project in deps.items():
+        if dep_project != project and dep_project not in settings["depends_on"]:
             fail(
-                "{name}, in project {project}, depends on {dep}, in project {dep_project}, which {project} may not depend on (PROJECTS in projects/monorepo/buck/rust/layers.bzl, projects/monorepo/guides/projects.md).".format(
+                "{name}, in project {project}, depends on {dep}, in project {dep_project}, which {project} may not depend on: its project() names only {allowed} (projects/{project}/PACKAGE, projects/monorepo/guides/projects.md).".format(
                     name = name,
+                    allowed = ", ".join(settings["depends_on"]) or "no other project",
                     dep = dep,
                     dep_project = dep_project,
                     project = project,
-                )
+                ),
             )
-    if family not in LAYERS or any([name.endswith(suffix) for suffix in LAYER_EXEMPT_SUFFIXES]):
+    layers = settings["rust_layers"]
+    if layers == None:
         return
-    allowed = LAYERS[family] + LAYER_EXTRAS.get(name, [])
-    denied = LAYER_DENY.get(name, [])
-    for dep in _workspace_deps(crate).keys():
+    family = None
+    for entry in layers["families"]:
+        if _matches(name, entry):
+            family = entry
+    if family == None:
+        fail(
+            "{} is in no crate family; name it with one of {} ({}), or add its family to rust_layers in projects/{}/PACKAGE".format(
+                name,
+                ", ".join(layers["families"]),
+                layers["why"],
+                project,
+            )
+        )
+    _check_spellings(crate, layers)
+    if family not in layers["layers"] or any([name.endswith(suffix) for suffix in layers.get("exempt_suffixes", [])]):
+        return
+    allowed = layers["layers"][family] + layers.get("extras", {}).get(name, [])
+    denied = layers.get("deny", {}).get(name, [])
+    for dep in deps.keys():
         if any([_matches(dep, entry) for entry in denied]) or not any([_matches(dep, entry) for entry in allowed]):
             fail(
                 (
                     "{name} depends on {dep}, which its layer may not: a {family} crate may depend only on {allowed}{denied} "
-                    + "(projects/monorepo/buck/rust/layers.bzl, projects/be3/guides/repository.md). Move what {name} needs from {dep} into a crate it may use, "
+                    + "(rust_layers in projects/{project}/PACKAGE, {why}). Move what {name} needs from {dep} into a crate it may use, "
                     + "move {name} into a family that may use {dep} by renaming it, or make {dep} a dev-dependency if only tests need it."
                 ).format(
                     name = name,
@@ -185,5 +121,7 @@ def check_layers(crate):
                     denied = "".join([", and not on " + entry + "-*" for entry in denied]),
                     dep = dep,
                     family = family,
-                )
+                    project = project,
+                    why = layers["why"],
+                ),
             )

@@ -197,16 +197,16 @@ in a padded surface `bleed` so a ring at its edge has room. beui-demo's
   only the paintings of tests whose compare ran in it, by the event log, and names the rest it
   left as they are, to accept once a build succeeds (projects/monorepo/crates/be-tool-verify's failures.rs). A test that did not run fails the
   build, so verify fails too.
-- verify and `./scripts/test --update` accept a painting the same way (projects/monorepo/crates/be-lib-paint-accept):
+- verify and `./scripts/test --update` accept a painting the same way (projects/monorepo/crates/be-lib-snapshot-accept):
   only while `snapshots/` still holds the painting its test compared with. One edited or accepted
   since is stale: it is left as it is, named, and the command fails, so run it again.
 - Under verify and `./scripts/test --update` a test never reads its accepted painting: it writes
-  what it painted (`MADE_PAINTINGS`), and an action after it compares that with `snapshots/`
-  (projects/monorepo/guides/buck2.md, Tests). So the test's result is cached on its code alone, and a test that
+  what it painted (`MADE_SNAPSHOTS`), and an action after it compares that with `snapshots/`
+  (projects/monorepo/guides/buck2.md, Snapshots). So the test's result is cached on its code alone, and a test that
   paints nondeterministically keeps one painting until its code changes instead of flipping on
   every run. To catch such a test, verify runs a test once more whenever it makes a painting
   that is new or changed, and CI on a pull request does the same for every painting the pull
-  request changed (buck2.md, Tests). Where the two runs differ, or the second run fails, verify
+  request changed (buck2.md, Snapshots). Where the two runs differ, or the second run fails, verify
   prints the painting with what changed and keeps going, and the pull request's summary comment
   lists it under "Flaky paintings". The first run's painting is the one accepted. Fix what the
   test reads that varies (6, Writing a test that does not flake). A painting that changes when
@@ -264,7 +264,7 @@ the same V8 runtime (be-wasm-host) be-host opens apps with, against the librarie
 (projects/be3/guides/app_libraries.md, Tests), so what they paint is what the shipped app paints
 (projects/be3/decisions/app_tests_run_as_wasm_guests.md). A native build or test of an editor package
 checks something that never ships. The host's own crates (be-host and its desktop and
-accounts crates, beui-layer-space) paint natively with `cargo_test(paints = True)`. Each crate's
+accounts crates, beui-layer-space) paint natively with `cargo_test(snapshots = True)`. Each crate's
 tests run in exactly one of these places.
 
     ./scripts/test //projects/be3/crates/be-app-checklist:test               # compare
@@ -609,13 +609,13 @@ it `measure`s in a `Text` (`wait 'Inner 50x20 at 140,50'`). To cross a timeout, 
   GPU, once as is and once with every measurement a frame late (`--delay-measurement`), so a
   screen that relies on synchronous measurement fails.
 - In a browser, `./scripts/test //projects/be3/crates/beui-tests:web-test [NAME]` serves the screens built
-  for `wasi_html` and runs every script in Chromium through Playwright (projects/monorepo/buck/program/web-test.mjs,
-  `web_drive_test` in projects/monorepo/buck/program/drive.bzl); it is a thorough test, so `./scripts/verify
+  for `wasi_html` and runs every script in Chromium through Playwright (projects/be3/buck/program/web-test.mjs,
+  `web_drive_test` in projects/be3/buck/program/drive.bzl); it is a thorough test, so `./scripts/verify
   --thorough` runs it, as `:web-test[run]`. Reading
   commands go to beui-core-html's `automate`; input is real Playwright input aimed where
   `find TARGET reveal` says, so the browser's own focus, key and IME paths run. It also runs the page's
   `checks()` (src/web/live.rs). It runs on a worker, like any test, with Node, Playwright and
-  Playwright's headless Chromium pinned in projects/monorepo/buck/tools (the versions projects/monorepo/buck/program/browser-tests'
+  Playwright's headless Chromium pinned in projects/monorepo/buck/tools (the versions projects/be3/buck/program/browser-tests'
   lockfile names) and Chromium's libraries from `third-party/sysroot:amd64-browser`; it fails rather than
   skipping when the browser is missing. To run it by hand, set `BE3_CHROME` to a Chrome or
   Chromium and put Node's `playwright` package on `NODE_PATH`.

@@ -8,7 +8,7 @@ pub type Counts = BTreeMap<String, usize>;
 pub fn count<'a>(sources: impl IntoIterator<Item = &'a str>) -> Counts {
     let mut counts = Counts::new();
     for source in sources {
-        for site in be_tool_fix_rust_source::unsafe_sites(source) {
+        for site in be_tool_fix_rust::unsafe_sites(source) {
             let category = site.category.unwrap_or_else(|| UNTAGGED.to_owned());
             *counts.entry(category).or_default() += 1;
         }

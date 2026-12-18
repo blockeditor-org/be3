@@ -399,7 +399,7 @@ pub fn entry_point(app_id: &str, entry: &str) -> Option<String> {
         .then(|| entry.to_owned())
 }
 
-/// Where a worker module of the app `app_id` is staged (projects/monorepo/crates/be-tool-buck's stage).
+/// Where a worker module of the app `app_id` is staged (projects/be3/crates/be-tool-package's stage).
 pub fn worker_path(app_id: &str, worker: &str) -> String {
     format!("workers/{app_id}/{worker}")
 }

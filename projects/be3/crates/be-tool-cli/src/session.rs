@@ -369,7 +369,7 @@ pub fn explain(error: ClientError) -> String {
     match error {
         ClientError::Refused(_, message) => message,
         ClientError::Incompatible { ours, theirs } => format!(
-            "this be is build {ours} and the server is build {theirs}; ./scripts/be runs the build https://be3.pfg.pw/live/be-release names, which each deploy points at the server's build (projects/be3/guides/tracker.md)"
+            "this be is build {ours} and the server is build {theirs}; ./projects/be3/scripts/be runs the build https://be3.pfg.pw/live/be-release names, which each deploy points at the server's build (projects/be3/guides/tracker.md)"
         ),
         other => other.to_string(),
     }
