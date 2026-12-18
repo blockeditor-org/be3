@@ -5,7 +5,7 @@ use be_block_content::BlockContent;
 use be_block_content::be_block_model::Document;
 use be_lib_ui_types::Modifiers;
 use be_sdk_root_testing::{
-    CATALOG_TOLD, CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, PROGRAM_EDITOR,
+    CATALOG_TOLD, CORE_SHOWS, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN,
     RESPAWNS_STACK, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, STACK_ACCOUNT, STACK_LET_GO,
     STARTS_STACK,
 };
@@ -251,38 +251,18 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         }
         panic!("{what} within a bound");
     };
-    // The catalog the root tells its apps merges the stack's, which it hears through the
-    // instance, with the host's program editors (`host.program-editors`): none is told while the
-    // host lists none yet, and once it does, its program editor is in the catalog once.
-    let told = |page: &str| -> Option<(u64, usize)> {
-        let (generation, programs) = page.strip_prefix(CATALOG_TOLD)?.split_once(' ')?;
-        Some((generation.parse().ok()?, programs.parse().ok()?))
-    };
-    assert!(
-        !pages.iter().any(|(page, _)| told(page).is_some()),
-        "no catalog is told before the host's program editors are heard, told {pages:?}"
-    );
-    root.show_program_editors(be_sdk_api::ops::encode(&vec![
-        be_sdk_api::EditorDescriptor {
-            editor: [7; 16],
-            edits: be_sdk_api::Edits::Any,
-            name: PROGRAM_EDITOR.to_owned(),
-            icon_codepoint: String::new(),
-            extensions: vec!["txt".to_owned()],
-            exporters: Vec::new(),
-        },
-    ]));
-    let mut first = None;
+    // The root tells its apps the stack's catalog, which it hears through the instance.
+    let told = |page: &str| -> Option<u64> { page.strip_prefix(CATALOG_TOLD)?.parse().ok() };
+    let mut first = pages.iter().find_map(|(page, _)| told(page));
     until(
         &mut root,
-        "the root tells its apps the catalog with the host's program editor in it",
+        "the root tells its apps the stack's catalog",
         &mut |root: &mut Root| {
             first = first.or(root.take_pages().iter().find_map(|(page, _)| told(page)));
             first.is_some()
         },
     );
-    let (first, programs) = first.expect("a catalog is told");
-    assert_eq!(programs, 1, "the host's program editor is told once");
+    let first = first.expect("a catalog is told");
 
     // What happens to the app, and what the platform tells of the device's rest, reaches the
     // instance through the root, which takes each change and, having told the instance, waits for
@@ -397,8 +377,8 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         be_lib_ui_types::input::encode(&chord(RESPAWNS_STACK, Modifiers::NONE)),
     )
     .expect("the root takes input");
-    // The new instance's catalog is heard and told the apps afresh, the host's program editor
-    // still in it once: the hearing of the one before ended.
+    // The new instance's catalog is heard and told the apps afresh: the hearing of the one
+    // before ended.
     let (mut dropped, mut reapplied, mut retold) = (false, false, false);
     until(
         &mut root,
@@ -406,8 +386,7 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         &mut |root: &mut Root| {
             let pages = root.take_pages();
             dropped |= pages.iter().any(|(page, _)| page == STACK_LET_GO);
-            for (generation, programs) in pages.iter().filter_map(|(page, _)| told(page)) {
-                assert_eq!(programs, 1, "the host's program editor is told once");
+            for generation in pages.iter().filter_map(|(page, _)| told(page)) {
                 retold |= generation > first;
             }
             reapplied |= root

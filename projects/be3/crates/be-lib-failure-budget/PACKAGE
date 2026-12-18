@@ -54,14 +54,6 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [],

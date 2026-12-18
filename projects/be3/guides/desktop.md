@@ -17,8 +17,7 @@ no `--desktop`.
 Only `--desktop` hosts program windows: `Platform::desktop` (`src/host_platform.rs`), set by `run_as_desktop`, makes be-host
 start the platform's `DesktopHost` (Linux's compositor and Xwayland, Windows' window watcher), and
 only then are the package's `windows` and `programs` offered. Any other run answers those two
-`unsupported`, so it lists no program windows, no programs to launch and no program as an editor of
-a block. A desktop refuses to start on a data directory another be-host already runs on
+`unsupported`, so it lists no program windows and no programs to launch. A desktop refuses to start on a data directory another be-host already runs on
 (projects/be3/guides/running/native.md).
 
 Under the root, which be-host runs natively (projects/be3/guides/apps/runtime.md, The root guest), `--desktop`
@@ -93,8 +92,7 @@ calls `desk.deliver(&mut c)` (the platform's hand-overs and logind, `Programs`, 
 
 The host keeps what it knows of each window in be-host-desktop's `KnownWindow` and publishes only
 its `listed()` part, from an effect (`desktop_host::publish_windows`) over the platform's windows
-(`DesktopHost::listed`, which tracks what it reads) and the windows bound to a block's editor
-(`programs::bound_windows`, a signal), so nothing compares a counter each frame.
+(`DesktopHost::listed`, which tracks what it reads), so nothing compares a counter each frame.
 `be_host_desktop::naming::window_name` names a window everywhere it shows: the program's name, then
 " — " and the window's title when it says more. The name comes first from
 the program the desktop launched the window from (`origin.program`), else the desktop entry (Linux)

@@ -211,9 +211,6 @@ struct HostPopup
   4 width
   5 height
 
-struct HostProgramEditorsArgs
-  1 seen
-
 struct HostPushAsksArgs
 
 struct HostReadDataArgs
@@ -356,10 +353,6 @@ enum PowerAction
   3 PowerOff
   4 LogOut
 
-struct ProgramEditors
-  1 generation
-  2 editors
-
 struct ProgramWindow
   1 id
   2 state
@@ -476,7 +469,7 @@ interface host
   42 retired settings_blocks
   43 apply_settings
   44 settings_writes
-  45 program_editors
+  45 retired program_editors
   46 offer_thumbnail
   47 keep_picture
   48 lifecycle

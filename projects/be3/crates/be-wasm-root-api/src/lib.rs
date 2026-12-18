@@ -290,20 +290,6 @@ pub mod host {
         pub asking: Option<DisplayQuestion>,
     }
 
-    /// The editors of the programs the host lists, as the app protocol's
-    /// `catalog` names editors (`editor-descriptor`), in be-wasm-ops'
-    /// encoding, which the root adds to the stack's catalog (`be3:stack`'s
-    /// `block-types`) it tells its apps.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ProgramEditors {
-        /// Which change of them this is, which the next `program-editors`
-        /// call names as `seen`: never 0.
-        pub generation: u64,
-        /// be-sdk-api's `list<editor-descriptor>`.
-        pub editors: Vec<u8>,
-    }
-
     /// Whether the host's system is short of memory, as `memory-pressure`
     /// answers: the root stops the apps it idles at once while it is.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -720,12 +706,6 @@ pub mod host {
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
-        /// The editors of the programs the host lists, once they differ from
-        /// the generation `seen`, as `notices` answers: the root adds them to
-        /// the stack's catalog it tells every app it embeds, which reads its
-        /// block types' names and icons from it.
-        #[standing]
-        async fn program_editors(seen: u64) -> ProgramEditors;
         /// How the block whose thumbnail the root read through the stack's
         /// instance (`read`, its `thumbnail`) is shown, placed as a preview by an
         /// editor in the root's `placer` instance, as `thumbnail` answers for
@@ -1143,7 +1123,7 @@ pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Window
 pub use host::{
     AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramEditors, ProgramWindow,
+    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow,
     ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer,
     ViewRect, WarmApp,
 };
