@@ -454,7 +454,7 @@ fn open_dialog(root: &mut Root, time: &mut u64) -> FrameDone {
         "F2 opens the dialog, which takes the focus for its field",
         |done| {
             layer_of(done, be_sdk_root_testing::DIALOG_LAYER).is_some()
-                && matches!(done.ime, ImeShown::At(_))
+                && matches!(done.main().ime, ImeShown::At(_))
         },
     )
 }

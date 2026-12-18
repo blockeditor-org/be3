@@ -31,21 +31,26 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
     };
     let done = frame(&mut root, 1);
     assert!(
-        done.every_sample,
+        done.main().every_sample,
         "the child it shows wants every sample of the pointer's moves"
     );
-    assert_eq!(done.cursor, "default", "the pointer is over nothing yet");
-    assert!(!done.pointer_locked);
+    assert_eq!(
+        done.main().cursor,
+        "default",
+        "the pointer is over nothing yet"
+    );
+    assert!(!done.main().pointer_locked);
 
     let on_child = pos2(CHILD_ORIGIN.0 + 10.0, 50.0);
     root.input(None, 1.0, encode(&[Input::PointerMoved(on_child).into()]))
         .expect("the root takes input");
     let done = frame(&mut root, 2);
     assert_eq!(
-        done.cursor, CHILD_CURSOR,
+        done.main().cursor,
+        CHILD_CURSOR,
         "over the child's screen, the window shows its cursor"
     );
-    assert!(!done.pointer_locked, "the child has no focus yet");
+    assert!(!done.main().pointer_locked, "the child has no focus yet");
 
     root.input(
         None,
@@ -68,7 +73,7 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
     .expect("the root takes input");
     let done = frame(&mut root, 3);
     assert!(
-        done.pointer_locked,
+        done.main().pointer_locked,
         "the press focused the child, which holds the pointer lock"
     );
 
@@ -80,7 +85,8 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
     .expect("the root takes input");
     let done = frame(&mut root, 4);
     assert_eq!(
-        done.cursor, "default",
+        done.main().cursor,
+        "default",
         "over the root's own surface, the default cursor"
     );
 }

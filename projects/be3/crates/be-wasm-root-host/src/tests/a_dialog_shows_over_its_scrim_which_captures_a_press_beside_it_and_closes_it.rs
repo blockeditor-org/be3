@@ -40,7 +40,7 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
         pos2(DIALOG_ORIGIN.0, DIALOG_ORIGIN.1),
         be_lib_geometry::vec2(DIALOG_SIZE.0 as f32, DIALOG_SIZE.1 as f32),
     );
-    let ime = be_lib_ui_types::ImeArea::decode(match &open.ime {
+    let ime = be_lib_ui_types::ImeArea::decode(match &open.main().ime {
         ImeShown::At(area) => area,
         _ => panic!("the field edits text"),
     })
@@ -88,7 +88,7 @@ fn a_dialog_shows_over_its_scrim_which_captures_a_press_beside_it_and_closes_it(
         "the scrim goes with the dialog"
     );
     assert!(
-        closed.ime == ImeShown::Hidden,
+        closed.main().ime == ImeShown::Hidden,
         "with the dialog gone, nothing edits text"
     );
 }

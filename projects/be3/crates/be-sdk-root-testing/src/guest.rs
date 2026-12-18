@@ -41,12 +41,12 @@ use crate::{
     OFFSCREEN_WINDOW, OPENS_DIALOG, OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, ORIGIN,
     PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
     ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN, SCREEN_SIZE, SCRIM_COLOR,
-    SCRIM_LAYER, SCRIM_SURFACE, SECOND_COLOR, SECOND_LAYER, SECOND_PRESSED, SECOND_SIZE,
-    SECOND_WINDOW, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT,
-    STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
-    STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
-    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
-    WINDOW_CLOSED,
+    SCRIM_LAYER, SCRIM_SURFACE, SECOND_COLOR, SECOND_CURSOR, SECOND_LAYER, SECOND_PRESSED,
+    SECOND_SIZE, SECOND_WINDOW, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE,
+    STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER,
+    STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER,
+    TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE,
+    UNPRESENTED_SURFACE, WINDOW_CLOSED,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -1546,10 +1546,8 @@ impl frames::exports::Guest for Root {
             // What it delivered to the host's surfaces, the last of this frame's input taken.
             drop(embedding);
             let host_input = root.embedding.borrow_mut().take_host_input();
-            FrameDone {
-                layers: Some(drawn.layers),
-                next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
-                owes,
+            let mut windows = vec![be_wasm_root_api::AskedOfWindow {
+                window: None,
                 ime: match ime {
                     Some(area) => be_wasm_root_api::ImeShown::At(area.encode()),
                     None => be_wasm_root_api::ImeShown::Hidden,
@@ -1564,6 +1562,24 @@ impl frames::exports::Guest for Root {
                     true => Some(invalid_tree()),
                     false => said_tree(request.describe),
                 },
+            }];
+            // Its second window asks a cursor of its own, and every sample of the pointer's moves.
+            if root
+                .windows
+                .borrow()
+                .is_open(be_lib_ui_types::WindowId::from_raw(SECOND_WINDOW))
+            {
+                windows.push(be_wasm_root_api::AskedOfWindow {
+                    cursor: SECOND_CURSOR.name().to_owned(),
+                    every_sample: true,
+                    ..be_wasm_root_api::AskedOfWindow::nothing(Some(SECOND_WINDOW))
+                });
+            }
+            FrameDone {
+                layers: Some(drawn.layers),
+                next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
+                owes,
+                windows,
                 host_input,
                 apps_in_use: None,
                 window_requests: root.windows.borrow_mut().take_requests(),

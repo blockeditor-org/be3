@@ -32,6 +32,7 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
         .expect("the root draws");
     let described: be_sdk_api::accessibility::Description = be_wasm_ops::decode(
         &done
+            .main()
             .accessibility
             .expect("the root answers its tree while asked for it"),
     )
@@ -80,7 +81,7 @@ fn a_root_describes_its_surfaces_once_asked_and_those_it_opens_after() {
     hand(&mut root, &mut time, chord);
     time += 1;
     assert!(
-        step(&mut root, time).accessibility.is_none(),
+        step(&mut root, time).main().accessibility.is_none(),
         "no tree while its host asks for none"
     );
 

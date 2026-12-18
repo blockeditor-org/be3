@@ -377,6 +377,13 @@ pub struct RootShell {
     /// document of beui's the host reserves for it: what drive's `tree`, `find` and presses
     /// by name read under a root, and a screen reader hears.
     tree: be_sdk_app_host::accessibility::Graft,
+    /// The trees of the root's own windows, as it described them, each grafted where its window
+    /// shows, by its ids for them.
+    #[cfg(not(target_arch = "wasm32"))]
+    window_trees: std::collections::BTreeMap<WindowId, be_sdk_app_host::accessibility::Graft>,
+    /// The document's windows showing the root's windows of their own whose input it wants
+    /// every sample of.
+    every_sample_in: Vec<WindowId>,
     /// Whether the root was last asked for its tree (`frame-request.describe`).
     describing: bool,
     /// What the root was last shown of the platform: the screen lock and the displays.
@@ -477,13 +484,14 @@ fn publish_tree(
 /// the window's tree was published, and asks for the frame that hands them over.
 fn take_acts(
     input: &mut Vec<Taken>,
+    window: WindowId,
     context: &beui::native::Context,
     acts: Vec<be_sdk_api::accessibility::ActionRequest>,
 ) {
     if acts.is_empty() {
         return;
     }
-    input.extend(acts.into_iter().map(Taken::Act));
+    input.extend(acts.into_iter().map(|act| Taken::Act(window, act)));
     context.request_repaint();
 }
 
@@ -577,6 +585,9 @@ impl RootShell {
             tree: be_sdk_app_host::accessibility::Graft::new(
                 beui::native::accessibility::next_document_id(),
             ),
+            #[cfg(not(target_arch = "wasm32"))]
+            window_trees: std::collections::BTreeMap::new(),
+            every_sample_in: Vec::new(),
             describing: false,
             platform: platform::Shown::default(),
             active: false,
@@ -828,7 +839,10 @@ impl RootShell {
                 // Files dragged over the window: the platform names no window, and the host
                 // opens the root one.
                 Taken::Files(drag) => root.drag_files(None, drag.clone()),
-                Taken::Act(request) => root.act(None, be_sdk_api::ops::encode(request)),
+                Taken::Act(window, request) => root.act(
+                    (!window.is_main()).then(|| window.raw()),
+                    be_sdk_api::ops::encode(request),
+                ),
                 Taken::Input(window, _, scale, _) => {
                     let window = (!window.is_main()).then(|| window.raw());
                     let events: Vec<Timed> = run
@@ -838,7 +852,7 @@ impl RootShell {
                                 input: input.clone(),
                                 time: time.map(|at| nanos(at.saturating_duration_since(origin))),
                             }),
-                            Taken::Files(_) | Taken::Act(_) => None,
+                            Taken::Files(_) | Taken::Act(..) => None,
                         })
                         .collect();
                     root.input(window, *scale, be_lib_ui_types::input::encode(&events))
@@ -1163,7 +1177,15 @@ impl RootShell {
             };
             self.show_window(context, window);
             let acts = publish_tree(&mut self.tree, context, area);
-            take_acts(&mut self.input, context, acts);
+            take_acts(&mut self.input, WindowId::MAIN, context, acts);
+            // Each of its own windows' trees, where the window shows.
+            for (window, tree) in &mut self.window_trees {
+                let Some(shown) = self.surfaces.shown(*window) else {
+                    continue;
+                };
+                let acts = publish_tree(tree, context, shown);
+                take_acts(&mut self.input, *window, context, acts);
+            }
             // The root's frame is the wait on its apps; what follows until the window's frame is
             // prepared is the host's own, which the clock measures to place the next deadline.
             let ended = since(Instant::now());
@@ -1234,13 +1256,14 @@ impl RootShell {
             if drawing {
                 // Handed over with the frame after the one still being drawn, whose answer wakes
                 // the host: no frame is asked for meanwhile.
-                self.input.extend(acts.into_iter().map(Taken::Act));
+                self.input
+                    .extend(acts.into_iter().map(|act| Taken::Act(WindowId::MAIN, act)));
                 // The frame its last answer wanted is this one, still being drawn: its answer
                 // wakes the host, so the host asks for no other meanwhile, or it would draw
                 // every frame while the root waits on its children.
                 self.next = None;
             } else {
-                take_acts(&mut self.input, context, acts);
+                take_acts(&mut self.input, WindowId::MAIN, context, acts);
             }
         }
     }
@@ -1272,7 +1295,6 @@ impl RootShell {
                 .filter(|request| matches!(request, WindowRequest::Open { .. }))
                 .map(|request| WindowReport::Closed(request.window())),
         );
-        let root = self.root.as_mut()?;
         // What the root's router delivered to the program windows it placed, which each hears
         // as its view would have caught it.
         if self.core.desktop {
@@ -1301,10 +1323,64 @@ impl RootShell {
                 );
             }
         }
-        if let Err(why) = take_tree(&mut self.tree, done.accessibility.as_deref()) {
+        // What the frame asks of each window. Its windows show in the host's one window while
+        // the platform opens none of their own, which shows the cursor and pointer lock of the
+        // window the pointer is over, and the input method and pastes of the window last pressed
+        // in; every window's tree is grafted where it shows.
+        #[cfg(not(target_arch = "wasm32"))]
+        let (pointer, focus) = (self.surfaces.hovered(), self.surfaces.focused());
+        #[cfg(target_arch = "wasm32")]
+        let (pointer, focus) = (WindowId::MAIN, WindowId::MAIN);
+        let asked_of = |window: WindowId| {
+            let id = (!window.is_main()).then(|| window.raw());
+            done.windows
+                .iter()
+                .find(|asked| asked.window == id)
+                .cloned()
+                .unwrap_or_else(|| be_wasm_root_api::AskedOfWindow::nothing(id))
+        };
+        let main = asked_of(WindowId::MAIN);
+        let pointed = asked_of(pointer);
+        let focused = asked_of(focus);
+        if let Err(why) = take_tree(&mut self.tree, main.accessibility.as_deref()) {
             self.stopped(&why);
             return None;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let open = self.surfaces.open_windows();
+            self.window_trees.retain(|window, _| open.contains(window));
+            for window in open {
+                let tree = self.window_trees.entry(window).or_insert_with(|| {
+                    be_sdk_app_host::accessibility::Graft::new(
+                        beui::native::accessibility::next_document_id(),
+                    )
+                });
+                if let Err(why) = take_tree(tree, asked_of(window).accessibility.as_deref()) {
+                    self.stopped(&why);
+                    return None;
+                }
+            }
+            // A window of its own the platform opened hands over every sample itself; one shown
+            // in the host's window, through the host's.
+            let hosted = self.surfaces.hosted();
+            self.every_sample_in = hosted
+                .iter()
+                .filter(|(window, _)| asked_of(*window).every_sample)
+                .map(|(_, shown)| *shown)
+                .collect();
+        }
+        // Input in a window shown in the host's comes through the host's window.
+        let every_sample = done.windows.iter().any(|asked| asked.every_sample);
+        #[cfg(not(target_arch = "wasm32"))]
+        let ime_origin = self
+            .surfaces
+            .overlay(focus)
+            .filter(|_| !focus.is_main())
+            .map_or(beui::Vec2::ZERO, |rect| rect.min.to_vec2());
+        #[cfg(target_arch = "wasm32")]
+        let ime_origin = beui::Vec2::ZERO;
+        let root = self.root.as_mut()?;
         clipboard(context, root, &self.pasted);
         // What the root asked of the host itself in this frame, done at once, before it is shown
         // the host as it now stands: a restart's failure gone, the theme a cycle chose.
@@ -1358,20 +1434,21 @@ impl RootShell {
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
         self.requests = Requests {
-            cursor: CursorIcon::from_name(&done.cursor).unwrap_or_default(),
-            cursor_window: done.cursor_window.map(HostWindowId),
-            pointer_locked: done.pointer_locked,
-            every_sample: done.every_sample,
-            fullscreen: done.fullscreen,
+            cursor: CursorIcon::from_name(&pointed.cursor).unwrap_or_default(),
+            cursor_window: pointed.cursor_window.map(HostWindowId),
+            pointer_locked: pointed.pointer_locked,
+            every_sample,
+            fullscreen: main.fullscreen,
         };
-        self.pastes = done.pastes;
+        self.pastes = focused.pastes;
         // be-wasm-root-host fills in what the root left out as its last frame's.
         Some(RootWindow {
             held,
-            ime: match done.ime {
+            ime: match focused.ime {
                 be_wasm_root_api::ImeShown::At(area) => Some(area),
                 be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
             },
+            ime_origin,
             layers: done.layers.unwrap_or_default(),
         })
     }
@@ -1386,7 +1463,7 @@ impl RootShell {
             return;
         }
         let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
-            Ok(ime) => ime,
+            Ok(ime) => ime.map(|area| area.translated(window.ime_origin)),
             Err(why) => return self.stopped(&why),
         };
         context.set_ime_area(ime);
@@ -1426,7 +1503,10 @@ impl RootShell {
 struct RootWindow {
     /// Whether the frame is held back, as it does not show the lock screen of a locked session.
     held: bool,
+    /// The input method's area, in the window holding the keyboard, and where that window's top
+    /// left is in the host's.
     ime: Option<Vec<u8>>,
+    ime_origin: beui::Vec2,
     layers: Vec<u8>,
 }
 
@@ -1540,7 +1620,7 @@ impl RootShell {
         if self
             .input
             .iter()
-            .any(|taken| matches!(taken, Taken::Act(_)))
+            .any(|taken| matches!(taken, Taken::Act(..)))
         {
             busy.push("the root has yet to take an action on its tree".to_owned());
         }
@@ -1721,6 +1801,9 @@ impl beui::native::Program for RootShell {
         }
         if every_sample {
             context.want_every_sample(WindowId::MAIN);
+        }
+        for window in &self.every_sample_in {
+            context.want_every_sample(*window);
         }
         // What a page's browser reads its paste event as, which reaches the root as input that it
         // routes to the focus when it arrives. A native window delivers no paste of its own: the
@@ -2035,8 +2118,9 @@ enum Taken {
     /// An input in a window's physical pixels, at the scale after it to the root's point.
     Input(WindowId, Input, f32, Option<Instant>),
     Files(be_wasm_root_api::input::FileDrag),
-    /// An assistive technology's action on a node of the root's tree, in the root's ids.
-    Act(be_sdk_api::accessibility::ActionRequest),
+    /// An assistive technology's action on a node of the root's tree for a window, in the root's
+    /// ids.
+    Act(WindowId, be_sdk_api::accessibility::ActionRequest),
 }
 
 /// Keeps `file`, of `size` bytes, dropped on the window or picked for an editor, in `files`

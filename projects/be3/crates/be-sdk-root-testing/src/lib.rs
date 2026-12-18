@@ -291,6 +291,9 @@ pub const SECOND_WINDOW: u64 = 7;
 /// The second window's size, in points, which `SECOND_LAYER` fills.
 pub const SECOND_SIZE: (f32, f32) = (160.0, 100.0);
 
+/// The cursor the root asks of its second window, unlike any its own window asks.
+pub const SECOND_CURSOR: be_lib_ui_types::CursorIcon = be_lib_ui_types::CursorIcon::Crosshair;
+
 /// What the root says through its host as a press lands in its second window, followed by where,
 /// in that window's points, as X,Y rounded.
 pub const SECOND_PRESSED: &str = "second-pressed:";

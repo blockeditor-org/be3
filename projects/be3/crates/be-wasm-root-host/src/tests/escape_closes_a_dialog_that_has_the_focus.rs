@@ -18,7 +18,7 @@ fn escape_closes_a_dialog_that_has_the_focus() {
         |done| layer_of(done, DIALOG_LAYER).is_none(),
     );
     assert!(
-        closed.ime == ImeShown::Hidden,
+        closed.main().ime == ImeShown::Hidden,
         "the field went with the dialog"
     );
 

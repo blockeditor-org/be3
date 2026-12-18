@@ -36,7 +36,7 @@ fn a_root_shows_its_hosts_lock_screen() {
         &mut time,
         Vec::new(),
         "the lock screen shows, its password field taking the input method",
-        |done| layer_of(done, LOCK_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
+        |done| layer_of(done, LOCK_LAYER).is_some() && matches!(done.main().ime, ImeShown::At(_)),
     );
     assert_eq!(
         shown(&locked_frame).last(),

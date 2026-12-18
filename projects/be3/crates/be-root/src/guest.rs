@@ -2201,17 +2201,10 @@ fn waits_for(view: &RootView) -> Option<Wait> {
 /// the window.
 fn background_frame() -> FrameDone {
     FrameDone {
-        accessibility: None,
         layers: Some(LayerList::default().encode()),
         next: None,
         owes: Vec::new(),
-        ime: be_wasm_root_api::ImeShown::Hidden,
-        pastes: Vec::new(),
-        every_sample: false,
-        cursor: be_lib_ui_types::CursorIcon::Default.name().to_owned(),
-        cursor_window: None,
-        pointer_locked: false,
-        fullscreen: false,
+        windows: vec![be_wasm_root_api::AskedOfWindow::nothing(None)],
         host_input: Vec::new(),
         apps_in_use: None,
         window_requests: Vec::new(),
@@ -2609,11 +2602,9 @@ impl frames::exports::Guest for Root {
             let apps_in_use = (!in_use.is_empty() && *root.sent_apps_in_use.borrow() != in_use)
                 .then(|| root.sent_apps_in_use.replace(in_use.clone()))
                 .map(|_| in_use);
-            FrameDone {
-                accessibility,
-                layers,
-                next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
-                owes,
+            // It opens no windows of its own yet: what it asks is of its host's.
+            let main = be_wasm_root_api::AskedOfWindow {
+                window: None,
                 ime,
                 pastes,
                 every_sample: requests.every_sample,
@@ -2624,6 +2615,13 @@ impl frames::exports::Guest for Root {
                     .apps()
                     .iter()
                     .any(be_sdk_root::Embedded::is_presenting),
+                accessibility,
+            };
+            FrameDone {
+                layers,
+                next: next.map(|at| u64::try_from(at.as_nanos()).unwrap_or(u64::MAX)),
+                owes,
+                windows: vec![main],
                 host_input: embedding.take_host_input(),
                 apps_in_use,
                 window_requests: Vec::new(),

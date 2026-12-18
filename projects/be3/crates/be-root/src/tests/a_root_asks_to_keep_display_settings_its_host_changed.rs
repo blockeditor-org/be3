@@ -249,7 +249,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         &mut time,
         Vec::new(),
         "the share link dialog opens, its field taking the input method",
-        |done| layer_of(done, DIALOG_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
+        |done| layer_of(done, DIALOG_LAYER).is_some() && matches!(done.main().ime, ImeShown::At(_)),
     );
     root.input(
         None,
@@ -266,10 +266,10 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         &mut time,
         Vec::new(),
         "the question replaces the share link dialog",
-        |done| layer_of(done, DIALOG_LAYER).is_some() && done.ime == ImeShown::Hidden,
+        |done| layer_of(done, DIALOG_LAYER).is_some() && done.main().ime == ImeShown::Hidden,
     );
     assert!(
-        asked.ime == ImeShown::Hidden,
+        asked.main().ime == ImeShown::Hidden,
         "the dialog's field went with it"
     );
     root.input(
@@ -288,7 +288,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         |done| layer_of(done, DIALOG_LAYER).is_none(),
     );
     assert!(
-        closed.ime == ImeShown::Hidden,
+        closed.main().ime == ImeShown::Hidden,
         "no field has the focus: the share link dialog is gone"
     );
     let _ = menu(&mut root, &mut time, Entry::ShareLink);
@@ -297,6 +297,6 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
         &mut time,
         Vec::new(),
         "the menu opens the share link dialog afresh",
-        |done| layer_of(done, DIALOG_LAYER).is_some() && matches!(done.ime, ImeShown::At(_)),
+        |done| layer_of(done, DIALOG_LAYER).is_some() && matches!(done.main().ime, ImeShown::At(_)),
     );
 }
