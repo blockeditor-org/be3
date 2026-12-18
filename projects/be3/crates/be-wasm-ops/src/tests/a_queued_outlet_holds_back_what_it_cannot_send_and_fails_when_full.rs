@@ -4,7 +4,7 @@ use super::*;
 fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let op = guest.start(None, method_id("test#numbers"), encode(&()));
+    let op = guest.start(None, method("test#numbers"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
     let mut numbers = Outlets::default();

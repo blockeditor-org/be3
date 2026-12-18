@@ -103,6 +103,11 @@ impl Ends {
     /// The guest starts `method` under `parent`, which the interface takes if it accepts it.
     /// Whether it accepted it.
     fn start(&mut self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> (OpId, bool) {
+        let method = be_wasm_ops::Method {
+            id: method,
+            name: "a method of the granted interface",
+            op: be_wasm_ops::OpKind::Awaited,
+        };
         let op = self.guest.start(parent, method, args);
         self.deliver_to_host();
         let mut accepted = false;

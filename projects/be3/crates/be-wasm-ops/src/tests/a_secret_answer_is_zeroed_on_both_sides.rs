@@ -14,25 +14,25 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
         let heard = Rc::clone(&kept);
         guest::spawn(async move {
             let answer =
-                guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &()).await;
+                guest::call::<Vec<u8>, wire::Plain, _>(method("test#secret"), &()).await;
             // What the guest decoded into, which its own type would zero (a `Password`).
             let mut answer = answer.unwrap();
             heard.borrow_mut().push(answer == SENTINEL);
             scrub(&mut answer);
             // An answer to a call dropped first, as `make-secret`'s with its dialog closed.
             drop(guest::call::<Vec<u8>, wire::Plain, _>(
-                method_id("test#secret"),
+                method("test#secret"),
                 &(),
             ));
             // An answer never read: its call outlives the executor.
-            let unread = guest::call::<Vec<u8>, wire::Plain, _>(method_id("test#secret"), &());
+            let unread = guest::call::<Vec<u8>, wire::Plain, _>(method("test#secret"), &());
             std::future::pending::<()>().await;
             drop(unread);
         });
         guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    host.start(None, method_id("test#run"), encode(&()));
+    host.start(None, method("test#run"), encode(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     let asked = |outbound: &mut Vec<Vec<u8>>, host: &mut Connection| {

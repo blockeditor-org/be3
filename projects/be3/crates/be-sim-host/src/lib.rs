@@ -113,8 +113,9 @@ impl Seams {
     /// Rounds as `setup` says, polling the server, seeded with its seed and starting at
     /// `STARTS_AT`, and a temporary directory.
     pub fn new(setup: &Setup) -> Result<Self, String> {
-        // As be-host does as it starts: the methods holds name.
-        be_host_base::ops::install_op_kinds();
+        // As be-host does as it starts, with the names of the block stack's and the type
+        // modules' interfaces too, which the holds and busy reasons name.
+        be_host_base::ops::install_method_names(STACKS_INTERFACES.iter().copied());
         let rounds = Rounds::scheduled(setup.run, setup.schedule);
         for hold in &setup.holds {
             be_wasm_guest_host::thread::Pacer::hold(&rounds, hold.clone())?;
@@ -389,6 +390,24 @@ impl SimHost {
     pub fn now(&self) -> Duration {
         self.now
     }
+}
+
+/// The methods of the interfaces of the block stack's instance and its type modules, which the
+/// root and the stack speak through the host: their names are what a test host's holds and busy
+/// reasons name them by, though be-host, serving none of them, knows none.
+const STACKS_INTERFACES: [&[be_wasm_ops::Method]; 4] = [
+    be_sdk_type_api::host::METHODS,
+    be_sdk_type_api::replicas::METHODS,
+    be_wasm_stack_api::stack::METHODS,
+    be_wasm_stack_api::services::METHODS,
+];
+
+/// The methods of every interface the test host names: be-host's own and the stack's.
+#[cfg(test)]
+fn interfaces() -> Vec<&'static [be_wasm_ops::Method]> {
+    let mut interfaces = be_host_base::ops::interfaces();
+    interfaces.extend(STACKS_INTERFACES);
+    interfaces
 }
 
 #[cfg(test)]

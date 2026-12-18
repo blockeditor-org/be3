@@ -12,7 +12,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{
-    Connection, FrameError, Incoming, MethodId, OpError, OpId, Outcome, STREAM_WINDOW,
+    Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW,
     STREAM_WINDOW_BYTES, Side, encode,
     wire::{Decode, Plain},
 };
@@ -24,7 +24,7 @@ pub enum Arrival {
 }
 
 pub trait Caller: Send + Sync + 'static {
-    fn start(&self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId;
+    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId;
 
     fn poll_op(&self, op: OpId, context: &mut Context<'_>) -> Poll<Arrival>;
 
@@ -38,7 +38,7 @@ pub trait Caller: Send + Sync + 'static {
 }
 
 impl<C: Caller + ?Sized> Caller for Arc<C> {
-    fn start(&self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId {
+    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
         (**self).start(parent, method, args)
     }
 
@@ -70,7 +70,7 @@ pub fn share(caller: &(impl Caller + Clone)) -> Arc<dyn Caller> {
 pub fn call<T, S: Decode<T>, A: Serialize>(
     caller: Arc<dyn Caller>,
     parent: Option<OpId>,
-    method: MethodId,
+    method: Method,
     args: &A,
 ) -> Pending<T, S> {
     let op = caller.start(parent, method, encode(args));
@@ -85,7 +85,7 @@ pub fn call<T, S: Decode<T>, A: Serialize>(
 pub fn stream<T, S: Decode<T>, A: Serialize>(
     caller: Arc<dyn Caller>,
     parent: Option<OpId>,
-    method: MethodId,
+    method: Method,
     args: &A,
 ) -> Stream<T, S> {
     let op = caller.start(parent, method, encode(args));
@@ -99,7 +99,7 @@ pub fn stream<T, S: Decode<T>, A: Serialize>(
     }
 }
 
-pub fn open<A: Serialize>(caller: Arc<dyn Caller>, method: MethodId, args: &A) -> Resource {
+pub fn open<A: Serialize>(caller: Arc<dyn Caller>, method: Method, args: &A) -> Resource {
     let op = caller.start(None, method, encode(args));
     Resource {
         op,
@@ -492,7 +492,7 @@ impl Peer {
 }
 
 impl Caller for Peer {
-    fn start(&self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId {
+    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
         let mut state = self.state();
         let op = state.connection.start(parent, method, args);
         let outcome = state.closed.then_some(Outcome::Err(OpError::Canceled));

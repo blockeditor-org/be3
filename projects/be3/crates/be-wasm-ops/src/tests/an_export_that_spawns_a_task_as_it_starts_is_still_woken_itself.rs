@@ -30,7 +30,7 @@ fn an_export_that_spawns_a_task_as_it_starts_is_still_woken_itself() {
         }))
     }));
     let mut host = Connection::new(Side::Host);
-    let asked = host.start(None, method_id("test#count"), encode(&()));
+    let asked = host.start(None, method("test#count"), encode(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {

@@ -21,6 +21,7 @@ fn a_capability_call_under_its_spawners_op_is_answered() {
                 op,
                 parent: None,
                 method: be_wasm_capabilities_testing::SLEEP_UNDER,
+                standing: false,
                 args: Vec::new(),
             })])
             .await

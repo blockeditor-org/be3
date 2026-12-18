@@ -13,10 +13,14 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 use be_wasm_guest_abi::{Flow, Guest};
-use be_wasm_ops::{Connection, MethodId, Side};
+use be_wasm_ops::{Connection, Method, OpKind, Side};
 
 /// The method each step reports through to its spawner, with what it found as its arguments.
-pub const REPORT: MethodId = be_wasm_ops::method_id("be3:test/paced-gpu#report");
+pub const REPORT: Method = Method {
+    id: be_wasm_ops::method_id("be3:test/paced-gpu#report"),
+    name: "be3:test/paced-gpu#report",
+    op: OpKind::Awaited,
+};
 
 /// The frames it draws and reads back before it is done.
 pub const FRAMES: u8 = 3;
