@@ -6,7 +6,12 @@ fn a_watch_answers_its_next_with_the_latest_change() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
     let mut asked = || {
-        let op = guest.start(None, 1, Vec::new());
+        let next = crate::ops::Method {
+            id: 1,
+            name: "a watch's next",
+            op: crate::ops::OpKind::Standing,
+        };
+        let op = guest.start(None, next, Vec::new());
         for frame in guest.take_outbound() {
             host.receive(&frame).unwrap();
         }

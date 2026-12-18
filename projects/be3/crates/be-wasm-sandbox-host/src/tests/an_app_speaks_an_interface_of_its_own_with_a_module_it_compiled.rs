@@ -32,7 +32,7 @@ fn an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled() {
             }
             while let Some(event) = spoken.next_event() {
                 match event {
-                    Incoming::Started(started) if started.method == NAME_OF => {
+                    Incoming::Started(started) if started.method == NAME_OF.id => {
                         asked = be_wasm_ops::decode::<String>(started.args());
                         spoken.complete(
                             started.op,

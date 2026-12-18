@@ -467,7 +467,9 @@ impl Serving {
             return false;
         };
         match head {
-            FrameHead::Start { op, parent, method } => {
+            FrameHead::Start {
+                op, parent, method, ..
+            } => {
                 let started = Started::new(op, parent, method, Vec::new());
                 NetCall::accepts(&started)
                     || TimersCall::accepts(&started)

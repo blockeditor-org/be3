@@ -13,7 +13,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{
-    Connection, Incoming, MethodId, OpError, OpId, Outcome, Side, Started, encode, scrub,
+    Connection, Incoming, Method, OpError, OpId, Outcome, Side, Started, encode, scrub,
     wire::{Decode, Plain},
 };
 
@@ -504,7 +504,7 @@ impl Inner {
         }
     }
 
-    fn start(&self, method: MethodId, args: Vec<u8>) -> OpId {
+    fn start(&self, method: Method, args: Vec<u8>) -> OpId {
         let op = self
             .connection
             .borrow_mut()
@@ -594,7 +594,7 @@ pub fn end(resource: OpId) {
 /// Starts a call of `method` with `args` at once: its `Start` frame is queued as this is called,
 /// before the answer is first awaited, so calls go out in the order they were made, whenever
 /// each is awaited or spawned.
-pub fn call<T, S: Decode<T>, A: Serialize>(method: MethodId, args: &A) -> Pending<T, S> {
+pub fn call<T, S: Decode<T>, A: Serialize>(method: Method, args: &A) -> Pending<T, S> {
     let inner = current();
     let op = inner.start(method, encode(args));
     Pending {
@@ -608,7 +608,7 @@ pub fn call<T, S: Decode<T>, A: Serialize>(method: MethodId, args: &A) -> Pendin
 /// Starts a stream of `method` with `args` at once: its `Start` frame is queued as this is
 /// called, before its first item is awaited, so it goes out in order with the calls made around
 /// it.
-pub fn stream<T, S: Decode<T>, A: Serialize>(method: MethodId, args: &A) -> Stream<T, S> {
+pub fn stream<T, S: Decode<T>, A: Serialize>(method: Method, args: &A) -> Stream<T, S> {
     let inner = current();
     let op = inner.start(method, encode(args));
     Stream {
@@ -622,7 +622,7 @@ pub fn stream<T, S: Decode<T>, A: Serialize>(method: MethodId, args: &A) -> Stre
 
 /// Opens a resource with `method` and `args` at once: its `Start` frame is queued as this is
 /// called, so it goes out in order with the calls made around it.
-pub fn open<A: Serialize>(method: MethodId, args: &A) -> Resource {
+pub fn open<A: Serialize>(method: Method, args: &A) -> Resource {
     let inner = current();
     let op = inner.start(method, encode(args));
     Resource { op, inner }

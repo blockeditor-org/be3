@@ -4,8 +4,8 @@ use super::*;
 fn outlets_hold_back_no_more_bytes_than_their_limit() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let first = guest.start(None, method_id("test#items"), encode(&()));
-    let second = guest.start(None, method_id("test#items"), encode(&()));
+    let first = guest.start(None, method("test#items"), encode(&()));
+    let second = guest.start(None, method("test#items"), encode(&()));
     deliver(&mut guest, &mut host);
     events(&mut host);
     let item = vec![7u8; STREAM_WINDOW_BYTES as usize];

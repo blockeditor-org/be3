@@ -7,7 +7,7 @@ fn a_call_dropped_at_once_still_reaches_the_host_which_applies_it() {
     }));
     executor.enter(|| {
         drop(guest::call::<(), wire::Plain, _>(
-            method_id("test#note"),
+            method("test#note"),
             &(),
         ))
     });

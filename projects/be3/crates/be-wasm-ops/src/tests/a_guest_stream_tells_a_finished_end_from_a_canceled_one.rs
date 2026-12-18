@@ -10,7 +10,7 @@ fn a_guest_stream_tells_a_finished_end_from_a_canceled_one() {
         for _ in 0..2 {
             let ends = Rc::clone(&kept);
             guest::spawn(async move {
-                let mut items = guest::stream::<u32, wire::Plain, _>(method_id("test#items"), &());
+                let mut items = guest::stream::<u32, wire::Plain, _>(method("test#items"), &());
                 let mut taken = Vec::new();
                 while let Some(item) = items.recv().await {
                     taken.push(item);
@@ -21,7 +21,7 @@ fn a_guest_stream_tells_a_finished_end_from_a_canceled_one() {
         guest::Serve::Done(Outcome::returned_as::<wire::Plain, _>(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    host.start(None, method_id("test#run"), encode(&()));
+    host.start(None, method("test#run"), encode(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {

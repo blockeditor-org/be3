@@ -30,7 +30,7 @@ fn each_method_is_numbered_by_the_lockfile() {
         ]
     );
     assert_eq!(
-        shelf::method_name(4 << 16 | 5),
+        shelf::method(4 << 16 | 5).map(|method| method.name),
         Some("be3:interface-test/shelf#book.read")
     );
 }

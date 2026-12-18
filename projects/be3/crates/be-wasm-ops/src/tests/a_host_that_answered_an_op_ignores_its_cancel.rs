@@ -4,7 +4,7 @@ use super::*;
 fn a_host_that_answered_an_op_ignores_its_cancel() {
     let mut guest = Connection::new(Side::Guest);
     let mut host = Connection::new(Side::Host);
-    let op = guest.start(None, method_id("test#note"), encode(&()));
+    let op = guest.start(None, method("test#note"), encode(&()));
     deliver(&mut guest, &mut host);
     assert!(matches!(
         events(&mut host).as_slice(),
