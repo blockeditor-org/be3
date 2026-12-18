@@ -78,6 +78,10 @@ fn a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining() {
             .content((&peer, &shared), block)
             .await
             .expect("the text is open");
-        assert_eq!(text(held), "socks ", "the joined replica holds the replacement");
+        assert_eq!(
+            text(held),
+            "socks ",
+            "the joined replica holds the replacement"
+        );
     });
 }
