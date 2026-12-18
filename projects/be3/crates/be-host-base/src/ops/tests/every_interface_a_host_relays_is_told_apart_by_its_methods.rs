@@ -9,8 +9,8 @@ const INTERFACES_LOCK: &str = include_str!(concat!(
     "/../../interfaces.lock"
 ));
 
-/// `interfaces` covers every `#[interface]` in the repository but the macro's own tests', with
-/// the sandbox's and the capabilities', each method once, so a host tells every op it relays
+/// `interfaces` covers every `#[interface]` in the repository but the macro's own tests', and
+/// every interface of the bindgen worlds a host relays, each method once, so a host tells every op it relays
 /// apart by its method; and what waits for a person is standing, never work.
 #[test]
 fn every_interface_a_host_relays_is_told_apart_by_its_methods() {
@@ -38,17 +38,20 @@ fn every_interface_a_host_relays_is_told_apart_by_its_methods() {
             "{key} is not among the interfaces a host relays"
         );
     }
-    for package in [
-        "be3:sandbox/",
-        "be3:capabilities/net#",
-        "be3:capabilities/timers#",
-    ] {
-        assert!(
-            methods
-                .iter()
-                .any(|method| method.name.starts_with(package)),
-            "{package} is among the interfaces a host relays"
-        );
+    // The bindgen worlds a host relays over a channel, each naming its interfaces but its local
+    // ones (the gpu's are answered on the guest's own thread, and the block protocol's travel
+    // over a socket).
+    for world in [be_wasm_sandbox_api::embed::INTERFACES] {
+        assert!(!world.is_empty(), "a relayed world has an interface");
+        for interface in world {
+            let named = format!("{interface}#");
+            assert!(
+                methods
+                    .iter()
+                    .any(|method| method.name.starts_with(&named)),
+                "{interface} is among the interfaces a host relays"
+            );
+        }
     }
     let kind = |name: &str| {
         methods

@@ -454,6 +454,10 @@ impl Generator {
             embed_imports.push(nest, &module, embed);
         }
         let world_call = generator.world_call(&served);
+        let relayed: Vec<String> = served
+            .iter()
+            .filter_map(|interface| generator.resolve.id_of(*interface))
+            .collect();
         let (guest_imports, embed_imports) = (guest_imports.finish(), embed_imports.finish());
         let mut guest_exports = Modules::default();
         let mut embed_exports = Modules::default();
@@ -545,6 +549,11 @@ impl Generator {
                 pub const WATCHES: &[::be_wasm_ops::Watching] = &[#(#watches),*];
 
                 pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
+
+                /// The interfaces the world imports that a host relays to the guest over its
+                /// channel, by `package/interface@version`: every one but its local ones. Each
+                /// method of theirs is in `METHODS`.
+                pub const INTERFACES: &[&str] = &[#(#relayed),*];
 
                 pub fn method_name(method: ::be_wasm_ops::MethodId) -> ::core::option::Option<&'static str> {
                     METHODS
