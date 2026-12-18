@@ -209,9 +209,6 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 
 Left from the server in process (projects/be3/guides/test_host.md, The server inside; be-server's
 `listen` and `outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
-- The connection loop's `select!` is `biased;`, so pushes always beat a client's arriving frames:
-  a client flooding requests waits behind every push. Done when: the two alternate by a counter,
-  still in a fixed order, with a test.
 - hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
   runs. Done when: it is off, or stamped from the server's `Outside`.
 - `testing::Server::block_on` under `Transport::Memory` uses `Handle::block_on`, which drives no
