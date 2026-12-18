@@ -30,9 +30,8 @@ mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
 mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
 mod a_module_from_bytes_is_granted_nothing;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
-mod a_running_instance_is_granted_the_network_and_has_it_taken_back;
 mod a_request_its_instance_drops_is_cancelled_on_the_host;
-mod what_waits_on_a_socket_is_bounded;
+mod a_running_instance_is_granted_the_network_and_has_it_taken_back;
 mod a_settled_waited_on_an_instance_the_guest_drops_is_canceled;
 mod a_shared_worker_s_answer_goes_to_the_job_it_answers;
 mod a_shared_worker_s_stop_fails_only_what_it_had_not_answered;
@@ -58,6 +57,7 @@ mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
 mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
 mod the_watches_an_instance_and_its_spawner_keep_are_standing;
 mod what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next;
+mod what_waits_on_a_socket_is_bounded;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
 

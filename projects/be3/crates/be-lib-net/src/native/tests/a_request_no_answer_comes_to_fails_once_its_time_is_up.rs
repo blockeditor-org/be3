@@ -23,7 +23,9 @@ fn a_request_no_answer_comes_to_fails_once_its_time_is_up() {
             let _ = done.send(answer);
         }),
     );
-    let answer = answered.recv_timeout(WAIT).expect("the request is answered");
+    let answer = answered
+        .recv_timeout(WAIT)
+        .expect("the request is answered");
     assert!(
         matches!(&answer, Err(Failure::Failed(why)) if why.contains("no answer")),
         "it failed as no answer came: {answer:?}"

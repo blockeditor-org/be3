@@ -32,5 +32,8 @@ fn a_request_its_instance_drops_is_cancelled_on_the_host() {
     assert!(reported.1, "the request waited while its instance held it");
     assert_eq!(reported.2, ["let go", "dropped"]);
     assert!(dropped(&held), "the request let go of was cancelled");
-    assert!(dropped(&at_once), "the request dropped as it started was cancelled");
+    assert!(
+        dropped(&at_once),
+        "the request dropped as it started was cancelled"
+    );
 }

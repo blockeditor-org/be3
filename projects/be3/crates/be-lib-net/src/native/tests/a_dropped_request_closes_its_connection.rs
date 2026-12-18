@@ -30,7 +30,9 @@ fn a_dropped_request_closes_its_connection() {
             let _ = done.send(answer);
         }),
     );
-    asked.recv_timeout(WAIT).expect("the server heard the request");
+    asked
+        .recv_timeout(WAIT)
+        .expect("the server heard the request");
     drop(fetching);
     gone.recv_timeout(WAIT)
         .expect("the server saw the connection close");

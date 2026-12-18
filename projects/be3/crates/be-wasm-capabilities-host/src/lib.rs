@@ -831,7 +831,11 @@ impl Serving {
                     held.waiting += weight;
                     self.sending.insert(
                         op,
-                        (this.op(), weight, Box::new(move |value| reply.answer(value))),
+                        (
+                            this.op(),
+                            weight,
+                            Box::new(move |value| reply.answer(value)),
+                        ),
                     );
                     let inbox = self.inbox.clone();
                     held.socket.send(
@@ -852,10 +856,8 @@ impl Serving {
                     request,
                     Box::new(move |fetched| inbox.put(Arrived::Fetched(op, fetched))),
                 );
-                self.fetching.insert(
-                    op,
-                    (Box::new(move |value| reply.answer(value)), fetching),
-                );
+                self.fetching
+                    .insert(op, (Box::new(move |value| reply.answer(value)), fetching));
             }
         }
     }
