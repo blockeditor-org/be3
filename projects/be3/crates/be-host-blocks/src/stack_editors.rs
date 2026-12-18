@@ -628,7 +628,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         use crate::artifacts::ArtifactSession;
         // An artifact asked to be made again (its settings applied, say) is made by its
         // exporter, which nothing else waits on until it answers.
-        let remaking = self.artifacts.sessions().any(|session| session.regenerating());
+        let remaking = self
+            .artifacts
+            .sessions()
+            .any(|session| session.regenerating());
         self.transfers
             .busy()
             .into_iter()
