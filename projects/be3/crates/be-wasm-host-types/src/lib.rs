@@ -3,6 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
+use be_wasm_ops::ids::{BlockId, OrganizationId};
 use be_wasm_schema::Schema;
 
 /// Something a host or the stack tells the person of its own: that
@@ -176,4 +177,52 @@ pub struct RemapRun {
 pub struct PictureSize {
     pub width: u32,
     pub height: u32,
+}
+
+/// Where the server sends this device's pushes, and the keys it seals
+/// them to.
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct PushEndpoint {
+    pub service: PushService,
+    pub address: String,
+    pub p256dh: Vec<u8>,
+    pub auth: Vec<u8>,
+}
+
+/// The push service a device's push endpoint belongs to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum PushService {
+    /// Web Push (RFC 8030): the endpoint's `address` is the URL the
+    /// server posts to, a browser's subscription or a UnifiedPush
+    /// distributor's.
+    WebPush,
+    /// Firebase Cloud Messaging: `address` is the device's registration
+    /// token.
+    Fcm,
+}
+
+/// The notification a push this device opened shows: titled with the
+/// block's name and naming its sender as this device knows them, never
+/// from what the sender wrote; pressing it opens the block.
+/// A push this device received (`open-push`).
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum ReceivedPush {
+    /// Its payload as the browser decrypted it, with the subscription's keys it holds (the
+    /// web): be-block-protocol's `PushMessage`, encoded.
+    Opened(Vec<u8>),
+    /// Its body as the distributor handed it (Android's UnifiedPush), sealed to this device's
+    /// own keys (`set-push-address`), which the stack opens (RFC 8291).
+    Sealed(Vec<u8>),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct ShownNotification {
+    pub title: String,
+    pub body: String,
+    pub organization: OrganizationId,
+    pub block: BlockId,
 }

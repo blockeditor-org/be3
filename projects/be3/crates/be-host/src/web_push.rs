@@ -4,7 +4,6 @@
 //! Each goes through the root to the stack's instance it reaches (`root::push`).
 //! projects/be3/guides/blocks/server.md, "Notifications", has the design.
 
-use be_block_protocol::PushMessage;
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::js_sys;
@@ -42,8 +41,8 @@ pub async fn push_server_key() -> Result<Vec<u8>, JsValue> {
 pub async fn push_register(address: String, p256dh: Vec<u8>, auth: Vec<u8>) -> Result<(), JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    let endpoint = be_wasm_stack_api::PushEndpoint {
-        service: be_wasm_stack_api::PushService::WebPush,
+    let endpoint = be_wasm_host_types::PushEndpoint {
+        service: be_wasm_host_types::PushService::WebPush,
         address,
         p256dh,
         auth,
@@ -65,11 +64,8 @@ pub async fn push_unregister(address: String) -> Result<(), JsValue> {
 pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    if PushMessage::decode(&bytes).is_none() {
-        return Ok(JsValue::NULL);
-    }
     let opened =
-        be_wasm_root_api::PushAskKind::Open(be_wasm_stack_api::ReceivedPush::Opened(bytes));
+        be_wasm_root_api::PushAskKind::Open(be_wasm_host_types::ReceivedPush::Opened(bytes));
     let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
         return Ok(JsValue::NULL);
     };

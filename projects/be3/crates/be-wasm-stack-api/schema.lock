@@ -314,25 +314,11 @@ struct ProfileRow
   2 name
   3 current
 
-struct PushEndpoint
-  1 service
-  2 address
-  3 p256dh
-  4 auth
-
-enum PushService
-  1 WebPush
-  2 Fcm
-
 struct Reauthenticating
   1 key
   2 name
   3 busy
   4 error
-
-enum ReceivedPush
-  1 Opened
-  2 Sealed
 
 struct RecoveryArea
   1 words
@@ -486,12 +472,6 @@ struct ShownDialog
   1 content
   2 sheet
   3 done
-
-struct ShownNotification
-  1 title
-  2 body
-  3 organization
-  4 block
 
 enum ShownPreview
   1 None

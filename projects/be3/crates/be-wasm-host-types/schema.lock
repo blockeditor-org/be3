@@ -41,6 +41,20 @@ enum PushDeviceState
   3 On
   4 Denied
 
+struct PushEndpoint
+  1 service
+  2 address
+  3 p256dh
+  4 auth
+
+enum PushService
+  1 WebPush
+  2 Fcm
+
+enum ReceivedPush
+  1 Opened
+  2 Sealed
+
 struct RemapRun
   1 app
   2 module
@@ -49,6 +63,12 @@ struct RemapRun
 struct ShownNotices
   1 generation
   2 shown
+
+struct ShownNotification
+  1 title
+  2 body
+  3 organization
+  4 block
 
 struct ViewSize
   1 width

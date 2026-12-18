@@ -9,6 +9,7 @@ license.workspace = true
 # be3:root (be-wasm-root-api) and be3:stack (be-wasm-stack-api) both carry them, so a host
 # speaks them without a stack crate.
 [dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 
 [lints]
