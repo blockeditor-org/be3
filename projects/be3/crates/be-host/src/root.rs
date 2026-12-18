@@ -853,7 +853,8 @@ impl RootShell {
             dev_workspace: self.dev_workspace.clone(),
             device: be_host_staged::device_class::to_stack(crate::device_class()),
             desktop: self.core.desktop,
-            device_name: be_host_staged::device_class::device_name(crate::device_class()).to_owned(),
+            device_name: be_host_staged::device_class::device_name(crate::device_class())
+                .to_owned(),
             apps,
             build,
             utc_offset: self.utc_offset(),

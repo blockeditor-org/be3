@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use be_block_content::be_block_model::{Document, Edit};
 use be_block_content::{BlockContent, Layered, Layers, LiveEdit, SettingsLayer};
-use be_host_settings::{Kind, LAYERS, LayerContents, LayerWrite, Landing, made, other};
+use be_host_settings::{Kind, LAYERS, Landing, LayerContents, LayerWrite, made, other};
 use uuid::Uuid;
 
 /// Where the layers' blocks are read and written: the host's block stack (`Stack`), or a

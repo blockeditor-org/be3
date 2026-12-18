@@ -16,9 +16,9 @@ use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
 use crate::held_settings::HeldSettings;
-use be_host_settings::{Kind, LayerContents};
 use crate::secrets::Secrets;
 use crate::{StackEvent, StackState, workspaces};
+use be_host_settings::{Kind, LayerContents};
 
 /// The stack's state the instance serves, and the secrets a root asked it for.
 pub struct InstanceCore {
