@@ -6,7 +6,7 @@ use be_sdk_root_testing::{
     TOAST_LAYER, UNLOCKS_TWICE,
 };
 use be_wasm_root_api::{LockState, PowerAction};
-use be_wasm_stack_api::{Notice};
+use be_wasm_host_types::{Notice};
 
 use super::*;
 

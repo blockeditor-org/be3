@@ -85,6 +85,7 @@ beui-root-painting = { path = "../beui-root-painting" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 
