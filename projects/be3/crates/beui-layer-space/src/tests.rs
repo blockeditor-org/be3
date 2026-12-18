@@ -516,11 +516,11 @@ fn assert_scene(
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use be_lib_window_dummy::Simulation;
 use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::window::WindowSize;
 use beui_host::Color32;
 use beui_host::native::testing::{PanZoomStage, build_node, dock_tab, windowed_dock};
-use be_lib_window_dummy::Simulation;
 use beui_host::native::{Document, Program, RendererInfo, context};
 use beui_host::primitives::{Frame, Interactive};
 use beui_host::reactive::*;

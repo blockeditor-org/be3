@@ -1,7 +1,7 @@
 use super::*;
 use crate::native::Document;
-use be_lib_window_dummy::Simulation;
 use crate::native::drive::{Drive, Reply, ask};
+use be_lib_window_dummy::Simulation;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;

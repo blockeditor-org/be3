@@ -1,11 +1,11 @@
-use be_lib_window_system::clip::Clip;
-use be_lib_window_system::clipboard::PasteAnswer;
-use be_lib_window_system::platform::PlatformHandle;
-use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::WindowId;
 use be_lib_window_system::app::Waker;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::platform::Surface;
+use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
 
 /// The dummy platform's window: keeps the clip last copied, which pastes
 /// back every representation it holds, has a share sheet only when a test gives it
