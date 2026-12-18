@@ -116,7 +116,7 @@ pub trait Editors {
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
-    /// they asked for, under way.
+    /// they asked for, and the artifacts they watch being made again, under way.
     fn busy(&self) -> Vec<String>;
     /// As the stack starts (`start`): whether the session's editor is the desktop shell
     /// (`StartConfig`'s `desktop`).
@@ -575,7 +575,7 @@ impl Stack {
     }
 
     /// What drive waits on of the stack now (`in-step`), with generation 0 (`Watch::count`
-    /// counts it): the block store's reasons and its editors' transfers under way.
+    /// counts it): the block store's reasons and its editors' work under way.
     fn in_step_now(&self) -> InStep {
         let editors = self.0.editors.borrow();
         let hurried = self.0.hurried.get();
