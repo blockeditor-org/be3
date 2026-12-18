@@ -10,7 +10,7 @@ fn asks(
     events: Vec<be_lib_ui_types::input::Timed>,
 ) -> Vec<HostCommand> {
     if !events.is_empty() {
-        root.input(None, be_lib_ui_types::input::encode(&events))
+        root.input(None, 1.0, be_lib_ui_types::input::encode(&events))
             .expect("the root takes input");
     }
     for _ in 0..4 {

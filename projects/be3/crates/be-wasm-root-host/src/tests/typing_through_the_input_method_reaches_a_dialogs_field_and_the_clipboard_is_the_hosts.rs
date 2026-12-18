@@ -25,14 +25,14 @@ fn typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_
     .into_iter()
     .map(|event| Input::Ime(event).into())
     .collect();
-    root.input(None, be_lib_ui_types::input::encode(&typed))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&typed))
         .expect("the root takes input");
 
     // Ctrl+V asks the host for what its clipboard holds, which it answers in a later frame.
     let pastes = (0..8)
         .find_map(|step_at| {
             if step_at == 2 {
-                root.input(None, be_lib_ui_types::input::encode(&chord(Key::V, CTRL)))
+                root.input(None, 1.0, be_lib_ui_types::input::encode(&chord(Key::V, CTRL)))
                     .expect("the root takes input");
             }
             time += 1;
@@ -57,7 +57,7 @@ fn typing_through_the_input_method_reaches_a_dialogs_field_and_the_clipboard_is_
     let copied = (0..8)
         .find_map(|step_at| {
             if step_at == 2 {
-                root.input(None, be_lib_ui_types::input::encode(&copy))
+                root.input(None, 1.0, be_lib_ui_types::input::encode(&copy))
                     .expect("the root takes input");
             }
             time += 1;

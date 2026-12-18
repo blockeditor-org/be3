@@ -1426,11 +1426,11 @@ impl frames::exports::Guest for Root {
 }
 
 impl input::exports::Guest for Root {
-    fn deliver(&self, window: Option<u64>, events: Vec<u8>) -> LocalFuture<()> {
+    fn deliver(&self, window: Option<u64>, scale: f32, events: Vec<u8>) -> LocalFuture<()> {
         let own = self
             .embedding
             .borrow_mut()
-            .input(window, &events)
+            .input(window, scale, &events)
             .unwrap_or_default()
             .own;
         self.heard(&own);

@@ -225,9 +225,14 @@ impl frames::exports::Guest for Frames {
 }
 
 impl input::exports::Guest for Frames {
-    fn deliver(&self, window: Option<u64>, events: Vec<u8>) -> LocalFuture<()> {
+    fn deliver(&self, window: Option<u64>, scale: f32, events: Vec<u8>) -> LocalFuture<()> {
         let routed = match ui_input::decode(&events) {
-            Ok(events) => self.route(window, events),
+            Ok(mut events) => {
+                for event in &mut events {
+                    event.input = event.input.clone().scaled(1.0 / scale);
+                }
+                self.route(window, events)
+            }
             Err(_) => Vec::new(),
         };
         // Answered once routed: what is for the child goes ahead of the next frame's ask.

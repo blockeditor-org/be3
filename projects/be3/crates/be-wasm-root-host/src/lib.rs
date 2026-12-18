@@ -563,11 +563,11 @@ impl<G: Inline> Core<G> {
     /// Hands the root `window`'s input, which it takes in with the steps of the frame being
     /// drawn, or else of the next one, ahead of drawing it, so the root routes it by the layers
     /// it drew last. Its answer, which the root gives once it has routed, is not waited for. A root that stopped hears nothing, and says why.
-    fn input(&mut self, window: Option<u64>, events: Vec<u8>) -> Result<(), String> {
+    fn input(&mut self, window: Option<u64>, scale: f32, events: Vec<u8>) -> Result<(), String> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
-        let _answered = input::embed::deliver(&mut self.connection, window, events);
+        let _answered = input::embed::deliver(&mut self.connection, window, scale, events);
         Ok(())
     }
 

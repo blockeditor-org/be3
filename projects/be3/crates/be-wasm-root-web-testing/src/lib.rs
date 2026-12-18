@@ -447,7 +447,7 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
         })
     };
     let click = vec![Input::PointerMoved(at).into(), button(true), button(false)];
-    root.input(None, encode(&click))?;
+    root.input(None, 1.0, encode(&click))?;
     // The triangle has the keyboard: the frame says the formats it takes a paste in.
     let mut pastes = Vec::new();
     for _ in 0..12 {
@@ -478,7 +478,7 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
         Input::Modifiers(Modifiers::NONE).into(),
         Input::Paste(ClipItem::text("pasted")).into(),
     ];
-    root.input(None, encode(&chord))?;
+    root.input(None, 1.0, encode(&chord))?;
     for _ in 0..12 {
         linked.frame(PATIENT).await??;
         check(root.take_pastes().is_empty(), || {
@@ -512,6 +512,7 @@ async fn a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(
     // The triangle has the keyboard since the check before: K, and its window takes the keys.
     root.input(
         None,
+        1.0,
         encode(&vec![stroke(Key::K, true), stroke(Key::K, false)]),
     )?;
     let mut asked = 0;
@@ -546,7 +547,7 @@ async fn a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(
         ctrl: true,
         ..Modifiers::NONE
     };
-    root.input(None, encode(&chord(ctrl, "for the key")))?;
+    root.input(None, 1.0, encode(&chord(ctrl, "for the key")))?;
     for _ in 0..8 {
         linked.frame(PATIENT).await??;
         let asked = root.take_pastes();
@@ -560,7 +561,7 @@ async fn a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(
         shift: true,
         ..Modifiers::NONE
     };
-    root.input(None, encode(&chord(plain, "for the paste")))?;
+    root.input(None, 1.0, encode(&chord(plain, "for the paste")))?;
     let mut asked = 0;
     for _ in 0..12 {
         linked.frame(PATIENT).await??;
@@ -607,7 +608,7 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(
     };
     // be-sdk-root-testing's `OPENS_DIALOG`, which the page does not link: the module is its
     // guest's.
-    root.input(None, encode(&chord(Key::F2, Modifiers::NONE)))?;
+    root.input(None, 1.0, encode(&chord(Key::F2, Modifiers::NONE)))?;
     // The dialog has the focus: the frame names the formats its field takes a paste in.
     let mut pastes = Vec::new();
     for _ in 0..12 {
@@ -622,13 +623,13 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(
     })?;
     let mut typed = chord(Key::V, ctrl);
     typed.push(Input::Paste(ClipItem::text("pasted")).into());
-    root.input(None, encode(&typed))?;
+    root.input(None, 1.0, encode(&typed))?;
     let mut copied = None;
     for step in 0..12 {
         if step == 2 {
             let mut copy = chord(Key::A, ctrl);
             copy.extend(chord(Key::C, ctrl));
-            root.input(None, encode(&copy))?;
+            root.input(None, 1.0, encode(&copy))?;
         }
         linked.frame(PATIENT).await??;
         check(root.take_pastes().is_empty(), || {

@@ -54,7 +54,7 @@ fn handed(
     time: &mut u64,
     events: Vec<be_lib_ui_types::input::Timed>,
 ) -> Option<String> {
-    root.input(None, be_lib_ui_types::input::encode(&events))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&events))
         .expect("the root takes input");
     (0..8).find_map(|_| {
         *time += 1;
@@ -105,6 +105,7 @@ fn a_root_shows_its_hosts_lock_screen_and_hands_over_only_what_was_typed() {
     // F4 asks the host to lock the session, which the host does by showing the root it locked.
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(LOCKS_SESSION, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -167,6 +168,7 @@ fn a_root_shows_its_hosts_lock_screen_and_hands_over_only_what_was_typed() {
     // While locked, the root takes none of its own keys: F3 opens no panel.
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::F3, Modifiers::NONE)),
     )
     .expect("the root takes input");

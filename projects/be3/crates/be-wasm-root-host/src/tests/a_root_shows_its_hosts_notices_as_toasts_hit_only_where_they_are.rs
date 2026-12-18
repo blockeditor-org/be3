@@ -212,6 +212,7 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
 fn press(root: &mut Root, time: &mut u64, at: be_lib_geometry::Pos2) -> Vec<u64> {
     root.input(
         None,
+        1.0,
         encode(&[
             Input::PointerMoved(at).into(),
             Input::PointerButton {

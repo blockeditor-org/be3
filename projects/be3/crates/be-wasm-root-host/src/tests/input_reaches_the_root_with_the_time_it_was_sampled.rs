@@ -45,6 +45,7 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
     let on_child = pos2(CHILD_ORIGIN.0 + 10.0, 50.0);
     root.input(
         None,
+        1.0,
         encode(&[
             Timed {
                 input: Input::PointerButton {

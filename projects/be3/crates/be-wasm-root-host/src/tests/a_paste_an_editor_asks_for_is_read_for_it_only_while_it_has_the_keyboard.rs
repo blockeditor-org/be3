@@ -13,6 +13,7 @@ pub(super) fn ask_with_p(root: &mut Root, time: &mut u64) -> u64 {
             if step_at == 0 {
                 root.input(
                     None,
+                    1.0,
                     be_lib_ui_types::input::encode(&chord(Key::P, Modifiers::NONE)),
                 )
                 .expect("the root takes input");
@@ -48,7 +49,7 @@ fn a_paste_an_editor_asks_for_is_read_for_it_only_while_it_has_the_keyboard() {
     );
     // A press gives the triangle's screen the keyboard.
     let on_triangle = pos2(ORIGIN.0 + 10.0, ORIGIN.1 + SCREEN_SIZE.1 as f32 / 2.0);
-    root.input(None, be_lib_ui_types::input::encode(&click(on_triangle)))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&click(on_triangle)))
         .expect("the root takes input");
     for _ in 0..4 {
         time += 1;
@@ -75,14 +76,14 @@ fn a_paste_an_editor_asks_for_is_read_for_it_only_while_it_has_the_keyboard() {
         .into_iter()
         .map(|event| Input::Ime(event).into())
         .collect();
-    root.input(None, be_lib_ui_types::input::encode(&typed))
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&typed))
         .expect("the root takes input");
     let mut copy = chord(Key::A, CTRL);
     copy.extend(chord(Key::C, CTRL));
     let copied = (0..8)
         .find_map(|step_at| {
             if step_at == 2 {
-                root.input(None, be_lib_ui_types::input::encode(&copy))
+                root.input(None, 1.0, be_lib_ui_types::input::encode(&copy))
                     .expect("the root takes input");
             }
             time += 1;

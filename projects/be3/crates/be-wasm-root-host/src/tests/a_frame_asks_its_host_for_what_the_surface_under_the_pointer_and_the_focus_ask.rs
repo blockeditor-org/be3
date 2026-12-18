@@ -34,7 +34,7 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
     assert!(!done.pointer_locked);
 
     let on_child = pos2(CHILD_ORIGIN.0 + 10.0, 50.0);
-    root.input(None, encode(&[Input::PointerMoved(on_child).into()]))
+    root.input(None, 1.0, encode(&[Input::PointerMoved(on_child).into()]))
         .expect("the root takes input");
     let done = frame(&mut root, 2);
     assert_eq!(
@@ -45,6 +45,7 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
 
     root.input(
         None,
+        1.0,
         encode(&[
             Input::PointerButton {
                 pos: on_child,
@@ -69,6 +70,7 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
 
     root.input(
         None,
+        1.0,
         encode(&[Input::PointerMoved(pos2(10.0, 50.0)).into()]),
     )
     .expect("the root takes input");

@@ -576,8 +576,8 @@ impl Runner {
                 },
                 layer_target: &|layer| self.context.windows().layer_target(layer),
                 take: &mut |taken| match taken {
-                    intake::Taken::Input(window, input, time) => {
-                        self.program.input(window, input, time)
+                    intake::Taken::Input(window, input, scale, time) => {
+                        self.program.input(window, input, scale, time)
                     }
                     intake::Taken::Files(drag) => self.program.file_drag(drag),
                 },

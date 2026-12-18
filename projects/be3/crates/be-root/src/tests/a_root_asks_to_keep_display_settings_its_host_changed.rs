@@ -80,6 +80,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
     // Enter keeps them.
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::Enter, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -112,6 +113,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
     }
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::Escape, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -179,6 +181,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
     );
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::Enter, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -223,6 +226,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
     );
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::Enter, Modifiers::NONE)),
     )
     .expect("the root takes input");
@@ -249,6 +253,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
     );
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&[be_lib_ui_types::input::Input::Ime(
             be_lib_ui_types::input::ImeEvent::CommitText("https://example.com/s/1".to_owned()),
         )
@@ -269,6 +274,7 @@ fn a_root_asks_to_keep_display_settings_its_host_changed() {
     );
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::Escape, Modifiers::NONE)),
     )
     .expect("the root takes input");

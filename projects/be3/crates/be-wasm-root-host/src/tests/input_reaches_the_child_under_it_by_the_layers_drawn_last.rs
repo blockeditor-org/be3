@@ -48,6 +48,7 @@ fn input_reaches_the_child_under_it_by_the_layers_drawn_last() {
 
     root.input(
         None,
+        1.0,
         encode(&[Input::PointerMoved(pos2(50.0, 50.0)).into()]),
     )
     .expect("the root takes input");
@@ -58,17 +59,19 @@ fn input_reaches_the_child_under_it_by_the_layers_drawn_last() {
         "a pointer over the root's own surface reaches no child"
     );
 
+    // In the window's pixels at two to the root's point, which the root reads them in.
     root.input(
         None,
+        2.0,
         encode(&[
             Input::PointerButton {
-                pos: pos2(150.0, 50.0),
+                pos: pos2(300.0, 100.0),
                 button: PointerButton::Primary,
                 pressed: true,
             }
             .into(),
             // Off the child's screen, and off the window: the press holds the pointer for it.
-            Input::PointerMoved(pos2(250.0, 60.0)).into(),
+            Input::PointerMoved(pos2(500.0, 120.0)).into(),
         ]),
     )
     .expect("the root takes input");

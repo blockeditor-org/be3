@@ -120,8 +120,10 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-6. **be-host's root takes events as an `App`.** be-host's `--root` path receives the platform's
-   events as an `App` rather than through beui's `Program::input` hook. `Launch` is deleted.
+6. **Launch goes.** be-host's root runs as an `App` on the platform, the root's input already in
+   the contract's terms (`Program::input`, `be3:root`'s `input.deliver`); `Launch`,
+   `beui_runner::ThroughApp` and beui-runner's own `Platform` are deleted, every platform
+   running an `App`. Depends on: projects/be3/plans/beui_platform_drm_split.md step 4.
 8. **XR off the runner's layers.** XR (`XrSpace`, the Space layer and a headset) becomes a
    virtual platform over another as Space leaves the runner, its controllers feeding Space's guest
    (`Event::Controller`, already in the contract). Behaviour is tested with the Space simulator on

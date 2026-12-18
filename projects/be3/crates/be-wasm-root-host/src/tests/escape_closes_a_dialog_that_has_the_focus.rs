@@ -25,6 +25,7 @@ fn escape_closes_a_dialog_that_has_the_focus() {
     // Closed, Escape is not the root's: it opens nothing, and F2 opens a dialog afresh.
     root.input(
         None,
+        1.0,
         be_lib_ui_types::input::encode(&chord(Key::Escape, Modifiers::NONE)),
     )
     .expect("the root takes input");

@@ -213,17 +213,30 @@ pub(crate) struct Drain<'a> {
     pub touch_emulation: bool,
     pub window_size: &'a dyn Fn(WindowId) -> Option<Vec2>,
     pub layer_target: &'a dyn Fn(u64) -> Option<(WindowId, HostTransform)>,
-    /// Whether the program takes an input itself (`Program::input`), in its window's points,
-    /// with when the platform sampled it, if it said.
+    /// Whether the program takes an input itself (`Program::input`), in its window's physical
+    /// pixels at the scale it is handed with, with when the platform sampled it, if it said.
     pub take: &'a mut dyn FnMut(Taken<'_>) -> bool,
 }
 
 /// What the intake offers the program to take itself (`Drain::take`).
 pub(crate) enum Taken<'a> {
-    /// An input in `window`, with when it was sampled (`Program::input`).
-    Input(WindowId, &'a Input, Option<Instant>),
+    /// An input in `window`, in physical pixels at the scale after it (physical pixels per
+    /// point), with when it was sampled (`Program::input`).
+    Input(WindowId, &'a Input, f32, Option<Instant>),
     /// Files dragged over the windows from outside them (`Program::file_drag`).
     Files(&'a FileDrag),
+}
+
+/// Offers the program `input`, in `window`'s points, as the window's physical pixels at their
+/// scale: what a program that routes input itself takes is in the window contract's terms
+/// (be_lib_window_system::event::Event::Input), whether the platform or a layer made it.
+fn take(drain: &mut Drain<'_>, window: WindowId, input: &Input, time: Option<Instant>) -> bool {
+    let scale = drain.pixels_per_point;
+    let physical = match scale {
+        1.0 => input.clone(),
+        scale => input.clone().scaled(scale),
+    };
+    (drain.take)(Taken::Input(window, &physical, scale, time))
 }
 
 impl Intake {
@@ -308,7 +321,7 @@ impl Intake {
                         1.0 => input,
                         scale => input.scaled(1.0 / scale),
                     };
-                    if (drain.take)(Taken::Input(window, &input, time)) {
+                    if take(drain, window, &input, time) {
                         self.taken(&input, drain);
                         continue;
                     }
@@ -319,7 +332,7 @@ impl Intake {
                     self.input(input, drain, events);
                 }
                 Entry::Layer { window, input, .. } => {
-                    if (drain.take)(Taken::Input(window, &input, time)) {
+                    if take(drain, window, &input, time) {
                         self.taken(&input, drain);
                         continue;
                     }
