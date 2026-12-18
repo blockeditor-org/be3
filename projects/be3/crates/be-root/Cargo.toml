@@ -26,6 +26,7 @@ be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 beui = { path = "../beui" }
 
 # The tests run the root as be-host runs it, on be-wasm-root-host.
@@ -38,6 +39,7 @@ be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }

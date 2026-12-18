@@ -41,7 +41,7 @@ pub struct Seams {
     pub screen: Option<beui::Vec2>,
     /// The dev workspace the block stack's instance the root spawns opens: an account on the
     /// test's server, signed in with its token. None opens none.
-    pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    pub dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
 }
 
 /// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).

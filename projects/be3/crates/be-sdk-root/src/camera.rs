@@ -25,7 +25,7 @@ use be_lib_ui_types::input::{
     Input, Key, Modifiers, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
 };
 use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame};
-use be_wasm_root_api::PanMode;
+use be_wasm_stack_api::PanMode;
 
 use crate::Delivery;
 

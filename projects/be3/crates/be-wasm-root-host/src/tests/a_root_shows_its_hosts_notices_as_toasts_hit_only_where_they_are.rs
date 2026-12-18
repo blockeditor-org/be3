@@ -2,7 +2,7 @@ use be_lib_geometry::pos2;
 use be_lib_layers::{Area, Layer};
 use be_lib_ui_types::input::{Input, PointerButton, encode};
 use be_sdk_root_testing::{TEXT_LAYER, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE};
-use be_wasm_root_api::Notice;
+use be_wasm_stack_api::Notice;
 
 use super::*;
 

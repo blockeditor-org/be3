@@ -14,7 +14,7 @@ use be_host_base::{host, host_state, panic_guard};
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 #[cfg(target_os = "linux")]
 use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
-use be_wasm_root_api::Lifecycle;
+use be_wasm_stack_api::Lifecycle;
 use host_state::HostStateStore;
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -597,7 +597,7 @@ impl Platform {
     /// device alone.
     pub(crate) fn drain_display_writes(
         &mut self,
-        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_root_api::SettingsWrite>)>,
+        mut instance: Option<&mut dyn FnMut(Vec<be_wasm_stack_api::SettingsWrite>)>,
     ) {
         for writes in std::mem::take(&mut self.display_writes) {
             if let Some(instance) = instance.as_deref_mut() {

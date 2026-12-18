@@ -167,15 +167,15 @@ fn open_link(invite: &Invite) -> Option<String> {
 impl Invitations {
     /// The organization's self as a root shows them: listed once `show` asked and the
     /// server answered.
-    pub fn root_area(&self) -> be_wasm_root_api::InvitationsArea {
-        use be_wasm_root_api::InvitationState as State;
+    pub fn root_area(&self) -> be_wasm_stack_api::InvitationsArea {
+        use be_wasm_stack_api::InvitationState as State;
         let at = |milliseconds: i64| (milliseconds != 0).then_some(milliseconds);
-        be_wasm_root_api::InvitationsArea {
+        be_wasm_stack_api::InvitationsArea {
             listed: self.listing && !self.busy,
             rows: self
                 .rows
                 .iter()
-                .map(|invite| be_wasm_root_api::InvitationRow {
+                .map(|invite| be_wasm_stack_api::InvitationRow {
                     id: invite.id.into_bytes(),
                     state: match invite.state {
                         be_block_protocol::InvitationState::Waiting => State::Waiting,

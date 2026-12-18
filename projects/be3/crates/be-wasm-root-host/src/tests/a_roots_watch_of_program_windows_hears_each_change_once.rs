@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use be_wasm_root_api::{ProgramWindow, WindowState};
+use be_wasm_root_api::{ProgramWindow};
+use be_wasm_stack_api::{WindowState};
 use be_wasm_root_testing::{WATCHES_WINDOWS, WINDOWS_LAYER};
 
 use super::*;

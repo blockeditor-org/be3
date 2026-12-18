@@ -1,7 +1,7 @@
 //! What the block stack waits for before an organization's blocks open: the accounts and adding or removing one, the organizations, the sessions, the recovery phrase, unlocking, and a failure.
 
 use super::*;
-use be_wasm_root_api::{Invitation, OrganizationsArea, SessionKind, SessionsArea};
+use be_wasm_stack_api::{Invitation, OrganizationsArea, SessionKind, SessionsArea};
 use beui::icons::{
     ICON_BOXES, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOUD, ICON_COPY, ICON_ELLIPSIS, ICON_MONITOR,
     ICON_PLUS, ICON_REFRESH_CW, ICON_USER_PLUS, ICON_USERS_ROUND,
