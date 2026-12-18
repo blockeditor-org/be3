@@ -927,7 +927,7 @@ fn RenameDialog(done: Callback<Option<String>>) -> NodeId {
     let name = create_signal(String::new());
     let rename = move || done.call(Some(name.get()));
     let sheet = use_share_sheet();
-    let share_name = move || share(beui::Clip::text(name.get_untracked()));
+    let share_name = move || share(be_lib_window_system::clip::Clip::text(name.get_untracked()));
     // Escape closes it once nothing inside it, such as a popup, took the key first.
     on_key(
         KeyAt::Node(component_node()),

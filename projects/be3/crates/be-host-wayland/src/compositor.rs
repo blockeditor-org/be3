@@ -6,10 +6,9 @@ use std::time::{Duration, Instant};
 
 use beui::native::Document;
 use beui::reactive::*;
-use beui::{
-    CursorIcon, Event, Forwarded, ForwardedInput, ImeEvent, NodeId, PointerButton, PointerId,
-    PointerPhase, Pos2, Rect, Vec2, native::Context, native::Waker,
-};
+use beui::{CursorIcon, Event, Forwarded, ForwardedInput, ImeEvent, NodeId, PointerButton, PointerId, PointerPhase, Pos2, Rect, Vec2};
+use beui::native::Context;
+use be_lib_window_system::app::Waker;
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::wayland::compositor::with_states;

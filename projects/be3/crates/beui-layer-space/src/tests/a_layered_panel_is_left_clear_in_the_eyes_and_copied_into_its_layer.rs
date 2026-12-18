@@ -10,7 +10,7 @@ fn a_layered_panel_is_left_clear_in_the_eyes_and_copied_into_its_layer() {
         Default::default(),
     ))
     .expect("no graphics adapter is available");
-    let mut setup = beui_core::program::Setup::new(beui_core::program::Waker::new(|| {}));
+    let mut setup = be_lib_window_system::app::Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(gpu.setup());
     let (mut space, now) = space();
     space.setup(&setup);
@@ -19,7 +19,7 @@ fn a_layered_panel_is_left_clear_in_the_eyes_and_copied_into_its_layer() {
     for window in &mut output.windows {
         window.size = PLATFORM;
         window.changed = true;
-        window.window.appearance.clear_color = background;
+        window.window.appearance.clear_color = background.into();
     }
     space.frame(&output, &view(now));
     let size = vec2(64.0, 48.0);

@@ -16,7 +16,7 @@ struct PageSignals {
 }
 
 thread_local! {
-    static HELD: std::cell::RefCell<beui_types::clip::HeldClip> = std::cell::RefCell::default();
+    static HELD: std::cell::RefCell<be_lib_window_system::clip::HeldClip> = std::cell::RefCell::default();
     static SIGNALS: PageSignals = PageSignals {
         theme: crate::global_signal(None),
         layers: crate::global_signal(PreferenceLayers::default()),
@@ -140,7 +140,7 @@ pub fn use_font_changes() -> Trigger {
 /// clip, so a paste in this page answers its other representations (be3
 /// formats, lazy ones) from it while the clipboard's text is still what it
 /// wrote.
-pub fn copy(clip: &beui_types::Clip) {
+pub fn copy(clip: &be_lib_window_system::clip::Clip) {
     #[cfg(target_arch = "wasm32")]
     if let Some(window) = crate::dom::window() {
         let text = clip.plain_text().unwrap_or_default();
@@ -150,7 +150,7 @@ pub fn copy(clip: &beui_types::Clip) {
 }
 
 /// Hands `clip` to the browser's share sheet, from the press that asks for it.
-pub fn share(clip: &beui_types::Clip) {
+pub fn share(clip: &be_lib_window_system::clip::Clip) {
     #[cfg(target_arch = "wasm32")]
     beui_web_input::share::share(clip);
     #[cfg(not(target_arch = "wasm32"))]
@@ -164,7 +164,7 @@ pub fn use_share_sheet() -> ReadSignal<bool> {
 
 /// The clip this page copied, while `text`, the plain text a paste carries,
 /// is still what it wrote; dropped once another program has copied.
-pub fn held(text: Option<&str>) -> Option<beui_types::Clip> {
+pub fn held(text: Option<&str>) -> Option<be_lib_window_system::clip::Clip> {
     HELD.with(|held| {
         let mut held = held.borrow_mut();
         let ours = held.wrote(text);

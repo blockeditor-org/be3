@@ -50,11 +50,13 @@ use winit::window::{
 
 use accessibility::{Accessibility, Request};
 use accesskit::TreeUpdate;
-use beui_core::clipboard::{Clip, PasteAnswer};
-use beui_core::file_picker::{FilePickAnswer, FilePickRequest};
-use beui_core::file_saver::{FileSaveAnswer, FileSaveRequest};
-use beui_core::program::{Lifecycle, NativeWindow, SafeArea, Setup, Waker};
-use beui_core::window::WindowState;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::app::{Lifecycle, SafeArea, Setup, Waker};
+use beui_core::program::NativeWindow;
+use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Loaded, WindowHandle};
 use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
 use beui_types::{
@@ -143,7 +145,7 @@ fn run(launch: Launch, load: Load) -> Result<(), Box<dyn Error>> {
 struct Surface {
     window: Arc<dyn Window>,
     touch_cursor: Option<CustomCursor>,
-    image_cursor: Option<(beui_types::CursorImage, CustomCursor)>,
+    image_cursor: Option<(be_lib_window_system::window::CursorPixels, CustomCursor)>,
     fullscreen: bool,
     focused: bool,
     accessibility: Accessibility,
@@ -210,11 +212,11 @@ impl PlatformServices for WinitPlatform<'_> {
     fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
         if window.cursor_image != shown.cursor_image {
             self.surface.image_cursor = window.cursor_image.as_ref().and_then(|image| {
-                let (x, y) = image.hotspot_pixels();
+                let (x, y) = image.hotspot;
                 let source = CustomCursorSource::from_rgba(
-                    image.image.pixels().to_vec(),
-                    image.image.width() as u16,
-                    image.image.height() as u16,
+                    image.rgba.to_vec(),
+                    image.width as u16,
+                    image.height as u16,
                     x as u16,
                     y as u16,
                 )
@@ -625,9 +627,9 @@ impl ApplicationHandler for Runner {
             Err(error) => return self.fail(event_loop, error),
         };
         let accessibility = Accessibility::new(&*window, self.proxy.clone());
-        let touch = beui_core::touch_cursor::image(window.scale_factor() as f32);
+        let touch = be_lib_window_system::touch_cursor::image(window.scale_factor() as f32);
         let touch_cursor = CustomCursorSource::from_rgba(
-            touch.rgba,
+            touch.rgba.to_vec(),
             touch.width as u16,
             touch.height as u16,
             touch.hotspot.0 as u16,
@@ -1069,7 +1071,7 @@ fn lock_pointer(window: &dyn Window, locked: bool) {
     window.set_cursor_visible(!locked);
 }
 
-fn report_refresh(reports: &beui_core::window::WindowReports, window: &dyn winit::window::Window) {
+fn report_refresh(reports: &be_lib_window_system::window::WindowReports, window: &dyn winit::window::Window) {
     let refresh = window
         .current_monitor()
         .and_then(|monitor| monitor.current_video_mode())

@@ -248,7 +248,7 @@ impl Platform {
     /// Starts what the host keeps of the platform once its window opened (the plan's What the
     /// host keeps): the input devices and the displays, the login session on a seat it owns,
     /// and the settings each was left with.
-    pub(crate) fn start_platform(&mut self, setup: &beui::native::Setup) {
+    pub(crate) fn start_platform(&mut self, setup: &be_lib_window_system::app::Setup) {
         input::start(setup);
         #[cfg(target_os = "linux")]
         if let Some(problems) = setup.get::<beui_platform_drm::Problems>() {

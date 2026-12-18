@@ -1,9 +1,11 @@
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
 use super::*;
-use beui_core::program::SafeArea;
+use be_lib_window_system::app::SafeArea;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Launch, PlatformServices, RunOptions, Runner, Units};
 

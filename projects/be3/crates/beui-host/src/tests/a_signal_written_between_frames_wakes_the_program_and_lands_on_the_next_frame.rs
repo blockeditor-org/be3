@@ -1,5 +1,5 @@
 use super::*;
-use crate::native::Waker;
+use be_lib_window_system::app::Waker;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

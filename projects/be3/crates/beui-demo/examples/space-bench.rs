@@ -7,11 +7,10 @@ mod bench {
     use beui::WindowEdge;
     use beui::native::Document;
     use beui::reactive::view;
-    use beui::{
-        CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId, native::Context, native::Setup,
-        native::Waker,
-    };
-    use beui_core::program::SafeArea;
+    use beui::{CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId};
+    use beui::native::Context;
+    use be_lib_window_system::app::{Setup, Waker};
+    use be_lib_window_system::app::SafeArea;
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
     use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};

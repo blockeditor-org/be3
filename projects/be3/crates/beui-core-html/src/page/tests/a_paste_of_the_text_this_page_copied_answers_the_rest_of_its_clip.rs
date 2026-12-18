@@ -9,7 +9,7 @@ use beui_types::clipboard::formats;
 fn a_paste_of_the_text_this_page_copied_answers_the_rest_of_its_clip() {
     let blocks = formats::BLOCKS;
     copy(
-        &beui_types::Clip::new()
+        &be_lib_window_system::clip::Clip::new()
             .with(ClipItem::new(blocks, b"rich".to_vec()))
             .with(ClipItem::text("plain")),
     );
@@ -23,7 +23,7 @@ fn a_paste_of_the_text_this_page_copied_answers_the_rest_of_its_clip() {
     );
 
     copy(
-        &beui_types::Clip::new()
+        &be_lib_window_system::clip::Clip::new()
             .with_lazy(blocks, |answer| answer(Some(b"rendered".to_vec().into())))
             .with(ClipItem::text("plain")),
     );
@@ -43,7 +43,7 @@ fn a_paste_of_the_text_this_page_copied_answers_the_rest_of_its_clip() {
     assert_eq!(pasted.format, blocks);
     assert_eq!(pasted.data, b"rendered");
 
-    copy(&beui_types::Clip::new().with(ClipItem::new(blocks, b"rich".to_vec())));
+    copy(&be_lib_window_system::clip::Clip::new().with(ClipItem::new(blocks, b"rich".to_vec())));
     assert!(
         held(Some("")).is_some(),
         "a clip without text cleared the clipboard's text, and an empty paste is still its"

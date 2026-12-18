@@ -7,7 +7,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
-use beui::native::Waker;
+use be_lib_window_system::app::Waker;
 
 use crate::github::{Entry, Filter, GitHub, PullRequest, download};
 use crate::runs;

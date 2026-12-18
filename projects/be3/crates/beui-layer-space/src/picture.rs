@@ -69,7 +69,7 @@ pub fn painting(frame: &Frame, rect: Rect) -> Option<Painting> {
     };
     for panel in panels {
         if let Some(output) = find(&frame.windows, panel) {
-            let background = output.window.appearance.clear_color;
+            let background = output.window.appearance.clear_color.into();
             let picture =
                 painting::painting(&output, output.size, scale, background, Punches::Shown).ok()?;
             scene.surface(panel, picture, [0.0, 0.0, 1.0, 1.0], 0.0, 1.0);

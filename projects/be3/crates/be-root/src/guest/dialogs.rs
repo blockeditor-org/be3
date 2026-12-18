@@ -376,7 +376,7 @@ pub(super) fn InvitationsDialog(
         if let Some(text) =
             link.with_untracked(|link| link.as_ref().and_then(Held::link).map(str::to_owned))
         {
-            beui::reactive::share(beui::Clip::text(text));
+            beui::reactive::share(be_lib_window_system::clip::Clip::text(text));
         }
     };
     let copy = move || {

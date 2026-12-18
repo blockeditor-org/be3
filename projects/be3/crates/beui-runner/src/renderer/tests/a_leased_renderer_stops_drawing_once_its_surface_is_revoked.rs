@@ -9,7 +9,7 @@ fn a_leased_renderer_stops_drawing_once_its_surface_is_revoked() {
         id: beui_types::WindowId::MAIN,
         size: Vec2::ZERO,
         layers: std::rc::Rc::new(Vec::new()),
-        window: beui_core::window::WindowState::default(),
+        window: be_lib_window_system::window::WindowState::default(),
         changed: true,
         damage: beui_types::geometry::Region::default(),
         moved: None,

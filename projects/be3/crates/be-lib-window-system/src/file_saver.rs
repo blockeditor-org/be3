@@ -1,4 +1,4 @@
-use beui_types::{FileSave, SavedFile};
+use be_lib_ui_types::files::{FileSave, SavedFile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FileSaveId(pub u64);
@@ -13,14 +13,14 @@ pub struct FileSaveRequest {
 pub struct FileSaveAnswer {
     id: FileSaveId,
     sender: std::sync::mpsc::Sender<(FileSaveId, FileSave)>,
-    waker: Option<crate::program::Waker>,
+    waker: Option<crate::app::Waker>,
 }
 
 impl FileSaveAnswer {
     pub fn new(
         id: FileSaveId,
         sender: std::sync::mpsc::Sender<(FileSaveId, FileSave)>,
-        waker: Option<crate::program::Waker>,
+        waker: Option<crate::app::Waker>,
     ) -> Self {
         Self { id, sender, waker }
     }

@@ -1,11 +1,11 @@
 use super::*;
 use crate::clipboard::formats;
-use crate::native::PasteRequest;
+use be_lib_window_system::clipboard::PasteRequest;
 
 #[test]
 fn a_typed_paste_types_the_clipboard_key_by_key() {
     let mut intaken = Intaken::new();
-    intaken.platform.clipboard = Some(crate::Clip::text("Hé"));
+    intaken.platform.clipboard = Some(be_lib_window_system::clip::Clip::text("Hé"));
     *intaken.ask.borrow_mut() = Some((PasteRequest::Typed, Vec::new()));
     let seen = intaken.frame(1.0, []);
     let typed: Vec<&Event> = seen

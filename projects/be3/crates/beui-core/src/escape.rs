@@ -17,7 +17,7 @@ use crate::frame_output::{EscapedOutput, WindowOutput};
 use crate::layer::LayerKind;
 use crate::node::NodeOf;
 use crate::painter::Shape;
-use crate::window::WindowState;
+use be_lib_window_system::window::WindowState;
 use beui_types::Color32;
 use beui_types::Corners;
 use beui_types::NodeId;
@@ -401,9 +401,9 @@ impl Document {
                 size,
                 layers: Rc::new(shown),
                 window: WindowState {
-                    appearance: crate::window::Appearance {
-                        clear_color: Color32::TRANSPARENT,
-                        ..crate::window::Appearance::default()
+                    appearance: be_lib_window_system::window::Appearance {
+                        clear_color: be_lib_window_system::window::Rgba::TRANSPARENT,
+                        ..be_lib_window_system::window::Appearance::default()
                     },
                     ..WindowState::default()
                 },

@@ -8,6 +8,7 @@ license.workspace = true
 web = ["dep:web-sys", "wgpu/webgpu", "wgpu/webgl"]
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui-text-layout = { path = "../beui-text-layout" }
 beui-core = { path = "../beui-core" }
 beui-types = { path = "../beui-types" }

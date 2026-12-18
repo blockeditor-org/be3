@@ -1,6 +1,8 @@
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
 use super::*;
 use beui_core::frame_output::FrameOutput;
-use beui_core::program::SafeArea;
+use be_lib_window_system::app::SafeArea;
 use beui_runner::renderer::Loaded;
 use beui_runner::{
     Frame, Incoming, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner, Shown,

@@ -127,7 +127,7 @@ mod with_middle_click_paste_off_x11_keeps_its_primary_selection_to_itself;
 mod with_middle_click_paste_on_a_selection_is_offered_until_it_is_switched_off;
 mod with_middle_click_paste_on_x11_and_wayland_programs_share_the_primary_selection;
 
-use beui::native::WindowSize;
+use be_lib_window_system::window::WindowSize;
 use beui::styled::*;
 use beui::{Input, Key, Keystroke, NodeId, native::FrameOutput, pos2};
 use beui_host::native::testing::Stepped;
@@ -180,7 +180,7 @@ const SHOWN: Vec2 = Vec2::new(400.0, 300.0);
 struct Shell {
     compositor: Compositor,
     document: Document,
-    copy: Option<beui::Clip>,
+    copy: Option<be_lib_window_system::clip::Clip>,
 }
 
 impl beui::native::Program for Shell {
@@ -343,7 +343,7 @@ impl Harness {
         let (device, queue) = crate::test_client::vulkan_device();
         let (shell, client) = Self::shell(Some((device.clone(), queue.clone())), view);
         let context = beui_host::native::context();
-        let mut setup = beui::native::Setup::new(Waker::new(|| {}));
+        let mut setup = be_lib_window_system::app::Setup::new(Waker::new(|| {}));
         setup.provide(context.clone());
         setup.provide(beui_host::native::GpuSetup {
             device,
@@ -690,7 +690,7 @@ fn monitors(rects: &[Rect]) -> Vec<Monitor> {
 }
 
 fn copy_in_the_host(harness: &mut Harness, text: &str) {
-    harness.stepped.program_mut().copy = Some(beui::Clip::text(text));
+    harness.stepped.program_mut().copy = Some(be_lib_window_system::clip::Clip::text(text));
     harness.frame(Vec::new());
 }
 

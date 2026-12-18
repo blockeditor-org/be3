@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-terminal = { path = "../be-type-terminal" }

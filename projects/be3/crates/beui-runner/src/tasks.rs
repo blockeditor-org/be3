@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Wake};
 
-use beui_core::program::Waker;
+use be_lib_window_system::app::Waker;
 use beui_reactive::LocalFuture;
 
 #[derive(Default)]

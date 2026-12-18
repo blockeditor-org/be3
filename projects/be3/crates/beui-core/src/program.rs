@@ -1,5 +1,5 @@
-use std::any::Any;
-use std::sync::Arc;
+
+
 use std::time::{Duration, Instant};
 
 use crate::context::Context;
@@ -9,13 +9,7 @@ use beui_types::{Rect, Vec2, pos2};
 
 pub mod accessibility_dump;
 
-#[derive(Clone, Copy, PartialEq, Debug, Default)]
-pub struct SafeArea {
-    pub left: f32,
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
-}
+use be_lib_window_system::app::{Lifecycle, SafeArea, Setup};
 
 pub fn safe_rect(screen: Vec2, area: SafeArea, scale: f32) -> Rect {
     let min = pos2(area.left / scale, area.top / scale);
@@ -24,14 +18,6 @@ pub fn safe_rect(screen: Vec2, area: SafeArea, scale: f32) -> Rect {
         screen.y - area.bottom / scale,
     );
     Rect::from_min_max(min, pos2(max.x.max(min.x), max.y.max(min.y)))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lifecycle {
-    Background,
-    Foreground,
-    Focused,
-    NetworkChanged,
 }
 
 pub trait Program: std::any::Any {
@@ -222,49 +208,6 @@ impl NativeWindow {
             raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
             _ => None,
         }
-    }
-}
-
-pub struct Setup {
-    pub waker: Waker,
-    resources: Vec<Box<dyn Any>>,
-}
-
-impl Setup {
-    pub fn new(waker: Waker) -> Self {
-        Self {
-            waker,
-            resources: Vec::new(),
-        }
-    }
-
-    pub fn provide(&mut self, resource: impl Any) {
-        self.resources.push(Box::new(resource));
-    }
-
-    pub fn get<T: Any>(&self) -> Option<&T> {
-        self.resources
-            .iter()
-            .find_map(|resource| resource.downcast_ref::<T>())
-    }
-}
-
-#[derive(Clone)]
-pub struct Waker(Arc<dyn Fn() + Send + Sync>);
-
-impl Waker {
-    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
-        Self(Arc::new(wake))
-    }
-
-    pub fn wake(&self) {
-        (self.0)();
-    }
-}
-
-impl std::fmt::Debug for Waker {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Waker")
     }
 }
 

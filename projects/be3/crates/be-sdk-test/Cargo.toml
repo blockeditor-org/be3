@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
 beui-devtools = { path = "../beui-devtools" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-session = { path = "../be-block-session" }

@@ -224,7 +224,7 @@ impl Surfaces {
         app: &str,
         granted: std::path::PathBuf,
         dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-        waker: beui::native::Waker,
+        waker: be_lib_window_system::app::Waker,
     ) -> Result<(), String> {
         let manifest = super::start::root_manifest(app)?;
         let url = manifest.entry_point.clone();
@@ -289,7 +289,7 @@ impl Surfaces {
         root: &Root,
         request: FrameRequest,
         deadline: Instant,
-        waker: Option<beui::native::Waker>,
+        waker: Option<be_lib_window_system::app::Waker>,
     ) -> Option<Result<FrameDone, String>> {
         if let Some(done) = self.answered.borrow_mut().take() {
             return Some(done);

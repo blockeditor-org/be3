@@ -1,3 +1,4 @@
+use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::icons::Glyph;

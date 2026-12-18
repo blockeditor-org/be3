@@ -23,7 +23,7 @@ pub(crate) fn root(props: RootProps) -> Root {
             return;
         };
         with_document(|document| {
-            document.update_appearance(window, |appearance| appearance.clear_color = color)
+            document.set_clear_color(window, color)
         });
     });
     if let Some(title) = title {

@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use beui::Pos2;
-use beui::native::Waker;
+use be_lib_window_system::app::Waker;
 
 use crate::rotation::Rotation;
 

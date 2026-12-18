@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -50,6 +51,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -81,6 +83,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -112,6 +115,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -143,6 +147,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -174,6 +179,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -203,6 +209,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",
@@ -234,6 +241,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-block-store:be-block-store",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-app-host:be-sdk-app-host",
                 "//projects/be3/crates/be-sdk-beui-platform-api:be-sdk-beui-platform-api",

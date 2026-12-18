@@ -7,9 +7,9 @@ use super::*;
 use std::cell::Ref;
 
 use crate::accessibility::Fragment;
-use crate::clipboard::Clip;
-use crate::file_picker::FilePickId;
-use crate::file_saver::FileSaveId;
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::file_picker::FilePickId;
+use be_lib_window_system::file_saver::FileSaveId;
 use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;

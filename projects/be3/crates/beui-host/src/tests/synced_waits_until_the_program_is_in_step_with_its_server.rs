@@ -14,8 +14,8 @@ impl Program for Behind {
         }
     }
 
-    fn lifecycle(&mut self, change: beui_core::program::Lifecycle) {
-        if change == beui_core::program::Lifecycle::NetworkChanged {
+    fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
+        if change == be_lib_window_system::app::Lifecycle::NetworkChanged {
             self.online = true;
         }
     }

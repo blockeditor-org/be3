@@ -2,10 +2,9 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui::{
-    Color32, CursorIcon, Pos2, Rect, Vec2, WindowId, native::RendererInfo, native::Setup,
-    native::WindowOutput,
-};
+use beui::{Color32, CursorIcon, Pos2, Rect, Vec2, WindowId};
+use beui::native::{RendererInfo, WindowOutput};
+use be_lib_window_system::app::Setup;
 use beui_host::native::GpuSetup;
 use beui_runner::renderer::Renderer;
 
@@ -178,7 +177,7 @@ impl Outputs {
                     &empty
                 }
             };
-            let background = window.window.appearance.clear_color;
+            let background = window.window.appearance.clear_color.into();
             output.clear = background;
             if self.shown.insert(output.id().to_owned(), shown) != Some(shown) {
                 output.screen.invalidate();
@@ -250,7 +249,7 @@ fn blank(size: Vec2) -> WindowOutput {
         id: WindowId::MAIN,
         size,
         layers: Rc::new(Vec::new()),
-        window: beui_core::window::WindowState::default(),
+        window: be_lib_window_system::window::WindowState::default(),
         changed: true,
         damage: beui::native::Region::NOTHING,
         moved: None,

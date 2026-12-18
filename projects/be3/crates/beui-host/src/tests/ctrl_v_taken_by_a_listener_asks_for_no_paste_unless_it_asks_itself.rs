@@ -1,5 +1,5 @@
 use super::*;
-use crate::native::PasteRequest;
+use be_lib_window_system::clipboard::PasteRequest;
 use crate::reactive::*;
 
 #[test]

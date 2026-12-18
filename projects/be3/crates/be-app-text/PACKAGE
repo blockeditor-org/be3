@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
+                "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
                 "//projects/be3/crates/be-sdk-text:be-sdk-text",
                 "//projects/be3/crates/be-type-image:be-type-image",

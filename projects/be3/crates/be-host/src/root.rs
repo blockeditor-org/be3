@@ -119,7 +119,7 @@ pub(crate) fn headless(
     if let Some(origin) = clock {
         context.set_clock(origin);
     }
-    let window = beui::native::WindowSize { size, scale: 1.0 };
+    let window = be_lib_window_system::window::WindowSize { size, scale: 1.0 };
     beui_host::native::testing::Stepped::new(context, shell, window, screen)
 }
 
@@ -360,7 +360,7 @@ pub struct RootShell {
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
     /// Wakes the window for a frame, which asks the root for what drive asked.
-    waker: Option<beui::native::Waker>,
+    waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
     notices: Option<u64>,
     /// What the window's clipboard answered the root's pastes with, by their ids, until the
@@ -765,7 +765,7 @@ impl RootShell {
     /// Connects the root it started to the window `setup` sets up: the device it and its apps
     /// draw on, and its wakes.
     #[cfg(not(target_arch = "wasm32"))]
-    fn connect_root(&mut self, setup: &beui::native::Setup) {
+    fn connect_root(&mut self, setup: &be_lib_window_system::app::Setup) {
         let simulated = self.sim.is_some();
         if let Some(root) = &mut self.root {
             window::connect(root, self.display.as_ref(), setup, simulated);
@@ -1494,7 +1494,7 @@ impl RootShell {
 }
 
 impl beui::native::Program for RootShell {
-    fn setup(&mut self, setup: &beui::native::Setup) {
+    fn setup(&mut self, setup: &be_lib_window_system::app::Setup) {
         self.waker = Some(setup.waker.clone());
         // A notice shown wakes the window, whose next frame hands it to the root.
         let waker = setup.waker.clone();
@@ -1528,7 +1528,7 @@ impl beui::native::Program for RootShell {
         }
     }
 
-    fn renderer_replaced(&mut self, setup: &beui::native::Setup) {
+    fn renderer_replaced(&mut self, setup: &be_lib_window_system::app::Setup) {
         if self.core.desktop {
             Host::replace_gpu(setup);
         }
@@ -1836,13 +1836,13 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root hears it, which tells the stack's instance it reaches.
-    fn lifecycle(&mut self, change: beui::native::Lifecycle) {
+    fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         use be_wasm_root_api::Lifecycle;
         self.tell_lifecycle(match change {
-            beui::native::Lifecycle::Background => Lifecycle::Background,
-            beui::native::Lifecycle::Foreground
-            | beui::native::Lifecycle::Focused
-            | beui::native::Lifecycle::NetworkChanged => Lifecycle::Foreground,
+            be_lib_window_system::app::Lifecycle::Background => Lifecycle::Background,
+            be_lib_window_system::app::Lifecycle::Foreground
+            | be_lib_window_system::app::Lifecycle::Focused
+            | be_lib_window_system::app::Lifecycle::NetworkChanged => Lifecycle::Foreground,
         });
     }
 

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
-use beui_core::program::Waker;
+use be_lib_window_system::app::Waker;
 
 mod diff;
 pub mod gestures;

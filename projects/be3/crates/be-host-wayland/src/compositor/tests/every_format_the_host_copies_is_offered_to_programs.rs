@@ -13,7 +13,7 @@ fn every_format_the_host_copies_is_offered_to_programs() {
     fragment.refs = vec![Default::default()];
     let stored = String::from_utf8(fragment.stored()).expect("these stored bytes are text");
     harness.stepped.program_mut().copy = Some(
-        beui::Clip::new()
+        be_lib_window_system::clip::Clip::new()
             .with(fragment)
             .with(ClipItem::text("plain"))
             .with(ClipItem::png(b"PNG bytes".to_vec())),

@@ -110,7 +110,7 @@ pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile,
 pub use beui_components_unstyled::{emoji_completer, search_emoji};
 pub use beui_view::primitives::{
     Backdrop, Break, Canvas, CanvasItem, Drawing, GridCell, Interactive, KeepAlive, Kept, Layer,
-    Layers, ListItem, Offset, Portal, SystemBars, TextChild, TextItem, VirtualList,
+    Layers, ListItem, Offset, Portal, TextChild, TextItem, VirtualList,
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;

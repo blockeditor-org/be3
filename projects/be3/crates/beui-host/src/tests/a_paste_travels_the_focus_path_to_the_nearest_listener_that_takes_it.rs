@@ -2,7 +2,8 @@ use super::*;
 use crate::clipboard::formats;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::{ClipItem, native::PasteRequest};
+use crate::ClipItem;
+use be_lib_window_system::clipboard::PasteRequest;
 
 /// A paste travels the focus path as a key does: a listener on any node around the focus
 /// hears it, the nearest one that takes the clip's format first, and the formats asked of the

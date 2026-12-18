@@ -1,8 +1,11 @@
+use be_lib_window_system::app::Setup;
+use be_lib_window_system::app::Waker;
 use super::*;
 use beui::geometry::Region;
 use beui::window::{WindowId, WindowReport};
-use beui_core::program::SafeArea;
-use beui_core::window::{WindowHosting, WindowState};
+use be_lib_window_system::app::SafeArea;
+use beui_core::window::WindowHosting;
+use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Loaded, Renderer};
 use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
 
@@ -66,7 +69,7 @@ impl Layer for Host {
         let main = shown.main().expect("the program shows its main window");
         self.seen.borrow_mut().push((main.size, view.platform));
         let mut window = WindowState::default();
-        window.appearance.clear_color = Color32::WHITE;
+        window.appearance.clear_color = Color32::WHITE.into();
         shown.windows = vec![crate::native::WindowOutput {
             id: WindowId::MAIN,
             size: view.platform / view.pixels_per_point,

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use beui_core::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use beui_types::{FileSave, SavedFile};
 
 pub fn open(request: FileSaveRequest, answer: FileSaveAnswer) {

@@ -6,13 +6,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use beui::{
-    Keystroke, Pen, PenPhase, PointerButton, Pos2, ScrollDelta, TouchId, TouchPhase,
-    TouchpadGesture, native::Setup, native::Waker, vec2,
-};
-use beui_core::clipboard::{Clip, PasteAnswer};
-use beui_core::program::SafeArea;
-use beui_core::window::{WindowHosting, WindowState};
+use beui::{Keystroke, Pen, PenPhase, PointerButton, Pos2, ScrollDelta, TouchId, TouchPhase, TouchpadGesture, vec2};
+use be_lib_window_system::app::{Setup, Waker};
+use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::app::SafeArea;
+use beui_core::window::WindowHosting;
+use be_lib_window_system::window::WindowState;
 use beui_runner::Incoming;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;

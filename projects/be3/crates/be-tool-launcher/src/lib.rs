@@ -29,7 +29,9 @@ use std::sync::mpsc::{Receiver, channel};
 
 use beui::native::Document;
 use beui::reactive::*;
-use beui::{Rect, native::Context, native::Program, native::Setup};
+use beui::Rect;
+use beui::native::{Context, Program};
+use be_lib_window_system::app::Setup;
 
 use beui_host::native::build;
 use model::Model;

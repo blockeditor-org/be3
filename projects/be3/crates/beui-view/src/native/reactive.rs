@@ -17,11 +17,11 @@ pub(crate) use beui_core::current::{
     with_document,
 };
 
-pub(crate) fn copy(clip: crate::types::Clip) {
+pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
     with_document(|document| document.copy(clip));
 }
 
-pub(crate) fn share(clip: crate::types::Clip) {
+pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     with_document(|document| document.share(clip));
 }
 

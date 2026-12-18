@@ -4,7 +4,7 @@ use crate::reactive::Prop;
 use crate::reactive::component;
 use crate::reactive::{ChildValue, ComponentContext, NodeId, ScopeContext};
 use crate::types::Color;
-pub use crate::types::SystemBars;
+use be_lib_window_system::window::SystemBars;
 
 #[component]
 pub fn Root(
