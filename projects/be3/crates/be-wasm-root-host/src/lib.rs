@@ -181,6 +181,11 @@ struct Core<G> {
     fallbacks: fn(&[char]) -> Option<Vec<u8>>,
     /// The paintings asked of the root and not answered yet.
     painting: Option<Ticket<Vec<u8>, be_wasm_ops::wire::Schema>>,
+    /// The hit asked of the root (`paintings.hit`) and not answered yet.
+    hitting: Option<Ticket<Option<u64>, be_wasm_ops::wire::Schema>>,
+    /// What the root answered the hit asked of it, until taken (`take_hit`): the layer a press
+    /// reaches, or none.
+    hit: Option<Option<u64>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
     /// The root's `stack-state.in-step` the host asked and has no answer to yet.
@@ -462,6 +467,8 @@ impl<G: Inline> Core<G> {
             fonts: Vec::new(),
             fallbacks: |_| None,
             painting: None,
+            hitting: None,
+            hit: None,
             painted: None,
             in_step: None,
             in_step_answered: None,
@@ -640,6 +647,24 @@ impl<G: Inline> Core<G> {
     /// What the root answered `ask_paintings` with, once it did.
     fn take_paintings(&mut self) -> Option<Vec<u8>> {
         self.painted.take()
+    }
+
+    /// Asks the root which layer a mouse press at `x`, `y` in `window` would reach now
+    /// (`paintings.hit`), which it answers as it steps (`take_hit`), unless a hit asked waits
+    /// for its answer. A root that stopped says why.
+    fn ask_hit(&mut self, window: Option<u64>, x: f32, y: f32) -> Result<(), String> {
+        if let Some(failure) = &self.failure {
+            return Err(failure.clone());
+        }
+        if self.hitting.is_none() {
+            self.hitting = Some(paintings::embed::hit(&mut self.connection, window, x, y));
+        }
+        Ok(())
+    }
+
+    /// What the root answered `ask_hit` with, once it did: the layer's id, or none.
+    fn take_hit(&mut self) -> Option<Option<u64>> {
+        self.hit.take()
     }
 
     /// Asks the root what drive waits on of the block stack it reaches (`stack-state.in-step`)
@@ -1545,6 +1570,14 @@ impl<G: Inline> Core<G> {
                     if let Some(ticket) = self.in_step.take() {
                         self.in_step_answered =
                             Some(ticket.decode(outcome).map_err(|error| format!("{error:?}")));
+                    }
+                }
+                Incoming::Completed { op, outcome }
+                    if self.hitting.is_some_and(|ticket| ticket.op() == op) =>
+                {
+                    if let Some(ticket) = self.hitting.take() {
+                        // A root that cannot answer reaches no layer.
+                        self.hit = Some(ticket.decode(outcome).unwrap_or_default());
                     }
                 }
                 Incoming::Completed { op, outcome }

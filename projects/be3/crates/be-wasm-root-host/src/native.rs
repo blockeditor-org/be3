@@ -319,6 +319,18 @@ impl Root {
         self.core.take_paintings()
     }
 
+    /// Asks the root which layer a mouse press at `x`, `y` in `window` would reach now
+    /// (`paintings.hit`), which it answers as it steps (`take_hit`). A root that stopped says
+    /// why.
+    pub fn ask_hit(&mut self, window: Option<u64>, x: f32, y: f32) -> Result<(), String> {
+        self.core.ask_hit(window, x, y)
+    }
+
+    /// What the root answered `ask_hit` with, once it did: the layer's id, or none.
+    pub fn take_hit(&mut self) -> Option<Option<u64>> {
+        self.core.take_hit()
+    }
+
     /// Calls `wake` on whatever thread it happens on whenever the root has something to step
     /// for between frames: an instance it spawned sent frames or stopped, a compile finished, or
     /// it woke itself. A host that draws only on demand draws a frame for it, which steps the

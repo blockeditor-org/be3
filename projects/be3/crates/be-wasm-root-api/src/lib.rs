@@ -1082,6 +1082,12 @@ pub mod paintings {
         /// answered as no bytes. The host places each where the layer list drawn
         /// last shows it.
         async fn paintings() -> Vec<u8>;
+        /// The id of the layer a mouse press at `x`, `y` in `window`'s points
+        /// would reach now, as the root routes its input, changing nothing:
+        /// the layer a press already holds, a placer claiming it with the
+        /// modifiers held, or the layer under it, among the layers drawn last.
+        /// None where no layer would take it. What drive's `hit` asks.
+        async fn hit(window: Option<u64>, x: f32, y: f32) -> Option<u64>;
     }
 }
 

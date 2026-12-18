@@ -2872,6 +2872,16 @@ impl paintings::exports::Guest for Root {
             .encode()
         })
     }
+
+    /// The layer a press there reaches as its window's router routes it (`Embedding::reaches`).
+    fn hit(&self, window: Option<u64>, x: f32, y: f32) -> LocalFuture<Option<u64>> {
+        let reached = self
+            .embedding
+            .borrow()
+            .reaches(window, pos2(x, y))
+            .map(|layer| layer.0);
+        Box::pin(async move { reached })
+    }
 }
 
 /// How many levels of previews inside previews a painting shows.

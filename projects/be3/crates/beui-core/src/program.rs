@@ -156,11 +156,16 @@ pub trait Program: std::any::Any {
         None
     }
 
-    /// What is under `at`, in the main window's points, of what the program composites itself
-    /// rather than drawing in its document (be-host under a root: the topmost of the root's
-    /// layers there and its placers), as drive's `hit` says it: `None` leaves `hit` to the
-    /// document.
-    fn hit(&self, _at: beui_types::Pos2) -> Option<String> {
+    /// Asks what a press at `at`, in the main window's points, reaches of what the program
+    /// composites itself rather than drawing in its document (be-host under a root: the layer
+    /// the root's router routes it to, and its placers), which it answers later (`take_hit`),
+    /// as drive's `hit` says it. False leaves `hit` to the document.
+    fn ask_hit(&mut self, _at: beui_types::Pos2) -> bool {
+        false
+    }
+
+    /// What `ask_hit` asked, once the program has it.
+    fn take_hit(&mut self) -> Option<String> {
         None
     }
 

@@ -410,6 +410,8 @@ struct Settled {
     out_of_step: Vec<String>,
     /// While `offline` waits: whether the program is connected.
     connected: Option<bool>,
+    /// What the program answered a `hit` asked of it, once it did (`Program::take_hit`).
+    hit: Option<String>,
 }
 
 /// How far a pause with `remaining` left moves a stopped clock for the next frame: a frame
@@ -483,6 +485,9 @@ enum Phase {
     },
     Windows,
     Hitting,
+    /// `hit` of what the program composites itself, which it answers once it has it
+    /// (`Program::take_hit`).
+    ProgramHitting,
     Components,
     Uploading {
         file: PathBuf,
@@ -966,6 +971,7 @@ impl Session {
                 }) => frame.program.connected(),
                 _ => None,
             },
+            hit: frame.program.take_hit(),
         };
         self.settle(view, settled, output, &frame.above);
         run.unpaced |= self.clock_stopped && owed && self.active.is_some();
@@ -1005,7 +1011,7 @@ impl Session {
     fn settle(
         &mut self,
         view: &View<'_>,
-        settled: Settled,
+        mut settled: Settled,
         output: &FrameOutput,
         above: &Above<'_>,
     ) {
@@ -1203,6 +1209,7 @@ impl Session {
                     .comps
                     .as_deref()
                     .map(|trees| Reply::Text(trees.join("\n"))),
+                Phase::ProgramHitting => settled.hit.take().map(Reply::Text),
                 Phase::Hitting => output.hits.as_deref().map(|hits| {
                     Reply::Text(match hits.is_empty() {
                         true => "nothing in the window is there\n".to_owned(),
@@ -1763,8 +1770,8 @@ impl Session {
             }
             "hit" => {
                 let at = program_point(argument(0)?)?;
-                if let Some(hit) = frame.program.hit(at) {
-                    return Ok(Started::Done(Reply::Text(hit)));
+                if frame.program.ask_hit(at) {
+                    return Ok(Started::Phase(Phase::ProgramHitting));
                 }
                 frame.context.drive().request_hit(at);
                 Ok(Started::Phase(Phase::Hitting))

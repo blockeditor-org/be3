@@ -321,6 +321,12 @@ pub struct RootShell {
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
+    /// Where drive asked what a press reaches (`hit`), until the root is asked it.
+    hit_at: Option<beui::Pos2>,
+    /// Whether the root was asked a hit it has not answered yet: be-host is busy until it has.
+    hitting: bool,
+    /// What a press reaches, as drive's `hit` says it, once the root answered.
+    hit: Option<String>,
     /// Where the frame clock is held while drive's clock is stopped (`Root::hold_clock`): a
     /// granted instance's sleep counts as work once it is due by it.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -494,6 +500,32 @@ struct Requests {
     fullscreen: bool,
 }
 
+/// What a press reaching `layer` reaches, as drive's `hit` says it: that layer of the root's
+/// last layer list and each that placed it, innermost first, where each shows in the window
+/// and its surface.
+fn reached_by_press(
+    layers: &be_lib_layers::WindowLayers,
+    layer: Option<be_lib_layers::LayerId>,
+) -> String {
+    let Some(layer) = layer.filter(|layer| layers.layer(*layer).is_some()) else {
+        return "no layer of the root's takes a press there\n".to_owned();
+    };
+    layers
+        .placers(layer)
+        .map(|shown| {
+            let bounds = shown.transform.bounds(shown.clip);
+            format!(
+                "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
+                bounds.min.x,
+                bounds.min.y,
+                bounds.width(),
+                bounds.height(),
+                shown.surface
+            )
+        })
+        .collect()
+}
+
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
         let (document, surfaces) = Surfaces::document(core.desktop);
@@ -526,6 +558,9 @@ impl RootShell {
             fullscreen: false,
             pastes: Vec::new(),
             painting: false,
+            hit_at: None,
+            hitting: false,
+            hit: None,
             roots_started: 0,
             shell_named_by: None,
             session_shows: false,
@@ -998,6 +1033,12 @@ impl RootShell {
         {
             return self.stopped(&why);
         }
+        if let Some(at) = self.hit_at.take() {
+            if let Err(why) = root.ask_hit(None, at.x, at.y) {
+                return self.stopped(&why);
+            }
+            self.hitting = true;
+        }
         let deadline = origin
             + self
                 .clock
@@ -1281,6 +1322,13 @@ impl RootShell {
             self.painting = false;
             self.surfaces.painted(&self.app, painted);
         }
+        if let Some(reached) = root.take_hit() {
+            self.hitting = false;
+            self.hit = Some(reached_by_press(
+                &self.layers,
+                reached.map(be_lib_layers::LayerId),
+            ));
+        }
         match root.take_in_step() {
             Some(Ok(answer)) => self.in_step = Some(answer),
             Some(Err(why)) => {
@@ -1488,6 +1536,9 @@ impl RootShell {
         }
         if self.painting && self.root.is_some() {
             busy.push(format!("the root {} owes a painting", self.app));
+        }
+        if (self.hitting || self.hit_at.is_some()) && self.root.is_some() {
+            busy.push(format!("the root {} owes what a press reaches", self.app));
         }
         (busy, behind)
     }
@@ -1771,29 +1822,22 @@ impl beui::native::Program for RootShell {
         Some(crate::memory::lines())
     }
 
-    /// The topmost of the root's layers under `at` in its last layer list, and each that placed
-    /// it, innermost first: where each shows in the window and its surface. It reads the layers
-    /// alone, not the claims, cameras and captures the root's router also weighs.
-    fn hit(&self, at: beui::Pos2) -> Option<String> {
-        let Some(hit) = self.layers.topmost(at) else {
-            return Some("no layer of the root's is there\n".to_owned());
-        };
-        Some(
-            self.layers
-                .placers(hit)
-                .map(|shown| {
-                    let bounds = shown.transform.bounds(shown.clip);
-                    format!(
-                        "layer at {:.0},{:.0} size {:.0}x{:.0} {:?}\n",
-                        bounds.min.x,
-                        bounds.min.y,
-                        bounds.width(),
-                        bounds.height(),
-                        shown.surface
-                    )
-                })
-                .collect(),
-        )
+    /// Asks the root which of its layers a press at `at` reaches, as its router routes it: its
+    /// answer comes with a later frame (`take_hit`).
+    fn ask_hit(&mut self, at: beui::Pos2) -> bool {
+        if self.root.is_none() {
+            return false;
+        }
+        self.hit = None;
+        self.hit_at = Some(at);
+        if let Some(waker) = &self.waker {
+            waker.wake();
+        }
+        true
+    }
+
+    fn take_hit(&mut self) -> Option<String> {
+        self.hit.take()
     }
 
     fn connected(&self) -> Option<bool> {

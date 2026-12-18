@@ -454,6 +454,18 @@ impl Root {
         self.shared.core.borrow_mut().take_paintings()
     }
 
+    /// Asks the root which layer a mouse press at `x`, `y` in `window` would reach now
+    /// (`paintings.hit`), which it answers as it steps (`take_hit`). A root that stopped says
+    /// why.
+    pub fn ask_hit(&self, window: Option<u64>, x: f32, y: f32) -> Result<(), String> {
+        self.shared.core.borrow_mut().ask_hit(window, x, y)
+    }
+
+    /// What the root answered `ask_hit` with, once it did: the layer's id, or none.
+    pub fn take_hit(&self) -> Option<Option<u64>> {
+        self.shared.core.borrow_mut().take_hit()
+    }
+
     /// What the root asked of its players since the last call (`host.play-audio`,
     /// `host.close-audio`), in order, for the page to do.
     pub fn take_audio(&self) -> Vec<crate::AudioAsk> {

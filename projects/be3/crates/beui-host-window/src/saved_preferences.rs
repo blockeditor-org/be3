@@ -104,6 +104,14 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.painting_pending()
     }
 
+    fn ask_hit(&mut self, at: beui::Pos2) -> bool {
+        self.program.ask_hit(at)
+    }
+
+    fn take_hit(&mut self) -> Option<String> {
+        self.program.take_hit()
+    }
+
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {
         self.program.other_frames()
     }

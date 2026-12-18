@@ -242,6 +242,17 @@ impl Windows {
     }
 
     /// The layers `window` was drawn with last, bottom first: none for a window never drawn.
+    /// The layer a mouse press at `at` in `window` would reach now, as its router would route
+    /// it, changing nothing (`Router::reaches`): the one a press already holds, a placer
+    /// claiming it with the modifiers held, or the one under it, among the layers drawn last.
+    /// What drive's `hit` asks.
+    pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {
+        let routing = self.routing(window)?;
+        routing
+            .router
+            .reaches(&routing.layers, be_lib_input_router::Pointer::Mouse, at)
+    }
+
     pub fn layers(&self, window: Option<u64>) -> &[Layer] {
         self.routing(window)
             .map_or(&[], |routing| &routing.layers.layers)

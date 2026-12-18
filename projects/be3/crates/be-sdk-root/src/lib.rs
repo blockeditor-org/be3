@@ -1198,6 +1198,12 @@ impl Embedding {
         self.windows.focused(window)
     }
 
+    /// The layer a mouse press at `at` in `window` would reach now, as the window's router
+    /// would route it, changing nothing (`Windows::reaches`): what drive's `hit` asks.
+    pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {
+        self.windows.reaches(window, at)
+    }
+
     /// What was routed to the surfaces the host owns since the last call (`Surface::Host`
     /// layers: program windows), for the host to hand them (`frame-done`'s `host-input`): each
     /// run of one surface's, in order.

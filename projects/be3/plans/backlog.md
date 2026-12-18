@@ -277,12 +277,6 @@ Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host'
   `milliseconds()` reads the clock twice. Done when: the clock is the root's server's alone, and
   the web reads one instant.
 
-## 63. Children under the root
-
-Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
-- drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
-  weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
-
 ## 64. The stack's state across the root
 
 Left from the native switch to the stack's instance (projects/be3/plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
