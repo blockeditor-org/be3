@@ -1268,18 +1268,19 @@ impl Embedded {
     }
 
     /// The layers of the last frames it keeps of views its layout left out that the root may
-    /// show again (`State::keeps`), not shown: the root names them in its layer list, so its
-    /// host keeps what their surfaces show after the app let them go, and a view shown again
-    /// shows its last frame at once (`layer`) until the app draws it anew.
+    /// show again (`State::keeps`), and of the views its layout still places, each painted, not
+    /// shown: the root names those its list does not show in it, so its host keeps what their
+    /// surfaces show after the app let them go, and a view shown again shows its last frame at
+    /// once (`layer`) until the app draws it anew. A view the root stops showing (its tab left)
+    /// is named from its layout until the frame that takes in the layout leaving it out keeps
+    /// it: a host that hears the app let go of its surface before the root takes that layout
+    /// in (the page, whose apps' workers say so as they step) never finds it named by neither.
     pub fn kept_layers(&self) -> Vec<Layer> {
         let state = self.state.borrow();
-        state
-            .run
-            .shown
-            .kept_placements()
-            .iter()
-            .filter_map(|placement| {
-                let mut layer = state.layer(self.instance, placement.screen, Pos2::ZERO)?;
+        kept_screens(&state.run, |screen| state.anchored.contains_key(&screen))
+            .into_iter()
+            .filter_map(|screen| {
+                let mut layer = state.layer(self.instance, screen, Pos2::ZERO)?;
                 layer.shown = false;
                 Some(layer)
             })
@@ -3733,6 +3734,24 @@ fn frames_kept(
         })
         .filter_map(|placement| Some((placement.screen, *painted.get(&placement.screen)?)))
         .collect()
+}
+
+/// The screens whose layers an app's root names not shown (`Embedded::kept_layers`): those
+/// whose last frames `run` keeps, then those its layout places, but those `anchored`, which are
+/// named as anchored views wherever they show.
+fn kept_screens(run: &Run<()>, anchored: impl Fn(ScreenId) -> bool) -> Vec<ScreenId> {
+    let mut screens: Vec<ScreenId> = run
+        .shown
+        .kept_placements()
+        .iter()
+        .map(|placement| placement.screen)
+        .collect();
+    for placement in &run.layout().screens {
+        if !anchored(placement.screen) && !screens.contains(&placement.screen) {
+            screens.push(placement.screen);
+        }
+    }
+    screens
 }
 
 /// Lets go of each kept frame whose editor the root no longer asks a screen of or whose view's
