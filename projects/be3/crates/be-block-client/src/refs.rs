@@ -581,6 +581,27 @@ pub struct Appending {
     pub(crate) redacts: Option<u64>,
 }
 
+/// An entry for a block's signed log made here while this device held no key to seal it with
+/// and could not reach the server for one (`Peer::append` offline, before the block's keys came):
+/// kept as the app wrote it, signed, and sealed into an `Appending` in its place right before
+/// the drain sends it (`Peer::send_appends`), which never sends it unsealed. Kept edits are
+/// plain on this device already (`KeptEdit::Frame`).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Unsealed {
+    pub block: Uuid,
+    pub id: Uuid,
+    /// What the entry says (`Said`): its salt and the payload as the app wrote it.
+    #[serde(with = "serde_bytes")]
+    pub salt: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub bytes: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub signature: Vec<u8>,
+    /// What the server pushes once it takes the entry, its text sealed with the entry.
+    pub(crate) announcement: Option<be_block_content::Announcement>,
+    pub(crate) redacts: Option<u64>,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Op {
     Create(Creation),
@@ -589,6 +610,7 @@ pub enum Op {
     Define(Defining),
     Hold(Holding),
     Append(Appending),
+    Unsealed(Unsealed),
 }
 
 impl Op {
@@ -600,6 +622,7 @@ impl Op {
             Self::Define(defining) => defining.block,
             Self::Hold(holding) => holding.block,
             Self::Append(appending) => appending.block,
+            Self::Unsealed(unsealed) => unsealed.block,
         }
     }
 }
@@ -1674,7 +1697,7 @@ impl Refs {
             match op {
                 Op::Move(moving) => summary.parent = Some(moving.parent),
                 Op::Define(defining) => summary.metadata = defining.metadata.clone(),
-                Op::Create(_) | Op::Publish(_) | Op::Hold(_) | Op::Append(_) => {}
+                Op::Create(_) | Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_) => {}
             }
         }
         summary
@@ -3005,6 +3028,26 @@ impl Refs {
         }])
     }
 
+    /// Puts `op` in the place of the operation waiting at `sequence`, of the same block (an
+    /// `Unsealed` entry sealed), if one still waits there. Whether one did.
+    pub fn replace_op(&self, sequence: u64, op: Op) -> Result<bool, StoreError> {
+        let row = {
+            let mut state = self.state.lock().unwrap();
+            if state
+                .outbox
+                .get(&sequence)
+                .is_none_or(|waiting| waiting.block() != op.block())
+            {
+                return Ok(false);
+            }
+            let row = row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op);
+            state.outbox.insert(sequence, op);
+            row
+        };
+        self.write(vec![row])?;
+        Ok(true)
+    }
+
     pub fn push(&self, op: Op) -> Result<u64, StoreError> {
         Ok(self.push_all(vec![op])?[0])
     }
@@ -3367,7 +3410,9 @@ impl Refs {
             .filter_map(|op| match op {
                 Op::Create(creation) => Some((creation.block, creation.parent)),
                 Op::Move(moving) => Some((moving.block, moving.parent)),
-                Op::Publish(_) | Op::Define(_) | Op::Hold(_) | Op::Append(_) => None,
+                Op::Publish(_) | Op::Define(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_) => {
+                    None
+                }
             })
             .collect()
     }
@@ -3450,7 +3495,12 @@ impl Refs {
         state
             .outbox
             .of(block)
-            .any(|(_, op)| !matches!(op, Op::Publish(_) | Op::Hold(_) | Op::Append(_)))
+            .any(|(_, op)| {
+                !matches!(
+                    op,
+                    Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_)
+                )
+            })
     }
 
     pub fn below(&self, root: Uuid) -> HashSet<Uuid> {

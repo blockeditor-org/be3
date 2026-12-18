@@ -31,7 +31,7 @@ impl<S: ObjectStore> Peer<S> {
                     Op::Move(_) => "move",
                     Op::Define(_) => "define",
                     Op::Hold(_) => "hold",
-                    Op::Append(_) => "append",
+                    Op::Append(_) | Op::Unsealed(_) => "append",
                 };
                 (kind, op.block())
             })
@@ -549,6 +549,8 @@ impl<S: ObjectStore> Peer<S> {
                     Drained::Held { block }
                 }
                 Op::Append(appending) => self.append_locally(sequence, appending)?,
+                // A local account holds every key it seals with, so seals at once: none waits.
+                Op::Unsealed(_) => continue,
             };
             if !matches!(outcome, Drained::Diverged { .. }) {
                 self.settled_here.lock().unwrap().insert(block);
@@ -714,7 +716,7 @@ impl<S: ObjectStore> Peer<S> {
             let block = op.block();
             // A log's entries wait only behind the block's creation, not behind its content:
             // a diverged or refused publish holds back none of them.
-            if let Op::Append(_) = op {
+            if let Op::Append(_) | Op::Unsealed(_) = op {
                 if skip(block) || self.refs.creating(block) || self.refs.is_unsent(block) {
                     continue;
                 }
@@ -754,7 +756,7 @@ impl<S: ObjectStore> Peer<S> {
                 Op::Move(moving) => self.drain_move(sequence, moving).await,
                 Op::Define(defining) => self.drain_define(sequence, defining).await,
                 Op::Hold(holding) => self.drain_hold(sequence, holding).await,
-                Op::Append(_) => unreachable!("a log's entries are sent above"),
+                Op::Append(_) | Op::Unsealed(_) => unreachable!("a log's entries are sent above"),
             };
             let outcome = match sent {
                 Ok(outcome) => outcome,
@@ -1312,7 +1314,7 @@ impl<S: ObjectStore> Peer<S> {
                 self.refs.remove(&[sequence])?;
                 Ok(Drained::Created { block })
             }
-            Some((_, Op::Hold(_) | Op::Append(_))) => {
+            Some((_, Op::Hold(_) | Op::Append(_) | Op::Unsealed(_))) => {
                 self.refs.remove(&[sequence])?;
                 Ok(Drained::Refused {
                     block,

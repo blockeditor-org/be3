@@ -118,6 +118,7 @@ mod a_long_text_is_found_by_every_part_after_an_edit_reads_one;
 mod a_member_is_admitted_hears_its_host_and_goes_when_revoked;
 mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
+mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
@@ -492,14 +493,32 @@ impl Harness {
             .0
     }
 
-    fn open_until_it_joins(&self, block: Uuid, content_type: Uuid) {
-        let mut joins = self.relay().count(|method, args| {
+    /// A chat editor of `block`, which opens it, once the open asked to join its session.
+    fn attach_until_it_joins(&self, block: Uuid) -> Editor<be_type_chat::ChatContent> {
+        let mut joins = self.joins(block);
+        let editor = Editor::<be_type_chat::ChatContent>::attach_as(block, "be3.chat");
+        runtime()
+            .block_on(joins.wait_for(|joins| *joins > 0))
+            .expect("opening the block asked to join its session");
+        editor
+    }
+
+    /// Counts the joins of `block`'s session the stack asks the server for from now on.
+    fn joins(&self, block: Uuid) -> tokio::sync::watch::Receiver<u64> {
+        self.relay().count(move |method, args| {
             method == be_block_protocol::__args::SERVER_READ
                 && be_wasm_ops::decode::<be_block_protocol::__args::ServerReadArgs>(args)
                     .is_some_and(|asked| {
-                        matches!(asked.query, be_block_protocol::Query::Session { .. })
+                        matches!(
+                            asked.query,
+                            be_block_protocol::Query::Session { block: joined, .. } if joined == block
+                        )
                     })
-        });
+        })
+    }
+
+    fn open_until_it_joins(&self, block: Uuid, content_type: Uuid) {
+        let mut joins = self.joins(block);
         open(block, content_type);
         runtime()
             .block_on(joins.wait_for(|joins| *joins > 0))

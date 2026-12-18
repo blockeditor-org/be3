@@ -434,7 +434,12 @@ taken unproven.
   (`be_block_protocol::log_signed` over `Said::hash`, under `sign_authored`,
   so the signature binds the block and the app, verifies wherever the
   plaintext and salt go, and confirms no guessed payload to whoever lacks the
-  key), and keeps it in the outbox (`refs::Op::Append`). Opening strips the
+  key), and keeps it in the outbox (`refs::Op::Append`). Offline with no key of
+  the block here yet (one shared with this account before its join fetched its
+  keys), it keeps the entry as written (`refs::Op::Unsealed`, shown in
+  `kept_entries`) and answers `Appended::Kept`; the drain seals it in its place
+  right before sending (`seal_waiting`), and while the key cannot be had it and
+  the entries after it wait, never sent unsealed. Opening strips the
   salt (`LoggedEntry::opened`, a `Said`; `LoggedEntry::bytes`); a payload that
   opens to less than a salt is `LoggedEntry::malformed`. The leaf
   commits to the sealed bytes, so after a redaction who wrote an entry is the

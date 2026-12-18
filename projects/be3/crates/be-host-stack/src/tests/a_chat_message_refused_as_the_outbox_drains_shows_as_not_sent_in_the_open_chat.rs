@@ -50,9 +50,8 @@ fn a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_cha
             .is_some_and(|node| node.access.can_edit())
     });
     let mut editor = Editor::<be_type_chat::ChatContent>::attach_as(chat, "be3.chat");
-    // Joined before the connection goes: a replica that opened on what this device held, its
-    // join out past `EARLY_OPEN`, joins later, and one cut off before it joined shows nothing
-    // it keeps as sending (projects/be3/plans/backlog.md).
+    // Joined before the connection goes, so the refusal is the server's, not a key this device
+    // never got (`a_message_written_after_a_late_join_is_cut_off_shows_as_sending`).
     wait_until("joined the chat's session", |held| {
         held.joined.contains(&chat)
     });
