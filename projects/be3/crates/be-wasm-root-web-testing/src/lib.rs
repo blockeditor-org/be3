@@ -424,7 +424,7 @@ async fn an_app_a_linked_root_spawns_shows_on_a_canvas_what_its_frames_took_in(
 }
 
 /// A page delivers the paste shortcut itself, from the browser's paste event, reading the
-/// clipboard in the formats the root says its focused surface takes (`frame-done.pastes`): an
+/// clipboard in the formats the root says its focused surface takes (`frame-done.main().pastes`): an
 /// app's screen with the keyboard says the triangle's plain text, and the root reads nothing of
 /// its own for the key. That the paste then reaches the editor is be-host-tests' to show, through
 /// the stack's instance, which serves an editor's copies: this root spawns the triangle itself.
@@ -458,7 +458,7 @@ async fn a_page_pastes_into_the_app_with_the_keyboard_in_the_formats_it_takes(
     // The triangle has the keyboard: the frame says the formats it takes a paste in.
     let mut pastes = Vec::new();
     for _ in 0..12 {
-        pastes = linked.frame(PATIENT).await??.pastes;
+        pastes = linked.frame(PATIENT).await??.main().pastes;
         if !pastes.is_empty() {
             break;
         }
@@ -620,8 +620,8 @@ async fn a_page_pastes_into_the_roots_own_dialog_with_the_keyboard(
     let mut pastes = Vec::new();
     for _ in 0..12 {
         let done = linked.frame(PATIENT).await??;
-        if matches!(done.ime, be_wasm_root_api::ImeShown::At(_)) {
-            pastes = done.pastes;
+        if matches!(done.main().ime, be_wasm_root_api::ImeShown::At(_)) {
+            pastes = done.main().pastes;
             break;
         }
     }

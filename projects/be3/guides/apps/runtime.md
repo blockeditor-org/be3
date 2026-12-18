@@ -265,10 +265,16 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   or a frame wanted later), which be-host's busy list shows, and natively
   `Root::on_wake` tells the host whenever the bell rings, so a host that
   draws on demand draws for both and counts as busy only while one is owed.
-  A frame also says what the root asks of the host's one window: its input
+  A frame also says what the root asks of each of its windows
+  (`frame-done.windows`, the host's own first): its input
   method's area (`ime`), the cursor shape by its CSS name (`cursor`), the
-  pointer lock (`pointer-locked`) and every sample of the pointer's moves
-  (`every-sample`). `host.fonts` answers the fonts the host bundles as the
+  pointer lock (`pointer-locked`), every sample of the pointer's moves
+  (`every-sample`) and its accessibility tree. While its windows show as overlays in the host's
+  window, be-host hands the root the pointer's input over one as that window's, in its points
+  (`Surfaces::retarget`, a press holding it there until let go), and the keyboard's to the one
+  last pressed in; it shows the cursor and pointer lock of the window under the pointer and the
+  input method and pastes of the one last pressed in, and grafts each window's tree where it
+  shows. `host.fonts` answers the fonts the host bundles as the
   app protocol's `Fonts` (be3:ui's, which beui-font-skrifa's
   `FontSources::of_faces` reads and `FontSources::to_fonts` writes), encoded
   (`Root::with_fonts`; be-host's `root_fonts`), which a root

@@ -334,18 +334,16 @@ impl Frames {
             layers: Some(layers),
             next: None,
             owes: Vec::new(),
-            ime: be_wasm_root_api::ImeShown::Hidden,
-            pastes: Vec::new(),
-            every_sample: self.shows_child.get(),
-            cursor: match over_child {
-                true => CHILD_CURSOR,
-                false => "default",
-            }
-            .to_owned(),
-            cursor_window: None,
-            pointer_locked: windows.locked(None).is_some(),
-            fullscreen: false,
-            accessibility: None,
+            windows: vec![be_wasm_root_api::AskedOfWindow {
+                every_sample: self.shows_child.get(),
+                cursor: match over_child {
+                    true => CHILD_CURSOR,
+                    false => "default",
+                }
+                .to_owned(),
+                pointer_locked: windows.locked(None).is_some(),
+                ..be_wasm_root_api::AskedOfWindow::nothing(None)
+            }],
             host_input: Vec::new(),
             apps_in_use: None,
             window_requests: Vec::new(),

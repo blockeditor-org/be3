@@ -931,48 +931,10 @@ pub mod frames {
         /// for an animation, is not owed, so a host waiting for its root to settle waits only
         /// while this names something.
         pub owes: Vec<String>,
-        /// The input method's area in the host's one window, in its points: the field
-        /// the focused surface edits, as be-lib-ui-types' `ImeArea` in its encoding
-        /// (`ImeArea::encode`); the host shows the platform's input method there.
-        /// `Unchanged` when it is the last frame's, which be-wasm-root-host fills in as it
-        /// does `layers`.
-        pub ime: ImeShown,
-        /// The clipboard formats the focused surface takes a paste in, preferred
-        /// first, as its window asks (be-lib-ui-types' `WindowRequests::pastes`):
-        /// what a host that delivers the paste shortcut itself
-        /// (`host.paste-shortcut`, a page's browser) reads the clipboard as,
-        /// handing what it holds to the root as input, which the root routes to
-        /// the focus when it arrives. Empty while it takes none. A host that
-        /// does not deliver the shortcut has no use for it: the root reads its
-        /// pastes itself (`host.paste`).
-        pub pastes: Vec<String>,
-        /// Whether the host's one window hands the root every sample of a
-        /// pointer's moves, each with its time, rather than merging a frame's
-        /// moves into the last: while a surface it shows asks for them, as a
-        /// canvas drawing a pen stroke does.
-        pub every_sample: bool,
-        /// The cursor shape the host's one window shows, by its CSS name
-        /// (be-lib-ui-types' `CursorIcon::name`): the surface's under the
-        /// pointer. One the host does not know shows the default arrow.
-        pub cursor: String,
-        /// The program window the pointer is over, by the handle the layer
-        /// list names its surface with: the host shows the cursor the program
-        /// asks for in place of `cursor`.
-        pub cursor_window: Option<u64>,
-        /// Whether the pointer is locked to the host's one window, hidden and
-        /// held in place with its moves reported as motion: while the focused
-        /// surface holds the lock.
-        pub pointer_locked: bool,
-        /// Whether the host's one window fills the screen: while an editor the
-        /// root shows presents (`shell-message.present`).
-        pub fullscreen: bool,
-        /// The root's accessibility tree for the host's one window, while the
-        /// host asks for it (`frame-request.describe`): be-sdk-api's
-        /// `accessibility::Description` of what changed since its last frame
-        /// (`SentTree`), in be-wasm-ops' encoding, in the window's points,
-        /// with ids the root chooses, which the host grafts under its own
-        /// window as it grafts an app's screen.
-        pub accessibility: Option<Vec<u8>>,
+        /// What the root asks of each window it drew in this frame: the host's own
+        /// (`window` none) first, then each it opened, as `frame-request.windows` names
+        /// them. A window it leaves out asks nothing.
+        pub windows: Vec<AskedOfWindow>,
         /// What the root delivered to the surfaces the host owns (the layers
         /// showing a surface of the host's: program windows) since its last
         /// frame, in order: the host hands each to what it owns.
@@ -996,7 +958,58 @@ pub mod frames {
         pub locked: bool,
     }
 
-    /// Where a frame shows the platform's input method (`frame-done.ime`).
+    /// What the root asks of one window in a frame (`frame-done.windows`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AskedOfWindow {
+        /// The window, by the id the root opened it with; none for the host's
+        /// own.
+        pub window: Option<u64>,
+        /// The input method's area in the window, in its points: the field
+        /// the focused surface edits, as be-lib-ui-types' `ImeArea` in its encoding
+        /// (`ImeArea::encode`); the host shows the platform's input method there.
+        /// `Unchanged` when it is the last frame's, which be-wasm-root-host fills in as it
+        /// does `layers`.
+        pub ime: ImeShown,
+        /// The clipboard formats the focused surface takes a paste in, preferred
+        /// first, as its window asks (be-lib-ui-types' `WindowRequests::pastes`):
+        /// what a host that delivers the paste shortcut itself
+        /// (`host.paste-shortcut`, a page's browser) reads the clipboard as,
+        /// handing what it holds to the root as input, which the root routes to
+        /// the focus when it arrives. Empty while it takes none. A host that
+        /// does not deliver the shortcut has no use for it: the root reads its
+        /// pastes itself (`host.paste`).
+        pub pastes: Vec<String>,
+        /// Whether the window hands the root every sample of a
+        /// pointer's moves, each with its time, rather than merging a frame's
+        /// moves into the last: while a surface it shows asks for them, as a
+        /// canvas drawing a pen stroke does.
+        pub every_sample: bool,
+        /// The cursor shape the window shows, by its CSS name
+        /// (be-lib-ui-types' `CursorIcon::name`): the surface's under the
+        /// pointer. One the host does not know shows the default arrow.
+        pub cursor: String,
+        /// The program window the pointer is over, by the handle the layer
+        /// list names its surface with: the host shows the cursor the program
+        /// asks for in place of `cursor`.
+        pub cursor_window: Option<u64>,
+        /// Whether the pointer is locked to the window, hidden and
+        /// held in place with its moves reported as motion: while the focused
+        /// surface holds the lock.
+        pub pointer_locked: bool,
+        /// Whether the window fills the screen: while an editor the
+        /// root shows presents (`shell-message.present`).
+        pub fullscreen: bool,
+        /// The root's accessibility tree for the window, while the
+        /// host asks for it (`frame-request.describe`): be-sdk-api's
+        /// `accessibility::Description` of what changed since its last frame
+        /// (`SentTree`), in be-wasm-ops' encoding, in the window's points,
+        /// with ids the root chooses, which the host grafts under that
+        /// window as it grafts an app's screen.
+        pub accessibility: Option<Vec<u8>>,
+    }
+
+    /// Where a frame shows the platform's input method (`frame-done.windows`' `ime`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ImeShown {
@@ -1120,8 +1133,37 @@ pub fn executor<
 }
 
 pub use frames::{
-    FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow, WindowSize,
+    AskedOfWindow, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow, WindowSize,
 };
+
+impl AskedOfWindow {
+    /// What a window asks that asks nothing: no input method, pastes, samples or lock, the
+    /// default cursor, its tree unchanged.
+    pub fn nothing(window: Option<u64>) -> Self {
+        Self {
+            window,
+            ime: ImeShown::Hidden,
+            pastes: Vec::new(),
+            every_sample: false,
+            cursor: "default".to_owned(),
+            cursor_window: None,
+            pointer_locked: false,
+            fullscreen: false,
+            accessibility: None,
+        }
+    }
+}
+
+impl FrameDone {
+    /// What the frame asks of the host's own window.
+    pub fn main(&self) -> AskedOfWindow {
+        self.windows
+            .iter()
+            .find(|asked| asked.window.is_none())
+            .cloned()
+            .unwrap_or_else(|| AskedOfWindow::nothing(None))
+    }
+}
 pub use host::{
     AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,

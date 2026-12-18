@@ -260,9 +260,13 @@ Each step lands on its own.
     `Root::input`); intercepted chords per window; and files dragged from outside
     named by the window they are over (beui's `Incoming::FileDrag`, `Program::file_drag` and
     be-host's `Taken::Files` name none, so the host hands the root every drag as its main
-    window's); and what a frame asks of a window (`ime`, `cursor`, `pointer-locked`,
-    `every-sample`, `accessibility`) per window, not of the host's own alone. Done when: a root
-    test shows each of these. The root's window interface is the window contract's
+    window's). What a frame asks of each window is the root's per window (`frame-done.windows`);
+    while its windows show as overlays in the host's one window, be-host shows the cursor and
+    pointer lock of the window the pointer is over and the input method and pastes of the one
+    last pressed in. A cursor and an input method per OS window need a per-window `WindowState`
+    in the window contract (`App::window` is the main window's), which comes with several OS
+    windows (projects/be3/plans/deferred/desktop_multiple_windows.md). Done when: a root test
+    shows each of these. The root's window interface is the window contract's
     (projects/be3/plans/beui_platforms_stand_alone.md, made as far as this needs: the window vocabulary in the
     API crate, the platforms turned around and the root's input in the contract's terms). Touches be-wasm-root-api, be-wasm-root-host, be-sdk-root,
     be-root, be-host's `src/root*`.

@@ -39,7 +39,7 @@ fn typed(text: &str) -> Vec<be_lib_ui_types::input::Timed> {
 
 /// The input method's area a frame asks for.
 fn ime(done: &FrameDone) -> Option<ImeArea> {
-    match &done.ime {
+    match &done.main().ime {
         be_wasm_root_api::ImeShown::At(area) => {
             Some(ImeArea::decode(area).expect("the input method's area reads back"))
         }

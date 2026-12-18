@@ -145,9 +145,9 @@ pub const ROOT_GUEST: &str = "root";
 struct Core<G> {
     guest: G,
     /// The layer list and input method area of the root's last frame, which a frame that
-    /// leaves them out keeps (`FrameDone::layers`, `FrameDone::ime`).
+    /// leaves them out keeps (`FrameDone::layers`, each window's `AskedOfWindow::ime`).
     last_layers: Option<Vec<u8>>,
-    last_ime: ImeShown,
+    last_ime: std::collections::BTreeMap<Option<u64>, ImeShown>,
     /// What the root sends, which a test's pacer counts under `ROOT_GUEST`
     /// (`be_wasm_guest_host::tally::sent_inline`).
     tally: be_wasm_guest_host::tally::Tally,
@@ -428,7 +428,7 @@ impl<G: Inline> Core<G> {
             guest,
             tally: be_wasm_guest_host::tally::Tally::default(),
             last_layers: None,
-            last_ime: ImeShown::Hidden,
+            last_ime: std::collections::BTreeMap::new(),
             connection: Connection::new(Side::Host),
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
             sandbox,
@@ -1307,10 +1307,23 @@ impl<G: Inline> Core<G> {
                 Some(layers) => self.last_layers = Some(layers.clone()),
                 None => done.layers.clone_from(&self.last_layers),
             }
-            match &done.ime {
-                ImeShown::Unchanged => done.ime = self.last_ime.clone(),
-                shown => self.last_ime = shown.clone(),
+            for asked in &mut done.windows {
+                match &asked.ime {
+                    ImeShown::Unchanged => {
+                        asked.ime = self
+                            .last_ime
+                            .get(&asked.window)
+                            .cloned()
+                            .unwrap_or(ImeShown::Hidden);
+                    }
+                    shown => {
+                        self.last_ime.insert(asked.window, shown.clone());
+                    }
+                }
             }
+            // A window the frame leaves out shows no input method of its own when it next asks.
+            let asked: Vec<Option<u64>> = done.windows.iter().map(|asked| asked.window).collect();
+            self.last_ime.retain(|window, _| asked.contains(window));
         }
         self.drawing = None;
         self.drawn = None;

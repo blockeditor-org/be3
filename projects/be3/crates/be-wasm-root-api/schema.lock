@@ -6,6 +6,17 @@ struct AboutHost
   1 version
   2 build
 
+struct AskedOfWindow
+  1 window
+  2 ime
+  3 pastes
+  4 every_sample
+  5 cursor
+  6 cursor_window
+  7 pointer_locked
+  8 fullscreen
+  9 accessibility
+
 struct CoreFailure
   1 message
   2 retired unsaved
@@ -43,18 +54,19 @@ struct FrameDone
   1 layers
   2 next
   3 owes
-  4 ime
-  5 every_sample
-  6 cursor
-  7 pointer_locked
-  8 fullscreen
-  9 accessibility
+  4 retired ime
+  5 retired every_sample
+  6 retired cursor
+  7 retired pointer_locked
+  8 retired fullscreen
+  9 retired accessibility
   10 host_input
-  11 pastes
-  12 cursor_window
+  11 retired pastes
+  12 retired cursor_window
   13 locked
   14 apps_in_use
-  15 window_requests
+  15 windows
+  16 window_requests
 
 struct FrameRequest
   1 time

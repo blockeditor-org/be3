@@ -52,6 +52,8 @@ pub(super) struct Surfaces {
     captured: Option<WindowId>,
     /// The window last pressed in, which the keyboard's input goes to.
     focused: WindowId,
+    /// The window the pointer was last over.
+    hovered: WindowId,
     /// What the root's own surfaces painted when last asked (drive's `paint`), by their ids.
     paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
 }
@@ -139,6 +141,7 @@ impl Surfaces {
             pointer: beui::Pos2::ZERO,
             captured: None,
             focused: WindowId::MAIN,
+            hovered: WindowId::MAIN,
             reports: Rc::default(),
             paintings: Rc::default(),
         };
@@ -330,6 +333,7 @@ impl Surfaces {
             })
         });
         self.note(over, &input);
+        self.hovered = over;
         let origin = self.opened.with_untracked(|opened| {
             opened
                 .iter()
@@ -341,6 +345,79 @@ impl Surfaces {
             None => input,
         };
         (over, input)
+    }
+
+    /// The window the pointer was last over, by the root's id for it (the host's own as
+    /// `WindowId::MAIN`), while it is open.
+    pub(super) fn hovered(&self) -> WindowId {
+        self.open_or_main(self.hovered)
+    }
+
+    /// The window last pressed in, which holds the keyboard, while it is open.
+    pub(super) fn focused(&self) -> WindowId {
+        self.open_or_main(self.focused)
+    }
+
+    fn open_or_main(&self, window: WindowId) -> WindowId {
+        match self
+            .opened
+            .with_untracked(|opened| opened.iter().any(|opened| opened.id == window))
+        {
+            true => window,
+            false => WindowId::MAIN,
+        }
+    }
+
+    /// Where the root's window `window` shows in the host's own window, in its points, while it
+    /// is open there as an overlay; for the host's own, all of it is at its top left.
+    pub(super) fn overlay(&self, window: WindowId) -> Option<beui::Rect> {
+        self.opened.with_untracked(|opened| {
+            let opened = opened.iter().find(|opened| opened.id == window)?;
+            let hosted = opened
+                .handle
+                .get()
+                .is_some_and(|handle| handle.hosted().get_untracked());
+            (!hosted).then(|| {
+                beui::Rect::from_min_size(opened.at.get_untracked(), opened.size.get_untracked())
+            })
+        })
+    }
+
+    /// Where the root's window `window` shows, in the points of the document's window showing
+    /// it: the host's own, where it is an overlay there, or all of a window of its own.
+    pub(super) fn shown(&self, window: WindowId) -> Option<beui::Rect> {
+        self.overlay(window).or_else(|| {
+            self.opened.with_untracked(|opened| {
+                let opened = opened.iter().find(|opened| opened.id == window)?;
+                Some(beui::Rect::from_min_size(
+                    beui::Pos2::ZERO,
+                    opened.size.get_untracked(),
+                ))
+            })
+        })
+    }
+
+    /// The document's windows showing the root's windows of their own (a platform that opens
+    /// them), by the root's id for each.
+    pub(super) fn hosted(&self) -> Vec<(WindowId, WindowId)> {
+        self.opened.with_untracked(|opened| {
+            opened
+                .iter()
+                .filter(|opened| {
+                    opened
+                        .handle
+                        .get()
+                        .is_some_and(|handle| handle.hosted().get_untracked())
+                })
+                .map(|opened| (opened.id, opened.shown))
+                .collect()
+        })
+    }
+
+    /// The root's windows open in the document, by its ids.
+    pub(super) fn open_windows(&self) -> Vec<WindowId> {
+        self.opened
+            .with_untracked(|opened| opened.iter().map(|opened| opened.id).collect())
     }
 
     /// Notes a press in `window`, which holds the pointer's input there until it is let go and
