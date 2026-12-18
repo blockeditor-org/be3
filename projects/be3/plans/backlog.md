@@ -187,14 +187,6 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
 - be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
   to the storage format. Done when: it reads the account through the stack, as the root does.
 
-## 68. The server in process
-
-Left from the server in process (projects/be3/guides/test_host.md, The server inside; be-server's
-`listen` and `outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
-- `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
-  moment, and a timer that falls due during the final park waits for the next settle. Done when:
-  it steps from timer to timer, with a test.
-
 ## 70. Android under the root
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 7 (be-host's `main.rs`, `root.rs`,
