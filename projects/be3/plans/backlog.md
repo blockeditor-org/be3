@@ -243,10 +243,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   the host from settling without saying what, so such a failure cannot be read. Done when every
   busy names itself (a debug assertion, or a test that a busy host always gives a reason), and
   what kept these runs busy is found.
-- **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (projects/be3/crates/be-tool-cli,
-  `terminal.rs:233`). It failed a verify in December 2026 with "the viewer never read what the
-  host standing by passed on; it is Some(1) with the holder Some(2)", and passed on a rerun.
-  Done when: what the viewer misses is found, and the test passes 200 runs.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
