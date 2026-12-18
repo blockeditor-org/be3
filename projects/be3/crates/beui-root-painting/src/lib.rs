@@ -110,9 +110,10 @@ pub fn compose(
         let filled = fill(layer);
         let Some(painting) = painting else {
             match layer.opacity < 1.0 {
-                true => primitives.extend(filled.and_then(|filled| {
-                    Group::primitive(layer.opacity.max(0.0), vec![filled])
-                })),
+                true => primitives.extend(
+                    filled
+                        .and_then(|filled| Group::primitive(layer.opacity.max(0.0), vec![filled])),
+                ),
                 false => primitives.extend(filled),
             }
             continue;

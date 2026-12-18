@@ -356,6 +356,11 @@ struct MemoryPressure
   1 generation
   2 pressed
 
+struct PaintingsHitArgs
+  1 window
+  2 x
+  3 y
+
 struct PaintingsPaintingsArgs
 
 struct PlayerStatus
@@ -544,6 +549,7 @@ interface input
 
 interface paintings
   1 paintings
+  2 hit
 
 interface stack_state
   1 in_step

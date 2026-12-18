@@ -276,7 +276,12 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// The surface a press of `pointer` at `at` would be for now, as `press` would answer,
     /// changing nothing: the one a mouse or pen already holds, the outermost placer claiming it
     /// with the modifiers held, or the one under it; none where the camera pans (drive's `hit`).
-    pub fn reaches<H: HitTest<Target = T>>(&self, test: &H, pointer: Pointer, at: Pos2) -> Option<T> {
+    pub fn reaches<H: HitTest<Target = T>>(
+        &self,
+        test: &H,
+        pointer: Pointer,
+        at: Pos2,
+    ) -> Option<T> {
         match test.pans(at) {
             true => None,
             false => self

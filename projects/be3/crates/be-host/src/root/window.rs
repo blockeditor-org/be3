@@ -607,7 +607,10 @@ impl Draw for ShownLayers {
         let mut bound = Vec::new();
         for (layer, shown) in self.layers.borrow().iter() {
             // Its fill first, over its whole clip, under its surface.
-            if let Some(fill) = layer.fill.filter(|fill| fill[3] > 0 && layer.clip.is_positive()) {
+            if let Some(fill) = layer
+                .fill
+                .filter(|fill| fill[3] > 0 && layer.clip.is_positive())
+            {
                 let pixel = self.fill_pixel(device, queue, at.renderer, fill);
                 let quad = Quad {
                     clip: at.clip,
