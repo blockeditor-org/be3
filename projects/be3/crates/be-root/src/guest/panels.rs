@@ -77,7 +77,7 @@ fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
         let state = stack.failure().unwrap_or_else(|| "running".to_owned());
         running.push((
             RunningApp {
-                id: be_sdk_root::stack::STAGED_APP.to_owned(),
+                id: be_wasm_stack_api::STAGED_APP.to_owned(),
                 state,
             },
             1,

@@ -34,7 +34,7 @@ fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time
     let (frames, one_at_a_time) = trace(Run::OneAtATime);
     let stepped = |guest: &str| one_at_a_time.iter().any(|stepped| stepped.guest == guest);
     assert!(
-        stepped(be_sdk_root::stack::STAGED_APP),
+        stepped(be_wasm_stack_api::STAGED_APP),
         "the stack's instance stepped in the rounds"
     );
     assert!(

@@ -170,7 +170,7 @@ pub fn respawns(started: std::time::Duration, stopped: std::time::Duration) -> b
     stopped.saturating_sub(started) >= RESPAWN_AFTER
 }
 
-pub use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
+use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
 
 impl Stack {
     /// Spawns the staged block stack's instance (`STAGED_APP`), as `spawn` does.
