@@ -310,7 +310,7 @@ impl Root {
     /// Reaches the stack through an instance of `module` spawned in place of the one it
     /// reaches, which it lets go of, relaying the settings through the new one.
     fn respawn_stack(&self, module: &str) -> be_sdk_root::stack::Stack {
-        let stack = be_sdk_root::stack::Stack::spawn(be_sdk_root::stack::STAGED_APP, module);
+        let stack = be_sdk_root::stack::Stack::spawn(be_wasm_stack_api::STAGED_APP, module);
         let before = self.stack.borrow_mut().replace(stack.clone());
         *self.let_go.borrow_mut() = before.map(|before| before.downgrade());
         be_sdk_root::stack::reach_through(stack.clone());
@@ -602,7 +602,7 @@ impl Root {
                             if let Some(before) = before {
                                 before.stop().await.expect("the live instance stops");
                             }
-                            let stack = root.respawn_stack(be_sdk_root::stack::STAGED_ENTRY);
+                            let stack = root.respawn_stack(be_wasm_stack_api::STAGED_ENTRY);
                             stack
                                 .start(stack_config().await)
                                 .await
