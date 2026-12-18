@@ -19,7 +19,8 @@ use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 use beui_types::Color32;
 use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest};
 use beui_types::{Input, PointerButton};
@@ -406,7 +407,7 @@ impl<A: Program + 'static> Stepped<A> {
             .chain(host)
             .collect();
         let mut runner = Runner::new(Launch {
-            options: RunOptions::default(),
+            main_window: MainWindow::default(),
             context,
             program: Box::new(program),
             layers,

@@ -65,14 +65,18 @@ pub async fn start<E: Into<Box<dyn Error>>>(
 
 #[cfg(not(beui_html))]
 pub(crate) async fn run_program(
-    options: beui_host::native::RunOptions,
+    options: crate::RunOptions,
     program: impl beui_host::native::Program + 'static,
 ) -> Result<(), Box<dyn Error>> {
     let mut layers: Vec<Box<dyn beui_host::native::Layer>> = Vec::new();
     if let Some(inbox) = automation()? {
         layers.push(Box::new(beui_host::native::drive::Drive::new(inbox)));
     }
-    beui_host::native::run_web(&element(), options, layers, program).await
+    let main_window = be_lib_window_system::app::MainWindow {
+        size: options.size,
+        app_id: options.program_id,
+    };
+    beui_host::native::run_web(&element(), main_window, layers, program).await
 }
 
 #[cfg(not(beui_html))]

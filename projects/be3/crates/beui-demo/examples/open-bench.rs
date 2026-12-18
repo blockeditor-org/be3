@@ -52,7 +52,8 @@ mod bench {
     use beui_core::context::RendererInfo;
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch, RunOptions};
+    use be_lib_window_system::app::MainWindow;
+    use beui_host::native::{Incoming, Launch};
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
     use beui_runner::renderer::{Loaded, Renderer};
@@ -151,9 +152,9 @@ mod bench {
         fn new(context: Context, gpu: Gpu) -> Self {
             let prepared = Rc::new(Cell::new(Duration::ZERO));
             let mut runner = Runner::new(Launch {
-                options: RunOptions {
+                main_window: MainWindow {
                     size: VIEWPORT,
-                    ..RunOptions::default()
+                    ..MainWindow::default()
                 },
                 context,
                 program: Box::new(beui_host::native::build(|| {

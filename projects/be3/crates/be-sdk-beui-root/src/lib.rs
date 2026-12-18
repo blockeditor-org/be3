@@ -59,7 +59,8 @@ use beui_core::window::TabEnd;
 use beui_font_skrifa::{FontBytes, FontData, FontLibrary, FontSources, SkrifaFonts};
 use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
-use beui_runner::{Incoming, Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Incoming, Launch, Runner};
 use beui_types::geometry::Region;
 use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
 
@@ -421,7 +422,7 @@ impl BeuiSurface {
         let document = beui_host::native::build(build);
         let overlays = Rc::<RefCell<Vec<Rect>>>::default();
         let mut runner = Runner::new(Launch {
-            options: RunOptions::default(),
+            main_window: MainWindow::default(),
             context,
             program: Box::new(Showing {
                 document,

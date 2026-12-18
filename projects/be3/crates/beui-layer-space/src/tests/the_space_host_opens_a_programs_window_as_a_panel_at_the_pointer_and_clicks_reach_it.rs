@@ -4,7 +4,8 @@ use beui_host::WindowHandle;
 use beui_host::styled::Window;
 use beui_host::{WindowId, WindowReport};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Runner};
 
 struct Screen;
 
@@ -60,7 +61,7 @@ fn the_space_host_opens_a_programs_window_as_a_panel_at_the_pointer_and_clicks_r
     });
     let context = context();
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context.clone(),
         program: Box::new(beui_host::native::testing::Showing(document)),
         layers: vec![Box::new(crate::Space::new())],

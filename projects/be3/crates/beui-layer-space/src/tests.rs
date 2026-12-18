@@ -581,7 +581,7 @@ impl InSpace {
         let document = Rc::new(RefCell::new(document));
         let context = context();
         let mut runner = beui_runner::Runner::new(beui_runner::Launch {
-            options: beui_runner::RunOptions::default(),
+            main_window: be_lib_window_system::app::MainWindow::default(),
             context: context.clone(),
             program: Box::new(SharedDocument(Rc::clone(&document))),
             layers: vec![Box::new(Rc::clone(&space))],

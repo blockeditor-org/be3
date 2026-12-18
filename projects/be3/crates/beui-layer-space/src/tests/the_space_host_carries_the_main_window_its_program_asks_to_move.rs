@@ -2,7 +2,8 @@ use super::*;
 use be_lib_window_system::app::SafeArea;
 use beui_host::window::{WindowId, WindowRequest};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Runner};
 use std::cell::Cell;
 
 struct Screen;
@@ -51,7 +52,7 @@ fn the_space_host_carries_the_main_window_its_program_asks_to_move() {
     let moving = Rc::new(Cell::new(false));
     let context = context();
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context.clone(),
         program: Box::new(Mover(Rc::clone(&moving))),
         layers: vec![Box::new(crate::Space::new())],

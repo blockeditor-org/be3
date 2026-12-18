@@ -7,7 +7,8 @@ use beui::geometry::Region;
 use beui::window::{WindowId, WindowReport};
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 
 struct Screen(Rc<RefCell<Vec<Color32>>>);
 
@@ -94,7 +95,7 @@ fn a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes() {
     let backgrounds = Rc::new(RefCell::new(Vec::new()));
     let context = context();
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context.clone(),
         program: Box::new(Sized(Rc::clone(&rects))),
         layers: vec![Box::new(Host {

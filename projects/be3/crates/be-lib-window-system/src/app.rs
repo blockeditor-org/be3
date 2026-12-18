@@ -117,6 +117,15 @@ pub struct MainWindow {
     pub app_id: Option<String>,
 }
 
+impl Default for MainWindow {
+    fn default() -> Self {
+        Self {
+            size: be_lib_geometry::Vec2::new(1280.0, 800.0),
+            app_id: None,
+        }
+    }
+}
+
 /// A program a platform runs (as SDL or GLFW run theirs): the platform hands it every event and
 /// asks it for frames, and it calls back on the `PlatformHandle` it is given.
 pub trait App {

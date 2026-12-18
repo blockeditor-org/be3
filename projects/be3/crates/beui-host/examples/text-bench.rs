@@ -17,7 +17,8 @@ use beui_host::native::Document;
 use beui_host::native::build;
 use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
-use beui_host::native::{Incoming, Launch, RunOptions};
+use be_lib_window_system::app::MainWindow;
+use beui_host::native::{Incoming, Launch};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 use beui_text_editor_core::TextBuffer;
@@ -40,9 +41,9 @@ struct Bench {
 impl Bench {
     fn new(document: Document) -> Self {
         let mut runner = Runner::new(Launch {
-            options: RunOptions {
+            main_window: MainWindow {
                 size: VIEWPORT,
-                ..RunOptions::default()
+                ..MainWindow::default()
             },
             context: beui_host::native::context(),
             program: Box::new(Showing(document)),

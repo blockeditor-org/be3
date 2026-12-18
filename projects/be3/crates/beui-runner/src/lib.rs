@@ -41,53 +41,9 @@ pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 type Answered = (FilePickId, FilePick);
 type Saved = (FileSaveId, FileSave);
 
-pub struct RunOptions {
-    pub program_id: Option<String>,
-    pub size: Vec2,
-    pub accessibility_tree: bool,
-    pub saved_preferences: Option<std::path::PathBuf>,
-    pub device_extensions: &'static [&'static std::ffi::CStr],
-    pub platforms: Vec<Box<dyn Platform>>,
-}
-
-impl Default for RunOptions {
-    fn default() -> Self {
-        Self {
-            program_id: None,
-            size: Vec2::new(1280.0, 800.0),
-            accessibility_tree: false,
-            saved_preferences: None,
-            device_extensions: &[],
-            platforms: Vec::new(),
-        }
-    }
-}
-
-impl RunOptions {
-    pub fn saving_preferences(mut self, program: &str) -> Self {
-        self.saved_preferences =
-            config_directory().map(|directory| directory.join(program).join("preferences.json"));
-        self
-    }
-}
-
-fn config_directory() -> Option<std::path::PathBuf> {
-    let variable = |name: &str| {
-        std::env::var_os(name)
-            .filter(|value| !value.is_empty())
-            .map(std::path::PathBuf::from)
-    };
-    if cfg!(target_os = "windows") {
-        return variable("APPDATA");
-    }
-    if cfg!(target_os = "macos") {
-        return variable("HOME").map(|home| home.join("Library/Application Support"));
-    }
-    variable("XDG_CONFIG_HOME").or_else(|| variable("HOME").map(|home| home.join(".config")))
-}
-
 pub struct Launch {
-    pub options: RunOptions,
+    /// How the platform opens the program's main window.
+    pub main_window: MainWindow,
     pub context: Context,
     pub program: Box<dyn Program>,
     pub layers: Vec<Box<dyn Layer>>,
@@ -150,7 +106,7 @@ pub struct Runner {
     attaching: Option<renderer::Attaching>,
     /// What the main window draws into, from `resumed` until `suspended`.
     surface: Option<Surface>,
-    /// How the platform opens the main window (`RunOptions::size` and `program_id`).
+    /// How the platform opens the main window.
     main_window: MainWindow,
     program: Box<dyn Program>,
     layers: Vec<Box<dyn Layer>>,
@@ -209,7 +165,7 @@ fn type_pastes(
 impl Runner {
     pub fn new(launch: Launch) -> Self {
         let Launch {
-            options,
+            main_window,
             context,
             program,
             mut layers,
@@ -217,11 +173,6 @@ impl Runner {
         context
             .windows()
             .set_window_hosting(beui_core::window::WindowHosting::None);
-        context.accessibility().keep(options.accessibility_tree);
-        let main_window = MainWindow {
-            size: options.size,
-            app_id: options.program_id.clone(),
-        };
         for layer in &mut layers {
             layer.attach(&context);
         }

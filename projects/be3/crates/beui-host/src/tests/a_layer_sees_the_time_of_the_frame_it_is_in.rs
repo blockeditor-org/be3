@@ -6,7 +6,8 @@ use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -52,7 +53,7 @@ fn a_layer_sees_the_time_of_the_frame_it_is_in() {
     let _root = crate::reactive::RootScope::new();
     let log = Log::default();
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Clocked(log.clone())),
         layers: vec![Box::new(Recording(log.clone()))],

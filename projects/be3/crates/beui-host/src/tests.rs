@@ -3039,7 +3039,7 @@ impl Intaken {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let ask = PasteAsk::default();
         let mut runner = beui_runner::Runner::new(beui_runner::Launch {
-            options: beui_runner::RunOptions::default(),
+            main_window: be_lib_window_system::app::MainWindow::default(),
             context: context(),
             program: Box::new(Seeing(Rc::clone(&seen), Rc::clone(&ask))),
             layers: Vec::new(),

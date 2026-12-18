@@ -5,7 +5,8 @@ use beui_host::primitives::Text;
 use beui_host::reactive::*;
 use beui_host::styled::*;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Runner};
 use std::future::Future;
 use std::task::Poll;
 
@@ -43,7 +44,7 @@ fn a_driver_around_space_clicks_by_name_from_either_side_and_shoots_the_scene() 
     let program = taps.pop().expect("the tap under the program");
     let screen = taps.pop().expect("the tap under space");
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(beui_host::native::testing::Showing(document)),
         layers: vec![

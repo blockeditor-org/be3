@@ -49,8 +49,8 @@ pub(crate) fn build() -> &'static str {
     be_lib_build_id::current().unwrap_or("no build id")
 }
 
-fn run_options() -> beui_host::native::RunOptions {
-    beui_host::native::RunOptions {
+fn run_options() -> beui_host_window::RunOptions {
+    beui_host_window::RunOptions {
         #[cfg(not(target_arch = "wasm32"))]
         program_id: Some(program_id().to_owned()),
         size: beui::vec2(1100.0, 720.0),
@@ -181,8 +181,8 @@ async fn run_host(
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
 /// on a device that shares textures with the programs and windows it shows.
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-fn native_options() -> beui_host::native::RunOptions {
-    beui_host::native::RunOptions {
+fn native_options() -> beui_host_window::RunOptions {
+    beui_host_window::RunOptions {
         #[cfg(target_os = "linux")]
         device_extensions: &be_lib_dmabuf::DEVICE_EXTENSIONS,
         #[cfg(target_os = "linux")]

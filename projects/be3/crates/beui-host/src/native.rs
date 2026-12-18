@@ -23,7 +23,7 @@ pub use beui_renderer_wgpu::{
 };
 pub use beui_runner::environment;
 pub use beui_runner::{
-    Incoming, Launch, Layer, LayerFrame, LayerView, Platform, RunOptions, Shown,
+    Incoming, Launch, Layer, LayerFrame, LayerView, Platform, Shown,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use cursor::cursor_pixels;

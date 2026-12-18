@@ -8,7 +8,8 @@ use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::WindowSize;
 use beui_runner::renderer::Capture;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Launch, Runner};
 use std::cell::Cell;
 use std::future::Future;
 use std::rc::Rc;
@@ -88,9 +89,8 @@ fn an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn() {
     let seen = Rc::new(Cell::new(Vec::new()));
     let drawing = Rc::new(Cell::new(3));
     let inbox = crate::native::drive::Inbox::default();
-    let options = RunOptions::default();
-    let mut runner = Runner::new(Launch {
-        options,
+        let mut runner = Runner::new(Launch {
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(Showing {
             document,

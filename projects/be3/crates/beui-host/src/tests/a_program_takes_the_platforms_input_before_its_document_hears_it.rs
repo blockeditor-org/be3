@@ -9,7 +9,8 @@ use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Units;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, RunOptions, Runner};
+use be_lib_window_system::app::MainWindow;
+use beui_runner::{Incoming, Launch, Runner};
 
 struct Window;
 
@@ -46,7 +47,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
     let program = Taking::default();
     let (taken, heard) = (Rc::clone(&program.taken), Rc::clone(&program.heard));
     let mut runner = Runner::new(Launch {
-        options: RunOptions::default(),
+        main_window: MainWindow::default(),
         context: context(),
         program: Box::new(program),
         layers: Vec::new(),
