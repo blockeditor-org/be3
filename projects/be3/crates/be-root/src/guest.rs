@@ -63,6 +63,7 @@ mod onboarding;
 mod palette;
 mod panels;
 mod session;
+mod stack_panel;
 mod statistics;
 
 use dialogs::*;
@@ -239,6 +240,10 @@ struct Root {
     /// performance panels run (`feed_statistics`, `feed_memory`).
     statistics_fed: Rc<Cell<bool>>,
     memory_fed: Rc<Cell<bool>>,
+    /// How many Block Stack State panels show, and the watch of the stack's state they show
+    /// while any does (`watch_stack_state`).
+    stack_watchers: Rc<Cell<u32>>,
+    stack_following: Rc<RefCell<Option<be_sdk_root::stack::Following>>>,
     /// The session's screen lock as the host said last, until a frame shows it.
     lock_state: Rc<RefCell<Option<LockState>>>,
     /// Whether the host can lock the session and it is not locked, as the host said last: Super+L
@@ -521,6 +526,8 @@ impl Root {
             statistics_watchers: Rc::default(),
             statistics_fed: Rc::default(),
             memory_fed: Rc::default(),
+            stack_watchers: Rc::default(),
+            stack_following: Rc::default(),
             lock_state: Rc::default(),
             lockable: Rc::default(),
             lock: Rc::default(),
@@ -943,7 +950,8 @@ impl Root {
                     self.saving_heard(saving);
                 }
             },
-        );
+        )
+        .detach();
     }
 
     fn saving_heard(&self, saving: SavingState) {
@@ -955,6 +963,7 @@ impl Root {
         ) {
             onboarding.surface.enter(|| losing.set(saving.losing));
         }
+        self.stack_panels_show(|shown| shown.saving = saving.clone());
         if let (Some(surface), Some(shown)) = (&mut *self.toasts.borrow_mut(), self.saving.get()) {
             surface.enter(|| shown.set(saving));
         }
