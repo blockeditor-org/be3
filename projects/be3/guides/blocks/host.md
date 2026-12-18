@@ -520,8 +520,9 @@ the connection a stopping stack closed.
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
 `unsaved` (edits this device does not keep yet, `Replicas::counts`' third
 number: neither a journal holds them nor its kept edits, which are written
-ahead of each submission; plus every command sent and not yet carried out,
-`Shared::pending`, and imports; a kept edit survives a restart, so one the
+ahead of each submission; plus every command sent and not yet carried out
+that may change what the person made, not a held clock, a flush or a seal
+(`Command::changes_nothing`), and imports; a kept edit survives a restart, so one the
 server does not hold yet, or no commit, is not counted, and nothing settled
 waits on a server that does not answer). The "Saving changes" toast follows `unsaved`.
 
