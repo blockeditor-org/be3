@@ -203,19 +203,6 @@ test that two changes far apart leave the text between them untouched.
 
 Each fails a whole `./scripts/verify` when it flakes.
 
-- **`a_deleted_database_row_is_no_longer_found`** (projects/be3/crates/be-host-stack). Not a wait:
-  the replace that removes the "roof" row is lost, and the block keeps its first content (in a loop
-  of the test, about once in 50 runs). The block is made with content and opened at once, so its
-  replica starts in a made-up session (the server lacks it yet) and joins once the server has it.
-  `change.replace` does not record an edit: the replica queues a `Job::Replace` that stashes what it
-  replaces, stashes the new content and submits a reload, and its status reads `clean` meanwhile
-  (`is_clean` ignores `replacing_from`). Two ways lose it: the join goes on (`rejoined`,
-  `joined_settled`) before the replacement lands, and opens on the server's content; and, held
-  until it lands (tried: a `Status::replacing` that `settling` holds the join on), the
-  replacement's stash reaches a server that refuses it (`BlockNotFound`) since it lacks the block.
-  Any whole-content replace made just after a block is made can be lost this way. Done when: a
-  replacement made in a made-up session lands (kept on the device until the server has the
-  block, and carried into the join), and the test passes 200 runs.
 - **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (projects/be3/crates/be-host-stack).
   It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
   the test passes 200 runs.
