@@ -23,11 +23,7 @@ pub mod types {
     use be_wasm_ops::ids::OrganizationId;
     use be_wasm_ops::ids::Uuid;
     use be_wasm_schema::Schema;
-
-    pub use be_wasm_host_types::{
-        InStep, Lifecycle, Notice, PushDeviceState, RemapRun, ShownNotices, ViewSize,
-        WindowIcon, WindowMenuAsk, WindowState,
-    };
+    use be_wasm_host_types::{RemapRun, ViewSize, WindowState};
 
     /// How the block stack's sync stands.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -1458,8 +1454,8 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::HeldLayers;
     use super::types::HeldRemap;
-    use super::types::InStep;
-    use super::types::Lifecycle;
+    use be_wasm_host_types::InStep;
+    use be_wasm_host_types::Lifecycle;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
@@ -1472,10 +1468,10 @@ pub mod stack {
     use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
-    use super::types::ShownNotices;
+    use be_wasm_host_types::ShownNotices;
     use super::types::ShownNotification;
     use super::types::ThumbnailRead;
-    use super::types::ViewSize;
+    use be_wasm_host_types::ViewSize;
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::Hash;
     use be_wasm_ops::ids::OrganizationId;
@@ -1854,19 +1850,4 @@ pub mod services {
 }
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
-pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HeldLayers, HeldRemap, HostedBlock, InStep, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, LayerSettings, Leaving, Lifecycle, MemberRole, MemberRow,
-    MembersArea, NewAccount, Notice, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PictureSize,
-    PreviewPicture, ProfileRow, PushDeviceState, PushEndpoint, PushService, Reauthenticating,
-    ReceivedPush, RecoveryArea, Refusal, RelayedFrames, RemapRun, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind,
-    SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownNotices, ShownNotification, ShownPreview, ShownWindow, SigningIn,
-    StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit, ViewSize, WindowIcon,
-    WindowMenuAsk, WindowState,
-};
+pub use types::{AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView, CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PictureSize, PreviewPicture, ProfileRow, PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotification, ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit};

@@ -24,6 +24,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 beui = { path = "../beui" }
 
 [lints]

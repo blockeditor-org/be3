@@ -85,6 +85,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-gpu-guest:be-wasm-gpu-guest",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
+                "//projects/be3/crates/be-wasm-host-types:be-wasm-host-types",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
                 "//projects/be3/crates/be-wasm-password:be-wasm-password",
                 "//projects/be3/crates/be-wasm-root-api:be-wasm-root-api",

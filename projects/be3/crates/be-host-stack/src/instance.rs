@@ -11,14 +11,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_wasm_ops::guest::{Executor, LocalFuture};
-use be_wasm_stack_api::{
-    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks,
-    HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, InStep, Lifecycle, Notice,
-    OpenableBlock, OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames,
-    SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotices,
-    ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, ViewSize,
-    stack::exports as stack,
-};
+use be_wasm_stack_api::{BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeadlessEditor, HeadlessEditors, HeldLayers, HeldRemap, HostedBlock, OpenableBlock, OpenedEditor, PushEndpoint, PushService, ReceivedPush, RelayedFrames, SavingState, SecretCommand, SettingsKind, SettingsWrite, Shown, ShownChild, ShownNotification, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack};
+use be_wasm_host_types::{InStep, Lifecycle, Notice, ShownNotices, ViewSize};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
