@@ -65,6 +65,8 @@ mod a_tentative_gesture_is_written_when_it_commits;
 mod closing_an_editor_drops_the_tentative_gesture_it_left_open;
 mod closing_an_editor_keeps_the_undo_group_it_left_open;
 mod an_earlier_replica_of_a_block_resumes_from_a_snapshot;
+mod editors_that_go_with_their_app_let_go_of_their_blocks;
+mod a_listing_the_host_could_not_load_reaches_the_app_as_failed;
 mod an_app_run_again_is_sent_its_content_and_blocks_again;
 mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
 
@@ -155,6 +157,29 @@ impl Editor {
         editor.exchange(frames);
         editor.editor();
         editor
+    }
+
+    /// Opens another editor of `block` beside it, in the same app: its instance.
+    fn open_another(&mut self, block: Uuid, block_type: Uuid) -> EditorInstanceId {
+        let instance = EditorInstanceId(LAST.with(|last| {
+            last.set(last.get() + 1);
+            last.get()
+        }));
+        let frames = self.forwarded.open(
+            instance,
+            InstanceRole::Editor(
+                Uuid::nil(),
+                EditorBlock {
+                    id: block,
+                    block_type,
+                    view_block: None,
+                },
+            ),
+            Uuid::nil(),
+            &Arc::new(AppCatalog::default()),
+        );
+        self.exchange(frames);
+        instance
     }
 
     /// The op the editor was last opened as.
