@@ -132,10 +132,6 @@ pub struct Server {
     /// Whether it serves an instance the root granted the sandbox, which spawns only type
     /// modules (`for_type_modules`).
     type_modules_only: bool,
-    /// The staged apps whose instances serve the guest rather than draw for it, whose frames
-    /// it hands the guest only as a pass of the guest's starts while `holding`
-    /// (`serve_between_passes`).
-    between_passes: Vec<String>,
     /// Whether what those instances send waits for the guest's next pass (`pass_starts`).
     holding: bool,
 }
@@ -145,6 +141,9 @@ struct Served {
     instance: Result<Instance, String>,
     /// The id of the staged app it runs, for one spawned from a staged app's module.
     app: Option<String>,
+    /// Whether it serves the guest rather than draws for it (`config.between-passes`): what it
+    /// sends the guest takes in only as a pass of the guest's starts while `holding`.
+    between_passes: bool,
     received: Vec<Vec<u8>>,
     next: Option<(OpId, Answer<Frames>)>,
     /// The guest's `started`, until it started or stopped.
@@ -192,7 +191,6 @@ impl Server {
             capabilities: Capabilities::default(),
             clock: Some(Clock::default()),
             type_modules_only: false,
-            between_passes: Vec::new(),
             holding: false,
         }
     }
@@ -205,16 +203,7 @@ impl Server {
         self
     }
 
-    /// Hands the guest what the staged app `app`'s instances send only as a pass of the guest's
-    /// starts, while the host asks it to hold them (`pass_starts`): for an instance that serves
-    /// the guest as its host would (the block stack's), whose answers its host would serve
-    /// between the guest's passes, rather than one that draws for it, whose frames the guest
-    /// waits for within a pass.
-    pub fn serve_between_passes(&mut self, app: &str) {
-        self.between_passes.push(app.to_owned());
-    }
-
-    /// A pass of the guest's starts: what the instances `serve_between_passes` names sent before
+    /// A pass of the guest's starts: what the instances serving between passes (`config.between-passes`) sent before
     /// it is answered now, and, while `hold`, what they send from now on waits for the next
     /// pass, so which pass takes it in does not depend on how fast their threads ran. Whether it
     /// answered anything, which the guest takes in only once stepped.
@@ -289,13 +278,25 @@ impl Server {
         self.clock.as_ref().map_or_else(Vec::new, Clock::pending)
     }
 
-    /// When each sleep of the instances of the staged app `app` falls due, soonest first, as
-    /// `pending_sleeps`: what that app has next to do on the clock.
+    /// When each sleep of the instances that serve the guest between its passes
+    /// (`config.between-passes`) falls due, soonest first, as `pending_sleeps`: what they have
+    /// next to do on the clock.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn pending_sleeps_of(&self, app: &str) -> Vec<std::time::Instant> {
-        self.clock
-            .as_ref()
-            .map_or_else(Vec::new, |clock| clock.pending_of(app))
+    pub fn pending_sleeps_between_passes(&self) -> Vec<std::time::Instant> {
+        let Some(clock) = &self.clock else {
+            return Vec::new();
+        };
+        let mut apps: Vec<&str> = self
+            .instances
+            .values()
+            .filter(|served| served.between_passes)
+            .filter_map(|served| served.app.as_deref())
+            .collect();
+        apps.sort_unstable();
+        apps.dedup();
+        let mut due: Vec<_> = apps.into_iter().flat_map(|app| clock.pending_of(app)).collect();
+        due.sort_unstable();
+        due
     }
 
     /// Gives the staged apps the guest spawns the host's device to draw on, as the root guest's
@@ -689,7 +690,7 @@ impl Server {
         for grant in asked {
             match grant {
                 api::Grant::Net => grants.net = Some(self.net()?),
-                // Natively a staged app's sleeps are counted as its own (`pending_sleeps_of`).
+                // Natively a staged app's sleeps are counted as its own (`pending_sleeps_between_passes`).
                 #[cfg(not(target_arch = "wasm32"))]
                 api::Grant::Timers => {
                     let clock = self.timers()?;
@@ -891,6 +892,7 @@ impl Server {
                     Served {
                         instance,
                         app,
+                        between_passes: config.between_passes,
                         received: Vec::new(),
                         next: None,
                         started: None,
@@ -1145,11 +1147,7 @@ impl Server {
                 connection.complete(op, outcome);
                 answered = true;
             }
-            let held = self.holding
-                && served
-                    .app
-                    .as_ref()
-                    .is_some_and(|app| self.between_passes.contains(app));
+            let held = self.holding && served.between_passes;
             let answer = match &served.instance {
                 _ if served.next.is_none() || held => continue,
                 _ if !served.received.is_empty() => Ok(std::mem::take(&mut served.received)),

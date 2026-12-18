@@ -63,6 +63,7 @@ pub fn sandboxed(name: impl Into<String>, app: String, tag: Result<SessionTag, S
                     name: name.clone(),
                     memory_limit: MEMORY_LIMIT,
                     grants: Vec::new(),
+                    between_passes: false,
                 },
             ));
             let (stopping, stopped) = tokio::sync::oneshot::channel();

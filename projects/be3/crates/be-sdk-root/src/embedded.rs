@@ -1966,6 +1966,7 @@ fn instance(app: String, module: String, extensions: Vec<String>) -> Rc<Instance
                 .into_iter()
                 .map(|name| Grant::Extension(ExtensionGrant { name }))
                 .collect(),
+            between_passes: false,
         },
     ))
 }

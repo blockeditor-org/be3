@@ -1,12 +1,10 @@
 use super::*;
 
-/// What an instance of an app served between passes (`Server::serve_between_passes`, the block
-/// stack's) sends while its host holds it waits in the server, its guest's `next` unanswered,
+/// What an instance served between passes (`config.between-passes`, the block stack's) sends while its host holds it waits in the server, its guest's `next` unanswered,
 /// until the guest's next pass starts (`Server::pass_starts`), however soon it came.
 #[test]
 fn what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next() {
     let mut pump = Pump::new();
-    pump.server.serve_between_passes(be_wasm_guest_echo::APP_ID);
     assert!(
         !pump.server.pass_starts(true, &mut pump.host),
         "nothing was sent before the pass"
@@ -15,7 +13,13 @@ fn what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_nex
     let hearing = Rc::clone(&heard);
     pump.executor.enter(|| {
         be_wasm_ops::guest::spawn(async move {
-            let instance = guest::sandbox::Instance::new(echo_app(), app_config());
+            let instance = guest::sandbox::Instance::new(
+                echo_app(),
+                Config {
+                    between_passes: true,
+                    ..app_config()
+                },
+            );
             instance.send(vec![b"hello".to_vec()]).await.unwrap();
             let mut received = Vec::new();
             while received.len() < 2 {

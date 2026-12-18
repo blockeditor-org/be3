@@ -124,6 +124,7 @@ fn config() -> Config {
         name: "echo".to_owned(),
         memory_limit: 16 << 20,
         grants: Vec::new(),
+        between_passes: false,
     }
 }
 
@@ -134,6 +135,7 @@ fn app_config() -> Config {
         name: "echo app".to_owned(),
         memory_limit: 1 << 30,
         grants: Vec::new(),
+        between_passes: false,
     }
 }
 
@@ -382,6 +384,7 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
     Served {
         instance: Err("it stopped".to_owned()),
         app: None,
+        between_passes: false,
         received,
         next: asked.then(|| -> (OpId, Answer<Frames>) {
             (

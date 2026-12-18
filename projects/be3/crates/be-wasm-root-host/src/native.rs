@@ -217,13 +217,13 @@ impl Root {
         self.core.sandbox.pending_sleeps()
     }
 
-    /// When the block stack's instance's soonest sleep falls due (`Server::pending_sleeps_of`):
-    /// its own next due work, which drive's `synced` moves a stopped clock to, not to an
-    /// editor's timer.
+    /// When the soonest sleep of the instances the root spawned to serve it between its passes
+    /// (the block stack's) falls due (`Server::pending_sleeps_between_passes`): their own next
+    /// due work, which drive's `synced` moves a stopped clock to, not to an editor's timer.
     pub fn stack_due(&self) -> Option<std::time::Instant> {
         self.core
             .sandbox
-            .pending_sleeps_of(be_wasm_stack_api::STAGED_APP)
+            .pending_sleeps_between_passes()
             .first()
             .copied()
     }

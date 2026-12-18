@@ -744,6 +744,7 @@ async fn an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit() -> Res
                         name: "echo".to_owned(),
                         memory_limit,
                         grants: Vec::new(),
+                        between_passes: false,
                     },
                 )
             };
@@ -816,6 +817,7 @@ async fn echoed(mut pump: Pump) -> Result<Vec<Vec<u8>>, JsValue> {
                     name: "echo".to_owned(),
                     memory_limit: 16 << 20,
                     grants: Vec::new(),
+                    between_passes: false,
                 },
             );
             instance
@@ -875,6 +877,7 @@ async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Res
                     name: "pure wasi".to_owned(),
                     memory_limit: 16 << 20,
                     grants: Vec::new(),
+                    between_passes: false,
                 },
             );
             instance
@@ -1080,6 +1083,7 @@ async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<Stri
                     name: "capabilities".to_owned(),
                     memory_limit: 1 << 30,
                     grants: vec![Grant::Timers],
+                    between_passes: false,
                 },
             );
             ran(&instance, ["sleep 20", "fetch http://127.0.0.1/"]).await
@@ -1130,6 +1134,7 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
                     name: "capabilities".to_owned(),
                     memory_limit: 1 << 30,
                     grants: vec![Grant::Net],
+                    between_passes: false,
                 },
             );
             ran(&instance, commands.iter().map(String::as_str)).await
@@ -1199,6 +1204,7 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
                 name: "capabilities".to_owned(),
                 memory_limit: 1 << 30,
                 grants: vec![Grant::Files("page-test".to_owned())],
+                between_passes: false,
             },
         )
     };
@@ -1274,6 +1280,7 @@ async fn a_module_from_bytes_granted_anything_does_not_start() -> Result<String,
                     name: "echo".to_owned(),
                     memory_limit: 16 << 20,
                     grants: vec![Grant::Timers],
+                    between_passes: false,
                 },
             )
             .started()
@@ -1312,6 +1319,7 @@ async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
                     name: "capabilities".to_owned(),
                     memory_limit: 1 << 30,
                     grants: vec![Grant::Sandbox],
+                    between_passes: false,
                 },
             );
             ran(
@@ -1378,6 +1386,7 @@ async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> 
                     name: "capabilities".to_owned(),
                     memory_limit: 1 << 30,
                     grants: vec![Grant::Net],
+                    between_passes: false,
                 },
             );
             let held = ran(&instance, [format!("hold {socket}").as_str()]).await?;
