@@ -78,19 +78,6 @@ pub enum Ask {
 }
 
 impl Pacing {
-    /// Forgets every frame in flight, as a restart does (`Run::restart`).
-    pub(crate) fn reset(&mut self) {
-        self.needed = false;
-        self.unseen = false;
-        self.animating = false;
-        self.paint_at = None;
-        self.requested_at = None;
-        self.painting = false;
-        self.needed_again = false;
-        self.answered = self.asked;
-        self.waiting = 0;
-    }
-
     fn due(&self, seen: bool, now: Duration, pass: u64) -> bool {
         (self.needed
             || (seen && self.unseen)

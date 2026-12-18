@@ -123,11 +123,6 @@ impl<A> Holds<A> {
         })
     }
 
-    /// Forgets everything held and heard, as a restart does (`Run::restart`).
-    pub(crate) fn clear(&mut self) {
-        *self = Self::default();
-    }
-
     /// The host heard `presents` more presents from the app: a layout held until the present
     /// that follows it (`Laid::presented_by`) is released once that many have been heard.
     pub fn heard_presents(&mut self, presents: u64) {
@@ -272,13 +267,6 @@ impl Shown {
             kept: HashMap::default(),
             hides: 0,
         }
-    }
-
-    /// Forgets what the app showed, as a restart does (`Run::restart`).
-    pub(crate) fn clear(&mut self) {
-        self.presents_taken = 0;
-        self.closing = None;
-        self.kept.clear();
     }
 
     /// Takes the app's new screens, replacing `old`: returns what to lay out now. An anchored

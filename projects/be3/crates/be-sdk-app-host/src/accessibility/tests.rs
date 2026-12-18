@@ -3,11 +3,11 @@ use be_sdk_api::accesskit::{Tree, TreeId};
 
 use super::*;
 
+mod a_forgotten_tree_leaves_its_pane_empty;
 mod a_long_value_typed_into_crosses_as_its_edit;
 mod a_node_sent_unchanged_still_claims_its_children;
 mod a_node_with_no_runs_takes_no_selection;
 mod a_range_over_runs_that_moved_is_let_go;
-mod a_restarted_app_s_tree_is_forgotten;
 mod a_root_that_is_a_text_run_is_never_one_to_another_node;
 mod a_selection_that_no_longer_ends_in_its_runs_is_left_out;
 mod a_tree_too_deep_is_refused_and_selections_are_checked_in_linear_time;

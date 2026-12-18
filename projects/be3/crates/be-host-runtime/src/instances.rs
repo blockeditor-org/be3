@@ -13,7 +13,7 @@ use be_sdk_api::{
     ChildPlacements, ChildStatus, EditorInstanceId, FrameReport, Occluder, ScreenId, ScreenLayout,
     ScreenRequest, ScreenWindow, Stopped, ViewId, ViewPlacement, ViewSize, ViewportMetrics,
 };
-use be_sdk_app_host::{accessibility::Graft, run::Descriptions};
+use be_sdk_app_host::accessibility::Graft;
 use beui::{Rect, Vec2};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -624,29 +624,6 @@ impl Instances {
 
     pub(super) fn set_app_id(&mut self, app_id: String) {
         self.serving.app_id = app_id;
-    }
-
-    pub(super) fn reopen(&mut self) {
-        self.heard.forget();
-        // The new run is told every screen afresh, anchored views' too, which `forget_run`
-        // leaves out.
-        self.announced.clear();
-        debug_assert!(
-            self.entries
-                .keys()
-                .all(|instance| self.serving.blocks.contains_key(instance)),
-            "every instance is served"
-        );
-        let mut screens = PassScreens {
-            entries: &mut self.entries,
-            announced: &mut self.announced,
-            heard: &self.heard,
-            // A reopen tells no instance (`Screens::telling`), so no pass reads it.
-            pass: 0,
-            pending: Vec::new(),
-            told: Vec::new(),
-        };
-        self.serving.reopen(&self.outside, &mut screens);
     }
 
     pub(super) fn next_screens(&mut self, pass: u64) -> NextScreens {
@@ -1303,24 +1280,6 @@ mod tests;
 /// (`OpenBlock::page_origin`).
 fn page_origin() -> String {
     String::new()
-}
-
-/// What the app's views described, which a restart forgets (`Run::restart`).
-impl Descriptions for Instances {
-    fn grafts(&mut self, each: &mut dyn FnMut(&mut Graft)) {
-        for entry in self.entries.values_mut() {
-            let anchored = entry.anchored.iter_mut().map(|held| &mut held.screen);
-            for screen in entry.screens.values_mut().chain(anchored) {
-                each(&mut screen.accessibility);
-            }
-        }
-    }
-
-    fn forget_actions(&mut self) {
-        for entry in self.entries.values_mut() {
-            entry.actions.clear();
-        }
-    }
 }
 
 /// What a revision preview may tell the shell: only what it draws.

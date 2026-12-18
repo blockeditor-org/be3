@@ -116,23 +116,9 @@ impl Serving {
         opened
     }
 
-    /// The app restarted (`Runtime::restart`): what the old run had of its instances goes, so
-    /// the new run is sent their content, blocks, keyboard focus and children's statuses again.
-    pub fn reopen(&mut self, host: &impl ServingHost, screens: &mut impl Screens) {
-        self.block_types_due = true;
-        let instances: Vec<_> = self.blocks.keys().copied().collect();
-        for instance in instances {
-            self.forget_run_of(host, screens, instance);
-        }
-        self.forget_services();
-        self.owners.clear();
-        self.accepted.clear();
-        self.epoch += 1;
-    }
-
     /// Forgets what a run of the app had of `instance` once the app no longer has it open (it
-    /// restarted, or the instance was closed there to open as another kind), so it is opened
-    /// again and sent its content, blocks, keyboard focus and children's statuses afresh.
+    /// was closed there to open as another kind), so it is opened again and sent its content,
+    /// blocks, keyboard focus and children's statuses afresh.
     fn forget_run_of(
         &mut self,
         host: &impl ServingHost,

@@ -187,8 +187,6 @@ pub(super) struct Runtime {
     pub(super) backend: Backend,
     /// What the app's module said and was told since it last started.
     run: Run<Answer>,
-    /// The person asked to restart the app; the next `poll` does.
-    restart_asked: bool,
     taking_in: bool,
     /// A frame held until the poll applies the children and docks its layout brought
     /// (`Runtime::received`), so both show in the same host frame.
@@ -299,7 +297,6 @@ impl Runtime {
             surface,
             presented: false,
             error: None,
-            restart_asked: false,
             fallbacks: super::fonts::Fallbacks::new(),
             frames: 0,
             steps: 0,
@@ -316,28 +313,6 @@ impl Runtime {
         }
         self.backend.shutdown();
         self.instances.forget_fetches(None);
-    }
-
-    fn restart(&mut self) {
-        let app = self.app.clone();
-        self.stop();
-        self.held_frame = None;
-        self.late.clear();
-        self.error = None;
-        self.fallbacks = super::fonts::Fallbacks::new();
-        self.drawn.clear();
-        let (run, instances) = (&mut self.run, &mut self.instances);
-        super::docks::with(|docks| {
-            run.restart(
-                session(),
-                host::preferences(),
-                &app.identity.id,
-                docks,
-                instances,
-            );
-        });
-        self.instances.reopen();
-        self.backend.start(&app);
     }
 
     fn begin_pass(&mut self, pass: u64) {
@@ -1171,9 +1146,6 @@ pub fn poll() {
         }
         for runtime in host.runtimes.values_mut() {
             runtime.contain(|runtime| {
-                if std::mem::take(&mut runtime.restart_asked) {
-                    runtime.restart();
-                }
                 runtime.detect_error();
                 runtime.taking_in = true;
                 runtime.pump();

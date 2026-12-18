@@ -1035,17 +1035,6 @@ Kill buttons try both paths.
 `Frame::stopped` is how a view says it will draw nothing more (closed, or
 failed with the panic); the host shows the error in its place with a restart.
 
-A restart (the Reload button, `restart_app`, or a new gpu) stops the app and
-starts its module afresh in the same `Runtime` (`Runtime::restart`): its
-instances and their views stay, and the new run is sent their content, blocks,
-keyboard focus and children's statuses again (`Instances::reopen`). Each content link stays
-attached to its replica across it, so the new run's `Resend` reaches the replica, which
-answers it with a snapshot; a link is unattached only once it detached, so the replica never
-holds an editor whose link would attach it again and send nothing. The host
-keeps what one run said and was told in a `Run` (be-sdk-app-host) per app, and
-`Run::restart` says what goes: the old run's session, queued calls, held
-answers, its layout and kept frames, presents and frames in flight, what its
-docks declared, and each view's accessibility tree and actions, whose pane stays, empty, until
-the new run describes the view. The new run is told the fonts, whether to
-describe and the UTC offset again once it runs (`Run::tell`). The frame held
-for children and the presenter's textures go with the host's own state.
+An app that stopped starts again as a new instance, which the root spawns (under the root, the
+session picker starts a stopped session's app again); no app restarts in place. The host keeps
+what a run said and was told in a `Run` (be-sdk-app-host) per app, which goes with it.
