@@ -144,9 +144,8 @@ editor waits for the root to hear it. The
 root tells
 every app it embeds the catalog, which names block types and draws their
 icons: the stack's (`block-types`, through its host or its instance; the apps
-staged, their block types, templates and editors) with the editors of the
-programs its host lists (`be3:root`'s `host.program-editors`), merged in
-be-sdk-root's `embedded` (`hear_types`). A child placed by its parent
+staged, their block types, templates and editors), heard in be-sdk-root's
+`embedded` (`hear_types`). A child placed by its parent
 without a frame of its own keeps no camera (projects/be3/guides/pan_and_zoom.md,
 Who owns the camera): the root hands a pan-and-zoom editor its view (its
 content's rect at that rect's scale over the size its content wants) with the

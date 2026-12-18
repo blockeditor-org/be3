@@ -7,7 +7,6 @@ pub mod ops;
 pub mod panic_guard;
 pub mod performance;
 pub mod platform;
-pub mod program_editors;
 pub mod push_device;
 pub mod shell;
 pub mod watches;

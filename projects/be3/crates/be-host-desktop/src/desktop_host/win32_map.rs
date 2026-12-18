@@ -364,7 +364,6 @@ pub fn known_window(
 
 pub fn listed(
     snapshot: &Snapshot,
-    hidden: &[HostWindowId],
     shaping: &Shaping,
     notes: &Notes,
     names: &ProgramNames,
@@ -372,12 +371,7 @@ pub fn listed(
     snapshot
         .entries
         .iter()
-        .filter(|entry| !hidden.contains(&window_id(entry.id)))
-        .map(|entry| {
-            let mut window = known_window(snapshot, entry, shaping, notes, names).listed();
-            window.parent = window.parent.filter(|parent| !hidden.contains(parent));
-            window
-        })
+        .map(|entry| known_window(snapshot, entry, shaping, notes, names).listed())
         .collect()
 }
 

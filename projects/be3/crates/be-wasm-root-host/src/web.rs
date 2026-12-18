@@ -469,16 +469,6 @@ impl Root {
         }
     }
 
-    /// Hands the root the editors of the programs the host lists (`host.program-editors`):
-    /// be-sdk-api's `list<editor-descriptor>`, encoded, in place of those handed before, stepped
-    /// for them at once if it waits on them.
-    pub fn show_program_editors(&self, editors: Vec<u8>) {
-        let answered = self.shared.core.borrow_mut().show_program_editors(editors);
-        if answered {
-            ring(self.shared.id);
-        }
-    }
-
     /// Shows the person `shown`, the host's notices, oldest first, in place of those shown
     /// before: the root hears them from its `host.notices`, stepped for them at once if it waits
     /// on that.

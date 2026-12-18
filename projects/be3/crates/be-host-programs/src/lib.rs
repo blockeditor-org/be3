@@ -1,10 +1,9 @@
 //! The programs installed on a Linux desktop as freedesktop.org describes them: desktop
-//! entries, how to run them, the MIME types they open and their icons in the icon themes.
+//! entries, how to run them and their icons in the icon themes.
 
 mod entry;
 mod exec;
 mod icons;
-mod mime;
 mod xpm;
 
 use std::collections::{HashMap, HashSet};
@@ -13,7 +12,6 @@ use std::path::{Path, PathBuf};
 pub use entry::{DesktopEntry, locales};
 pub use exec::{ExecError, arguments, command};
 pub use icons::{IconThemes, NamedIcons, load_icon};
-pub use mime::MimeGlobs;
 
 const TERMINALS: [(&str, &[&str]); 8] = [
     ("foot", &[]),
@@ -162,10 +160,6 @@ impl Environment {
             false => None,
         };
         command(entry, terminal.as_deref(), file)
-    }
-
-    pub fn mime_globs(&self) -> MimeGlobs {
-        MimeGlobs::read(&self.data_dirs)
     }
 }
 

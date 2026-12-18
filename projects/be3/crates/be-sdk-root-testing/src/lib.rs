@@ -265,13 +265,8 @@ pub const SAVED: &str = "saved:";
 
 /// The page the root opens through its host, once it started the stack (`STARTS_STACK`), each
 /// time it tells its apps a new catalog
-/// (`be_sdk_root::told_catalog`): this, which telling it was and how many of its editors are
-/// named `PROGRAM_EDITOR`, as `CATALOG_TOLD`GENERATION COUNT.
+/// (`be_sdk_root::told_catalog`): this, followed by which telling it was.
 pub const CATALOG_TOLD: &str = "be-root-testing:catalog-told:";
-
-/// The name of the program editor a test's host lists (`host.program-editors`), which the root
-/// counts among those of the catalog it tells its apps (`CATALOG_TOLD`).
-pub const PROGRAM_EDITOR: &str = "A program the host lists";
 
 /// The page the root opens through its host once an instance it reached before is dropped.
 pub const STACK_LET_GO: &str = "stack-let-go";

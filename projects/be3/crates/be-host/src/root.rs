@@ -363,8 +363,6 @@ pub struct RootShell {
     waker: Option<beui::native::Waker>,
     /// The generation of the host's notices the root was last handed.
     notices: Option<u64>,
-    /// The programs' editors as they are pushed to the root (`show_program_editors`).
-    program_editors: be_host_base::program_editors::Hearing,
     /// What the window's clipboard answered the root's pastes with, by their ids, until the
     /// root is handed them.
     pasted: Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
@@ -542,7 +540,6 @@ impl RootShell {
             passes: beui::native::FrameTimes::default(),
             waker: None,
             notices: None,
-            program_editors: Default::default(),
             pasted: Rc::default(),
             memory: None,
             tree: be_sdk_app_host::accessibility::Graft::new(
@@ -1005,7 +1002,6 @@ impl RootShell {
                 .clock
                 .deadline(self.pass, context.clock_stopped(), since(Instant::now()));
         show_notices(root, &mut self.notices);
-        show_program_editors(root, &mut self.program_editors);
         show_statistics(root, &mut self.memory);
         show_memory_pressure(root);
         for (id, item) in self.pasted.take() {
