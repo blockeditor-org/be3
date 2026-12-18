@@ -7,7 +7,7 @@ async fn a_manifest_says_which_of_its_types_count_what_is_unread() {
         be_block_type_host::started(be_type_bundle::sources(), be_block_client::Clock::real())
             .await;
     let mut counting = 0;
-    for app in be_host_staged::discovery::manifests() {
+    for app in be_host_stack::apps::manifests() {
         for block_type in &app.block_types {
             let content_type = Uuid::from_bytes(block_type.content_type());
             let reads = be_block_type_host::kind_of(content_type).and_then(|kind| kind.reads);

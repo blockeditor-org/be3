@@ -1,12 +1,9 @@
 use std::{
-    collections::HashMap,
     future::Future,
     sync::{Arc, RwLock},
 };
 
-use be_sdk_api::BlockTypeDescriptor;
 use be_sdk_manifest::AppManifest;
-use uuid::Uuid;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod bundle;
@@ -32,40 +29,23 @@ use web::{fetch, scan};
 
 const INDEX: &str = "apps.json";
 
+/// The apps staged, as their manifests read: each one that parses, once per app id, and why any
+/// other was left out. What a manifest says beyond that (its block types and editors, which
+/// another app's may take first) is the block stack's to settle (be-host-stack's `apps`).
+#[derive(Default)]
 pub struct Apps {
     manifests: Vec<Arc<AppManifest>>,
-    types: HashMap<Uuid, BlockTypeDescriptor>,
     errors: Vec<String>,
 }
 
-impl Default for Apps {
-    fn default() -> Self {
-        Self {
-            manifests: Vec::new(),
-            types: block_types(&[]),
-            errors: Vec::new(),
-        }
-    }
-}
-
-pub fn block_types(manifests: &[Arc<AppManifest>]) -> HashMap<Uuid, BlockTypeDescriptor> {
-    crate::host_block_types()
-        .into_iter()
-        .chain(
-            manifests
-                .iter()
-                .flat_map(|manifest| &manifest.block_types)
-                .map(|block_type| block_type.descriptor.clone()),
-        )
-        .map(|descriptor| (Uuid::from_bytes(descriptor.block_type), descriptor))
-        .collect()
-}
-
 impl Apps {
+    /// Each staged app's manifest, in the order the staged list names them.
     pub fn manifests(&self) -> &[Arc<AppManifest>] {
         &self.manifests
     }
 
+    /// Why a manifest named was left out: it could not be read or parsed, or another app found
+    /// first has its id.
     pub fn errors(&self) -> &[String] {
         &self.errors
     }
@@ -78,94 +58,18 @@ impl Apps {
                 return;
             }
         };
-        if let Some(block_type) = manifest
-            .block_types
-            .iter()
-            .map(|block_type| Uuid::from_bytes(block_type.content_type()))
-            .find(|block_type| self.types.contains_key(block_type))
-        {
-            self.errors.push(format!(
-                "{source}: {block_type} is a block type the host or an app found first already provides"
-            ));
-            return;
-        }
-        if let Some(editor) = manifest.editors.iter().find(|editor| {
-            self.manifests
-                .iter()
-                .flat_map(|existing| &existing.editors)
-                .any(|existing| existing.id == editor.id)
-        }) {
-            self.errors.push(format!(
-                "{source}: {} is already the id of an editor that was found first",
-                Uuid::from_bytes(editor.id)
-            ));
-            return;
-        }
-        // One host per type across every app, so what a type's share dialog offers never
-        // depends on which app was found first.
-        if let Some(host) = manifest.hosts.iter().find(|host| {
-            self.manifests
-                .iter()
-                .flat_map(|existing| &existing.hosts)
-                .any(|existing| existing.edits == host.edits)
-        }) {
-            self.errors.push(format!(
-                "{source}: {} already has a host component in an app found first",
-                Uuid::from_bytes(host.edits)
-            ));
-            return;
-        }
-        if let Some(existing) = self
+        if self
             .manifests
             .iter()
-            .find(|existing| existing.identity.id == manifest.identity.id)
+            .any(|existing| existing.identity.id == manifest.identity.id)
         {
             self.errors.push(format!(
                 "{source}: {} is already the id of an app that was found first",
-                existing.identity.id
+                manifest.identity.id
             ));
             return;
         }
-        for block_type in &manifest.block_types {
-            self.types.insert(
-                Uuid::from_bytes(block_type.content_type()),
-                block_type.descriptor.clone(),
-            );
-        }
         self.manifests.push(Arc::new(manifest));
-    }
-
-    fn settle(&mut self) {
-        loop {
-            let Some(index) = self.manifests.iter().position(|manifest| {
-                Self::unprovided(manifest).any(|block_type| !self.types.contains_key(&block_type))
-            }) else {
-                return;
-            };
-            let manifest = self.manifests.remove(index);
-            let missing = Self::unprovided(&manifest)
-                .find(|block_type| !self.types.contains_key(block_type))
-                .unwrap_or_default();
-            self.errors.push(format!(
-                "{}: {missing} is not a block type the host or any app provides",
-                manifest.identity.id
-            ));
-            self.types = block_types(&self.manifests);
-        }
-    }
-
-    fn unprovided(manifest: &AppManifest) -> impl Iterator<Item = Uuid> + '_ {
-        manifest
-            .editors
-            .iter()
-            .flat_map(|editor| {
-                editor
-                    .edits
-                    .block_type()
-                    .into_iter()
-                    .chain(editor.templates.iter().map(|template| template.block_type))
-            })
-            .map(Uuid::from_bytes)
     }
 
     fn error(&mut self, source: &str, error: impl std::fmt::Display) {
@@ -206,7 +110,6 @@ pub fn install_for_testing(manifests: &[(&str, &str)]) -> InstalledForTesting {
     for (source, document) in manifests {
         apps.add(source, document);
     }
-    apps.settle();
     assert!(apps.errors.is_empty(), "{:?}", apps.errors);
     let before = APPS
         .write()
@@ -226,32 +129,6 @@ impl Drop for InstalledForTesting {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = self.0.take();
     }
-}
-
-pub fn block_type(content_type: Uuid) -> Option<BlockTypeDescriptor> {
-    apps().types.get(&content_type).cloned()
-}
-
-pub fn exported_whole(content_type: Uuid) -> bool {
-    apps()
-        .manifests
-        .iter()
-        .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| {
-            block_type.exported_whole && Uuid::from_bytes(block_type.content_type()) == content_type
-        })
-}
-
-/// Whether an app's manifest says `content_type` counts what is unread (`counts_unread`), so the
-/// stack starts its module to count it (`unread`).
-pub fn counts_unread(content_type: Uuid) -> bool {
-    apps()
-        .manifests
-        .iter()
-        .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| {
-            block_type.counts_unread && Uuid::from_bytes(block_type.content_type()) == content_type
-        })
 }
 
 /// What a start read to find its apps: the build's id, and each manifest the index names with
@@ -360,26 +237,11 @@ fn settle(read: &Read) -> Apps {
         }
         Err(error) => apps.error(INDEX, error),
     }
-    apps.settle();
     apps
 }
 
 pub fn manifests() -> Vec<Arc<AppManifest>> {
     apps().manifests.clone()
-}
-
-/// The levels a block of `content_type` is shared at when it is hosted: an app's manifest names
-/// a host component that runs on it (projects/be3/guides/apps/host_services.md, "Host components"), with the
-/// levels it offers (projects/be3/guides/blocks/hosted.md, "The share dialog"). Empty for a type no host
-/// component runs on.
-pub fn offered_levels(content_type: Uuid) -> Vec<be_sdk_manifest::OfferedLevel> {
-    apps()
-        .manifests
-        .iter()
-        .flat_map(|manifest| &manifest.hosts)
-        .find(|host| host.edits == content_type.into_bytes())
-        .map(|host| host.levels.clone())
-        .unwrap_or_default()
 }
 
 pub fn entry_point(app_id: &str, entry: &str) -> Option<String> {

@@ -736,7 +736,7 @@ impl Serving {
                 let answering = self.answering(instance, reply);
                 let block = Uuid::from_bytes(block);
                 let levels = be_host_stack::node(block)
-                    .map(|node| be_host_staged::discovery::offered_levels(node.content_type))
+                    .map(|node| be_host_stack::apps::offered_levels(node.content_type))
                     .unwrap_or_default();
                 be_host_stack::list_access(block, move |listed| {
                     answering.listed(be_host_stack::app_graph::grants_of(listed, levels));

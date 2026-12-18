@@ -13,8 +13,16 @@ fn parse_tag(
     read: Result<Vec<u8>, String>,
 ) -> Result<be_sdk_type_api::SessionTag, String> {
     let hex = String::from_utf8(read?).map_err(|error| error.to_string())?;
-    let hash = be_block_store::Hash::from_hex(hex.trim()).ok_or(format!("{name} holds no hash"))?;
-    Ok(be_sdk_type_api::SessionTag(*hash.as_bytes()))
+    let hex = hex.trim().as_bytes();
+    let mut tag = [0; 32];
+    if hex.len() != 64 {
+        return Err(format!("{name} holds no hash"));
+    }
+    for (byte, pair) in tag.iter_mut().zip(hex.chunks(2)) {
+        let pair = std::str::from_utf8(pair).map_err(|_| format!("{name} holds no hash"))?;
+        *byte = u8::from_str_radix(pair, 16).map_err(|_| format!("{name} holds no hash"))?;
+    }
+    Ok(be_sdk_type_api::SessionTag(tag))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

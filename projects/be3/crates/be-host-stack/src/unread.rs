@@ -344,7 +344,7 @@ fn take_dirty(
         }
         if reads_of(node.content_type).is_none() {
             if !counting.started.contains(&node.content_type)
-                && be_host_staged::discovery::counts_unread(node.content_type)
+                && crate::apps::counts_unread(node.content_type)
             {
                 counting.started.insert(node.content_type);
                 to_start.push(node.content_type);
