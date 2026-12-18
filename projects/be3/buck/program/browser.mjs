@@ -62,15 +62,28 @@ export async function launch({ args = [], temporary }) {
 // Serves `directory` on a free port of 127.0.0.1, `/` as its index.html, cross-origin isolated
 // (the bundles' threads need SharedArrayBuffer) and never cached, and a WebSocket at `/echo`
 // that sends back each binary message it hears (a page test's network; echo), with how many such
-// sockets opened and closed so far at `/echo-sockets`, as JSON { opened, closed }. It answers
-// { origin, close }, the origin without its trailing slash.
+// sockets opened and closed so far at `/echo-sockets`, as JSON { opened, closed }. A request to
+// `/silent` is never answered, and `/silent-requests` says how many such requests came and how
+// many of their connections closed, as JSON { opened, closed }. It answers { origin, close }, the
+// origin without its trailing slash.
 export async function serve(directory) {
     const sockets = { opened: 0, closed: 0 };
+    const silent = { opened: 0, closed: 0 };
     const server = createServer(async (request, response) => {
         const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
         if (path === "/echo-sockets") {
             response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
             response.end(JSON.stringify(sockets));
+            return;
+        }
+        if (path === "/silent-requests") {
+            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+            response.end(JSON.stringify(silent));
+            return;
+        }
+        if (path === "/silent") {
+            silent.opened += 1;
+            response.on("close", () => (silent.closed += 1));
             return;
         }
         const file = join(directory, path === "/" ? "index.html" : path);

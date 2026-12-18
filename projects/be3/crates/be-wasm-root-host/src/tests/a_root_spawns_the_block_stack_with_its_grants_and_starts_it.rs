@@ -42,10 +42,11 @@ impl Net for Unreachable {
                     >,
                 ) + Send,
         >,
-    ) {
+    ) -> be_wasm_capabilities_api::host::Fetching {
         done(Err(be_wasm_capabilities_api::net::Failure::Failed(
             "the test reaches no network".to_owned(),
         )));
+        Box::new(())
     }
 }
 

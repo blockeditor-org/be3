@@ -7,8 +7,8 @@
 use std::sync::LazyLock;
 
 use be_wasm_capabilities_api::{
-    host::{Net, Socket, SocketEvent, SocketEvents},
-    net::{Failure, Header, Request, Response},
+    host::{Fetching, Net, Socket, SocketEvent, SocketEvents},
+    net::{FETCH_TIMEOUT, Failure, Header, Request, Response},
 };
 
 use crate::Frame;
@@ -28,9 +28,20 @@ const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
 /// The network as this process reaches it natively, or over connections a dialer makes
 /// (`dialing`).
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Native {
     dialing: Option<(crate::Dial, tokio::runtime::Handle)>,
+    /// How long a request waits for its answer (`net::FETCH_TIMEOUT`, shorter in tests).
+    timeout: std::time::Duration,
+}
+
+impl Default for Native {
+    fn default() -> Self {
+        Self {
+            dialing: None,
+            timeout: FETCH_TIMEOUT,
+        }
+    }
 }
 
 impl Native {
@@ -40,6 +51,7 @@ impl Native {
     pub fn dialing(dial: crate::Dial, runtime: tokio::runtime::Handle) -> Self {
         Self {
             dialing: Some((dial, runtime)),
+            ..Self::default()
         }
     }
 
@@ -134,22 +146,39 @@ impl Net for Native {
         Box::new(NativeSocket(sending))
     }
 
-    fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
+    fn fetch(
+        &self,
+        request: Request,
+        done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
+    ) -> Fetching {
         let (runtime, dial) = match self.runtime() {
             Ok(running) => running,
-            Err(error) => return done(Err(Failure::Failed(error))),
+            Err(error) => {
+                done(Err(Failure::Failed(error)));
+                return Box::new(());
+            }
         };
-        runtime.spawn(async move {
+        let timeout = self.timeout;
+        let task = runtime.spawn(async move {
             let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
-            let exchanged = crate::http::exchange(
-                &request.method,
-                &request.url,
-                &pairs(request.headers),
-                &request.body,
-                limit,
-                dial.as_ref(),
+            let exchanged = tokio::time::timeout(
+                timeout,
+                crate::http::exchange(
+                    &request.method,
+                    &request.url,
+                    &pairs(request.headers),
+                    &request.body,
+                    limit,
+                    dial.as_ref(),
+                ),
             )
-            .await;
+            .await
+            .unwrap_or_else(|_| {
+                Err(crate::http::Error::Failed(format!(
+                    "no answer came within {} s",
+                    timeout.as_secs_f64()
+                )))
+            });
             done(match exchanged {
                 Ok((status, headers, body)) => Ok(Response {
                     status,
@@ -164,6 +193,17 @@ impl Net for Native {
                 Err(error) => Err(Failure::Failed(error.to_string())),
             });
         });
+        Box::new(Cancel(task.abort_handle()))
+    }
+}
+
+/// A request on its way, which dropping cancels: its task is aborted, which drops its
+/// connection.
+struct Cancel(tokio::task::AbortHandle);
+
+impl Drop for Cancel {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 

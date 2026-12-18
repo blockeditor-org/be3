@@ -50,15 +50,6 @@ writing and reading the same file.
 
 Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served
 natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities-shim):
-- **A fetch cannot be cancelled.** An instance that drops a `fetch` it waits on leaves the request
-  running to its end, natively and in the browser. Done when: `host::Net::fetch` hands back a cancel handle,
-  which the browser's shim answers with an `AbortController` and natively drops the request's
-  task, and a test drops a fetch to a server that never answers and sees the server's connection
-  close.
-- **Nothing bounds what waits.** A socket's sends queued before it opens, and the messages it
-  heard before the instance asked, grow without bound, and a request whose server never answers
-  waits forever. Done when: a bound on each queue (a send past it fails; a socket that hears past it
-  ends), a timeout on a response, and tests of each.
 - **`cookies` sends the page's.** In the browser a request with `cookies` sends the page's cookies
   for its origin (the gateway's credential among them), which is fine while plugins are trusted
   (projects/be3/decisions/plugins_are_trusted_for_now.md). Parked until plugins stop being trusted. Done when:
@@ -181,14 +172,35 @@ Each fails a whole `./scripts/verify` when it flakes.
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
 
-## 64. The stack's state across the root
+## 61. Ops, awaited and standing
 
-Left from the native switch to the stack's instance (projects/be3/plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
+Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
+be-wasm-interface, be-wasm-ops-bindgen):
+- The test that every relayed method is in the shared table (be-host-base's list) reads each
+  bindgen world's relayed interfaces from the world (`embed::INTERFACES`), but which worlds there
+  are is a list it keeps by hand (be-wasm-sandbox-api's alone), so a new crate's bindgen world
+  relayed on a channel would default to awaited unnoticed, and a standing method of it would hold
+  be-host busy as "method 0x…". Done when: the worlds are found from the repository, as
+  `interfaces.lock` finds every `#[interface]` (be-wasm-schema-lock), or every bindgen world is
+  moved to `#[interface]`.
 
-## 66. Closing through the root
+## 65. The server requests the block client awaits
 
-Left from closing under the root (projects/be3/plans/host_as_platform_adapter.md; be-host's `closing.rs`, the
-stack's `editor-asks`):
+Left from the requests the block client awaits (projects/be3/guides/test_host.md, Settled, from the
+executor; be-block-client, be-host-stack):
+- A connection is declared lost on real time (`ANSWER_WAIT` + `PONG_WAIT`, about 25 s), so
+  `a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost` waits
+  that long each run. Done when: the client's clock in be-host follows the frame clock, and the
+  test moves it past the wait with drive.
+- `Connection::join` asks for a session on the `net::Peer` below the counting `Caller`, so
+  `settle` does not wait for a hosted block's join. Done when: it is counted, or
+  projects/be3/guides/blocks/client.md says why not.
+- Reads after some pushes are still counted though they read whole things again (`MailboxChanged`
+  to `account_notices` and `contacts`, `MutesChanged` to `mutes`, `Roots` to `owner_offers`,
+  `KeysChanged` to `relearn_locked`): harmless while the server answers, but each holds `settle`
+  until a silent connection is declared lost. Done when: wrapped in `out_of_step` where defined.
+- `Graph::loading` stays a hand-written busy reason. Done when: a first listing is counted as an
+  awaited request and `loading` keeps only "wanted but not yet taken", or shown to need more.
 
 ## 67. Rounds
 
@@ -204,6 +216,29 @@ be-wasm-guest-host's `thread`, be-wasm-root-host's `sim`):
   Done when: it asserts both.
 - be-sim-host's account test finds the account in the bytes of `accounts.sqlite3`, which ties it
   to the storage format. Done when: it reads the account through the stack, as the root does.
+
+## 68. The server in process
+
+Left from the server in process (projects/be3/guides/test_host.md, The server inside; be-server's
+`listen` and `outside`, be-sim's `Polled`, be-host-server's `Transport::Memory`):
+- The connection loop's `select!` is `biased;`, so pushes always beat a client's arriving frames:
+  a client flooding requests waits behind every push. Done when: the two alternate by a counter,
+  still in a fixed order, with a test.
+- hyper's automatic `Date` header reads the wall clock, so a handshake's answer differs between
+  runs. Done when: it is off, or stamped from the server's `Outside`.
+- `std::time::Instant::now` reads ignore the virtual clock: `sessions.rs`' host-message bucket
+  (several devices in one process need it), `http.rs`' idle times, `store/codes.rs`,
+  `store/login_links.rs`, `store/passkeys.rs` and `oidc.rs`. Done when: each reads
+  `tokio::time::Instant`.
+- `outside::current()` falls back to the system's outside a store job, silently, so async code
+  calling a function that reads it draws from the system even on a seeded server. Done when: a
+  `debug_assert` catches a read outside a job on a seeded server.
+- `testing::Server::block_on` under `Transport::Memory` uses `Handle::block_on`, which drives no
+  task: a call can hang if a server task holds the database's lock when the polls stopped.
+  Done when: it runs through the polled runtime (`Polled::run`), or the case is shown impossible.
+- `Polled::advance_to` fires every timer due within a jump at its end, not each at its own
+  moment, and a timer that falls due during the final park waits for the next settle. Done when:
+  it steps from timer to timer, with a test.
 
 ## 70. Android under the root
 

@@ -30,6 +30,7 @@ mod a_guest_compiles_a_module_and_talks_to_an_instance_of_it;
 mod a_guest_spawns_a_staged_app_by_its_id_and_talks_to_it;
 mod a_module_from_bytes_is_granted_nothing;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
+mod a_request_its_instance_drops_is_cancelled_on_the_host;
 mod a_running_instance_is_granted_the_network_and_has_it_taken_back;
 mod a_settled_waited_on_an_instance_the_guest_drops_is_canceled;
 mod a_shared_worker_s_answer_goes_to_the_job_it_answers;
@@ -56,6 +57,7 @@ mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
 mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
 mod the_watches_an_instance_and_its_spawner_keep_are_standing;
 mod what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next;
+mod what_waits_on_a_socket_is_bounded;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
 
@@ -152,6 +154,55 @@ fn capabilities_app() -> Source {
 /// What a URL holds for `Loopback` to fail to open a socket to it.
 const UNREACHABLE: &str = "unreachable";
 
+/// What a URL holds for `Loopback` never to answer: a socket to it never opens, and a request to
+/// it never answers, until dropped (`dropped`).
+const SILENT: &str = "silent";
+
+/// What a URL holds for `Loopback`'s socket to it to hear more at once, as it opens, than an
+/// instance may leave untaken (`net::MAX_WAITING_HEARD`).
+const FLOOD: &str = "flood";
+
+/// How long each message is that a socket to `FLOOD` hears.
+const FLOOD_BYTES: usize = 64 << 10;
+
+/// How many of `FLOOD`'s messages a socket holds untaken: it hears one more than it takes and
+/// holds.
+fn flood_fits() -> usize {
+    be_wasm_capabilities_api::net::MAX_WAITING_HEARD
+        / (FLOOD_BYTES + be_wasm_capabilities_api::net::MESSAGE_WEIGHT)
+}
+
+/// The URLs of the requests to `SILENT` that were dropped, cancelled.
+static DROPPED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether a request to `url` was dropped.
+fn dropped(url: &str) -> bool {
+    DROPPED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .any(|dropped| dropped == url)
+}
+
+/// A request to `SILENT` on its way, which notes its URL once dropped.
+struct Unanswered(String);
+
+impl Drop for Unanswered {
+    fn drop(&mut self) {
+        DROPPED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(std::mem::take(&mut self.0));
+    }
+}
+
+/// A socket that never opens, whose sends wait forever.
+struct Shut;
+
+impl Socket for Shut {
+    fn send(&mut self, _: Vec<u8>, _: Box<dyn FnOnce(Result<(), String>) + Send>) {}
+}
+
 /// A network that answers on the host's side: a socket echoes each message after the value of
 /// the header its handshake sent, and a request answers 200 with the header's value. A socket to
 /// a URL holding `UNREACHABLE` does not open.
@@ -192,14 +243,31 @@ impl Net for Loopback {
                 header: String::new(),
             });
         }
+        if url.contains(SILENT) {
+            return Box::new(Shut);
+        }
         events(SocketEvent::Opened(Ok(())));
+        if url.contains(FLOOD) {
+            // The instance waits on its first already, which it takes as it arrives: the rest
+            // are held, one more than fit.
+            for _ in 0..flood_fits() + 2 {
+                events(SocketEvent::Message(vec![0; FLOOD_BYTES]));
+            }
+        }
         Box::new(Echoing {
             events,
             header: sent_header(&headers),
         })
     }
 
-    fn fetch(&self, request: Request, done: Box<dyn FnOnce(Result<Response, Failure>) + Send>) {
+    fn fetch(
+        &self,
+        request: Request,
+        done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
+    ) -> be_wasm_capabilities_api::host::Fetching {
+        if request.url.contains(SILENT) {
+            return Box::new(Unanswered(request.url));
+        }
         // From another thread, as a real request answers.
         std::thread::spawn(move || {
             done(Ok(Response {
@@ -208,6 +276,7 @@ impl Net for Loopback {
                 body: sent_header(&request.headers).into_bytes(),
             }))
         });
+        Box::new(())
     }
 }
 

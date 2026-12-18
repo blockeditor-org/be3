@@ -107,7 +107,9 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   and beui-core uses it from there.
 - XR is not a runner layer. Space is the one platform-facing layer left in beui's runner, for
   projects/be3/plans/space_in_a_guest.md to move; drive stays one by design.
-- A conformance suite checks that every platform answers the contract alike (step 11).
+- A conformance suite checks that every platform answers the contract alike (made:
+  projects/be3/guides/beui/platforms.md, Conformance; winit under X11 runs only where Xvfb is
+  installed, as the guide says why).
 - An example in the API crate opens a window and prints every event with winit, and builds for
   the web and Android. It draws nothing with beui.
 - `projects/be3/guides/beui/platforms.md` describes the contract, `projects/be3/guides/beui/programs.md` beui's runner on
@@ -127,14 +129,5 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
    Depends on: projects/be3/plans/space_in_a_guest.md step 3.
 10. **Guides.** `projects/be3/guides/beui/platforms.md`, `projects/be3/guides/beui/programs.md`, `projects/be3/guides/apps/runtime.md`.
     Depends on: steps 6 and 8.
-11. **A conformance suite for the contract.** Scripted OS-level input (key presses with
-    layouts and the input method, pointer and touch, wheels in lines and pixels, touchpad
-    gestures, scale changes, window resizes and closes, clipboard round trips) goes in at each
-    platform's OS side, and the events and window reports that come out of the contract are
-    checked against one expected list, the same for every platform. Run on Linux against winit
-    under X11 and under Wayland (in a nested compositor), the web build in headless Chromium,
-    and the dummy platform; Windows, macOS and Android code is compile-checked only. A
-    difference between platforms is fixed in the platform, never by a test expecting it.
-    projects/be3/guides/beui/platforms.md says how to run it and add a case.
 
 Gamepads are not in the vocabulary; add them when a program needs them.

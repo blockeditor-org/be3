@@ -127,7 +127,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`Peeked`), never decoding the arguments of what goes on. A call started under an op the
   spawner started (an editor's call under its editor's op) is taken with no parent, since
   the host's connection never saw that op; only a socket's own calls keep theirs, the
-  socket they name. Answers arrive from other threads (a socket's, a request's,
+  socket they name, and the cancel of a call started in the same step, which is taken with
+  it and answered without a step of its own. Answers arrive from other threads (a socket's, a request's,
   the clock's thread firing sleeps)
   into its inbox, which asks the thread for one step of its own however many arrive before
   it runs (`HostSteps`); such a step
@@ -138,7 +139,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   plugs in (`be_wasm_capabilities_api::host`): natively be-lib-net's `Native`,
   over the same WebSockets and requests as its own connections, to any URL and with the
   headers the guest gives, the host's gateway credential in place of any it sent
-  (projects/be3/decisions/plugins_are_trusted_for_now.md). Beside its own, `Capable` serves the
+  (projects/be3/decisions/plugins_are_trusted_for_now.md). A request dropped while it waits is
+  cancelled (`Net::fetch` hands back what cancels it), and one no answer came to fails after
+  `net::FETCH_TIMEOUT`. What waits on a socket is bounded: a send past `MAX_WAITING_SENDS` of
+  what it has not handed on is refused, and a socket that hears past `MAX_WAITING_HEARD` its
+  instance did not take ends, failed. Beside its own, `Capable` serves the
   interfaces an instance was granted (`capabilities::Interface`): `grant.sandbox` is a
   `Server::for_type_modules` per instance, which spawns only type modules and grants nothing
   (`TYPE_MODULES_ONLY`). As each step ends it writes what they are doing for the spawner's

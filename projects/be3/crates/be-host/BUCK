@@ -101,6 +101,7 @@ web_files = glob(["web/*.js"]) + ["//projects/be3/crates/be-tool-local:host-inde
             "//projects/be3/crates/be-wasm-host:",
             "//projects/be3/crates/be-wasm-root-web-testing:",
             "//projects/be3/crates/beui-demo:",
+            "//projects/be3/crates/beui-platform-web-conformance:",
             "//projects/be3/crates/beui-tests:",
         ],
     )

@@ -67892,6 +67892,8 @@ third_party = {
                     ":wasm-bindgen-0.2.130",
                 ],
                 "features": [
+                    "AbortController",
+                    "AbortSignal",
                     "AngleInstancedArrays",
                     "BinaryType",
                     "Blob",
@@ -73000,6 +73002,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "linux-x86_64": {
@@ -73032,6 +73035,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "macos-arm64": {
@@ -73142,6 +73146,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "linux-x86_64": {
@@ -73157,6 +73162,7 @@ third_party = {
                     "xfixes",
                     "xinput",
                     "xkb",
+                    "xtest",
                 ],
             },
             "macos-arm64": {
