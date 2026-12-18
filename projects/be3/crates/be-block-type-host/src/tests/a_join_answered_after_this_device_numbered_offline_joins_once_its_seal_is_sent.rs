@@ -24,10 +24,17 @@ fn a_join_answered_after_this_device_numbered_offline_joins_once_its_seal_is_sen
         replicas.pump((&peer, &shared)).await;
         replicas.attach(block, 7, true);
         add_to_counter(&mut replicas, block, 7, 2);
-        pump_until(&peer, &shared, &mut replicas, "numbered the edit here", |_| {
-            peer.sealed_journal(block)
-                .is_some_and(|journal| journal.entries.iter().any(|entry| entry.received.is_none()))
-        })
+        pump_until(
+            &peer,
+            &shared,
+            &mut replicas,
+            "numbered the edit here",
+            |_| {
+                peer.sealed_journal(block).is_some_and(|journal| {
+                    journal.entries.iter().any(|entry| entry.received.is_none())
+                })
+            },
+        )
         .await;
 
         relay.hold_answers(false);
