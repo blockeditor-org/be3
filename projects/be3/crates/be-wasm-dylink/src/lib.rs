@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 
 pub const LIBRARY_EXPORT_PREFIX: &str = "__be3_lib_";
 pub const LAYOUT_EXPORT_PREFIX: &str = "__be3_dylink_";
+/// The prefixes of the exports `libraries` and `plan` read by name: of a module's other exports,
+/// the planner needs only those some module of the closure imports (`Described`).
+pub const NAMED_EXPORT_PREFIXES: [&str; 2] = [LIBRARY_EXPORT_PREFIX, LAYOUT_EXPORT_PREFIX];
 pub const LIBRARY_FILE_PREFIX: &str = "lib-";
 pub const TABLE: &str = "__indirect_function_table";
 pub const STACK_POINTER: &str = "__stack_pointer";
@@ -155,6 +158,9 @@ impl Declared {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// A module as the planner reads it: its imports, the functions and globals it defines of those
+/// some module of the closure imports, and its exports named by `NAMED_EXPORT_PREFIXES`. Every
+/// other export may be left out, as the browser's page does (be-host's `dylink.js`).
 pub struct Described {
     pub name: String,
     pub imports: Vec<(String, String)>,
