@@ -2,8 +2,8 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
-mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
+mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod an_app_owes_its_root_only_what_is_due_now;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;
 mod two_editors_asking_in_turn_are_shown_their_screens_once;

@@ -2230,7 +2230,9 @@ impl<H: Host> Replicas<H> {
             return;
         };
         open.joining = true;
-        open.note(self.modules.now(), || format!("joins as it reconnects (rejoin {rejoin})"));
+        open.note(self.modules.now(), || {
+            format!("joins as it reconnects (rejoin {rejoin})")
+        });
         open.rejoining = Some(rejoin);
         open.joined_settled = true;
         open.sealed_joining = true;
@@ -3382,7 +3384,9 @@ impl<H: Host> Replicas<H> {
                     H::record(shared, error);
                 }
                 open.joining = false;
-                open.note(self.modules.now(), || "its join failed: a made-up session".to_owned());
+                open.note(self.modules.now(), || {
+                    "its join failed: a made-up session".to_owned()
+                });
                 self.make_up_session(replica);
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
@@ -7071,15 +7075,14 @@ impl<H: Host> Replicas<H> {
         if self.unsealed.is_empty() {
             return;
         }
-        let (go, wait): (Vec<Refused>, Vec<Refused>) =
-            std::mem::take(&mut self.unsealed)
-                .into_iter()
-                .partition(|held| {
-                    !self
-                        .open
-                        .get(&held.replica)
-                        .is_some_and(|open| open.unsealed_offline && open.epoch == held.epoch)
-                });
+        let (go, wait): (Vec<Refused>, Vec<Refused>) = std::mem::take(&mut self.unsealed)
+            .into_iter()
+            .partition(|held| {
+                !self
+                    .open
+                    .get(&held.replica)
+                    .is_some_and(|open| open.unsealed_offline && open.epoch == held.epoch)
+            });
         self.unsealed = wait;
         for held in go {
             if self.modules.generation(held.module) != held.generation
