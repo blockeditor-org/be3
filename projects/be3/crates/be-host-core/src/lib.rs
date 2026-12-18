@@ -86,7 +86,7 @@ pub struct StackState {
     /// The name its host gives this device ("Desktop", "Phone", or "Browser" on the web), which
     /// its session and a pairing request it sends another device take.
     pub device_name: String,
-    /// The organizations each saved account last listed (`host_files`).
+    /// The organizations each saved account last listed.
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
     pub resumed: bool,
