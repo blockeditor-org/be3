@@ -128,6 +128,7 @@ mod rich_text_changed_on_the_same_line_on_each_side_conflicts_with_markers;
 mod rich_text_formatted_and_typed_on_different_lines_merges_cleanly;
 mod rich_text_saves_its_formatting_as_byte_ranges_and_reloads_it;
 mod saving_the_same_document_twice_gives_the_same_parts;
+mod sealing_a_keystroke_into_a_long_text_chunks_and_hashes_about_one_part;
 mod setting_a_field_of_a_removed_card_changes_nothing;
 mod stored_parts_are_found_by_place_and_checked;
 mod strokes_into_different_grids_undo_separately;
@@ -150,7 +151,6 @@ mod undoing_an_edit_to_a_card_removed_since_changes_nothing;
 mod undoing_an_insert_removes_the_card_and_redo_puts_it_back;
 mod undoing_paint_and_a_crop_restores_only_what_nobody_changed_since;
 mod undoing_the_removal_of_several_cards_restores_their_order;
-mod sealing_a_keystroke_into_a_long_text_chunks_and_hashes_about_one_part;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 struct Board {

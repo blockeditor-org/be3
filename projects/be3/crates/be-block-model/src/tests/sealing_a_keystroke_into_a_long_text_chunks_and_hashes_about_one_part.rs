@@ -21,7 +21,10 @@ fn sealing_a_keystroke_into_a_long_text_chunks_and_hashes_about_one_part() {
     let document = note(&text);
     let sealed = hashes(&document);
     let whole = crate::parts::counted::hashed();
-    assert!(whole >= 32, "the first seal chunks the whole text: {whole} chunks");
+    assert!(
+        whole >= 32,
+        "the first seal chunks the whole text: {whole} chunks"
+    );
     assert_eq!(hashes(&document), sealed, "sealing again changes nothing");
 
     // Typed one after another, each into the text as the one before left it.

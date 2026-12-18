@@ -147,14 +147,23 @@ impl DocumentPart {
     }
 }
 
-pub(crate) fn split_document(document: Stored, chunked: &std::sync::Mutex<Chunked>) -> DocumentPart {
+pub(crate) fn split_document(
+    document: Stored,
+    chunked: &std::sync::Mutex<Chunked>,
+) -> DocumentPart {
     let mut children = Vec::new();
     let mut chunking = Chunking {
-        before: std::mem::take(&mut *chunked.lock().unwrap_or_else(std::sync::PoisonError::into_inner)),
+        before: std::mem::take(
+            &mut *chunked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        ),
         now: Chunked::default(),
     };
     let root = shrink(document, &mut children, &mut chunking);
-    *chunked.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = chunking.now;
+    *chunked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = chunking.now;
     DocumentPart::new(&root.value, children)
 }
 
