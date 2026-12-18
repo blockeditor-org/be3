@@ -122,6 +122,9 @@ pub enum Frame {
         op: OpId,
         parent: Option<OpId>,
         method: MethodId,
+        /// Its method's kind (`OpKind::Standing`), which a host relaying it reads to tell
+        /// whether it holds up settle, with no table of the interfaces it relays.
+        standing: bool,
         #[serde(with = "serde_bytes")]
         args: Vec<u8>,
     },
@@ -153,12 +156,14 @@ impl fmt::Debug for Frame {
                 op,
                 parent,
                 method,
+                standing,
                 args,
             } => formatter
                 .debug_struct("Start")
                 .field("op", op)
                 .field("parent", parent)
                 .field("method", method)
+                .field("standing", standing)
                 .field("args", &format_args!("{} bytes", args.len()))
                 .finish(),
             Self::Yield { op, item } => formatter
@@ -434,6 +439,8 @@ pub enum FrameHead {
         op: OpId,
         parent: Option<OpId>,
         method: MethodId,
+        /// As `Frame::Start`'s.
+        standing: bool,
     },
     Yield {
         op: OpId,
@@ -490,7 +497,16 @@ impl FrameHead {
 /// across, never decoded. The caller zeroes `frame` once it is done with it, as the arguments
 /// may hold a secret.
 pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
-    let (FrameHead::Start { op, method, .. }, rest) = FrameHead::split(frame)? else {
+    let (
+        FrameHead::Start {
+            op,
+            method,
+            standing,
+            ..
+        },
+        rest,
+    ) = FrameHead::split(frame)?
+    else {
         return Err(FrameError::Malformed("not a start".into()));
     };
     Ok(framed(
@@ -498,6 +514,7 @@ pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
             op,
             parent: None,
             method,
+            standing,
         },
         &[],
         rest,
@@ -667,15 +684,23 @@ impl Connection {
         self.outbound.push(encode_frame(frame));
     }
 
-    pub fn start(&mut self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> OpId {
+    /// Starts an op of `method`, whose id and kind its `Start` frame carries.
+    pub fn start(&mut self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
         self.next += 1;
         let op = self.side.bit() | self.next;
         self.started.insert(op, parent);
         // Encoded straight into its frame, and zeroed once copied there, as the arguments may
         // hold a secret.
         let mut args = args;
-        self.outbound
-            .push(start_frame(FrameHead::Start { op, parent, method }, &args));
+        self.outbound.push(start_frame(
+            FrameHead::Start {
+                op,
+                parent,
+                method: method.id,
+                standing: method.op == OpKind::Standing,
+            },
+            &args,
+        ));
         scrub(&mut args);
         op
     }
@@ -776,6 +801,7 @@ impl Connection {
                 parent,
                 method,
                 mut args,
+                ..
             } => {
                 // A call dropped unread has its arguments zeroed, as one read is once decoded.
                 if self.side.started(op) || self.live(op) {

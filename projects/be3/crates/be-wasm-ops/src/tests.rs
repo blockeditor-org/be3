@@ -1,5 +1,14 @@
 use super::*;
 
+/// A test interface's method `name`, awaited.
+fn method(name: &'static str) -> Method {
+    Method {
+        id: method_id(name),
+        name,
+        op: OpKind::Awaited,
+    }
+}
+
 mod a_call_dropped_at_once_still_reaches_the_host_which_applies_it;
 mod a_consumer_cannot_grant_more_than_the_first_window;
 mod a_copied_schema_value_is_zeroed_once_decoded;

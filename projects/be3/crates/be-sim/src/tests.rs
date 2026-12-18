@@ -29,6 +29,7 @@ impl Caller {
             op: self.0,
             parent: None,
             method: METHOD,
+            standing: false,
             args: Vec::new(),
         });
         Produced::sent(vec![frame], StepTime::default())

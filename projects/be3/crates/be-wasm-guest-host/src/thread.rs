@@ -133,10 +133,10 @@ impl std::str::FromStr for Hold {
 }
 
 /// The name a `Hold` gives `method`: `package/interface#method`, from the methods the
-/// host listed (`be_wasm_ops::open::Kinds::installed`), else its id in hex.
+/// host knows the names of (`be_wasm_ops::open::MethodNames::installed`), else its id in hex.
 pub fn method_name(method: be_wasm_ops::MethodId) -> String {
-    match be_wasm_ops::open::Kinds::installed().method(method) {
-        Some(named) => named.name.to_owned(),
+    match be_wasm_ops::open::MethodNames::installed().name(method) {
+        Some(name) => name.to_owned(),
         None => format!("{:#x}", method),
     }
 }

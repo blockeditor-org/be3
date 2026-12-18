@@ -430,7 +430,7 @@ impl<G: Inline> Core<G> {
             last_layers: None,
             last_ime: ImeShown::Hidden,
             connection: Connection::new(Side::Host),
-            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::Kinds::installed()),
+            ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
             sandbox,
             deadlines: Vec::new(),
             drawing: None,
