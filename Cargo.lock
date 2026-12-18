@@ -1582,19 +1582,15 @@ dependencies = [
  "be-block-client",
  "be-block-commit",
  "be-block-content",
- "be-block-graph",
  "be-block-input",
- "be-block-keys",
  "be-block-protocol",
- "be-block-session",
  "be-block-store",
- "be-block-type-host",
  "be-host-audio",
  "be-host-base",
- "be-host-blocks",
- "be-host-core",
  "be-host-desktop",
+ "be-host-grants",
  "be-host-services",
+ "be-host-settings",
  "be-host-staged",
  "be-host-testing",
  "be-host-wayland",
@@ -1602,8 +1598,6 @@ dependencies = [
  "be-lib-build-id",
  "be-lib-dmabuf",
  "be-lib-layers",
- "be-lib-qr",
- "be-lib-quoted-name",
  "be-lib-stable-hash",
  "be-lib-ui-types",
  "be-sdk-api",
@@ -1732,6 +1726,7 @@ dependencies = [
  "be-block-graph",
  "be-block-model",
  "be-host-base",
+ "be-host-grants",
  "be-host-stack",
  "be-host-staged",
  "be-host-testing",
@@ -1743,7 +1738,6 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
- "be-wasm-capabilities-host",
  "be-wasm-ops",
  "be-wasm-stack-api",
  "serde_json",
@@ -1763,6 +1757,7 @@ dependencies = [
  "be-block-protocol",
  "be-block-store",
  "be-host-base",
+ "be-host-settings",
  "be-host-stack",
  "be-host-staged",
  "be-host-testing",
@@ -1803,6 +1798,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-grants"
+version = "0.1.0"
+dependencies = [
+ "be-block",
+ "be-host-base",
+ "be-lib-stable-hash",
+ "be-sdk-api",
+ "be-sdk-app-host",
+ "be-sdk-manifest",
+ "be-wasm-capabilities-host",
+ "be-wasm-ops",
+ "uuid",
+]
+
+[[package]]
 name = "be-host-programs"
 version = "0.1.0"
 dependencies = [
@@ -1835,6 +1845,7 @@ dependencies = [
  "be-host-audio",
  "be-host-base",
  "be-host-blocks",
+ "be-host-grants",
  "be-host-stack",
  "be-host-staged",
  "be-host-testing",
@@ -1900,6 +1911,15 @@ dependencies = [
  "tokio",
  "uuid",
  "zbus",
+]
+
+[[package]]
+name = "be-host-settings"
+version = "0.1.0"
+dependencies = [
+ "be-block-content",
+ "be-host-base",
+ "be-wasm-stack-api",
 ]
 
 [[package]]

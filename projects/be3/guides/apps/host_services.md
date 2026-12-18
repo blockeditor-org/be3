@@ -293,7 +293,7 @@ whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
 new watches are not told earlier values).
 
 The core watches are in `be_sdk_api::account`; some (contacts, program windows)
-are answered only to the shell (be-host-blocks' `published::shell_only`). The desktop's watches and calls are the `be3:desktop`
+are answered only to the shell (be-host-grants' `published::shell_only`). The desktop's watches and calls are the `be3:desktop`
 extension (projects/be3/guides/desktop.md), usable only by an app whose manifest names it.
 A host without an extension answers its watches unsupported, which an editor
 sees as never offered.
@@ -305,7 +305,7 @@ On the host, `be_host_base::watches::publish::<W>(&value)` sets a value,
 `watched::<W>()` says whether any watch is open (the host starts PulseAudio
 only then), `openings::<W>()` counts openings and `take_calls(be_sdk_api::requested::power)` takes what instances
 asked. `be-sdk-app-host/src/wire.rs` refuses an extension the manifest does
-not grant or the platform cannot back (be-host-blocks' `published::offered`,
+not grant or the platform cannot back (be-host-grants' `published::offered`,
 which it passes as `Wire::offering`). Adding one is a resource or
 function of its interface, a `publish` or `take_calls` on the host, and `watch` or `act` in the
 editor; nothing else lists them. Tests use `BeuiTest::set_watched::<W>`,
@@ -314,7 +314,7 @@ editor; nothing else lists them. Tests use `BeuiTest::set_watched::<W>`,
 A call is gated three times, and is otherwise trusted (all plugins are, for
 now): by app, the wire refuses an interface whose extension the app's manifest
 does not grant (`Denied`) or the host does not offer (`Unsupported`); by
-editor, only the session's shell makes the shell's calls (be-host-blocks'
+editor, only the session's shell makes the shell's calls (be-host-grants'
 `published::shell_only_call`: the program windows, walling the pointer), and a
 preview's editor makes none; and each editor queues at most `MAX_CALLS` of a
 method. Nothing gates by which app may call power, Wi-Fi or the rest beyond its
@@ -324,7 +324,7 @@ An app the root spawns reaches the extension's watches and calls through a
 grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the
 root asks `be3:sandbox` for `grant.extension` for each extension its manifest
 names (`editor-of`'s `EditorApp::extensions`), and the host checks the manifest
-itself and that it offers something of it (be-host-blocks'
+itself and that it offers something of it (be-host-grants'
 `platform_grant::grant`) before the instance starts, refusing the spawn
 otherwise. Its `PlatformInterface` then answers the instance's published calls
 and watch opens at the instance's end of its channel, on its thread: it sets

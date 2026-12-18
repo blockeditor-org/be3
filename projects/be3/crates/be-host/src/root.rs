@@ -570,14 +570,14 @@ impl RootShell {
         // or replaced, no instance does.
         let running = self.root.as_ref().map(|_| self.roots_started);
         if self.shell_named_by.is_some() && self.shell_named_by != running {
-            be_host_blocks::platform_grant::clear_shell();
+            be_host_grants::platform_grant::clear_shell();
             self.shell_named_by = None;
             self.session_shows = false;
         }
         if let (Some(root), Some(started)) = (self.root.as_mut(), running)
             && let Some(shell) = root.take_shell()
         {
-            be_host_blocks::platform_grant::set_shell(started, shell);
+            be_host_grants::platform_grant::set_shell(started, shell);
             self.shell_named_by = Some(started);
             self.session_shows = shell.is_some();
         }
@@ -795,7 +795,7 @@ impl RootShell {
         // What the host wrote of its settings for the root it applies itself.
         self.core.drain_display_writes(None);
         // No instance of the stopped root holds the shell any more.
-        be_host_blocks::platform_grant::clear_shell();
+        be_host_grants::platform_grant::clear_shell();
         self.shell_named_by = None;
         self.session_shows = false;
         self.push.stopped();
@@ -853,7 +853,7 @@ impl RootShell {
             dev_workspace: self.dev_workspace.clone(),
             device: be_host_staged::device_class::to_stack(crate::device_class()),
             desktop: self.core.desktop,
-            device_name: be_host_core::root_settings::device_name(crate::device_class()).to_owned(),
+            device_name: be_host_staged::device_class::device_name(crate::device_class()).to_owned(),
             apps,
             build,
             utc_offset: self.utc_offset(),
@@ -965,8 +965,9 @@ impl RootShell {
         root.pin_wall_clock(
             beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock),
         );
-        // The host's writes to the settings it applies itself go to the stack the root reaches:
-        // its instance's through the root (`settings-writes`), else the host's own.
+        // The host's writes to the settings it applies itself go to the stack's instance through
+        // the root (`settings-writes`) while the root reaches one; they are applied and kept on
+        // the device either way.
         let reaches_instance = self
             .in_step
             .as_ref()
@@ -1925,7 +1926,7 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         self.surfaces.clear(self.root.as_ref());
         self.root = None;
-        be_host_blocks::platform_grant::clear_shell();
+        be_host_grants::platform_grant::clear_shell();
         self.shell_named_by = None;
         self.session_shows = false;
         if self.core.desktop {

@@ -1,0 +1,16 @@
+[package]
+name = "be-host-settings"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# The settings a host applies itself, as it writes them (`LayerWrite`, `Landing`): be-host links
+# this without the block stack, and be-host-core, whose `HeldSettings` the stack's instance
+# holds the layers' blocks with, links it too.
+[dependencies]
+be-block-content = { path = "../be-block-content" }
+be-host-base = { path = "../be-host-base" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+
+[lints]
+workspace = true

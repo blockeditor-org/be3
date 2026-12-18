@@ -335,7 +335,7 @@ Each step lands on its own.
     to what the person approved for the app; revoking ends the grant's watches and pending calls.
     An app open only as a preview then holds no published calls, and the shell's grants go once no
     shell editor is open. Done with tests in be-wasm-sandbox-host and be-sdk-root. Touches
-    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-blocks'
+    be-wasm-sandbox-api, be-wasm-sandbox-host, be-wasm-host, be-sdk-root, be-host-grants'
     `platform_grant`.
 
 29. **Sound as PCM, decoded in guests.** `be3:capabilities` gains sound output
@@ -363,12 +363,41 @@ Each step lands on its own.
    `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
    UI is built in the host again. Touches be-host and the be-host-* crates.
 
-   31b. **The block stack leaves be-host.** Delete be-host-stack's
-   native thread, tokio runtime, rustls, tungstenite and ureq path; the rest of the web host's
-   worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper, which the
-   stack's own files replace); be-host-runtime's `Forwarded` and block serving with be-host's own
-   apps; and `HostCore`'s core part. The stack's browser path is gone already. The CLIs (`be`, `be sync`) and be-server's tests keep be-block-client's
-   native transport.
+   31b. **The block stack leaves be-host's page.** be-host links no be-host-runtime, be-host-core
+   or be-host-blocks, and finds its staged apps (be-host-staged), writes its settings
+   (be-host-settings) and grants its instances (be-host-grants) without the stack; natively it
+   links be-host-stack only through be-host-desktop (step 31d). The native stack runner stays
+   for `be` and be-host-stack's own tests. Left is the page, with step 6: the rest of the web
+   host's worker (`be-worker.js`, `be_worker_run`, `host_worker.rs`, `host_files.rs`'s keeper,
+   which the stack's own files replace), and be-host-stack's page build (`web.rs` and its
+   crate-wide dead-code allow), once be-host-desktop no longer links the stack either. Done
+   when: be-host's page links no be-host-stack. Touches be-host, be-host-stack.
+
+   31d. **Programs' files and input remaps through the root.** A bug as well as a link: since
+   the switch no stack runs in be-host's process, but be-host-desktop still asks one there, so
+   both quietly get nothing, and no test covers either. A block opened in a native program
+   (`programs.rs`: `be_host_stack::plain_file`, `from_file`) is never read, and what the
+   program saves is refused as "not on this device yet"; the input remap block
+   (`remap/linux.rs`: `hold`, `content`, `ChangeWatch`) is never read. The host asks the root
+   for a block's plain file and hands it back what the program saved, and hears the remap
+   block's content, as it does the push and thumbnail calls: the root asks the stack's
+   instance. Done when: a test opens a block in a native program, reads it and saves a change
+   back, and one has a remap block read and applied; be-host-desktop depends on no
+   be-host-stack. Touches be-host-desktop, be-host (`src/root*`), be-wasm-root-api,
+   be-wasm-root-host, be-sdk-root, be-root, be-host-stack-instance.
+
+   31e. **Serving's tests.** Step 16 deleted be-host-runtime's own serving with its tests (git
+   9dfcaad4 and 4d488f92), and the ones about what an editor is served of its blocks have no
+   counterpart on be-host-blocks' `Serving`, which the stack's instance serves its editors
+   with: an editor sent its snapshot and then operations, reading and editing a block it
+   watches, a block's head and history watched, members and their names, an author removed or
+   access revoked with a publish, an editor whose access crosses Join opening again as the
+   other kind, a restarted app sent its content, blocks and watched values again, a block named
+   after its content, a tentative gesture written when it commits, an earlier replica resuming
+   from a snapshot, revision history editors that mutate no block. Port each that still holds
+   to be-host-blocks' tests or the stack's instance's (be-host-stack's `in_a_guest`); the ones
+   about views, frames, keys and windows were the own UI's and stay gone. Touches
+   be-host-blocks, be-host-stack.
 
    31c. **The decisions and guides.** Depends on steps 31a and 31b. Rewrite
    projects/be3/decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
@@ -378,7 +407,7 @@ Each step lands on its own.
    projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
    projects/be3/guides/testing_a_gui.md.
 
-32. **be-host knows no blocks.** Depends on steps 6, 10 and 31b. What step 31b leaves of the
+32. **be-host knows no blocks.** Depends on steps 6, 10, 31b and 31d. What step 31b leaves of the
     block stack in be-host after the stack runs only in its instance:
     - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks: `stack-start`
       (`StartConfig`: the dev workspace, staged apps, device class and name), `apply-settings`
@@ -391,29 +420,30 @@ Each step lands on its own.
       device's facts, pictures by surface, push payloads as bytes, URLs to open.
     - **Settings the host applies** (`src/local_settings.rs`, `src/display*`, `src/input*`): be-host
       layers them itself with be-block-content's `Layered`/`SettingsLayer`, be-block-model's
-      `Document` and be-host-core's `HeldSettings`, over be-block's `DisplaySettings` and
+      `Document` and be-host-settings' writes, over be-block's `DisplaySettings` and
       be-block-input's `InputSettings`. The root resolves the layers and hands the host the values
       to apply, in types of a crate that is no block crate; the host keeps on the device only what
       it needs before the root runs.
     - **App discovery** (be-host-staged: `discovery`, `staged_for_instance`,
       `host_block_types`): the host finds and loads a staged module by name; what a manifest
       says, and which block types the host provides, is the root's.
-    - **Grants and the desktop** (be-host-blocks' `platform_grant`, `published::run_as_desktop`,
-      `cuts`): the root decides what each instance it spawns is granted, from the app's
+    - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
     - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
       `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability,
       be-block-protocol's `PushMessage` (`src/web_push.rs`).
     - **Crates:** be-host-desktop depends on be-block, be-block-content, be-block-input,
-      be-block-type-host and be-host-stack, and be-host-base on be-block-protocol and
-      be-block-sqlite-schema. be-host lists be-block-keys, be-block-graph, be-block-session and
-      be-block-type-host, which its sources no longer use.
+      be-block-type-host and be-host-stack (be-host-stack until step 31d), be-host-base on
+      be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block, be-block-content,
+      be-block-input, be-block-repository and be-block-store, and be-host-settings on
+      be-block-content.
 
     Done when: be-host and the crates it links for the platform depend on no block, type,
     server or stack crate, and a rule in projects/monorepo/buck/rust/layers.bzl keeps it so (the `be-host` family
     holds the stack's crates too, so the rule names the platform's crates). Touches be-host,
-    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-blocks,
-    be-host-stack, be-host-stack-instance, be-sdk-root, be-root.
+    be-host-desktop, be-host-base, be-wasm-root-api, be-wasm-root-host, be-host-grants,
+    be-host-settings, be-host-staged, be-host-stack, be-host-stack-instance, be-sdk-root,
+    be-root.
 
 33. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
     blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file

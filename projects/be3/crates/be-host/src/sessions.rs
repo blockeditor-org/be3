@@ -173,11 +173,10 @@ fn run(
 const SESSION_STACK: usize = 8 << 20;
 
 /// Lets go of what the session before left in the process's own state, which a process of its
-/// own starts without: its notices, whether it ran as a desktop, the blocks it cut. The rest of
+/// own starts without: its notices, and whether it ran as a desktop. The rest of
 /// that state is set again as a host starts, keyed by thread (a session runs on a thread of its
 /// own), or the same for every session.
 fn forget_last_session() {
     be_host_base::notices::clear();
-    be_host_blocks::published::run_as_desktop(false);
-    be_host_blocks::cuts::record([]);
+    be_host_grants::published::run_as_desktop(false);
 }

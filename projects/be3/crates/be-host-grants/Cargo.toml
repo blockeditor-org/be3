@@ -1,0 +1,22 @@
+[package]
+name = "be-host-grants"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# What a host grants the instances its root spawns of the interfaces it publishes, and which a
+# platform offers (`platform_grant`, `published`): be-host links this without the block stack,
+# and be-host-blocks, which serves the stack's instance, links it too.
+[dependencies]
+be-block = { path = "../be-block" }
+be-host-base = { path = "../be-host-base" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-app-host = { path = "../be-sdk-app-host" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+uuid = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true
