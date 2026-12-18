@@ -4625,6 +4625,7 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
  "beui-paint-format",
+ "beui-paint-snapshot",
 ]
 
 [[package]]

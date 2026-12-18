@@ -176,6 +176,8 @@ pub(super) struct Surfaces {
     /// Above the host's canvas, which shows only the background, and passing every input through
     /// to it, which the root routes.
     canvases: Canvases<Key>,
+    /// The fills of the frame's layers, each under its layer's canvas.
+    fills: super::canvases::Fills,
     /// The canvases of those that show an app's surface, by id.
     apps: RefCell<HashMap<u32, AppCanvas>>,
     /// The screens of apps that could not be handed a canvas (an app that stopped), until their
@@ -208,6 +210,7 @@ impl Surfaces {
             answered: Rc::default(),
             rung: Rc::default(),
             canvases: Canvases::default(),
+            fills: super::canvases::Fills::default(),
             apps: RefCell::default(),
             refused: HashSet::default(),
         };
@@ -356,7 +359,7 @@ impl Surfaces {
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     Some((instance, surface))
                 }
-                Surface::Root(_) | Surface::Host(_) => None,
+                Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
             })
             .collect();
         let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
@@ -374,6 +377,16 @@ impl Surfaces {
             let shown = self.shown;
             beui::native::enter(document, || shown.set(Some(drawing)));
         }
+        // Each layer's fill stacks just under its canvas: two places in the stack for each.
+        let fills = layers
+            .iter()
+            .enumerate()
+            .filter_map(|(order, layer)| {
+                let style = super::canvases::fill_style(layer, scale, 2 * order)?;
+                Some((layer.id, style))
+            })
+            .collect();
+        self.fills.place(fills)?;
         let layers = layers.into_iter();
         let mut placements = Vec::new();
         for (order, layer) in layers.enumerate() {
@@ -389,10 +402,10 @@ impl Surfaces {
                     surface,
                     anchored: true,
                 },
-                // Program windows run only natively.
-                Surface::Host(_) => continue,
+                // Program windows run only natively; a layer of no surface shows its fill alone.
+                Surface::Host(_) | Surface::Fill => continue,
             };
-            let Some(style) = super::canvases::canvas_style(&layer, scale, order) else {
+            let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {
                 continue;
             };
             if self.refused.contains(&key) {
@@ -461,6 +474,7 @@ impl Surfaces {
             apps: &self.apps,
         });
         self.canvases.clear(drawer.as_ref());
+        self.fills.clear();
         self.apps.borrow_mut().clear();
     }
 }
@@ -476,12 +490,14 @@ struct Painted {
 impl beui::native::painting::Paints for Painted {
     fn painting(&self, _rect: beui::Rect) -> Option<beui::native::painting::Painting> {
         let paintings = self.paintings.borrow();
-        let painted: Vec<(Layer, Cow<'_, beui::native::painting::Painting>)> = self
+        // A layer with nothing painted yet still shows its fill.
+        let painted: Vec<(Layer, Option<Cow<'_, beui::native::painting::Painting>>)> = self
             .layers
             .iter()
             .filter_map(|layer| {
-                let painting = paintings.get(&beui_root_painting::key(layer)?)?;
-                Some((layer.clone(), Cow::Borrowed(painting)))
+                let painting = beui_root_painting::key(layer).and_then(|key| paintings.get(&key));
+                (painting.is_some() || layer.fill.is_some())
+                    .then(|| (layer.clone(), painting.map(Cow::Borrowed)))
             })
             .collect();
         Some(beui_root_painting::compose(&painted, super::painting::kept))

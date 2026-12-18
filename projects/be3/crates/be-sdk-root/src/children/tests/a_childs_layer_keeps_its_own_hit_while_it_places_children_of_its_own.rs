@@ -30,6 +30,7 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
             clip: rect((0.0, 0.0), (800.0, 600.0)),
             corner_radius: 0.0,
             opacity: 1.0,
+            fill: None,
             shown: true,
             input: LayerInput {
                 hit: given.clone(),
