@@ -154,9 +154,16 @@ Each fails a whole `./scripts/verify` when it flakes.
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
   page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
-  in 35 fresh runs on the build server (about 2.4 GB resident at most). Done when: why the
-  browser's page crashes is found (memory under two pages, or the page itself), and the test
-  passes 20 fresh runs.
+  in 35 fresh runs on the build server (about 2.4 GB resident at most). The suspected cause is
+  memory: two pages' renderers peak near 1.5 GB each while the second boots. Two causes of waste
+  are fixed: the gpu shim held the planner's JSON of every library export (35 MB a drawing
+  worker, now 3 to 9 MB), and app workers kept the bytes of the modules they fetched (327 MB of
+  the renderer's array_buffer partition, freed now once linked). Together they took the
+  browser's peak while Ada boots from 5.04 GB to 4.43 GB, the second renderer's from 1.98 GB to
+  1.50 GB, and both pages settled from 2.63 GB to 2.45 GB. Left unexplained: 490 MB of malloc
+  in the renderer and 516 MB in the gpu process, which the memory-infra dump does not break
+  down. Done when: why the browser's page crashes is found (memory under two pages, or the
+  page itself), and the test passes 20 fresh runs.
 
 ## 67. Rounds
 
