@@ -1345,7 +1345,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
     let started = match (config.is_local(), cached(&config, &make_store)) {
         (true, _) => local(&config, &make_store, &shared).map(|peer| (peer, None)),
         (false, Some(peer)) => Some((peer, None)),
-        (false, None) => first_connect(&config, &make_store, &mut nudged, &shared, &changed).await,
+        (false, None) => first_connect(&config, &make_store, &mut nudged, &shared, &changed, &handover).await,
     };
     if let Some((peer, open)) = started {
         {
@@ -1479,6 +1479,7 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
     nudged: &mut super::nudge::Nudged,
     shared: &Arc<Mutex<Shared>>,
     changed: &Arc<Condvar>,
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] handover: &crate::seen::Handover,
 ) -> Option<(Arc<Peer<Store>>, Option<Opened>)> {
     let mut failures = 0;
     loop {
@@ -1505,6 +1506,8 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
         let at = config.clock.now() + delay;
         #[cfg(not(target_arch = "wasm32"))]
         reconnecting_at(shared, Some((config.clock.clone(), at)));
+        #[cfg(not(target_arch = "wasm32"))]
+        handover.wake_waits();
         changed.notify_all();
         crate::changes::wake();
         let waited = config.clock.sleep_until(at);

@@ -741,6 +741,23 @@ pub(crate) fn wait_for_answer<T>(
         if let Ok(answered) = answer.try_recv() {
             return Some(answered);
         }
+        // A worker still in its first connect (no session, so no peer) takes no command, and
+        // one waiting there to try the server again on a driven clock (`Clock::driven`) waits
+        // for a moment nothing but a test's wait moves it to: on a real clock this wait's
+        // patience would run out while the server stays out of reach, so it moves the clock
+        // there and gives up, rather than waiting for good. A worker in its session answers
+        // offline too.
+        #[cfg(not(target_arch = "wasm32"))]
+        if clock.is_driven() && clock.now() < until && {
+            let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.peer.is_none()
+                && held
+                    .reconnect
+                    .as_ref()
+                    .is_some_and(|(stack_clock, _)| stack_clock.same(&clock))
+        } {
+            clock.advance(until - clock.now());
+        }
         if !handover.wait_past(puts, Some((&clock, until))) {
             let answered = answer.try_recv().ok();
             #[cfg(test)]
@@ -1069,20 +1086,6 @@ pub fn retry_now() {
 /// above zero.
 pub fn flush() -> usize {
     let unsaved = status().unsaved;
-    // A worker with no session yet (its first connect under way, or its modules loading) has
-    // no replica open to seal, and takes no command until it has one: asked to, it would answer
-    // only once it connected, which a stopped server or a clock no one moves never lets it.
-    let in_session = with_stack(|stack| {
-        stack
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .peer
-            .is_some()
-    });
-    if in_session != Some(true) {
-        return unsaved;
-    }
     let (done, sealed) = std::sync::mpsc::channel();
     send(Command::Flush(worker::FlushReply(replies::expect(
         move |unsaved| {

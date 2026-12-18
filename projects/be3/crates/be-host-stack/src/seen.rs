@@ -1275,6 +1275,16 @@ impl Handover {
         }
     }
 
+    /// Wakes every `wait_past` to look again, as though an update were put, without handing one
+    /// over: a wait for the worker's answer looks again at whether the worker can answer
+    /// (`wait_for_answer`) once its first connect waits to try again.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn wake_waits(&self) {
+        let (count, put) = &*self.put;
+        count.lock().unwrap_or_else(PoisonError::into_inner).0 += 1;
+        put.notify_all();
+    }
+
     /// Ends every wait on the handover: the stack stopped.
     pub(crate) fn close(&self) {
         self.closed.store(true, Ordering::Release);
