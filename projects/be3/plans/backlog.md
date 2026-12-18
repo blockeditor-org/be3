@@ -215,11 +215,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   expected right after the editor's mirror stopped lacking: it seems to read the server's count
   before the server applied what the drain sent. Done when: it waits on the server having
   applied the drain, and passes 200 runs.
-- **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
-  (projects/be3/crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
-  painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
-  painting, and apart again on the second run. Done when: what places it a pixel differently
-  is found and the paintings hold over 100 runs.
 - **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (projects/be3/crates/be-host-stack). It
   failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
   found, and it passes 200 runs.
