@@ -210,11 +210,6 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone`** (projects/be3/crates/be-host-stack).
   It failed a verify in December 2026 and passed alone. Done when: what it waits on is found, and
   the test passes 200 runs.
-- **`an_edit_made_offline_is_lacking_until_the_drain_publishes_it`** (projects/be3/crates/be-host-stack). It
-  failed a verify in December 2026 at line 43, `count_of(block)` being `Some(2)` where `Some(5)` was
-  expected right after the editor's mirror stopped lacking: it seems to read the server's count
-  before the server applied what the drain sent. Done when: it waits on the server having
-  applied the drain, and passes 200 runs.
 - **`be_root_applies_an_artifacts_settings`** and **`be_root_keeps_an_artifacts_settings`**
   (projects/be3/crates/be-host-tests, `:test-shared-image+infinite-canvas-1`). In December 2026 a verify
   painted their shape 75 (between (261, 167) and (839, 669)) a pixel apart from the accepted
