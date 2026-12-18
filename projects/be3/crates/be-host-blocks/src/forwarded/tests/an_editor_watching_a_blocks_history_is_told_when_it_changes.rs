@@ -35,7 +35,7 @@ fn an_editor_watching_a_blocks_history_is_told_when_it_changes() {
 
     be_host_stack::open(block, ChecklistContent::CONTENT_TYPE);
     // As another editor edits: the host's own edits (`operate`) are no one's to undo.
-    let other = INSTANCE.0 + 1;
+    let other = editor.instance.0 + 1;
     be_host_stack::attach(block, ChecklistContent::CONTENT_TYPE, other, true);
     be_host_stack::from_editor(
         block,
