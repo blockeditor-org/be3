@@ -1,4 +1,5 @@
-use beui_types::{TouchpadGesture, vec2};
+use be_lib_geometry::vec2;
+use be_lib_ui_types::input::TouchpadGesture;
 use winit::event::TouchPhase;
 
 use super::*;

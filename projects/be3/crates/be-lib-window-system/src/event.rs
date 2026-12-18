@@ -35,3 +35,26 @@ pub enum Event {
     Time(Instant),
     Window(WindowReport),
 }
+
+/// Input in the main window, in physical pixels.
+impl From<Input> for Event {
+    fn from(input: Input) -> Self {
+        Self::Input {
+            units: Units::Physical,
+            window: WindowId::MAIN,
+            input,
+        }
+    }
+}
+
+impl From<FileDrag> for Event {
+    fn from(drag: FileDrag) -> Self {
+        Self::FileDrag(drag)
+    }
+}
+
+impl From<WindowReport> for Event {
+    fn from(report: WindowReport) -> Self {
+        Self::Window(report)
+    }
+}

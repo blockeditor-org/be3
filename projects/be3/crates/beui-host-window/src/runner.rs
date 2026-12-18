@@ -227,5 +227,8 @@ pub fn native_platform(open_device: OpenDevice) -> Box<dyn Platform> {
     #[cfg(target_os = "android")]
     return Box::new(beui_platform_android::Android::new(load));
     #[cfg(not(target_os = "android"))]
-    return Box::new(beui_platform_winit::Winit::new(load));
+    return Box::new(beui_runner::ThroughApp {
+        platform: Box::new(beui_platform_winit::Winit),
+        load: Box::new(load),
+    });
 }

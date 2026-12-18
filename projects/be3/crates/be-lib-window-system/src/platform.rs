@@ -1,6 +1,9 @@
 //! What an app asks of the platform under it (`PlatformHandle`), and the native windows a
 //! renderer draws into (`WindowHandle`).
 
+use std::error::Error;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use accesskit::TreeUpdate;
@@ -8,12 +11,37 @@ use be_lib_ui_types::WindowId;
 use be_lib_ui_types::files::FileSave;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
-use crate::app::{Setup, Waker};
+use crate::app::{App, Setup, Waker};
 use crate::clip::Clip;
 use crate::clipboard::PasteAnswer;
 use crate::file_picker::{FilePickAnswer, FilePickRequest};
 use crate::file_saver::{FileSaveAnswer, FileSaveRequest};
 use crate::window::{Resize, WindowState};
+
+/// A platform's run, which ends once its app exited, with how it ended.
+pub type Running = Pin<Box<dyn Future<Output = Result<(), Box<dyn Error>>>>>;
+
+/// A window system: it owns the event loop and the windows, and runs an `App` on them, handing
+/// it every event and asking it for frames.
+pub trait Platform {
+    fn name(&self) -> &'static str;
+
+    fn run(self: Box<Self>, app: Box<dyn App>) -> Running;
+}
+
+/// The native window a platform opened, which a program that reaches the OS itself (be-host's
+/// focus mode on Windows) finds through `Setup::get`.
+#[derive(Clone, Copy, Debug)]
+pub struct NativeWindow(pub raw_window_handle::RawWindowHandle);
+
+impl NativeWindow {
+    pub fn win32(&self) -> Option<isize> {
+        match self.0 {
+            raw_window_handle::RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+            _ => None,
+        }
+    }
+}
 
 /// A native window a renderer can draw into.
 pub trait WindowHandle: HasWindowHandle + HasDisplayHandle + Send + Sync {}

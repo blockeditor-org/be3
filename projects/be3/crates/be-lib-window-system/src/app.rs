@@ -108,9 +108,21 @@ pub enum AccessibilityRequest {
     Deactivated,
 }
 
+/// What the app asks of its main window as the platform opens it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MainWindow {
+    /// Its size in logical pixels.
+    pub size: be_lib_geometry::Vec2,
+    /// The id the system knows the program by (Wayland's app id), if it has one.
+    pub app_id: Option<String>,
+}
+
 /// A program a platform runs (as SDL or GLFW run theirs): the platform hands it every event and
 /// asks it for frames, and it calls back on the `PlatformHandle` it is given.
 pub trait App {
+    /// How the platform opens the main window, before `resumed`.
+    fn main_window(&self) -> MainWindow;
+
     /// The main window exists: the app loads what it draws with on `platform`'s window handle.
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String>;
 

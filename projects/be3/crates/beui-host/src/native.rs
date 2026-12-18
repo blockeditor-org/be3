@@ -24,7 +24,7 @@ pub use beui_renderer_wgpu::{
 };
 pub use beui_runner::environment;
 pub use beui_runner::{
-    Incoming, Launch, Layer, LayerFrame, LayerView, Platform, RunOptions, Running, Shown,
+    Incoming, Launch, Layer, LayerFrame, LayerView, Platform, RunOptions, Shown,
 };
 
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
