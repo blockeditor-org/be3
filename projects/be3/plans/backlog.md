@@ -181,18 +181,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
 
-## 61. Ops, awaited and standing
-
-Left from awaited and standing ops (projects/be3/guides/test_host.md, Settled, from the executor;
-be-wasm-interface, be-wasm-ops-bindgen):
-- The test that every relayed method is in the shared table (be-host-base's list) reads each
-  bindgen world's relayed interfaces from the world (`embed::INTERFACES`), but which worlds there
-  are is a list it keeps by hand (be-wasm-sandbox-api's alone), so a new crate's bindgen world
-  relayed on a channel would default to awaited unnoticed, and a standing method of it would hold
-  be-host busy as "method 0x…". Done when: the worlds are found from the repository, as
-  `interfaces.lock` finds every `#[interface]` (be-wasm-schema-lock), or every bindgen world is
-  moved to `#[interface]`.
-
 ## 64. The stack's state across the root
 
 Left from the native switch to the stack's instance (projects/be3/plans/host_as_platform_adapter.md; be-sdk-root's `stack.rs`, be-host's `root.rs`):
