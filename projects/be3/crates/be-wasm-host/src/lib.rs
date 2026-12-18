@@ -277,6 +277,8 @@ impl Host {
         if identities.is_empty() {
             return Ok((Program::Whole(app), identities));
         }
+        // Each library's shape, and its bytes when this load read them: a library is kept by its
+        // shape alone, and read again only to be trimmed for a set of exports no load needed yet.
         let mut sources = Vec::with_capacity(identities.len());
         for identity in &identities {
             sources.push(self.source(identity, library)?);
@@ -291,7 +293,7 @@ impl Host {
             // against its own exports first.
             kept.extend(
                 sources[index]
-                    .1
+                    .0
                     .imports
                     .iter()
                     .map(|import| import.name.clone()),
@@ -310,7 +312,11 @@ impl Host {
                 .contains_key(&key);
             let bytes = match cached {
                 true => Ok(Vec::new()),
-                false => engine::trimmed(&sources[index].0, |name| kept.contains(name)),
+                false => match sources[index].1.take() {
+                    Some(bytes) => Ok(bytes),
+                    None => read_library(&identities[index], library),
+                }
+                .and_then(|bytes| engine::trimmed(&bytes, |name| kept.contains(name))),
             };
             trimmed.push((key, bytes));
         }
@@ -342,29 +348,28 @@ impl Host {
 
 impl Host {
     /// A library's bytes, checked against its identity once, and what it imports and exports.
+    /// The library `identity`'s shape, with its bytes when this call read them: the shapes are
+    /// kept for the life of the process, as every load of an app linking the library reads
+    /// its imports, but not its bytes, which only a library trimmed afresh needs
+    /// (`read_library`).
     fn source(
         &self,
         identity: &str,
         library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    ) -> Result<Arc<(Vec<u8>, engine::Shape)>, String> {
-        // A cache local to `source`: each library's identity with what `source` returns for it.
-        #[allow(clippy::type_complexity)]
-        static SOURCES: Mutex<Vec<(String, Arc<(Vec<u8>, engine::Shape)>)>> =
-            Mutex::new(Vec::new());
-        let mut sources = SOURCES.lock().unwrap_or_else(|held| held.into_inner());
-        if let Some((_, found)) = sources.iter().find(|(known, _)| known == identity) {
-            return Ok(Arc::clone(found));
+    ) -> Result<(Arc<engine::Shape>, Option<Vec<u8>>), String> {
+        // A cache local to `source`: each library's identity with its shape.
+        static SHAPES: Mutex<Vec<(String, Arc<engine::Shape>)>> = Mutex::new(Vec::new());
+        let mut shapes = SHAPES.lock().unwrap_or_else(|held| held.into_inner());
+        if let Some((_, found)) = shapes.iter().find(|(known, _)| known == identity) {
+            return Ok((Arc::clone(found), None));
         }
-        let loaded = library(identity)
-            .and_then(|bytes| {
-                be_wasm_dylink::check_library(&bytes, identity)?;
-                let bytes = source(bytes)?;
-                let shape = engine::Shape::read(&bytes)?;
-                Ok(Arc::new((bytes, shape)))
-            })
-            .map_err(|error| format!("the library {identity} could not be loaded: {error}"))?;
-        sources.push((identity.to_owned(), Arc::clone(&loaded)));
-        Ok(loaded)
+        let bytes = read_library(identity, library)?;
+        let shape = Arc::new(
+            engine::Shape::read(&bytes)
+                .map_err(|error| format!("the library {identity} could not be loaded: {error}"))?,
+        );
+        shapes.push((identity.to_owned(), Arc::clone(&shape)));
+        Ok((shape, Some(bytes)))
     }
 }
 
@@ -414,6 +419,19 @@ pub fn imported_names(stored: Stored) -> Result<Vec<String>, String> {
 }
 
 /// A module's bytes as V8 takes them. The tests write their guests as text.
+/// The library `identity`'s bytes, read with `library` and checked.
+fn read_library(
+    identity: &str,
+    library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    library(identity)
+        .and_then(|bytes| {
+            be_wasm_dylink::check_library(&bytes, identity)?;
+            source(bytes)
+        })
+        .map_err(|error| format!("the library {identity} could not be loaded: {error}"))
+}
+
 fn source(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     #[cfg(test)]
     return wat::parse_bytes(&bytes)

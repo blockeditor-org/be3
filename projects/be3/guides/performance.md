@@ -248,6 +248,16 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
 - A leak shows as a line that keeps rising while the computer is idle, or that steps up at each
   screen lock or terminal switch and never comes back down.
 
+The guests' wasm memories are small next to be-host's own: what dominates is V8's hold on each
+compiled module, its bytes and what it decoded of them (about the module's size again), and the
+code Liftoff compiled. be-wasm-host keeps of an app library only its shape (`Host::source`), and
+reads its bytes again to trim it for a set of exports no load needed yet; `keep_compiled` finds a
+module again by the bytes V8 holds for it, not a copy. In December 2026 be-sim-host's
+`be_root_run_without_a_ui_answers_the_platforms_push_asks_through_its_instance` went from 747 MB
+resident to 484 MB with those two. heaptrack (`apt install heaptrack`) on a test's harness, run
+from its `[command]`, names what holds the rest (`heaptrack_print -l 1`: what is still allocated
+at the end).
+
 A root guest's host zeroes every frame the root sent once it has read it
 (be-wasm-root-host's `Core::received`), so a password handed over (`host.unlock`) lives on
 nowhere in the host's copy: a memset over bytes it has just decoded, small next to the decode.
