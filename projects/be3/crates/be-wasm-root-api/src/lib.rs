@@ -21,11 +21,11 @@ pub mod host {
     use be_wasm_schema::Schema;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_host_types::PictureSize;
-    use be_wasm_stack_api::types::PushEndpoint;
-    use be_wasm_stack_api::types::ReceivedPush;
+    use be_wasm_host_types::PushEndpoint;
+    use be_wasm_host_types::ReceivedPush;
     use be_wasm_stack_api::types::SettingsKind;
     use be_wasm_stack_api::types::SettingsWrite;
-    use be_wasm_stack_api::types::ShownNotification;
+    use be_wasm_host_types::ShownNotification;
 
     use super::input::DroppedFile;
 

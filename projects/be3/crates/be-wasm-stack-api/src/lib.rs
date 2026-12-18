@@ -547,53 +547,9 @@ pub mod types {
         pub code: Password,
     }
 
-    /// The push service a device's push endpoint belongs to.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum PushService {
-        /// Web Push (RFC 8030): the endpoint's `address` is the URL the
-        /// server posts to, a browser's subscription or a UnifiedPush
-        /// distributor's.
-        WebPush,
-        /// Firebase Cloud Messaging: `address` is the device's registration
-        /// token.
-        Fcm,
-    }
 
-    /// Where the server sends this device's pushes, and the keys it seals
-    /// them to.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct PushEndpoint {
-        pub service: PushService,
-        pub address: String,
-        pub p256dh: Vec<u8>,
-        pub auth: Vec<u8>,
-    }
 
-    /// The notification a push this device opened shows: titled with the
-    /// block's name and naming its sender as this device knows them, never
-    /// from what the sender wrote; pressing it opens the block.
-    /// A push this device received (`open-push`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ReceivedPush {
-        /// Its payload as the browser decrypted it, with the subscription's keys it holds (the
-        /// web): be-block-protocol's `PushMessage`, encoded.
-        Opened(Vec<u8>),
-        /// Its body as the distributor handed it (Android's UnifiedPush), sealed to this device's
-        /// own keys (`set-push-address`), which the stack opens (RFC 8291).
-        Sealed(Vec<u8>),
-    }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ShownNotification {
-        pub title: String,
-        pub body: String,
-        pub organization: OrganizationId,
-        pub block: BlockId,
-    }
 
     /// A kind of settings the host applies itself, which the stack holds a
     /// block of in each layer (projects/be3/guides/blocks/workspaces.md, "Settings the host
@@ -1440,8 +1396,8 @@ pub mod stack {
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
-    use super::types::PushEndpoint;
-    use super::types::ReceivedPush;
+    use be_wasm_host_types::PushEndpoint;
+    use be_wasm_host_types::ReceivedPush;
     use super::types::RelayedFrames;
     use super::types::SavingState;
     use super::types::SecretCommand;
@@ -1449,7 +1405,7 @@ pub mod stack {
     use super::types::SettingsWrite;
     use super::types::Shown;
     use super::types::ShownChild;
-    use super::types::ShownNotification;
+    use be_wasm_host_types::ShownNotification;
     use super::types::ThumbnailRead;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1833,18 +1789,4 @@ pub mod services {
 }
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
-pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState,
-    InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow,
-    PushEndpoint, PushService, Reauthenticating, ReceivedPush, RecoveryArea, Refusal,
-    RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess,
-    ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownNotification,
-    ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
-    UnsentEdit,
-};
+pub use types::{AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrowserSignIn, ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView, CoreWait, DefaultServer, EditorApp, EditorAsks, FoundApp, HeadlessEditor, HeadlessEditors, HeadlessRole, HeldLayers, HeldRemap, HostedBlock, Invitation, InvitationRow, InvitationState, InvitationsArea, LayerSettings, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PreviewPicture, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RelayedFrames, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionsArea, SetAside, SettingsKind, SettingsLayer, SettingsWrite, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit};
