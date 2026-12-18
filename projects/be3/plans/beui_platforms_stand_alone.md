@@ -35,9 +35,12 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
 
 **Tied to beui:**
 
-- **The platform runs beui.** `Platform::run(Launch)` receives beui's `Context`, `Program` and
+- **The platform runs beui.** winit runs an `App` (`be_lib_window_system::platform::Platform`)
+  and depends on the API crate, be-lib-ui-types and be-lib-geometry alone; beui-host-window
+  runs it through `beui_runner::ThroughApp`. Web, Android, DRM and headless still implement
+  beui-runner's own `Platform::run(Launch)`, which receives beui's `Context`, `Program` and
   layers, builds `beui_runner::Runner` itself, and drives its frame, present, reports, close,
-  lifecycle and accessibility calls (`beui-platform-winit/src/lib.rs`).
+  lifecycle and accessibility calls; `ThroughApp` and that trait go once they all run an `App`.
 - **The contract's types are in `be-lib-window-system`, but platforms still take them through
   beui.** The clipboard (`clip`, `clipboard`), the file picker and saver, `WindowState`,
   `WindowReports`, `Resize`, `WindowSize`, `Appearance`, `SystemBars`, `Lifecycle`,
@@ -117,10 +120,6 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-3. **winit runs an `App`.** `beui-platform-winit`'s `Platform::run` takes an `App` instead of a
-   `Launch` and drops its dependencies on `beui-runner`, `beui-core` and `beui-types`; its pacing and the
-   touchpad and wheel modules stay in it. Windows code (including `presents.rs`'s `WM_PAINT`
-   hold) moves as is.
 4. **Web and Android run an `App`.** The same for `beui-platform-web` (with `beui-web-input`)
    and `beui-platform-android`, compile-checked for Android. The web's renderer loads on a
    canvas element, asynchronously, which `PlatformHandle::window_handle` does not yet cover.

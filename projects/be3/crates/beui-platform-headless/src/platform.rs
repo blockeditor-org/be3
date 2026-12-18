@@ -7,7 +7,8 @@ use be_lib_window_system::window::WindowSize;
 use beui_renderer_wgpu::offscreen::OffscreenSurface;
 use beui_renderer_wgpu::present::OpenDevice;
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
-use beui_runner::{Launch, Platform, Runner, Running};
+use beui_runner::{Launch, Platform, Runner};
+use be_lib_window_system::platform::Running;
 use beui_types::Vec2;
 
 use crate::Simulation;

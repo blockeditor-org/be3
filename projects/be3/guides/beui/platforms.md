@@ -27,6 +27,12 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
 
+A platform that runs an `App` (`be_lib_window_system::platform::Platform`; winit so far)
+knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it through a
+`PlatformHandle`, whose `window_handle` the app loads its renderer on in `App::resumed`.
+beui-host-window runs it through `beui_runner::ThroughApp`, which turns the `Launch` into a
+`Runner` with `Launch::app`. The other platforms still take the `Launch` themselves.
+
 ## The runner
 
 A platform owns the event loop and translates native input into `Incoming`s
