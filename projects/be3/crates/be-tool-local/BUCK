@@ -1,0 +1,64 @@
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
+load(":defs.bzl", "deploy")
+
+cargo_package()
+
+# What runs on this machine once a buck2 command has built what it needs,
+# built for this machine in that same command: `ci` for the paint previews
+# be-tool-verify makes after projects/monorepo/buck/dev/verify.bxl, `deploy` for ./scripts/deploy,
+# and `fuzz` for a fuzz target and //:fuzz (cargo_fuzz in projects/monorepo/buck/rust/defs.bzl).
+
+cargo_library()
+
+cargo_test(
+    env = {
+        "APK_SIGN_JDK": "$(location //projects/monorepo/buck/android:jdk)",
+        "APK_SIGN_TOOLS": "$(location //projects/monorepo/buck/android:build-tools)",
+    },
+)
+
+cargo_binary()
+
+# What CI downloads for its Android builds and paint previews
+# (the previews part of projects/monorepo/buck/dev/verify.bxl), a quarter the size of :bin.
+released(
+    name = "release",
+    actual = ":bin",
+)
+
+# What ./scripts/deploy runs: :deploy, or with --skip-android
+# :deploy-without-android, or with --skip-downloads :deploy-without-downloads,
+# each leaving those downloads out of the build.
+[
+    deploy(
+        name = name,
+        app_android = "//projects/be3/crates/be-host:android-release" if android else None,
+        app_linux_arm64 = native_app,
+        app_linux_x86_64 = native_app,
+        app_macos_arm64 = native_app,
+        app_macos_x86_64 = native_app,
+        app_windows_arm64 = native_app,
+        app_windows_x86_64 = native_app,
+        be_linux_arm64 = "//projects/be3/crates/be-tool-cli:native",
+        be_linux_x86_64 = "//projects/be3/crates/be-tool-cli:native",
+        server = "//projects/be3/crates/be-server-bin:bin",
+        tool = ":bin",
+        web = "//projects/be3/crates/be-host:web",
+        web_download = native_app != None,
+    )
+    for name, native_app, android in [
+        ("deploy", "//projects/be3/crates/be-host:native", True),
+        ("deploy-without-android", "//projects/be3/crates/be-host:native", False),
+        ("deploy-without-downloads", None, False),
+    ]
+]
+
+[
+    genrule(
+        name = name + "-index",
+        cmd = "$(exe :bin) web-page " + name + " $OUT",
+        out = "index.html",
+    )
+    for name in ["host", "paint-review"]
+]

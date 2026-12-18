@@ -1,0 +1,12 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "app")
+
+cargo_package()
+
+# The remapper the input remaps blocks name is this app's data, remapper.wasm,
+# which be-host runs on a Linux session's input (projects/be3/guides/desktop/login_session.md, Input remaps).
+app(
+    data = {"remapper.wasm": "//projects/be3/crates/be-lib-remap-module:module"},
+    module = "settings",
+    types = "//projects/be3/crates/be-type-settings:module",
+)

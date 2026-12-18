@@ -1,0 +1,10 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "app")
+
+cargo_package()
+
+app(
+    module = "map",
+    types = "//projects/be3/crates/be-type-map:module",
+    workers = ["//projects/be3/crates/be-worker-map-tiles:module"],
+)

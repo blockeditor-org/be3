@@ -1,0 +1,12 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_example", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+cargo_test()
+
+# The numbers projects/be3/guides/sync.md reports: a server on this machine, and a directory synced
+# up, listed, resynced and downloaded again:
+# `./scripts/buck run -m release //projects/be3/crates/be-block-sync:example-scale -- COPY WORK`.
+cargo_example("scale")

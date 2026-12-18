@@ -1,0 +1,8 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# REMAP_WASM is the module be-host runs.
+cargo_test(env = {"REMAP_WASM": "$(location //projects/be3/crates/be-lib-remap-module:module)"})

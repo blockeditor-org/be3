@@ -1,0 +1,20 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_example", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# The renderer's tests draw through a real graphics adapter. On a worker that is
+# lavapipe, Mesa's software Vulkan, from third-party/sysroot's Vulkan set - the same
+# device CI's runners gave them when they ran there.
+cargo_test(
+    env = {
+        "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
+    },
+)
+
+# Times the renderer drawing fixed scenes offscreen on this machine's GPU, and
+# reports nothing on a software one (the suite's `renderer`):
+# `./scripts/buck run -m release //projects/be3/crates/beui-renderer-wgpu:example-render-bench`.
+cargo_example("render-bench")

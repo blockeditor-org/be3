@@ -1,5 +1,5 @@
-load("@root//buck/dev:verify.bzl", "package_fix")
-load("@root//buck/platforms:cross.bzl", "per_cross_platform")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/platforms:cross.bzl", "per_cross_platform")
 load("@root//third-party:dependencies.bzl", "dependency_version")
 load(":defs.bzl", "deb_downloads", "deb_indexes", "deb_lock", "pkg_config", "sysroot")
 load(":packages.bzl", "packages")
@@ -10,7 +10,7 @@ load(":packages.bzl", "packages")
 # runs the tools. They come from a snapshot of the archive, which pins every
 # index (ubuntu-snapshot in third-party/dependencies.json); ./scripts/verify
 # resolves the lists below into packages.bzl (third-party/sysroot:lock), and
-# crates/be-tool-verify uploads each new package to our CDN, which they are
+# projects/monorepo/crates/be-tool-verify uploads each new package to our CDN, which they are
 # downloaded from, before it copies the list into place.
 
 snapshot = dependency_version("ubuntu-snapshot")
@@ -130,7 +130,7 @@ export_file(
     name = "monado_runtime.json",
 )
 
-# What a program run here from :amd64 loads, for `:dev` (buck/program/drive.bzl) to
+# What a program run here from :amd64 loads, for `:dev` (projects/monorepo/buck/program/drive.bzl) to
 # download: its shared libraries, without the headers, static libraries and
 # sanitizer runtimes only a link needs: 258 MB of its 361.
 genrule(

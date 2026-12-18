@@ -1,0 +1,9 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "type_module")
+
+cargo_package()
+
+# The image app's block type: the content as a plain library, which the
+# editor and tests depend on, and :module, the type module the app runs it in
+# (projects/be3/guides/type_modules.md).
+type_module(module = "image_block_types")

@@ -1,0 +1,16 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load(":defs.bzl", "compile_fail")
+
+# ./scripts/buck test //projects/be3/compile_fail/...
+
+compile_fail(
+    name = "beui",
+    deps = ["//projects/be3/crates/beui:beui"],
+)
+
+compile_fail(
+    name = "beui-html",
+    deps = ["//projects/be3/crates/beui-html:beui-html"],
+)
+
+package_fix()

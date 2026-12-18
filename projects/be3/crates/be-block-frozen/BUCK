@@ -1,0 +1,14 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_example", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+cargo_test()
+
+# Saves a new snapshot of a server's data:
+# `./scripts/buck run //projects/be3/crates/be-block-frozen:example-freeze -- $PWD/crates/be-block-frozen/src/snapshots NAME`.
+cargo_example("freeze")
+
+# Writes the `.block` fixture: `./scripts/buck run //projects/be3/crates/be-block-frozen:example-block-file -- $PWD/crates/be-block-frozen/src/fixtures/tracker.block`.
+cargo_example("block-file")

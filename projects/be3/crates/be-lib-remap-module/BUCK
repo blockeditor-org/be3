@@ -1,0 +1,8 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "pure_guest_crate")
+
+cargo_package()
+
+# The remaps be-host runs on the input of a Linux session, as a WebAssembly
+# module (projects/be3/guides/desktop/login_session.md, Input remaps). The host is be-host-remap-host.
+pure_guest_crate()

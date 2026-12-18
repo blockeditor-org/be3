@@ -6,7 +6,7 @@ package main
 // directories with BatchReadBlobs: two round trips, one after the other, per action. buck2 cannot ask about an action
 // before it has its dependencies' results, so along the dependency chain the round trips add up: 40 hits in a row on a
 // verify's critical path took 21 of its 32 s at 160 ms between question and answer. re-storage has calls only the
-// relay makes (crates/be-tool-re-storage/proto/relay.proto) that save those round trips:
+// relay makes (projects/monorepo/crates/be-tool-re-storage/proto/relay.proto) that save those round trips:
 //
 //   - Preload streams the current results clients were given within the server's window, each with its Trees. The
 //     relay asks for it as buck2 first calls, which is before buck2 asks about any action, and again once what it

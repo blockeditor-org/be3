@@ -1,0 +1,5 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# be-host end to end against a server 30 ms away, driven as `drive` drives it:
+# one of the benchmarks //projects/be3/crates/be-tool-bench:suite runs (projects/be3/guides/performance.md).
+cargo_crate()

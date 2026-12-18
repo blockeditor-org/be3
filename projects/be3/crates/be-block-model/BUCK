@@ -1,0 +1,13 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_example", "cargo_fuzz", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+cargo_test()
+
+cargo_fuzz(extra_features = ["fuzzing"])
+
+# Decoding and adopting a 1 MB text's snapshot: `./scripts/buck run -m release //projects/be3/crates/be-block-model:example-text-snapshot-bench`.
+
+cargo_example("text-snapshot-bench")

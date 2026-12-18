@@ -1,0 +1,8 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+cargo_library(
+    foreign_resources = {"//projects/be3/crates/be-wasm-ops:wit": "projects/be3/crates/be-wasm-ops"},
+    resources = glob(["wit/*.wit"]),
+)

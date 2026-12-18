@@ -1,0 +1,38 @@
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package", "cargo_test")
+load(":defs.bzl", "suite")
+
+cargo_package()
+
+# The benchmark suite (projects/be3/guides/performance.md): what each benchmark reports its
+# metrics through, and the runner that runs them and compares two builds.
+
+cargo_library()
+
+cargo_test()
+
+cargo_binary()
+
+# `./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- [run|compare BASE|list]`, always
+# in release. The names under programs are the ones src/suite.rs runs.
+suite(
+    name = "suite-any-profile",
+    host = "//projects/be3/crates/be-host:native",
+    libraries = "//third-party/sysroot:amd64-libraries",
+    programs = {
+        "access-bench": "//projects/be3/crates/be-block-graph:example-access-bench",
+        "canvas-bench": "//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench",
+        "host-bench": "//projects/be3/crates/be-host-bench:bin",
+        "open-bench": "//projects/be3/crates/beui-demo:example-open-bench",
+        "render-bench": "//projects/be3/crates/beui-renderer-wgpu:example-render-bench",
+        "space-bench": "//projects/be3/crates/beui-demo:example-space-bench",
+        "text-bench": "//projects/be3/crates/beui-host:example-text-bench",
+        "text-snapshot-bench": "//projects/be3/crates/be-block-model:example-text-snapshot-bench",
+    },
+    runner = ":bin",
+)
+
+released(
+    name = "suite",
+    actual = ":suite-any-profile",
+)

@@ -1,0 +1,30 @@
+load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package", "cargo_test")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "web_library", "web_program")
+
+cargo_package()
+
+# be-server's account portal on beui's HTML core (projects/be3/guides/hosting.md): be-server
+# renders each page on the host with render(), and :assets, which be-server's
+# executable embeds and serves under /auth/assets/, hydrates it in the browser.
+web_library(
+    role = "html",
+    target_compatible_with = ["root//projects/monorepo/buck/constraints:html"],
+)
+
+# Paintings of every page as be-server renders it, before any script runs:
+# `./scripts/test //projects/be3/crates/be-server-portal-ui:test`.
+cargo_test(
+    default_target_platform = "root//projects/monorepo/buck/platforms:linux_x86_64_html",
+    labels = [THOROUGH],
+    paints = True,
+    target_compatible_with = ["root//projects/monorepo/buck/constraints:html"],
+)
+
+web_program(
+    name = "assets",
+    files = ["web/start.js"],
+    module = "be_portal_ui",
+    role = "html",
+    visibility = ["//projects/be3/crates/be-server-bin:"],
+)

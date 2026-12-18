@@ -1,0 +1,8 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# The build's own tools: plan (the crates' facts, from cargo's plans, for
+# projects/monorepo/buck/rust/buckify.bzl), rust-project (for //:rust-project), compile-fail (the tests in
+# projects/be3/compile_fail/), lint-gate (clippy's findings, for projects/monorepo/buck/dev/broad.bxl), resolve (the sysroot's lockfile), apk and archive (the zips
+# ./scripts/deploy uploads), stage (a program's directory, projects/monorepo/buck/program/defs.bzl), hashes (its bundle_hashes), unzstd (projects/monorepo/buck/tools' starlark_fmt), and pdfium (third-party/pdfium/sources.bzl, for
+# //:pdfium).
+cargo_crate()

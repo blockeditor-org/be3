@@ -1,0 +1,47 @@
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "web_library", "web_program")
+
+cargo_package()
+
+# The paintings a pull request changed (projects/be3/crates/be-tool-paint-review) in a browser,
+# drawn with wgpu like beui's web demo. The page lives at
+# ROOT/site/HASH/index.html and reads ROOT/CHANGES.json, where CHANGES is its
+# `changes` query parameter, and each image as ROOT/IMAGE.webp.
+# `./scripts/buck run //projects/be3/crates/be-tool-paint-review-web:web` serves the bundle with
+# Caddy on http://127.0.0.1:8075, or on the address given as `-- --addr HOST:PORT`.
+web_library(
+    role = "program",
+    target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+)
+
+web_program(
+    name = "web",
+    files = [
+        "//projects/be3/crates/be-tool-local:paint-review-index",
+    ],
+    module = "paint_review_web",
+    role = "program",
+    run_with = [
+        "sh",
+        "$(location :serve.sh)",
+        "$(location //projects/monorepo/buck/tools:caddy)",
+        "$(location :Caddyfile)",
+    ],
+)
+
+export_file(
+    name = "serve.sh",
+    src = "web/serve.sh",
+)
+
+export_file(
+    name = "Caddyfile",
+    src = "web/Caddyfile",
+)
+
+# What CI uploads for a pull request's paint previews (the previews part of projects/monorepo/buck/dev/verify.bxl).
+released(
+    name = "web-release",
+    actual = ":web",
+)

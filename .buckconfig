@@ -1,10 +1,10 @@
-# What buck2 builds here, and what it needs told to do it. guides/buck2.md is
+# What buck2 builds here, and what it needs told to do it. projects/monorepo/guides/buck2.md is
 # the prose; this is the part buck2 reads.
 
 [cells]
 root = .
 prelude = prelude
-toolchains = buck/toolchains
+toolchains = projects/monorepo/buck/toolchains
 none = none
 
 [cell_aliases]
@@ -20,16 +20,16 @@ buck = none
 [external_cells]
 prelude = bundled
 
-# Linux on x86_64, whichever machine asks: buck/platforms/BUCK says why. The
+# Linux on x86_64, whichever machine asks: projects/monorepo/buck/platforms/BUCK says why. The
 # root PACKAGE says why this is not a modifier.
 [parser]
-target_platform_detector_spec = target:root//...->root//buck/platforms:linux_x86_64
+target_platform_detector_spec = target:root//...->root//projects/monorepo/buck/platforms:linux_x86_64
 
-# Where actions run: on our build server's worker. buck/platforms/BUCK is the
-# platform, and buck/tools the compilers it runs. A local build names
-# :execution_platforms_local instead (guides/running/local_buck2.md).
+# Where actions run: on our build server's worker. projects/monorepo/buck/platforms/BUCK is the
+# platform, and projects/monorepo/buck/tools the compilers it runs. A local build names
+# :execution_platforms_local instead (projects/monorepo/guides/running/local_buck2.md).
 [build]
-execution_platforms = root//buck/platforms:execution_platforms
+execution_platforms = root//projects/monorepo/buck/platforms:execution_platforms
 
 [buck2]
 # The digest the build server is spoken to in. buck2 defaults to SHA1, and this is
@@ -53,12 +53,12 @@ clean_stale_period_hours = 24
 # Restart the daemon and rerun the command when buck2 finds its own state
 # corrupt, such as an input that expired from the build server's CAS with no
 # copy on disk. It does not cover an Execute the server refuses as "missing
-# from CAS": buck2 treats that as an ordinary failure (guides/build_server.md).
+# from CAS": buck2 treats that as an ordinary failure (projects/monorepo/guides/build_server.md).
 restarter = true
 
 # Where the build server is: not here, but in the file included at the end,
 # which ./scripts/buck writes with the header that authenticates to it
-# (crates/be-tool-bootstrap/src/server.rs). The address is a bare
+# (projects/monorepo/crates/be-tool-bootstrap/src/server.rs). The address is a bare
 # host:port (buck2 rejects grpcs:// and https://), http_headers uses a colon,
 # and there is no instance name.
 #
@@ -77,7 +77,7 @@ restarter = true
 # holds it: it does not ask about it again for that long (its FindMissingBlobs
 # cache), and assumes the outputs of a result it was given are there. The server
 # keeps whatever it said it holds for half as long again (re-storage's
-# --window-minutes, servers/build/default.nix), and the relay answers from what
+# --window-minutes, projects/monorepo/servers/build/default.nix), and the relay answers from what
 # it holds for part of the rest (scripts/internal/re-relay), so both must move
 # with this. The default, 3 hours, is more than the server's disk holds at
 # agents' rate of writing.
@@ -85,7 +85,7 @@ restarter = true
 # The most data buck2 puts in one message: a batch of blobs, or one segment of a
 # ByteStream upload. Its default, 64 MiB, plus the message's own fields, is
 # past what re-storage takes in one message (MAX_MESSAGE in
-# crates/be-tool-re-storage/src/server.rs, 64 MiB), so every upload of 64 MiB
+# projects/monorepo/crates/be-tool-re-storage/src/server.rs, 64 MiB), so every upload of 64 MiB
 # or more failed.
 [buck2_re_client]
 find_missing_blobs_batch_size = 1500
@@ -100,7 +100,7 @@ max_total_batch_size = 33554432
 ignore = .git, .claude, target, dist, buck-out
 
 # What ./scripts/buck generates: the build server's address and key, above, or
-# this machine's settings (guides/running/local_buck2.md). It is not written
+# this machine's settings (projects/monorepo/guides/running/local_buck2.md). It is not written
 # when .buckconfig.local, a person's own, exists: buck2 then builds where that
 # says. It is read after this.
 <?file:target/build-server.buckconfig>

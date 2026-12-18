@@ -1,0 +1,9 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+load("@root//projects/monorepo/buck/wasm:defs.bzl", "app")
+
+cargo_package()
+
+app(
+    module = "chat",
+    types = "//projects/be3/crates/be-type-chat:module",
+)

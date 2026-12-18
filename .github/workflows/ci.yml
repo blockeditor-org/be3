@@ -35,7 +35,7 @@ env:
 # One job does the work: ci is ./scripts/ci, which verifies and on a pull
 # request renders the paint previews, and uploads what each of those produced.
 # It builds nothing for a device: the build helper builds the apps when
-# be-launcher asks (guides/build_server.md), so CI downloads as little from the
+# be-launcher asks (projects/monorepo/guides/build_server.md), so CI downloads as little from the
 # build server as it can. It is also the gate: ci is
 # the one check the ruleset on main requires, on the pull request and on the
 # merge group GitHub's merge queue builds from it. It runs the pull
@@ -48,7 +48,7 @@ env:
 # The jobs after it each run nothing from the pull request and hold the one
 # credential they write with: autofix pushes the fixes, publish-summary
 # comments with the summary, publish-bootstrap uploads a new release of
-# crates/be-tool-bootstrap. Everything builds on the
+# projects/monorepo/crates/be-tool-bootstrap. Everything builds on the
 # build server, so what a runner needs is buck2 and whatever runs here rather
 # than there.
 jobs:
@@ -77,7 +77,7 @@ jobs:
     name: ci
     runs-on: ubuntu-24.04
     env:
-      # The build server: Buildbarn on a Hetzner server, behind Caddy (guides/build_server.md).
+      # The build server: Buildbarn on a Hetzner server, behind Caddy (projects/monorepo/guides/build_server.md).
       # BE3_NL_TOKEN is Caddy's token, which is what lets a build use the server. It is on this job
       # alone, because it runs the pull request's code and a build can read it; a pull request from a fork
       # sees an empty value, and the server refuses its build.
@@ -129,13 +129,13 @@ jobs:
           PREVIEWS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
           BOOTSTRAP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
           BASE: ${{ github.event.pull_request.base.sha }}
-          # What crates/be-tool-bootstrap's release is built from. Its six
+          # What projects/monorepo/crates/be-tool-bootstrap's release is built from. Its six
           # release builds, four for Windows and macOS, are made only when a
-          # pull request changes one of these (guides/bootstrap.md).
+          # pull request changes one of these (projects/monorepo/guides/bootstrap.md).
           BOOTSTRAP_INPUTS: >-
-            crates/be-tool-bootstrap crates/be-lib-prompt crates/be-lib-crate-pins crates/be-lib-deps crates/be-lib-build-record
-            crates/be-lib-git crates/be-lib-paint-accept crates/be-lib-sha256 Cargo.lock
-            buck/cargo buck/platforms third-party/sysroot buck/toolchains buck/tools
+            projects/monorepo/crates/be-tool-bootstrap projects/monorepo/crates/be-lib-prompt projects/monorepo/crates/be-lib-crate-pins projects/monorepo/crates/be-lib-deps projects/monorepo/crates/be-lib-build-record
+            projects/monorepo/crates/be-lib-git projects/monorepo/crates/be-lib-paint-accept projects/monorepo/crates/be-lib-sha256 Cargo.lock
+            projects/monorepo/buck/rust projects/monorepo/buck/platforms third-party/sysroot projects/monorepo/buck/toolchains projects/monorepo/buck/tools
             third-party/rust scripts/internal/pins .buckconfig
         run: |
           set --
@@ -196,7 +196,7 @@ jobs:
         id: collect
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
-          rm -f .buckconfig.local .gateway-authorization .nl-token .agent-credentials .deps-storage-key buck/android/ci-keystore.base64
+          rm -f .buckconfig.local .gateway-authorization .nl-token .agent-credentials .deps-storage-key projects/monorepo/buck/android/ci-keystore.base64
           git add --all
           if git diff --cached --quiet; then
             echo 'Verification changed nothing.'
@@ -243,7 +243,7 @@ jobs:
   # This is not part of the gate. Whether the pull request passes was decided
   # by ci; this only decides whether its author has to push the fix themselves.
   #
-  # A fix that pins a new release of crates/be-tool-bootstrap waits for
+  # A fix that pins a new release of projects/monorepo/crates/be-tool-bootstrap waits for
   # publish-bootstrap, since the run its push starts downloads that release,
   # and is not pushed if the upload failed.
   autofix:
@@ -332,8 +332,8 @@ jobs:
 
           git push "https://x-access-token:$TOKEN@github.com/$REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
 
-  # Every script runs crates/be-tool-bootstrap's release that scripts/internal/pins
-  # names (guides/bootstrap.md). When a pull request changes the crate, ci
+  # Every script runs projects/monorepo/crates/be-tool-bootstrap's release that scripts/internal/pins
+  # names (projects/monorepo/guides/bootstrap.md). When a pull request changes the crate, ci
   # builds it for every platform and pins it, and this uploads each binary to
   # the be3-ci Bunny storage zone as bootstrap/<sha256>, which the pin's
   # downloads come from through the zone's CDN. A name that is its content's
@@ -384,7 +384,7 @@ jobs:
   # comment already links, nothing is ever purged from the CDN, and an image
   # two runs both drew is stored once. The same goes for the review page's
   # data, <hash>.json, and for the review page itself
-  # (crates/be-tool-paint-review-web), site/<hash>/, named by the hash of all
+  # (projects/be3/crates/be-tool-paint-review-web), site/<hash>/, named by the hash of all
   # of its files; a site already there is not uploaded again, and neither is a
   # file the zone's listing already holds. Uploads run eight at a time, each
   # site's index.html after all of its other files. The page uses
