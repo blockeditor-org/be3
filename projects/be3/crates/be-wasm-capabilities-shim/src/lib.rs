@@ -5,10 +5,11 @@
 //! keeps the ones it gives back for the page, and steps the guest with what its calls answered
 //! (`answers`) when it asks (the `step` it was started with), reporting that step as one its own
 //! host ran. The answering is be-wasm-capabilities-host's `Serving`, native `Capable`'s; this
-//! adds only the browser's network (`net`) and its timer, `setTimeout` on the clock WASI reads to
+//! adds only the browser's network (`net`), the page's sound (`audio`) and its timer, `setTimeout` on the clock WASI reads to
 //! the guest as its monotonic one, which follows the page's frame clock while the page holds it
 //! (`hold_clock`).
 
+mod audio;
 mod net;
 
 use std::{
@@ -32,8 +33,8 @@ thread_local! {
     static SLEEPS: RefCell<Sleeps> = RefCell::default();
 }
 
-/// Starts answering the instance's capability calls, granted `net`, `timers` and `audio` (which
-/// has no output here yet, so its streams say they cannot open) or not, and the
+/// Starts answering the instance's capability calls, granted `net` and `timers` or not, `audio`
+/// if it is the page's end of a channel to Web Audio (`audio`) rather than null, and the
 /// sandbox if its spawner granted it (`sandbox`, as be-wasm-sandbox-host hands it on, else null),
 /// which runs the instance's children from this worker as natively from its thread; and asks
 /// `step` (called with nothing, later, from the browser's own task) for a step of the guest
@@ -42,7 +43,7 @@ thread_local! {
 pub fn start(
     net: bool,
     timers: bool,
-    audio: bool,
+    audio: JsValue,
     sandbox: JsValue,
     step: Function,
 ) -> Result<(), JsError> {
@@ -57,10 +58,13 @@ pub fn start(
     let serving = Serving::new(Grants {
         net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
-        audio: audio.then(|| {
-            Arc::new(be_wasm_capabilities_host::NoOutput)
-                as Arc<dyn be_wasm_capabilities_host::Audio>
-        }),
+        audio: audio
+            .dyn_into::<web_sys::MessagePort>()
+            .ok()
+            .map(|page| {
+                crate::audio::start(page);
+                Arc::new(crate::audio::WebAudio) as Arc<dyn be_wasm_capabilities_host::Audio>
+            }),
         interfaces,
     });
     serving.set_step(Arc::new(|| {
@@ -109,6 +113,7 @@ pub fn route(frames: Array) -> Array {
 #[wasm_bindgen]
 pub fn stop() {
     SERVING.take();
+    crate::audio::stop();
     STEP.take();
     let sleeps = SLEEPS.take();
     for sleep in sleeps.held.into_values() {

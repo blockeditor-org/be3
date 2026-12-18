@@ -88,7 +88,7 @@ What be-host keeps:
   linker (`be-wasm-link`) and the sandbox service (`be3:sandbox`).
 - Capabilities guests are granted (The sandbox API): files in the data directory and the lock
   that keeps a second be-host off it, WebSocket and HTTP, timers on the frame clock, randomness,
-  opening URLs, push and notifications, sound output as PCM (step 29), password checks (PAM),
+  opening URLs, push and notifications, sound output as PCM, password checks (PAM),
   read-only statistics, and the platform's published interfaces.
 - Through `be3:root` to the root alone: the screen lock and its power actions, applying display
   and input settings the root hands it as plain values (step 32), the clipboard, notices, file
@@ -228,7 +228,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
   granted instances' timers included (`Server::hold_clock`). drive's hurry is no clock rate: it
   reaches the stack's instance as `Lifecycle::Hurried` and `Unhurried`. With a headset, the clock is `xrWaitFrame`'s
   predicted display time.
-- **Sound** is PCM output from the host, decoded in guests (step 29); hardware video
+- **Sound** is PCM output from the host, decoded in guests; hardware video
   decoding into textures, if it comes, stays in the host.
 - **Memory:** the root decides which idle apps to stop; the host enforces hard limits
   (`APP_MEMORY` per instance) and reports memory pressure (`host.memory-pressure`).
@@ -286,14 +286,6 @@ Each step lands on its own.
     revoked grant holds with `denied` as be-wasm-capabilities-host's `Serving::regrant` does, with a
     Chromium test (be-wasm-root-web-testing). Touches be-wasm-sandbox-host's web half and the
     capabilities shim.
-
-29. **Sound on the web.** Apps play sound as PCM through `be3:capabilities`' `audio`, decoded in
-    the guest (be-lib-audio-play), and natively be-host-audio plays it over cpal. On the web the
-    capabilities shim still grants `NoOutput`, so a stream says the host has no sound output as it
-    opens. Left: the shim answers `audio` from the worker over Web Audio (an `AudioWorklet` fed from
-    the worker's queue, converting the stream's rate and channels as rodio does natively, its
-    `write` answered once less than `audio::LEAD` waits ahead), and a Chromium test
-    (be-wasm-root-web-testing) in which an app's stream opens and drains.
 
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md, projects/be3/plans/beui_platforms_stand_alone.md and step 23.

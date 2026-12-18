@@ -275,7 +275,7 @@ export function runtime(post) {
         shim.start(
             Boolean(data.grants.net),
             Boolean(data.grants.timers),
-            Boolean(data.grants.audio),
+            data.grants.audio || null,
             data.grants.sandbox ?? null,
             askStep,
         );
