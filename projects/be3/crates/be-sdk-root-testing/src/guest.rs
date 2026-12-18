@@ -41,11 +41,12 @@ use crate::{
     OFFSCREEN_WINDOW, OPENS_DIALOG, OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, ORIGIN,
     PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER,
     ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN, SCREEN_SIZE, SCRIM_COLOR,
-    SCRIM_LAYER, SCRIM_SURFACE, SECOND_COLOR, SECOND_LAYER, SECOND_SIZE, SECOND_WINDOW,
-    SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO,
-    STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE,
-    STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA,
-    TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE, WINDOW_CLOSED,
+    SCRIM_LAYER, SCRIM_SURFACE, SECOND_COLOR, SECOND_LAYER, SECOND_PRESSED, SECOND_SIZE,
+    SECOND_WINDOW, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE, STACK_ACCOUNT,
+    STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER, STATISTICS_ORIGIN,
+    STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER, TEXT_STRIP,
+    TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    WINDOW_CLOSED,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -590,6 +591,21 @@ impl Root {
     /// which it intercepts) or closes it (Escape, which it intercepts while the dialog is open,
     /// or a press the scrim captured), with the next frame.
     fn heard(&self, own: &[Delivery]) {
+        // A press in its second window, which it says, by where it landed there.
+        for delivery in own
+            .iter()
+            .filter(|delivery| delivery.target == SECOND_LAYER)
+        {
+            if let Input::PointerButton {
+                pos, pressed: true, ..
+            } = delivery.input
+            {
+                let said = format!("{SECOND_PRESSED}{},{}", pos.x.round(), pos.y.round());
+                be_wasm_ops::guest::spawn(async move {
+                    let _ = say(said).await;
+                });
+            }
+        }
         let open = self.dialog.borrow().is_some();
         for delivery in own.iter().filter(|delivery| delivery.target == ROOT_LAYER) {
             let asked = match &delivery.input {
@@ -1436,7 +1452,12 @@ impl frames::exports::Guest for Root {
             if root.windows.borrow().is_open(second) {
                 list.windows.push(WindowLayers {
                     window: Some(second),
-                    layers: vec![filled(SECOND_LAYER, SECOND_SIZE, SECOND_COLOR)],
+                    layers: vec![{
+                        // It takes presses, which it says.
+                        let mut layer = filled(SECOND_LAYER, SECOND_SIZE, SECOND_COLOR);
+                        layer.input.hit = Area::Whole;
+                        layer
+                    }],
                 });
             }
             let mut embedding = root.embedding.borrow_mut();

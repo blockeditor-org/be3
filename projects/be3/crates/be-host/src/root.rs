@@ -1770,8 +1770,13 @@ impl beui::native::Program for RootShell {
         time: Option<Instant>,
     ) -> bool {
         self.active |= activity(input);
-        self.input
-            .push(Taken::Input(window, input.clone(), scale, time));
+        // Natively the root's own windows show in the document too: what lands in one is that
+        // window's, in its pixels.
+        #[cfg(not(target_arch = "wasm32"))]
+        let (window, input) = self.surfaces.retarget(window, input.clone(), scale);
+        #[cfg(target_arch = "wasm32")]
+        let input = input.clone();
+        self.input.push(Taken::Input(window, input, scale, time));
         true
     }
 
