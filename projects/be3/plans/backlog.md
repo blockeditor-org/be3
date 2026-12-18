@@ -282,10 +282,6 @@ Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host'
 Left from projects/be3/plans/host_as_platform_adapter.md's step 12 (be-sdk-root's `children.rs`):
 - drive's `hit` under a root reads the layers only, not the claims, cameras and captures the router
   weighs. Done when: it runs the root's `Router` hit read-only and answers what a press reaches.
-- With `BEUI_RENDERER=none`, `a_new_image_asks_for_its_file_in_the_image_editors_own_dialog`
-  paints the image dialog at the picker card's earlier height after the card grows, though its
-  tree and layers are right (with a GPU it paints whole). Done when: the no-GPU painting follows a
-  resize, and the test runs under the root (projects/be3/plans/host_as_platform_adapter.md step 14).
 
 ## 64. The stack's state across the root
 
