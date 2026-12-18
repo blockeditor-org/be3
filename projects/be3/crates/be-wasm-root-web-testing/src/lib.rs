@@ -110,7 +110,9 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(
                 an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
             );
-            passed.push(two_live_instances_granted_the_same_files_write_and_read_each_others().await?);
+            passed.push(
+                two_live_instances_granted_the_same_files_write_and_read_each_others().await?,
+            );
         }
         _ => return Err(format!("no checks are named {group:?}").into()),
     }

@@ -49,8 +49,12 @@ fn a_paste_an_editor_asks_for_is_read_for_it_only_while_it_has_the_keyboard() {
     );
     // A press gives the triangle's screen the keyboard.
     let on_triangle = pos2(ORIGIN.0 + 10.0, ORIGIN.1 + SCREEN_SIZE.1 as f32 / 2.0);
-    root.input(None, 1.0, be_lib_ui_types::input::encode(&click(on_triangle)))
-        .expect("the root takes input");
+    root.input(
+        None,
+        1.0,
+        be_lib_ui_types::input::encode(&click(on_triangle)),
+    )
+    .expect("the root takes input");
     for _ in 0..4 {
         time += 1;
         step(&mut root, time);

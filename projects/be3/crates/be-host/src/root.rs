@@ -1721,7 +1721,8 @@ impl beui::native::Program for RootShell {
         time: Option<Instant>,
     ) -> bool {
         self.active |= activity(input);
-        self.input.push(Taken::Input(window, input.clone(), scale, time));
+        self.input
+            .push(Taken::Input(window, input.clone(), scale, time));
         true
     }
 

@@ -292,6 +292,7 @@ struct InputActArgs
 struct InputDeliverArgs
   1 window
   2 events
+  3 scale
 
 struct InputDragFilesArgs
   1 window
