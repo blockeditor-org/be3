@@ -268,9 +268,6 @@ be-wasm-interface, be-wasm-ops-bindgen):
 ## 62. The frame clock under granted instances
 
 Left from projects/be3/plans/host_as_platform_adapter.md's step 2 (be-wasm-host's `Clock`):
-- A guest's `thread::sleep` (`poll_oneoff` in be-wasm-host's `wasi.rs`) waits on real time while
-  its clock reads the held one. Done when: an absolute monotonic wait under a held clock returns
-  once the clock is held past it, with a test.
 - `Clock::now` locks a mutex on every WASI clock read, against the firing thread. Done when:
   measured, and atomics used if a guest reading the clock in a loop shows it.
 - `Server::for_type_modules` builds a `Clock` it never uses, and be-wasm-sandbox-host's web
