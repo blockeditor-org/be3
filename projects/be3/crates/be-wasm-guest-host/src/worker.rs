@@ -252,8 +252,12 @@ impl<C: Channel> Worker<C> {
         if !self.ready || self.stepping {
             return None;
         }
+        // Nothing of the host's is in flight once no step is and no frames wait: the steps the
+        // guest's worker runs on its own from here (its timers' and sockets' answers) wake the
+        // host only for what they send, or an idle page would draw a frame for each.
         if !self.channel.take_woken() && self.pending.is_empty() {
             self.carrying = false;
+            self.waiting.store(false, Ordering::SeqCst);
             return None;
         }
         // A step the guest woke itself for straight after one that took the host's frames
