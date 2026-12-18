@@ -401,6 +401,46 @@ enum Arrived {
     Events(Vec<Incoming>),
 }
 
+/// A push or a frame from the client, as a connection takes them in turn (`in_turn`).
+enum Turn<P, A> {
+    Pushed(Option<P>),
+    Arrived(Option<A>),
+}
+
+/// Takes a push (`pushes`) or what the client sent (`arriving`, only while `roomy`), the push
+/// first when `pushes_first` and the other first otherwise; the second is asked only if the first
+/// has nothing, so neither is taken and left behind. A connection alternates which goes first,
+/// so a client flooding requests and a stream of pushes each wait behind one of the other.
+fn in_turn<P, A>(
+    pushes: &mut mpsc::Receiver<P>,
+    arriving: &mut mpsc::Receiver<A>,
+    roomy: bool,
+    pushes_first: bool,
+    context: &mut std::task::Context<'_>,
+) -> std::task::Poll<Turn<P, A>> {
+    for pushes_now in [pushes_first, !pushes_first] {
+        let taken = match pushes_now {
+            true => pushes.poll_recv(context).map(Turn::Pushed),
+            false if roomy => arriving.poll_recv(context).map(Turn::Arrived),
+            false => std::task::Poll::Pending,
+        };
+        if taken.is_ready() {
+            return taken;
+        }
+    }
+    std::task::Poll::Pending
+}
+
+/// What a connection's loop takes next (`serve_socket`'s `answering`).
+enum Next {
+    SessionChanged,
+    Pushed(Option<Push>),
+    Arrived(Option<Arrived>),
+    Late(Option<client::Late>),
+    Room,
+    Ping,
+}
+
 fn pong(peer: &be_wasm_ops::net::Peer, frame: &[u8]) -> Vec<Incoming> {
     let Ok(events) = peer.receive(frame) else {
         return Vec::new();
@@ -977,6 +1017,8 @@ where
         let client = &mut client;
         let queued = Arc::clone(&queued);
         async move {
+            // Counts the pushes and frames taken, whose parity says which goes first.
+            let mut turn: u64 = 0;
             loop {
                 if queued.overflowed() {
                     tracing::warn!("dropping a connection that is not reading what it is sent");
@@ -985,16 +1027,34 @@ where
                 let roomy = queued.roomy();
                 // In a fixed order, so what the client is sent follows only from what happened
                 // (projects/be3/guides/test_host.md, The server inside): a sign-out first,
-                // then what others did, then answers to what it asked, then a ping.
-                tokio::select! {
+                // then what others did and what it asked, taking turns (`turn`) so a client
+                // flooding requests and a stream of pushes each wait behind one of the other,
+                // then a late answer, then a ping.
+                let pushes_first = turn % 2 == 0;
+                let (pushes, arriving) = (&mut client.pushes, &mut arriving);
+                let taken = std::future::poll_fn(|context| {
+                    in_turn(pushes, arriving, roomy, pushes_first, context).map(|turn| match turn {
+                        Turn::Pushed(push) => Next::Pushed(push),
+                        Turn::Arrived(arrived) => Next::Arrived(arrived),
+                    })
+                });
+                let next = tokio::select! {
                     biased;
-                    _ = session_changes.changed() => {
+                    _ = session_changes.changed() => Next::SessionChanged,
+                    next = taken => next,
+                    late = client.lates.recv() => Next::Late(late),
+                    () = queued.room.notified() => Next::Room,
+                    _ = pings.tick() => Next::Ping,
+                };
+                match next {
+                    Next::SessionChanged => {
                         if client.connection.signed_in().await.is_err() {
                             let _ = outgoing.send(Message::Close(None));
                             return Ok(());
                         }
                     }
-                    push = client.pushes.recv() => {
+                    Next::Pushed(push) => {
+                        turn += 1;
                         if client.connection.signed_in().await.is_err() {
                             let _ = outgoing.send(Message::Close(None));
                             return Ok(());
@@ -1005,12 +1065,13 @@ where
                             return Err(error);
                         }
                     }
-                    late = client.lates.recv() => {
+                    Next::Late(late) => {
                         if let Some(late) = late {
                             client.late(late).await;
                         }
                     }
-                    arrived = arriving.recv(), if roomy => {
+                    Next::Arrived(arrived) => {
+                        turn += 1;
                         match arrived {
                             None => return Ok(()),
                             Some(Arrived::Frame(bytes)) => client.receive(&bytes).await?,
@@ -1021,8 +1082,8 @@ where
                             return Ok(());
                         }
                     }
-                    () = queued.room.notified() => {}
-                    _ = pings.tick() => {
+                    Next::Room => {}
+                    Next::Ping => {
                         if outgoing.send(Message::Ping(Vec::new())).is_err() {
                             return Ok(());
                         }

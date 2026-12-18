@@ -136,7 +136,9 @@ any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
   its time paused, which the rounds poll until nothing is ready before their guests step, and whose
   clock only `Polled::advance_to` moves. It is seeded (`be_server::outside::Outside::seeded`): its
   ids and secrets come from the seed, its time of day from that clock, and its file work runs in
-  place on the polling thread. Its `select!`s are `biased;` and its hub and session registry keep
+  place on the polling thread. Its `select!`s are `biased;` (a connection takes pushes and its
+  client's frames in turn by a counter, `in_turn`, so neither waits behind every one of the other)
+  and its hub and session registry keep
   their clients in ordered maps, so what a client is sent follows from what happened. Devices
   connect through `Server::connect`, a pipe each, which `Server::offline` cuts and refuses while
   away; its `stall`, `hold_new` and `cut` act on those pipes as on a process's relays.
