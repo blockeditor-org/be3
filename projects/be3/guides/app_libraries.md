@@ -243,6 +243,10 @@ on them, since an app takes an answer in one step and acts on it in the next.
 A guest that wakes itself later, on its own, does not keep it busy, but one that
 wakes itself every step never settles, and `drive settle` times out on it with
 "has input or a step in flight".
+A step that sends nothing wakes the host only while such work is in flight (`waiting`), so it
+hears the work ended: once it has, the steps a guest's worker runs on its own (its timers' and
+sockets' answers) wake the host only for what they send, or an idle page would draw a frame for
+each.
 `thread::spawn` runs one on its own thread natively;
 `InProcess` runs a guest's Rust in-process for tests; `web::WebGuest` runs one
 in a blob worker (`src/guest.js`), which be-host's `app.js` extends for an
