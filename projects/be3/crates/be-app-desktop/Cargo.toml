@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-shell = { path = "../be-sdk-shell" }
 be-type-database = { path = "../be-type-database" }
 serde = { workspace = true, features = ["derive"] }

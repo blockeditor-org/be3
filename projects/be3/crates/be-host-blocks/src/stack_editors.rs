@@ -660,7 +660,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         // The desktop shell's windows float on the desktop.
         let desktop = self.desktop;
         Some(chosen.map(|(app, editor, _)| {
-            crate::apps::to_spawn(&app, editor, desktop && editor == be_block::DESKTOP_EDITOR)
+            crate::apps::to_spawn(&app, editor, desktop && editor == be_sdk_manifest::DESKTOP_EDITOR)
         }))
     }
 

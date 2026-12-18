@@ -12,6 +12,7 @@ license.workspace = true
 be-host-settings = { path = "../be-host-settings" }
 be-block-store = { path = "../be-block-store" }
 be-block = { path = "../be-block" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-block-client = { path = "../be-block-client" }
 be-block-content = { path = "../be-block-content" }
 be-block-graph = { path = "../be-block-graph" }

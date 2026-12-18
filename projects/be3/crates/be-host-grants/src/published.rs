@@ -68,11 +68,11 @@ pub fn admits(app: &AppManifest, shell: bool, started: &Started) -> bool {
 
 /// Whether an editor of `app` can be the session's shell, which its host may take the block
 /// stack's word that it is: an app declaring one of the editors a session opens in
-/// (`be_block::SESSION_EDITORS`).
+/// (`be_sdk_manifest::SESSION_EDITORS`).
 pub fn can_be_shell(app: &AppManifest) -> bool {
     app.editors
         .iter()
-        .any(|editor| be_block::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id)))
+        .any(|editor| be_sdk_manifest::SESSION_EDITORS.contains(&uuid::Uuid::from_bytes(editor.id)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -254,6 +254,17 @@ pub use types::{
 
 pub const MAX_STRING_BYTES: usize = 16 * 1024;
 
+/// The editor a workspace session's block opens in.
+pub const WORKSPACE_EDITOR: uuid::Uuid =
+    uuid::Uuid::from_u128(0xde8b_500a_12d8_4bc0_8381_8bbf_dc9f_e34f);
+/// The editor a desktop session's block opens in.
+pub const DESKTOP_EDITOR: uuid::Uuid =
+    uuid::Uuid::from_u128(0x378d_6c68_d52a_4781_addb_fde9_a8af_f2e2);
+/// The editors a session's block opens in, one of which is the session's shell: what the
+/// session types are (be-host-core's `SESSION_TYPES`), and what an app must declare for the
+/// host to take its editor's word that it is the shell (be-host-grants' `can_be_shell`).
+pub const SESSION_EDITORS: [uuid::Uuid; 2] = [WORKSPACE_EDITOR, DESKTOP_EDITOR];
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppManifest {
     pub identity: AppIdentity,

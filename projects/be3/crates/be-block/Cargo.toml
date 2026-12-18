@@ -19,4 +19,5 @@ uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
 workspace = true
 
 [dev-dependencies]
+be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-block-input = { path = "../be-block-input" }

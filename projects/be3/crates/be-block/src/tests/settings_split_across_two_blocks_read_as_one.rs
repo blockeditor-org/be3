@@ -1,5 +1,5 @@
 use super::*;
-use crate::WORKSPACE_EDITOR;
+use be_sdk_manifest::WORKSPACE_EDITOR;
 use crate::settings::{Settings, SettingsContent};
 
 #[test]

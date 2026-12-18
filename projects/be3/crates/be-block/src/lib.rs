@@ -26,7 +26,7 @@ pub use organization::{
     unfiled_of,
 };
 pub use profile::{
-    DESKTOP_EDITOR, FILES_EDITOR, RecentBlock, Recents, SESSION_EDITORS, WORKSPACE_EDITOR,
+    FILES_EDITOR, RecentBlock, Recents,
 };
 pub use settings::{
     Resolution, ResolutionLayers, Settings, SettingsContent, SettingsProfile,
