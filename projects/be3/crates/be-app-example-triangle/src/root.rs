@@ -206,10 +206,10 @@ impl ViewHandler for TriangleViews {
                     self.host.request_paste();
                 }
                 self.host.copy(
-                vec![be_sdk::OfferedClipItem {
-                    format: item.format.clone(),
-                    body: Some(item.clone().into_body()),
-                }],
+                    vec![be_sdk::OfferedClipItem {
+                        format: item.format.clone(),
+                        body: Some(item.clone().into_body()),
+                    }],
                     std::rc::Rc::new(|_, answer| answer(None)),
                 );
             }

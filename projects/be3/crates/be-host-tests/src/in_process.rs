@@ -316,9 +316,7 @@ impl Opening {
                 // Commit times in this process follow the host's pinned wall clock: the server
                 // the test runs here stamps and keeps history by it.
                 let wall = be_sim_host::WALL + to;
-                be_block_commit::pin_now(Some(
-                    i64::try_from(wall.as_millis()).unwrap_or(i64::MAX),
-                ));
+                be_block_commit::pin_now(Some(i64::try_from(wall.as_millis()).unwrap_or(i64::MAX)));
                 (advance.lock().unwrap_or_else(PoisonError::into_inner))(to);
             }),
             wall: be_sim_host::WALL,

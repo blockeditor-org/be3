@@ -504,7 +504,10 @@ async fn a_window_taking_the_clipboard_keys_hears_ctrl_v_alone_from_its_page(
         }))
     };
     // The triangle has the keyboard since the check before: K, and its window takes the keys.
-    root.input(None, encode(&vec![stroke(Key::K, true), stroke(Key::K, false)]))?;
+    root.input(
+        None,
+        encode(&vec![stroke(Key::K, true), stroke(Key::K, false)]),
+    )?;
     let mut asked = 0;
     for _ in 0..12 {
         linked.frame(PATIENT).await??;
