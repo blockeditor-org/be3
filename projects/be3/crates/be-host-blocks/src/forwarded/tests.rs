@@ -27,11 +27,39 @@ fn counted(block: Uuid, expected: i64) {
     });
 }
 
+/// A counter block with one saved head: the block and that head.
+fn saved_counter() -> (Uuid, [u8; 32]) {
+    use be_block_content::LiveEdit;
+    use be_type_example_counter::{Counter, CounterContent};
+    let block = Uuid::new_v4();
+    be_host_stack::hold(block, CounterContent::CONTENT_TYPE);
+    be_host_stack::operate(block, CounterContent::encode_operation(&Counter::add(1)));
+    be_host_stack::flush_and_send();
+    let head = be_host_stack::wait_until("saved the block", |shared| {
+        shared.graph.get(block).and_then(|node| node.head)
+    });
+    (block, *head.hash().as_bytes())
+}
+
+/// The accounts of `members`, in order.
+fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
+    let mut accounts: Vec<Uuid> = members
+        .into_iter()
+        .map(|member| Uuid::from_bytes(member.account))
+        .collect();
+    accounts.sort();
+    accounts
+}
+
+mod a_publish_after_a_revoke_lands_on_an_open_block;
 mod after_the_first_snapshot_an_editor_is_sent_operations;
 mod an_editor_can_read_and_edit_a_block_it_watches;
+mod an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish;
+mod an_editor_hears_the_author_go_when_they_are_removed_from_the_organization;
 mod an_editor_watching_a_blocks_head_is_sent_its_stored_bytes;
 mod an_editor_watching_a_blocks_history_is_told_when_it_changes;
 mod an_editor_watching_its_blocks_members_is_told_their_names;
+mod an_editor_whose_access_crosses_join_opens_again_as_the_other_kind;
 
 /// The editor the tests open.
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
@@ -41,8 +69,10 @@ const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 struct Editor {
     forwarded: Forwarded<InstanceHost>,
     app: Executor,
-    /// The op the editor was opened as, which what it asks is made under.
-    editor: OpId,
+    /// The op the editor was last opened as, which what it asks is made under.
+    opened: Rc<Cell<Option<OpId>>>,
+    /// Each time the host opened the editor ("open") and closed it ("close"), in order.
+    lifecycle: Rc<RefCell<Vec<&'static str>>>,
     /// The replicas the editor made, by block, with what each was sent.
     replicas: BTreeMap<Uuid, (Rc<Replica>, Rc<RefCell<Vec<ToEditor>>>)>,
 }
@@ -61,15 +91,23 @@ impl Editor {
             ),
         );
         let opened = Rc::new(Cell::new(None));
-        let started = Rc::clone(&opened);
+        let lifecycle = Rc::new(RefCell::new(Vec::new()));
+        let (started, told) = (Rc::clone(&opened), Rc::clone(&lifecycle));
         // The app: the editor, which the host opens under nothing.
         let app = Executor::new(Box::new(move |_, op| {
+            let closed = Rc::clone(&told);
             if op.parent.is_none() {
                 started.set(Some(op.op));
+                told.borrow_mut().push("open");
             }
             Serve::Resource {
                 instance: Rc::new(()),
-                on_drop: Box::new(|| Box::pin(async {})),
+                on_drop: Box::new(move || {
+                    if op.parent.is_none() {
+                        closed.borrow_mut().push("close");
+                    }
+                    Box::pin(async {})
+                }),
             }
         }));
         let frames = forwarded.open(
@@ -88,12 +126,24 @@ impl Editor {
         let mut editor = Self {
             forwarded,
             app,
-            editor: 0,
+            opened,
+            lifecycle,
             replicas: BTreeMap::new(),
         };
         editor.exchange(frames);
-        editor.editor = opened.get().expect("the app was sent the editor");
+        editor.editor();
         editor
+    }
+
+    /// The op the editor was last opened as.
+    fn editor(&self) -> OpId {
+        self.opened.get().expect("the app was sent the editor")
+    }
+
+    /// Each time the host opened and closed the editor since this was last asked.
+    fn lifecycle(&mut self) -> Vec<&'static str> {
+        self.step();
+        std::mem::take(&mut *self.lifecycle.borrow_mut())
     }
 
     /// Passes frames between the app and the host until none moves, starting with `frames` for
@@ -128,7 +178,7 @@ impl Editor {
         }
         let sent = Rc::new(RefCell::new(Vec::new()));
         let into = Rc::clone(&sent);
-        let editor = self.editor;
+        let editor = self.editor();
         let replica = self.app.enter(|| {
             let replica = Rc::new(with_parent(editor, || {
                 Replica::new(block.into_bytes(), content_type.into_bytes())
@@ -165,7 +215,7 @@ impl Editor {
     fn watch(&mut self, subject: BlockSubject) -> Rc<RefCell<Vec<BlockValue>>> {
         let told = Rc::new(RefCell::new(Vec::new()));
         let telling = Rc::clone(&told);
-        let editor = self.editor;
+        let editor = self.editor();
         self.app.enter(|| {
             let watch = with_parent(editor, || BlockWatch::new(subject));
             spawn(async move {
@@ -191,6 +241,18 @@ impl Editor {
             be_host_stack::take_updates_or_wait(what, || {
                 be_host_base::host::letters_posted() > seen
             });
+        }
+    }
+
+    /// The members a watch of them (`watch`) is told next, waiting for the server to name them.
+    fn next_members(
+        &mut self,
+        told: &Rc<RefCell<Vec<BlockValue>>>,
+    ) -> Result<Vec<be_sdk_api::BlockMember>, be_sdk_api::Failure> {
+        self.until("the members the server named", |_| !told.borrow().is_empty());
+        match told.borrow_mut().remove(0) {
+            BlockValue::Members(members) => members,
+            other => panic!("not members: {other:?}"),
         }
     }
 

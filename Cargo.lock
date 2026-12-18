@@ -1742,6 +1742,7 @@ dependencies = [
  "be-type-example-counter",
  "be-wasm-ops",
  "be-wasm-stack-api",
+ "pollster",
  "serde_json",
  "uuid",
 ]
