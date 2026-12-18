@@ -125,7 +125,7 @@ impl Surfaces {
                 .filter_map(|layer| match layer.surface {
                     Surface::Screen { instance, surface }
                     | Surface::Anchored { instance, surface } => Some((instance, surface)),
-                    Surface::Root(_) | Surface::Host(_) => None,
+                    Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
                 })
                 .collect();
         root.retain(|instance, surface| named.contains(&(instance, surface)));
@@ -163,8 +163,11 @@ impl Surfaces {
                     }
                     Host::picture(window).map(Shown::Window)
                 }
-                Surface::Host(_) => None,
+                Surface::Host(_) | Surface::Fill => None,
             };
+            // A layer whose surface shows nothing yet (a child its app has not drawn) still shows
+            // its fill.
+            let shown = shown.or_else(|| layer.fill.is_some().then_some(Shown::Fill));
             if let Some(shown) = shown {
                 layers.push((layer, shown));
             }
@@ -190,6 +193,7 @@ impl Surfaces {
                     layers: Rc::clone(&self.drawn),
                     quads: Quads::default(),
                     paintings: Rc::clone(&self.paintings),
+                    fills: RefCell::default(),
                 })
             }),
         };
@@ -354,6 +358,9 @@ enum Shown {
     Window(WindowPicture),
     /// A surface of a root whose host does not draw (`Root::draws`), which only paints.
     Painted,
+    /// Nothing but its layer's fill (`Layer::fill`): no surface, or one with nothing to show
+    /// yet.
+    Fill,
 }
 
 impl Shown {
@@ -382,6 +389,8 @@ impl Shown {
             (Self::Window(picture), Self::Window(was)) if picture.same(was) => Change::Nothing,
             // Drawn nowhere: what it paints is read afresh as it is painted.
             (Self::Painted, Self::Painted) => Change::Nothing,
+            // Its fill is its layer's, which changed only if its layer did.
+            (Self::Fill, Self::Fill) => Change::Nothing,
             _ => Change::Whole,
         }
     }
@@ -423,6 +432,7 @@ fn surface_layer(window: &Layer, surface: &PictureSurface) -> Option<Layer> {
         clip: source.intersect(shows),
         corner_radius: 0.0,
         opacity: window.opacity * surface.alpha.clamp(0.0, 1.0),
+        fill: None,
         ..window.clone()
     })
 }
@@ -434,6 +444,74 @@ struct ShownLayers {
     quads: Quads,
     /// What the root's own surfaces painted when drive last asked, by their ids.
     paintings: Rc<RefCell<BTreeMap<u64, Painting>>>,
+    /// A pixel of each fill color drawn so far, for the renderer that made it, which a fill's
+    /// quad stretches over the layer's clip.
+    fills: RefCell<Vec<(u64, [u8; 4], wgpu::Texture)>>,
+}
+
+impl ShownLayers {
+    /// A texture of one pixel of `fill`, premultiplied, made once for `renderer`.
+    fn fill_pixel(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: u64,
+        fill: [u8; 4],
+    ) -> wgpu::Texture {
+        let mut fills = self.fills.borrow_mut();
+        fills.retain(|(made_for, ..)| *made_for == renderer);
+        if let Some((.., texture)) = fills.iter().find(|(_, color, _)| *color == fill) {
+            return texture.clone();
+        }
+        let size = wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        };
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("a layer's fill"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let [red, green, blue, alpha] = fill;
+        let premultiplied =
+            |channel: u8| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8;
+        queue.write_texture(
+            texture.as_image_copy(),
+            &[
+                premultiplied(red),
+                premultiplied(green),
+                premultiplied(blue),
+                alpha,
+            ],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: Some(1),
+            },
+            size,
+        );
+        fills.push((renderer, fill, texture.clone()));
+        texture
+    }
+}
+
+/// The part of `layer`'s clip its surface shows: within the surface's size, which the clip may
+/// reach past where the layer's fill shows alone.
+fn within_surface(layer: &Layer) -> Layer {
+    let surface = beui::Rect::from_min_max(
+        beui::Pos2::ZERO,
+        beui::pos2(layer.size.0 as f32, layer.size.1 as f32),
+    );
+    Layer {
+        clip: layer.clip.intersect(surface),
+        ..layer.clone()
+    }
 }
 
 impl Paints for ShownLayers {
@@ -445,7 +523,7 @@ impl Paints for ShownLayers {
         let paintings = self.paintings.borrow();
         // Each layer with what it painted: the root's and its apps' surfaces as they painted
         // when drive asked, and each of a program window's surfaces as its texture holds it.
-        let mut painted: Vec<(Layer, std::borrow::Cow<'_, Painting>)> = Vec::new();
+        let mut painted: Vec<(Layer, Option<std::borrow::Cow<'_, Painting>>)> = Vec::new();
         let layers = self.layers.borrow();
         for (layer, shown) in layers.iter() {
             if let Shown::Window(picture) = shown {
@@ -462,15 +540,15 @@ impl Paints for ShownLayers {
                     );
                     painted.push((
                         placed,
-                        std::borrow::Cow::Owned(texture_painting(key, pixels)),
+                        Some(std::borrow::Cow::Owned(texture_painting(key, pixels))),
                     ));
                 }
                 continue;
             }
-            if let Some(painting) =
-                beui_root_painting::key(layer).and_then(|key| paintings.get(&key))
-            {
-                painted.push((layer.clone(), std::borrow::Cow::Borrowed(painting)));
+            // A layer with nothing painted yet still shows its fill.
+            let painting = beui_root_painting::key(layer).and_then(|key| paintings.get(&key));
+            if painting.is_some() || layer.fill.is_some() {
+                painted.push((layer.clone(), painting.map(std::borrow::Cow::Borrowed)));
             }
         }
         Some(beui_root_painting::compose(&painted, super::painting::kept))
@@ -528,6 +606,21 @@ impl Draw for ShownLayers {
         let pipelines = Pipelines::of(device, &at);
         let mut bound = Vec::new();
         for (layer, shown) in self.layers.borrow().iter() {
+            // Its fill first, over its whole clip, under its surface.
+            if let Some(fill) = layer.fill.filter(|fill| fill[3] > 0 && layer.clip.is_positive()) {
+                let pixel = self.fill_pixel(device, queue, at.renderer, fill);
+                let quad = Quad {
+                    clip: at.clip,
+                    uv: [0.0, 0.0, 1.0, 1.0],
+                    srgb_encoded: true,
+                    ..compose::quad(layer, at.pixels_per_point, [0.0; 2])
+                };
+                bound.push((pipelines.bind(&pixel), quad));
+            }
+            let layer = &within_surface(layer);
+            if !layer.clip.is_positive() {
+                continue;
+            }
             match shown {
                 Shown::Texture(PresentedTexture { texture, .. }) => {
                     // The root names the layer at the size its surface painted, which the
@@ -571,7 +664,7 @@ impl Draw for ShownLayers {
                         bound.push((pipelines.bind(&surface.texture), quad));
                     }
                 }
-                Shown::Painted => {}
+                Shown::Painted | Shown::Fill => {}
             }
         }
         self.quads.prepare(

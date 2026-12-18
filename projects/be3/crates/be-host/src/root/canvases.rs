@@ -99,6 +99,84 @@ pub fn canvas_style(layer: &Layer, scale: f32, order: usize) -> Option<String> {
     ))
 }
 
+/// The CSS that places the element showing `layer`'s fill (`Layer::fill`) over its clip, at
+/// `scale` CSS pixels per point, `order` its place among the elements it stacks with: placed by
+/// the layer's transform as its canvas is (`canvas_style`), sized to the clip, which may reach
+/// past what the canvas holds. None for a layer with no fill.
+pub fn fill_style(layer: &Layer, scale: f32, order: usize) -> Option<String> {
+    let [red, green, blue, alpha] = layer.fill?;
+    let transform = layer.transform;
+    let (per_x, per_y) = (transform.across() * scale, transform.down() * scale);
+    let origin = transform.origin();
+    let clip = layer.clip;
+    if per_x.length() <= f32::EPSILON || per_y.length() <= f32::EPSILON || !clip.is_positive() {
+        return None;
+    }
+    Some(format!(
+        "position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;\
+         transform:matrix({},{},{},{},{},{}) translate({}px,{}px);\
+         width:{}px;height:{}px;background:rgba({red},{green},{blue},{});opacity:{};z-index:{order}",
+        per_x.x,
+        per_x.y,
+        per_y.x,
+        per_y.y,
+        origin.x * scale,
+        origin.y * scale,
+        clip.min.x,
+        clip.min.y,
+        clip.width(),
+        clip.height(),
+        f32::from(alpha) / 255.0,
+        layer.opacity,
+    ))
+}
+
+/// The elements showing the fills of the frame's layers (`fill_style`), in `#layers` under
+/// their canvases, by layer.
+#[derive(Default)]
+pub struct Fills {
+    shown: HashMap<LayerId, (web_sys::Element, String)>,
+}
+
+impl Fills {
+    /// Shows a fill for each of `fills`, by layer and its style, and takes the rest off the
+    /// page.
+    pub fn place(&mut self, fills: Vec<(LayerId, String)>) -> Result<(), String> {
+        let mut shown = HashMap::default();
+        for (layer, style) in fills {
+            let (element, was) = match self.shown.remove(&layer) {
+                Some(held) => held,
+                None => {
+                    let element = web_sys::window()
+                        .and_then(|window| window.document())
+                        .ok_or("the page has no document")?
+                        .create_element("div")
+                        .map_err(|_| "a fill could not be made".to_owned())?;
+                    let _ = element.set_attribute("data-kind", "fill");
+                    self::layer()?
+                        .append_child(&element)
+                        .map_err(|_| "a fill could not be shown".to_owned())?;
+                    (element, String::new())
+                }
+            };
+            if was != style {
+                let _ = element.set_attribute("style", &style);
+            }
+            shown.insert(layer, (element, style));
+        }
+        self.clear();
+        self.shown = shown;
+        Ok(())
+    }
+
+    /// Takes every fill off the page.
+    pub fn clear(&mut self) {
+        for (_, (element, _)) in self.shown.drain() {
+            element.remove();
+        }
+    }
+}
+
 struct Shown<S> {
     id: u32,
     element: web_sys::HtmlCanvasElement,

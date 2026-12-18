@@ -29,10 +29,11 @@ fn a_layer_paints_at_its_opacity() {
         ),
         corner_radius: 0.0,
         opacity,
+        fill: None,
         shown: true,
         input: Default::default(),
     };
-    let composed = |opacity| compose(&[(layer(opacity), Cow::Borrowed(&painting))], |_| None);
+    let composed = |opacity| compose(&[(layer(opacity), Some(Cow::Borrowed(&painting)))], |_| None);
 
     let faded = composed(0.4);
     let [

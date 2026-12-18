@@ -38,6 +38,7 @@ fn layer(id: LayerId, surface: Surface, x: f32) -> Layer {
         clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0)),
         corner_radius: 0.0,
         opacity: 1.0,
+        fill: None,
         shown: true,
         input: LayerInput::default(),
     }

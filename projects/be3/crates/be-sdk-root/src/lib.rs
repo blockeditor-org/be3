@@ -1416,7 +1416,7 @@ impl Embedding {
                         .find(|app| app.instance() == instance)
                         .and_then(|app| app.grafted(surface, placing, left_out))
                 }
-                Surface::Host(_) => None,
+                Surface::Host(_) | Surface::Fill => None,
             };
             let Some(grafted) = grafted else {
                 continue;
@@ -1509,7 +1509,7 @@ impl Embedding {
                     app.node_action(screen, mapped);
                     return Acted::App(told);
                 }
-                Surface::Host(_) => {}
+                Surface::Host(_) | Surface::Fill => {}
             }
         }
         Acted::Nothing
@@ -1771,7 +1771,7 @@ fn app_surface(surface: Surface) -> Option<(u64, u32)> {
         Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
             Some((instance, surface))
         }
-        Surface::Root(_) | Surface::Host(_) => None,
+        Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
     }
 }
 

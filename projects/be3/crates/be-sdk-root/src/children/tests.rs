@@ -188,6 +188,7 @@ fn panel(shown: bool) -> (PanelPlace, ChildPlacement, Option<Layer>) {
         clip: rect((0.0, 0.0), (100.0, 100.0)),
         corner_radius: 0.0,
         opacity: 1.0,
+        fill: None,
         shown: true,
         input: be_lib_layers::LayerInput::default(),
     };
