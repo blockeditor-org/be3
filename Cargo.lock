@@ -1738,6 +1738,7 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
+ "be-type-example-counter",
  "be-wasm-ops",
  "be-wasm-stack-api",
  "serde_json",
