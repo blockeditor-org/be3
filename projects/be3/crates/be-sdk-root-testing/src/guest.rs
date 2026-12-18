@@ -37,13 +37,14 @@ use crate::{
     APP, APP_ENTRY, CATALOG_TOLD, CLOSES, CORE_SHOWS, DESCRIBES_AN_INVALID_TREE, DIALOG_LAYER,
     DIALOG_ORIGIN, DIALOG_SIZE, DIALOG_SURFACE, DIALOG_TITLE, LATE_LAYER, LATER, LATER_TEXT,
     LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, LOSES_STACK, NOTICE_GONE, NOTICE_SHOWN, OPENS_DIALOG,
-    OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, SECOND_COLOR, WINDOW_CLOSED, SECOND_LAYER, SECOND_SIZE, SECOND_WINDOW, ORIGIN, PICKED, PICKS_FILE, RASTER, RESIZED, RESIZES, RESPAWNS_STACK,
-    ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT, SAVES_FILE, SCREEN,
-    SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SESSION_NAMED, SESSION_SHOWN,
-    SETTINGS_REFUSED, SIZE, STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA,
-    STATISTICS_LAYER, STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD,
-    TEXT, TEXT_LAYER, TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE,
-    UNLOCKS_TWICE, UNPRESENTED_SURFACE,
+    OPENS_MAIN_WINDOW, OPENS_STATISTICS, OPENS_WINDOW, ORIGIN, PICKED, PICKS_FILE, RASTER, RESIZED,
+    RESIZES, RESPAWNS_STACK, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE, SAVED, SAVED_FILE, SAVED_TEXT,
+    SAVES_FILE, SCREEN, SCREEN_SIZE, SCRIM_COLOR, SCRIM_LAYER, SCRIM_SURFACE, SECOND_COLOR,
+    SECOND_LAYER, SECOND_SIZE, SECOND_WINDOW, SESSION_NAMED, SESSION_SHOWN, SETTINGS_REFUSED, SIZE,
+    STACK_ACCOUNT, STACK_LET_GO, STARTS_STACK, STATISTICS_AREA, STATISTICS_LAYER,
+    STATISTICS_ORIGIN, STATISTICS_SURFACE, STATISTICS_TITLE, STRAY_PASSWORD, TEXT, TEXT_LAYER,
+    TEXT_STRIP, TEXT_SURFACE, TOAST_AREA, TOAST_LAYER, TOAST_SURFACE, UNLOCKS_TWICE,
+    UNPRESENTED_SURFACE, WINDOW_CLOSED,
 };
 
 /// The triangle's editor, by its manifest's id.
@@ -629,9 +630,10 @@ impl Root {
                         None
                     }
                     Some(key) if key == OPENS_MAIN_WINDOW => {
-                        self.windows
-                            .borrow_mut()
-                            .open(be_lib_ui_types::WindowId::MAIN, vec2(SECOND_SIZE.0, SECOND_SIZE.1));
+                        self.windows.borrow_mut().open(
+                            be_lib_ui_types::WindowId::MAIN,
+                            vec2(SECOND_SIZE.0, SECOND_SIZE.1),
+                        );
                         self.waker.wake();
                         None
                     }
@@ -934,7 +936,10 @@ fn second_layer() -> be_lib_layers::Layer {
         surface: Surface::Fill,
         size: (width as u32, height as u32),
         transform: be_lib_layers::Affine::IDENTITY,
-        clip: be_lib_geometry::Rect::from_min_size(pos2(0.0, 0.0), be_lib_geometry::vec2(width, height)),
+        clip: be_lib_geometry::Rect::from_min_size(
+            pos2(0.0, 0.0),
+            be_lib_geometry::vec2(width, height),
+        ),
         corner_radius: 0.0,
         opacity: 1.0,
         fill: Some(SECOND_COLOR),

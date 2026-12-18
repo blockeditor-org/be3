@@ -54,19 +54,22 @@ struct FrameDone
   12 cursor_window
   13 locked
   14 apps_in_use
+  15 window_requests
 
 struct FrameRequest
   1 time
   2 wall_clock
   3 utc_offset
   4 preferences
-  5 window
+  5 retired window
   6 describe
   7 retired phone
   8 held
   9 presents_late
   10 clock_stopped
   11 host_popups
+  12 windows
+  13 reports
 
 struct FramesFrameArgs
   1 request
@@ -378,6 +381,10 @@ struct PushAskKind#Pressed
 enum PushSync
   1 Again
   2 NoAccounts
+
+struct ShownWindow
+  1 window
+  2 size
 
 struct StackInStep
   1 generation
