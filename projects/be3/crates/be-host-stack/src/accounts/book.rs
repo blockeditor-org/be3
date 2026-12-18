@@ -3,13 +3,10 @@
 //! kept in the device's `AccountStore`. Switching to an account, and what that starts, is the
 //! keeper's caller's.
 
-use be_host_base::{
-    host::{Mailbox, Post},
-    host_state::{AccountStore, SavedAccount, ServerLocation},
-};
+use be_host_base::host::{Mailbox, Post};
 use uuid::Uuid;
 
-use super::{BrowserLogin, LoginEvent, Session};
+use super::{AccountStore, BrowserLogin, LoginEvent, SavedAccount, ServerLocation, Session};
 
 /// The accounts this device keeps, an account being added, and why adding, opening or removing
 /// one failed last.

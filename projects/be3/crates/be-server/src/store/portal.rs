@@ -54,7 +54,7 @@ impl ServerStore {
     ) -> Result<String, ServerError> {
         let issuer = issuer.to_owned();
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let valid: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM sessions WHERE account_id = ?1 AND token_hash = ?2 AND kind = 'browser' AND expires > ?3)", params![account.to_string(), hash_token(TokenKind::Session, &issuer), now()], |row| row.get(0))?;
             if !valid {
                 return Err(refused(
@@ -208,7 +208,7 @@ impl ServerStore {
         let address = crate::address::address_key_text(address);
         self.require_fresh(browser).await?;
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let link = mail_link(&transaction, &account.to_string(), &email, &address)?;
             transaction.commit()?;
             Ok(link)
@@ -228,7 +228,7 @@ impl ServerStore {
     ) -> Result<(String, String), ServerError> {
         let token = token.to_owned();
         self.with_database(move |store, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let row: Option<(String, String)> = transaction
                 .query_row(
                     "SELECT account_id, email FROM account_mail WHERE token_hash = ?1 AND expires > ?2",

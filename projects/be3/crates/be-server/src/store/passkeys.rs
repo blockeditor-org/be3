@@ -147,7 +147,7 @@ impl ServerStore {
         let browser = hash_token(TokenKind::Session, browser);
         let rp_id = rp_id.to_owned();
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             require_fresh_proof(&transaction, &browser, account)?;
             let held: i64 = transaction.query_row(
                 "SELECT count(*) FROM identities WHERE account_id = ?1 AND kind = 'passkey'",
@@ -206,7 +206,7 @@ impl ServerStore {
         let subject = found.subject.clone();
         let (session, email) = self
             .with_database(move |_, database| {
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 note_use(&transaction, &subject, found.account, &result, DID_NOT_WORK)?;
                 let email: Option<String> = transaction.query_row(
                     "SELECT email FROM accounts WHERE id = ?1",
@@ -237,7 +237,7 @@ impl ServerStore {
         let subject = subject(rp_id, result.cred_id());
         let browser = hash_token(TokenKind::Session, browser);
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             note_use(
                 &transaction,
                 &subject,

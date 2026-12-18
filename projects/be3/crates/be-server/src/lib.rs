@@ -77,7 +77,7 @@ pub enum ServerError {
     Io(io::Error),
     Database(rusqlite::Error),
     Store(be_block_store::StoreError),
-    Schema(be_block_sqlite_schema::SchemaError),
+    Schema(be_lib_sqlite_schema::SchemaError),
     Socket(String),
 }
 
@@ -138,8 +138,8 @@ impl From<rusqlite::Error> for ServerError {
     }
 }
 
-impl From<be_block_sqlite_schema::SchemaError> for ServerError {
-    fn from(error: be_block_sqlite_schema::SchemaError) -> Self {
+impl From<be_lib_sqlite_schema::SchemaError> for ServerError {
+    fn from(error: be_lib_sqlite_schema::SchemaError) -> Self {
         Self::Schema(error)
     }
 }

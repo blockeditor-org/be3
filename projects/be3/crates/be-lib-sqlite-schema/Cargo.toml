@@ -1,5 +1,5 @@
 [package]
-name = "be-block-sqlite-schema"
+name = "be-lib-sqlite-schema"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

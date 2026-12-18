@@ -3,7 +3,7 @@
 //! native host keeps its keeper here and writes through it as it changes the copy; the web's
 //! page hands each write to a worker of the host's own that holds the keeper, so it makes no
 //! file call (projects/be3/decisions/web_host_state_in_a_worker.md). Either way there is one copy the host
-//! reads and one file it is kept in. The accounts are the block stack's (`AccountStore`).
+//! reads and one file it is kept in. The accounts are the block stack's (`be_host_stack::accounts::AccountStore`).
 
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 

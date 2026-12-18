@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use be_block_protocol::{Organization, OrganizationRole};
-use be_host_base::host_state::{AccountStore, SavedAccount, ServerLocation};
+use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
 use be_host_base::{host, notices, platform};
 use be_host_stack::accounts::{self, AccountError, Session};
 use be_host_stack::invite_link::InviteLink;

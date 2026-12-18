@@ -114,7 +114,7 @@ impl ServerStore {
         recorded: bool,
     ) -> Result<(), ServerError> {
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let account_id = account;
             let (account, now) = (account.to_string(), now());
             for label in labels.iter().filter(|_| !recorded) {

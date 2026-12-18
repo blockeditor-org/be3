@@ -218,7 +218,7 @@ impl ServerStore {
                     MAX_SHARE_LINKS_PER_BLOCK,
                 ));
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let made = crate::access::append_share_link(
                 &transaction,
                 identity.organization,
@@ -366,7 +366,7 @@ impl ServerStore {
                 }
             };
             let before = graph.audience(found.block);
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             if role.is_none() {
                 transaction.execute(
                     "INSERT INTO memberships (organization_id, account_id, role)
@@ -524,7 +524,7 @@ impl ServerStore {
                 found.key,
             )?;
             let before = graph.audience(found.block);
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             crate::access::append_share_link(
                 &transaction,
                 identity.organization,

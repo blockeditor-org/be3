@@ -387,7 +387,7 @@ impl ServerStore {
         }
         let (invited_to, escrow) = invitation_columns(&kind);
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             if let LinkKind::Contact = &kind {
                 let open: i64 = transaction
                     .prepare_cached(
@@ -675,7 +675,7 @@ impl ServerStore {
         match found.kind {
             LinkKind::Contact => {
                 self.with_database(move |_, database| {
-                    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     mark_accepted(&transaction, link, owner, caller, card)?;
                     befriend(&transaction, owner, &[], caller, &contact)?;
                     transaction.commit()?;
@@ -692,7 +692,7 @@ impl ServerStore {
                     )
                 })?;
                 self.with_database(move |_, database| {
-                    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     // Checked again where it is taken: an inviter no longer administering
                     // the organization ended it, and an account that joined meanwhile
                     // through another invitation spends none.
@@ -757,7 +757,7 @@ impl ServerStore {
         signed: Option<Vec<u8>>,
     ) -> Result<(), ServerError> {
         self.with_database(move |_, database| {
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let Some(stored) = stored_link(&transaction, link)? else {
                 return Ok(());
             };
@@ -873,7 +873,7 @@ impl ServerStore {
         };
         let shared = {
             self.with_database(move |_, database| {
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 transaction.execute(
                     "DELETE FROM contacts WHERE (account_id = ?1 AND contact_id = ?2)
                         OR (account_id = ?2 AND contact_id = ?1)",
@@ -931,7 +931,7 @@ impl ServerStore {
             let (found, trees) = self
                 .with_graph(organization, move |store, graph, database| {
                     let grants = contact_grants(graph, organization, caller, mine, other, theirs);
-                    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     let mut revoked = Vec::new();
                     for (block, grantee) in grants {
                         let before = graph.audience(block);

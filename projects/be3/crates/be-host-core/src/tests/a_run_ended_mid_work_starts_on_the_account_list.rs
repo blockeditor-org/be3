@@ -1,4 +1,4 @@
-use be_host_base::host_state::{AccountStore, SavedAccount, ServerLocation};
+use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
 
 use super::*;
 

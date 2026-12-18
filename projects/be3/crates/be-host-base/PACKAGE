@@ -17,9 +17,8 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -53,9 +52,8 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -87,9 +85,8 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -121,9 +118,8 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -155,9 +151,8 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -189,9 +184,8 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -221,9 +215,8 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -249,9 +242,8 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",
@@ -282,9 +274,8 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-block-protocol:be-block-protocol",
-                "//projects/be3/crates/be-block-sqlite-schema:be-block-sqlite-schema",
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
+                "//projects/be3/crates/be-lib-sqlite-schema:be-lib-sqlite-schema",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-type-api:be-sdk-type-api",

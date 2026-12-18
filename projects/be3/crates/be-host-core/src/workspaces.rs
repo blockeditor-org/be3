@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use be_block_protocol::Organization;
-use be_host_base::host_state::SavedAccount;
+use be_host_stack::accounts::SavedAccount;
 use uuid::Uuid;
 
 /// The organizations each saved account last listed, by server address and account.

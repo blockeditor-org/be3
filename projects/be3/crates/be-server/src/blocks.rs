@@ -632,7 +632,7 @@ impl ServerStore {
             // (`keys::Whole::Made`).
             graph.set_key(block, key)?;
             let (kind, parent_id) = encode_parent(parent);
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let payer = payer_for_new(&transaction, identity.organization, parent, identity.account)?;
             transaction.execute(
                 "INSERT INTO blocks
@@ -796,7 +796,7 @@ impl ServerStore {
             require_one_held(graph, block, &references)?;
             let relinked = relinked(graph, block, &references);
             let organization = identity.organization.to_string();
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             transaction.execute(
                 "UPDATE blocks SET metadata = ?3, version = version + 1 WHERE organization_id = ?1 AND id = ?2",
                 params![organization, block.to_string(), metadata],
@@ -1094,7 +1094,7 @@ impl ServerStore {
                         Some(asked) => match (asked.holding)() {
                             Some(_holding) => {
                                 let transaction =
-                                    be_block_sqlite_schema::write_transaction(database)?;
+                                    be_lib_sqlite_schema::write_transaction(database)?;
                                 let trimmed = crate::journal::rebase(
                                     &transaction,
                                     identity.organization,
@@ -1211,7 +1211,7 @@ impl ServerStore {
                         ));
                     }
                 }
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 if existing.is_none() {
                     store.require_holdable(graph, database, identity, &sent, "published")?;
                     let holding =
@@ -1538,7 +1538,7 @@ impl ServerStore {
             store.keeping_refs(database, || {
                 require_edit(graph, &visibility(identity), block)?;
                 store.require_holdable(graph, database, identity, &objects, "held")?;
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 let holding =
                     store.before_holding(&transaction, graph, identity, block, &objects)?;
                 let organization = identity.organization.to_string();
@@ -1650,7 +1650,7 @@ impl ServerStore {
                                 .push(Hash::from_hex(&hash).ok_or(ServerError::Corrupt)?);
                         }
                     }
-                    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     let mut refs = store.object_refs();
                     let mut released = Vec::new();
                     let mut freed = Vec::new();
@@ -1767,7 +1767,7 @@ impl ServerStore {
                     block,
                 )?),
             };
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             crate::access::append_parent(
                 &transaction,
                 identity.organization,
@@ -2244,7 +2244,7 @@ impl ServerStore {
                 return Ok(None);
             }
             let before = graph.audience(block);
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             revoke_or_grant(store,
                 graph,
                 &transaction,
@@ -2329,7 +2329,7 @@ impl ServerStore {
                 // above, which this block's log does not show.
                 require(graph, &visibility(identity), block, Access::View, "readable")?;
                 let before = graph.audience(block);
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 crate::access::append_owner(
                     &transaction,
                     identity.organization,
@@ -2417,7 +2417,7 @@ impl ServerStore {
                     ));
                 }
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             crate::access::append_owner(
                 &transaction,
                 identity.organization,

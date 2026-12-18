@@ -170,7 +170,7 @@ impl ServerStore {
     ) -> Result<Self, ServerError> {
         let root: PathBuf = root.as_ref().to_path_buf();
         std::fs::create_dir_all(&root)?;
-        let connection = be_block_sqlite_schema::open(root.join("metadata.sqlite"))?;
+        let connection = be_lib_sqlite_schema::open(root.join("metadata.sqlite"))?;
         schema::initialize(&connection)?;
         let object_refs = load_object_refs(&connection)?;
         let server = crate::outside::scoped(&outside, || {
@@ -181,7 +181,7 @@ impl ServerStore {
             root.join("metadata.sqlite"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        reader.busy_timeout(be_block_sqlite_schema::BUSY_TIMEOUT)?;
+        reader.busy_timeout(be_lib_sqlite_schema::BUSY_TIMEOUT)?;
         Ok(Self(Arc::new(Shared {
             database: Arc::new(Mutex::new(connection)),
             session_changes: tokio::sync::watch::channel(0).0,
@@ -225,7 +225,7 @@ impl ServerStore {
                     "that email is already registered".into(),
                 ));
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             transaction.execute(
                 "INSERT INTO accounts (id, email, display_name) VALUES (?1, ?2, ?3)",
                 params![account.to_string(), email, display_name],
@@ -381,7 +381,7 @@ impl ServerStore {
                     crate::limits::MAX_ORGANIZATIONS_PER_ACCOUNT,
                 ));
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let exists: bool = transaction
                 .prepare_cached("SELECT EXISTS (SELECT 1 FROM organizations WHERE id = ?1)")?
                 .query_row([id.to_string()], |row| row.get(0))?;
@@ -524,7 +524,7 @@ impl ServerStore {
                 }
                 before = graph.audience(block);
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let (created, most, what): (i64, i64, &str) = match bound_to {
                 Some(block) => (
                     transaction.query_row(
@@ -679,7 +679,7 @@ impl ServerStore {
         let token = self
             .with_graph(organization, move |_, graph, database| {
                 require_agent_of(graph, database, caller, organization, agent)?;
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 transaction.execute(
                     "DELETE FROM sessions WHERE account_id = ?1",
                     [agent.to_string()],
@@ -817,7 +817,7 @@ impl ServerStore {
             let changes_administrators =
                 administrator != (current == OrganizationRole::Administrator);
             let logged = !crate::access::organization_log(database, organization)?.is_empty();
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             match (changes_administrators && logged, signed) {
                 (true, Some(signed)) => crate::access::append_administrator(
                     &transaction,
@@ -924,7 +924,7 @@ impl ServerStore {
                 ));
             }
             if !named.member {
-                let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                 crate::access::append_member(
                     &transaction,
                     organization,
@@ -951,7 +951,7 @@ impl ServerStore {
                     "an agent is signed in by its maker".into(),
                 ));
             }
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             crate::access::append_member(
                 &transaction,
                 organization,
@@ -1045,7 +1045,7 @@ impl ServerStore {
                 .collect();
             let trees = self
                 .with_graph(organization, move |store, graph, database| {
-                    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+                    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
                     let mut trees = Vec::new();
                     for agent in agents {
                         trees.extend(
@@ -1935,7 +1935,7 @@ fn remove_account(
     // added on its own); an agent, where the log names it.
     let named =
         checked.is_some_and(|checked| !agent || checked.member(account.into_bytes()).is_some());
-    let transaction = be_block_sqlite_schema::write_transaction(database)?;
+    let transaction = be_lib_sqlite_schema::write_transaction(database)?;
     match (named, signed) {
         (true, Some(signed)) => crate::access::append_member(
             &transaction,

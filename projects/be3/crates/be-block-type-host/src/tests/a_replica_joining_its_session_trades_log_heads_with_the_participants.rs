@@ -105,7 +105,7 @@ fn a_replica_joining_its_session_trades_log_heads_with_the_participants() {
 /// server showing devices different logs would.
 fn rewrite_log(organization: Uuid, block: Uuid, author: Uuid, count: usize) {
     let objects = SERVER_OBJECTS.take().expect("a server is running");
-    let database = be_block_sqlite_schema::open(
+    let database = be_lib_sqlite_schema::open(
         objects
             .parent()
             .expect("the objects lie in the server's directory")

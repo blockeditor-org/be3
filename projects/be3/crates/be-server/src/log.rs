@@ -547,7 +547,7 @@ impl ServerStore {
         check(&entries)?;
         self.with_graph(identity.organization, move |store, graph, database| {
             crate::blocks::require_edit(graph, &visibility(identity), block)?;
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             let organization = identity.organization;
             let appended = append(
                 &transaction,
@@ -690,7 +690,7 @@ impl ServerStore {
             let Some(length) = length else {
                 return Ok(false);
             };
-            let transaction = be_block_sqlite_schema::write_transaction(database)?;
+            let transaction = be_lib_sqlite_schema::write_transaction(database)?;
             redact(&transaction, organization, block, seq, length)?;
             store.charge_log(graph, &transaction, organization, block, length, false)?;
             transaction.commit()?;
