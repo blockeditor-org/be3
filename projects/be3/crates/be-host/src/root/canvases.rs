@@ -248,6 +248,13 @@ impl<S: Copy + PartialEq + std::fmt::Debug> Canvases<S> {
                                         .collect::<Vec<_>>()
                                 ),
                             );
+                            log(&format!(
+                                "retargeted layer {:?} from {:?} (retained: {}) to {:?}",
+                                placement.layer,
+                                shown.surface,
+                                retained(shown.surface),
+                                placement.surface
+                            ));
                             shown.surface = placement.surface;
                             trace(&shown.element, "surface", &format!("{:?}", shown.surface));
                             let key = placement.layer;
@@ -270,9 +277,19 @@ impl<S: Copy + PartialEq + std::fmt::Debug> Canvases<S> {
                 .position(|shown| shown.surface == placement.surface)
                 .map(|at| left.swap_remove(at));
             let shown = match reused {
-                Some(shown) => shown,
+                Some(shown) => {
+                    log(&format!(
+                        "reused {:?} for layer {:?}",
+                        shown.surface, placement.layer
+                    ));
+                    shown
+                }
                 None => match create(drawer, placement.surface) {
                     Ok(shown) => {
+                        log(&format!(
+                            "made {:?} for layer {:?}",
+                            placement.surface, placement.layer
+                        ));
                         trace(
                             &shown.element,
                             "made",
@@ -300,11 +317,17 @@ impl<S: Copy + PartialEq + std::fmt::Debug> Canvases<S> {
                     .iter()
                     .any(|hidden| hidden.surface == shown.surface);
             if !hides {
+                log(&format!(
+                    "removed {:?} (retained: {})",
+                    shown.surface,
+                    retained(shown.surface)
+                ));
                 shown.element.remove();
                 drawer.forget(shown.id, shown.surface);
                 continue;
             }
             if shown.style != HIDDEN {
+                log(&format!("hid {:?}", shown.surface));
                 let _ = shown.element.set_attribute("style", HIDDEN);
                 shown.style = HIDDEN.to_owned();
             }
@@ -370,6 +393,12 @@ fn create<D: DrawsCanvases>(drawer: &D, surface: D::Surface) -> Result<Shown<D::
             Err(error)
         }
     }
+}
+
+/// Says on the page's console what happened to a canvas, which a page test prints: made,
+/// reused, retargeted, hidden or removed, with the surface it showed.
+fn log(what: &str) {
+    web_sys::console::debug_1(&format!("canvas: {what}").into());
 }
 
 /// Notes on `element` as `data-NAME` what happened to the canvas, which a page test that finds
