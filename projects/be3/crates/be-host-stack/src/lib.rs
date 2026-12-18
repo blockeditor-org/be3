@@ -197,7 +197,7 @@ pub struct Status {
     pub wakes: u64,
     /// Open blocks with edits this device does not keep yet (neither a journal holds them nor
     /// its kept edits, `refs::OpenEdits`), plus commands sent and not yet carried out that may
-    /// change what the person made (not a held clock, `Command::changes_nothing`), and
+    /// change what the person made (not a held clock or a flush, `Command::changes_nothing`), and
     /// unfinished imports. A kept edit survives a restart and is not counted, though the server
     /// may not hold it yet (projects/be3/guides/blocks/host.md).
     pub unsaved: usize,
@@ -539,7 +539,7 @@ impl Stack {
 
     /// Those of them that may change what the person made: every one but those that change
     /// nothing (`Command::changes_nothing`), such as the held clock sent every frame a stopped
-    /// clock moves on.
+    /// clock moves on, or a flush.
     fn pending_changes(&self) -> usize {
         let quiet = self
             .quiet_sent
@@ -2083,13 +2083,15 @@ pub fn busy(hurried: bool) -> Vec<String> {
 
 /// Whether the block stack could end now without losing anything or ending its own work midway,
 /// which be-host-core's clean mark keeps (`stack_settled`): nothing unsaved or not yet in the
-/// device's journal, and no command, upload or graph load under way. A type module's step and a
-/// request that only waits on the server are none: each comes and goes all the time, and what
-/// either could lose is counted as unsaved. True when no stack runs.
+/// device's journal, and no command, upload or graph load under way. A type module's step, a
+/// request that only waits on the server and a command that changes nothing the person made (a
+/// flush, sent as the app goes to the background, as a closed browser tab does before it ends)
+/// are none: each comes and goes all the time, and what any could lose is counted as unsaved.
+/// True when no stack runs.
 pub fn could_end_now() -> bool {
     with_stack(|stack| {
         let view = stack.view();
-        stack.pending() == 0 && view.uploading == 0 && !view.graph.loading() && view.undurable == 0
+        stack.pending_changes() == 0 && view.uploading == 0 && !view.graph.loading() && view.undurable == 0
     })
     .unwrap_or(true)
         && status().unsaved == 0

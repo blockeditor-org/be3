@@ -614,9 +614,15 @@ impl Command {
     }
 
     /// Whether it changes nothing the person made, so it is no change still on its way
-    /// (`Status::unsaved`): the held clock, sent every frame while a stopped clock moves on.
+    /// (`Status::unsaved`): the held clock, sent every frame while a stopped clock moves on, and
+    /// a flush or a seal, which only keeps what the open blocks hold already (counted as unsaved
+    /// until the journal holds it), sent as the app goes to the background: as a browser tab
+    /// closes, which must not count as ending mid-work (`could_end_now`).
     pub(super) fn changes_nothing(&self) -> bool {
-        matches!(self, Command::HoldClock(_))
+        matches!(
+            self,
+            Command::HoldClock(_) | Command::Flush(_) | Command::SealOwed
+        )
     }
 
     fn is_quick(&self) -> bool {
