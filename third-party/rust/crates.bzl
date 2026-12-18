@@ -18622,16 +18622,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":futures-core-0.3.32",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "std",
-                ],
-            },
             "windows-arm64": {
                 "deps": [
                     ":futures-core-0.3.32",
@@ -35602,7 +35592,6 @@ third_party = {
             "wasi": {
                 "features": [
                     "alloc",
-                    "default",
                     "race",
                     "std",
                 ],
@@ -60568,19 +60557,6 @@ third_party = {
                     "tracing-attributes",
                 ],
             },
-            "wasi": {
-                "deps": [
-                    ":pin-project-lite-0.2.17",
-                    ":tracing-attributes-0.1.31",
-                    ":tracing-core-0.1.36",
-                ],
-                "features": [
-                    "attributes",
-                    "default",
-                    "std",
-                    "tracing-attributes",
-                ],
-            },
             "wasi-guest": {
                 "deps": [
                     ":pin-project-lite-0.2.17",
@@ -60737,15 +60713,6 @@ third_party = {
                 ],
                 "features": [
                     "default",
-                    "once_cell",
-                    "std",
-                ],
-            },
-            "wasi": {
-                "deps": [
-                    ":once_cell-1.21.4",
-                ],
-                "features": [
                     "once_cell",
                     "std",
                 ],
@@ -67302,14 +67269,12 @@ third_party = {
                     "AbortSignal",
                     "AddEventListenerOptions",
                     "AngleInstancedArrays",
-                    "BinaryType",
                     "Blob",
                     "BlobPropertyBag",
                     "CanvasRenderingContext2d",
                     "CharacterData",
                     "Clipboard",
                     "ClipboardEvent",
-                    "CloseEvent",
                     "Comment",
                     "CompositionEvent",
                     "Crypto",
@@ -67402,7 +67367,6 @@ third_party = {
                     "WebGlTransformFeedback",
                     "WebGlUniformLocation",
                     "WebGlVertexArrayObject",
-                    "WebSocket",
                     "WebglColorBufferFloat",
                     "WebglCompressedTextureAstc",
                     "WebglCompressedTextureEtc",

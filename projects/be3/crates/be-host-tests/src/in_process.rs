@@ -166,7 +166,7 @@ impl InProcess {
 
     fn open(
         world: Rc<World>,
-        net: be_block_client::net::Native,
+        net: be_lib_net::Native,
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
         workspace: Option<be_wasm_root_api::DevWorkspace>,
@@ -294,7 +294,7 @@ fn step_others(hosts: &Mutex<Vec<Weak<Worker>>>, not: Option<std::thread::Thread
 /// What a host's thread opens it with, again as it restarts.
 struct Opening {
     data_dir: PathBuf,
-    net: be_block_client::net::Native,
+    net: be_lib_net::Native,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
     /// The staged app the root is (`--root=APP`).

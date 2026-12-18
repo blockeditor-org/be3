@@ -1,5 +1,17 @@
 use super::*;
 
+/// An answer's status and body, read whole.
+async fn read_whole(stream: &mut Box<dyn Io>) -> Result<(u16, Vec<u8>), String> {
+    let head = read_head(stream)
+        .await
+        .unwrap_or_else(|Stale| Err("the connection went stale".to_owned()))?;
+    let status = head.status;
+    read_body(stream, head.framing, head.rest, usize::MAX)
+        .await
+        .map(|body| (status, body))
+        .map_err(BodyError::message)
+}
+
 async fn settle() {
     for _ in 0..16 {
         tokio::task::yield_now().await;
@@ -8,7 +20,7 @@ async fn settle() {
 
 #[tokio::test(start_paused = true)]
 async fn a_slow_post_or_answer_goes_on_while_its_bytes_keep_moving() {
-    let large = vec![7u8; be_block_protocol::MAX_FRAME_BYTES];
+    let large = vec![7u8; 8 * 1024 * 1024];
 
     // An upload the server takes slowly.
     let moved = Moved::new();
@@ -65,9 +77,7 @@ async fn a_slow_post_or_answer_goes_on_while_its_bytes_keep_moving() {
         async move {
             let read = while_moving(
                 async {
-                    read_response(&mut stream)
-                        .await
-                        .unwrap_or_else(|Stale| Err("the connection went stale".to_owned()))
+                    read_whole(&mut stream).await
                 },
                 &moved,
             )
@@ -87,7 +97,7 @@ async fn a_slow_post_or_answer_goes_on_while_its_bytes_keep_moving() {
         "the answer outlasted the wait"
     );
     assert!(
-        matches!(&read, Ok(Response { status: 200, body, .. }) if *body == large),
+        matches!(&read, Ok((200, body)) if *body == large),
         "an answer whose bytes kept moving was read whole"
     );
 
@@ -95,9 +105,7 @@ async fn a_slow_post_or_answer_goes_on_while_its_bytes_keep_moving() {
     let silent = tokio::time::Instant::now();
     let read = while_moving(
         async {
-            read_response(&mut stream)
-                .await
-                .unwrap_or_else(|Stale| Err("the connection went stale".to_owned()))
+            read_whole(&mut stream).await
         },
         &moved,
     )

@@ -188,17 +188,17 @@ impl<S: ObjectStore> Peer<S> {
 async fn download(hash: Hash, url: &str) -> Result<Option<Vec<u8>>, ClientError> {
     match http::get(url, MAX_OBJECT_BYTES).await {
         Ok(bytes) if Hash::of(&bytes) == hash => Ok(Some(bytes)),
-        Ok(_) | Err(http::Error::TooLarge { .. }) => Err(ClientError::Tampered(hash)),
-        Err(http::Error::NotFound) => Ok(None),
+        Ok(_) | Err(be_lib_net::http::Error::TooLarge { .. }) => Err(ClientError::Tampered(hash)),
+        Err(be_lib_net::http::Error::NotFound) => Ok(None),
         Err(error) => Err(transfer_failed(error)),
     }
 }
 
 /// What a failed transfer is to the peer's callers: one that may succeed later is a lost
 /// connection, which they retry or keep for later; a refusal is the store's.
-fn transfer_failed(error: http::Error) -> ClientError {
+fn transfer_failed(error: be_lib_net::http::Error) -> ClientError {
     match error {
-        http::Error::Failed(reason) => {
+        be_lib_net::http::Error::Failed(reason) => {
             ClientError::Disconnected(format!("moving an object failed: {reason}"))
         }
         error => ClientError::Refused(ErrorCode::Storage, error.to_string()),

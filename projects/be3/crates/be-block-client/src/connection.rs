@@ -360,9 +360,9 @@ impl Connection {
         url: &str,
         clock: &Clock,
         credentials: &Credentials,
-        dial: &crate::Dial,
+        dial: &be_lib_net::Dial,
     ) -> Result<(Arc<Self>, Authenticated), ClientError> {
-        let socket = crate::transport::native::socket(url, &[], Some(dial));
+        let socket = crate::transport::native::socket(url, Some(dial));
         Self::open(socket, clock, credentials).await
     }
 
