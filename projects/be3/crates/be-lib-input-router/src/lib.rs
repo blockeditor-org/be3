@@ -6,7 +6,7 @@
 //! surface grants it the gesture there, a press goes to the outermost placer that claims it
 //! while the modifiers held are (`HitTest::claims`, the desktop's Super+drag), a surface hears
 //! the modifiers held before a press, a release, a pen's touch or a wheel reaches it when they
-//! are not what it last heard, a finger landing for an outer claim takes the earlier fingers
+//! are not what it last heard, and as they change while it holds a press, a finger landing for an outer claim takes the earlier fingers
 //! with it, keys go to the focus except the chords the compositor intercepts (a key's
 //! release going where its press went), and the
 //! pointer lock and a drag between surfaces follow the focus and the pointer.
@@ -442,6 +442,19 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 self.to_focus(Input::Modifiers(modifiers), &mut out);
                 if let Some(focused) = self.focused {
                     self.note_heard(focused, modifiers);
+                }
+                // A surface holding a press without the keyboard (a window under Super+drag)
+                // hears the change at once too, as the drag it holds goes on: Super let go
+                // mid-drag, or Shift pressed to constrain it, reaches it before the pointer
+                // next moves or lifts.
+                let holders: Vec<T> = self
+                    .presses
+                    .iter()
+                    .filter_map(|press| press.target)
+                    .filter(|target| Some(*target) != self.focused)
+                    .collect();
+                for target in holders {
+                    self.restate(target, &mut out);
                 }
             }
             // Escape puts a carry down where it was picked up, as a drag board's cancel does: the
