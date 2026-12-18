@@ -57,13 +57,16 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::window::WindowState;
 use beui_core::program::NativeWindow;
-use beui_runner::renderer::{Loaded, WindowHandle};
-use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
+use beui_runner::renderer::Loaded;
+use be_lib_window_system::platform::WindowHandle;
+use beui_runner::{Incoming, Launch, Platform, Running};
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Key, Keystroke, Modifiers, Pen, PenPhase, PointerButton,
     ScrollDelta, TouchId, TouchPhase,
 };
-use beui_types::{DroppedFile, FileDrag};
+use beui_types::DroppedFile;
+use be_lib_window_system::event::FileDrag;
 use beui_types::{Pos2, Vec2, pos2, vec2};
 use clipboard::Clipboard;
 use preferences::SystemPreferences;
@@ -73,7 +76,7 @@ use wheel::{Wheel, Wheeled};
 const BUTTON_EVDEV_FIRST: u16 = 0x110;
 const XKB_AUDIO_MIC_MUTE: u32 = 0x1008_ffb2;
 
-type Load = Box<dyn FnOnce(Arc<dyn WindowHandle>) -> Result<Loaded, Box<dyn Error>>>;
+use beui_runner::renderer::Load;
 
 type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
 
@@ -192,7 +195,7 @@ struct WinitPlatform<'a> {
     event_loop: &'a dyn ActiveEventLoop,
 }
 
-impl PlatformServices for WinitPlatform<'_> {
+impl PlatformHandle for WinitPlatform<'_> {
     fn copy(&mut self, clip: Clip) {
         self.clipboard.copy(clip);
     }

@@ -3,11 +3,12 @@ use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
 
 struct Window(Signal<Vec<String>>);
 
-impl PlatformServices for Window {
+impl PlatformHandle for Window {
     fn set_fullscreen(&mut self, fullscreen: bool) {
         self.0
             .update(|log| log.push(format!("fullscreen {fullscreen}")));

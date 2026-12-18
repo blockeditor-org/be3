@@ -492,6 +492,7 @@ mod a_row_no_other_list_takes_stays_in_its_list_and_settles_in_its_slot;
 mod a_row_pulled_out_of_its_list_shows_its_preview_under_the_pointer;
 mod a_row_pushed_down_by_the_row_above_it_is_neither_laid_out_nor_painted_again;
 mod a_row_that_appears_under_a_still_pointer_is_hovered_without_being_pointed_at;
+mod a_runner_is_an_app_that_the_contract_alone_drives;
 mod a_runner_whose_program_panics_lets_the_program_exit_and_reports_why;
 mod a_scope_disposed_with_no_document_installed_still_removes_its_nodes;
 mod a_screen_reader_follows_the_highlight_through_a_search_list;
@@ -2818,7 +2819,7 @@ struct DrivenPlatform {
     unanswered: Vec<be_lib_window_system::clipboard::PasteAnswer>,
 }
 
-impl beui_runner::PlatformServices for DrivenPlatform {
+impl be_lib_window_system::platform::PlatformHandle for DrivenPlatform {
     fn paste(&mut self, _formats: &[String], answer: be_lib_window_system::clipboard::PasteAnswer) {
         self.unanswered.push(answer);
     }
@@ -3005,7 +3006,7 @@ pub(crate) struct IntakePlatform {
     pub(crate) pastes: Vec<Vec<String>>,
 }
 
-impl beui_runner::PlatformServices for IntakePlatform {
+impl be_lib_window_system::platform::PlatformHandle for IntakePlatform {
     fn paste(&mut self, formats: &[String], answer: be_lib_window_system::clipboard::PasteAnswer) {
         self.pastes.push(formats.to_vec());
         match &self.clipboard {

@@ -16,7 +16,8 @@ use beui_host::native::Document;
 use beui_host::native::build;
 use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
-use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};
+use beui_host::native::{Incoming, Launch, RunOptions};
+use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
 use beui_text_editor_core::TextBuffer;
@@ -30,7 +31,7 @@ const PARAGRAPH: &str = "A text node lays out on one line unless it wraps, and a
 
 struct Bare;
 
-impl PlatformServices for Bare {}
+impl PlatformHandle for Bare {}
 
 struct Bench {
     runner: Runner,

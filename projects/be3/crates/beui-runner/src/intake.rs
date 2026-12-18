@@ -3,21 +3,13 @@ use std::time::Instant;
 use beui_types::HostTransform;
 use beui_types::ScrollDelta;
 use beui_types::input::enqueue;
-use beui_types::{BackGesture, Event, FileDrag, PenPhase};
+use beui_types::{BackGesture, Event, PenPhase};
+use be_lib_window_system::event::{FileDrag, Units};
 use beui_types::{Input, Key, KeyPress, Keystroke, Modifiers, PointerButton, TouchId, TouchPhase};
 use beui_types::{Pos2, Vec2};
 use beui_types::{WindowId, WindowReport};
 
 pub use beui_types::input::{PINCH_SPEED, SCROLL_LINE, SCROLL_PAGE, scrolled};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-/// The units an `Incoming` input is in. Logical input is converted with the scale
-/// the frame lays out at, so no platform reads its scale at event time.
-pub enum Units {
-    Physical,
-    Logical,
-    Points,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Incoming {
@@ -107,6 +99,27 @@ fn from_host(input: Input, to_host: HostTransform) -> Input {
         },
         Input::Predicted(pos) => Input::Predicted(at(pos)),
         other => other,
+    }
+}
+
+/// What a platform hands the app arrives as the runner's own `Incoming`.
+impl From<be_lib_window_system::event::Event> for Incoming {
+    fn from(event: be_lib_window_system::event::Event) -> Self {
+        use be_lib_window_system::event::Event;
+        match event {
+            Event::Input {
+                units,
+                window,
+                input,
+            } => Self::Input {
+                units,
+                window,
+                input,
+            },
+            Event::FileDrag(drag) => Self::FileDrag(drag),
+            Event::Time(at) => Self::Time(at),
+            Event::Window(report) => Self::Window(report),
+        }
     }
 }
 

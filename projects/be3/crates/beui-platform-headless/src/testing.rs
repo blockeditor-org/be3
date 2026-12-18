@@ -18,9 +18,8 @@ use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{
-    Incoming, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner, Shown,
-};
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::Color32;
 use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest};
 use beui_types::{Input, PointerButton};
@@ -78,7 +77,7 @@ impl Program for Showing {
 
 enum Window {
     Simulated(Simulation),
-    Other(Box<dyn PlatformServices>),
+    Other(Box<dyn PlatformHandle>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -365,7 +364,7 @@ impl<A: Program + 'static> Stepped<A> {
         context: Context,
         program: A,
         size: Vec2,
-        platform: impl PlatformServices + 'static,
+        platform: impl PlatformHandle + 'static,
     ) -> Self {
         Self::start(context, program, size, 1.0, Hosting::Alone, |_| {
             Window::Other(Box::new(platform))
@@ -642,7 +641,7 @@ impl<A: Program + 'static> Stepped<A> {
         if self.frames_move_clock {
             self.runner.context().advance_clock(FRAME_INTERVAL);
         }
-        let platform: &mut dyn PlatformServices = match &mut self.window {
+        let platform: &mut dyn PlatformHandle = match &mut self.window {
             Window::Simulated(simulation) => simulation,
             Window::Other(platform) => &mut **platform,
         };

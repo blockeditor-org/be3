@@ -5,7 +5,8 @@ use beui_core::program::Program;
 use beui_layer_xr::Link;
 use beui_renderer_wgpu::present::OpenDevice;
 use beui_renderer_wgpu::window::WindowSurface;
-use beui_runner::renderer::{Loaded, WindowHandle};
+use beui_runner::renderer::Loaded;
+use be_lib_window_system::platform::WindowHandle;
 
 use beui_runner::{Launch, Layer, Platform, RunOptions};
 

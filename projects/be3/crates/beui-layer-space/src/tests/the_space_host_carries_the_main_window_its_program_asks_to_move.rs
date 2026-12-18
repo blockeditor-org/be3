@@ -44,7 +44,7 @@ impl Program for Mover {
 
 struct Nowhere;
 
-impl beui_runner::PlatformServices for Nowhere {}
+impl be_lib_window_system::platform::PlatformHandle for Nowhere {}
 
 #[test]
 fn the_space_host_carries_the_main_window_its_program_asks_to_move() {

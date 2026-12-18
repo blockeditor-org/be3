@@ -15,7 +15,10 @@ use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::FrameTimes;
 use beui_core::program::accessibility_dump::{ACTIONS, AccessibilityDump, Line, Rendered};
 use beui_runner::renderer::Capture;
-use beui_runner::{Above, Frame, Incoming, Layer, LayerFrame, PlatformServices, Shown, Units};
+use beui_runner::{Above, Incoming, Layer, LayerFrame, Shown};
+use be_lib_window_system::app::Frame;
+use be_lib_window_system::platform::PlatformHandle;
+use be_lib_window_system::event::Units;
 use beui_types::ActionGroup;
 use beui_types::ClipItem;
 use beui_types::FileSave;
@@ -23,7 +26,8 @@ use beui_types::Keyboard;
 use beui_types::WindowId;
 use beui_types::clipboard::formats;
 use beui_types::drive;
-use beui_types::{DroppedFile, FileDrag};
+use beui_types::DroppedFile;
+use be_lib_window_system::event::FileDrag;
 use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
@@ -348,7 +352,7 @@ impl Layer for Drive {
         &mut self,
         request: FilePickRequest,
         answer: FilePickAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         match self.bottom() && !cfg!(target_arch = "wasm32") {
             true => self.session.borrow_mut().pick_file(request, answer),
@@ -360,7 +364,7 @@ impl Layer for Drive {
         &mut self,
         request: FileSaveRequest,
         answer: FileSaveAnswer,
-        below: &mut dyn PlatformServices,
+        below: &mut dyn PlatformHandle,
     ) {
         match self.bottom() && !cfg!(target_arch = "wasm32") {
             true => self.session.borrow_mut().save_file(request, answer),

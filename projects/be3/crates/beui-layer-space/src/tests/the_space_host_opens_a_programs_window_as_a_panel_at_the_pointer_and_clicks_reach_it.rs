@@ -35,7 +35,7 @@ impl Renderer for Screen {
 
 struct Nowhere;
 
-impl beui_runner::PlatformServices for Nowhere {}
+impl be_lib_window_system::platform::PlatformHandle for Nowhere {}
 
 #[test]
 fn the_space_host_opens_a_programs_window_as_a_panel_at_the_pointer_and_clicks_reach_it() {

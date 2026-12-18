@@ -4,12 +4,12 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_sdk::accesskit::TreeUpdate;
 use be_sdk::driver::HostServices;
-use beui_runner::PlatformServices;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::clipboard::ClipBody;
 
 pub(crate) struct HostPlatform<'a>(pub(crate) &'a mut HostServices);
 
-impl PlatformServices for HostPlatform<'_> {
+impl PlatformHandle for HostPlatform<'_> {
     fn copy(&mut self, clip: Clip) {
         let items = clip
             .entries

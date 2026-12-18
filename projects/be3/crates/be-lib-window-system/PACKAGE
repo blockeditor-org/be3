@@ -19,6 +19,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -30,6 +32,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -41,6 +45,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -52,6 +58,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -63,6 +71,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -74,6 +84,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -85,6 +97,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -96,6 +110,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -107,6 +123,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -118,6 +136,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],
@@ -129,6 +149,8 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//third-party/rust:accesskit-0.24.1",
+                "//third-party/rust:raw-window-handle-0.6.2",
             ],
             "examples": {},
             "features": [],

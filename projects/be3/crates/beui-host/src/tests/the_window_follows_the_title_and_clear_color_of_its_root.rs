@@ -4,7 +4,8 @@ use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::WindowState;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, PlatformServices, RunOptions, Runner};
+use beui_runner::{Launch, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
 
 struct Screen(Rc<RefCell<Vec<Color32>>>);
 
@@ -36,7 +37,7 @@ impl Renderer for Screen {
 
 struct Titles(Vec<String>);
 
-impl PlatformServices for Titles {
+impl PlatformHandle for Titles {
     fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
         if window.appearance.title != shown.appearance.title
             && let Some(title) = &window.appearance.title

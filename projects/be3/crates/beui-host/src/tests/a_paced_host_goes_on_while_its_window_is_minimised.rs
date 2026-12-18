@@ -4,12 +4,14 @@ use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Frame, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner};
+use be_lib_window_system::app::Frame;
+use beui_runner::{Launch, Layer, LayerFrame, RunOptions, Runner};
+use be_lib_window_system::platform::PlatformHandle;
 use std::time::Instant;
 
 struct Nowhere;
 
-impl PlatformServices for Nowhere {}
+impl PlatformHandle for Nowhere {}
 
 struct Paced {
     paces: bool,

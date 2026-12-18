@@ -33,8 +33,10 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequ
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
 use be_lib_window_system::window::SystemBars;
 use be_lib_window_system::window::WindowState;
-use beui_runner::renderer::{Attaching, Leased, Loaded, SurfaceLease, WindowHandle};
-use beui_runner::{Incoming, Launch, Platform, PlatformServices, Running};
+use beui_runner::renderer::{Attaching, Leased, Loaded, SurfaceLease};
+use be_lib_window_system::platform::WindowHandle;
+use beui_runner::{Incoming, Launch, Platform, Running};
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::FileSave;
 use beui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
@@ -177,7 +179,7 @@ fn send(message: Message) -> bool {
     !*stopped && shared.sender.send(message).is_ok()
 }
 
-type Load = Box<dyn FnOnce(Arc<dyn WindowHandle>) -> Result<Loaded, Box<dyn Error>>>;
+use beui_runner::renderer::Load;
 
 pub struct Android {
     load: Load,
@@ -263,7 +265,7 @@ struct AndroidPlatform {
     redraws: Vec<Global<JObject<'static>>>,
 }
 
-impl PlatformServices for AndroidPlatform {
+impl PlatformHandle for AndroidPlatform {
     fn copy(&mut self, clip: Clip) {
         self.clipboard.copy(clip);
     }

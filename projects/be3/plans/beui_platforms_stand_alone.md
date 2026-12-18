@@ -25,7 +25,7 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   preferences in `be-lib-ui-preferences`.
 - **Renderers.** A platform names no renderer: it hands a raw window handle to the loader it is
   given (`beui-runner/src/renderer.rs`, `WindowHandle`).
-- **Services.** `PlatformServices` covers copy, paste, share, picking and saving files,
+- **Services.** `PlatformHandle` covers copy, paste, share, picking and saving files,
   fullscreen, raising and showing a window, each method with a default.
 - **Accessibility.** The platforms host AccessKit's adapters and its whole lifecycle (first tree,
   actions, deactivated), which SDL and GLFW don't have.
@@ -117,15 +117,13 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
 
 ## Steps
 
-2. **The `App` trait and `PlatformHandle`, beside `Launch`.** Define both in the API crate, and
-   make `beui-runner` implement `App`, with `Launch` building that `App` so every platform keeps
-   working unchanged.
 3. **winit runs an `App`.** `beui-platform-winit`'s `Platform::run` takes an `App` instead of a
    `Launch` and drops its dependencies on `beui-runner`, `beui-core` and `beui-types`; its pacing and the
    touchpad and wheel modules stay in it. Windows code (including `presents.rs`'s `WM_PAINT`
-   hold) moves as is. Depends on: step 2.
+   hold) moves as is.
 4. **Web and Android run an `App`.** The same for `beui-platform-web` (with `beui-web-input`)
-   and `beui-platform-android`, compile-checked for Android. Depends on: step 2.
+   and `beui-platform-android`, compile-checked for Android. The web's renderer loads on a
+   canvas element, asynchronously, which `PlatformHandle::window_handle` does not yet cover.
 5. **Events carry their own timestamps.** Each event the platform hands carries its time,
    physical coordinates and scale, and the wheel tagged as lines or pixels; `Incoming::Time` goes,
    and unit conversion and `SCROLL_LINE`/`SCROLL_PAGE` happen in the runner's intake. Depends on:
@@ -135,7 +133,6 @@ behaviour is tested on Linux (winit under X11 or Wayland, the web build, headles
    Depends on: step 5.
 7. **Headless.** Split it into a dummy platform (scripted events, a virtual clock, offscreen
    windows) that runs an `App`, and beui's test harness on top (document, paintings, drive).
-   Depends on: step 2.
 8. **XR and drive off the runner's layers.** XR's controllers (`beui_runner::Controller`) join
    the input vocabulary, XR becomes a virtual platform over another, and drive an event source.
    The space layer stays as it is. Behaviour is tested with the Space simulator and drive on

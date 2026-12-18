@@ -2395,8 +2395,10 @@ dependencies = [
 name = "be-lib-window-system"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "be-lib-geometry",
  "be-lib-ui-types",
+ "raw-window-handle",
 ]
 
 [[package]]

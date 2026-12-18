@@ -4,9 +4,9 @@ use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use beui_core::frame_output::FrameOutput;
 use beui_runner::renderer::Loaded;
-use beui_runner::{
-    Frame, Incoming, Launch, Layer, LayerFrame, PlatformServices, RunOptions, Runner, Shown,
-};
+use be_lib_window_system::app::Frame;
+use beui_runner::{Incoming, Launch, Layer, LayerFrame, RunOptions, Runner, Shown};
+use be_lib_window_system::platform::PlatformHandle;
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -21,7 +21,7 @@ type Log = Rc<RefCell<Vec<Seen>>>;
 
 struct Nowhere;
 
-impl PlatformServices for Nowhere {}
+impl PlatformHandle for Nowhere {}
 
 struct Recording(Log);
 

@@ -15,7 +15,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use beui_runner::renderer::Capture;
-use beui_runner::{Incoming, Units};
+use beui_runner::Incoming;
+use be_lib_window_system::event::Units;
 use beui_types::Input;
 use beui_types::{PenPhase, TouchPhase};
 

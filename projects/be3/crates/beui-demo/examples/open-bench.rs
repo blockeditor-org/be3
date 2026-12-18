@@ -51,7 +51,8 @@ mod bench {
     use beui_core::context::RendererInfo;
     use beui_demo::DemoRoot;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch, PlatformServices, RunOptions};
+    use beui_host::native::{Incoming, Launch, RunOptions};
+    use be_lib_window_system::platform::PlatformHandle;
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
     use beui_runner::renderer::{Loaded, Renderer};
@@ -93,7 +94,7 @@ mod bench {
 
     struct Bare;
 
-    impl PlatformServices for Bare {}
+    impl PlatformHandle for Bare {}
 
     struct Timing {
         gpu: Gpu,

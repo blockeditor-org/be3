@@ -85,7 +85,7 @@ impl Layer for Host {
 
 struct Nowhere;
 
-impl beui_runner::PlatformServices for Nowhere {}
+impl be_lib_window_system::platform::PlatformHandle for Nowhere {}
 
 #[test]
 fn a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes() {

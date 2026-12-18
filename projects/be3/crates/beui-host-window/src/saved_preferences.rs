@@ -65,7 +65,7 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.input(window, input, time)
     }
 
-    fn file_drag(&mut self, drag: &beui::FileDrag) -> bool {
+    fn file_drag(&mut self, drag: &be_lib_window_system::event::FileDrag) -> bool {
         self.program.file_drag(drag)
     }
 

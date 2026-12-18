@@ -278,13 +278,6 @@ pub fn scrolled(delta: ScrollDelta, scale: f32) -> Vec2 {
 
 pub use be_lib_ui_types::files::DroppedFile;
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum FileDrag {
-    Hovered,
-    Cancelled,
-    Dropped(DroppedFile),
-}
-
 #[derive(Clone, PartialEq, Debug)]
 pub enum Event {
     Focus(bool),

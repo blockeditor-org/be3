@@ -19,7 +19,8 @@ use beui_core::window::WindowHosting;
 use beui_runner::Incoming;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, PlatformServices};
+use beui_runner::Launch;
+use be_lib_window_system::platform::PlatformHandle;
 use beui_types::{Motion, PreferenceLayer, ThemeKind};
 use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 use smithay::backend::allocator::gbm::GbmDevice;
@@ -162,7 +163,7 @@ struct Seat {
     outputs: Rc<RefCell<Outputs>>,
 }
 
-impl PlatformServices for Seat {
+impl PlatformHandle for Seat {
     fn copy(&mut self, clip: Clip) {
         self.clipboard = Some(clip);
     }
