@@ -5,7 +5,8 @@ use be_sdk_root_testing::{
     DIALOG_ORIGIN, DIALOG_SIZE, LOCK_LAYER, LOCK_SURFACE, LOCKS_SESSION, ORIGIN, STATISTICS_LAYER,
     TOAST_LAYER, UNLOCKS_TWICE,
 };
-use be_wasm_root_api::{LockState, Notice, PowerAction};
+use be_wasm_root_api::{LockState, PowerAction};
+use be_wasm_stack_api::{Notice};
 
 use super::*;
 

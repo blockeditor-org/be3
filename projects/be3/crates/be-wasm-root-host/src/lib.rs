@@ -28,11 +28,8 @@ use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Ticket};
 pub use be_wasm_password::Password;
 
-use be_wasm_root_api::{
-    FrameDone, FrameRequest, ImeShown, Notice, ShownNotices, frames, host, host::AudioStatuses,
-    host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus,
-    host::PowerAction, host::StatisticRow, input, paintings, stack_state,
-};
+use be_wasm_root_api::{FrameDone, FrameRequest, ImeShown, frames, host, host::AudioStatuses, host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus, host::PowerAction, host::StatisticRow, input, paintings, stack_state};
+use be_wasm_stack_api::{Notice, ShownNotices};
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
 use be_wasm_sandbox_host::Server;
@@ -226,7 +223,7 @@ struct Core<G> {
     background: bool,
     /// What the block stack's instance starts with, where the host grants it
     /// (`host.stack-start`).
-    stack_start: Option<be_wasm_root_api::StartConfig>,
+    stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps the root starts ahead of their first use (`host.warm-apps`).
     warm_apps: Vec<be_wasm_root_api::WarmApp>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
@@ -285,12 +282,12 @@ struct Core<G> {
     /// The settings the root asked the host to apply (`host.apply-settings`), each with its
     /// kind, until the host takes them.
     applied_settings: Vec<(
-        be_wasm_root_api::SettingsKind,
-        be_wasm_root_api::LayerSettings,
+        be_wasm_stack_api::SettingsKind,
+        be_wasm_stack_api::LayerSettings,
     )>,
     /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
     /// takes them: only the latest counts.
-    applied_remap: Option<Option<be_wasm_root_api::RemapRun>>,
+    applied_remap: Option<Option<be_wasm_stack_api::RemapRun>>,
     /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
     /// each kind's in order.
     settings_writes: Vec<be_wasm_root_api::KindWrites>,
@@ -329,9 +326,9 @@ struct Core<G> {
     push_device_replies:
         std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
-    lifecycle: Vec<be_wasm_root_api::Lifecycle>,
+    lifecycle: Vec<be_wasm_stack_api::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
-    lifecycle_watcher: Option<Reply<Vec<be_wasm_root_api::Lifecycle>, be_wasm_ops::wire::Schema>>,
+    lifecycle_watcher: Option<Reply<Vec<be_wasm_stack_api::Lifecycle>, be_wasm_ops::wire::Schema>>,
     /// What the host's platform asked of the block stack for its pushes that the root has not
     /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
@@ -380,7 +377,7 @@ pub struct ThumbnailAsk {
     /// thumbnail is offered to.
     pub placer: u64,
     /// What the root read, which the host offers as it stands.
-    pub read: be_wasm_root_api::ThumbnailRead,
+    pub read: be_wasm_stack_api::ThumbnailRead,
     /// The image the placer imports it as.
     pub image: u64,
 }
@@ -418,7 +415,7 @@ enum ThumbnailReply {
     Show(Reply<be_wasm_root_api::ThumbnailAnswer, be_wasm_ops::wire::Schema>),
     Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>, be_wasm_ops::wire::Schema>),
     /// `offer-picture`, answered with the picture's size, or none.
-    Offer(Reply<Option<be_wasm_root_api::PictureSize>, be_wasm_ops::wire::Schema>),
+    Offer(Reply<Option<be_wasm_stack_api::PictureSize>, be_wasm_ops::wire::Schema>),
 }
 
 impl ThumbnailReply {
@@ -932,14 +929,14 @@ impl<G: Inline> Core<G> {
     fn take_applied_settings(
         &mut self,
     ) -> Vec<(
-        be_wasm_root_api::SettingsKind,
-        be_wasm_root_api::LayerSettings,
+        be_wasm_stack_api::SettingsKind,
+        be_wasm_stack_api::LayerSettings,
     )> {
         std::mem::take(&mut self.applied_settings)
     }
 
     /// The remaps the root last asked the host to run, if it asked since the last call.
-    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_root_api::RemapRun>> {
+    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_stack_api::RemapRun>> {
         self.applied_remap.take()
     }
 
@@ -947,8 +944,8 @@ impl<G: Inline> Core<G> {
     /// heard yet (`host.settings-writes`). Answers whether a root's call waited for them.
     fn write_settings(
         &mut self,
-        kind: be_wasm_root_api::SettingsKind,
-        writes: Vec<be_wasm_root_api::SettingsWrite>,
+        kind: be_wasm_stack_api::SettingsKind,
+        writes: Vec<be_wasm_stack_api::SettingsWrite>,
     ) -> bool {
         if writes.is_empty() {
             return false;
@@ -1081,7 +1078,7 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.push_syncs)
     }
 
-    fn tell_lifecycle(&mut self, change: be_wasm_root_api::Lifecycle) -> bool {
+    fn tell_lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) -> bool {
         queue_lifecycle(&mut self.lifecycle, change);
         let Some(reply) = self.lifecycle_watcher.take() else {
             return false;
@@ -1162,7 +1159,7 @@ impl<G: Inline> Core<G> {
     fn answer_picture_offer(
         &mut self,
         id: u64,
-        offered: Option<be_wasm_root_api::PictureSize>,
+        offered: Option<be_wasm_stack_api::PictureSize>,
     ) -> bool {
         let Some(ThumbnailReply::Offer(reply)) = self.take_thumbnail_reply(id) else {
             return false;
@@ -1931,8 +1928,8 @@ const MAX_LIFECYCLE: usize = 16;
 /// Queues `change` for the root (`host.lifecycle`): one the same as the last queued is told
 /// once, and at most `MAX_LIFECYCLE` wait, the oldest dropped first.
 fn queue_lifecycle(
-    queue: &mut Vec<be_wasm_root_api::Lifecycle>,
-    change: be_wasm_root_api::Lifecycle,
+    queue: &mut Vec<be_wasm_stack_api::Lifecycle>,
+    change: be_wasm_stack_api::Lifecycle,
 ) {
     if queue.last() == Some(&change) {
         return;

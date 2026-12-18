@@ -966,6 +966,40 @@ impl Stack {
     }
 }
 
+/// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its
+/// own terms (`host.stack-start`).
+pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::StartConfig {
+    be_wasm_stack_api::StartConfig {
+        dev_workspace: start
+            .dev_workspace
+            .map(|workspace| be_wasm_stack_api::DevWorkspace {
+                server: workspace.server,
+                token: workspace.token,
+            }),
+        device: match start.device {
+            be_wasm_root_api::DeviceClass::Desktop => be_wasm_stack_api::DeviceClass::Desktop,
+            be_wasm_root_api::DeviceClass::Phone => be_wasm_stack_api::DeviceClass::Phone,
+            be_wasm_root_api::DeviceClass::Tablet => be_wasm_stack_api::DeviceClass::Tablet,
+            be_wasm_root_api::DeviceClass::EpaperTablet => {
+                be_wasm_stack_api::DeviceClass::EpaperTablet
+            }
+        },
+        desktop: start.desktop,
+        device_name: start.device_name,
+        apps: start
+            .apps
+            .into_iter()
+            .map(|app| be_wasm_stack_api::StagedApp {
+                name: app.name,
+                manifest: app.manifest,
+                type_module_tag: app.type_module_tag,
+            })
+            .collect(),
+        build: start.build,
+        utc_offset: start.utc_offset,
+    }
+}
+
 /// Relays the settings the host applies itself from the stack's instance `stack` to the host
 /// (projects/be3/guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
 /// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,

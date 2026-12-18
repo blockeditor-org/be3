@@ -4,7 +4,7 @@
 //! shows it.
 
 use be_wasm_password::Password;
-use be_wasm_root_api::{AgentCredentials, CoreSecret, SecretCommand};
+use be_wasm_stack_api::{AgentCredentials, CoreSecret, SecretCommand};
 use uuid::Uuid;
 
 use crate::StackState;

@@ -5,7 +5,7 @@
 
 mod pictures;
 
-use be_wasm_root_api::ThumbnailRead;
+use be_wasm_stack_api::ThumbnailRead;
 use be_wasm_root_host::Root;
 
 /// Answers the root's thumbnail calls: `host.offer-thumbnail` from the read the root made of the
@@ -14,7 +14,8 @@ use be_wasm_root_host::Root;
 /// pictures the root offers and withdraws (`host.offer-picture`, `host.withdraw-picture`): the
 /// root says which pictures each app holds, and the host copies their pixels.
 pub(super) fn serve_thumbnails(root: &mut Root) {
-    use be_wasm_root_api::{KeptPicture, KeptThumbnail, PictureSize, ThumbnailAnswer};
+    use be_wasm_root_api::{KeptPicture, KeptThumbnail, ThumbnailAnswer};
+use be_wasm_stack_api::{PictureSize};
     for offer in root.take_picture_offers() {
         let offered = root
             .offer_surface(offer.instance, offer.surface, offer.placer, offer.image)

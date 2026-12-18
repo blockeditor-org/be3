@@ -139,12 +139,12 @@ impl DrawsCanvases for Drawer<'_> {
 /// workspace (`?dev-workspace`).
 async fn stack_start(
     dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-) -> be_wasm_root_api::StartConfig {
+) -> be_wasm_root_api::StackStart {
     let (build, apps) = be_host_staged::staged_for_instance().await;
     let class = crate::device_class();
-    be_wasm_root_api::StartConfig {
+    be_wasm_root_api::StackStart {
         dev_workspace,
-        device: be_host_staged::device_class::to_stack(class),
+        device: be_host_staged::device_class::to_root(class),
         desktop: false,
         device_name: be_host_staged::device_class::device_name(class).to_owned(),
         apps,

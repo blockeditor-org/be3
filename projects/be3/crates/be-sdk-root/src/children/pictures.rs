@@ -23,7 +23,7 @@ use std::{
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_wasm_root_api::host::guest as host;
-use be_wasm_root_api::{PictureSize, PreviewPicture};
+use be_wasm_stack_api::{PictureSize, PreviewPicture};
 
 /// How far offering a picture to a placer got.
 #[derive(Clone, Copy, Debug, PartialEq)]

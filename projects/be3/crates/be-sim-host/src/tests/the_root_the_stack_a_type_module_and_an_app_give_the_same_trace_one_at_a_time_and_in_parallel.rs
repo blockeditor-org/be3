@@ -2,9 +2,9 @@ use super::*;
 
 /// What the stack's instance starts with when be-host hands it the bundle's apps
 /// (`host.stack-start`): their manifests, whose types may be type modules.
-fn staged_start() -> be_wasm_root_api::StartConfig {
+fn staged_start() -> be_wasm_root_api::StackStart {
     let (build, apps) = be_host_staged::staged_for_instance();
-    be_wasm_root_api::StartConfig {
+    be_wasm_root_api::StackStart {
         dev_workspace: None,
         device: be_wasm_root_api::DeviceClass::Desktop,
         apps,

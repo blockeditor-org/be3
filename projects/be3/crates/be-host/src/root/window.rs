@@ -277,7 +277,7 @@ pub(super) fn start(
     app: &str,
     root: u64,
     granted: std::path::PathBuf,
-    stack_start: Option<be_wasm_root_api::StartConfig>,
+    stack_start: Option<be_wasm_root_api::StackStart>,
     warm_apps: Vec<be_wasm_root_api::WarmApp>,
     sim: Option<&super::Sim>,
     background: bool,

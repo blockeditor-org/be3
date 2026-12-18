@@ -14,6 +14,16 @@ struct CoreFailure
   1 message
   2 retired unsaved
 
+struct DevWorkspace
+  1 server
+  2 token
+
+enum DeviceClass
+  1 Desktop
+  2 Phone
+  3 Tablet
+  4 EpaperTablet
+
 struct DisplayQuestion
   1 round
   2 revert_at
@@ -395,8 +405,22 @@ struct StackInStep
   1 generation
   2 instance
 
+struct StackStart
+  1 dev_workspace
+  2 device
+  3 desktop
+  4 device_name
+  5 apps
+  6 build
+  7 utc_offset
+
 struct StackStateInStepArgs
   1 seen
+
+struct StagedApp
+  1 name
+  2 manifest
+  3 type_module_tag
 
 struct StatisticRow
   1 heading

@@ -101,7 +101,7 @@ pub struct RootStart {
     /// The platform's published interfaces it grants an app whose manifest names them.
     pub platform: Option<be_wasm_root_host::Platform>,
     /// How the block stack's instance it spawns starts, if the host says.
-    pub stack_start: Option<be_wasm_root_api::StartConfig>,
+    pub stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
     pub warm_apps: Vec<be_wasm_root_api::WarmApp>,
 }

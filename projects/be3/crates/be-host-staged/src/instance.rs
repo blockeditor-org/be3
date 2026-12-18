@@ -37,7 +37,7 @@ pub fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, String> {
 /// type module's session tag, which a guest cannot read. Every manifest read goes, so the
 /// instance's discovery reports those it refuses; one whose tag cannot be read goes without it.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn staged_for_instance() -> (Option<String>, Vec<be_wasm_stack_api::StagedApp>) {
+pub fn staged_for_instance() -> (Option<String>, Vec<be_wasm_root_api::StagedApp>) {
     let (build, manifests) = crate::discovery::bundle().into_parts();
     let apps = manifests
         .into_iter()
@@ -52,7 +52,7 @@ pub fn staged_for_instance() -> (Option<String>, Vec<be_wasm_stack_api::StagedAp
 /// What the block stack's instance is handed of the apps the page staged, as natively of the
 /// bundle beside the executable: those the page read as it started (`discovery::load`).
 #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub async fn staged_for_instance() -> (Option<String>, Vec<be_wasm_stack_api::StagedApp>) {
+pub async fn staged_for_instance() -> (Option<String>, Vec<be_wasm_root_api::StagedApp>) {
     let (build, manifests) = crate::discovery::fetched()
         .map(crate::discovery::Read::into_parts)
         .unwrap_or_default();
@@ -82,7 +82,7 @@ fn staged_app(
     name: String,
     manifest: String,
     tag: Option<Result<be_sdk_type_api::SessionTag, String>>,
-) -> be_wasm_stack_api::StagedApp {
+) -> be_wasm_root_api::StagedApp {
     let type_module_tag = tag.and_then(|tag| match tag {
         Ok(tag) => Some(tag.0),
         Err(error) => {
@@ -90,7 +90,7 @@ fn staged_app(
             None
         }
     });
-    be_wasm_stack_api::StagedApp {
+    be_wasm_root_api::StagedApp {
         name,
         manifest,
         type_module_tag,

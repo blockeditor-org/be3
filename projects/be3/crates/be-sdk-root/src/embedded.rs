@@ -56,7 +56,8 @@ use be_sdk_app_host::{
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
-use be_wasm_root_api::{Shown, ShownBlock, host::guest as host};
+use be_wasm_root_api::{host::guest as host};
+use be_wasm_stack_api::{Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::{
@@ -117,7 +118,7 @@ pub struct Hosted {
     /// Whether the editor pans and zooms its own world (`stack.editor-of`'s `pan-and-zoom`).
     pub pan_and_zoom: bool,
     /// Which gestures over its content move its camera (`stack.editor-of`'s `pan`).
-    pub pan: be_wasm_root_api::PanMode,
+    pub pan: be_wasm_stack_api::PanMode,
     /// The editor, as its app's manifest names it (`stack.editor-of`'s `editor`).
     pub shows: [u8; 16],
     /// Whether the stack's instance shows the windows it opens from its main view as its own, which the
@@ -3119,7 +3120,7 @@ struct Types {
     generation: u64,
     catalog: Catalog,
     debug_templates: Vec<DebugTemplate>,
-    apps: Vec<be_wasm_root_api::FoundApp>,
+    apps: Vec<be_wasm_stack_api::FoundApp>,
 }
 
 thread_local! {
@@ -3130,7 +3131,7 @@ thread_local! {
     /// Whether the root hears the catalog.
     static HEARING_TYPES: Cell<bool> = const { Cell::new(false) };
     /// The stack's catalog as last heard, which makes `TYPES`.
-    static HEARD_TYPES: RefCell<Option<be_wasm_root_api::BlockCatalog>> =
+    static HEARD_TYPES: RefCell<Option<be_wasm_stack_api::BlockCatalog>> =
         const { RefCell::new(None) };
     /// How many catalogs the apps were told, which counts the one told next.
     static TOLD_TYPES: Cell<u64> = const { Cell::new(0) };
@@ -3166,7 +3167,7 @@ pub(crate) fn apps_changed() {
 
 /// The apps the stack's instance found staged, as it last said (`stack.block-types`): none until the
 /// root runs an app, which hears them.
-pub fn staged_apps() -> Vec<be_wasm_root_api::FoundApp> {
+pub fn staged_apps() -> Vec<be_wasm_stack_api::FoundApp> {
     TYPES
         .with_borrow(|types| types.as_ref().map(|types| types.apps.clone()))
         .unwrap_or_default()
