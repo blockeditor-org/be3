@@ -22,13 +22,16 @@
 // windows, the same calls are answered from memory, and nothing survives a
 // reload.
 //
-// A guest granted files (an app's instance its spawner granted a directory,
-// app.js) has a worker of its own, which be-wasm-guest-host's page side starts
-// beside the guest's: its preopened directory is that directory of the origin
-// private file system (`directory`), named as the guest sees it (`preopen`,
-// `/data`), and since the guest's memory is never shared, what its calls point
-// at is in a window of shared memory its wasi.js copies through
-// (guestForward), which this worker is handed in the memory's place.
+// The guests granted one directory (apps' instances their spawners granted it,
+// app.js) share one such worker, which be-wasm-guest-host's page side starts
+// for the first of them and ends with the last: its preopened directory is that
+// directory of the origin private file system (`directory`), named as each guest
+// sees it (`preopen`, `/data`), so two live guests granted it reach the same
+// files through the same handles, as natively they reach the one directory.
+// Since a guest's memory is never shared, what its calls point at is in a
+// window of shared memory its wasi.js copies through (guestForward), which this
+// worker makes for each guest in the memory's place. Each caller has its own
+// descriptors, and calls are answered one at a time, whichever caller made them.
 
 import { FILE_CALLS, CONTROL, WINDOW } from "./wasi.js";
 
@@ -61,17 +64,43 @@ const FDFLAGS_APPEND = 1;
 
 const PREOPEN = 3;
 
-// The name the caller sees its preopened directory by.
+// What the call being answered is the caller's (`enter`): the name it sees its
+// preopened directory by, its memory (or the window standing in for it), and its
+// descriptors.
 let preopenName = new TextEncoder().encode("/");
 
 // Sync access handles kept open with no descriptor on them. Each holds the
 // file open, so the least recently used are closed beyond this many.
 const IDLE_HANDLES = 256;
 
-/** @type {WebAssembly.Memory | null} */
+/** @type {WebAssembly.Memory | {buffer: SharedArrayBuffer} | null} */
 let memory = null;
-let memoryBound;
-const memoryReady = new Promise((resolve) => (memoryBound = resolve));
+
+// One caller this worker answers: be-host's own worker, or a guest.
+class Caller {
+    constructor(preopen) {
+        this.preopenName = new TextEncoder().encode(preopen);
+        this.memory = null;
+        this.ready = new Promise((resolve) => (this.bound = resolve));
+        // Descriptors from 4 up; 3 is the preopened root.
+        this.descriptors = new Map([[PREOPEN, { kind: "directory", parts: [] }]]);
+        this.next = PREOPEN + 1;
+        this.gone = false;
+    }
+
+    bind(memory) {
+        this.memory = memory;
+        this.bound();
+    }
+}
+
+// The guests served, by the id the page names each by.
+/** @type {Map<number, {caller: Caller, control: Int32Array}>} */
+const guests = new Map();
+
+// The call answered last finishes before the next begins, so the caller's state
+// (`enter`) stays the one it made through its awaits.
+let turn = Promise.resolve();
 
 class Failure extends Error {
     constructor(errno) {
@@ -198,10 +227,29 @@ let root;
 const handles = new Map();
 let tick = 0;
 
-// Descriptors from 4 up; 3 is the preopened root.
 /** @type {Map<number, object>} */
-const descriptors = new Map([[PREOPEN, { kind: "directory", parts: [] }]]);
+let descriptors = new Map();
 let nextDescriptor = PREOPEN + 1;
+
+// Makes `caller` the one the calls answer.
+function enter(caller) {
+    preopenName = caller.preopenName;
+    memory = caller.memory;
+    descriptors = caller.descriptors;
+    nextDescriptor = caller.next;
+}
+
+// `caller` left (its guest stopped): what it held open is let go of.
+function leave(caller) {
+    caller.gone = true;
+    for (const found of caller.descriptors.values()) {
+        if (found.kind === "file") {
+            found.held.open -= 1;
+        }
+    }
+    caller.descriptors.clear();
+    closeIdle();
+}
 
 function keyOf(parts) {
     return parts.join("/");
@@ -745,39 +793,52 @@ for (const name of FILE_CALLS) {
 }
 
 
-async function answer(control, args) {
-    await memoryReady;
+async function answer(caller, control, args) {
+    await caller.ready;
     const name = FILE_CALLS[control[CONTROL.CALL]];
     const count = calls[name].length;
     const values = [];
     for (let index = 0; index < count; index++) {
         values.push(Number(args[index]));
     }
-    try {
-        return await calls[name](...values);
-    } catch (error) {
-        return errnoOf(error);
-    }
+    const answered = turn.then(async () => {
+        // One that left asks nothing more of what it let go of.
+        if (caller.gone) {
+            return EBADF;
+        }
+        enter(caller);
+        try {
+            return await calls[name](...values);
+        } catch (error) {
+            return errnoOf(error);
+        } finally {
+            caller.next = nextDescriptor;
+        }
+    });
+    turn = answered;
+    return await answered;
 }
 
-async function serve(control, args) {
-    for (;;) {
+// How long a caller's loop waits on its channel at once where the browser has
+// no Atomics.waitAsync, before it lets the other callers' loops run.
+const WAIT_SLICE_MS = 5;
+
+async function serve(caller, control, args) {
+    while (!caller.gone) {
         const state = Atomics.load(control, CONTROL.STATE);
         if (state !== CONTROL.ASKED) {
-            // forward() notifies STATE once it stores ASKED. Without waitAsync this worker
-            // blocks, which a worker may: the only message it could miss meanwhile is the
-            // memory, which answer() waits for.
+            // forward() notifies STATE once it stores ASKED, as `leave` does.
             if (typeof Atomics.waitAsync === "function") {
                 const waiting = Atomics.waitAsync(control, CONTROL.STATE, state);
                 if (waiting.async) {
                     await waiting.value;
                 }
-            } else {
-                Atomics.wait(control, CONTROL.STATE, state);
+            } else if (Atomics.wait(control, CONTROL.STATE, state, WAIT_SLICE_MS) === "timed-out") {
+                await new Promise((resolve) => setTimeout(resolve, 0));
             }
             continue;
         }
-        control[CONTROL.RESULT] = await answer(control, args);
+        control[CONTROL.RESULT] = await answer(caller, control, args);
         Atomics.store(control, CONTROL.STATE, CONTROL.ANSWERED);
         Atomics.notify(control, CONTROL.STATE);
     }
@@ -813,23 +874,41 @@ async function openDirectory(directory) {
     return { root: at, persistent: opened.persistent };
 }
 
+// be-host's own worker's caller: the page hands this worker its channel and,
+// later, its memory, which may arrive while the directory still opens.
+let host = null;
+const hostCaller = () => (host ??= new Caller("/"));
+// Whether `root` was opened, or why it could not be, once the first message said
+// which directory.
+let opening = null;
+
 self.onmessage = async (event) => {
     if (event.data.memory) {
-        memory = event.data.memory;
-        memoryBound();
+        hostCaller().bind(event.data.memory);
+        return;
+    }
+    if (event.data.leave !== undefined) {
+        const guest = guests.get(event.data.leave);
+        guests.delete(event.data.leave);
+        if (guest) {
+            await turn;
+            leave(guest.caller);
+            Atomics.notify(guest.control, CONTROL.STATE);
+        }
         return;
     }
     // be-host's page hands this worker the channel it made (control and args); a guest's page
-    // side hands it a port to the guest's worker instead, through which it sends the channel it
-    // makes, with the window that stands in for the guest's memory.
-    // The channel goes to a guest only once its directory is open, or the reason
+    // side hands it a port to the guest's worker instead (`guest`, its id), through which it
+    // sends the channel it makes, with the window that stands in for the guest's memory. Every
+    // message names the same directory, which the first opens.
+    // The channel goes to a guest only once the directory is open, or the reason
     // it cannot be, which fails the guest's start rather than leave its first
     // file call waiting for a worker that never serves it.
-    let { control, args, port, directory = "", preopen = "/" } = event.data;
-    preopenName = new TextEncoder().encode(preopen);
+    const { port, guest, directory = "", preopen = "/" } = event.data;
+    opening ??= openDirectory(directory);
     let opened;
     try {
-        opened = await openDirectory(directory);
+        opened = await opening;
     } catch (error) {
         const message = `the directory ${directory} could not be opened: ${error?.message ?? error}`;
         if (!port) throw new Error(message);
@@ -838,15 +917,17 @@ self.onmessage = async (event) => {
         return;
     }
     root = opened.root;
+    const caller = port ? new Caller(preopen) : hostCaller();
+    let { control, args } = event.data;
     if (port) {
         control = new SharedArrayBuffer(CONTROL.WORDS * 4);
         args = new SharedArrayBuffer(CONTROL.ARGUMENTS * 8);
         const window = new SharedArrayBuffer(WINDOW);
         port.postMessage({ control, args, window });
         port.close();
-        memory = { buffer: window };
-        memoryBound();
+        caller.bind({ buffer: window });
+        guests.set(guest, { caller, control: new Int32Array(control) });
     }
     self.postMessage({ ready: true, persistent: opened.persistent });
-    serve(new Int32Array(control), new BigInt64Array(args));
+    serve(caller, new Int32Array(control), new BigInt64Array(args));
 };

@@ -110,6 +110,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(
                 an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
             );
+            passed.push(two_live_instances_granted_the_same_files_write_and_read_each_others().await?);
         }
         _ => return Err(format!("no checks are named {group:?}").into()),
     }
@@ -1476,8 +1477,8 @@ async fn ran<'a>(
 }
 
 /// An instance granted files, which this host keeps under `grants`, writes and reads them as
-/// `/data` in a directory of the origin private file system, which a files.js worker of its own
-/// answers through a window, a read or write larger than the window split across calls; a second
+/// `/data` in a directory of the origin private file system, which that directory's files.js
+/// worker answers through a window, a read or write larger than the window split across calls; a second
 /// instance granted the same name, once the first is gone, finds what it wrote.
 async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system()
 -> Result<String, JsValue> {
@@ -1546,6 +1547,45 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
         did not start"
             .to_owned(),
     )
+}
+
+/// Two live instances granted the same name reach the same files, as natively they reach the one
+/// directory: one files worker answers both, so neither finds a file the other opened busy.
+async fn two_live_instances_granted_the_same_files_write_and_read_each_others()
+-> Result<String, JsValue> {
+    let spawn = || {
+        guest::sandbox::Instance::new(
+            Source::App(StagedModule {
+                app: capabilities::APP_ID.to_owned(),
+                module: capabilities::ENTRY.to_owned(),
+            }),
+            Config {
+                name: "capabilities".to_owned(),
+                memory_limit: 1 << 30,
+                grants: vec![Grant::Files("shared".to_owned())],
+                between_passes: false,
+            },
+        )
+    };
+    let mut pump = Pump::new();
+    pump.server.set_capabilities(Capabilities {
+        files: Some("grants".into()),
+        ..Capabilities::default()
+    });
+    let reports = pump
+        .run(async move {
+            let (first, second) = (spawn(), spawn());
+            let mut reports = ran(&first, ["file shared hello"]).await?;
+            reports.extend(ran(&second, ["read shared", "file shared bye"]).await?);
+            reports.extend(ran(&first, ["read shared"]).await?);
+            Ok::<_, String>(reports)
+        })
+        .await?;
+    check(
+        reports == ["wrote hello", "read hello", "wrote bye", "read bye"],
+        || format!("two live instances granted the same files answered {reports:?}"),
+    )?;
+    Ok("two live instances granted the same files wrote and read each other's".to_owned())
 }
 
 /// A module from bytes granted anything does not start: natively it is refused too, but here

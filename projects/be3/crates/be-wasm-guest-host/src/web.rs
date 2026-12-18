@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     convert::Infallible,
     rc::Rc,
     sync::{Arc, atomic::AtomicBool},
@@ -28,9 +28,9 @@ pub struct Grants {
     /// Where the page holds that clock as it starts, in milliseconds, while its frame clock is
     /// stopped: the worker then reads it there until told otherwise (a `clock` message).
     pub held_clock: Option<f64>,
-    /// The directory of the origin private file system its WASI reaches as `/data`, which a
-    /// files.js worker of its own answers (be-host's `web/files.js`), started beside its worker
-    /// and staged beside the extension that links it.
+    /// The directory of the origin private file system its WASI reaches as `/data`, which the
+    /// files.js worker of that directory answers (be-host's `web/files.js`, staged beside the
+    /// extension that links it), shared by every guest granted it (`Files`).
     pub files: Option<String>,
     /// The sandbox, as be-wasm-sandbox-host hands it on (its `web::granted_sandbox`), which the
     /// shim serves with the rest.
@@ -63,9 +63,9 @@ impl<P> Default for Inbox<P> {
 
 pub struct WebGuest<P> {
     worker: web_sys::Worker,
-    /// The files.js worker that answers its file calls, if it was granted files, and what fails
-    /// the guest if that worker fails (it could not load).
-    files: Option<(web_sys::Worker, Closure<dyn FnMut(JsValue)>)>,
+    /// Its place among the guests the files.js worker of its directory answers, if it was
+    /// granted files.
+    files: Option<Files>,
     /// What plays its sound, if it was granted sound.
     audio: Option<audio::Served>,
     inbox: Rc<RefCell<Inbox<P>>>,
@@ -106,37 +106,26 @@ impl<P: Pictures> WebGuest<P> {
                 set(&granted, "sandbox", sandbox);
             }
             if let Some(directory) = &grants.files {
-                let (worker, port) = start_files(extension, directory)?;
+                let (joined, port) = Files::join(extension, directory)?;
                 set(&granted, "files", &port);
                 transfer.push(&port);
-                files = Some(worker);
+                files = Some(joined);
             }
             set(&message, "grants", &granted.into());
         }
-        let mut started = match Self::starting(&message, &transfer, Arc::clone(&wake), waiting) {
-            Ok(started) => started,
-            Err(why) => {
-                if let Some(files) = &files {
-                    files.terminate();
-                }
-                return Err(why);
-            }
-        };
+        // One that could not start leaves its files worker as it drops `files`.
+        let mut started = Self::starting(&message, &transfer, Arc::clone(&wake), waiting)?;
         if let Some(files) = files {
             // A files worker that fails (one that could not load) fails the guest, whose start
             // waits for the channel it never sends.
             let inbox = Rc::clone(&started.inbox);
-            let failed = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
-                let why = get(&event, "message")
-                    .as_string()
-                    .unwrap_or_else(|| "it could not load".to_owned());
+            files.on_failure(Box::new(move |why| {
                 inbox.borrow_mut().events.push_back(Event::Failed(format!(
                     "the guest's files worker failed: {why}"
                 )));
                 wake();
-            });
-            files.set_onerror(Some(failed.as_ref().unchecked_ref()));
-            started.files = Some((files, failed));
+            }));
+            started.files = Some(files);
         }
         started.audio = audio;
         Ok(started)
@@ -239,36 +228,131 @@ impl<P> Drop for WebGuest<P> {
     fn drop(&mut self) {
         let _ = self.worker.post_message(&message("shutdown"));
         self.worker.terminate();
-        if let Some((files, _)) = &self.files {
-            files.set_onerror(None);
-            files.terminate();
+    }
+}
+
+/// What a guest whose files worker failed hears, with why.
+type Failed = Box<dyn Fn(String)>;
+
+/// A files.js worker and the guests it answers, by the id each is named by there.
+struct FilesWorker {
+    worker: web_sys::Worker,
+    guests: Rc<RefCell<BTreeMap<u32, Option<Failed>>>>,
+    next: u32,
+    _failed: Closure<dyn FnMut(JsValue)>,
+}
+
+thread_local! {
+    /// The files.js workers running, by the script and the directory each answers from: every
+    /// guest granted a directory is answered by its one worker, so two live guests granted it
+    /// reach the same files, as natively they reach the one directory.
+    static FILES: RefCell<BTreeMap<(String, String), FilesWorker>> = RefCell::default();
+}
+
+/// A guest's place among those the files.js worker of its directory answers: the worker lets go
+/// of what the guest held open once dropped, and ends with its last guest.
+struct Files {
+    key: (String, String),
+    guest: u32,
+}
+
+impl Files {
+    /// Joins the files.js worker staged beside `extension` that answers from `directory` of the
+    /// origin private file system as `/data`, started if none runs, and answers the port the
+    /// guest's worker is handed: files.js sends the channel it made (be-host's wasi.js,
+    /// `bindFiles`) through it, so this side needs to know nothing of its shape.
+    fn join(extension: &str, directory: &str) -> Result<(Self, web_sys::MessagePort), String> {
+        let refused = |_| "the guest's files worker could not be started".to_owned();
+        let url = web_sys::Url::new_with_base("./files.js", &absolute(extension))
+            .map_err(|_| "the guest's files worker could not be addressed".to_owned())?
+            .href();
+        let key = (url, directory.to_owned());
+        FILES.with_borrow_mut(|running| {
+            if !running.contains_key(&key) {
+                running.insert(key.clone(), start_files(&key.0)?);
+            }
+            let files = running.get_mut(&key).expect("started above");
+            let guest = files.next;
+            files.next = files.next.wrapping_add(1);
+            let channel = web_sys::MessageChannel::new().map_err(refused)?;
+            let message = js_sys::Object::new();
+            set(&message, "port", &channel.port1());
+            set(&message, "guest", &guest.into());
+            set(&message, "directory", &JsValue::from_str(directory));
+            set(&message, "preopen", &JsValue::from_str("/data"));
+            files
+                .worker
+                .post_message_with_transfer(&message, &js_sys::Array::of1(&channel.port1()))
+                .map_err(refused)?;
+            files.guests.borrow_mut().insert(guest, None);
+            Ok((
+                Self {
+                    key: key.clone(),
+                    guest,
+                },
+                channel.port2(),
+            ))
+        })
+    }
+
+    /// Has `failed` hear it if its files worker fails.
+    fn on_failure(&self, failed: Failed) {
+        FILES.with_borrow(|running| {
+            if let Some(files) = running.get(&self.key)
+                && let Some(heard) = files.guests.borrow_mut().get_mut(&self.guest)
+            {
+                *heard = Some(failed);
+            }
+        });
+    }
+}
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        let ended = FILES.with_borrow_mut(|running| {
+            let files = running.get_mut(&self.key)?;
+            files.guests.borrow_mut().remove(&self.guest);
+            let leave = js_sys::Object::new();
+            set(&leave, "leave", &self.guest.into());
+            let _ = files.worker.post_message(&leave);
+            if !files.guests.borrow().is_empty() {
+                return None;
+            }
+            running.remove(&self.key)
+        });
+        if let Some(files) = ended {
+            files.worker.set_onerror(None);
+            files.worker.terminate();
         }
     }
 }
 
-/// Starts the files.js worker staged beside `extension`, answering from `directory` of the origin
-/// private file system as `/data`, and answers it and the port the guest's worker is handed:
-/// files.js sends the channel it made (be-host's wasi.js, `bindFiles`) through it, so this side
-/// needs to know nothing of its shape.
-fn start_files(
-    extension: &str,
-    directory: &str,
-) -> Result<(web_sys::Worker, web_sys::MessagePort), String> {
-    let refused = |_| "the guest's files worker could not be started".to_owned();
-    let url = web_sys::Url::new_with_base("./files.js", &absolute(extension))
-        .map_err(|_| "the guest's files worker could not be addressed".to_owned())?;
+/// Starts the files.js worker at `url`, which every guest that joins it (`Files::join`) names its
+/// directory to, and fails each of them if it fails (it could not load).
+fn start_files(url: &str) -> Result<FilesWorker, String> {
     let options = web_sys::WorkerOptions::new();
     options.set_type(web_sys::WorkerType::Module);
-    let worker = web_sys::Worker::new_with_options(&url.href(), &options).map_err(refused)?;
-    let channel = web_sys::MessageChannel::new().map_err(refused)?;
-    let message = js_sys::Object::new();
-    set(&message, "port", &channel.port1());
-    set(&message, "directory", &JsValue::from_str(directory));
-    set(&message, "preopen", &JsValue::from_str("/data"));
-    worker
-        .post_message_with_transfer(&message, &js_sys::Array::of1(&channel.port1()))
-        .map_err(refused)?;
-    Ok((worker, channel.port2()))
+    let worker = web_sys::Worker::new_with_options(url, &options)
+        .map_err(|_| "the guest's files worker could not be started".to_owned())?;
+    let guests: Rc<RefCell<BTreeMap<u32, Option<Failed>>>> = Rc::default();
+    let failed = Closure::<dyn FnMut(JsValue)>::new({
+        let guests = Rc::clone(&guests);
+        move |event: JsValue| {
+            let why = get(&event, "message")
+                .as_string()
+                .unwrap_or_else(|| "it could not load".to_owned());
+            for heard in guests.borrow().values().flatten() {
+                heard(why.clone());
+            }
+        }
+    });
+    worker.set_onerror(Some(failed.as_ref().unchecked_ref()));
+    Ok(FilesWorker {
+        worker,
+        guests,
+        next: 0,
+        _failed: failed,
+    })
 }
 
 impl<P: Pictures> Channel for WebGuest<P> {
