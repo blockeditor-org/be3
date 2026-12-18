@@ -1511,7 +1511,13 @@ fn unjournaled(held: &be_sdk_type_api::Unjournaled, now: u64) -> String {
             "an earlier opening's submission waits for the local edits through {through}"
         ));
     }
-    format!("out of the journal: {}", what.join(", "))
+    let mut said = format!("out of the journal: {}", what.join(", "));
+    // What the replica heard while its submission waited (`Unjournaled::recent`), a line each.
+    for line in &held.recent {
+        said.push_str("\n    ");
+        said.push_str(line);
+    }
+    said
 }
 
 impl std::fmt::Display for Owing {
