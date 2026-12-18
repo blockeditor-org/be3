@@ -4,8 +4,8 @@
 //! (be-wasm-capabilities-shim). `Serving` splits what the guest sends into its capability calls,
 //! which it answers, and the frames for its spawner, and takes in what the calls answer from
 //! wherever they arrive (`Inbox`), asking the instance for a step of its own to hand them over.
-//! What it needs of its platform is the network (`Net`), a timer (`Timers`) and a way to ask for
-//! that step.
+//! What it needs of its platform is the network (`Net`), a timer (`Timers`), the sound output
+//! (`Audio`) and a way to ask for that step.
 
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -15,8 +15,11 @@ use std::{
     },
 };
 
-pub use be_wasm_capabilities_api::host::{Net, Socket, SocketEvent, SocketEvents};
+pub use be_wasm_capabilities_api::host::{
+    Audio, Net, Output, OutputEvent, OutputEvents, Socket, SocketEvent, SocketEvents,
+};
 use be_wasm_capabilities_api::{
+    audio::embed::Call as AudioCall,
     net::{Failure, Response, embed::Call as NetCall},
     timers::embed::Call as TimersCall,
 };
@@ -24,6 +27,24 @@ use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side,
 
 /// Why a call to a capability the instance was not granted fails.
 pub const NOT_GRANTED: &str = "the instance was not granted this capability";
+
+/// Why a stream cannot open on a host with no sound output (`NoOutput`).
+pub const NO_OUTPUT: &str = "This host has no sound output";
+
+/// The sound output of a host that has none: an instance granted sound there opens streams that
+/// say they cannot, answered at its own end as any granted call is.
+pub struct NoOutput;
+
+impl Audio for NoOutput {
+    fn open(
+        &self,
+        _: be_wasm_capabilities_api::audio::Format,
+        mut events: OutputEvents,
+    ) -> Box<dyn Output> {
+        events(OutputEvent::Opened(Err(NO_OUTPUT.to_owned())));
+        Box::new(Mute)
+    }
+}
 
 /// Sleeping on the clock the instance reads as its monotonic one: a thread natively, the worker's
 /// `setTimeout` on the web.
@@ -41,6 +62,7 @@ pub trait Timers: Send + Sync {
 pub struct Grants {
     pub net: Option<Arc<dyn Net>>,
     pub timers: Option<Arc<dyn Timers>>,
+    pub audio: Option<Arc<dyn Audio>>,
     pub interfaces: Vec<MakeInterface>,
 }
 
@@ -77,6 +99,8 @@ enum Arrived {
     Sent(OpId, Result<(), String>),
     Fetched(OpId, Result<Response, Failure>),
     Slept(OpId),
+    Output(OpId, OutputEvent),
+    Written(OpId, Result<(), String>),
 }
 
 /// What asks the instance for a step of its own, to hand over what arrived.
@@ -172,6 +196,69 @@ impl Held {
     }
 }
 
+/// A sound stream as its instance holds it.
+struct HeldOutput {
+    output: Box<dyn Output>,
+    /// Whether it opened, once it said.
+    opened: Option<Result<(), String>>,
+    /// Whether everything written has played since a `drained` last heard so.
+    drained: bool,
+    opening: Option<(OpId, Answer<Result<(), String>>)>,
+    draining: Option<(OpId, Answer<()>)>,
+}
+
+impl HeldOutput {
+    fn new(output: Box<dyn Output>, failed: Option<Result<(), String>>) -> Self {
+        Self {
+            output,
+            opened: failed,
+            drained: false,
+            opening: None,
+            draining: None,
+        }
+    }
+
+    /// Answers what it can of what waits, onto `connection`.
+    fn answer(&mut self, connection: &mut Connection) {
+        if let Some(opened) = &self.opened
+            && let Some((_, answer)) = self.opening.take()
+        {
+            let (op, outcome) = answer(opened);
+            connection.complete(op, outcome);
+        }
+        if self.drained
+            && let Some((_, answer)) = self.draining.take()
+        {
+            self.drained = false;
+            let (op, outcome) = answer(&());
+            connection.complete(op, outcome);
+        }
+    }
+
+    fn waits(&self, op: OpId) -> bool {
+        [&self.opening.as_ref().map(|(op, _)| *op), &self.draining.as_ref().map(|(op, _)| *op)]
+            .into_iter()
+            .any(|waiting| *waiting == Some(op))
+    }
+}
+
+/// The stream of an instance not granted sound, which plays nothing.
+struct Mute;
+
+impl Output for Mute {
+    fn write(&mut self, _: Vec<f32>, room: Box<dyn FnOnce(Result<(), String>) + Send>) {
+        room(Err(NOT_GRANTED.to_owned()));
+    }
+
+    fn pause(&mut self, _: bool) {}
+
+    fn clear(&mut self) {}
+
+    fn played(&self) -> u64 {
+        0
+    }
+}
+
 /// The socket of an instance not granted the network, which sends nothing.
 struct Refused;
 
@@ -191,6 +278,8 @@ pub struct Serving {
     sending: HashMap<OpId, Answer<Result<(), String>>>,
     fetching: HashMap<OpId, Answer<Result<Response, Failure>>>,
     sleeping: HashMap<OpId, (Answer<()>, Arc<AtomicBool>)>,
+    outputs: BTreeMap<OpId, HeldOutput>,
+    writing: HashMap<OpId, Answer<Result<(), String>>>,
     /// What the host connection answered, for the guest's next step.
     ready: Vec<Vec<u8>>,
     /// The other interfaces it was granted (`Grants::interfaces`).
@@ -219,6 +308,8 @@ impl Serving {
             sending: HashMap::new(),
             fetching: HashMap::new(),
             sleeping: HashMap::new(),
+            outputs: BTreeMap::new(),
+            writing: HashMap::new(),
             ready: Vec::new(),
         }
     }
@@ -236,6 +327,7 @@ impl Serving {
                 let started = Started::new(op, parent, method, Vec::new());
                 NetCall::accepts(&started)
                     || TimersCall::accepts(&started)
+                    || AudioCall::accepts(&started)
                     || self
                         .interfaces
                         .iter()
@@ -261,6 +353,7 @@ impl Serving {
         };
         let ours = |parent: &OpId| {
             self.sockets.contains_key(parent)
+                || self.outputs.contains_key(parent)
                 || starting.contains(parent)
                 || self
                     .interfaces
@@ -285,6 +378,9 @@ impl Serving {
             || self.sending.contains_key(&op)
             || self.fetching.contains_key(&op)
             || self.sleeping.contains_key(&op)
+            || self.outputs.contains_key(&op)
+            || self.writing.contains_key(&op)
+            || self.outputs.values().any(|held| held.waits(op))
             || self.sockets.values().any(|held| {
                 held.opening
                     .as_ref()
@@ -416,6 +512,22 @@ impl Serving {
                         self.connection.complete(op, outcome);
                     }
                 }
+                Arrived::Output(output, event) => {
+                    let Some(held) = self.outputs.get_mut(&output) else {
+                        continue;
+                    };
+                    match event {
+                        OutputEvent::Opened(opened) => held.opened = Some(opened),
+                        OutputEvent::Drained => held.drained = true,
+                    }
+                    held.answer(&mut self.connection);
+                }
+                Arrived::Written(op, written) => {
+                    if let Some(answer) = self.writing.remove(&op) {
+                        let (op, outcome) = answer(&written);
+                        self.connection.complete(op, outcome);
+                    }
+                }
             }
         }
     }
@@ -432,6 +544,11 @@ impl Serving {
                 Incoming::Started(started) if TimersCall::accepts(&started) => {
                     if let Some(call) = TimersCall::accept(&mut self.connection, started) {
                         self.timers(call);
+                    }
+                }
+                Incoming::Started(started) if AudioCall::accepts(&started) => {
+                    if let Some(call) = AudioCall::accept(&mut self.connection, started) {
+                        self.audio(call);
                     }
                 }
                 Incoming::Started(started) => {
@@ -549,7 +666,114 @@ impl Serving {
             .insert(op, (Box::new(move |value| reply.answer(value)), canceled));
     }
 
+    fn audio(&mut self, call: AudioCall) {
+        match call {
+            AudioCall::OutputNew { resource, format } => {
+                let op = resource.op();
+                let held = match self.grants.audio.clone() {
+                    Some(audio) => {
+                        let inbox = self.inbox.clone();
+                        let output = audio.open(
+                            format,
+                            Box::new(move |event| inbox.put(Arrived::Output(op, event))),
+                        );
+                        HeldOutput::new(output, None)
+                    }
+                    // Held as a stream that could not open, so its calls say why.
+                    None => HeldOutput::new(Box::new(Mute), Some(Err(NOT_GRANTED.to_owned()))),
+                };
+                self.outputs.insert(op, held);
+            }
+            AudioCall::OutputOpened { this, reply } => match self.outputs.get_mut(&this.op()) {
+                Some(held) => {
+                    held.opening = Some((reply.op(), Box::new(move |value| reply.answer(value))));
+                    held.answer(&mut self.connection);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            AudioCall::OutputDrained { this, reply } => match self.outputs.get_mut(&this.op()) {
+                Some(held) => {
+                    held.draining = Some((reply.op(), Box::new(move |value| reply.answer(value))));
+                    held.answer(&mut self.connection);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            AudioCall::OutputWrite {
+                this,
+                reply,
+                samples,
+            } => match self.outputs.get_mut(&this.op()) {
+                Some(held) => {
+                    let op = reply.op();
+                    self.writing
+                        .insert(op, Box::new(move |value| reply.answer(value)));
+                    let inbox = self.inbox.clone();
+                    held.output.write(
+                        samples,
+                        Box::new(move |room| inbox.put(Arrived::Written(op, room))),
+                    );
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            AudioCall::OutputPause {
+                this,
+                reply,
+                paused,
+            } => match self.outputs.get_mut(&this.op()) {
+                Some(held) => {
+                    held.output.pause(paused);
+                    let (op, outcome) = reply.answer(&());
+                    self.connection.complete(op, outcome);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            AudioCall::OutputClear { this, reply } => match self.outputs.get_mut(&this.op()) {
+                Some(held) => {
+                    held.output.clear();
+                    let (op, outcome) = reply.answer(&());
+                    self.connection.complete(op, outcome);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+            AudioCall::OutputPlayed { this, reply } => match self.outputs.get_mut(&this.op()) {
+                Some(held) => {
+                    let played = held.output.played();
+                    let (op, outcome) = reply.answer(&played);
+                    self.connection.complete(op, outcome);
+                }
+                None => reply.fail(&mut self.connection, OpError::Canceled),
+            },
+        }
+    }
+
     fn canceled(&mut self, op: OpId) {
+        if let Some(held) = self.outputs.remove(&op) {
+            for waiting in [held.opening.map(|(op, _)| op), held.draining.map(|(op, _)| op)]
+                .into_iter()
+                .flatten()
+            {
+                self.connection
+                    .complete(waiting, Outcome::Err(OpError::Canceled));
+            }
+            drop(held.output);
+            self.connection.complete(op, Outcome::ended());
+            return;
+        }
+        if self.writing.remove(&op).is_some() {
+            self.connection
+                .complete(op, Outcome::Err(OpError::Canceled));
+            return;
+        }
+        if let Some(held) = self.outputs.values_mut().find(|held| held.waits(op)) {
+            if held.opening.as_ref().is_some_and(|(waiting, _)| *waiting == op) {
+                held.opening = None;
+            } else {
+                held.draining = None;
+            }
+            self.connection
+                .complete(op, Outcome::Err(OpError::Canceled));
+            return;
+        }
         if let Some(held) = self.sockets.remove(&op) {
             for waiting in [held.opening.map(|(op, _)| op), held.next.map(|(op, _)| op)]
                 .into_iter()

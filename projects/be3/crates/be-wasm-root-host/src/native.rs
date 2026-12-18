@@ -345,20 +345,6 @@ impl Root {
             .unwrap_or_else(|held| held.into_inner()) = Some(Arc::new(wake));
     }
 
-    /// What the root asked of its players since the last call (`host.play-audio`,
-    /// `host.close-audio`), in order, for the host to do.
-    pub fn take_audio(&mut self) -> Vec<crate::AudioAsk> {
-        self.core.take_audio()
-    }
-
-    /// Hands the root how each player plays (`host.audio`), in place of what it was handed
-    /// before. If the root waits on them, its bell rings, which wakes the host to step it.
-    pub fn show_audio(&mut self, players: Vec<be_wasm_root_api::PlayerStatus>) {
-        if self.core.show_audio(players) {
-            self.bell.ring();
-        }
-    }
-
     /// Tells the root whether the host's system is short of memory (`host.memory-pressure`):
     /// while it is, the root stops the apps it idles at once. If the root waits on it, its bell
     /// rings, which wakes the host to step it.

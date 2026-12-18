@@ -32,13 +32,20 @@ thread_local! {
     static SLEEPS: RefCell<Sleeps> = RefCell::default();
 }
 
-/// Starts answering the instance's capability calls, granted `net` and `timers` or not, and the
+/// Starts answering the instance's capability calls, granted `net`, `timers` and `audio` (which
+/// has no output here yet, so its streams say they cannot open) or not, and the
 /// sandbox if its spawner granted it (`sandbox`, as be-wasm-sandbox-host hands it on, else null),
 /// which runs the instance's children from this worker as natively from its thread; and asks
 /// `step` (called with nothing, later, from the browser's own task) for a step of the guest
 /// whenever answers wait for it.
 #[wasm_bindgen]
-pub fn start(net: bool, timers: bool, sandbox: JsValue, step: Function) -> Result<(), JsError> {
+pub fn start(
+    net: bool,
+    timers: bool,
+    audio: bool,
+    sandbox: JsValue,
+    step: Function,
+) -> Result<(), JsError> {
     let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
         true => Vec::new(),
         false => vec![
@@ -49,6 +56,8 @@ pub fn start(net: bool, timers: bool, sandbox: JsValue, step: Function) -> Resul
     let serving = Serving::new(Grants {
         net: net.then(|| Arc::new(crate::net::Browser) as Arc<dyn Net>),
         timers: timers.then(|| Arc::new(Timeouts) as Arc<dyn Timers>),
+        audio: audio
+            .then(|| Arc::new(be_wasm_capabilities_host::NoOutput) as Arc<dyn be_wasm_capabilities_host::Audio>),
         interfaces,
     });
     serving.set_step(Arc::new(|| {

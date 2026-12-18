@@ -1,0 +1,14 @@
+[package]
+name = "be-lib-audio-play"
+description = "Sound an app plays: a file decoded in the guest with symphonia and played as PCM through the audio capability (be3:capabilities)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+symphonia.workspace = true
+
+[lints]
+workspace = true

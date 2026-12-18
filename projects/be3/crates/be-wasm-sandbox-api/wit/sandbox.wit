@@ -81,6 +81,9 @@ interface sandbox {
         net,
         /// `be3:capabilities/timers`: sleeping on the host's monotonic clock.
         timers,
+        /// `be3:capabilities/audio`: streams of PCM to the device's output. On a host with no
+        /// output the instance's streams say they cannot open.
+        audio,
         /// `be3:sandbox` itself, answered at the instance's end, for spawning type modules only
         /// (the block stack's).
         sandbox,

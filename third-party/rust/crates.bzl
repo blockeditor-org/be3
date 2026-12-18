@@ -2324,7 +2324,12 @@ third_party = {
                 ],
             },
             "wasi": {},
-            "wasi-guest": {},
+            "wasi-guest": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
             "wasm32-bindgen": {},
             "windows-arm64": {
                 "features": [
@@ -5297,6 +5302,11 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "default",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "default",
                 ],
@@ -8366,37 +8376,6 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "1.1.1",
-    },
-    "claxon-0.4.3": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "Ruud van Asseldonk <dev@veniogames.com>",
-            "CARGO_PKG_DESCRIPTION": "A FLAC decoding library",
-            "CARGO_PKG_HOMEPAGE": "https://github.com/ruuda/claxon#readme",
-            "CARGO_PKG_LICENSE": "Apache-2.0",
-            "CARGO_PKG_README": "readme.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/ruuda/claxon",
-        },
-        "library": {
-            "crate": "claxon",
-            "crate_root": "src/lib.rs",
-            "edition": "2015",
-            "proc_macro": False,
-        },
-        "name": "claxon",
-        "platforms": {
-            "android-arm64": {},
-            "linux-arm64": {},
-            "linux-x86_64": {},
-            "macos-arm64": {},
-            "macos-x86_64": {},
-            "windows-arm64": {},
-            "windows-x86_64": {},
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.4.3",
     },
     "clipboard-win-5.4.1": {
         "build_script": None,
@@ -16041,6 +16020,15 @@ third_party = {
                     "default",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                ],
+                "features": [
+                    "alloc",
+                    "default",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -16611,6 +16599,38 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.5.4",
+    },
+    "extended-0.1.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Dietrich Epp <depp@zdome.net>",
+            "CARGO_PKG_DESCRIPTION": "Extended precision 80-bit floating-point numbers (f80).\n",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/depp/extended-rs",
+            "CARGO_PKG_LICENSE": "MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/depp/extended-rs",
+        },
+        "library": {
+            "crate": "extended",
+            "crate_root": "src/lib.rs",
+            "edition": "2021",
+            "proc_macro": False,
+        },
+        "name": "extended",
+        "platforms": {
+            "android-arm64": {},
+            "linux-arm64": {},
+            "linux-x86_64": {},
+            "macos-arm64": {},
+            "macos-x86_64": {},
+            "wasi-guest": {},
+            "windows-arm64": {},
+            "windows-x86_64": {},
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.1.0",
     },
     "fallible-iterator-0.3.0": {
         "build_script": None,
@@ -22838,37 +22858,6 @@ third_party = {
         ],
         "version": "0.5.12",
     },
-    "hound-3.5.1": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "Ruud van Asseldonk <dev@veniogames.com>",
-            "CARGO_PKG_DESCRIPTION": "A wav encoding and decoding library",
-            "CARGO_PKG_HOMEPAGE": "https://github.com/ruuda/hound",
-            "CARGO_PKG_LICENSE": "Apache-2.0",
-            "CARGO_PKG_README": "readme.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/ruuda/hound",
-        },
-        "library": {
-            "crate": "hound",
-            "crate_root": "src/lib.rs",
-            "edition": "2015",
-            "proc_macro": False,
-        },
-        "name": "hound",
-        "platforms": {
-            "android-arm64": {},
-            "linux-arm64": {},
-            "linux-x86_64": {},
-            "macos-arm64": {},
-            "macos-x86_64": {},
-            "windows-arm64": {},
-            "windows-x86_64": {},
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "3.5.1",
-    },
     "http-1.5.0": {
         "build_script": None,
         "env": {
@@ -28962,6 +28951,7 @@ third_party = {
                     "spin_no_std",
                 ],
             },
+            "wasi-guest": {},
             "windows-arm64": {
                 "deps": [
                     ":spin-0.9.9",
@@ -29018,106 +29008,6 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.1.0",
-    },
-    "lewton-0.10.2": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "est31 <MTest31@outlook.com>",
-            "CARGO_PKG_DESCRIPTION": "Pure Rust vorbis decoder",
-            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/RustAudio/lewton",
-        },
-        "library": {
-            "crate": "lewton",
-            "crate_root": "src/lib.rs",
-            "edition": "2015",
-            "proc_macro": False,
-        },
-        "name": "lewton",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                    ":ogg-0.8.0",
-                    ":tinyvec-1.12.0",
-                ],
-                "features": [
-                    "default",
-                    "ogg",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.10.2",
     },
     "lexical-7.0.5": {
         "build_script": None,
@@ -35148,64 +35038,6 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.6.1",
-    },
-    "ogg-0.8.0": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "est31 <MTest31@outlook.com>",
-            "CARGO_PKG_DESCRIPTION": "Ogg container decoder and encoder written in pure Rust",
-            "CARGO_PKG_LICENSE": "BSD-3-Clause",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/RustAudio/ogg",
-        },
-        "library": {
-            "crate": "ogg",
-            "crate_root": "src/lib.rs",
-            "edition": "2015",
-            "proc_macro": False,
-        },
-        "name": "ogg",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.8.0",
     },
     "oid-registry-0.8.1": {
         "build_script": {
@@ -45686,149 +45518,37 @@ third_party = {
         "platforms": {
             "android-arm64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
             "linux-arm64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
             "linux-x86_64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
             "macos-arm64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
             "macos-x86_64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
             "windows-arm64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
             "windows-x86_64": {
                 "deps": [
-                    ":claxon-0.4.3",
                     ":cpal-0.15.3",
-                    ":hound-3.5.1",
-                    ":lewton-0.10.2",
-                    ":symphonia-0.5.5",
-                ],
-                "features": [
-                    "claxon",
-                    "default",
-                    "flac",
-                    "hound",
-                    "lewton",
-                    "mp3",
-                    "symphonia",
-                    "symphonia-mp3",
-                    "vorbis",
-                    "wav",
                 ],
             },
         },
@@ -55229,85 +54949,354 @@ third_party = {
             "android-arm64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
                 ],
             },
             "linux-arm64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
                 ],
             },
             "linux-x86_64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
                 ],
             },
             "macos-arm64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
                 ],
             },
             "macos-x86_64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
+                    ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
+                    "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
+                    "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
                 ],
             },
             "windows-arm64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
                 ],
             },
             "windows-x86_64": {
                 "deps": [
                     ":lazy_static-1.5.0",
+                    ":symphonia-bundle-flac-0.5.5",
                     ":symphonia-bundle-mp3-0.5.5",
+                    ":symphonia-codec-aac-0.5.5",
+                    ":symphonia-codec-pcm-0.5.5",
+                    ":symphonia-codec-vorbis-0.5.5",
                     ":symphonia-core-0.5.5",
+                    ":symphonia-format-isomp4-0.5.5",
+                    ":symphonia-format-ogg-0.5.5",
+                    ":symphonia-format-riff-0.5.5",
                     ":symphonia-metadata-0.5.5",
                 ],
                 "features": [
+                    "aac",
+                    "flac",
+                    "isomp4",
                     "mp3",
+                    "ogg",
+                    "pcm",
+                    "symphonia-bundle-flac",
                     "symphonia-bundle-mp3",
+                    "symphonia-codec-aac",
+                    "symphonia-codec-pcm",
+                    "symphonia-codec-vorbis",
+                    "symphonia-format-isomp4",
+                    "symphonia-format-ogg",
+                    "symphonia-format-riff",
+                    "vorbis",
+                    "wav",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-bundle-flac-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust FLAC demuxer and decoder (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_bundle_flac",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-bundle-flac",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
                 ],
             },
         },
@@ -55390,6 +55379,17 @@ third_party = {
                     "mp3",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "mp3",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":lazy_static-1.5.0",
@@ -55410,6 +55410,241 @@ third_party = {
                 ],
                 "features": [
                     "mp3",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-codec-aac-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>:Kostya Shishkov <kostya.shiskov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust AAC decoder (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_codec_aac",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-codec-aac",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-codec-pcm-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust PCM audio decoder (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_codec_pcm",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-codec-pcm",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-codec-vorbis-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust Vorbis decoder (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_codec_vorbis",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-codec-vorbis",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
                 ],
             },
         },
@@ -55497,6 +55732,18 @@ third_party = {
                     "default",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":arrayvec-0.7.8",
+                    ":bitflags-1.3.2",
+                    ":bytemuck-1.25.0",
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                ],
+                "features": [
+                    "default",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":arrayvec-0.7.8",
@@ -55519,6 +55766,305 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-format-isomp4-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust ISO/MP4 demuxer (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_format_isomp4",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-format-isomp4",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-format-ogg-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust OGG demuxer (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_format_ogg",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-format-ogg",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                    ":symphonia-utils-xiph-0.5.5",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-format-riff-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>:dedobbin <dedobbindedobbin@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Pure Rust RIFF demuxer (a part of project Symphonia).",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_format_riff",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-format-riff",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":extended-0.1.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+                "features": [
+                    "wav",
                 ],
             },
         },
@@ -55586,6 +56132,14 @@ third_party = {
                     ":symphonia-core-0.5.5",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":encoding_rs-0.8.35",
+                    ":lazy_static-1.5.0",
+                    ":log-0.4.31",
+                    ":symphonia-core-0.5.5",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":encoding_rs-0.8.35",
@@ -55600,6 +56154,79 @@ third_party = {
                     ":lazy_static-1.5.0",
                     ":log-0.4.31",
                     ":symphonia-core-0.5.5",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.5.5",
+    },
+    "symphonia-utils-xiph-0.5.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Philip Deljanov <philip.deljanov@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "Project Symphonia utilities for Xiph codecs and formats.",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_LICENSE": "MPL-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/pdeljanov/Symphonia",
+            "CARGO_PKG_RUST_VERSION": "1.53",
+        },
+        "library": {
+            "crate": "symphonia_utils_xiph",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "symphonia-utils-xiph",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":symphonia-core-0.5.5",
+                    ":symphonia-metadata-0.5.5",
                 ],
             },
         },

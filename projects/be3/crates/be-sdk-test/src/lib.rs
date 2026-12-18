@@ -4,6 +4,7 @@ mod beui;
 mod document;
 mod fetches;
 mod link;
+mod sound;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -14,6 +15,7 @@ pub use be_sdk_api::{PickedBlock, ops::wire, requested};
 /// A reply to the app's call, in the app protocol's format.
 pub type Reply<T> = be_sdk_api::ops::Reply<T, wire::Schema>;
 pub use beui::{AskedPreview, BeuiTest, HostCall};
+pub use sound::{Recorded, Sound};
 
 /// A manifest of one editor, `test`, with no camera limits of its own: what a root a test
 /// defines for itself, not one an app's `beui_app!` names, is an editor of (`test_editor!`).

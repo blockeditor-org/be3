@@ -539,7 +539,6 @@ impl Embedded {
             state.focus_reports.remove(&editor);
             state.menu_picked.remove(&editor);
         }
-        crate::audio::close(self.instance, editor);
         if self.state.borrow().failure.is_some() {
             return;
         }
@@ -1951,8 +1950,8 @@ fn next_opened() -> u64 {
     })
 }
 
-/// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted the platform's
-/// `extensions` its manifest names, which the host checks again
+/// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted sound and the
+/// platform's `extensions` its manifest names, which the host checks again
 /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
 fn instance(app: String, module: String, extensions: Vec<String>) -> Rc<Instance> {
     Rc::new(Instance::new(
@@ -1963,9 +1962,14 @@ fn instance(app: String, module: String, extensions: Vec<String>) -> Rc<Instance
         Config {
             name: app,
             memory_limit: APP_MEMORY,
-            grants: extensions
-                .into_iter()
-                .map(|name| Grant::Extension(ExtensionGrant { name }))
+            // Sound, which any app may play (`be3:capabilities`' `audio`), and the platform's
+            // extensions its manifest names.
+            grants: std::iter::once(Grant::Audio)
+                .chain(
+                    extensions
+                        .into_iter()
+                        .map(|name| Grant::Extension(ExtensionGrant { name })),
+                )
                 .collect(),
         },
     ))
@@ -2856,11 +2860,6 @@ impl State {
                     self.wake();
                     continue;
                 }
-                // Sound it plays, which the root's host plays (`audio`).
-                ShellMessage::PlayAudio(command) => {
-                    crate::audio::play(self.instance.op(), instance, &command);
-                    continue;
-                }
                 // A paste it asks for, read for its screen that has the keyboard (`ask_paste`).
                 ShellMessage::Paste => {
                     if let Some(screen) = self.keyboard_screen(instance) {
@@ -3092,8 +3091,6 @@ impl State {
         }
         self.failure.get_or_insert(failure);
         self.opening.clear();
-        // Its sound stops with it.
-        crate::audio::close_app(self.instance.op());
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();
