@@ -28,6 +28,16 @@ impl LayerId {
             ("root", index),
         ))
     }
+
+    /// The layer showing only the fill of `layer`'s place before `layer` shows (`Surface::Fill`):
+    /// hashed from it under a tag of its own, so it is no other layer's id and never `layer`'s,
+    /// which the keyboard may already be handed to.
+    pub fn fill_of(layer: LayerId) -> Self {
+        Self(std::hash::BuildHasher::hash_one(
+            &be_lib_stable_hash::State::default(),
+            ("fill", layer.0),
+        ))
+    }
 }
 
 /// What a layer shows, by handle.

@@ -267,22 +267,8 @@ Each step lands on its own.
     be-root, be-host's `src/root*`.
 
 24. **What the root's own documents and frames still miss.**
-    - A `BeuiSurface` draws each frame of its document whole (`Repaint::Region` of the surface), not
-      by its damage: it keeps no record of which older frame its texture holds.
-    - The frame clock measures no composite time under the root (`FrameClock::settle` is never
-      called natively), so its deadline assumes the default.
     - Running Apps lists no runtime's surfaces, which the root does not know.
     - Block Stack State shows `PANEL_NOT_DRAWN`: its lines come from the instance natively.
-    - A child's place shows what lies under its placer, not a backdrop, until its app first draws
-      it and in the room it grew into before its app draws there again: be-host fills each placed
-      view's rect with the backdrop its app reports under its children (`Backdrop` in
-      `compositor/app_view.rs`), and one not drawn yet with its placer's. Settled frames match,
-      so no painting of a whole window shows it. The fill belongs on the child's layer, as one a
-      nested placer's layer cannot cover: a fill color on `be_lib_layers::Layer`, under its
-      surface over its clip; a layer for a child before its app draws, which needs one with a fill
-      and no surface; and that fill in be-host's wgpu compositor (its quads have no solid color
-      yet), in beui-root-painting's `compose` and in the web host. Demonstrate it with a painting
-      `compose` makes of a layer whose surface is smaller than its fill.
 
 26. **The editor as a grant.** Write the design note
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md has as "Under study": an
