@@ -1,4 +1,7 @@
-use be_sdk_api::{AppIdentity, EditorInstanceId, Hello, ScreenId, SurfaceSupport, accesskit::{NodeId, TreeId}};
+use be_sdk_api::{
+    AppIdentity, EditorInstanceId, Hello, ScreenId, SurfaceSupport,
+    accesskit::{NodeId, TreeId},
+};
 
 use super::*;
 

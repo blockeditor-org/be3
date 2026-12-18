@@ -240,4 +240,3 @@ mod an_instance_that_stops_keeps_no_opening_waiting;
 mod clearing_a_name_names_the_block_after_its_content_at_once;
 mod revision_history_editors_cannot_mutate_any_block;
 mod what_a_root_relays_from_a_checkout_names_the_real_blocks;
-
