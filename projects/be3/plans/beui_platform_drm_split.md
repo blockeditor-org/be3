@@ -56,8 +56,11 @@ real hardware.
    swapchain image to the program as the window's surface, and be-host's layer-list pass draws
    that window's layers into it, with the rotation and e-paper damage the platform reports;
    `outputs.rs` and `screen.rs` stop drawing placed windows with beui's renderer, and `gpu.rs`
-   keeps beui's renderer `Resources` only for the cursors (step 1). Check the host's native
-   layer-list pass draws every window be-host shows before starting.
+   keeps beui's renderer `Resources` only for the cursors (step 1). Its check found the root has
+   the host's one window: it lists layers only for the main window, which is all be-host's
+   layer-list pass draws (`root/window.rs`'s `show`), so a display past the first shows nothing
+   of it under the root.
+   Depends on: projects/be3/plans/host_as_platform_adapter.md step 23 (a window per display).
 4. **The platform runs an `App`.** `Platform::run` takes an `App`, and the loss signal the program hands over with the device (`OpensDevice`) is a type of the contract's, not beui's `Lost`; input, outputs, pacing, VT
    switching and power report through the contract, and the crate drops `beui`, `beui-core`,
    `beui-host`, `beui-runner` and `beui-types`. Depends on: steps 1 and 3;
