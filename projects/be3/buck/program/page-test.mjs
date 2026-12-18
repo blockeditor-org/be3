@@ -20,7 +20,8 @@ const directory = resolve(process.argv[2] ?? ".");
 
 const server = await serve(directory);
 const temporary = await mkdtemp("/tmp/be3-page-test-");
-const browser = await launch({ temporary });
+// Sound plays without the gesture a person's browser waits for.
+const browser = await launch({ args: ["--autoplay-policy=no-user-gesture-required"], temporary });
 let failed = true;
 try {
     const context = await browser.newContext();
