@@ -1980,7 +1980,6 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
- "wasm-bindgen-futures",
  "zeroize",
 ]
 

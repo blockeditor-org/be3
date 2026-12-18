@@ -160,9 +160,8 @@ be-block-type-host's registry, which only the worker reads; what the worker show
 be-host-base's notices goes in an update too (`seen::notice`), as answers do.
 
 The reader and the worker share one process's channels and one `Handover`: natively the worker
-is a thread, in a guest a task on its executor. The web's page runs no stack: be-host-stack
-builds there only for what needs none (`discovery`, `types`, `device_class`; its `web.rs`
-platform starts nothing).
+is a thread, in a guest a task on its executor. be-host links no stack: it reaches the one its
+root's instance runs, and finds its staged apps through be-host-staged.
 
 Tests wait on the stack with `be_host_stack::wait_until(what, read)`, which
 fails at the caller, naming `what` ("opened the note"), after `WAIT_LIMIT`
