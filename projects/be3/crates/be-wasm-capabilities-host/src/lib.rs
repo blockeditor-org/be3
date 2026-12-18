@@ -403,9 +403,12 @@ impl Serving {
     /// Ends its sound streams and the writes waiting, as sound is taken back.
     fn end_outputs(&mut self) {
         for (op, held) in std::mem::take(&mut self.outputs) {
-            for waiting in [held.opening.map(|(op, _)| op), held.draining.map(|(op, _)| op)]
-                .into_iter()
-                .flatten()
+            for waiting in [
+                held.opening.map(|(op, _)| op),
+                held.draining.map(|(op, _)| op),
+            ]
+            .into_iter()
+            .flatten()
             {
                 self.connection
                     .complete(waiting, Outcome::Err(OpError::Denied));

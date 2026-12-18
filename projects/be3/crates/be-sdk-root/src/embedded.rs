@@ -497,7 +497,10 @@ impl Embedded {
             },
         );
         // The session's editor, whose instance holds its shell.
-        let editor = match app.open_editor(Shown::Block(spawn.shown), Kind::Shell).await {
+        let editor = match app
+            .open_editor(Shown::Block(spawn.shown), Kind::Shell)
+            .await
+        {
             Ok(editor) => editor,
             Err(why) => {
                 crate::children::release_app(&app);
@@ -597,7 +600,10 @@ impl Embedded {
             let kinds = state.kinds.values();
             let wanted = GrantsHeld::of(kinds);
             let held = std::mem::replace(&mut state.grants, wanted);
-            (Rc::clone(&state.instance), held.changes(wanted, &state.extensions))
+            (
+                Rc::clone(&state.instance),
+                held.changes(wanted, &state.extensions),
+            )
         };
         for (grant, given) in changes {
             let instance = Rc::clone(&instance);

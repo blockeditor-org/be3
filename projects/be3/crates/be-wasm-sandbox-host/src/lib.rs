@@ -831,12 +831,12 @@ impl Server {
             }
             (api::Grant::Net, true) => Regrant::Net(Some(self.net()?)),
             (api::Grant::Net, false) => Regrant::Net(None),
-            (api::Grant::Audio, true) => Regrant::Audio(Some(
-                self.capabilities.audio.clone().unwrap_or_else(|| {
+            (api::Grant::Audio, true) => {
+                Regrant::Audio(Some(self.capabilities.audio.clone().unwrap_or_else(|| {
                     Arc::new(be_wasm_host::capabilities::NoOutput)
                         as Arc<dyn be_wasm_host::capabilities::Audio>
-                }),
-            )),
+                })))
+            }
             (api::Grant::Audio, false) => Regrant::Audio(None),
             (api::Grant::Sandbox, true) => {
                 Regrant::Interface("sandbox".to_owned(), Some(self.sandbox_grant()?))
@@ -871,7 +871,11 @@ impl Server {
                 )
             }
         };
-        match self.instances.get_mut(&op).map(|served| &mut served.instance) {
+        match self
+            .instances
+            .get_mut(&op)
+            .map(|served| &mut served.instance)
+        {
             Some(Ok(instance)) => {
                 instance.regrant(regrant);
                 Ok(())

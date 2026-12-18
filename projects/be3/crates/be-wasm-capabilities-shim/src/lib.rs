@@ -48,9 +48,10 @@ pub fn start(
 ) -> Result<(), JsError> {
     let interfaces = match sandbox.is_null() || sandbox.is_undefined() {
         true => Vec::new(),
-        false => vec![
-            ("sandbox".to_owned(), be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?),
-        ],
+        false => vec![(
+            "sandbox".to_owned(),
+            be_wasm_sandbox_host::granted_sandbox(&sandbox).map_err(|why| JsError::new(&why))?,
+        )],
     };
     STEP.set(Some(step));
     let serving = Serving::new(Grants {

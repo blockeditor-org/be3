@@ -230,9 +230,6 @@ struct HostSetPushDeviceArgs
   1 instance
   2 on
 
-struct HostSetShellArgs
-  1 instance
-
 struct HostSettingsWritesArgs
 
 struct HostShareArgs
@@ -482,7 +479,7 @@ interface host
   51 retired published_watching
   52 pick_file
   53 save_file
-  54 set_shell
+  54 retired set_shell
   55 draws
   56 close_asked
   57 retired closing

@@ -49,7 +49,10 @@ fn the_shell_is_held_by_root_and_handle_and_lost_as_its_instance_goes() {
     assert!(
         matches!(
             completed.as_slice(),
-            [(_, Outcome::Err(OpError::Denied)), (_, Outcome::Err(OpError::Denied))]
+            [
+                (_, Outcome::Err(OpError::Denied)),
+                (_, Outcome::Err(OpError::Denied))
+            ]
         ),
         "taken back, the old shell's watches end: {completed:?}"
     );

@@ -340,14 +340,16 @@ pub(super) fn connect(
 /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): each instance by the
 /// host's `root`th root, whose handles start afresh, and its handle there.
 fn platform(root: u64) -> be_wasm_root_host::Platform {
-    Arc::new(move |app: &str, extension: &str, instance: u64, shell: bool| {
-        let manifests = be_host_staged::discovery::manifests();
-        let manifest = manifests
-            .iter()
-            .find(|manifest| manifest.identity.id == app)
-            .ok_or_else(|| format!("no staged app is {app}"))?;
-        be_host_grants::platform_grant::grant(manifest, extension, root, instance, shell)
-    })
+    Arc::new(
+        move |app: &str, extension: &str, instance: u64, shell: bool| {
+            let manifests = be_host_staged::discovery::manifests();
+            let manifest = manifests
+                .iter()
+                .find(|manifest| manifest.identity.id == app)
+                .ok_or_else(|| format!("no staged app is {app}"))?;
+            be_host_grants::platform_grant::grant(manifest, extension, root, instance, shell)
+        },
+    )
 }
 
 /// What a layer of the root's frame shows: what the root or an app presented, or a program
