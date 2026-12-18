@@ -5,7 +5,7 @@ use be_block_content::ChildChange;
 
 #[test]
 fn a_folder_lists_a_new_child_before_its_edit_is_sealed() {
-    let harness = Harness::start();
+    let harness = Harness::relayed();
     harness.connect();
     let (folder, child) = (Uuid::new_v4(), Uuid::new_v4());
     create(
@@ -27,6 +27,13 @@ fn a_folder_lists_a_new_child_before_its_edit_is_sealed() {
     wait_until("knew the folder's type", |_| {
         is_known(FolderContent::CONTENT_TYPE)
     });
+    // The server is out of reach before the change, so its edit cannot be sealed while the
+    // folder lists the child: the listing does not race the seal.
+    wait_until("sealed the creates", |shared| {
+        shared.connected && shared.unsealed() == 0
+    });
+    harness.relay().offline(true);
+    wait_until("noticed the server was gone", |shared| !shared.connected);
     assert!(made(change_child(
         folder,
         FolderContent::CONTENT_TYPE,
