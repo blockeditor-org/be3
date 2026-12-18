@@ -95,4 +95,3 @@ pub async fn staged_tag(module: &str) -> Result<be_sdk_type_api::SessionTag, Str
     let read = be_host_base::platform::http::get(name.clone(), Vec::new()).await;
     parse_tag(&name, read)
 }
-

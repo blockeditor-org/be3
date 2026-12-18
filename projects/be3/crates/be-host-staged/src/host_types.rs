@@ -82,4 +82,3 @@ pub fn host_block_types() -> Vec<BlockTypeDescriptor> {
         ),
     ]
 }
-

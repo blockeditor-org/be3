@@ -115,7 +115,11 @@ fn staged(name: &str, module: &str) -> Source {
 
 #[cfg(all(not(test), target_arch = "wasm32", not(be_guest)))]
 async fn staged(name: &str, module: &str) -> Source {
-    be_block_type_host::modules::web(name, module.to_owned(), be_host_staged::staged_tag(module).await)
+    be_block_type_host::modules::web(
+        name,
+        module.to_owned(),
+        be_host_staged::staged_tag(module).await,
+    )
 }
 
 #[cfg(be_guest)]
