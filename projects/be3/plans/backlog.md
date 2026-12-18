@@ -209,10 +209,6 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`every_seal_of_the_order_made_on_the_journals_base_trims_it`** (projects/be3/crates/be-host-stack). It
   failed once in a full run in December 2026 and passed on a rerun. Done when: what it waits on is
   found, and it passes 200 runs.
-- **`a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`**
-  (projects/be3/crates/be-host-stack). It failed a verify in December 2026, never reaching "sealed what the
-  made-up session held" (no progress for 60 s, nothing owed, connected), and passed in 0.8 s alone.
-  Done when: what it waits on is found, and the test passes 200 runs.
 - **`:root-shown-again-web-host-test`'s `drive synced`** (projects/be3/crates/be-host web-test). In December
   2026 it timed out in 2 of 9 fresh runs with the workspace block (type 776f726b…) holding one
   edit "submitted, not yet numbered": it held the lease, owed no seal, was not journaled, had
