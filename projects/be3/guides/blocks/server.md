@@ -795,7 +795,10 @@ clock, and a peer stamps its commits no later than that plus
 `COMMIT_CLOCK_SLACK` (`Peer::commit_time`), so a device whose clock runs fast is
 not refused: it keeps the measurement by its monotonic clock, and the offset in
 its refs for offline use after a restart, and ignores one that would pull its
-stamps back more than a day (`MAX_CLOCK_PULLBACK`). One that stamped offline by a
+stamps back more than a day (`MAX_CLOCK_PULLBACK`). A device ignoring one so has every
+commit refused, so it says by how much its clock runs ahead (`Peer::clock_ahead_of_server`,
+the stack's `clock_ahead`, core-view's `clock-ahead`), which be-root shows where the
+organization's files would be, until a measurement is believed. One that stamped offline by a
 clock running fast before it measured stamps those commits again once refused
 (`Peer::restamp`, projects/be3/guides/blocks/client.md). The index cap sums the base
 commit's objects in one query and adds and removes only what the publish

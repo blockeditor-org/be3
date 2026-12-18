@@ -337,6 +337,10 @@ pub struct Seen, delta SeenDelta {
     /// The account's storage, while an editor watches it (`watch_storage`).
     pub storage: Option<be_block_protocol::AccountStorage>,
     pub escrow_warning: Option<String>,
+    /// How far, in milliseconds, this device's clock read past the server's as the session last
+    /// opened, while too far for the server's to be believed, so its commits are refused
+    /// (`Peer::clock_ahead_of_server`): set as each connection arrives.
+    pub clock_ahead: Option<i64>,
     /// The account's notification mode for each block it set to other than `all`, once read
     /// (`Tasks::mutes`).
     pub mutes: Part<Option<HashMap<Uuid, be_block_protocol::NotifyMode>>>,

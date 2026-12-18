@@ -598,6 +598,9 @@ pub(crate) const WITHHELD_DRAINS: u32 = 3;
 struct ServerClock {
     anchor: Option<Anchor>,
     offset: Option<i64>,
+    /// How far, in milliseconds, this device's clock read past the server's when the last
+    /// measurement was not believed (`trusts_measurement`): set until one is.
+    ahead: Option<i64>,
 }
 
 /// The server's clock when this run's session opened, and the connection's clock then.
@@ -895,6 +898,7 @@ impl<S: ObjectStore> Peer<S> {
             server_clock: Mutex::new(ServerClock {
                 anchor: None,
                 offset: session.as_ref().and_then(|session| session.server_offset),
+                ahead: None,
             }),
             local: false,
             account_records: false,
@@ -1038,6 +1042,9 @@ impl<S: ObjectStore> Peer<S> {
     fn measured_server(&self, server: i64, clock: &crate::Clock) {
         let local = self.local_now();
         if !be_block_commit::trusts_measurement(local, server) {
+            // Commits are stamped by this device's clock, which the server refuses as ahead
+            // of its own: the host says so (`clock_ahead_of_server`).
+            self.server_clock.lock().unwrap().ahead = Some(local.saturating_sub(server));
             return;
         }
         *self.server_clock.lock().unwrap() = ServerClock {
@@ -1047,7 +1054,16 @@ impl<S: ObjectStore> Peer<S> {
                 clock: clock.clone(),
             }),
             offset: Some(server.saturating_sub(local)),
+            ahead: None,
         };
+    }
+
+    /// How far, in milliseconds, this device's clock read past the server's as its session
+    /// last opened, when that is too far to believe the server's (`be_block_commit::
+    /// MAX_CLOCK_PULLBACK`): every commit it makes is refused as ahead of the server's clock
+    /// until its clock is set right. None once a measurement is believed.
+    pub fn clock_ahead_of_server(&self) -> Option<i64> {
+        self.server_clock.lock().unwrap().ahead
     }
 
     pub fn detach(&self) {

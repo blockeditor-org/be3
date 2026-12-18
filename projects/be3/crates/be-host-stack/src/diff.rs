@@ -55,6 +55,7 @@ whole!(
     usize,
     bool,
     Option<String>,
+    Option<i64>,
     Vec<uuid::Uuid>,
     Vec<String>,
 );

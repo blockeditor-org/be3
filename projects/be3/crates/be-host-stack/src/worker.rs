@@ -2441,6 +2441,7 @@ impl Session<'_> {
             // A reread cut off with the connection it ran on never ended (`Tasks::relearn_locked`).
             held.relearning = None;
             held.set_connected(true);
+            held.clock_ahead = peer.clock_ahead_of_server();
             held.connection = Some(peer.connection());
             #[cfg(test)]
             {

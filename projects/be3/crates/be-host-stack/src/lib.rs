@@ -1872,6 +1872,12 @@ pub fn escrow_warning() -> Option<String> {
     with_seen(|shared| shared.escrow_warning.clone()).flatten()
 }
 
+/// How far, in milliseconds, this device's clock reads past its server's, while too far for
+/// its commits to be taken (`Seen::clock_ahead`).
+pub fn clock_ahead() -> Option<i64> {
+    with_seen(|shared| shared.clock_ahead).flatten()
+}
+
 pub fn status() -> Status {
     let Some((shared, pending)) = with_stack(|stack| (stack.view(), stack.pending_changes()))
     else {

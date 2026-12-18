@@ -25,8 +25,8 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_stack_api::ShownBlock;
 
-use super::{CoreCommand, Root, Window, ask_core, host, waits_for};
-use crate::{LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
+use super::{CoreCommand, Root, RootView, Window, ask_core, host, waits_for};
+use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER};
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
 /// under everything else it shows. Its app may run the session's children too (be-sdk-root's
@@ -96,6 +96,39 @@ pub(super) struct Failure {
     pub(super) detail: String,
     /// Whether Reload starts it again: an app that stopped, not one that could not start.
     pub(super) reload: bool,
+}
+
+/// What the session's notice shows where the organization's blocks would be, while this device's
+/// clock reads too far past the server's for them to open (core-view's `clock-ahead`): none once
+/// a session shows, or the stack waits for the person.
+fn clock_ahead_notice(view: &RootView) -> Option<SessionShown> {
+    if waits_for(view).is_some() || view.stack.showing.is_some() {
+        return None;
+    }
+    let ahead = view.stack.clock_ahead?;
+    Some(SessionShown::Failed(Failure {
+        title: CLOCK_AHEAD_TITLE.to_owned(),
+        detail: format!(
+            "This device's clock is {} ahead of the server's. Set the date and time, then sign \
+             in again.",
+            roughly(Duration::from_millis(ahead))
+        ),
+        reload: false,
+    }))
+}
+
+/// How long `ahead` is, roughly, in the largest unit that reads plainly: "about 8 months".
+fn roughly(ahead: Duration) -> String {
+    let days = ahead.as_secs() / (24 * 60 * 60);
+    let (count, unit) = match days {
+        60.. => ((days + 15) / 30, "month"),
+        14.. => ((days + 3) / 7, "week"),
+        _ => (days.max(1), "day"),
+    };
+    match count {
+        1 => format!("about 1 {unit}"),
+        _ => format!("about {count} {unit}s"),
+    }
 }
 
 /// What the session's notice shows.
@@ -223,7 +256,10 @@ impl Root {
                 }
             }
         }
-        let notice = session.as_ref().and_then(|session| session.state.notice());
+        let notice = session
+            .as_ref()
+            .and_then(|session| session.state.notice())
+            .or_else(|| clock_ahead_notice(&self.core.borrow()));
         drop(session);
         // Once a frame, after the session's children were told: the previews' pictures, which
         // go once nothing names them, as those of a session that ended.

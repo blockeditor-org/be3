@@ -57,6 +57,7 @@ struct Marks {
     connected: bool,
     signed_out: bool,
     showing: Option<Uuid>,
+    clock_ahead: Option<i64>,
 }
 
 impl Marks {
@@ -68,6 +69,7 @@ impl Marks {
             connected: status.connected,
             signed_out: status.signed_out,
             showing: stack.showing,
+            clock_ahead: be_host_stack::clock_ahead(),
         }
     }
 
@@ -82,6 +84,7 @@ impl Marks {
             && self.pairing == other.pairing
             && self.connected == other.connected
             && self.signed_out == other.signed_out
+            && self.clock_ahead == other.clock_ahead
             && self.showing == other.showing
     }
 }
