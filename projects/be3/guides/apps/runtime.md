@@ -166,7 +166,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   directory of the origin private file system (`Capabilities::files` names where they are
   kept), which a files.js worker started beside the instance answers as its `/data`. The web
   grants staged apps everything but a platform extension, which it offers none of yet. An extension
-  a host offers nothing of is granted as nothing, natively too (be-host-blocks'
+  a host offers nothing of is granted as nothing, natively too (be-host-grants'
   `platform_grant::grant`): the app runs without it, its calls of it refused as not offered. A guest granted
   the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
   children as nested workers (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).

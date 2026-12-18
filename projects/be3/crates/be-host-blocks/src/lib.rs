@@ -5,7 +5,6 @@
 //!
 //! - `heads`: the stored heads an editor's blocks follow (`Heads`), read off its thread.
 //! - `members`: a block's members by name, read off its thread (`Members`).
-//! - `published`: the interfaces the host publishes its editors, and which a platform offers.
 //! - `cuts`: where a cut block reference was cut from, so a paste can move it.
 //! - `forwarded`: the host's end of an app a root guest embeds (`Forwarded`), over `serving`.
 //! - `serving`: what the host serves an app's editors of their blocks (`Serving`), reaching the
@@ -24,8 +23,6 @@ pub mod instance_host;
 pub mod instance_services;
 pub mod members;
 pub mod placing;
-pub mod platform_grant;
-pub mod published;
 pub mod quick_open;
 pub mod read_from;
 pub mod reveals;

@@ -8,7 +8,7 @@ use be_sdk_app_host::calls::Outbound;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-use crate::published::Watched;
+use be_host_grants::published::Watched;
 
 /// What the host keeps of an instance apart from its screens and its blocks: whether it opened
 /// and what waits for it to, what it was last told, its dialog, artifact and pick, and the

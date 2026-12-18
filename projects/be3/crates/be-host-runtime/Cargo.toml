@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-host-grants = { path = "../be-host-grants" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-block-content = { path = "../be-block-content" }

@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::heads::{HeadRead, Heads};
 use crate::members::{Members, NamesRead};
-use crate::published::Published;
+use be_host_grants::published::Published;
 
 /// Counts every instance that came or went, in any app: what the host looks at to know the
 /// blocks editors show may have changed (`roles_revision`).

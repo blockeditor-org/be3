@@ -39,9 +39,9 @@ config_changes = "orientation|keyboardHidden|screenSize|screenLayout"
 exported = true
 
 [dependencies]
+be-host-settings = { path = "../be-host-settings" }
+be-host-grants = { path = "../be-host-grants" }
 be-wasm-panic = { path = "../be-wasm-panic" }
-be-lib-qr = { path = "../be-lib-qr" }
-be-lib-quoted-name = { path = "../be-lib-quoted-name" }
 be-block-input = { path = "../be-block-input" }
 # The block stack. The app is a peer of it on every platform: be-block-client's socket
 # and executor come from its own transport/.
@@ -49,17 +49,12 @@ be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
-be-block-keys = { path = "../be-block-keys" }
-be-block-graph = { path = "../be-block-graph" }
 be-block-protocol = { path = "../be-block-protocol" }
-be-block-session = { path = "../be-block-session" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }
 # The sound of the apps the root embeds (src/root/audio.rs).
 be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
-be-host-blocks = { path = "../be-host-blocks" }
-be-host-core = { path = "../be-host-core" }
 be-host-staged = { path = "../be-host-staged" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
@@ -70,7 +65,6 @@ be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 beui-font-skrifa = { path = "../beui-font-skrifa" }
 # A thumbnail's picture, kept as PNG (src/root/thumbnails/pictures.rs).
 image = { workspace = true, features = ["png"] }
-be-block-type-host = { path = "../be-block-type-host" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 futures-util = { workspace = true, features = ["default", "io"] }
 beui-reactive = { path = "../beui-reactive" }

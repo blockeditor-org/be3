@@ -15,7 +15,8 @@ use be_wasm_root_api::{CoreCommand, CoreView, SecretCommand};
 use be_wasm_stack_api::{HeldLayers, LayerSettings, SettingsKind, SettingsWrite};
 use uuid::Uuid;
 
-use crate::held_settings::{HeldSettings, Kind, LayerContents};
+use crate::held_settings::HeldSettings;
+use be_host_settings::{Kind, LayerContents};
 use crate::secrets::Secrets;
 use crate::{StackEvent, StackState, workspaces};
 
@@ -262,7 +263,7 @@ impl Core for InstanceCore {
         }
     }
 
-    /// As be-host reads them for its own stack (`sync_local_settings`).
+    /// The layer blocks of `kind` this device's settings name.
     fn settings_layers(&self, kind: SettingsKind) -> Option<Layers> {
         if !self.running {
             return Some(Layers::default());
@@ -416,7 +417,7 @@ impl<R> Default for Held<R> {
 impl<R: Kind> Held<R> {
     /// Writes `writes`, or none if any one's settings do not decode.
     fn write(&mut self, writes: Vec<SettingsWrite>) -> Result<(), String> {
-        let writes = crate::held_settings::decode_writes::<R>(writes)?;
+        let writes = be_host_settings::decode_writes::<R>(writes)?;
         self.held.commit(writes, None);
         self.show();
         Ok(())

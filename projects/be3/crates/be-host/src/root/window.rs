@@ -342,7 +342,7 @@ fn platform(root: u64) -> be_wasm_root_host::Platform {
             .iter()
             .find(|manifest| manifest.identity.id == app)
             .ok_or_else(|| format!("no staged app is {app}"))?;
-        be_host_blocks::platform_grant::grant(manifest, extension, root, instance)
+        be_host_grants::platform_grant::grant(manifest, extension, root, instance)
     })
 }
 

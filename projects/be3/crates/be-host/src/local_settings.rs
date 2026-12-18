@@ -1,15 +1,15 @@
 //! The settings the host applies itself (projects/be3/guides/blocks/workspaces.md, "Settings the host
-//! applies itself"): what the block stack holds of them (be-host-core's `HeldSettings`),
-//! applied here and kept on the device, so the seat has them before anyone signs in.
+//! applies itself"): what the stack's instance holds of them (`apply_held`), and the host's own
+//! writes, which go to the instance through the root, applied here and kept on the device, so
+//! the seat has them before anyone signs in.
 
 use be_block_content::be_block_model::Document;
 use be_block_content::{BlockContent, Layered, Root, SettingsLayer};
 
 use be_host_base::host_state::{HostStateError, HostStateStore};
-use be_host_core::held_settings::HeldSettings;
 #[cfg(test)]
-pub(crate) use be_host_core::held_settings::LayerContents;
-pub(crate) use be_host_core::held_settings::{Landing, LayerWrite};
+pub(crate) use be_host_settings::LayerContents;
+pub(crate) use be_host_settings::{Landing, LayerWrite};
 
 pub(crate) trait LocalSettings: Root + Clone + Default + PartialEq {
     fn load(store: &HostStateStore) -> Result<Option<Vec<u8>>, HostStateError>;
@@ -19,18 +19,14 @@ pub(crate) trait LocalSettings: Root + Clone + Default + PartialEq {
     fn apply(&self) -> bool;
 }
 
-/// A kind of settings the host applies: what the stack holds of it, and what is applied.
+/// A kind of settings the host applies: what is applied.
 pub(crate) struct SettingsSync<R> {
-    held: HeldSettings<R>,
     applied: Option<R>,
 }
 
 impl<R> Default for SettingsSync<R> {
     fn default() -> Self {
-        Self {
-            held: HeldSettings::default(),
-            applied: None,
-        }
+        Self { applied: None }
     }
 }
 
@@ -57,21 +53,10 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         self.applied.as_ref()
     }
 
-    /// What the stack holds of them.
-    #[cfg(test)]
-    pub(crate) fn held(&self) -> &HeldSettings<R> {
-        &self.held
-    }
-
-    /// What the next writes land on, which they are made of (`Landing::write`).
+    /// What the next writes land on, which they are made of (`Landing::write`): the settings
+    /// applied, since the host reads no layer itself.
     pub(crate) fn landing(&self) -> Landing<R> {
-        self.held.landing(self.applied.as_ref())
-    }
-
-    pub(crate) fn sync(&mut self, store: &HostStateStore) {
-        if let Some(settings) = self.held.sync() {
-            self.receive(store, settings);
-        }
+        Landing::new(None, self.applied.clone().unwrap_or_default())
     }
 
     pub(crate) fn receive(&mut self, store: &HostStateStore, settings: R) {
@@ -86,7 +71,7 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
 
     /// Applies the settings the stack's instance holds, each layer's (`be3:root`'s
     /// `apply-settings`), as a document's encoding: layered, applied and kept on the device as
-    /// what the host's own stack holds is (`receive`). Layers that do not decode change nothing.
+    /// any settings are (`receive`). Layers that do not decode change nothing.
     pub(crate) fn apply_held(
         &mut self,
         store: &HostStateStore,
@@ -115,7 +100,7 @@ impl<R: LocalSettings + Layered> SettingsSync<R> {
         store: &HostStateStore,
         writes: Vec<(SettingsLayer, LayerWrite<R>)>,
     ) {
-        let settings = self.held.commit(writes, self.applied.clone());
+        let settings = be_host_settings::written(self.applied.clone(), writes);
         self.save(store, &settings);
         self.applied = Some(settings);
     }

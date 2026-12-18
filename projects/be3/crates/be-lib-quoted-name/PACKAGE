@@ -69,17 +69,6 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
-                "//third-party/rust:icu_properties-2.4.0",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [

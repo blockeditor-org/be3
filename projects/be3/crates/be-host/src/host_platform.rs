@@ -219,18 +219,12 @@ impl Platform {
         }
     }
 
-    /// Applies the settings the host applies itself, as their layers hold them.
-    pub(crate) fn sync_settings(&mut self) {
-        self.input.sync(&self.host_state);
-        self.display.sync(&self.host_state);
-    }
-
     /// Runs as the desktop: the desktop shell is the session's editor, with the desktop's OS
     /// services (the screen lock, notifications, the tray, screenshots).
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn run_as_desktop(&mut self) {
         self.desktop = true;
-        be_host_blocks::published::run_as_desktop(true);
+        be_host_grants::published::run_as_desktop(true);
         be_host_base::watches::publish::<be_sdk_api::DesktopBarWatch>(&true);
         #[cfg(windows)]
         be_host_base::watches::publish::<be_sdk_api::SuperKeptWatch>(&true);
@@ -608,7 +602,7 @@ impl Platform {
     ) {
         for writes in std::mem::take(&mut self.display_writes) {
             if let Some(instance) = instance.as_deref_mut() {
-                instance(be_host_core::held_settings::encode_writes(writes.clone()));
+                instance(be_host_settings::encode_writes(writes.clone()));
             }
             self.display.commit(&self.host_state, writes);
         }
@@ -675,7 +669,6 @@ impl Platform {
 
     fn run_frame(&mut self) {
         self.begin_frame();
-        self.sync_settings();
         self.end_frame();
     }
 

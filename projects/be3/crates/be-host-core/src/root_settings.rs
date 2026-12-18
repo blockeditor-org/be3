@@ -41,16 +41,6 @@ pub struct ProfileEntry {
     pub current: bool,
 }
 
-/// The name a host gives the device it runs on, which a device profile and a session it makes
-/// for it take: its class's, or "Browser" for be-host's page. Read where be-host itself is
-/// built: a guest running the stack (the stack's instance) is handed it (`StartConfig`).
-pub fn device_name(class: DeviceClass) -> &'static str {
-    match cfg!(target_arch = "wasm32") {
-        true => "Browser",
-        false => class.name(),
-    }
-}
-
 fn decode<C: BlockContent>(block: Uuid) -> Option<C> {
     be_host_stack::hold(block, C::CONTENT_TYPE);
     C::decode(be_host_stack::content(block)?.bytes()).ok()
