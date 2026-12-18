@@ -13,10 +13,10 @@ use super::nanos;
 use be_host_base::notices;
 use be_lib_ui_types::ClipItem;
 use be_wasm_root_api::{AboutHost, CoreFailure, DisplayQuestion, HostView, StatisticRow};
-use be_wasm_stack_api::{Notice, SettingsKind};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
+use be_wasm_stack_api::{Notice, SettingsKind};
 use beui::Clip;
 use std::{cell::RefCell, rc::Rc};
 

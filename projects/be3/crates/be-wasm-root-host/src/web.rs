@@ -17,9 +17,11 @@ use std::{
 };
 
 use be_wasm_guest_host::Wake;
-use be_wasm_root_api::{FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow};
-use be_wasm_stack_api::{Notice};
+use be_wasm_root_api::{
+    FrameDone, FrameRequest, host::LockState, host::PowerAction, host::StatisticRow,
+};
 use be_wasm_sandbox_host::{Loader, Server};
+use be_wasm_stack_api::Notice;
 use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;

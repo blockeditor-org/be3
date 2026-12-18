@@ -1169,9 +1169,10 @@ pub fn executor<
 
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, DevWorkspace, DeviceClass, StackStart, StagedApp, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
-    HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
-    MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow, ProgramWindows,
-    PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
+    AboutHost, AudioStatuses, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion,
+    DisplayState, HostCommand, HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites,
+    LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PlayerStatus, PowerAction,
+    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, StackStart,
+    StagedApp, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;
