@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::{Drained, Peer};
 use crate::{
     ClientError,
-    refs::{Appending, KeptLogHead, Op, RefusedEntry},
+    refs::{Appending, KeptLogHead, Op, RefusedEntry, Unsealed},
 };
 
 /// Where an entry `Peer::append` made went.
@@ -178,21 +178,47 @@ impl<S: ObjectStore> Peer<S> {
         payload: &[u8],
         along: be_block_content::Along,
     ) -> Result<Appended, ClientError> {
-        let key = self.sealing_key(block).await?;
         let said = Said {
             salt: be_block_keys::random(),
             bytes: payload.to_vec(),
         };
-        let sealed = self.commits.vault().seal(key, &said.sealed())?;
-        if sealed.len() > be_block_protocol::MAX_LOG_ENTRY_BYTES {
-            return Err(ClientError::Refused(
+        let too_large = |length: usize| {
+            ClientError::Refused(
                 ErrorCode::InvalidRequest,
                 format!(
-                    "a log entry may be at most {} bytes sealed, not {}",
+                    "a log entry may be at most {} bytes sealed, not {length}",
                     be_block_protocol::MAX_LOG_ENTRY_BYTES,
-                    sealed.len()
                 ),
-            ));
+            )
+        };
+        let key = match self.sealing_key(block).await {
+            Ok(key) => key,
+            // No key to seal it with, and no server to ask for one: kept as written, sealed
+            // once the key comes (`seal_waiting`).
+            Err(error) if error.is_unreachable() && !self.local => {
+                let plain = said.sealed().len();
+                if plain > be_block_protocol::MAX_LOG_ENTRY_BYTES {
+                    return Err(too_large(plain));
+                }
+                let id = Uuid::new_v4();
+                let signature =
+                    self.sign_authored(block, &be_block_protocol::log_signed(id, said.hash(app)));
+                self.refs.push(Op::Unsealed(Unsealed {
+                    block,
+                    id,
+                    salt: said.salt.to_vec(),
+                    bytes: said.bytes,
+                    signature,
+                    announcement: along.announcement,
+                    redacts: along.redacts,
+                }))?;
+                return Ok(Appended::Kept { id });
+            }
+            Err(error) => return Err(error),
+        };
+        let sealed = self.commits.vault().seal(key, &said.sealed())?;
+        if sealed.len() > be_block_protocol::MAX_LOG_ENTRY_BYTES {
+            return Err(too_large(sealed.len()));
         }
         let id = Uuid::new_v4();
         let signature =
@@ -264,6 +290,57 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Appended::Kept { id })
     }
 
+    /// Seals in place the entries of `block` kept unsealed (`Unsealed`) whose key this device
+    /// now holds, asking the server for its keys if need be; one whose key still is not held
+    /// stays as it is, and `send_appends` sends nothing from it on.
+    async fn seal_waiting(&self, block: Uuid) -> Result<(), ClientError> {
+        for (sequence, op) in self.refs.pending_for(block) {
+            let Op::Unsealed(unsealed) = op else {
+                continue;
+            };
+            let key = match self.sealing_key(block).await {
+                Ok(key) => key,
+                Err(error) if error.is_unreachable() => return Err(error),
+                Err(_) => return Ok(()),
+            };
+            let said = Said {
+                salt: unsealed
+                    .salt
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| ClientError::Encoding("a kept entry's salt".to_owned()))?,
+                bytes: unsealed.bytes,
+            };
+            let announces = unsealed
+                .announcement
+                .map(|announcement| self.made(key, announcement))
+                .transpose()?;
+            let sealed = Op::Append(Appending {
+                block,
+                id: unsealed.id,
+                payload: self.commits.vault().seal(key, &said.sealed())?,
+                signature: unsealed.signature,
+                announces,
+                redacts: unsealed.redacts,
+            });
+            self.refs.replace_op(sequence, sealed)?;
+        }
+        Ok(())
+    }
+
+    /// The ids of `block`'s entries kept unsealed (`Unsealed`), in the order they wait.
+    #[cfg(test)]
+    pub(crate) fn unsealed_entries(&self, block: Uuid) -> Vec<Uuid> {
+        self.refs
+            .pending_for(block)
+            .into_iter()
+            .filter_map(|(_, op)| match op {
+                Op::Unsealed(unsealed) => Some(unsealed.id),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Sends the entries of `block` that wait in the outbox, in order, a batch per write: each
     /// one taken leaves the outbox, and one refused does too, told as `NotAppended` and kept
     /// until let go (`refused_entries`). Stops at
@@ -273,6 +350,7 @@ impl<S: ObjectStore> Peer<S> {
         if self.log_held(block) {
             return Ok(Vec::new());
         }
+        self.seal_waiting(block).await?;
         let mut outcomes = Vec::new();
         // The server refuses an append whole, so the entries of a batch of several refused for
         // one of them go again one at a time: only an entry refused alone is kept as refused.
@@ -285,8 +363,11 @@ impl<S: ObjectStore> Peer<S> {
                 _ => 1,
             };
             for (sequence, op) in self.refs.pending_for(block) {
-                let Op::Append(appending) = op else {
-                    continue;
+                let appending = match op {
+                    Op::Append(appending) => appending,
+                    // Its key never came: it and the entries after it wait, never sent unsealed.
+                    Op::Unsealed(_) => break,
+                    _ => continue,
                 };
                 if !batch.is_empty()
                     && (batch.len() >= most || bytes + appending.payload.len() > BYTES_PER_SEND)
@@ -732,15 +813,19 @@ impl<S: ObjectStore> Peer<S> {
         self.refs
             .pending_for(block)
             .into_iter()
-            .filter_map(|(_, op)| {
-                let Op::Append(appending) = op else {
-                    return None;
-                };
-                let plain = self.open_for(block, &appending.payload).ok()?;
-                Some(be_block_content::KeptEntry {
-                    id: appending.id,
-                    payload: Said::opened(plain)?.bytes,
-                })
+            .filter_map(|(_, op)| match op {
+                Op::Append(appending) => {
+                    let plain = self.open_for(block, &appending.payload).ok()?;
+                    Some(be_block_content::KeptEntry {
+                        id: appending.id,
+                        payload: Said::opened(plain)?.bytes,
+                    })
+                }
+                Op::Unsealed(unsealed) => Some(be_block_content::KeptEntry {
+                    id: unsealed.id,
+                    payload: unsealed.bytes,
+                }),
+                _ => None,
             })
             .collect()
     }
