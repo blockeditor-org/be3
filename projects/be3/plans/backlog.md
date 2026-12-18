@@ -36,15 +36,13 @@ by keyboard and what they announce. Done when: a be-app-desktop test, with a pic
 as `PickableWindowsWatch`, moves through the picker's rows by keyboard and checks what each
 announces in its accessibility tree.
 
-## 46. A terminal in a root on the web pastes twice
+## 46. A page test of a terminal's Ctrl+V under a root
 
-A page delivers Ctrl+V as a paste of its own (`host.paste-shortcut`, be-sdk-root's
-`set_paste_shortcut`), and the root's router sends the app with the keyboard both the chord and
-that paste. A window that takes the clipboard's keys itself (`window-requests.clipboard-keys`, a
-terminal's) is meant to get only the chord, as `Embedded::paste_shortcut` already does where the
-root reads the paste, but the page's own paste reaches it too. Done when: the root (be-sdk-root's
-`forward`, or the page through be-host's `RootShell`) sends such a window the chord alone, and a
-page test of a terminal's Ctrl+V sees one paste.
+On the page, be-sdk-root's `forward` keeps the browser's paste after Ctrl+V from a window that
+takes the clipboard's keys (`page_paste_kept`, unit-tested alone), so a terminal hears the chord
+alone. No page test drives it end to end yet. Done when: a page test of a terminal's (or a test
+app's that takes the clipboard's keys) Ctrl+V under a root sees the chord and no paste, and
+Ctrl+Shift+V one paste.
 
 ## 47. Two web instances granted the same files
 

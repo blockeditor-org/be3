@@ -384,7 +384,10 @@ when it lands (`paste_into`), and an editor without the keyboard has nothing
 read. A host that delivers the shortcut itself, as a page's browser does
 (`host.paste-shortcut`), reads its paste event in the formats
 `frame-done.pastes` names for the focused surface, and the root's router
-sends what it brings to the focus when it arrives.
+sends what it brings to the focus when it arrives, except the one after Ctrl+V
+to a window that takes the clipboard's keys, which hears the chord alone
+(be-sdk-root's `page_paste_kept`; after Ctrl+Shift+V the paste reaches it, as a
+page without a root lets it).
 The root intercepts F6 and Shift+F6 as the router's chords and moves the keyboard
 between the apps' screens as beui's `forward::cycle_focus` does
 (`Embedding::cycle_focus`: in the order the layers are drawn, skipping popups and
