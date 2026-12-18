@@ -319,7 +319,7 @@ impl Core for InstanceCore {
             desktop,
         } = start;
         self.running = true;
-        self.device = be_host_staged::device_class::from_stack(device);
+        self.device = device_class(device);
         self.stack.device_name = device_name;
         // The desktop shell is the session's editor, as be-host's `run_desktop_shell` makes it.
         if desktop {
@@ -487,4 +487,14 @@ impl<R: Kind> Held<R> {
 
 fn encoded<R: Kind>(settings: &R) -> Vec<u8> {
     Document::new(settings).encode()
+}
+
+/// The kind of device the stack's instance was told it runs on, as be-block names it.
+fn device_class(class: be_wasm_stack_api::DeviceClass) -> be_block::DeviceClass {
+    match class {
+        be_wasm_stack_api::DeviceClass::Desktop => be_block::DeviceClass::Desktop,
+        be_wasm_stack_api::DeviceClass::Phone => be_block::DeviceClass::Phone,
+        be_wasm_stack_api::DeviceClass::Tablet => be_block::DeviceClass::Tablet,
+        be_wasm_stack_api::DeviceClass::EpaperTablet => be_block::DeviceClass::EpaperTablet,
+    }
 }

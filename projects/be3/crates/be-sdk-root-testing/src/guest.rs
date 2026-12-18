@@ -802,7 +802,7 @@ impl Root {
 /// be-root starts it, else no apps and no dev workspace.
 async fn stack_config() -> StartConfig {
     match host::stack_start().await {
-        Ok(Some(config)) => config,
+        Ok(Some(start)) => be_sdk_root::stack::start_config(start),
         _ => StartConfig {
             dev_workspace: None,
             device: be_wasm_stack_api::DeviceClass::Desktop,

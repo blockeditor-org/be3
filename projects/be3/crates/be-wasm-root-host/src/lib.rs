@@ -223,7 +223,7 @@ struct Core<G> {
     background: bool,
     /// What the block stack's instance starts with, where the host grants it
     /// (`host.stack-start`).
-    stack_start: Option<be_wasm_stack_api::StartConfig>,
+    stack_start: Option<be_wasm_root_api::StackStart>,
     /// The apps the root starts ahead of their first use (`host.warm-apps`).
     warm_apps: Vec<be_wasm_root_api::WarmApp>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).

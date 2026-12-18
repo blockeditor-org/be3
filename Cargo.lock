@@ -2031,7 +2031,7 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-wasm-host",
- "be-wasm-stack-api",
+ "be-wasm-root-api",
  "futures-util",
  "serde",
  "serde_json",

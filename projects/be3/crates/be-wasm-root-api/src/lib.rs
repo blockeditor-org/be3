@@ -15,7 +15,6 @@ pub use be_wasm_ops as ops;
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
     use be_wasm_schema::Schema;
-    use be_wasm_stack_api::stack::StartConfig;
     use be_wasm_stack_api::types::LayerSettings;
     use be_wasm_stack_api::types::Lifecycle;
     use be_wasm_stack_api::types::PictureSize;
@@ -30,6 +29,61 @@ pub mod host {
     use be_wasm_stack_api::types::WindowState;
 
     use super::input::DroppedFile;
+
+    /// What the host says the block stack's instance starts with (`stack-start`), in its own
+    /// terms: the device's facts, the apps it staged and the dev workspace to open. The root
+    /// says it to the instance in the stack's (be3:stack's `start`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StackStart {
+        /// The dev workspace to open, if any (be-host's `--dev-workspace`).
+        pub dev_workspace: Option<DevWorkspace>,
+        /// The kind of device the host runs on.
+        pub device: DeviceClass,
+        /// Whether the host runs as a desktop (be-host's `--desktop`), whose session's editor
+        /// shows the windows its programs open.
+        pub desktop: bool,
+        /// The name the host gives the device ("Desktop", "Phone", or "Browser" on the web).
+        pub device_name: String,
+        /// The apps the host staged.
+        pub apps: Vec<StagedApp>,
+        /// The build's metadata (be-lib-build-id's `FILE`), if the host knows it.
+        pub build: Option<String>,
+        /// The offset of the person's time zone from UTC, in seconds.
+        pub utc_offset: i32,
+    }
+
+    /// A dev workspace to open: its server, a test's, else a local account named Dev, and the
+    /// token a test's server issues.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DevWorkspace {
+        pub server: Option<String>,
+        pub token: Option<String>,
+    }
+
+    /// The kind of device the host runs on.
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DeviceClass {
+        #[default]
+        Desktop,
+        Phone,
+        Tablet,
+        /// A tablet with an e-paper display.
+        EpaperTablet,
+    }
+
+    /// An app the host staged: its manifest's name among the staged files, the manifest's text,
+    /// and the hash staged beside its type module (`NAME.sha256`), if it has one, which a guest
+    /// cannot read.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct StagedApp {
+        pub name: String,
+        pub manifest: String,
+        pub type_module_tag: Option<be_wasm_ops::ids::Hash>,
+    }
 
     /// An app the person used last time, which the root starts ahead of its first use: its
     /// staged id, its entry point and the extensions it is granted, as `be3:stack`'s
@@ -536,13 +590,13 @@ pub mod host {
         /// (`push-asks`, `lifecycle`), and makes no surface, answering its frames with no layer.
         /// The same every call: a root asks once, on its first frame.
         async fn background() -> bool;
-        /// What the block stack's instance starts with (`be3:stack`'s `start`), on a host that
-        /// grants it what it needs (the network, timers, its own files and type modules), so
-        /// the root spawns it and reaches the stack through it from then on: the apps staged,
-        /// the build, the time zone, the kind of device and the dev workspace to open. None
-        /// on a host that cannot, whose own stack the root reaches (`core` and the rest). The
-        /// same every call: a root asks once.
-        async fn stack_start() -> Option<StartConfig>;
+        /// What the block stack's instance starts with, on a host that grants it what it needs
+        /// (the network, timers, its own files and type modules), so the root spawns it and
+        /// reaches the stack through it from then on: the apps staged, the build, the time
+        /// zone, the kind of device and the dev workspace to open, which the root says to the
+        /// instance (`be3:stack`'s `start`). None on a host that cannot, where the root reaches
+        /// no stack. The same every call: a root asks once.
+        async fn stack_start() -> Option<StackStart>;
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
         /// starts ahead of their first use, as be-host warmed the apps a restored workspace
         /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md); those no longer staged
@@ -1115,7 +1169,7 @@ pub fn executor<
 
 pub use frames::{FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, WindowSize};
 pub use host::{
-    AboutHost, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
+    AboutHost, DevWorkspace, DeviceClass, StackStart, StagedApp, AudioStatuses, CoreFailure, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, KeptThumbnail, KindWrites, LockState, MemoryMinutes,
     MemoryPoint, MemoryPressure, PlayerStatus, PowerAction, ProgramWindow, ProgramWindows,
     PushAnswer, PushAsk, PushAskKind, PushSync, StatisticRow, ThumbnailAnswer, ViewRect, WarmApp,

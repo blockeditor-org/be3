@@ -85,7 +85,7 @@ fn in_host_as(
     let account = signed_in.then(|| seams.server().account("Dev").id);
     let dev_workspace = account.map(|account| {
         let server = seams.server();
-        be_wasm_stack_api::DevWorkspace {
+        be_wasm_root_api::DevWorkspace {
             server: Some(server.url()),
             token: Some(server.token(account)),
         }

@@ -243,7 +243,7 @@ const GRANTED_FILES: &str = "granted";
 pub(crate) async fn run(
     app: String,
     core: Platform,
-    dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     opened_link: Option<String>,
     options: beui_host::native::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
@@ -395,7 +395,7 @@ pub struct RootShell {
     in_step: Option<be_wasm_root_api::StackInStep>,
     /// The dev workspace the stack's instance the root spawns opens (`--dev-workspace`, the
     /// page's `?dev-workspace`).
-    pub(crate) dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+    pub(crate) dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
     /// The links the host was opened at, until the root that runs first takes them
     /// (`host.opened-links`).
     opened_links: Vec<String>,
@@ -844,11 +844,11 @@ impl RootShell {
     /// What the block stack's instance the root spawns starts with (`host.stack-start`): the
     /// apps staged beside the executable, the build, the time zone and the dev workspace.
     #[cfg(not(target_arch = "wasm32"))]
-    fn stack_start(&self) -> Option<be_wasm_stack_api::StartConfig> {
+    fn stack_start(&self) -> Option<be_wasm_root_api::StackStart> {
         let (build, apps) = be_host_staged::staged_for_instance();
-        Some(be_wasm_stack_api::StartConfig {
+        Some(be_wasm_root_api::StackStart {
             dev_workspace: self.dev_workspace.clone(),
-            device: be_host_staged::device_class::to_stack(crate::device_class()),
+            device: be_host_staged::device_class::to_root(crate::device_class()),
             desktop: self.core.desktop,
             device_name: be_host_staged::device_class::device_name(crate::device_class())
                 .to_owned(),

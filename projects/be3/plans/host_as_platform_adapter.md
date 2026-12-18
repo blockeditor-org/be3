@@ -350,8 +350,8 @@ Each step lands on its own.
 
 32. **be-host knows no blocks.** Depends on step 10. What is left of the block stack in
     be-host, which links none and reaches the one its root's instance runs:
-    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks: `stack-start`
-      (`StartConfig`: the dev workspace, staged apps, device class and name), `apply-settings`
+    - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
+      is in its own terms, `StackStart`, which the root turns into the stack's): `apply-settings`
       and `settings-writes` as the stack's settings layers, the thumbnail calls
       (`offer-thumbnail`, `ThumbnailRead` from be-wasm-stack-api, `KeptThumbnail`,
       `ThumbnailAnswer`), the push asks (`push-asks`, `answer-push`, `sync-push`,

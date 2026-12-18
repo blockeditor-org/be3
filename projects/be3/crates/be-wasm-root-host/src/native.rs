@@ -283,7 +283,7 @@ impl Root {
 
     /// What the block stack's instance starts with, on a host that grants it what it needs
     /// (`host.stack-start`): none unless set, so the root reaches its host's stack.
-    pub fn with_stack_start(mut self, config: be_wasm_stack_api::StartConfig) -> Self {
+    pub fn with_stack_start(mut self, config: be_wasm_root_api::StackStart) -> Self {
         self.core.stack_start = Some(config);
         self
     }

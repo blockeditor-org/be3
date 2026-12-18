@@ -10,7 +10,7 @@ use be_sdk_root_testing::{
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use be_wasm_stack_api::{LayerSettings, Lifecycle, SettingsKind, SettingsLayer, SettingsWrite, StartConfig};
+use be_wasm_stack_api::{LayerSettings, Lifecycle, SettingsKind, SettingsLayer, SettingsWrite};
 
 use super::*;
 
@@ -134,9 +134,9 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
         })
         // A tablet's profile, unlike a computer's, holds display settings of its own, so the
         // instance holds a block for this device's layer of them.
-        .with_stack_start(StartConfig {
+        .with_stack_start(be_wasm_root_api::StackStart {
             dev_workspace: None,
-            device: be_wasm_stack_api::DeviceClass::Tablet,
+            device: be_wasm_root_api::DeviceClass::Tablet,
             device_name: "Tablet".to_owned(),
             desktop: false,
             apps: Vec::new(),
