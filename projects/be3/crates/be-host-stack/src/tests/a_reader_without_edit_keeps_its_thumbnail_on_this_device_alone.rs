@@ -146,12 +146,12 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
 
     // The mirror says this account may no longer read the block, though this device still
     // holds its head, its key and the picture's row, and the server has not said so yet: the
-    // picture is not shown, and is forgotten.
+    // picture is not shown, and is forgotten. The change stays pending, as one made here waits
+    // for the server, so no listing answered meanwhile puts the server's access back.
     crate::with_shared_mut(|shared| {
         shared.graph.update(block, |node| {
             node.access = be_block_graph::Access::None;
         });
-        shared.graph.settle(block);
     });
     assert_eq!(
         read(block).kept,
@@ -166,6 +166,7 @@ fn a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone() {
         shared.graph.update(block, |node| {
             node.access = be_block_graph::Access::View;
         });
+        shared.graph.settle(block);
         shared.graph.settle(block);
     });
 
