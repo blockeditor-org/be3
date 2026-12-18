@@ -1068,8 +1068,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             self.searching.push(text.to_owned());
             return None;
         }
-        let types =
-            be_host_stack::apps::block_types(be_host_stack::apps::apps().manifests());
+        let types = be_host_stack::apps::block_types(be_host_stack::apps::apps().manifests());
         let type_name = |block_type: Uuid| {
             types
                 .get(&block_type)

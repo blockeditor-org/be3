@@ -46,9 +46,7 @@ fn every_interface_a_host_relays_is_told_apart_by_its_methods() {
         for interface in world {
             let named = format!("{interface}#");
             assert!(
-                methods
-                    .iter()
-                    .any(|method| method.name.starts_with(&named)),
+                methods.iter().any(|method| method.name.starts_with(&named)),
                 "{interface} is among the interfaces a host relays"
             );
         }

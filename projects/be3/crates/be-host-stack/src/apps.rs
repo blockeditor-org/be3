@@ -149,7 +149,6 @@ impl Apps {
             })
             .map(Uuid::from_bytes)
     }
-
 }
 
 /// The staged apps the stack's apps were last made of, and those.

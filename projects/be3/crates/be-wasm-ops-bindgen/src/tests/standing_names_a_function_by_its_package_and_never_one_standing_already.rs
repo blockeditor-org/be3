@@ -48,7 +48,10 @@ fn standing_names_a_function_by_its_package_and_never_one_standing_already() {
     );
     for unknown in ["calls#ping", "be3:other/calls#ping"] {
         let error = standing(&[unknown]).unwrap_err();
-        assert!(error.contains("which is no function of the world's"), "{error}");
+        assert!(
+            error.contains("which is no function of the world's"),
+            "{error}"
+        );
     }
     for already in [
         "be3:test/calls#[constructor]count-watch",

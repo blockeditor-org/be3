@@ -22,7 +22,10 @@ fn a_resource_named_as_a_watch_without_a_watchs_shape_is_refused() {
     for network in [false, true] {
         assert!(generated(WIT, network).is_ok());
         let unwatched = [
-            WIT.replace("next: async func() -> u32;", "next: async func(since: u32) -> u32;"),
+            WIT.replace(
+                "next: async func() -> u32;",
+                "next: async func(since: u32) -> u32;",
+            ),
             WIT.replace(
                 "next: async func() -> u32;",
                 "next: async func() -> u32;\n        reset: async func();",

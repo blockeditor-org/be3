@@ -912,7 +912,9 @@ fn poll_oneoff(call: &Call) -> Answer {
         (on_clock, real, clock) => {
             // Both kinds at once: the real wait, or what is left of the clock's now, whichever is
             // sooner, as a guest waiting on either is woken by the first.
-            let left = on_clock.zip(clock).map(|(until, clock)| until.saturating_sub(clock.now()));
+            let left = on_clock
+                .zip(clock)
+                .map(|(until, clock)| until.saturating_sub(clock.now()));
             if let Some(wait) = [left, real].into_iter().flatten().min() {
                 let until = Instant::now() + Duration::from_nanos(wait);
                 while !call.interrupt.interrupted() {

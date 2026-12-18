@@ -45,7 +45,9 @@ fn a_guests_wait_on_a_held_clock_returns_once_the_clock_is_held_past_it() {
         app.step().unwrap();
         app.take_outbound()
     });
-    wakes.recv().expect("the guest should have started its step");
+    wakes
+        .recv()
+        .expect("the guest should have started its step");
 
     // Short of the instant, the guest still waits: it returns once the clock is held past it.
     clock.hold(Some(start + Duration::from_secs(3599)));

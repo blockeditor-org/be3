@@ -50,17 +50,15 @@ pub fn app_sources() -> Vec<Source> {
 /// Each found app with a type module: its id, the module's file and the types it declares.
 #[cfg(not(test))]
 fn type_modules() -> impl Iterator<Item = (String, String, Vec<Uuid>)> {
-    crate::apps::manifests()
-        .into_iter()
-        .filter_map(|manifest| {
-            let module = manifest.type_module()?.to_owned();
-            let declared = manifest
-                .block_types
-                .iter()
-                .map(|block_type| Uuid::from_bytes(block_type.content_type()))
-                .collect();
-            Some((manifest.identity.id.clone(), module, declared))
-        })
+    crate::apps::manifests().into_iter().filter_map(|manifest| {
+        let module = manifest.type_module()?.to_owned();
+        let declared = manifest
+            .block_types
+            .iter()
+            .map(|block_type| Uuid::from_bytes(block_type.content_type()))
+            .collect();
+        Some((manifest.identity.id.clone(), module, declared))
+    })
 }
 
 #[cfg(test)]
