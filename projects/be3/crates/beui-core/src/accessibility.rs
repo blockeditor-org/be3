@@ -44,7 +44,9 @@ pub struct Fragment {
     pub focus_window: Option<WindowId>,
     pub focus_layer: Option<u64>,
     pub escaped: Vec<(AccessNodeId, u64)>,
-    pub escaped_roots: Vec<(u64, AccessNodeId, SpaceTransform)>,
+    pub escaped_roots: Vec<(u64, AccessNodeId)>,
+    /// Each escaped layer's frame: where its overlay is drawn in its window.
+    pub escaped_frames: Vec<(u64, SpaceTransform)>,
 }
 
 impl Fragment {
@@ -65,6 +67,7 @@ impl Fragment {
             focus_layer: None,
             escaped: Vec::new(),
             escaped_roots: Vec::new(),
+            escaped_frames: Vec::new(),
         }
     }
 
@@ -158,16 +161,11 @@ pub fn window_tree_update(
         .filter(|(held, _)| *held == window)
         .map(|(_, root)| *root)
         .collect();
-    let escaped: HashSet<AccessNodeId> = fragments
-        .iter()
-        .flat_map(|fragment| fragment.escaped.iter().map(|(node, _)| *node))
-        .collect();
     let in_window = |fragment: &Fragment, id: AccessNodeId| {
-        !escaped.contains(&id)
-            && fragment
-                .windows
-                .iter()
-                .any(|(node, held)| *node == id && *held == window)
+        fragment
+            .windows
+            .iter()
+            .any(|(node, held)| *node == id && *held == window)
     };
     let mut root = Node::new(Role::Window);
     root.set_label(title);
@@ -184,10 +182,7 @@ pub fn window_tree_update(
         .filter(|fragment| fragment.focus_window == Some(window) && fragment.focus_layer.is_none())
         .find_map(|fragment| fragment.focus)
         .unwrap_or(WINDOW_NODE);
-    let escaped_roots: HashSet<AccessNodeId> = fragments
-        .iter()
-        .flat_map(|fragment| fragment.escaped_roots.iter().map(|(_, root, _)| *root))
-        .collect();
+    let other_roots = view_roots(fragments);
     let mut nodes = vec![(WINDOW_NODE, root)];
     for fragment in fragments {
         nodes.extend(
@@ -195,23 +190,7 @@ pub fn window_tree_update(
                 .nodes
                 .iter()
                 .filter(|(id, _)| in_window(fragment, *id))
-                .map(|(id, node)| {
-                    let mut node = node.clone();
-                    if node
-                        .children()
-                        .iter()
-                        .any(|child| escaped_roots.contains(child))
-                    {
-                        let kept: Vec<AccessNodeId> = node
-                            .children()
-                            .iter()
-                            .copied()
-                            .filter(|child| !escaped_roots.contains(child))
-                            .collect();
-                        node.set_children(kept);
-                    }
-                    (*id, node)
-                }),
+                .map(|(id, node)| (*id, own_children(node, &other_roots))),
         );
     }
     TreeUpdate {
@@ -226,6 +205,33 @@ pub fn window_tree_update(
     }
 }
 
+/// Every node that roots a view's tree (`Fragment::window_roots`, `Fragment::escaped_roots`):
+/// each is left out of the children of the node above it, which is in another view.
+fn view_roots(fragments: &[Fragment]) -> HashSet<AccessNodeId> {
+    fragments
+        .iter()
+        .flat_map(|fragment| {
+            let windows = fragment.window_roots.iter().map(|(_, root)| *root);
+            windows.chain(fragment.escaped_roots.iter().map(|(_, root)| *root))
+        })
+        .collect()
+}
+
+/// `node` with only the children in its own view: those rooting another view left out.
+fn own_children(node: &Node, roots: &HashSet<AccessNodeId>) -> Node {
+    let mut node = node.clone();
+    if node.children().iter().any(|child| roots.contains(child)) {
+        let kept: Vec<AccessNodeId> = node
+            .children()
+            .iter()
+            .copied()
+            .filter(|child| !roots.contains(child))
+            .collect();
+        node.set_children(kept);
+    }
+    node
+}
+
 pub fn escaped_tree_update(
     layer: u64,
     viewport: Vec2,
@@ -233,13 +239,19 @@ pub fn escaped_tree_update(
     fragments: &[Fragment],
 ) -> Option<TreeUpdate> {
     let (to_view, to_view_axes) = to_view;
-    let (root, frame) = fragments.iter().find_map(|fragment| {
+    let frame = fragments.iter().find_map(|fragment| {
         fragment
-            .escaped_roots
+            .escaped_frames
             .iter()
-            .find(|(held, _, _)| *held == layer)
-            .map(|(_, root, frame)| (*root, *frame))
+            .find(|(held, _)| *held == layer)
+            .map(|(_, frame)| *frame)
     })?;
+    let roots: Vec<AccessNodeId> = fragments
+        .iter()
+        .flat_map(|fragment| &fragment.escaped_roots)
+        .filter(|(held, _)| *held == layer)
+        .map(|(_, root)| *root)
+        .collect();
     let scale = Vec2::new(to_view_axes.x * frame.scale, to_view_axes.y * frame.scale);
     let offset = Vec2::new(
         to_view.x + to_view_axes.x * frame.offset.x,
@@ -264,7 +276,7 @@ pub fn escaped_tree_update(
         f64::from(offset.x),
         f64::from(offset.y),
     ]));
-    window.set_children(vec![root]);
+    window.set_children(roots);
     let inside = |fragment: &Fragment, id: AccessNodeId| {
         fragment
             .escaped
@@ -276,6 +288,7 @@ pub fn escaped_tree_update(
         .filter(|fragment| fragment.focus_layer == Some(layer))
         .find_map(|fragment| fragment.focus)
         .unwrap_or(WINDOW_NODE);
+    let other_roots = view_roots(fragments);
     let mut nodes = vec![(WINDOW_NODE, window)];
     for fragment in fragments {
         nodes.extend(
@@ -283,7 +296,7 @@ pub fn escaped_tree_update(
                 .nodes
                 .iter()
                 .filter(|(id, _)| inside(fragment, *id))
-                .cloned(),
+                .map(|(id, node)| (*id, own_children(node, &other_roots))),
         );
     }
     Some(TreeUpdate {
@@ -316,6 +329,17 @@ pub struct AccessibilityTree {
     inspected: bool,
     scale: Option<f32>,
     inert: HashSet<NodeId>,
+    /// The nodes that root a view's tree, in the order they were found: each node whose parent
+    /// is in another view, or that has none (`Document::split_into_views`).
+    roots: Vec<(AccessNodeId, View)>,
+}
+
+/// Where a node of a document whose windows or escaped layers are each a view of their own is
+/// described: in a window's tree, or in an escaped layer's.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum View {
+    Window(WindowId),
+    Layer(u64),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -355,6 +379,16 @@ struct Entry {
     node: Node,
     focus: Option<AccessNodeId>,
     key: Spot,
+}
+
+/// Which view each node sent is in, and the nodes that root each view's tree
+/// (`Document::split_into_views`).
+#[derive(Default)]
+struct Views {
+    windows: Vec<(AccessNodeId, WindowId)>,
+    window_roots: Vec<(WindowId, AccessNodeId)>,
+    escaped: Vec<(AccessNodeId, u64)>,
+    escaped_roots: Vec<(u64, AccessNodeId)>,
 }
 
 #[derive(Default)]
@@ -954,26 +988,11 @@ impl Document {
                 .collect()
         };
         drop(tree);
-        let (windows, window_roots) = match self.opens_windows() {
-            true => (
-                nodes
-                    .iter()
-                    .filter_map(|(id, _)| {
-                        let window = self.window_of(self.local_key(*id)?.node());
-                        (!window.is_main()).then_some((*id, window))
-                    })
-                    .collect(),
-                self.open_windows()
-                    .into_iter()
-                    .filter_map(|window| {
-                        let node = self.window_node(window)?;
-                        Some((window, self.access_node_id(node.into())))
-                    })
-                    .collect(),
-            ),
-            false => (Vec::new(), Vec::new()),
+        let views = match self.opens_windows() || self.escapes.any() {
+            true => self.split_into_views(&nodes, root, full),
+            false => Views::default(),
         };
-        let (escaped, escaped_roots) = self.escaped_access(&nodes);
+        let escaped_frames = self.escaped_frames();
         let focus = self.accessibility_tree.borrow().focus;
         let focused = focus.and_then(|focus| self.local_key(focus));
         let focus_window = focused.map(|focus| self.window_of(focus.node()));
@@ -984,47 +1003,96 @@ impl Document {
             nodes,
             root,
             focus,
-            windows,
-            window_roots,
+            windows: views.windows,
+            window_roots: views.window_roots,
             focus_window,
             focus_layer,
-            escaped,
-            escaped_roots,
+            escaped: views.escaped,
+            escaped_roots: views.escaped_roots,
+            escaped_frames,
         })
     }
 
-    #[allow(clippy::type_complexity)]
-    fn escaped_access(
-        &self,
-        nodes: &[(AccessNodeId, Node)],
-    ) -> (
-        Vec<(AccessNodeId, u64)>,
-        Vec<(u64, AccessNodeId, SpaceTransform)>,
-    ) {
-        if !self.escapes.any() {
-            return (Vec::new(), Vec::new());
-        }
-        let escaped = nodes
-            .iter()
-            .filter_map(|(id, _)| {
-                let node = self.local_key(*id)?.node();
-                Some((*id, self.escape_holding(node)?))
+    /// Which view each of `nodes` is in, and the nodes that root each view's tree: those whose
+    /// parent is in another view, or that have none, whether or not the window's or layer's
+    /// own node is described. The roots are kept across frames (`AccessibilityTree::roots`),
+    /// worked out anew from a `full` update and otherwise followed through the nodes it sends:
+    /// a node sent says again which of its children are in its own view.
+    fn split_into_views(&self, nodes: &[(AccessNodeId, Node)], root: AccessNodeId, full: bool) -> Views {
+        let escapes = self.escapes.any();
+        let mut seen: HashMap<AccessNodeId, Option<View>> = HashMap::default();
+        let mut view_of = |id: AccessNodeId| {
+            *seen.entry(id).or_insert_with(|| {
+                let node = self.local_key(id)?.node();
+                if escapes && let Some(layer) = self.escape_holding(node) {
+                    return Some(View::Layer(layer));
+                }
+                Some(View::Window(self.window_of(node)))
             })
-            .collect();
+        };
+        let mut views = Views::default();
+        let mut tree = self.accessibility_tree.borrow_mut();
+        let mut roots = std::mem::take(&mut tree.roots);
+        if full {
+            roots.clear();
+        }
+        if !roots.iter().any(|(held, _)| *held == root)
+            && let Some(view) = view_of(root)
+        {
+            roots.insert(0, (root, view));
+        }
+        for (id, node) in nodes {
+            let Some(view) = view_of(*id) else {
+                continue;
+            };
+            match view {
+                View::Window(window) if !window.is_main() => views.windows.push((*id, window)),
+                View::Window(_) => {}
+                View::Layer(layer) => views.escaped.push((*id, layer)),
+            }
+            for child in node.children() {
+                let Some(own) = view_of(*child) else {
+                    continue;
+                };
+                let at = roots.iter().position(|(held, _)| held == child);
+                match (own != view, at) {
+                    (true, Some(at)) => roots[at].1 = own,
+                    (true, None) => roots.push((*child, own)),
+                    (false, Some(at)) => {
+                        roots.remove(at);
+                    }
+                    (false, None) => {}
+                }
+            }
+        }
+        // A root no longer described is no longer one.
+        roots.retain(|(id, _)| {
+            self.local_key(*id)
+                .is_some_and(|key| tree.entry(key).is_some())
+        });
+        for (id, view) in &roots {
+            match *view {
+                View::Window(window) => views.window_roots.push((window, *id)),
+                View::Layer(layer) => views.escaped_roots.push((layer, *id)),
+            }
+        }
+        tree.roots = roots;
+        views
+    }
+
+    /// Each escaped layer's frame: where its overlay, described, is drawn in its window.
+    fn escaped_frames(&self) -> Vec<(u64, SpaceTransform)> {
+        if !self.escapes.any() {
+            return Vec::new();
+        }
         let tree = self.accessibility_tree.borrow();
-        let roots = self
-            .escapes
+        self.escapes
             .overlays()
             .filter_map(|(overlay, layer)| {
                 let entry = tree.entries.get(&overlay)?;
-                Some((
-                    layer,
-                    self.access_node_id(overlay),
-                    self.rects.transform(entry.key.frame),
-                ))
+                Some((layer, self.rects.transform(entry.key.frame)))
             })
-            .collect();
-        (escaped, roots)
+            .collect()
     }
 
     pub fn accessibility_view(&self) -> Option<AccessibilityView<'_>> {

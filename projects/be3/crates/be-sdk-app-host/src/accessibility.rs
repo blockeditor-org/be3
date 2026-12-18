@@ -173,11 +173,6 @@ impl Graft {
     /// is found once an update that changed its shape is taken, so the graft lets go of all of
     /// it (`InvalidTree::TooDeep`).
     ///
-    /// Two faults it repairs rather than refuses, for now: a child neither the update nor the
-    /// tree defines is left out, and so is a node the update defines that is neither in the tree
-    /// nor anyone's child. beui sends both today, where it splits a document into one tree a view
-    /// (projects/be3/plans/backlog.md, §51); once that is fixed they are refused like the rest.
-    ///
     /// The nodes in `kept` come without what the graft holds of them
     /// (`Description::kept`): their children, or their value before the edits it lists. One
     /// the update does not define or the graft does not hold, or an edit that does not fit
@@ -226,7 +221,6 @@ impl Graft {
             claimed.extend(
                 node.children()
                     .iter()
-                    .filter(|child| ids.contains(child) || self.nodes.contains_key(child))
                     .map(|child| (*child, id)),
             );
             match self.nodes.get(&id) {
@@ -473,9 +467,9 @@ impl Graft {
                         parents: [other, *id],
                     });
                 }
-                // A child never defined is left out (`update`). A parent the update leaves as
-                // it is may still list it: as AccessKit does, the update's parent is its parent
-                // from now on, and the other's list leaves it out (`translate`).
+                // A parent the update leaves as it is may still list it: as AccessKit does,
+                // the update's parent is its parent from now on, and the other's list leaves it
+                // out (`translate`).
             }
         }
         let after = After {
@@ -486,6 +480,19 @@ impl Graft {
         };
         if !after.defines(root) {
             return Err(InvalidTree::NoRoot);
+        }
+        for (child, parent) in &claimed {
+            if !after.defines(*child) {
+                return Err(InvalidTree::UnknownChild {
+                    parent: *parent,
+                    child: *child,
+                });
+            }
+        }
+        for id in defined.keys() {
+            if *id != root && after.parent(*id).is_none() {
+                return Err(InvalidTree::Unlisted(*id));
+            }
         }
         if let Some(parent) = after.parent(root) {
             return Err(InvalidTree::RootIsAChild { parent });
@@ -804,6 +811,10 @@ pub enum InvalidTree {
     RootIsAChild { parent: NodeId },
     /// A node is listed as a child twice in one update, by one parent or by two.
     TwoParents { child: NodeId, parents: [NodeId; 2] },
+    /// A node is listed as a child that neither the update nor the tree defines.
+    UnknownChild { parent: NodeId, child: NodeId },
+    /// The update defines a node, not its root, that no node lists as a child.
+    Unlisted(NodeId),
     /// A node that is its own ancestor.
     Cycle(NodeId),
     /// A focus that is not a node of the tree.
@@ -836,6 +847,12 @@ impl std::fmt::Display for InvalidTree {
                 "nodes {} and {} both list node {} as a child",
                 parents[0].0, parents[1].0, child.0
             ),
+            Self::UnknownChild { parent, child } => write!(
+                f,
+                "node {} lists node {} as a child, which it never defines",
+                parent.0, child.0
+            ),
+            Self::Unlisted(id) => write!(f, "no node lists node {} as a child", id.0),
             Self::Cycle(id) => write!(f, "node {} is its own ancestor", id.0),
             Self::Focus(id) => write!(f, "it focuses node {}, which is not in its tree", id.0),
             Self::Text { node, problem } => write!(f, "node {} {problem}", node.0),

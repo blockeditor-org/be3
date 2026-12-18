@@ -344,10 +344,8 @@ node offers it for its children. A run moved under another parent is sent as a
 new node, so a range a screen reader kept over it is let go. It numbers the tree in preorder once each time its shape changes, a node's
 role changing included, and resends every node then, so these cost a lookup each.
 
-The graft also repairs, for now, two faults beui itself sends where it splits a
-document into one tree a view (projects/be3/plans/backlog.md, §51): a child never defined is
-left out, and so is a node neither in the tree nor anyone's child. Once that is
-fixed they are refused too. A child that a node of the update takes from a
+A child never defined, and a node neither in the tree nor anyone's child, are
+refused like the rest. A child that a node of the update takes from a
 parent the update leaves as it is becomes the new parent's, as AccessKit takes
 it, and what an update cuts off from the root is let go. Ids are the app's own,
 renumbered into a document of the graft's, and a graft node's `tree_id` is

@@ -52,6 +52,19 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
             InvalidTree::Cycle(NodeId(6)),
         ),
         (
+            "a child never defined",
+            update(vec![(2, parent(Role::ListItem, &[4, 9]))], None, 1),
+            InvalidTree::UnknownChild {
+                parent: NodeId(2),
+                child: NodeId(9),
+            },
+        ),
+        (
+            "a node neither in the tree nor anyone's child",
+            update(vec![(8, labelled(Role::Label, "Loose"))], None, 1),
+            InvalidTree::Unlisted(NodeId(8)),
+        ),
+        (
             "the root as a child",
             update(vec![(4, parent(Role::Label, &[1]))], None, 1),
             InvalidTree::RootIsAChild { parent: NodeId(4) },
@@ -137,31 +150,6 @@ fn an_invalid_tree_update_is_refused_and_the_tree_kept() {
             labelled_in(tree, "Eggs");
         }
     }
-
-    // A child never defined, and a node neither in the tree nor anyone's child, are left out
-    // rather than refused, for now (projects/be3/plans/backlog.md, §51): what is sent is a tree still.
-    let mut graft = held();
-    graft
-        .update(
-            update(
-                vec![
-                    (2, parent(Role::ListItem, &[4, 9])),
-                    (8, labelled(Role::Label, "Loose")),
-                ],
-                None,
-                1,
-            ),
-            &[],
-        )
-        .expect("a dangling child and a loose node are left out");
-    let mut consumer = Consumer::new();
-    let tree = consumer.take(&mut graft);
-    assert!(
-        walked(tree)
-            .iter()
-            .all(|node| node.label().as_deref() != Some("Loose")),
-        "the loose node is left out, and AccessKit takes what is sent"
-    );
 
     // A child taken by a node the update defines from a parent it leaves as it is, which still
     // lists it, is the new parent's alone, as AccessKit takes it.
