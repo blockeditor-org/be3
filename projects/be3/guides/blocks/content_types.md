@@ -169,9 +169,9 @@ How the model works:
   stamps; a series is `wanted`'s unless both only appended. The merge is refused,
   with why, where `wanted` changed an object removed meanwhile or a cluster of
   lines both changed is past `CHARACTER_MERGE_BYTES`. Then `live.changes_to` the
-  merge gives the edit. That is one splice per text, from the first difference
-  to the last, so an edit made since that deletes within it refuses the whole
-  edit (projects/be3/plans/backlog.md, §53).
+  merge gives the edit. That is one splice per region where a text differs
+  (regions fewer than 8 items apart joined), so what lies between them is left
+  as it is.
 
 Examples worth reading for identity: video (attached clips are objects in the
 clip's list, so cycles are refused by the model; `VideoProject::edit_for`

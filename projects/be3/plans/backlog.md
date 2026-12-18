@@ -133,15 +133,6 @@ instance from the session picker: `the_workspace_killed_starts_again_from_the_se
 - Done when: a be-host-runtime test restarts a running app as `replace_gpu` does and sees its open
   editors settle rather than wait for content, fixed in `Run::restart` or the runtime if not.
 
-## 53. Whole-state edits splice each changed region
-
-`Document::changes_to` splices a text (or rich text, or series) from where it and the state
-wanted first differ to where they last differ (be-block-model's `diff.rs`, `splice`), so an
-edit that changes two words far apart in a long text replaces everything between them: undo
-sees one large change, and a concurrent edit that deletes anything in between refuses the whole
-edit. Done when: one splice per region that differs (the regions a diff of the two gives), with a
-test that two changes far apart leave the text between them untouched.
-
 ## 56. Replicas and keys
 
 - **A replica's online flag lags its connection.** After a reconnect, a `Peer` replica reports
