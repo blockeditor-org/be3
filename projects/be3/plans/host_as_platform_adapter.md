@@ -353,7 +353,8 @@ Each step lands on its own.
     - **`be3:root`** (`be-wasm-root-api`, `be-wasm-root-host`) speaks of blocks (`stack-start`
       is in its own terms, `StackStart`, which the root turns into the stack's, and what a host
       and the stack both say, notices, lifecycle, in-step, window state and remap runs, is
-      be-wasm-host-types', and a kept thumbnail is offered as PNG, `offer-png`): `apply-settings`
+      be-wasm-host-types', the push asks' endpoints, payloads and notifications included, and a
+      kept thumbnail is offered as PNG, `offer-png`): `apply-settings`
       and `settings-writes` as the stack's settings layers, the push asks (`push-asks`, `answer-push`, `sync-push`,
       `PushAnswer::NoAccounts`), `open-page`'s `sign-in`, and the stack's saving and sync in the
       host's view; be-wasm-root-host depends on be-block and be-block-content. The root works
@@ -368,8 +369,7 @@ Each step lands on its own.
     - **Grants and the desktop** (be-host-grants' `platform_grant`, `published::run_as_desktop`): the root decides what each instance it spawns is granted, from the app's
       manifest; the host serves the interfaces granted.
     - **The rest:** be-block-commit's `pin_now` (`src/frame.rs`), be-block's `DeviceClass` and
-      `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability,
-      be-block-protocol's `PushMessage` (`src/web_push.rs`).
+      `THUMBNAIL_PIXELS`, be-block-client's `net::Native` as the network capability.
     - **Crates:** be-host-desktop depends on be-block, be-block-content and be-block-input,
       be-host-base on be-block-protocol and be-block-sqlite-schema, be-host-staged on be-block
       (`device_class`) and be-wasm-stack-api (`staged_for_instance`), and be-host-settings on
