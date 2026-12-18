@@ -188,6 +188,10 @@ pub const LOADING_APP: &str = "Loading app…";
 /// What the session's notice says when its host names no app for its block.
 pub const NOT_OPENED_TITLE: &str = "This block could not be opened";
 
+/// What the session's notice is titled while this device's clock reads too far past the
+/// server's for the organization's blocks to open.
+pub const CLOCK_AHEAD_TITLE: &str = "Your files could not open";
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 

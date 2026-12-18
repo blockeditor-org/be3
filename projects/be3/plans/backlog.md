@@ -254,14 +254,6 @@ Left from projects/be3/plans/host_as_platform_adapter.md's step 7 (be-host's `ma
   activity ndk_context holds, possibly the old one, so the new activity's pre-draw hold may wait
   for an unrelated redraw. Done when: the release reaches the current activity.
 
-## 74. A device whose clock runs ahead of its server opens no workspace, and says nothing
-
-A device in process whose wall clock read eight months past its server's opened no workspace:
-be-root showed only its menu button, with nothing busy, out of step or shown as an error (found
-moving the host tests in process, when be-sim-host's
-server started at 2025-06 and the device at 2026-03). Done when: what refuses it is found, and a
-device whose clock is far off its server's either opens its workspace or says why it cannot.
-
 ## 75. A checkout's copy names the block it was copied from
 
 A checkout's copy reuses the original's manifest, whose nodes name blocks by their local ids, and

@@ -886,6 +886,10 @@ pub mod types {
         /// it is not: the host's own reason, in its words, which the root
         /// shows as it is.
         pub escrow_warning: Option<String>,
+        /// How far, in milliseconds, this device's clock reads past the
+        /// server's, while too far for the server to take what it makes: no
+        /// organization's blocks open, and the root says why where they would.
+        pub clock_ahead: Option<u64>,
         /// The server this build signs in to unless the person names another,
         /// which adding an account offers first.
         pub default_server: Option<DefaultServer>,

@@ -2,6 +2,7 @@ use be_sdk_root_testing::{CORE_SHOWS, SESSION_SHOWN, STACK_ACCOUNT, STARTS_STACK
 
 use super::*;
 
+mod a_device_whose_clock_runs_ahead_of_its_server_says_why_it_opens_nothing;
 mod a_root_in_the_test_host_spawns_the_block_stack_and_adds_an_account_through_it;
 mod a_root_run_without_a_ui_registers_the_distributors_endpoint_again_once_its_stack_connects;
 mod be_hosts_root_path_answers_the_roots_file_dialogs_through_drive_alike_one_at_a_time_and_in_parallel;
@@ -81,6 +82,18 @@ fn in_host_as(
     signed_in: bool,
     background: Option<Vec<be_wasm_root_api::PushAskKind>>,
 ) -> InHost {
+    in_host_at(app, setup, signed_in, background, WALL)
+}
+
+/// Starts be-host as `in_host_as` does, its own wall clock reading `wall` as it starts where the
+/// server's reads `WALL`.
+fn in_host_at(
+    app: &str,
+    setup: Setup,
+    signed_in: bool,
+    background: Option<Vec<be_wasm_root_api::PushAskKind>>,
+    wall: Duration,
+) -> InHost {
     let seams = Seams::new(&setup).expect("the seams are made");
     let account = signed_in.then(|| seams.server().account("Dev").id);
     let dev_workspace = account.map(|account| {
@@ -96,7 +109,7 @@ fn in_host_as(
         net: seams.net().clone(),
         pacer: seams.pacer(),
         advance: Box::new(seams.advance()),
-        wall: WALL,
+        wall,
         window: beui::vec2(WINDOW.width, WINDOW.height),
         screen: None,
         dev_workspace,
