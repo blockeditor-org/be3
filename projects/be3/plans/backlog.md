@@ -251,7 +251,9 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`:root-shown-again-web-host-test`'s fresh canvases** (projects/be3/crates/be-host web-test). In
   1 of 22 runs on an agent's VM in December 2026, the switch back to One's tab showed 2 screen
   canvases that were not its last frame ("shown again, One's tab showed 2 canvas(es) that were
-  not its last frame"), its text's body and format bar. Done when: why the page made new
+  not its last frame"), its text's body and format bar, and again in 1 fresh run on the build
+  server, after the presses stopped settling first (the tab presses it fails after settle
+  first all the same). Done when: why the page made new
   canvases for the views it kept is found, and the test passes 30 fresh runs.
 
 - **`keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes`** (projects/be3/crates/be-tool-cli,
@@ -261,7 +263,8 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`root-push-web-host-test`** (projects/be3/crates/be-host,
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
-  page's setup (`ready`), while Dev's page was open, before any press. Done when: why the
+  page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
+  in 35 fresh runs on the build server (about 2.4 GB resident at most). Done when: why the
   browser's page crashes is found (memory under two pages, or the page itself), and the test
   passes 20 fresh runs.
 
