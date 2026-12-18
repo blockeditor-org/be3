@@ -1544,6 +1544,16 @@ impl paintings::exports::Guest for Root {
         };
         Box::pin(async move { painted.encode() })
     }
+
+    /// The layer a press there reaches as its window's router routes it (`Embedding::reaches`).
+    fn hit(&self, window: Option<u64>, x: f32, y: f32) -> LocalFuture<Option<u64>> {
+        let reached = self
+            .embedding
+            .borrow()
+            .reaches(window, be_lib_geometry::pos2(x, y))
+            .map(|layer| layer.0);
+        Box::pin(async move { reached })
+    }
 }
 
 /// Waits for whichever of `left` and `right` finishes first: answers whether `left` did.
