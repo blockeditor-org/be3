@@ -6,7 +6,7 @@ use super::*;
 /// after).
 #[test]
 fn an_instance_reached_hears_the_device_and_a_hurried_stretch_only_while_under_way() {
-    use be_wasm_stack_api::Lifecycle;
+    use be_wasm_host_types::Lifecycle;
     let mut told = Told::default();
     told.hear(Lifecycle::Rest {
         away: true,

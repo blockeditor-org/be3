@@ -25,6 +25,7 @@ be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+be-wasm-host-types = { path = "../be-wasm-host-types" }
 uuid = { workspace = true, features = ["default", "serde", "v4"] }
 
 [dev-dependencies]

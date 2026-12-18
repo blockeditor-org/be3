@@ -21,7 +21,8 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{AboutHost, DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView, LockState, MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host, input, paintings, stack_state};
-use be_wasm_stack_api::{AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret, CoreView, CoreWait, HostedBlock, InvitationRow, InvitationState, MemberRole, MemberRow, NewAccount, Notice, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit};
+use be_wasm_stack_api::{AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret, CoreView, CoreWait, HostedBlock, InvitationRow, InvitationState, MemberRole, MemberRow, NewAccount, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit};
+use be_wasm_host_types::{Notice};
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
     ICON_USER_MINUS,

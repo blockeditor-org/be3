@@ -10,7 +10,8 @@ use be_sdk_root_testing::{
 };
 use be_wasm_host::capabilities::{Net, Socket, SocketEvents};
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use be_wasm_stack_api::{LayerSettings, Lifecycle, SettingsKind, SettingsLayer, SettingsWrite};
+use be_wasm_stack_api::{LayerSettings, SettingsKind, SettingsLayer, SettingsWrite};
+use be_wasm_host_types::{Lifecycle};
 
 use super::*;
 

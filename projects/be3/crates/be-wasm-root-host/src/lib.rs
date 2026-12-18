@@ -29,7 +29,7 @@ use be_wasm_ops::{Connection, Incoming, OpError, OpId, Outcome, Reply, Side, Tic
 pub use be_wasm_password::Password;
 
 use be_wasm_root_api::{FrameDone, FrameRequest, ImeShown, frames, host, host::AudioStatuses, host::HostStatistics, host::LockState, host::MemoryPressure, host::PlayerStatus, host::PowerAction, host::StatisticRow, input, paintings, stack_state};
-use be_wasm_stack_api::{Notice, ShownNotices};
+use be_wasm_host_types::{Notice, ShownNotices};
 #[cfg(not(target_arch = "wasm32"))]
 pub use be_wasm_sandbox_host::Platform;
 use be_wasm_sandbox_host::Server;
@@ -287,7 +287,7 @@ struct Core<G> {
     )>,
     /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
     /// takes them: only the latest counts.
-    applied_remap: Option<Option<be_wasm_stack_api::RemapRun>>,
+    applied_remap: Option<Option<be_wasm_host_types::RemapRun>>,
     /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
     /// each kind's in order.
     settings_writes: Vec<be_wasm_root_api::KindWrites>,
@@ -326,9 +326,9 @@ struct Core<G> {
     push_device_replies:
         std::collections::BTreeMap<u64, Reply<Result<(), String>, be_wasm_ops::wire::Schema>>,
     /// What happened to the app that the root has not heard yet (`host.lifecycle`), in order.
-    lifecycle: Vec<be_wasm_stack_api::Lifecycle>,
+    lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
-    lifecycle_watcher: Option<Reply<Vec<be_wasm_stack_api::Lifecycle>, be_wasm_ops::wire::Schema>>,
+    lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>, be_wasm_ops::wire::Schema>>,
     /// What the host's platform asked of the block stack for its pushes that the root has not
     /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
@@ -936,7 +936,7 @@ impl<G: Inline> Core<G> {
     }
 
     /// The remaps the root last asked the host to run, if it asked since the last call.
-    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_stack_api::RemapRun>> {
+    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_host_types::RemapRun>> {
         self.applied_remap.take()
     }
 
@@ -1078,7 +1078,7 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.push_syncs)
     }
 
-    fn tell_lifecycle(&mut self, change: be_wasm_stack_api::Lifecycle) -> bool {
+    fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) -> bool {
         queue_lifecycle(&mut self.lifecycle, change);
         let Some(reply) = self.lifecycle_watcher.take() else {
             return false;
@@ -1928,8 +1928,8 @@ const MAX_LIFECYCLE: usize = 16;
 /// Queues `change` for the root (`host.lifecycle`): one the same as the last queued is told
 /// once, and at most `MAX_LIFECYCLE` wait, the oldest dropped first.
 fn queue_lifecycle(
-    queue: &mut Vec<be_wasm_stack_api::Lifecycle>,
-    change: be_wasm_stack_api::Lifecycle,
+    queue: &mut Vec<be_wasm_host_types::Lifecycle>,
+    change: be_wasm_host_types::Lifecycle,
 ) {
     if queue.last() == Some(&change) {
         return;
